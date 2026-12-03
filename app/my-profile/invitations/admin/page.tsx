@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { PageHeader } from '@/components/PageHeader'
 import { useToast } from '@/components/ui/toast'
-import { Mail, Plus, Ban, Loader2, Copy, Check } from 'lucide-react'
+import { Mail, Plus, Ban, Loader2, Copy, Check, Link2, X, Search } from 'lucide-react'
 
 // ---- Types ----
 
@@ -22,6 +22,13 @@ interface Invitation {
   used_at: string | null
   note: string | null
   status: InvitationStatus
+}
+
+interface LegacyIdentity {
+  id: string
+  legacy_name: string
+  user_id: string | null
+  claimed_at: string | null
 }
 
 const STATUS_STYLE: Record<InvitationStatus, string> = {
@@ -65,6 +72,16 @@ export default function InvitationsAdminPage() {
   // this response, since only the token's hash is stored (MIG-008).
   const [newLink, setNewLink] = useState<{ email: string; url: string } | null>(null)
   const [copied, setCopied] = useState(false)
+
+  // ---- Legacy-identity mapping (P1-APP-19, SCOPE.md P1-13) ----
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [mappedIdentities, setMappedIdentities] = useState<LegacyIdentity[]>([])
+  const [mappingLoading, setMappingLoading] = useState(false)
+  const [legacySearch, setLegacySearch] = useState('')
+  const [legacyResults, setLegacyResults] = useState<LegacyIdentity[]>([])
+  const [searchingLegacy, setSearchingLegacy] = useState(false)
+  const [addingLegacyId, setAddingLegacyId] = useState<string | null>(null)
+  const [removingLegacyId, setRemovingLegacyId] = useState<string | null>(null)
 
   // ---- Auth ----
 
@@ -194,6 +211,97 @@ export default function InvitationsAdminPage() {
     }
   }
 
+  // ---- Legacy-identity mapping ----
+
+  const fetchMappedIdentities = useCallback(async (invitationId: string) => {
+    setMappingLoading(true)
+    try {
+      const res = await fetch(`/api/invitations/admin/${invitationId}/legacy-identities`)
+      if (res.ok) {
+        const json = await res.json()
+        setMappedIdentities(json.identities ?? [])
+      }
+    } catch (err) {
+      console.error('Fetch mapped identities error:', err)
+    } finally {
+      setMappingLoading(false)
+    }
+  }, [])
+
+  const toggleExpanded = (invitation: Invitation) => {
+    if (expandedId === invitation.id) {
+      setExpandedId(null)
+      return
+    }
+    setExpandedId(invitation.id)
+    setLegacySearch('')
+    setLegacyResults([])
+    queueMicrotask(() => fetchMappedIdentities(invitation.id))
+  }
+
+  const searchLegacyIdentities = async () => {
+    setSearchingLegacy(true)
+    try {
+      const qs = legacySearch.trim() ? `?q=${encodeURIComponent(legacySearch.trim())}` : ''
+      const res = await fetch(`/api/legacy-identities/admin${qs}`)
+      if (res.ok) {
+        const json = await res.json()
+        setLegacyResults(json.identities ?? [])
+      }
+    } catch (err) {
+      console.error('Search legacy identities error:', err)
+    } finally {
+      setSearchingLegacy(false)
+    }
+  }
+
+  const addMapping = async (invitationId: string, identity: LegacyIdentity) => {
+    setAddingLegacyId(identity.id)
+    try {
+      const res = await fetch(`/api/invitations/admin/${invitationId}/legacy-identities`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ legacyIdentityId: identity.id }),
+      })
+      if (res.ok) {
+        setLegacyResults((prev) => prev.filter((r) => r.id !== identity.id))
+        fetchMappedIdentities(invitationId)
+        showToast({
+          title: 'Mapped',
+          description: `"${identity.legacy_name}" approved for this invitation`,
+          type: 'success',
+          duration: 3000,
+        })
+      } else {
+        const err = await res.json().catch(() => ({ error: 'Unknown error' }))
+        showToast({ title: 'Error', description: err.error || 'Failed to map', type: 'error', duration: 4000 })
+      }
+    } catch {
+      showToast({ title: 'Error', description: 'Network error', type: 'error', duration: 4000 })
+    } finally {
+      setAddingLegacyId(null)
+    }
+  }
+
+  const removeMapping = async (invitationId: string, identity: LegacyIdentity) => {
+    setRemovingLegacyId(identity.id)
+    try {
+      const res = await fetch(`/api/invitations/admin/${invitationId}/legacy-identities/${identity.id}`, {
+        method: 'DELETE',
+      })
+      if (res.ok) {
+        setMappedIdentities((prev) => prev.filter((i) => i.id !== identity.id))
+      } else {
+        const err = await res.json().catch(() => ({ error: 'Unknown error' }))
+        showToast({ title: 'Error', description: err.error || 'Failed to remove', type: 'error', duration: 4000 })
+      }
+    } catch {
+      showToast({ title: 'Error', description: 'Network error', type: 'error', duration: 4000 })
+    } finally {
+      setRemovingLegacyId(null)
+    }
+  }
+
   // ---- Auth screen ----
 
   if (checkingAuth || !isAdmin) {
@@ -289,35 +397,133 @@ export default function InvitationsAdminPage() {
             ) : (
               <div className="divide-y divide-border">
                 {invitations.map((inv) => (
-                  <div key={inv.id} className="py-3 flex items-center gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <p className="font-medium text-sm truncate">{inv.email}</p>
-                        <span
-                          className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded-full font-medium capitalize ${STATUS_STYLE[inv.status]}`}
-                        >
-                          {inv.status}
-                        </span>
+                  <div key={inv.id} className="py-3">
+                    <div className="flex items-center gap-3">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="font-medium text-sm truncate">{inv.email}</p>
+                          <span
+                            className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded-full font-medium capitalize ${STATUS_STYLE[inv.status]}`}
+                          >
+                            {inv.status}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Created {formatDate(inv.created_at)} · Expires {formatDate(inv.expires_at)}
+                        </p>
+                        {inv.note && <p className="text-xs text-muted-foreground/80 italic truncate">{inv.note}</p>}
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        Created {formatDate(inv.created_at)} · Expires {formatDate(inv.expires_at)}
-                      </p>
-                      {inv.note && <p className="text-xs text-muted-foreground/80 italic truncate">{inv.note}</p>}
-                    </div>
-                    {inv.status === 'pending' && (
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => revokeInvitation(inv)}
-                        disabled={revokingId === inv.id}
-                        className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 shrink-0"
+                        onClick={() => toggleExpanded(inv)}
+                        className="shrink-0"
+                        title="Legacy identities"
                       >
-                        {revokingId === inv.id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Ban className="w-4 h-4" />
-                        )}
+                        <Link2 className="w-4 h-4" />
                       </Button>
+                      {inv.status === 'pending' && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => revokeInvitation(inv)}
+                          disabled={revokingId === inv.id}
+                          className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 shrink-0"
+                        >
+                          {revokingId === inv.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Ban className="w-4 h-4" />
+                          )}
+                        </Button>
+                      )}
+                    </div>
+
+                    {expandedId === inv.id && (
+                      <div className="mt-3 p-3 rounded-lg border border-border bg-muted/30 space-y-3">
+                        <p className="text-xs text-muted-foreground">
+                          Legacy V1 names approved for this invitation&apos;s account to claim on sign-in
+                          (SCOPE.md P1-13). Only identities not already claimed by another account can be
+                          mapped.
+                        </p>
+
+                        {mappingLoading ? (
+                          <div className="flex justify-center py-2">
+                            <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
+                          </div>
+                        ) : mappedIdentities.length === 0 ? (
+                          <p className="text-xs text-muted-foreground">No legacy identities mapped yet.</p>
+                        ) : (
+                          <ul className="space-y-1">
+                            {mappedIdentities.map((identity) => (
+                              <li
+                                key={identity.id}
+                                className="flex items-center justify-between gap-2 text-sm bg-background rounded px-2 py-1"
+                              >
+                                <span className="truncate">{identity.legacy_name}</span>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => removeMapping(inv.id, identity)}
+                                  disabled={removingLegacyId === identity.id}
+                                  className="h-6 w-6 p-0 text-muted-foreground hover:text-red-500 shrink-0"
+                                >
+                                  {removingLegacyId === identity.id ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                  ) : (
+                                    <X className="w-3 h-3" />
+                                  )}
+                                </Button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+
+                        <div className="flex gap-2">
+                          <Input
+                            value={legacySearch}
+                            onChange={(e) => setLegacySearch(e.target.value)}
+                            placeholder="Search V1 display names..."
+                            className="text-sm"
+                            onKeyDown={(e) => e.key === 'Enter' && searchLegacyIdentities()}
+                          />
+                          <Button variant="outline" size="sm" onClick={searchLegacyIdentities} disabled={searchingLegacy}>
+                            {searchingLegacy ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Search className="w-4 h-4" />
+                            )}
+                          </Button>
+                        </div>
+
+                        {legacyResults.length > 0 && (
+                          <ul className="space-y-1">
+                            {legacyResults
+                              .filter((r) => !mappedIdentities.some((m) => m.id === r.id))
+                              .map((identity) => (
+                                <li
+                                  key={identity.id}
+                                  className="flex items-center justify-between gap-2 text-sm bg-background rounded px-2 py-1"
+                                >
+                                  <span className="truncate">{identity.legacy_name}</span>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => addMapping(inv.id, identity)}
+                                    disabled={addingLegacyId === identity.id}
+                                    className="h-6 px-2 shrink-0"
+                                  >
+                                    {addingLegacyId === identity.id ? (
+                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                    ) : (
+                                      <Plus className="w-3 h-3" />
+                                    )}
+                                  </Button>
+                                </li>
+                              ))}
+                          </ul>
+                        )}
+                      </div>
                     )}
                   </div>
                 ))}
