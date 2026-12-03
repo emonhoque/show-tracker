@@ -174,5 +174,7 @@ docs/V2-PLAN.md
 
 # Claude Code internal files (settings, memory — not for git)
 .claude/
+CLAUDE.md
+
 # CLAUDE.md is project documentation — it IS tracked in git
 .mcp.json
