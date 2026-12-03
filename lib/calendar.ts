@@ -1,4 +1,4 @@
-import { Show } from './types'
+import type { Show } from './types'
 import { addHours } from 'date-fns'
 import { toZonedTime } from 'date-fns-tz'
 

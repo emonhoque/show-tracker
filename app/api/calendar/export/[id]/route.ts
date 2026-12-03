@@ -1,20 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { showToCalendarEvent, generateICSContent, validateShowForCalendar, getDefaultDuration } from '@/lib/calendar'
-import { ianaTimezoneParam } from '@/lib/api-schemas'
+import { ianaTimezoneParam, uuidParam } from '@/lib/api-schemas'
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { user } = await getAuthenticatedUser()
+    const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { id } = await params
+    const parsedId = uuidParam.safeParse((await params).id)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
+    const id = parsedId.data
 
     // Get the show from database
     const { data: show, error } = await supabase

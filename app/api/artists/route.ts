@@ -6,7 +6,7 @@ import { spotifyIdParam } from '@/lib/api-schemas'
 
 export async function GET() {
   try {
-    const { user } = await getAuthenticatedUser()
+    const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }

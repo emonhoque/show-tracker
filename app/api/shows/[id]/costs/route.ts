@@ -1,3 +1,4 @@
+import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { COST_CATEGORIES } from '@/lib/costs'
@@ -12,7 +13,9 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { id } = await params
+    const parsedId = uuidParam.safeParse((await params).id)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
+    const id = parsedId.data
 
     const { data: costs, error } = await supabase
       .from('show_costs')
@@ -45,7 +48,9 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { id: showId } = await params
+    const parsedId = uuidParam.safeParse((await params).id)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
+    const showId = parsedId.data
     const body = await request.json()
     const { category, amount_minor, note } = body
 

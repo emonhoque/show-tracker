@@ -4,6 +4,9 @@ import { assertV2SupabaseEnv } from "./lib/supabase/project-guard";
 // Fail `next dev` / `next build` unless all four modern Supabase variables
 // are present, well-formed, and target one known V2 project (never V1).
 assertV2SupabaseEnv("all");
+if (!process.env.CRON_SECRET?.trim()) {
+  throw new Error("CRON_SECRET is required to start or build Show Tracker V2");
+}
 
 const nextConfig: NextConfig = {
   // Optimize for mobile and PWA

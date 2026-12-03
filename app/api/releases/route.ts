@@ -118,7 +118,7 @@ async function fetchReleasesForAllArtists() {
 
 export async function GET(request: NextRequest) {
   try {
-    const { user } = await getAuthenticatedUser()
+    const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }

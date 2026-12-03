@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { timingSafeEqual } from 'node:crypto'
 import { backfillAllUsers } from '@/lib/badges'
 
 /**
@@ -13,7 +14,9 @@ export async function POST(request: NextRequest) {
       request.headers.get('authorization')?.replace('Bearer ', '') ??
       request.nextUrl.searchParams.get('secret')
 
-    if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
+    const expected = Buffer.from(process.env.CRON_SECRET ?? '')
+    const provided = Buffer.from(secret ?? '')
+    if (!expected.length || expected.length !== provided.length || !timingSafeEqual(expected, provided)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 

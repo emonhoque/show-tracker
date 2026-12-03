@@ -16,6 +16,7 @@ jobs:
 
     steps:
       - name: Check for new releases
+        id: check-releases
         run: |
           echo "🎵 Checking for new releases..."
           

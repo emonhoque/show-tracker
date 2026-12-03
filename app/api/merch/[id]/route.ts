@@ -1,3 +1,4 @@
+import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import {
@@ -24,7 +25,9 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { id } = await params
+    const parsedId = uuidParam.safeParse((await params).id)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid item ID' }, { status: 400 })
+    const id = parsedId.data
 
     // RLS scopes this to the signed-in member's own items (merch_items_select_own).
     const { data: item, error } = await supabase
@@ -89,7 +92,9 @@ export async function PUT(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { id } = await params
+    const parsedId = uuidParam.safeParse((await params).id)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid item ID' }, { status: 400 })
+    const id = parsedId.data
     const body = await request.json()
 
     const {
@@ -181,7 +186,7 @@ export async function PUT(
       })
       .eq('id', id)
       .select()
-      .single()
+      .maybeSingle()
 
     if (error) {
       console.error('Database error:', error)
@@ -243,7 +248,9 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { id } = await params
+    const parsedId = uuidParam.safeParse((await params).id)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid item ID' }, { status: 400 })
+    const id = parsedId.data
 
     // Images will be cascade deleted. RLS (merch_items_delete_own) restricts
     // this to rows the signed-in member owns.

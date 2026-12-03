@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
+import { profileSetupDestination } from '@/lib/auth/onboarding'
 
 /**
  * OAuth (Google) and PKCE callback: exchanges the one-time code for a
@@ -18,10 +19,10 @@ export async function GET(request: NextRequest) {
 
   if (code) {
     const supabase = await createSupabaseServerClient()
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-    if (!error) {
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+    if (!error && data.user) {
       await claimLegacyIdentities(supabase)
-      return NextResponse.redirect(new URL(next, origin))
+      return NextResponse.redirect(new URL(profileSetupDestination(data.user, next), origin))
     }
   }
 
