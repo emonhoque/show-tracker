@@ -751,7 +751,7 @@ export default function Home() {
           </TabsContent>
           
           <TabsContent value="releases" className="space-y-6">
-            <ReleasesFeed userName={profile.display_name} weeks={13} />
+            <ReleasesFeed weeks={13} />
           </TabsContent>
         </Tabs>
       </main>

@@ -1,23 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
-import { validateUserName } from '@/lib/validation'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
 import { type ShowWithCosts } from '@/lib/costs'
 
 export async function GET(request: NextRequest) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { searchParams } = new URL(request.url)
     const yearParam = searchParams.get('year')
-    const userParam = searchParams.get('user')
-
-    if (!userParam) {
-      return NextResponse.json({ error: 'User parameter is required' }, { status: 400 })
-    }
-
-    const nameValidation = validateUserName(userParam)
-    if (!nameValidation.isValid) {
-      return NextResponse.json({ error: nameValidation.error }, { status: 400 })
-    }
-    const userName = nameValidation.sanitizedValue!
 
     const year = yearParam ? parseInt(yearParam) : new Date().getFullYear()
     if (isNaN(year) || year < 2020 || year > 2100) {
@@ -30,7 +24,7 @@ export async function GET(request: NextRequest) {
     const { data: userRsvps, error: rsvpError } = await supabase
       .from('rsvps')
       .select('show_id')
-      .eq('name', userName)
+      .eq('user_id', user.id)
       .eq('status', 'going')
 
     if (rsvpError) {
@@ -67,12 +61,12 @@ export async function GET(request: NextRequest) {
       supabase
         .from('show_costs')
         .select('*')
-        .eq('user_id', userName)
+        .eq('user_id', user.id)
         .in('show_id', attendedShowIds)
         .order('created_at', { ascending: true }),
       supabase
         .from('rsvps')
-        .select('show_id, name, status')
+        .select('show_id, name, status, user_id')
         .in('show_id', attendedShowIds),
     ])
 
@@ -89,14 +83,18 @@ export async function GET(request: NextRequest) {
       costsByShow[cost.show_id].push(cost)
     }
 
+    const allRsvps = allRsvpsResult.data || []
+    const profileNames = await fetchProfileDisplayNames(supabase, allRsvps)
+
     const rsvpsByShow: Record<string, { going: string[]; maybe: string[]; not_going: string[] }> = {}
-    for (const rsvp of (allRsvpsResult.data || [])) {
+    for (const rsvp of allRsvps) {
       if (!rsvpsByShow[rsvp.show_id]) {
         rsvpsByShow[rsvp.show_id] = { going: [], maybe: [], not_going: [] }
       }
-      if (rsvp.status === 'going') rsvpsByShow[rsvp.show_id].going.push(rsvp.name)
-      else if (rsvp.status === 'maybe') rsvpsByShow[rsvp.show_id].maybe.push(rsvp.name)
-      else if (rsvp.status === 'not_going') rsvpsByShow[rsvp.show_id].not_going.push(rsvp.name)
+      const displayName = rsvpDisplayName(rsvp, profileNames)
+      if (rsvp.status === 'going') rsvpsByShow[rsvp.show_id].going.push(displayName)
+      else if (rsvp.status === 'maybe') rsvpsByShow[rsvp.show_id].maybe.push(displayName)
+      else if (rsvp.status === 'not_going') rsvpsByShow[rsvp.show_id].not_going.push(displayName)
     }
 
     const now = new Date().toISOString()
@@ -122,7 +120,9 @@ export async function GET(request: NextRequest) {
     const upcoming = allShows.filter(s => s.date_time >= now)
     const past = allShows.filter(s => s.date_time < now).reverse()
 
-    return NextResponse.json({ upcoming, past })
+    const response = NextResponse.json({ upcoming, past })
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

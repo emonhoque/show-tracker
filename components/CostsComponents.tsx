@@ -22,11 +22,10 @@ import { formatNameForDisplay } from '@/lib/validation'
 
 interface AddCostRowProps {
   showId: string
-  userName: string
   onCostAdded: (cost: ShowCost) => void
 }
 
-export function AddCostRow({ showId, userName, onCostAdded }: AddCostRowProps) {
+export function AddCostRow({ showId, onCostAdded }: AddCostRowProps) {
   const [category, setCategory] = useState<string>('ticket')
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
@@ -51,7 +50,6 @@ export function AddCostRow({ showId, userName, onCostAdded }: AddCostRowProps) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          user: userName,
           category,
           amount_minor: minorUnits,
           note: note.trim() || null,
@@ -78,7 +76,7 @@ export function AddCostRow({ showId, userName, onCostAdded }: AddCostRowProps) {
     } finally {
       setSubmitting(false)
     }
-  }, [amount, category, note, showId, userName, onCostAdded, showToast])
+  }, [amount, category, note, showId, onCostAdded, showToast])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
@@ -190,12 +188,11 @@ export function AddCostRow({ showId, userName, onCostAdded }: AddCostRowProps) {
 
 interface EditCostRowProps {
   cost: ShowCost
-  userName: string
   onCostUpdated: (cost: ShowCost) => void
   onCancel: () => void
 }
 
-export function EditCostRow({ cost, userName, onCostUpdated, onCancel }: EditCostRowProps) {
+export function EditCostRow({ cost, onCostUpdated, onCancel }: EditCostRowProps) {
   const [category, setCategory] = useState(cost.category)
   const [amount, setAmount] = useState(formatMinorToDecimal(cost.amount_minor))
   const [note, setNote] = useState(cost.note || '')
@@ -218,7 +215,6 @@ export function EditCostRow({ cost, userName, onCostUpdated, onCancel }: EditCos
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          user: userName,
           category,
           amount_minor: minorUnits,
           note: note.trim() || null,
@@ -240,7 +236,7 @@ export function EditCostRow({ cost, userName, onCostUpdated, onCancel }: EditCos
     } finally {
       setSubmitting(false)
     }
-  }, [amount, category, note, cost.id, userName, onCostUpdated, showToast])
+  }, [amount, category, note, cost.id, onCostUpdated, showToast])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
@@ -318,11 +314,10 @@ interface DeleteCostDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   cost: ShowCost | null
-  userName: string
   onDeleted: (costId: string) => void
 }
 
-export function DeleteCostDialog({ open, onOpenChange, cost, userName, onDeleted }: DeleteCostDialogProps) {
+export function DeleteCostDialog({ open, onOpenChange, cost, onDeleted }: DeleteCostDialogProps) {
   const [loading, setLoading] = useState(false)
   const { showToast } = useToast()
 
@@ -330,7 +325,7 @@ export function DeleteCostDialog({ open, onOpenChange, cost, userName, onDeleted
     if (!cost) return
     setLoading(true)
     try {
-      const res = await fetch(`/api/costs/${cost.id}?user=${encodeURIComponent(userName)}`, {
+      const res = await fetch(`/api/costs/${cost.id}`, {
         method: 'DELETE',
       })
 
@@ -383,19 +378,17 @@ export function DeleteCostDialog({ open, onOpenChange, cost, userName, onDeleted
 
 interface CostItemRowProps {
   cost: ShowCost
-  userName: string
   onUpdated: (cost: ShowCost) => void
   onDelete: (cost: ShowCost) => void
 }
 
-export function CostItemRow({ cost, userName, onUpdated, onDelete }: CostItemRowProps) {
+export function CostItemRow({ cost, onUpdated, onDelete }: CostItemRowProps) {
   const [editing, setEditing] = useState(false)
 
   if (editing) {
     return (
       <EditCostRow
         cost={cost}
-        userName={userName}
         onCostUpdated={(updated) => {
           onUpdated(updated)
           setEditing(false)
@@ -461,11 +454,10 @@ interface ShowCostsCardProps {
     }
   }
   isPast: boolean
-  userName: string
   onCostsChanged: () => void
 }
 
-export function ShowCostsCard({ show, isPast, userName, onCostsChanged }: ShowCostsCardProps) {
+export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardProps) {
   const [expanded, setExpanded] = useState(false)
   const [costs, setCosts] = useState<ShowCost[]>(show.costs)
   const [deletingCost, setDeletingCost] = useState<ShowCost | null>(null)
@@ -639,7 +631,6 @@ export function ShowCostsCard({ show, isPast, userName, onCostsChanged }: ShowCo
                   <CostItemRow
                     key={cost.id}
                     cost={cost}
-                    userName={userName}
                     onUpdated={handleCostUpdated}
                     onDelete={setDeletingCost}
                   />
@@ -647,7 +638,6 @@ export function ShowCostsCard({ show, isPast, userName, onCostsChanged }: ShowCo
 
                 <AddCostRow
                   showId={show.id}
-                  userName={userName}
                   onCostAdded={handleCostAdded}
                 />
               </div>
@@ -660,7 +650,6 @@ export function ShowCostsCard({ show, isPast, userName, onCostsChanged }: ShowCo
         open={!!deletingCost}
         onOpenChange={(open) => { if (!open) setDeletingCost(null) }}
         cost={deletingCost}
-        userName={userName}
         onDeleted={handleCostDeleted}
       />
 

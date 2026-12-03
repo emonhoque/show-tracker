@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/db'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getArtist, mapSpotifyArtistToArtist, isSpotifyConfigured } from '@/lib/spotify'
 
 export async function GET() {
   try {
+    const { user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { data: artists, error } = await supabase
       .from('artists')
       .select('*')
@@ -24,18 +30,31 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const { supabase: userClient, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     if (!isSpotifyConfigured) {
-      return NextResponse.json({ 
+      return NextResponse.json({
         error: 'Spotify API not configured',
         message: 'Please add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to your environment variables to use this feature.'
       }, { status: 503 })
     }
 
-    const { spotifyId, createdBy } = await request.json()
+    const { spotifyId } = await request.json()
 
     if (!spotifyId) {
       return NextResponse.json({ error: 'Spotify ID is required' }, { status: 400 })
     }
+
+    // Identity comes from the session, never from the request body.
+    const { data: profile } = await userClient
+      .from('profiles')
+      .select('display_name')
+      .eq('id', user.id)
+      .single()
+    const createdBy = profile?.display_name || null
 
     // Check if artist already exists
     const { data: existingArtist } = await supabase

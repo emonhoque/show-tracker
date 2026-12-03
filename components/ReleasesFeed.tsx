@@ -30,10 +30,9 @@ interface ReleasesFeedProps {
   limit?: number
   days?: number
   weeks?: number
-  userName?: string | null
 }
 
-export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, userName }: ReleasesFeedProps) {
+export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedProps) {
   const [releases, setReleases] = useState<ReleaseWithArtist[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -358,7 +357,6 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, userName }: Rel
           isRefreshing={isRefreshing}
           onArtistAdded={handleArtistAdded}
           onArtistRemoved={handleArtistRemoved}
-          userName={userName}
         />
       </div>
 

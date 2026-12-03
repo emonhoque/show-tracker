@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { PageHeader } from '@/components/PageHeader'
 import { useToast } from '@/components/ui/toast'
 import { DollarSign, ChevronDown, CalendarDays, History } from 'lucide-react'
-import { formatNameForDisplay } from '@/lib/validation'
+import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import {
   type CostsSummary,
   type ShowWithCosts,
@@ -15,13 +15,16 @@ import {
 import { ShowCostsCard } from '@/components/CostsComponents'
 import { ProfileTabs } from '@/components/ProfileTabs'
 
+interface Profile {
+  display_name: string
+}
+
 const fmtUSD = (value: number) =>
   '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export default function MyShowsPage() {
   const [mounted, setMounted] = useState(false)
-  const [authenticated, setAuthenticated] = useState(false)
-  const [userName, setUserName] = useState<string | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
   const [summary, setSummary] = useState<CostsSummary | null>(null)
   const [upcoming, setUpcoming] = useState<ShowWithCosts[]>([])
@@ -33,22 +36,34 @@ export default function MyShowsPage() {
   const router = useRouter()
   const { showToast } = useToast()
 
+  // Load the signed-in member's own profile (replaces the old localStorage
+  // identity gate, P1-APP-10).
   useEffect(() => {
     setMounted(true)
-    const storedName = localStorage.getItem('userName')
-    if (storedName) {
-      setUserName(storedName)
-      setAuthenticated(true)
+    let cancelled = false
+    fetch('/api/profile')
+      .then((res) => {
+        if (res.status === 401) {
+          router.push('/auth/login')
+          return null
+        }
+        return res.ok ? res.json() : null
+      })
+      .then((data) => {
+        if (!cancelled && data) setProfile(data)
+      })
+      .catch((err) => console.error('Failed to load profile:', err))
+    return () => {
+      cancelled = true
     }
-  }, [])
+  }, [router])
 
   const fetchData = useCallback(async () => {
-    if (!userName) return
     setLoading(true)
     try {
       const [summaryRes, showsRes] = await Promise.all([
-        fetch(`/api/costs/summary?year=${selectedYear}&user=${encodeURIComponent(userName)}`),
-        fetch(`/api/costs/shows?year=${selectedYear}&user=${encodeURIComponent(userName)}`),
+        fetch(`/api/costs/summary?year=${selectedYear}`),
+        fetch(`/api/costs/shows?year=${selectedYear}`),
       ])
 
       if (summaryRes.ok) {
@@ -67,19 +82,18 @@ export default function MyShowsPage() {
     } finally {
       setLoading(false)
     }
-  }, [selectedYear, userName, showToast])
+  }, [selectedYear, showToast])
 
   useEffect(() => {
-    if (authenticated && userName) {
+    if (profile) {
       fetchData()
     }
-  }, [selectedYear, authenticated, userName, fetchData])
+  }, [selectedYear, profile, fetchData])
 
-  const handleLogout = () => {
-    localStorage.removeItem('userName')
-    setAuthenticated(false)
-    setUserName(null)
-    router.push('/')
+  const handleLogout = async () => {
+    const supabase = createSupabaseBrowserClient()
+    await supabase.auth.signOut()
+    router.push('/auth/login')
   }
 
   const generateYearOptions = () => {
@@ -91,7 +105,7 @@ export default function MyShowsPage() {
     return years
   }
 
-  if (!mounted) {
+  if (!mounted || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
@@ -102,16 +116,11 @@ export default function MyShowsPage() {
     )
   }
 
-  if (!authenticated) {
-    router.push('/')
-    return null
-  }
-
   return (
     <div className="min-h-screen bg-background">
       <PageHeader
         title="My Profile"
-        subtitle={userName ? `Welcome, ${formatNameForDisplay(userName)}` : undefined}
+        subtitle={`Welcome, ${profile.display_name}`}
         backHref="/"
         showHome
         showLogout
@@ -179,7 +188,6 @@ export default function MyShowsPage() {
                     key={show.id}
                     show={show}
                     isPast={false}
-                    userName={userName!}
                     onCostsChanged={fetchData}
                   />
                 ))}
@@ -200,7 +208,6 @@ export default function MyShowsPage() {
                     key={show.id}
                     show={show}
                     isPast={true}
-                    userName={userName!}
                     onCostsChanged={fetchData}
                   />
                 ))}

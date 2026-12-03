@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/db'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getArtistAlbums, mapSpotifyReleaseToRelease, isSpotifyConfigured } from '@/lib/spotify'
 
 async function fetchReleasesForAllArtists() {
@@ -116,6 +117,11 @@ async function fetchReleasesForAllArtists() {
 
 export async function GET(request: NextRequest) {
   try {
+    const { user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { searchParams } = new URL(request.url)
     const limit = parseInt(searchParams.get('limit') || '50')
     const page = parseInt(searchParams.get('page') || '1')
@@ -166,6 +172,11 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const { user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     if (!isSpotifyConfigured) {
       return NextResponse.json({ 
         error: 'Spotify API not configured',

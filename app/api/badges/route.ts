@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { validateUserName } from '@/lib/validation'
+import { NextResponse } from 'next/server'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { normalizeNameForStorage } from '@/lib/validation'
 import {
   getUserBadgesGrouped,
   evaluateAndUnlockBadges,
@@ -10,29 +11,34 @@ import {
 } from '@/lib/badges'
 
 /**
- * GET /api/badges?user=<name>
- * Returns badges grouped by scope (lifetime + per-year).
- * Also triggers a fresh evaluation so the response is always up-to-date.
+ * GET /api/badges
+ * Returns the signed-in member's own badges, grouped by scope (lifetime +
+ * per-year). Also triggers a fresh evaluation so the response is always
+ * up-to-date.
+ *
+ * lib/badges.ts still keys evaluation by legacy display name, not user_id —
+ * bridge via the member's own profile name until it's converted (tracked in
+ * docs/v2/PROGRESS.md), same as app/api/rsvp/route.ts.
  */
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
-    const user = request.nextUrl.searchParams.get('user')
+    const { supabase, user } = await getAuthenticatedUser()
     if (!user) {
-      return NextResponse.json(
-        { error: 'Missing required query parameter: user' },
-        { status: 400 },
-      )
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const nameValidation = validateUserName(user)
-    if (!nameValidation.isValid) {
-      return NextResponse.json(
-        { error: nameValidation.error },
-        { status: 400 },
-      )
+    const { data: profile, error: profileError } = await supabase
+      .from('profiles')
+      .select('display_name')
+      .eq('id', user.id)
+      .single()
+
+    if (profileError || !profile?.display_name) {
+      console.error('Database error:', profileError)
+      return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
     }
 
-    const userId = nameValidation.sanitizedValue!
+    const userId = normalizeNameForStorage(profile.display_name)
 
     // Evaluate first so the response includes any newly unlocked badges
     const newBadges = await evaluateAndUnlockBadges(userId)
@@ -63,7 +69,7 @@ export async function GET(request: NextRequest) {
       total: totalYearPerYear,
     }))
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       lifetime,
       years,
       secretArtists: grouped.secretArtists,
@@ -77,6 +83,8 @@ export async function GET(request: NextRequest) {
         unlockedByYear,
       },
     })
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
   } catch (error) {
     console.error('Badges API error:', error)
     return NextResponse.json(

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
-import { validateUserName } from '@/lib/validation'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 import {
   getCategoryLabel,
   getCategoryEmoji,
@@ -11,19 +10,13 @@ import {
 
 export async function GET(request: NextRequest) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { searchParams } = new URL(request.url)
     const yearParam = searchParams.get('year')
-    const userParam = searchParams.get('user')
-
-    if (!userParam) {
-      return NextResponse.json({ error: 'User parameter is required' }, { status: 400 })
-    }
-
-    const nameValidation = validateUserName(userParam)
-    if (!nameValidation.isValid) {
-      return NextResponse.json({ error: nameValidation.error }, { status: 400 })
-    }
-    const userName = nameValidation.sanitizedValue!
 
     const year = yearParam ? parseInt(yearParam) : new Date().getFullYear()
     if (isNaN(year) || year < 2020 || year > 2100) {
@@ -36,7 +29,7 @@ export async function GET(request: NextRequest) {
     const { data: rsvps, error: rsvpError } = await supabase
       .from('rsvps')
       .select('show_id')
-      .eq('name', userName)
+      .eq('user_id', user.id)
       .eq('status', 'going')
 
     if (rsvpError) {
@@ -83,7 +76,7 @@ export async function GET(request: NextRequest) {
     const { data: costs, error: costsError } = await supabase
       .from('show_costs')
       .select('*')
-      .eq('user_id', userName)
+      .eq('user_id', user.id)
       .in('show_id', attendedShowIds)
 
     if (costsError) {
@@ -173,7 +166,9 @@ export async function GET(request: NextRequest) {
       cost_per_artist: costPerArtist,
     }
 
-    return NextResponse.json(summary)
+    const response = NextResponse.json(summary)
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

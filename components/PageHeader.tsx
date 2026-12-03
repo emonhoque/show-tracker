@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { ThemeToggle } from '@/components/ThemeToggle'
 import { useTheme } from '@/components/ThemeProvider'
+import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { Plus, LogOut, Menu, User, ArrowLeft, Home, Moon, Sun } from 'lucide-react'
 import {
   DropdownMenu,
@@ -56,10 +57,13 @@ export function PageHeader({
   const handleLogout = () => {
     if (onLogout) {
       onLogout()
-    } else {
-      localStorage.removeItem('userName')
-      router.push('/')
+      return
     }
+    // Default fallback for pages that don't supply their own onLogout: a
+    // real Supabase sign-out, matching the session-based identity model
+    // (P1-APP-10) instead of the old localStorage flag.
+    const supabase = createSupabaseBrowserClient()
+    supabase.auth.signOut().then(() => router.push('/auth/login'))
   }
 
   const hasAddShow = !!(onAddShow || addShowHref)

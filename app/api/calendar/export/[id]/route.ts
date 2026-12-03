@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/db'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { showToCalendarEvent, generateICSContent, validateShowForCalendar, getDefaultDuration } from '@/lib/calendar'
 
 export async function GET(
@@ -7,8 +8,13 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { id } = await params
-    
+
     // Get the show from database
     const { data: show, error } = await supabase
       .from('shows')
