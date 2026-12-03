@@ -5,7 +5,6 @@ import { Search, X, Minimize2, Maximize2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { PasswordGate } from '@/components/PasswordGate'
 import { ShowCard } from '@/components/ShowCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { AddShowModal } from '@/components/AddShowModal'
@@ -17,15 +16,23 @@ import { RSVPFilter } from '@/components/RSVPFilter'
 import { RSVPFilterSkeleton } from '@/components/RSVPFilterSkeleton'
 import { ReleasesFeed } from '@/components/ReleasesFeed'
 import { Show, RSVPSummary } from '@/lib/types'
-import { formatNameForDisplay } from '@/lib/validation'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 import { useToast } from '@/components/ui/toast'
 import { PageHeader } from '@/components/PageHeader'
+import { useRouter } from 'next/navigation'
+import { createSupabaseBrowserClient } from '@/lib/supabase/client'
+
+interface Profile {
+  id: string
+  display_name: string
+  avatar_url: string | null
+  is_admin: boolean
+}
 
 export default function Home() {
+  const router = useRouter()
   const [mounted, setMounted] = useState(false)
-  const [authenticated, setAuthenticated] = useState(false)
-  const [userName, setUserName] = useState<string | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
   const [upcomingShows, setUpcomingShows] = useState<Show[]>([])
   const [pastShows, setPastShows] = useState<Show[]>([])
   const [rsvpsData, setRsvpsData] = useState<Record<string, RSVPSummary>>({})
@@ -66,14 +73,32 @@ export default function Home() {
   // Check if component is mounted on client side
   useEffect(() => {
     setMounted(true)
-    const storedName = localStorage.getItem('userName')
-    if (storedName) {
-      setUserName(storedName)
-      setAuthenticated(true)
-    }
     const compactMatch = document.cookie.match(/(?:^|;\s*)showCardCompact=([^;]+)/)
     if (compactMatch) setIsCompact(compactMatch[1] === 'true')
   }, [])
+
+  // Identity comes from the authenticated session, never localStorage
+  // (P1-APP-10). proxy.ts already redirects an unauthenticated request to
+  // /auth/login before this page is served; this fetch also covers a
+  // session that expires after the page has loaded.
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/profile', { headers: { 'Cache-Control': 'no-cache' } })
+      .then(async (response) => {
+        if (cancelled) return
+        if (response.status === 401) {
+          router.push('/auth/login')
+          return
+        }
+        if (response.ok) {
+          setProfile(await response.json())
+        }
+      })
+      .catch((error) => console.error('Error loading profile:', error))
+    return () => {
+      cancelled = true
+    }
+  }, [router])
 
   const { showToast } = useToast()
 
@@ -194,12 +219,12 @@ export default function Home() {
     }
   }, [cacheVersion])
 
-  // Fetch shows when authenticated
+  // Fetch shows once the session's profile has loaded
   useEffect(() => {
-    if (authenticated) {
+    if (profile) {
       fetchShows()
     }
-  }, [authenticated, fetchShows])
+  }, [profile, fetchShows])
 
   // Scroll to show if URL has a hash (e.g., #show-123)
   useEffect(() => {
@@ -274,11 +299,6 @@ export default function Home() {
     
     setFilteredUpcomingShows(filtered)
   }, [selectedStatusFilters, selectedPeopleFilters, upcomingShows, rsvpsData])
-
-  const handleAuthentication = (name: string) => {
-    setUserName(name)
-    setAuthenticated(true)
-  }
 
   // Filter functions
   const handleStatusFilterToggle = (filter: string) => {
@@ -502,17 +522,20 @@ export default function Home() {
     }
   }
 
-  const handleLogout = () => {
-    localStorage.removeItem('userName')
-    setAuthenticated(false)
-    setUserName(null)
+  const handleLogout = async () => {
+    const supabase = createSupabaseBrowserClient()
+    await supabase.auth.signOut()
+    setProfile(null)
     setUpcomingShows([])
     setPastShows([])
+    router.push('/auth/login')
   }
 
 
-  // Show loading state until component is mounted
-  if (!mounted) {
+  // Show loading state until component is mounted and the session's
+  // profile has loaded (proxy.ts already gates unauthenticated requests
+  // to this route before it's served)
+  if (!mounted || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
@@ -523,15 +546,11 @@ export default function Home() {
     )
   }
 
-  if (!authenticated) {
-    return <PasswordGate onSuccess={handleAuthentication} />
-  }
-
   return (
     <div className="min-h-screen bg-background">
       <PageHeader
         title="Show Tracker"
-        subtitle={userName ? `Welcome, ${formatNameForDisplay(userName)}` : undefined}
+        subtitle={`Welcome, ${profile.display_name}`}
         onAddShow={() => setShowAddModal(true)}
         showMyProfile
         showLogout
@@ -628,6 +647,7 @@ export default function Home() {
                       show={show}
                       isPast={false}
                       rsvps={rsvpsData[show.id] || { going: [], maybe: [], not_going: [] }}
+                      isAdmin={profile.is_admin}
                       onEdit={handleEditShow}
                       onDelete={handleDeleteShow}
                       onRSVPUpdate={() => updateRSVPs(show.id)}
@@ -701,6 +721,7 @@ export default function Home() {
                           show={show}
                           isPast={true}
                           rsvps={rsvpsData[show.id] || { going: [], maybe: [], not_going: [] }}
+                          isAdmin={profile.is_admin}
                           onEdit={handleEditShow}
                           onDelete={handleDeleteShow}
                           onRSVPUpdate={() => updateRSVPs(show.id)}
@@ -730,7 +751,7 @@ export default function Home() {
           </TabsContent>
           
           <TabsContent value="releases" className="space-y-6">
-            <ReleasesFeed userName={userName} weeks={13} />
+            <ReleasesFeed userName={profile.display_name} weeks={13} />
           </TabsContent>
         </Tabs>
       </main>

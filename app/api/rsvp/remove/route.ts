@@ -1,49 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
-import { validateUserName } from '@/lib/validation'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json()
-    const { show_id, name } = body
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
 
-    // Validate required fields
-    if (!show_id || !name) {
+    const body = await request.json()
+    const { show_id } = body
+
+    if (!show_id) {
       return NextResponse.json(
         { error: 'Missing required fields' },
         { status: 400 }
       )
     }
 
-    // Validate and sanitize user name
-    const nameValidation = validateUserName(name)
-    if (!nameValidation.isValid) {
-      return NextResponse.json({ error: nameValidation.error }, { status: 400 })
-    }
-
-    // Check if the show is in the past
-    const { data: show, error: showError } = await supabase
-      .from('shows')
-      .select('date_time')
-      .eq('id', show_id)
-      .single()
-
-    if (showError || !show) {
-      return NextResponse.json(
-        { error: 'Show not found' },
-        { status: 404 }
-      )
-    }
-
     // Allow RSVP removal for both past and future shows
     // (Users should be able to clear their "I went!" status for past shows)
 
-    // Delete the RSVP record with sanitized name
+    // Delete only the signed-in member's own RSVP (RLS enforces this too).
     const { error } = await supabase
       .from('rsvps')
       .delete()
       .eq('show_id', show_id)
-      .eq('name', nameValidation.sanitizedValue)
+      .eq('user_id', user.id)
 
     if (error) {
       console.error('Database error:', error)

@@ -21,6 +21,9 @@ export interface Show {
   notes?: string | null
   show_artists?: ShowArtist[]
   created_at: string
+  // Set by /api/shows/upcoming and /api/shows/past from the session user's
+  // own RSVP row; never trust a client-supplied name for this (P1-25).
+  myStatus?: 'going' | 'maybe' | 'not_going' | null
 }
 
 export interface RSVP {

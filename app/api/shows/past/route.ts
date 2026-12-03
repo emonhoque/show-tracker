@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
 import { RSVPSummary } from '@/lib/types'
 
 export async function GET(request: NextRequest) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { searchParams } = new URL(request.url)
     const page = parseInt(searchParams.get('page') || '1')
     const limit = parseInt(searchParams.get('limit') || '20')
@@ -14,7 +20,7 @@ export async function GET(request: NextRequest) {
       .from('shows')
       .select(`
         *,
-        rsvps(name, status)
+        rsvps(name, status, user_id)
       `, { count: 'exact' })
       .lt('date_time', new Date().toISOString())
       .order('date_time', { ascending: false })
@@ -28,6 +34,9 @@ export async function GET(request: NextRequest) {
       )
     }
 
+    const allRsvps = (shows || []).flatMap((show) => show.rsvps || [])
+    const profileNames = await fetchProfileDisplayNames(supabase, allRsvps)
+
     // Process shows and organize RSVPs
     const processedShows = (shows || []).map(show => {
       const rsvps: RSVPSummary = {
@@ -35,16 +44,21 @@ export async function GET(request: NextRequest) {
         maybe: [],
         not_going: []
       }
+      let myStatus: 'going' | 'maybe' | 'not_going' | null = null
 
       // Group RSVPs by status
       if (show.rsvps && Array.isArray(show.rsvps)) {
-        show.rsvps.forEach((rsvp: { name: string; status: string }) => {
+        show.rsvps.forEach((rsvp: { name: string | null; status: 'going' | 'maybe' | 'not_going'; user_id: string | null }) => {
+          const name = rsvpDisplayName(rsvp, profileNames)
           if (rsvp.status === 'going') {
-            rsvps.going.push(rsvp.name)
+            rsvps.going.push(name)
           } else if (rsvp.status === 'maybe') {
-            rsvps.maybe.push(rsvp.name)
+            rsvps.maybe.push(name)
           } else if (rsvp.status === 'not_going') {
-            rsvps.not_going.push(rsvp.name)
+            rsvps.not_going.push(name)
+          }
+          if (rsvp.user_id === user.id) {
+            myStatus = rsvp.status
           }
         })
       }
@@ -54,7 +68,8 @@ export async function GET(request: NextRequest) {
       const { rsvps: _rsvps, ...showWithoutRsvps } = show
       return {
         ...showWithoutRsvps,
-        rsvps
+        rsvps,
+        myStatus
       }
     })
 
@@ -71,11 +86,12 @@ export async function GET(request: NextRequest) {
         hasPrev: page > 1
       }
     })
-    
-    // Add caching with revalidation for past shows
-    response.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300')
-    response.headers.set('ETag', `"past-shows-${Math.floor(Date.now() / 60000)}"`)
-    
+
+    // The response now carries the caller's own myStatus — no longer safe to
+    // cache publicly/shared (proxy.ts applies the same private,no-store
+    // policy to every authenticated API response; set explicitly here too).
+    response.headers.set('Cache-Control', 'private, no-store')
+
     return response
   } catch (error) {
     console.error('API error:', error)

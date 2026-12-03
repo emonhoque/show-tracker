@@ -1,19 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { bostonToUTC } from '@/lib/time'
 import { discordService, ShowData } from '@/lib/discord'
-import { 
-  validateTitle, 
-  validateVenue, 
-  validateCity, 
-  validateUrl, 
-  validateNotes, 
-  validateDate, 
-  validateTime 
+import {
+  validateTitle,
+  validateVenue,
+  validateCity,
+  validateUrl,
+  validateNotes,
+  validateDate,
+  validateTime
 } from '@/lib/validation'
 
 export async function POST(request: NextRequest) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const body = await request.json()
     const { title, date_local, time_local, city, venue, ticket_url, google_photos_url, poster_url, notes, show_artists } = body
 
