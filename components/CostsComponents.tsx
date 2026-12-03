@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useRef, useCallback, useEffect } from 'react'
+import React, { useState, useRef, useCallback } from 'react'
 import Image from 'next/image'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -471,9 +471,12 @@ export function ShowCostsCard({ show, isPast, userName, onCostsChanged }: ShowCo
   const [deletingCost, setDeletingCost] = useState<ShowCost | null>(null)
   const [posterOpen, setPosterOpen] = useState(false)
 
-  useEffect(() => {
+  // Resync local costs when the parent passes a new list (adjusted during render)
+  const [prevShowCosts, setPrevShowCosts] = useState(show.costs)
+  if (show.costs !== prevShowCosts) {
+    setPrevShowCosts(show.costs)
     setCosts(show.costs)
-  }, [show.costs])
+  }
 
   const showDate = new Date(show.date_time)
   const dateStr = showDate.toLocaleDateString('en-US', {

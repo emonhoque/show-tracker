@@ -26,10 +26,12 @@ export function ImageModal({ open, onOpenChange, src, alt, images }: ImageModalP
     setCurrentIndex(i => (i - 1 + allImages.length) % allImages.length)
   }, [allImages.length])
 
-  // Reset index when modal opens
-  useEffect(() => {
+  // Reset index when the modal opens (state adjusted during render, not in an effect)
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
     if (open) setCurrentIndex(0)
-  }, [open])
+  }
 
   // Prevent body scroll when modal is open
   useEffect(() => {

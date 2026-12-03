@@ -1,0 +1,219 @@
+// Local validation of supabase/migrations against PGlite (Postgres 17 in WASM)
+// with stubbed Supabase roles and auth schema. Synthetic data only.
+// This is a LOCAL SIMULATION: it does not replace verification on the V2 project.
+//
+// Usage: npm run test:db   (or: node tests/db/run-migration-tests.mjs [migrations-dir])
+// Files are applied in filename order; the first file must be the baseline.
+import { PGlite } from '@electric-sql/pglite'
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
+import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+
+const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+const db = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
+let pass = 0, fail = 0
+const ok = (name, cond, detail = '') => {
+  if (cond) { pass++; console.log('  PASS', name) } else { fail++; console.log('  FAIL', name, detail) }
+}
+const q = async (sql, params) => (await db.query(sql, params)).rows
+const expectError = async (name, sql, re) => {
+  try { await db.exec(sql); ok(name, false, '(no error)') }
+  catch (e) { ok(name, re ? re.test(e.message) : true, e.message) }
+}
+
+const ALEX = '00000000-0000-0000-0000-00000000000a'
+const BOB = '00000000-0000-0000-0000-00000000000b'
+const MAL = '00000000-0000-0000-0000-00000000000c'
+const ADMIN = '00000000-0000-0000-0000-0000000000ad'
+const S1 = '10000000-0000-0000-0000-000000000001'
+const S2 = '10000000-0000-0000-0000-000000000002'
+const A1 = '20000000-0000-0000-0000-000000000001'
+const sha = (t) => createHash('sha256').update(t).digest('hex')
+
+// --- Supabase stubs --------------------------------------------------------
+await db.exec(`
+  create role anon nologin; create role authenticated nologin;
+  create role service_role nologin bypassrls; create role supabase_auth_admin nologin;
+  create schema extensions; create schema auth;
+  create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz,
+    raw_user_meta_data jsonb default '{}'::jsonb, is_anonymous boolean default false);
+  create function auth.uid() returns uuid language sql stable as
+    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  create function auth.jwt() returns jsonb language sql stable as
+    $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
+  grant usage on schema auth, extensions, public to anon, authenticated, service_role, supabase_auth_admin;
+  grant execute on function auth.uid(), auth.jwt() to anon, authenticated, service_role;
+`)
+
+const files = readdirSync(dir).filter(f => f.endsWith('.sql')).sort()
+console.log('Migrations:', files.length)
+const apply = async (f) => {
+  try { await db.exec(readFileSync(join(dir, f), 'utf8')); ok(`apply ${f}`, true) }
+  catch (e) { ok(`apply ${f}`, false, e.message); throw e }
+}
+
+// 1. Baseline, then synthetic V1-shaped data (simulates production import)
+await apply(files[0])
+await db.exec(`
+  insert into public.shows (id, title, date_time, venue, time_local) values
+    ('${S1}', 'Show One', now() - interval '30 days', 'Venue A', '20:00'),
+    ('${S2}', 'Show Two', now() + interval '30 days', 'Venue B', '21:00');
+  insert into public.artists (id, artist_name, spotify_id) values ('${A1}', 'Artist', 'sp1');
+  insert into public.rsvps (show_id, name, status) values
+    ('${S1}', 'Alex', 'going'), ('${S1}', 'alex', 'maybe'),
+    ('${S2}', 'Alex', 'going'), ('${S1}', 'Sam', 'going');
+  insert into public.show_costs (show_id, user_id, category, amount_minor) values
+    ('${S1}', 'Alex', 'ticket', 5000), ('${S1}', 'Sam', 'ticket', 7000);
+  insert into public.user_badges (user_id, badge_key) values
+    ('Alex', 'first_show'), ('alex', 'first_show'), ('Sam', 'first_show');
+  insert into public.merch_items (user_id, artist_name, name) values ('Alex', 'Artist', 'Shirt');
+  insert into public.user_artists (user_id, artist_id) values ('Alex', '${A1}'), ('alex', '${A1}');
+  insert into public.secret_badge_definitions (key, spotify_id, name, description)
+    values ('secret1', 'sp-secret', 'Secret', 'Hidden');
+`)
+ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
+
+for (const f of files.slice(1)) await apply(f)
+
+console.log('Schema checks')
+ok('18 V1 tables + 5 V2 tables', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 23)
+ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
+ok('RLS enabled on all public tables', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
+ok('legacy identities seeded (Alex, alex, Sam)', (await q('select count(*)::int c from legacy_identities'))[0].c === 3)
+ok('legacy values preserved', (await q(`select count(*)::int c from show_costs where legacy_user_name in ('Alex','Sam')`))[0].c === 2)
+ok('seed is idempotent', (await q('select private.seed_legacy_identities() n'))[0].n === 0)
+
+console.log('Signup hook')
+await db.exec(`
+  insert into public.invitations (email, token_hash, expires_at) values
+    ('alex@example.com', '${sha('tok-alex')}', now() + interval '7 days'),
+    ('bob@example.com',  '${sha('tok-bob')}',  now() + interval '7 days'),
+    ('admin@example.com','${sha('tok-admin')}',now() + interval '7 days'),
+    ('old@example.com',  '${sha('tok-old')}',  now() + interval '1 second');
+`)
+const hook = async (user) => (await q('select public.hook_before_user_created($1::jsonb) r', [JSON.stringify({ metadata: {}, user })]))[0].r
+const u = (email, provider, meta = {}, anon = false) => ({ email, app_metadata: { provider, providers: [provider] }, user_metadata: meta, is_anonymous: anon })
+ok('email + correct token allowed', JSON.stringify(await hook(u('Alex@Example.com', 'email', { invite_token: 'tok-alex' }))) === '{}')
+ok('email + wrong token rejected', !!(await hook(u('alex@example.com', 'email', { invite_token: 'nope' }))).error)
+ok('email + missing token rejected', !!(await hook(u('alex@example.com', 'email'))).error)
+ok('google with invitation allowed', JSON.stringify(await hook(u('bob@example.com', 'google'))) === '{}')
+ok('google without invitation rejected', !!(await hook(u('mallory@example.com', 'google'))).error)
+ok('other provider rejected', !!(await hook(u('bob@example.com', 'github'))).error)
+ok('anonymous rejected', !!(await hook(u('', 'anonymous', {}, true))).error)
+await db.exec(`select pg_sleep(1.2)`)
+ok('expired invitation rejected', !!(await hook(u('old@example.com', 'google'))).error)
+await expectError('duplicate open invitation blocked', `insert into public.invitations (email, token_hash, expires_at) values ('alex@example.com', '${sha('x')}', now() + interval '1 day')`, /invitations_one_open_per_email/)
+await expectError('invitation > 30 days rejected', `insert into public.invitations (email, token_hash, expires_at) values ('z@example.com', '${sha('z')}', now() + interval '31 days')`, /invitations_expiry_window/)
+
+console.log('auth.users triggers')
+await db.exec(`
+  insert into auth.users (id, email, raw_user_meta_data) values
+    ('${ALEX}', 'alex@example.com', '{"invite_token":"tok-alex","display_name":"Alex"}'),
+    ('${BOB}', 'bob@example.com', '{"full_name":"Bob B"}'),
+    ('${ADMIN}', 'admin@example.com', '{}'),
+    ('${MAL}', 'mallory@example.com', '{}');
+`)
+ok('invite token never persisted', (await q(`select count(*)::int c from auth.users where raw_user_meta_data ? 'invite_token'`))[0].c === 0)
+ok('invitation consumed (single use)', (await q(`select used_by from invitations where email='alex@example.com'`))[0].used_by === ALEX)
+ok('profiles created for invited users only', (await q('select count(*)::int c from profiles'))[0].c === 3)
+ok('no profile for uninvited account', (await q(`select count(*)::int c from profiles where id='${MAL}'`))[0].c === 0)
+ok('profile display name from metadata', (await q(`select display_name from profiles where id='${BOB}'`))[0].display_name === 'Bob B')
+await db.exec(`insert into app_admins (user_id) values ('${ADMIN}')`)
+
+console.log('Legacy claims')
+await db.exec(`
+  insert into invitation_legacy_identities (invitation_id, legacy_identity_id)
+  select i.id, li.id from invitations i, legacy_identities li
+  where i.email = 'alex@example.com' and li.legacy_name in ('Alex', 'alex');
+  insert into invitation_legacy_identities (invitation_id, legacy_identity_id)
+  select i.id, li.id from invitations i, legacy_identities li
+  where i.email = 'bob@example.com' and li.legacy_name = 'Sam';
+`)
+ok('unverified email cannot claim', (await q(`select private.apply_legacy_claims('${ALEX}') r`))[0].r.status === 'email_not_verified')
+await db.exec(`update auth.users set email_confirmed_at = now()`)
+const r1 = (await q(`select private.apply_legacy_claims('${ALEX}') r`))[0].r
+ok('claim attaches records', r1.identities_newly_claimed === 2 && r1.attached.rsvps === 2 && r1.attached.show_costs === 1 && r1.attached.user_badges === 1 && r1.attached.merch_items === 1 && r1.attached.user_artists === 1, JSON.stringify(r1))
+ok('duplicates left unattached, not deleted', r1.unattached_duplicates === 3, JSON.stringify(r1))
+const r2 = (await q(`select private.apply_legacy_claims('${ALEX}') r`))[0].r
+ok('claim retry is idempotent', r2.identities_newly_claimed === 0 && r2.attached.rsvps === 0, JSON.stringify(r2))
+ok('legacy names kept on claimed rows', (await q(`select count(*)::int c from rsvps where user_id='${ALEX}' and name is not null`))[0].c === 2)
+await q(`select private.apply_legacy_claims('${BOB}')`)
+// Admin mistakenly maps Sam to Alex too -> must not be reassigned
+await db.exec(`insert into invitation_legacy_identities (invitation_id, legacy_identity_id)
+  select i.id, li.id from invitations i, legacy_identities li where i.email='alex@example.com' and li.legacy_name='Sam'`)
+const r3 = (await q(`select private.apply_legacy_claims('${ALEX}') r`))[0].r
+ok('identity claimed by another account is not reassigned', r3.conflicting_identities.includes('Sam') && (await q(`select user_id from legacy_identities where legacy_name='Sam'`))[0].user_id === BOB, JSON.stringify(r3))
+ok('uninvited account claims nothing', (await q(`select private.apply_legacy_claims('${MAL}') r`))[0].r.identities_owned === 0)
+
+console.log('Discord sync compatibility')
+await db.exec(`
+  insert into discord_user_mapping (discord_user_id, user_name, discord_username) values ('d1', 'Sam', 'samd');
+  insert into discord_rsvps (show_id, discord_user_id, discord_guild_id, status) values ('${S2}', 'd1', 'g', 'maybe');
+  update discord_rsvps set status = 'going' where discord_user_id = 'd1';
+`)
+ok('Discord RSVP upserts by (show_id, name)', (await q(`select status from rsvps where show_id='${S2}' and name='Sam'`))[0]?.status === 'going')
+
+// --- RLS as API roles -------------------------------------------------------
+const as = async (role, sub, fn) => {
+  await db.exec(`set role ${role}`)
+  await db.exec(`select set_config('request.jwt.claim.sub', '${sub ?? ''}', false), set_config('request.jwt.claims', '${sub ? JSON.stringify({ sub, role }) : '{}'}', false)`)
+  try { return await fn() } finally { await db.exec('reset role') }
+}
+console.log('RLS / grants: anon')
+await as('anon', null, async () => {
+  await expectError('anon cannot read shows', 'select * from public.shows', /permission denied/)
+  await expectError('anon cannot read profiles', 'select * from public.profiles', /permission denied/)
+  await expectError('anon cannot call claim', 'select public.claim_my_legacy_identities()', /permission denied/)
+  await expectError('anon cannot call hook', `select public.hook_before_user_created('{}'::jsonb)`, /permission denied/)
+})
+console.log('RLS / grants: member (Alex)')
+await as('authenticated', ALEX, async () => {
+  ok('member reads shows', (await q('select count(*)::int c from shows'))[0].c === 2)
+  ok('member sees all community RSVPs incl. unclaimed legacy', (await q('select count(*)::int c from rsvps'))[0].c === 5)
+  ok('member sees only own expenses', (await q('select count(*)::int c from show_costs'))[0].c === 1)
+  ok('member sees only own merch', (await q('select count(*)::int c from merch_items'))[0].c === 1)
+  ok('member reads profiles', (await q('select count(*)::int c from profiles'))[0].c === 3)
+  ok('member reads badges (community)', (await q('select count(*)::int c from user_badges'))[0].c === 3)
+  await expectError('secret badge definitions hidden', 'select * from public.secret_badge_definitions', /permission denied/)
+  await expectError('invitations hidden', 'select * from public.invitations', /permission denied/)
+  await expectError('legacy identities hidden', 'select * from public.legacy_identities', /permission denied/)
+  await expectError('discord tables hidden', 'select * from public.discord_rsvps', /permission denied/)
+  await expectError('cannot RSVP as another user', `insert into rsvps (show_id, user_id, status) values ('${S2}', '${BOB}', 'going')`, /row-level security/)
+  await expectError('one RSVP per show per user', `insert into rsvps (show_id, user_id, status) values ('${S2}', '${ALEX}', 'maybe')`, /rsvps_show_id_user_id_key/)
+  await expectError('cannot write legacy name column', `insert into rsvps (show_id, name, user_id, status) values ('${S2}', 'Bob', '${ALEX}', 'going')`, /permission denied/)
+  await expectError('cannot reassign RSVP owner', `update rsvps set user_id = '${BOB}' where user_id = '${ALEX}'`, /permission denied/)
+  await db.exec(`update rsvps set status = 'maybe' where show_id = '${S2}'`)
+  ok('can update only own RSVP', (await q(`select count(*)::int c from rsvps where show_id='${S2}' and status='maybe'`))[0].c === 1)
+  await db.exec(`insert into show_costs (show_id, user_id, category, amount_minor) values ('${S2}', '${ALEX}', 'travel', 1200)`)
+  await expectError('cannot add expense for another user', `insert into show_costs (show_id, user_id, category, amount_minor) values ('${S2}', '${BOB}', 'travel', 1)`, /row-level security/)
+  await db.exec(`insert into shows (title, date_time, venue, time_local) values ('New', now(), 'V', '19:00')`)
+  ok('member can create show', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 1)
+  await db.exec(`delete from shows where title = 'New'`)
+  ok('non-admin delete affects 0 rows', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 1)
+  await db.exec(`update profiles set display_name = 'Alex V2' where id = '${BOB}'`)
+  ok('cannot edit another profile', (await q(`select display_name from profiles where id='${BOB}'`))[0].display_name === 'Bob B')
+  ok('claim RPC callable by member', (await q('select public.claim_my_legacy_identities() r'))[0].r.status === 'ok')
+  await expectError('admin RPC denied to member', `select public.admin_apply_legacy_claims('${ALEX}')`, /permission denied/)
+  await expectError('cannot follow artist as another user', `insert into user_artists (user_id, artist_id) values ('${BOB}', '${A1}')`, /row-level security/)
+})
+console.log('RLS / grants: admin, uninvited account')
+await as('authenticated', ADMIN, async () => {
+  await db.exec(`delete from shows where title = 'New'`)
+  ok('admin can delete show', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 0)
+})
+await as('authenticated', MAL, async () => {
+  ok('uninvited account sees no shows', (await q('select count(*)::int c from shows'))[0].c === 0)
+  ok('uninvited account sees no RSVPs', (await q('select count(*)::int c from rsvps'))[0].c === 0)
+  await expectError('uninvited account cannot insert show', `insert into shows (title, date_time, venue, time_local) values ('X', now(), 'V', '19:00')`, /row-level security/)
+})
+await as('service_role', null, async () => {
+  ok('service_role reads secret badges', (await q('select count(*)::int c from secret_badge_definitions'))[0].c === 1)
+  await q("insert into artists (artist_name, spotify_id) values ('Guard Test Artist', 'guardtest000000000000x')")
+  const f = await q("select guild_id, channel_id from discord_artist_follows df join artists a on a.id = df.artist_id where a.spotify_id = 'guardtest000000000000x'")
+  ok('artist insert auto-follow has NULL guild/channel (no production IDs)', f.length === 1 && f[0].guild_id === null && f[0].channel_id === null)
+})
+
+console.log(`\n${pass} passed, ${fail} failed`)
+process.exit(fail ? 1 : 0)

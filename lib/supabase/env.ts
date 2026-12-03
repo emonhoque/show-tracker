@@ -1,35 +1,26 @@
-// Supabase environment configuration for V2.
-// Missing values fail loudly: there is no fallback to any other project.
+// Supabase environment configuration for V2 (modern API keys only).
+// Missing or malformed values fail loudly: there is no fallback to legacy
+// keys or to any other project.
+//
+// This module is safe to import from client code: it only reads NEXT_PUBLIC_*
+// values. The secret key getter lives in project-guard.ts (server only).
 
-export function getSupabasePublicEnv(): { url: string; anonKey: string } {
+/** `sb_publishable_…`: opaque, not a JWT. Safe to expose to browsers. */
+export const PUBLISHABLE_KEY_PATTERN = /^sb_publishable_[A-Za-z0-9_-]{16,}$/
+
+/** `sb_secret_…`: opaque, not a JWT. Server only. */
+export const SECRET_KEY_PATTERN = /^sb_secret_[A-Za-z0-9_-]{16,}$/
+
+export function getSupabasePublicEnv(): { url: string; publishableKey: string } {
   // Referenced literally so Next.js can inline them in client bundles.
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  // Publishable key (sb_publishable_...) preferred; legacy anon JWT accepted.
-  // Both are the same V2 public key role; neither falls back to another project.
-  const anonKey =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
   if (!url) throw new Error('Missing NEXT_PUBLIC_SUPABASE_URL (V2 Supabase project URL)')
-  if (!anonKey) {
-    throw new Error('Missing NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (V2 Supabase publishable key)')
+  if (!publishableKey) {
+    throw new Error('Missing NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (V2 publishable key, sb_publishable_…)')
   }
-  return { url, anonKey }
-}
-
-export function getSupabaseServiceEnv(): { url: string; serviceRoleKey: string } {
-  const url = process.env.SUPABASE_URL
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!url) throw new Error('Missing SUPABASE_URL (V2 Supabase project URL)')
-  if (!serviceRoleKey) throw new Error('Missing SUPABASE_SERVICE_ROLE_KEY (V2 service role key)')
-
-  // Guard against mixing projects: server and browser clients must target
-  // the same Supabase project.
-  const publicUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  if (publicUrl && normalize(publicUrl) !== normalize(url)) {
-    throw new Error('SUPABASE_URL and NEXT_PUBLIC_SUPABASE_URL point to different projects')
+  if (!PUBLISHABLE_KEY_PATTERN.test(publishableKey)) {
+    throw new Error('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY must be a modern publishable key (sb_publishable_…)')
   }
-  return { url, serviceRoleKey }
-}
-
-function normalize(url: string): string {
-  return url.trim().replace(/\/+$/, '').toLowerCase()
+  return { url, publishableKey }
 }

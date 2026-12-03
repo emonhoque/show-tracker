@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from 'react'
 
 type Theme = 'dark' | 'light'
 
@@ -22,20 +22,32 @@ const initialState: ThemeProviderState = {
 
 const ThemeProviderContext = createContext<ThemeProviderState>(initialState)
 
+// The stored theme is external state (localStorage). Reading it through
+// useSyncExternalStore keeps SSR/hydration on the default theme and switches
+// to the stored theme right after hydration, as the previous effect did.
+const themeListeners = new Set<() => void>()
+function subscribeToTheme(onChange: () => void) {
+  themeListeners.add(onChange)
+  return () => {
+    themeListeners.delete(onChange)
+  }
+}
+function readStoredTheme(storageKey: string): Theme | null {
+  const stored = localStorage.getItem(storageKey)
+  return stored === 'light' || stored === 'dark' ? stored : null
+}
+
 export function ThemeProvider({
   children,
   defaultTheme = 'light',
   storageKey = 'show-tracker-theme',
   ...props
 }: ThemeProviderProps) {
-  const [theme, setTheme] = useState<Theme>(defaultTheme)
-
-  useEffect(() => {
-    const storedTheme = localStorage.getItem(storageKey) as Theme
-    if (storedTheme && (storedTheme === 'light' || storedTheme === 'dark')) {
-      setTheme(storedTheme)
-    }
-  }, [storageKey])
+  const theme = useSyncExternalStore(
+    subscribeToTheme,
+    useCallback(() => readStoredTheme(storageKey) ?? defaultTheme, [storageKey, defaultTheme]),
+    () => defaultTheme,
+  )
 
   useEffect(() => {
     const root = window.document.documentElement
@@ -48,7 +60,7 @@ export function ThemeProvider({
     theme,
     setTheme: (theme: Theme) => {
       localStorage.setItem(storageKey, theme)
-      setTheme(theme)
+      themeListeners.forEach((listener) => listener())
     },
   }
 

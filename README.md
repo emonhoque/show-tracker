@@ -163,8 +163,10 @@ Create a `.env.local` file in the root directory with the following variables:
 | Variable | Required | Description | Example |
 |----------|:--------:|-------------|---------|
 | `NEXT_PUBLIC_APP_PASSWORD` | ✅ | Shared access password for the app | `boston-shows-2024` |
-| `SUPABASE_URL` | ✅ | Your Supabase project URL | `https://xxx.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Supabase service role key | `eyJhbGc...` |
+| `NEXT_PUBLIC_SUPABASE_URL` | ✅ | Your Supabase project URL | `https://xxx.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | ✅ | Supabase publishable key | `sb_publishable_...` |
+| `SUPABASE_URL` | ✅ | Your Supabase project URL (server) | `https://xxx.supabase.co` |
+| `SUPABASE_SECRET_KEY` | ✅ | Supabase secret key (server-only) | `sb_secret_...` |
 | `SPOTIFY_CLIENT_ID` | ✅ | Spotify API client ID | `abc123...` |
 | `SPOTIFY_CLIENT_SECRET` | ✅ | Spotify API client secret | `xyz789...` |
 | `TZ` | ✅ | Your timezone | `America/New_York` |
@@ -175,8 +177,10 @@ Create a `.env.local` file in the root directory with the following variables:
 **Minimal `.env.local` example:**
    ```env
    NEXT_PUBLIC_APP_PASSWORD="your-chosen-password"
+   NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
    SUPABASE_URL=your_supabase_project_url
-   SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+   SUPABASE_SECRET_KEY=your_supabase_secret_key
    SPOTIFY_CLIENT_ID=your_spotify_client_id
    SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
    TZ=America/New_York

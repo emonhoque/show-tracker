@@ -21,11 +21,11 @@ export function isPublicPath(pathname: string): boolean {
  */
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
   // Refuse every request if the deployment is configured for V1.
-  assertV2SupabaseEnv()
-  const { url, anonKey } = getSupabasePublicEnv()
+  assertV2SupabaseEnv('public')
+  const { url, publishableKey } = getSupabasePublicEnv()
   let response = NextResponse.next({ request })
 
-  const supabase = createServerClient(url, anonKey, {
+  const supabase = createServerClient(url, publishableKey, {
     cookies: {
       getAll() {
         return request.cookies.getAll()
