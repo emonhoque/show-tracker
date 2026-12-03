@@ -1,18 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
+import Script from "next/script";
+import { AppNavigation } from "@/components/AppNavigation";
 import { AppSpeedInsights } from "@/components/AppSpeedInsights";
+import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ui/toast";
+import { defaultThemeId, themeBootstrapScript, themeStyleSheet } from "@/lib/theme-registry";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
+const themeCss = themeStyleSheet();
+const satoshi = localFont({
+  src: "../public/assets/fonts/satoshi-variable.woff2",
+  variable: "--font-satoshi",
+  weight: "300 900",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -60,6 +62,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   width: 'device-width',
+  viewportFit: 'cover',
   initialScale: 1,
   maximumScale: 5,
   userScalable: true,
@@ -75,153 +78,20 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" data-color-theme={defaultThemeId}>
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              if ('serviceWorker' in navigator) {
-                // Check for updates immediately, even before page load
-                navigator.serviceWorker.getRegistration().then(function(registration) {
-                  if (registration) {
-                    // Force update check immediately
-                    registration.update();
-                  }
-                });
-
-                window.addEventListener('load', function() {
-                  navigator.serviceWorker.register('/sw.js', {
-                    scope: '/',
-                    updateViaCache: 'none',
-                  })
-                    .then(function(registration) {
-                      console.log('Service worker registered successfully');
-                      
-                      // Check for updates every time the page loads
-                      registration.addEventListener('updatefound', function() {
-                        console.log('Service worker update found');
-                        const newWorker = registration.installing;
-                        if (newWorker) {
-                          newWorker.addEventListener('statechange', function() {
-                            if (newWorker.state === 'installed') {
-                              if (navigator.serviceWorker.controller) {
-                                // New service worker is available, force reload
-                                console.log('New service worker available, reloading...');
-                                window.location.reload();
-                              } else {
-                                // First time installation
-                                console.log('Service worker installed for the first time');
-                              }
-                            }
-                          });
-                        }
-                      });
-                      
-                      // Force check for updates on every page load
-                      registration.update();
-                      
-                      // Also check for updates when the page becomes visible again
-                      document.addEventListener('visibilitychange', function() {
-                        if (!document.hidden) {
-                          registration.update();
-                        }
-                      });
-                      
-                      // Check for updates when the page regains focus
-                      window.addEventListener('focus', function() {
-                        registration.update();
-                      });
-                      
-                      // Listen for messages from the service worker
-                      navigator.serviceWorker.addEventListener('message', function(event) {
-                        if (event.data.type === 'SW_UPDATE_AVAILABLE') {
-                          console.log('Service worker update available:', event.data.version);
-                          // Force reload to get the new version
-                          window.location.reload();
-                        } else if (event.data.type === 'SW_ACTIVATED') {
-                          console.log('New service worker activated:', event.data.version);
-                        }
-                      });
-                    })
-                    .catch(function(registrationError) {
-                      console.error('Service worker registration failed:', registrationError);
-                    });
-                });
-              }
-
-              // Handle chunk load errors with more robust error handling
-              window.addEventListener('error', function(event) {
-                if (event.message && event.message.includes('Loading chunk')) {
-                  console.error('Chunk load error detected:', event.message);
-                  
-                  // Clear service worker and caches before reloading
-                  if ('serviceWorker' in navigator) {
-                    navigator.serviceWorker.getRegistrations().then(registrations => {
-                      registrations.forEach(registration => {
-                        registration.unregister();
-                      });
-                    });
-                  }
-                  
-                  if ('caches' in window) {
-                    caches.keys().then(cacheNames => {
-                      cacheNames.forEach(cacheName => {
-                        caches.delete(cacheName);
-                      });
-                    });
-                  }
-                  
-                  // Force reload after clearing caches
-                  setTimeout(() => {
-                    window.location.reload();
-                  }, 1500);
-                }
-              });
-
-              // Handle unhandled promise rejections (chunk load errors)
-              window.addEventListener('unhandledrejection', function(event) {
-                if (event.reason && event.reason.message && event.reason.message.includes('Loading chunk')) {
-                  console.error('Chunk load error (unhandled rejection):', event.reason.message);
-                  event.preventDefault();
-                  
-                  // Clear service worker and caches before reloading
-                  if ('serviceWorker' in navigator) {
-                    navigator.serviceWorker.getRegistrations().then(registrations => {
-                      registrations.forEach(registration => {
-                        registration.unregister();
-                      });
-                    });
-                  }
-                  
-                  if ('caches' in window) {
-                    caches.keys().then(cacheNames => {
-                      cacheNames.forEach(cacheName => {
-                        caches.delete(cacheName);
-                      });
-                    });
-                  }
-                  
-                  // Force reload after clearing caches
-                  setTimeout(() => {
-                    window.location.reload();
-                  }, 1500);
-                }
-              });
-            `,
-          }}
-        />
+        <style>{themeCss}</style>
+        <style id="initial-theme-style">{'html:not(.light, .dark) body { visibility: hidden }'}</style>
+        <noscript><style>{'body { visibility: visible !important }'}</style></noscript>
       </head>
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        <ThemeProvider
-          defaultTheme="light"
-          storageKey="show-tracker-theme" 
-        >
-          <ToastProvider>
-            {children}
-          </ToastProvider>
+      <body className={`${satoshi.variable} font-sans antialiased`}>
+        <ThemeProvider>
+          <AppNavigation>
+            <ToastProvider>{children}</ToastProvider>
+          </AppNavigation>
         </ThemeProvider>
+        <Script id="initial-theme" strategy="beforeInteractive">{themeBootstrapScript()}</Script>
+        <ServiceWorkerRegistration />
         <AppSpeedInsights />
       </body>
     </html>

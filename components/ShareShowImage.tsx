@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { ActionButton } from '@/components/ui/button'
 import { Show, RSVPSummary } from '@/lib/types'
 import { formatUserTime } from '@/lib/time'
 import { formatNameForDisplay } from '@/lib/validation'
@@ -412,20 +412,20 @@ export function ShareShowImage({ show, rsvps, isPast, className }: ShareShowImag
   }
 
   return (
-    <Button
-      variant="outline"
-      size="sm"
+    <ActionButton
+      type="button"
+      iconOnly="mobile"
       onClick={handleDownload}
       disabled={isGenerating}
       aria-label="Download show image"
-      className={`h-8 w-8 sm:h-auto sm:w-auto sm:flex-none ${className ?? ''}`}
+      className={className}
     >
       {isGenerating ? (
-        <Loader2 className="w-4 h-4 animate-spin" />
+        <Loader2 aria-hidden="true" className="animate-spin" />
       ) : (
-        <Download className="w-4 h-4" />
+        <Download aria-hidden="true" />
       )}
       <span className="hidden sm:inline">Download</span>
-    </Button>
+    </ActionButton>
   )
 }

@@ -1,0 +1,55 @@
+'use client'
+
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { CalendarDays, House, Music, User } from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+const destinations = [
+  { href: '/', label: 'Home', icon: House },
+  { href: '/shows', label: 'Shows', icon: CalendarDays },
+  { href: '/music', label: 'Music', icon: Music },
+  { href: '/my-profile', label: 'Profile', icon: User },
+] as const
+
+export function AppNavigation({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname()
+  if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
+
+  return (
+    <div className="app-shell">
+      <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:top-0 lg:bottom-auto lg:border-t-0 lg:border-b lg:pb-0">
+        <div className="mx-auto flex max-w-[var(--app-content-width)] lg:h-16 lg:items-center lg:gap-2 lg:px-4">
+          <Link href="/" className="mr-6 hidden shrink-0 font-bold lg:inline-flex">Show Tracker</Link>
+          {destinations.map(({ href, label, icon: Icon }) => {
+            const isCurrent = pathname === href
+            const isActive = isCurrent || (href !== '/' && pathname.startsWith(`${href}/`))
+            return (
+              <Link
+                key={href}
+                href={href}
+                aria-current={isCurrent ? 'page' : isActive ? 'location' : undefined}
+                className={cn(
+                  'flex min-h-[52px] min-w-0 flex-1 items-center justify-center px-1 text-[0.6875rem] font-medium text-text-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10 lg:rounded-chip lg:text-[0.8125rem]',
+                  isActive ? 'font-semibold text-primary lg:text-accent-foreground' : 'hover:text-foreground',
+                )}
+              >
+                <span className={cn(
+                  'inline-flex flex-col items-center gap-0.5 px-1 py-1.5 lg:flex-row lg:gap-1.5 lg:rounded-chip lg:px-3 lg:py-2',
+                  isActive && 'lg:bg-accent',
+                )}>
+                  <Icon aria-hidden="true" className="size-5 shrink-0 lg:size-4" strokeWidth={1.6} />
+                  {label}
+                </span>
+              </Link>
+            )
+          })}
+          <Link href="/my-profile/settings" aria-label="Profile settings" className="ml-3 hidden size-[30px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:inline-flex">
+            <User aria-hidden="true" className="size-4" />
+          </Link>
+        </div>
+      </nav>
+      {children}
+    </div>
+  )
+}

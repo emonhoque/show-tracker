@@ -45,7 +45,7 @@ export function PWAFeatures({ onRefresh }: PWAFeaturesProps) {
       {/* Scroll to top button */}
       <Button
         onClick={scrollToTop}
-        className="fixed bottom-6 right-6 z-40 rounded-full w-12 h-12 p-0 shadow-lg"
+        className="fixed bottom-[calc(1.5rem+var(--app-nav-bottom,0px))] right-6 z-40 rounded-full w-12 h-12 p-0 shadow-lg"
         size="sm"
         aria-label="Scroll to top"
       >

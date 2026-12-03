@@ -89,7 +89,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={{ showToast }}>
       {children}
       {mounted && (
-        <div className="fixed top-4 right-4 z-50 space-y-2">
+        <div className="fixed top-[calc(1rem+var(--app-nav-top,0px))] right-4 z-50 space-y-2">
           {toasts.map((toast) => (
             <ToastItem
               key={toast.id}

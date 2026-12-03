@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
+import { ActionButton } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectOption, SelectTrigger } from '@/components/ui/select'
@@ -112,25 +112,23 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
           )}
           
           <div className="space-y-3">
-            <Button
+            <ActionButton type="button"
               onClick={() => handleExport('google')}
               disabled={isExporting}
-              className="w-full flex items-center gap-2"
-              variant="outline"
+              className="w-full"
             >
-              <ExternalLink className="h-4 w-4" />
+              <ExternalLink aria-hidden="true" />
               Google Calendar
-            </Button>
+            </ActionButton>
             
-            <Button
+            <ActionButton type="button"
               onClick={() => handleExport('ics')}
               disabled={isExporting}
-              className="w-full flex items-center gap-2"
-              variant="outline"
+              className="w-full"
             >
-              <Download className="h-4 w-4" />
+              <Download aria-hidden="true" />
               Download .ics File
-            </Button>
+            </ActionButton>
           </div>
 
           <div className="space-y-2">
@@ -171,14 +169,11 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className="flex items-center gap-2"
+        <ActionButton type="button"
         >
-          <Calendar className="h-4 w-4" />
+          <Calendar aria-hidden="true" />
           Calendar
-        </Button>
+        </ActionButton>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
@@ -197,25 +192,23 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
           )}
 
           <div className="space-y-3">
-            <Button
+            <ActionButton type="button"
               onClick={() => handleExport('google')}
               disabled={isExporting}
-              className="w-full flex items-center gap-2"
-              variant="outline"
+              className="w-full"
             >
-              <ExternalLink className="h-4 w-4" />
+              <ExternalLink aria-hidden="true" />
               Google Calendar
-            </Button>
+            </ActionButton>
             
-            <Button
+            <ActionButton type="button"
               onClick={() => handleExport('ics')}
               disabled={isExporting}
-              className="w-full flex items-center gap-2"
-              variant="outline"
+              className="w-full"
             >
-              <Download className="h-4 w-4" />
+              <Download aria-hidden="true" />
               Download .ics File
-            </Button>
+            </ActionButton>
           </div>
 
           <div className="space-y-2">
@@ -300,15 +293,12 @@ export function QuickExportButton({ show }: { show: Show }) {
   }
 
   return (
-    <Button
+    <ActionButton type="button"
       onClick={handleQuickExport}
       disabled={isExporting}
-      variant="outline"
-      size="sm"
-      className="flex items-center gap-2"
     >
-      <Calendar className="h-4 w-4" />
+      <Calendar aria-hidden="true" />
       {isMobile ? 'Add to Calendar' : 'Download .ics'}
-    </Button>
+    </ActionButton>
   )
 }

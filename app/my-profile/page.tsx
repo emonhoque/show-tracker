@@ -7,7 +7,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { PageHeader } from '@/components/PageHeader'
 import { useToast } from '@/components/ui/toast'
 import { DollarSign, ChevronDown, CalendarDays, History, Mail } from 'lucide-react'
-import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import {
   type CostsSummary,
   type ShowWithCosts,
@@ -91,12 +90,6 @@ export default function MyShowsPage() {
     }
   }, [selectedYear, profile, fetchData])
 
-  const handleLogout = async () => {
-    const supabase = createSupabaseBrowserClient()
-    await supabase.auth.signOut()
-    router.push('/auth/login')
-  }
-
   const generateYearOptions = () => {
     const currentYear = new Date().getFullYear()
     const years = []
@@ -123,9 +116,6 @@ export default function MyShowsPage() {
         title="My Profile"
         subtitle={`Welcome, ${profile.display_name}`}
         backHref="/"
-        showHome
-        showLogout
-        onLogout={handleLogout}
         extraButtons={
           profile.is_admin ? (
             <Button
@@ -177,9 +167,9 @@ export default function MyShowsPage() {
               <CalendarDays className="w-12 h-12 mx-auto text-muted-foreground/30 mb-4" />
               <h3 className="text-lg font-semibold text-foreground mb-2">No Shows Yet</h3>
               <p className="text-muted-foreground mb-4">
-                RSVP &quot;Going&quot; to shows on the main page to see them here.
+                RSVP &quot;Going&quot; on Shows to see them here.
               </p>
-              <Button onClick={() => router.push('/')}>
+              <Button onClick={() => router.push('/shows')}>
                 Go to Shows
               </Button>
             </CardContent>

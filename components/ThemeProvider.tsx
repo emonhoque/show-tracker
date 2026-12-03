@@ -1,86 +1,143 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { usePathname } from 'next/navigation'
+import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
+import { appearanceStorageKey, defaultThemeId, normalizeThemePreferences, themeStorageKey, type ThemePreferences } from '@/lib/theme-registry'
 
-type Theme = 'dark' | 'light'
+const preferencesPath = '/api/profile/preferences'
+const listeners = new Set<() => void>()
+const sessionPreferences = new Map<string, string>()
 
-type ThemeProviderProps = {
-  children: React.ReactNode
-  defaultTheme?: Theme
-  storageKey?: string
-}
-
-type ThemeProviderState = {
-  theme: Theme
-  setTheme: (theme: Theme) => void
-}
-
-const initialState: ThemeProviderState = {
-  theme: 'light',
-  setTheme: () => null,
-}
-
-const ThemeProviderContext = createContext<ThemeProviderState>(initialState)
-
-// The stored theme is external state (localStorage). Reading it through
-// useSyncExternalStore keeps SSR/hydration on the default theme and switches
-// to the stored theme right after hydration, as the previous effect did.
-const themeListeners = new Set<() => void>()
-function subscribeToTheme(onChange: () => void) {
-  themeListeners.add(onChange)
+function subscribe(onChange: () => void) {
+  listeners.add(onChange)
+  window.addEventListener('storage', onChange)
   return () => {
-    themeListeners.delete(onChange)
+    listeners.delete(onChange)
+    window.removeEventListener('storage', onChange)
   }
 }
-function readStoredTheme(storageKey: string): Theme | null {
-  const stored = localStorage.getItem(storageKey)
-  return stored === 'light' || stored === 'dark' ? stored : null
+
+function readPreference(key: string) {
+  const sessionValue = sessionPreferences.get(key)
+  if (sessionValue !== undefined) return sessionValue
+  try {
+    return window.localStorage.getItem(key) ?? ''
+  } catch {
+    return ''
+  }
 }
 
-export function ThemeProvider({
-  children,
-  defaultTheme = 'light',
-  storageKey = 'show-tracker-theme',
-  ...props
-}: ThemeProviderProps) {
-  const theme = useSyncExternalStore(
-    subscribeToTheme,
-    useCallback(() => readStoredTheme(storageKey) ?? defaultTheme, [storageKey, defaultTheme]),
-    () => defaultTheme,
+function cachePreferences(preferences: Partial<ThemePreferences>) {
+  for (const [key, value] of [
+    [themeStorageKey, preferences.theme_id === null ? '' : preferences.theme_id],
+    [appearanceStorageKey, preferences.appearance_mode],
+  ] as const) {
+    if (value === undefined) continue
+    try {
+      window.localStorage.setItem(key, value)
+      sessionPreferences.delete(key)
+    } catch {
+      sessionPreferences.set(key, value)
+    }
+  }
+  listeners.forEach((listener) => listener())
+}
+
+type AccountStatus = 'loading' | 'ready' | 'unavailable'
+type ThemeContextValue = {
+  theme: 'light' | 'dark'
+  preferences: ThemePreferences
+  accountStatus: AccountStatus
+  savePreferences: (patch: Partial<ThemePreferences>) => Promise<boolean>
+}
+
+const ThemeContext = createContext<ThemeContextValue>({
+  theme: 'light',
+  preferences: { theme_id: null, appearance_mode: 'system' },
+  accountStatus: 'unavailable',
+  savePreferences: async () => false,
+})
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const path = usePathname()
+  const accountPage = path !== '/auth' && !path.startsWith('/auth/')
+  return (
+    <PreferencesProvider key={accountPage ? 'account' : 'auth'} accountPage={accountPage}>
+      {children}
+    </PreferencesProvider>
   )
+}
+
+function PreferencesProvider({ children, accountPage }: { children: React.ReactNode; accountPage: boolean }) {
+  const isClient = useIsClient()
+  const storedAppearance = useSyncExternalStore(subscribe, () => readPreference(appearanceStorageKey), () => '')
+  const storedColorTheme = useSyncExternalStore(subscribe, () => readPreference(themeStorageKey), () => '')
+  const [account, setAccount] = useState<ThemePreferences | null>(null)
+  const [accountStatus, setAccountStatus] = useState<AccountStatus>(accountPage ? 'loading' : 'unavailable')
+  const prefersDark = useMediaQuery('(prefers-color-scheme: dark)')
+
+  const preferences = account ?? normalizeThemePreferences({ theme_id: storedColorTheme, appearance_mode: storedAppearance })
+  const theme = preferences.appearance_mode === 'system' ? (prefersDark ? 'dark' : 'light') : preferences.appearance_mode
+  const colorTheme = preferences.theme_id ?? defaultThemeId
 
   useEffect(() => {
-    const root = window.document.documentElement
+    if (!accountPage) return
+    const abort = new AbortController()
+    fetch(preferencesPath, { signal: abort.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Account preferences unavailable')
+        const value = normalizeThemePreferences(await response.json())
+        if (abort.signal.aborted) return
+        setAccount(value)
+        setAccountStatus('ready')
+        cachePreferences(value)
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setAccountStatus('unavailable')
+      })
+    return () => abort.abort()
+  }, [accountPage])
 
-    root.classList.remove('light', 'dark')
-    root.classList.add(theme)
-  }, [theme])
+  useLayoutEffect(() => {
+    if (!isClient) return
+    const root = document.documentElement
+    root.dataset.colorTheme = colorTheme
+    root.classList.toggle('dark', theme === 'dark')
+    root.classList.toggle('light', theme === 'light')
+  }, [colorTheme, isClient, theme])
 
-  const value = {
-    theme,
-    setTheme: (theme: Theme) => {
-      localStorage.setItem(storageKey, theme)
-      themeListeners.forEach((listener) => listener())
-    },
-  }
-
-  return (
-    <ThemeProviderContext.Provider {...props} value={value}>
-      {children}
-    </ThemeProviderContext.Provider>
-  )
-}
-
-export const useTheme = () => {
-  const context = useContext(ThemeProviderContext)
-
-  if (context === undefined) {
-    // Return default values instead of throwing error during SSR
-    return {
-      theme: 'light' as Theme,
-      setTheme: () => {}
+  async function savePreferences(patch: Partial<ThemePreferences>) {
+    if (accountStatus === 'loading') return false
+    if (!account) {
+      cachePreferences(patch)
+      return true
+    }
+    setAccount({ ...account, ...patch })
+    try {
+      const response = await fetch(preferencesPath, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      })
+      if (!response.ok) throw new Error('Account preferences could not be saved')
+      const saved = normalizeThemePreferences(await response.json())
+      setAccount(saved)
+      cachePreferences(saved)
+      return true
+    } catch {
+      setAccount(account)
+      return false
     }
   }
 
-  return context
+  return (
+    <ThemeContext.Provider value={{ theme, preferences, accountStatus, savePreferences }}>
+      {children}
+    </ThemeContext.Provider>
+  )
+}
+
+export function useTheme() {
+  return useContext(ThemeContext)
 }

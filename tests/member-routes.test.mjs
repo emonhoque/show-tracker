@@ -52,7 +52,9 @@ const { saveProfile } = await import('../app/auth/setup-profile/actions.ts')
 const { profileSetupDestination } = await import('../lib/auth/onboarding.ts')
 const { GET: confirmEmail } = await import('../app/auth/confirm/route.ts')
 const { GET: callback } = await import('../app/auth/callback/route.ts')
-const { login } = await import('../app/auth/actions.ts')
+const { login, signOut } = await import('../app/auth/actions.ts')
+const preferences = await import('../app/api/profile/preferences/route.ts')
+const { GET: getPastShows } = await import('../app/api/shows/past/route.ts')
 const { NextRequest } = await import('next/server')
 function request(method, body) {
   return new Request('http://localhost', { method, body: JSON.stringify(body) })
@@ -214,4 +216,79 @@ test('password sign-in, email confirmation and OAuth callback route first-time m
   }
   const recovery = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=recovery&token_hash=fixture'))
   assert.equal(recovery.headers.get('location'), 'http://localhost/auth/reset-password')
+})
+
+test('profile sign-out uses the session-scoped server client', async () => {
+  const session = globalThis.routeTestSession
+  let signOutCalls = 0
+  let error = null
+  session.supabase = { auth: { signOut: async () => {
+    signOutCalls++
+    return { error }
+  } } }
+  session.user = null
+  await assert.rejects(signOut(), { message: '/auth/login' })
+  assert.equal(signOutCalls, 0)
+
+  session.user = { id: member }
+  error = { message: 'fixture error' }
+  assert.match(await signOut(), /Could not sign out/)
+  error = null
+  await assert.rejects(signOut(), { message: '/auth/login' })
+  assert.equal(signOutCalls, 2)
+})
+
+test('theme preferences validate the payload and persist only to the session member', async () => {
+  const session = globalThis.routeTestSession
+  session.supabase = client
+  session.user = null
+  handleRequest = () => assert.fail('Unauthenticated preferences reached PostgREST')
+  assert.equal((await preferences.GET()).status, 401)
+  assert.equal((await preferences.PATCH(request('PATCH', { theme_id: 'afterglow' }))).status, 401)
+
+  const other = '20000000-0000-4000-8000-000000000003'
+  const records = new Map([
+    [member, { theme_id: 'unavailable-theme', appearance_mode: 'system' }],
+    [other, { theme_id: 'afterglow', appearance_mode: 'light' }],
+  ])
+  session.user = { id: member }
+  handleRequest = () => assert.fail('Invalid preferences reached PostgREST')
+  for (const input of [{ id: other, theme_id: 'monochrome' }, { theme_id: 'unavailable-theme' }, { appearance_mode: 'auto' }, {}]) {
+    const response = await preferences.PATCH(request('PATCH', input))
+    assert.equal(response.status, 400)
+  }
+
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/profiles')
+    assert.equal(url.searchParams.get('id'), 'eq.' + session.user.id)
+    const record = records.get(session.user.id)
+    if (init.method === 'PATCH') Object.assign(record, JSON.parse(init.body))
+    return Response.json(init.method === 'PATCH' ? record : [record])
+  }
+  const existing = await preferences.GET()
+  assert.deepEqual(await existing.json(), { theme_id: null, appearance_mode: 'system' })
+  assert.match(existing.headers.get('cache-control'), /private, no-store/)
+  assert.equal(records.get(member).theme_id, 'unavailable-theme')
+  const saved = await preferences.PATCH(request('PATCH', { theme_id: 'monochrome', appearance_mode: 'dark' }))
+  assert.equal(saved.status, 200)
+  assert.deepEqual(await (await preferences.GET()).json(), { theme_id: 'monochrome', appearance_mode: 'dark' })
+  session.user = { id: other }
+  assert.deepEqual(await (await preferences.GET()).json(), { theme_id: 'afterglow', appearance_mode: 'light' })
+  session.user = { id: member }
+})
+
+test('past show date sort is validated and applied before pagination', async () => {
+  handleRequest = () => assert.fail('Invalid sort reached PostgREST')
+  assert.equal((await getPastShows(new NextRequest('http://localhost/api/shows/past?sort=invalid'))).status, 400)
+  for (const [input, expected] of [['', 'date_time.desc,id.asc'], ['&sort=soonest', 'date_time.asc,id.asc']]) {
+    handleRequest = (url, init) => {
+      assert.equal(url.pathname, '/rest/v1/shows')
+      assert.equal(url.searchParams.get('order'), expected)
+      assert.equal(url.searchParams.get('offset'), '20')
+      assert.equal(init.method, 'GET')
+      return Response.json([], { headers: { 'Content-Range': '*/20' } })
+    }
+    const result = await getPastShows(new NextRequest('http://localhost/api/shows/past?page=2' + input))
+    assert.equal(result.status, 200)
+  }
 })

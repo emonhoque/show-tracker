@@ -30,6 +30,15 @@ export async function login(_: string, form: FormData) {
   redirect(profileSetupDestination(data.user, nextPath(form)))
 }
 
+export async function signOut() {
+  const { supabase, user } = await getAuthenticatedUser()
+  if (user) {
+    const { error } = await supabase.auth.signOut()
+    if (error) return 'Could not sign out. Please try again.'
+  }
+  redirect('/auth/login')
+}
+
 export async function signup(_: string, form: FormData) {
   const email = emailField.safeParse(form.get('email'))
   const password = newPassword.safeParse(form.get('password'))

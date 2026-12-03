@@ -324,9 +324,6 @@ export default function InvitationsAdminPage() {
         titleIcon={<Mail className="w-5 h-5" />}
         subtitle={`${pendingCount} pending`}
         backHref="/my-profile"
-        showMyProfile
-        showHome
-        showLogout
       />
 
       <main className="max-w-2xl mx-auto px-4 py-6 space-y-6">

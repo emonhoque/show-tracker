@@ -183,13 +183,20 @@ data*.sql
 .turbo
 
 # Local planning docs (never commit to public repo)
-# /docs (including docs/v2/ and docs/V2-PLAN.md) is local-only — see /docs above.
-docs/V2-PLAN.md
-*.PLAN.md
-*.TODO.md
-
-# Agent instructions and Claude Code files — local-only (DEC-025/030: public repo)
+# Agent instructions and files — local-only (DEC-025/030: public repo)
 .claude/
 CLAUDE.md
 AGENTS.md
 .mcp.json
+.codex/
+.agents/
+.impeccable/
+docs/V2-PLAN.md
+*.PLAN.md
+*.TODO.md
+/PRODUCT.md
+/DESIGN.md
+.playwright-mcp/
+
+# Satoshi is fetched and verified before local dev and production builds.
+/public/assets/fonts/

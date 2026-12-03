@@ -1,18 +1,7 @@
-'use client'
-
-import { type ReactNode, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import type { ReactNode } from 'react'
+import Link from 'next/link'
+import { ArrowLeft, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ThemeToggle } from '@/components/ThemeToggle'
-import { useTheme } from '@/components/ThemeProvider'
-import { createSupabaseBrowserClient } from '@/lib/supabase/client'
-import { Plus, LogOut, Menu, User, ArrowLeft, Home, Moon, Sun } from 'lucide-react'
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from '@/components/ui/dropdown-menu'
 
 interface PageHeaderProps {
   title: string
@@ -20,11 +9,6 @@ interface PageHeaderProps {
   titleIcon?: ReactNode
   backHref?: string
   onAddShow?: () => void
-  addShowHref?: string
-  showMyProfile?: boolean
-  showHome?: boolean
-  showLogout?: boolean
-  onLogout?: () => void
   extraButtons?: ReactNode
   offlineBanner?: boolean
 }
@@ -35,191 +19,44 @@ export function PageHeader({
   titleIcon,
   backHref,
   onAddShow,
-  addShowHref,
-  showMyProfile = false,
-  showHome = false,
-  showLogout = false,
-  onLogout,
   extraButtons,
   offlineBanner = false,
 }: PageHeaderProps) {
-  const router = useRouter()
-  const { theme, setTheme } = useTheme()
-
-  const handleAdd = () => {
-    if (onAddShow) {
-      onAddShow()
-    } else if (addShowHref) {
-      router.push(addShowHref)
-    }
-  }
-
-  const handleLogout = () => {
-    if (onLogout) {
-      onLogout()
-      return
-    }
-    // Default fallback for pages that don't supply their own onLogout: a
-    // real Supabase sign-out, matching the session-based identity model
-    // (P1-APP-10) instead of the old localStorage flag.
-    const supabase = createSupabaseBrowserClient()
-    supabase.auth.signOut().then(() => router.push('/auth/login'))
-  }
-
-  const hasAddShow = !!(onAddShow || addShowHref)
-
-  // Collect mobile dropdown items
-  const hasMobileDropdown = showMyProfile || showHome || showLogout
-  const [menuOpen, setMenuOpen] = useState(false)
-
   return (
-    <header className="bg-card shadow-sm border-b border-border">
-      <div className="max-w-4xl mx-auto px-4 py-4 flex justify-between items-center">
-        {/* Left side: back arrow + title */}
-        <div className={backHref ? 'flex items-center gap-3' : undefined}>
+    <header className="border-b border-border bg-card">
+      <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-4">
+        <div className="flex min-w-0 items-center gap-2">
           {backHref && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => router.push(backHref)}
-              className="p-1"
-            >
-              <ArrowLeft className="w-4 h-4" />
+            <Button asChild variant="ghost" size="icon">
+              <Link href={backHref} aria-label="Back">
+                <ArrowLeft aria-hidden="true" />
+              </Link>
             </Button>
           )}
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">
-              {titleIcon ? (
-                <span className="flex items-center gap-2">
-                  {titleIcon}
-                  {title}
-                </span>
-              ) : (
-                title
-              )}
+          <div className="min-w-0">
+            <h1 className="flex items-center gap-2 text-2xl font-bold">
+              {titleIcon}
+              {title}
             </h1>
-            {subtitle && (
-              <p className="text-sm text-muted-foreground">{subtitle}</p>
-            )}
+            {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
           </div>
         </div>
-
-        {/* Right side: buttons */}
-        <div className="flex gap-2">
-          {/* Desktop buttons */}
-          <div className="hidden sm:flex gap-2">
-            {hasAddShow && (
-              <Button onClick={handleAdd} size="sm">
-                <Plus className="w-4 h-4 mr-1" />
+        {(onAddShow || extraButtons) && (
+          <div className="flex shrink-0 items-center gap-2">
+            {onAddShow && (
+              <Button type="button" onClick={onAddShow} size="sm">
+                <Plus aria-hidden="true" />
                 Add Show
               </Button>
             )}
-            {showMyProfile && (
-              <Button
-                onClick={() => router.push('/my-profile')}
-                variant="outline"
-                size="sm"
-              >
-                <User className="w-4 h-4 mr-1" />
-                My Profile
-              </Button>
-            )}
-            {showHome && (
-              <Button
-                onClick={() => router.push('/')}
-                variant="outline"
-                size="sm"
-              >
-                <Home className="w-4 h-4 mr-1" />
-                Home
-              </Button>
-            )}
             {extraButtons}
-            <ThemeToggle />
-            {showLogout && (
-              <Button onClick={handleLogout} variant="outline" size="sm">
-                <LogOut className="w-4 h-4 mr-1" />
-                Logout
-              </Button>
-            )}
           </div>
-
-          {/* Mobile buttons */}
-          <div className="sm:hidden flex gap-2">
-            {hasAddShow && (
-              <Button onClick={handleAdd} size="sm">
-                <Plus className="w-4 h-4 mr-1" />
-                Add
-              </Button>
-            )}
-            {extraButtons}
-            {hasMobileDropdown && (
-              <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    aria-label="Open menu"
-                    onClick={() => setMenuOpen(prev => !prev)}
-                  >
-                    <Menu className="h-4 w-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48 p-2">
-                  {showMyProfile && (
-                    <DropdownMenuItem
-                      onClick={() => router.push('/my-profile')}
-                      className="py-3"
-                    >
-                      <User className="mr-3 h-4 w-4" />
-                      My Profile
-                    </DropdownMenuItem>
-                  )}
-                  {showHome && (
-                    <DropdownMenuItem
-                      onClick={() => router.push('/')}
-                      className="py-3"
-                    >
-                      <Home className="mr-3 h-4 w-4" />
-                      Home
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem
-                    onClick={() =>
-                      setTheme(theme === 'light' ? 'dark' : 'light')
-                    }
-                    className="py-3"
-                  >
-                    {theme === 'dark' ? (
-                      <Sun className="mr-3 h-4 w-4" />
-                    ) : (
-                      <Moon className="mr-3 h-4 w-4" />
-                    )}
-                    {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
-                  </DropdownMenuItem>
-                  {showLogout && (
-                    <DropdownMenuItem
-                      onClick={handleLogout}
-                      className="text-red-600 focus:text-red-600 py-3"
-                    >
-                      <LogOut className="mr-3 h-4 w-4" />
-                      Logout
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            {!hasMobileDropdown && <ThemeToggle />}
-          </div>
-        </div>
+        )}
       </div>
       {offlineBanner && (
-        <div className="bg-yellow-100 dark:bg-yellow-900/20 border-t border-yellow-200 dark:border-yellow-800 px-4 py-2">
-          <p className="text-sm text-yellow-800 dark:text-yellow-200 text-center">
-            You&apos;re offline. Some features may not be available.
-          </p>
-        </div>
+        <p className="border-t bg-muted px-4 py-2 text-center text-sm text-rsvp-maybe" role="status">
+          You&apos;re offline. Some features may not be available.
+        </p>
       )}
     </header>
   )
