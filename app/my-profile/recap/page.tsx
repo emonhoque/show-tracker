@@ -10,7 +10,6 @@ import { PageHeader } from '@/components/PageHeader'
 import { ProfileTabs } from '@/components/ProfileTabs'
 import { Copy, Play, Plus } from 'lucide-react'
 import { formatNameForDisplay } from '@/lib/validation'
-import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { RecapChart } from '@/components/RecapChart'
 import { RecapData } from '@/app/api/recap/route'
 import { RecapStoryPlayer, type RecapData as StoryRecapData } from '@/components/recap/stories'
@@ -76,12 +75,6 @@ export default function RecapPage() {
       queueMicrotask(() => fetchRecapData())
     }
   }, [selectedYear, profile, fetchRecapData])
-
-  const handleLogout = async () => {
-    const supabase = createSupabaseBrowserClient()
-    await supabase.auth.signOut()
-    router.push('/auth/login')
-  }
 
   const handleCopySummary = async () => {
     if (!recapData || !profile) return
@@ -193,9 +186,6 @@ export default function RecapPage() {
         title="My Profile"
         subtitle={`Welcome, ${profile.display_name}`}
         backHref="/"
-        showHome
-        showLogout
-        onLogout={handleLogout}
       />
       <ProfileTabs />
 

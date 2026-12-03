@@ -7,7 +7,8 @@
   },
   "scripts": {
     "dev": "next dev",
-    "prebuild": "npm run update-version",
+    "predev": "node scripts/prepare-satoshi.mjs",
+    "prebuild": "node scripts/prepare-satoshi.mjs && npm run update-version",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

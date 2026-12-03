@@ -7,7 +7,6 @@ import { Card, CardContent } from '@/components/ui/card'
 import { PageHeader } from '@/components/PageHeader'
 import { ProfileTabs } from '@/components/ProfileTabs'
 import { Trophy, Lock, Sparkles, Shield, Ticket, Flame, MapPin, Mic, Users, Music, Building2, Handshake, ShoppingBag, ChevronDown } from 'lucide-react'
-import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import type { BadgeCategory } from '@/lib/badges'
 import type { ReactNode } from 'react'
 import { useIsClient } from '@/lib/hooks/browser-state'
@@ -187,12 +186,6 @@ export default function BadgesPage() {
     }
   }, [profile, fetchBadges])
 
-  const handleLogout = useCallback(async () => {
-    const supabase = createSupabaseBrowserClient()
-    await supabase.auth.signOut()
-    router.push('/auth/login')
-  }, [router])
-
   // ---- Guards ----
 
   if (!mounted || !profile) {
@@ -289,9 +282,6 @@ export default function BadgesPage() {
         title="My Profile"
         subtitle={`Welcome, ${profile.display_name}`}
         backHref="/"
-        showHome
-        showLogout
-        onLogout={handleLogout}
         extraButtons={
           profile.is_admin ? (
             <Button

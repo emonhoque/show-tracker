@@ -14,6 +14,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Impeccable installs the same generated agent tooling for both clients.
+    ".agents/skills/impeccable/scripts/**",
+    ".claude/skills/impeccable/scripts/**",
   ]),
 ]);
 

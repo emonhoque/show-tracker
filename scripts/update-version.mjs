@@ -30,14 +30,8 @@ try {
 // Update the version in the service worker
 content = content.replace(/const VERSION = '[^']*';/, `const VERSION = '${version}';`);
 
-// Update the cache names to force cache invalidation
-const timestamp = Date.now();
-content = content.replace(/const STATIC_CACHE = '[^']*';/, `const STATIC_CACHE = 'show-tracker-static-${timestamp}';`);
-content = content.replace(/const DYNAMIC_CACHE = '[^']*';/, `const DYNAMIC_CACHE = 'show-tracker-dynamic-${timestamp}';`);
-
 // Write the updated file
 fs.writeFileSync(swPath, content);
 
 console.log(`✅ Service worker updated to version ${version}`);
-console.log(`📝 Cache names updated to force invalidation`);
 console.log(`🚀 Ready for deployment!`);

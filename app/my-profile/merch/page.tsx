@@ -17,7 +17,6 @@ import { useToast } from '@/components/ui/toast'
 import { Button } from '@/components/ui/button'
 import { Plus, ShoppingBag } from 'lucide-react'
 import { MerchItem, MerchStats } from '@/lib/types'
-import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { useIsClient } from '@/lib/hooks/browser-state'
 
 interface Profile {
@@ -72,12 +71,6 @@ export default function MerchPage() {
       cancelled = true
     }
   }, [router])
-
-  const handleLogout = async () => {
-    const supabase = createSupabaseBrowserClient()
-    await supabase.auth.signOut()
-    router.push('/auth/login')
-  }
 
   const fetchMerch = useCallback(async () => {
     if (!profile) return
@@ -195,9 +188,6 @@ export default function MerchPage() {
         title="My Profile"
         subtitle={`Welcome, ${profile.display_name}`}
         backHref="/"
-        showHome
-        showLogout
-        onLogout={handleLogout}
         extraButtons={
           <Button onClick={() => setShowAddModal(true)} size="sm">
             <Plus className="w-4 h-4 mr-1" />

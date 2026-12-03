@@ -1,14 +1,14 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import Image from 'next/image'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card'
+import { ActionButton } from '@/components/ui/button'
 import { Show, RSVPSummary } from '@/lib/types'
 import { formatUserTime, formatDaysUntilShow } from '@/lib/time'
 import { formatNameForDisplay } from '@/lib/validation'
-import { ExternalLink, MoreVertical, Edit, Trash2, Copy, Music, CopyIcon, Link2, ShoppingBag, ChevronUp } from 'lucide-react'
-import { ImageModal } from '@/components/ImageModal'
+import { ChevronDown, ChevronUp, Copy, Edit, Ellipsis, ExternalLink, Link2, ShoppingBag, Trash2 } from 'lucide-react'
+import { ShowPoster } from '@/components/ShowPoster'
+import { cn } from '@/lib/utils'
+import { ShowLineup } from '@/components/ShowLineup'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
 import { ShareShowImage } from '@/components/ShareShowImage'
 import { useToast } from '@/components/ui/toast'
@@ -25,6 +25,12 @@ const AppleMusicIcon = ({ className }: { className?: string }) => (
 )
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 
+const statusOptions = [
+  { value: 'going', label: 'Going', color: 'text-rsvp-going' },
+  { value: 'maybe', label: 'Maybe', color: 'text-rsvp-maybe' },
+  { value: 'not_going', label: 'Not Going', color: 'text-rsvp-not-going' },
+] as const
+
 interface ShowCardProps {
   show: Show
   isPast: boolean
@@ -32,7 +38,7 @@ interface ShowCardProps {
   isAdmin?: boolean
   onEdit?: (show: Show) => void
   onDelete?: (showId: string) => void
-  onRSVPUpdate?: () => void
+  onRSVPUpdate?: (status: NonNullable<Show['myStatus']> | null) => void
   onDuplicate?: (show: Show) => void
   onAddMerch?: (show: Show) => void
   compact?: boolean
@@ -40,8 +46,6 @@ interface ShowCardProps {
 
 export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, compact }: ShowCardProps) {
   const [loading, setLoading] = useState(false)
-  const [imageModalOpen, setImageModalOpen] = useState(false)
-  const [copySuccess, setCopySuccess] = useState(false)
   const [isHighlighted, setIsHighlighted] = useState(false)
   const [inlineExpanded, setInlineExpanded] = useState(false)
   const { showToast } = useToast()
@@ -122,7 +126,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
 
     // Add link to the show on the website
     lines.push('')
-    lines.push(`Link: https://edmadoptionclinic.org/#show-${show.id}`)
+    lines.push(`Link: ${window.location.origin}/shows#show-${show.id}`)
 
     return lines.join('\n')
   }
@@ -131,8 +135,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
     try {
       const text = formatShowAsText(show)
       await navigator.clipboard.writeText(text)
-      setCopySuccess(true)
-      setTimeout(() => setCopySuccess(false), 2000)
+      showToast({ title: 'Show info copied', type: 'success' })
     } catch (error) {
       console.error('Failed to copy text:', error)
       showToast({
@@ -146,7 +149,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
 
   const handleCopyLink = async () => {
     try {
-      const url = `${window.location.origin}${window.location.pathname}#show-${show.id}`
+      const url = `${window.location.origin}/shows#show-${show.id}`
       await navigator.clipboard.writeText(url)
       showToast({
         title: 'Link Copied',
@@ -252,7 +255,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
 
       // Update RSVPs after successful API call
       if (onRSVPUpdate) {
-        onRSVPUpdate()
+        onRSVPUpdate(status)
       }
     } catch (error) {
       console.error('Error saving RSVP:', error)
@@ -267,578 +270,158 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
     }
   }
 
-  // Set server-side from the session's own RSVP row (P1-25) — never derived
-  // from a display name, which can collide or be absent for V2 rows.
   const userStatus = show.myStatus ?? null
+  const collapsed = compact && !inlineExpanded
+  const dateLabel = formatUserTime(show.date_time, '')
+  const time = formatUserTime(show.date_time, show.time_local).slice(dateLabel.length + 2)
+  const countdown = isPast ? null : formatDaysUntilShow(show.date_time)
+  const artists = show.show_artists ?? []
+  const lineupSummary = artists.filter(artist => artist.position !== 'Headliner').map(artist => artist.artist).join(' · ')
+  const attendance = statusOptions.map(({ value, label, color }) => ({
+    value,
+    label: isPast && value === 'going' ? 'Went' : label,
+    color,
+    names: rsvps[value],
+  })).filter(({ names }) => names.length > 0)
 
-  if (compact && !inlineExpanded) {
-    return (
-      <Card
-        id={`show-${show.id}`}
-        className={`w-full overflow-hidden transition-all duration-500 ${isHighlighted ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''}`}
-      >
-        <div className="flex items-start gap-3 p-3">
-          {/* Poster — clicking it expands the card */}
-          <div
-            className="flex-shrink-0 cursor-pointer"
-            onClick={() => setInlineExpanded(true)}
-          >
-            {show.poster_url ? (
-              <Image
-                src={show.poster_url}
-                alt={`${show.title} poster`}
-                width={56}
-                height={56}
-                className="w-14 h-14 rounded-lg object-cover hover:opacity-80 transition-opacity"
-              />
+  return (
+    <article
+      id={'show-' + show.id}
+      className={cn('show-row', isHighlighted && 'ring-2 ring-primary ring-offset-2 ring-offset-background')}
+      data-collapsed={collapsed ? '' : undefined}
+      data-compact={compact ? '' : undefined}
+    >
+      <ShowPoster src={show.poster_url} title={show.title} dateLabel={dateLabel} countdown={countdown} />
+      <div className="show-info">
+        <div className="show-event">
+          <header className="show-summary">
+            <time className="show-date" dateTime={show.date_time}>
+              {dateLabel}
+              {countdown && <span className="show-countdown">{countdown}</span>}
+            </time>
+            <h2 className="show-title">
+              {show.title}
+              {isPast && <span className="show-past-label">Past</span>}
+            </h2>
+            <p className="show-venue">
+              {show.venue} · {show.city}
+              {time && <> <span className="inline-block whitespace-nowrap">· {time}</span></>}
+            </p>
+            {collapsed && lineupSummary && <p className="show-venue">feat. {lineupSummary}</p>}
+          </header>
+
+          {!collapsed && (artists.length > 0 || show.notes) && (
+            <div className="show-lineup">
+              {artists.length > 0 && <ShowLineup artists={artists} />}
+              {show.notes && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">{show.notes}</p>}
+            </div>
+          )}
+        </div>
+
+        <div className="show-community">
+          <div className="show-attendance" aria-label={isPast ? 'Attendance' : 'Community RSVPs'}>
+            {attendance.length === 0 ? (
+              <p className="text-text-subtle">{isPast ? 'No attendance recorded' : 'No responses yet'}</p>
+            ) : collapsed ? (
+              <>
+                <p>{attendance.map(({ names, label }) => names.length + ' ' + label.toLowerCase()).join(' · ')}</p>
+                <div className="show-attendee-preview" aria-hidden="true">
+                  {attendance.flatMap(({ color, names }) => names.map(name => ({ color, name }))).slice(0, 5)
+                    .map(({ color, name }, index) => (
+                      <span key={name + index} title={formatNameForDisplay(name)} className={color}>
+                        {formatNameForDisplay(name).charAt(0).toUpperCase()}
+                      </span>
+                    ))}
+                </div>
+              </>
             ) : (
-              <div className="w-14 h-14 rounded-lg bg-muted flex items-center justify-center">
-                <Music className="w-6 h-6 text-muted-foreground" />
-              </div>
+              attendance.map(({ value, label, color, names }) => (
+                <p key={value} className="show-attendance-group">
+                  <span className={cn('show-attendance-label', color)}>{label} ({names.length})</span>
+                  <span>{names.map(formatNameForDisplay).join(', ')}</span>
+                </p>
+              ))
             )}
           </div>
 
-          {/* Right side: info + actions */}
-          <div className="flex-1 min-w-0">
-            {/* Info row */}
-            <div className="flex items-start gap-1">
-              <div
-                className="flex-1 min-w-0 cursor-pointer"
-                onClick={() => setInlineExpanded(true)}
-              >
-                <div className="font-semibold text-sm truncate">{show.title}</div>
-                <div className="text-xs text-muted-foreground mt-0.5">
-                  {formatUserTime(show.date_time, show.time_local)}
-                  {!isPast && (
-                    <span className="ml-1 text-muted-foreground/70">({formatDaysUntilShow(show.date_time)})</span>
-                  )}
+          <div className="show-rsvp">
+            <div className="show-rsvp-main">
+              {isPast ? (
+                <ActionButton type="button" className="show-rsvp-button" data-status="going"
+                  aria-pressed={userStatus === 'going'} disabled={loading}
+                  onClick={() => void handleRSVP(userStatus === 'going' ? null : 'going')}>
+                  {userStatus === 'going' ? 'Was there' : 'I was there!'}
+                </ActionButton>
+              ) : (
+                <div role="group" aria-label="Your RSVP" className="show-rsvp-options">
+                  {statusOptions.map(({ value, label }) => (
+                    <ActionButton type="button" key={value} data-status={value} className="show-rsvp-button"
+                      aria-pressed={userStatus === value} disabled={loading}
+                      onClick={() => void handleRSVP(userStatus === value ? null : value)}>
+                      {label}
+                    </ActionButton>
+                  ))}
                 </div>
-                <div className="text-xs text-muted-foreground">{show.venue} · {show.city}</div>
-                {show.show_artists && show.show_artists.length > 0 && (
-                  <div className="text-xs text-muted-foreground/70 truncate">
-                    {show.show_artists.map(a => a.artist).join(' · ')}
-                  </div>
-                )}
-              </div>
-
-              {/* Menu */}
-              <DropdownMenu.DropdownMenu>
-                <DropdownMenu.DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0 flex-shrink-0"
-                    aria-label={`More options for ${show.title}`}
-                  >
-                    <MoreVertical className="h-4 w-4" />
-                  </Button>
-                </DropdownMenu.DropdownMenuTrigger>
-                <DropdownMenu.DropdownMenuContent align="end" className="w-48">
-                  {onEdit && (
-                    <DropdownMenu.DropdownMenuItem onClick={() => onEdit(show)}>
-                      <Edit className="mr-2 h-4 w-4" />
-                      Edit
-                    </DropdownMenu.DropdownMenuItem>
-                  )}
-                  {onDuplicate && !isPast && (
-                    <DropdownMenu.DropdownMenuItem onClick={handleDuplicate} disabled={loading}>
-                      <CopyIcon className="mr-2 h-4 w-4" />
-                      Duplicate
-                    </DropdownMenu.DropdownMenuItem>
-                  )}
-                  {onDelete && isAdmin && (
-                    <DropdownMenu.DropdownMenuItem
-                      onClick={() => onDelete(show.id)}
-                      className="text-red-600 focus:text-red-600"
-                    >
-                      <Trash2 className="mr-2 h-4 w-4" />
-                      Delete
-                    </DropdownMenu.DropdownMenuItem>
-                  )}
-                  {isPast && onAddMerch && (
-                    <DropdownMenu.DropdownMenuItem onClick={() => onAddMerch(show)}>
-                      <ShoppingBag className="mr-2 h-4 w-4" />
-                      Add Merch
-                    </DropdownMenu.DropdownMenuItem>
-                  )}
-                </DropdownMenu.DropdownMenuContent>
-              </DropdownMenu.DropdownMenu>
-            </div>
-
-            {/* Action buttons row */}
-            <div className="flex flex-wrap items-center gap-1 mt-2">
-              {/* Upcoming RSVP */}
-              {!isPast && (
-                <>
-                  <Button
-                    size="sm"
-                    variant={userStatus === 'going' ? 'default' : 'outline'}
-                    onClick={() => handleRSVP(userStatus === 'going' ? null : 'going')}
-                    disabled={loading}
-                    className="h-7 text-xs px-2.5"
-                  >
-                    Going
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={userStatus === 'maybe' ? 'default' : 'outline'}
-                    onClick={() => handleRSVP(userStatus === 'maybe' ? null : 'maybe')}
-                    disabled={loading}
-                    className="h-7 text-xs px-2.5"
-                  >
-                    Maybe
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={userStatus === 'not_going' ? 'default' : 'outline'}
-                    onClick={() => handleRSVP(userStatus === 'not_going' ? null : 'not_going')}
-                    disabled={loading}
-                    className="h-7 text-xs px-2.5"
-                  >
-                    Not Going
-                  </Button>
-                </>
               )}
-
-              {/* Past: attendance */}
-              {isPast && (
-                <Button
-                  size="sm"
-                  variant={userStatus === 'going' ? 'default' : 'outline'}
-                  onClick={() => handleRSVP(userStatus === 'going' ? null : 'going')}
-                  disabled={loading}
-                  className="h-7 text-xs px-2.5"
-                >
-                  {userStatus === 'going' ? 'Was there ✓' : 'I was there!'}
-                </Button>
+              {compact && (
+                <ActionButton type="button" iconOnly className="show-expand" aria-expanded={!collapsed}
+                  aria-label={(collapsed ? 'Expand ' : 'Collapse ') + show.title}
+                  onClick={() => setInlineExpanded(!inlineExpanded)}>
+                  {collapsed ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}
+                </ActionButton>
               )}
-
             </div>
+            {userStatus && (
+              <ActionButton type="button" variant="link" className="show-clear" disabled={loading} onClick={() => void handleRSVP(null)}>
+                {isPast ? 'Clear attendance' : 'Clear RSVP'}
+              </ActionButton>
+            )}
           </div>
         </div>
-      </Card>
-    )
-  }
 
-  return (
-    <Card
-      id={`show-${show.id}`}
-      className={`w-full mb-6 overflow-hidden gap-1 transition-all duration-500 ${isHighlighted ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''}`}
-    >
-      {compact && inlineExpanded && (
-        <button
-          onClick={() => setInlineExpanded(false)}
-          className="w-full flex items-center justify-center gap-1 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/30 transition-colors border-b border-border"
-        >
-          <ChevronUp className="w-3 h-3" />
-          Collapse
-        </button>
-      )}
-      {/* Header Section */}
-      <CardHeader className="pb-4">
-        <div className="flex justify-between items-start gap-4">
-          <div className="flex-1 min-w-0">
-            <CardTitle className="text-xl font-bold leading-tight mb-2">
-              {show.title}
-            </CardTitle>
-            <CardDescription className="text-base font-medium">
-              {formatUserTime(show.date_time, show.time_local)}
-              <span className="ml-2 text-sm text-muted-foreground">
-                ({formatDaysUntilShow(show.date_time)})
-              </span>
-            </CardDescription>
-            <div className="text-sm text-muted-foreground mt-1">
-              {show.venue} • {show.city}
-            </div>
-          </div>
-          <div className="flex items-start gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 w-8 p-0 flex-shrink-0"
-              onClick={handleCopyLink}
-              aria-label={`Copy link to ${show.title}`}
-            >
-              <Link2 className="h-4 w-4" />
-            </Button>
+        {!collapsed && (
+          <div className="show-actions">
+            {show.ticket_url && !isPast && (
+              <ActionButton asChild>
+                <a href={show.ticket_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Tickets</a>
+              </ActionButton>
+            )}
+            {!isPast && <ExportToCalendar show={show} />}
+            <ShareShowImage show={show} rsvps={rsvps} isPast={isPast} />
+            {show.google_photos_url && isPast && (
+              <ActionButton asChild>
+                <a href={show.google_photos_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Photos</a>
+              </ActionButton>
+            )}
+            {!artists.length && show.apple_music_url && (
+              <ActionButton asChild>
+                <a href={show.apple_music_url} target="_blank" rel="noopener noreferrer"><AppleMusicIcon className="size-4" />Apple Music</a>
+              </ActionButton>
+            )}
             <DropdownMenu.DropdownMenu>
               <DropdownMenu.DropdownMenuTrigger asChild>
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
-                  className="h-8 w-8 p-0 flex-shrink-0"
-                  aria-label={`More options for ${show.title}`}
-                >
-                  <MoreVertical className="h-4 w-4" />
-                </Button>
+                <ActionButton type="button" iconOnly aria-label={'More options for ' + show.title}>
+                  <Ellipsis aria-hidden="true" />
+                </ActionButton>
               </DropdownMenu.DropdownMenuTrigger>
-              <DropdownMenu.DropdownMenuContent align="end" className="w-48">
-                {onEdit && (
-                  <DropdownMenu.DropdownMenuItem onClick={() => onEdit(show)}>
-                    <Edit className="mr-2 h-4 w-4" />
-                    Edit
-                  </DropdownMenu.DropdownMenuItem>
-                )}
+              <DropdownMenu.DropdownMenuContent align="start">
+                <DropdownMenu.DropdownMenuItem onSelect={handleCopyShowInfo}><Copy />Copy info</DropdownMenu.DropdownMenuItem>
+                <DropdownMenu.DropdownMenuItem onSelect={handleCopyLink}><Link2 />Copy link</DropdownMenu.DropdownMenuItem>
+                {onEdit && <DropdownMenu.DropdownMenuItem onSelect={() => onEdit(show)}><Edit />Edit</DropdownMenu.DropdownMenuItem>}
                 {onDuplicate && !isPast && (
-                  <DropdownMenu.DropdownMenuItem
-                    onClick={handleDuplicate}
-                    disabled={loading}
-                  >
-                    <CopyIcon className="mr-2 h-4 w-4" />
-                    Duplicate
-                  </DropdownMenu.DropdownMenuItem>
-                )}
-                {onDelete && isAdmin && (
-                  <DropdownMenu.DropdownMenuItem 
-                    onClick={() => onDelete(show.id)}
-                    className="text-red-600 focus:text-red-600"
-                  >
-                    <Trash2 className="mr-2 h-4 w-4" />
-                    Delete
-                  </DropdownMenu.DropdownMenuItem>
+                  <DropdownMenu.DropdownMenuItem onSelect={handleDuplicate} disabled={loading}><Copy />Duplicate</DropdownMenu.DropdownMenuItem>
                 )}
                 {isPast && onAddMerch && (
-                  <DropdownMenu.DropdownMenuItem onClick={() => onAddMerch(show)}>
-                    <ShoppingBag className="mr-2 h-4 w-4" />
-                    Add Merch
-                  </DropdownMenu.DropdownMenuItem>
+                  <DropdownMenu.DropdownMenuItem onSelect={() => onAddMerch(show)}><ShoppingBag />Add merch</DropdownMenu.DropdownMenuItem>
+                )}
+                {isAdmin && onDelete && (
+                  <DropdownMenu.DropdownMenuItem variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />Delete</DropdownMenu.DropdownMenuItem>
                 )}
               </DropdownMenu.DropdownMenuContent>
             </DropdownMenu.DropdownMenu>
           </div>
-        </div>
-      </CardHeader>
-
-      {/* Main Content Section */}
-      <CardContent className="space-y-4">
-        {/* Poster Image */}
-        {show.poster_url && (
-          <div className="w-full flex items-center justify-center bg-muted/30 rounded-lg overflow-hidden">
-            <Image
-              src={show.poster_url}
-              alt={`${show.title} poster`}
-              width={400}
-              height={320}
-              className="w-full max-h-80 object-contain cursor-pointer"
-              onClick={() => setImageModalOpen(true)}
-            />
-          </div>
         )}
-
-        {/* Notes Section */}
-        {show.notes && (
-          <div className="bg-muted/50 rounded-lg p-3 border-l-4 border-muted-foreground/20">
-            <p className="text-sm text-muted-foreground italic">{show.notes}</p>
-          </div>
-        )}
-
-        {/* Show Artists */}
-        {show.show_artists && show.show_artists.length > 0 && (
-          <div className="space-y-3">
-            {/* Headliners */}
-            {show.show_artists.filter(artist => artist.position === 'Headliner').length > 0 && (
-              <div className="space-y-2">
-                <div className="text-sm font-semibold text-foreground">Headliner</div>
-                <div className="flex flex-wrap gap-2">
-                  {show.show_artists
-                    .filter(artist => artist.position === 'Headliner')
-                    .sort((a, b) => {
-                      // Sort Spotify artists first, then custom artists
-                      if (a.spotify_id && !b.spotify_id) return -1
-                      if (!a.spotify_id && b.spotify_id) return 1
-                      return 0
-                    })
-                    .map((artist, index) => (
-                      <div
-                        key={`headliner-${index}`}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-lg border bg-muted/30 ${artist.spotify_url ? 'cursor-pointer' : ''}`}
-                        onClick={() => artist.spotify_url && window.open(artist.spotify_url, '_blank')}
-                      >
-                        {artist.image_url ? (
-                          <Image
-                            src={artist.image_url}
-                            alt={artist.artist}
-                            width={24}
-                            height={24}
-                            className="w-6 h-6 rounded-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center">
-                            <Music className="w-3 h-3 text-muted-foreground" />
-                          </div>
-                        )}
-                        <span className="text-sm font-medium">{artist.artist}</span>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            )}
-            
-            {/* Support Acts */}
-            {show.show_artists.filter(artist => artist.position === 'Support').length > 0 && (
-              <div className="space-y-2">
-                <div className="text-sm font-semibold text-foreground">Support</div>
-                <div className="flex flex-wrap gap-2">
-                  {show.show_artists
-                    .filter(artist => artist.position === 'Support')
-                    .sort((a, b) => {
-                      // Sort Spotify artists first, then custom artists
-                      if (a.spotify_id && !b.spotify_id) return -1
-                      if (!a.spotify_id && b.spotify_id) return 1
-                      return 0
-                    })
-                    .map((artist, index) => (
-                      <div
-                        key={`support-${index}`}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-lg border bg-muted/30 ${artist.spotify_url ? 'cursor-pointer' : ''}`}
-                        onClick={() => artist.spotify_url && window.open(artist.spotify_url, '_blank')}
-                      >
-                        {artist.image_url ? (
-                          <Image
-                            src={artist.image_url}
-                            alt={artist.artist}
-                            width={24}
-                            height={24}
-                            className="w-6 h-6 rounded-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center">
-                            <Music className="w-3 h-3 text-muted-foreground" />
-                          </div>
-                        )}
-                        <span className="text-sm font-medium">{artist.artist}</span>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            )}
-            
-            {/* Local Acts */}
-            {show.show_artists.filter(artist => artist.position === 'Local').length > 0 && (
-              <div className="space-y-2">
-                <div className="text-sm font-semibold text-foreground">Local Support</div>
-                <div className="flex flex-wrap gap-2">
-                  {show.show_artists
-                    .filter(artist => artist.position === 'Local')
-                    .sort((a, b) => {
-                      // Sort Spotify artists first, then custom artists
-                      if (a.spotify_id && !b.spotify_id) return -1
-                      if (!a.spotify_id && b.spotify_id) return 1
-                      return 0
-                    })
-                    .map((artist, index) => (
-                      <div
-                        key={`local-${index}`}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-lg border bg-muted/30 ${artist.spotify_url ? 'cursor-pointer' : ''}`}
-                        onClick={() => artist.spotify_url && window.open(artist.spotify_url, '_blank')}
-                      >
-                        {artist.image_url ? (
-                          <Image
-                            src={artist.image_url}
-                            alt={artist.artist}
-                            width={24}
-                            height={24}
-                            className="w-6 h-6 rounded-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center">
-                            <Music className="w-3 h-3 text-muted-foreground" />
-                          </div>
-                        )}
-                        <span className="text-sm font-medium">{artist.artist}</span>
-                      </div>
-                    ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* RSVPs Section */}
-        {(rsvps?.going?.length > 0 || rsvps?.maybe?.length > 0 || rsvps?.not_going?.length > 0) && (
-          <div className="space-y-3">
-            <div className="text-sm font-semibold text-foreground border-b border-border pb-1">
-              {isPast ? 'Attendance' : 'RSVPs'}
-            </div>
-            <div className="space-y-2 text-sm">
-              {rsvps?.going?.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-foreground">
-                    {isPast ? 'Went:' : 'Going:'}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {rsvps.going.map(formatNameForDisplay).join(', ')}
-                  </span>
-                </div>
-              )}
-              {rsvps?.maybe?.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-foreground">
-                    Maybe:
-                  </span>
-                  <span className="text-muted-foreground">
-                    {rsvps.maybe.map(formatNameForDisplay).join(', ')}
-                  </span>
-                </div>
-              )}
-              {rsvps?.not_going?.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-foreground">
-                    {isPast ? "Didn't Go:" : 'Not Going:'}
-                  </span>
-                  <span className="text-muted-foreground">
-                    {rsvps.not_going.map(formatNameForDisplay).join(', ')}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </CardContent>
-
-      {/* Footer Section */}
-      <CardFooter className="flex-col gap-4 pt-4 !items-stretch">
-        {/* Action Buttons */}
-        <div className="flex flex-wrap gap-2 w-full">
-          {show.ticket_url && !isPast && (
-            <Button
-              variant="outline"
-              size="sm"
-              asChild
-              className="flex-1 sm:flex-none"
-            >
-              <a href={show.ticket_url} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="w-4 h-4 mr-2" />
-                Get Tickets
-              </a>
-            </Button>
-          )}
-          {!isPast && <ExportToCalendar show={show} />}
-          <ShareShowImage show={show} rsvps={rsvps} isPast={isPast} className="sm:hidden" />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleCopyShowInfo}
-            className="flex-1 sm:flex-none"
-          >
-            <Copy className="w-4 h-4 mr-2" />
-            {copySuccess ? 'Copied!' : 'Copy Info'}
-          </Button>
-          <ShareShowImage show={show} rsvps={rsvps} isPast={isPast} className="hidden sm:inline-flex" />
-          {show.google_photos_url && isPast && (
-            <Button
-              variant="outline"
-              size="sm"
-              asChild
-              className="flex-1 sm:flex-none"
-            >
-              <a href={show.google_photos_url} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="w-4 h-4 mr-2" />
-                Photos
-              </a>
-            </Button>
-          )}
-          {/* Only show Apple Music button if no show artists (old style) */}
-          {(!show.show_artists || show.show_artists.length === 0) && show.apple_music_url && (
-            <Button
-              variant="outline"
-              size="sm"
-              asChild
-              className="flex-1 sm:flex-none"
-            >
-              <a href={show.apple_music_url} target="_blank" rel="noopener noreferrer">
-                <AppleMusicIcon className="w-4 h-4 mr-2" />
-                Apple Music
-              </a>
-            </Button>
-          )}
-        </div>
-
-        {/* RSVP Buttons (only for upcoming shows) */}
-        {!isPast && (
-          <div className="pt-2 border-t border-border">
-            <div className="text-sm text-muted-foreground mb-2">Your RSVP:</div>
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant={userStatus === 'going' ? 'default' : 'outline'}
-                onClick={() => handleRSVP(userStatus === 'going' ? null : 'going')}
-                disabled={loading}
-                className="w-full sm:w-auto"
-              >
-                Going
-              </Button>
-              <Button
-                size="sm"
-                variant={userStatus === 'maybe' ? 'default' : 'outline'}
-                onClick={() => handleRSVP(userStatus === 'maybe' ? null : 'maybe')}
-                disabled={loading}
-                className="w-full sm:w-auto"
-              >
-                Maybe
-              </Button>
-              <Button
-                size="sm"
-                variant={userStatus === 'not_going' ? 'default' : 'outline'}
-                onClick={() => handleRSVP(userStatus === 'not_going' ? null : 'not_going')}
-                disabled={loading}
-                className="w-full sm:w-auto"
-              >
-                Not Going
-              </Button>
-              {userStatus && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => handleRSVP(null)}
-                  disabled={loading}
-                  className="w-full sm:w-auto"
-                >
-                  Clear
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Attendance Button (only for past shows) */}
-        {isPast && (
-          <div className="pt-2 border-t border-border">
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant={userStatus === 'going' ? 'default' : 'outline'}
-                onClick={() => handleRSVP(userStatus === 'going' ? null : 'going')}
-                disabled={loading}
-                className="w-full sm:w-auto"
-              >
-                {userStatus === 'going' ? 'I was there!' : 'I was there!'}
-              </Button>
-              {userStatus === 'going' && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => handleRSVP(null)}
-                  disabled={loading}
-                  className="w-full sm:w-auto"
-                >
-                  Clear
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
-      </CardFooter>
-      
-      {/* Image Modal */}
-      {show.poster_url && (
-        <ImageModal
-          open={imageModalOpen}
-          onOpenChange={setImageModalOpen}
-          src={show.poster_url}
-          alt={`${show.title} poster`}
-        />
-      )}
-    </Card>
+      </div>
+    </article>
   )
 }

@@ -327,9 +327,6 @@ export default function BadgesAdminPage() {
         titleIcon={<Shield className="w-5 h-5" />}
         subtitle={`${definitions.length} definition${definitions.length !== 1 ? 's' : ''}`}
         backHref="/my-profile/badges"
-        showMyProfile
-        showHome
-        showLogout
       />
 
       <main className="max-w-4xl mx-auto px-4 py-6 space-y-6">

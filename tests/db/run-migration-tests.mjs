@@ -215,5 +215,40 @@ await as('service_role', null, async () => {
   ok('artist insert auto-follow has NULL guild/channel (no production IDs)', f.length === 1 && f[0].guild_id === null && f[0].channel_id === null)
 })
 
+if (files.some((file) => file.endsWith('_mig015_profile_theme_preferences.sql'))) {
+  console.log('MIG-015 profile preferences')
+  await as('authenticated', ALEX, async () => {
+    const defaults = await q(`select theme_id, appearance_mode from profiles where id = '${BOB}'`)
+    ok('new profile preferences default to unset theme and system appearance',
+      defaults[0]?.theme_id === null && defaults[0]?.appearance_mode === 'system')
+
+    const saved = await q(`update profiles set theme_id = 'afterglow', appearance_mode = 'dark'
+      where id = '${ALEX}' returning theme_id, appearance_mode`)
+    ok('member can update both preferences on own profile',
+      saved[0]?.theme_id === 'afterglow' && saved[0]?.appearance_mode === 'dark')
+    const other = await q(`update profiles set appearance_mode = 'light'
+      where id = '${BOB}' returning id`)
+    ok('member cannot change another profile’s preferences', other.length === 0)
+    await expectError('member still cannot write profile ID',
+      `update profiles set id = id where id = '${ALEX}'`, /permission denied/)
+    await expectError('malformed preference theme ID rejected',
+      `update profiles set theme_id = 'not valid' where id = '${ALEX}'`, /profiles_theme_id_format/)
+    await expectError('invalid preference appearance rejected',
+      `update profiles set appearance_mode = 'auto' where id = '${ALEX}'`, /profiles_appearance_mode_check/)
+  })
+  await as('authenticated', MAL, async () => {
+    ok('non-member cannot read profile preferences',
+      (await q('select theme_id from profiles')).length === 0)
+    ok('non-member cannot write profile preferences',
+      (await q("update profiles set appearance_mode = 'light' returning id")).length === 0)
+  })
+  await as('anon', null, async () => {
+    await expectError('anon cannot read profile preferences',
+      'select theme_id from profiles', /permission denied/)
+    await expectError('anon cannot write profile preferences',
+      "update profiles set appearance_mode = 'light'", /permission denied/)
+  })
+}
+
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

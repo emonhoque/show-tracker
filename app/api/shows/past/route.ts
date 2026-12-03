@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
-import { RSVPSummary } from '@/lib/types'
+import type { RSVPSummary } from '@/lib/types'
 import { parsePagination } from '@/lib/api-schemas'
+import { z } from 'zod'
+
+const sortModes = z.enum(['soonest', 'latest'])
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,6 +15,8 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url)
+    const sort = sortModes.safeParse(searchParams.get('sort') ?? 'latest')
+    if (!sort.success) return NextResponse.json({ error: 'Invalid show sort' }, { status: 400 })
     const pagination = parsePagination(searchParams, { defaultLimit: 20, maxLimit: 100 })
     if (!pagination.success) {
       return NextResponse.json({ error: pagination.error }, { status: 400 })
@@ -19,7 +24,7 @@ export async function GET(request: NextRequest) {
     const { page, limit } = pagination.data
     const offset = (page - 1) * limit
 
-    // Get shows where date_time < now, sorted descending with pagination
+    // Sort across the full past list before paginating.
     const { data: shows, error: showsError, count } = await supabase
       .from('shows')
       .select(`
@@ -27,7 +32,8 @@ export async function GET(request: NextRequest) {
         rsvps(name, status, user_id)
       `, { count: 'exact' })
       .lt('date_time', new Date().toISOString())
-      .order('date_time', { ascending: false })
+      .order('date_time', { ascending: sort.data === 'soonest' })
+      .order('id', { ascending: true })
       .range(offset, offset + limit - 1)
 
     if (showsError) {
