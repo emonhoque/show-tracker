@@ -11,11 +11,11 @@ import { assertV2SupabaseEnv } from './project-guard'
  * Create a new client for every request; never share one across requests.
  */
 export async function createSupabaseServerClient() {
-  assertV2SupabaseEnv()
+  assertV2SupabaseEnv('public')
   const cookieStore = await cookies()
-  const { url, anonKey } = getSupabasePublicEnv()
+  const { url, publishableKey } = getSupabasePublicEnv()
 
-  return createServerClient(url, anonKey, {
+  return createServerClient(url, publishableKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll()

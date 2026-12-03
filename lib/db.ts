@@ -1,25 +1,7 @@
 import 'server-only'
-import { createClient } from '@supabase/supabase-js'
-import { assertV2SupabaseEnv } from './supabase/project-guard'
+import { createSupabaseAdminClient } from './supabase/admin'
 
-if (!process.env.SUPABASE_URL) {
-  throw new Error('Missing env.SUPABASE_URL')
-}
-if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-  throw new Error('Missing env.SUPABASE_SERVICE_ROLE_KEY')
-}
-
-// Never connect to the V1 production project (V2 isolation).
-assertV2SupabaseEnv()
-
-// Create Supabase client with service role key for server-side operations
-export const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
-  {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false
-    }
-  }
-)
+// V1-era shared secret-key client used by existing API routes.
+// Built on the V2 admin client: modern secret key, V2 project guard.
+// User-facing routes move to the per-request user client in P1-APP-08.
+export const supabase = createSupabaseAdminClient()

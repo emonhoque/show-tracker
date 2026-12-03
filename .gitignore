@@ -155,7 +155,26 @@ temp/
 .env.production.local
 
 # Supabase
+# supabase/migrations/*.sql IS tracked (sanitized schema only — no data, no
+# production identifiers). Everything below is local CLI state or data.
 .supabase/
+supabase/.temp/
+supabase/.branches/
+supabase/.env*
+supabase/config.toml
+supabase/seed*.sql
+supabase/snippets/
+
+# Database dumps and backups (never commit production data)
+/*.sql
+*.dump
+*.sql.gz
+*.sql.zip
+*.backup.sql
+schema*.sql
+data*.sql
+!/database-complete-setup.sql
+!supabase/migrations/*.sql
 
 # Vercel
 .vercel
@@ -164,16 +183,12 @@ temp/
 .turbo
 
 # Local planning docs (never commit to public repo)
-# Only the original V2 planning file is local-only.
-# docs/v2/ documentation IS tracked in git.
-# migrations/ IS tracked in git for version-controlled schema migrations.
+# /docs (including docs/v2/ and docs/V2-PLAN.md) is local-only — see /docs above.
 docs/V2-PLAN.md
 *.PLAN.md
 *.TODO.md
 
-# Claude Code internal files (settings, memory — not for git)
+# Claude Code files — local-only (CLAUDE.md, settings, memory, MCP config)
 .claude/
 CLAUDE.md
-
-# CLAUDE.md is project documentation — it IS tracked in git
 .mcp.json

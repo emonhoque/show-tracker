@@ -1,10 +1,10 @@
 import 'server-only'
 import { createClient } from '@supabase/supabase-js'
-import { getSupabaseServiceEnv } from './env'
-import { assertV2SupabaseEnv } from './project-guard'
+import { getSupabaseServerEnv } from './project-guard'
 
 /**
- * Service-role client. Bypasses RLS.
+ * Secret-key client (modern `sb_secret_` key; replaces the legacy service
+ * role key). Bypasses RLS.
  *
  * Allowed only for trusted server operations:
  *   - cron jobs (after CRON_SECRET verification)
@@ -17,9 +17,8 @@ import { assertV2SupabaseEnv } from './project-guard'
  * from request input without first verifying the session.
  */
 export function createSupabaseAdminClient() {
-  assertV2SupabaseEnv()
-  const { url, serviceRoleKey } = getSupabaseServiceEnv()
-  return createClient(url, serviceRoleKey, {
+  const { url, secretKey } = getSupabaseServerEnv()
+  return createClient(url, secretKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,

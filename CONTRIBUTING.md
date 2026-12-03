@@ -33,8 +33,10 @@ Thank you for your interest in contributing to Show Tracker! This document provi
    Create a `.env.local` file:
    ```env
    NEXT_PUBLIC_APP_PASSWORD="dev-password"
+   NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
    SUPABASE_URL=your_supabase_project_url
-   SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
+   SUPABASE_SECRET_KEY=your_supabase_secret_key
    TZ=America/New_York
    BLOB_READ_WRITE_TOKEN=blob
    ```

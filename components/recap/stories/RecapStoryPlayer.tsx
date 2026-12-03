@@ -10,6 +10,7 @@ import { buildRecapSlides, formatRecapSummary } from './buildRecapSlides'
 import { useStoryPlayback } from './useStoryPlayback'
 import { StoryProgress } from './StoryProgress'
 import { StorySlideView } from './StorySlideView'
+import { useCanShare, useMediaQuery } from '@/lib/hooks/browser-state'
 
 /**
  * Main RecapStoryPlayer component
@@ -22,9 +23,9 @@ export function RecapStoryPlayer({
   initialSlideIndex = 0,
 }: RecapStoryPlayerProps) {
   // Detect reduced motion preference
-  const [reducedMotion, setReducedMotion] = useState(false)
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [copySuccess, setCopySuccess] = useState(false)
-  const [shareSupported, setShareSupported] = useState(false)
+  const shareSupported = useCanShare()
 
   // Build slides from recap data
   const slides = useMemo(() => buildRecapSlides(recap), [recap])
@@ -45,21 +46,6 @@ export function RecapStoryPlayer({
   // Get current slide and theme
   const currentSlide = slides[activeIndex]
   const currentTheme = THEME_CONFIGS[currentSlide?.theme ?? 'midnight']
-
-  // Check for reduced motion preference
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-    setReducedMotion(mediaQuery.matches)
-
-    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches)
-    mediaQuery.addEventListener('change', handler)
-    return () => mediaQuery.removeEventListener('change', handler)
-  }, [])
-
-  // Check for Web Share API support
-  useEffect(() => {
-    setShareSupported(typeof navigator !== 'undefined' && !!navigator.share)
-  }, [])
 
   // Handle tap zones - simplified to just left/right
   const handleTapZone = useCallback(

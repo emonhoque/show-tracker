@@ -9,8 +9,9 @@
 // from the .env file. Requires the Next.js dev server to be running.
 // ---------------------------------------------------------------------------
 
-import { config } from 'dotenv'
-config({ path: '.env.local' })
+// Node 24 built-in loader (dotenv is not a declared dependency).
+import fs from 'node:fs'
+if (fs.existsSync('.env.local')) process.loadEnvFile('.env.local')
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'
 const CRON_SECRET = process.env.CRON_SECRET
