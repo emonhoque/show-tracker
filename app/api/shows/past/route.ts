@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
 import { RSVPSummary } from '@/lib/types'
+import { parsePagination } from '@/lib/api-schemas'
 
 export async function GET(request: NextRequest) {
   try {
@@ -11,8 +12,11 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url)
-    const page = parseInt(searchParams.get('page') || '1')
-    const limit = parseInt(searchParams.get('limit') || '20')
+    const pagination = parsePagination(searchParams, { defaultLimit: 20, maxLimit: 100 })
+    if (!pagination.success) {
+      return NextResponse.json({ error: pagination.error }, { status: 400 })
+    }
+    const { page, limit } = pagination.data
     const offset = (page - 1) * limit
 
     // Get shows where date_time < now, sorted descending with pagination

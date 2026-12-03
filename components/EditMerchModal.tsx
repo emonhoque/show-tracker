@@ -105,8 +105,13 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Populate form from item
-  useEffect(() => {
+  // Populate form from item. Adjusted during render (not in an effect) per
+  // the React docs' "reset state when a prop changes" pattern.
+  const [lastItem, setLastItem] = useState<MerchItem | null>(null)
+  const [lastOpen, setLastOpen] = useState(open)
+  if (item !== lastItem || open !== lastOpen) {
+    setLastItem(item)
+    setLastOpen(open)
     if (item && open) {
       setFormData({
         name: item.name,
@@ -135,7 +140,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
       setArtistResults([])
       setError('')
     }
-  }, [item, open])
+  }
 
   const totalImages = existingImageUrls.length + newImageFiles.length
 

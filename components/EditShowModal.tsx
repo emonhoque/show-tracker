@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import Image from 'next/image'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -37,27 +37,28 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
 
-  // Populate form when show changes
-  useEffect(() => {
-    if (show) {
-      const bostonDate = formatInTimeZone(show.date_time, 'America/New_York', 'yyyy-MM-dd')
-      
-      setFormData({
-        title: show.title,
-        date_local: bostonDate,
-        time_local: show.time_local, // Use the stored time_local directly
-        city: show.city,
-        venue: show.venue,
-        ticket_url: show.ticket_url || '',
-        google_photos_url: show.google_photos_url || '',
-        poster_url: show.poster_url || '',
-        notes: show.notes || ''
-      })
-      setShowArtists(show.show_artists || [])
-      setSelectedFile(null)
-      setPreviewUrl(show.poster_url || null)
-    }
-  }, [show])
+  // Populate form when show changes. Adjusted during render (not in an
+  // effect) per the React docs' "reset state when a prop changes" pattern.
+  const [lastShow, setLastShow] = useState<Show | null>(null)
+  if (show && show !== lastShow) {
+    setLastShow(show)
+    const bostonDate = formatInTimeZone(show.date_time, 'America/New_York', 'yyyy-MM-dd')
+
+    setFormData({
+      title: show.title,
+      date_local: bostonDate,
+      time_local: show.time_local, // Use the stored time_local directly
+      city: show.city,
+      venue: show.venue,
+      ticket_url: show.ticket_url || '',
+      google_photos_url: show.google_photos_url || '',
+      poster_url: show.poster_url || '',
+      notes: show.notes || ''
+    })
+    setShowArtists(show.show_artists || [])
+    setSelectedFile(null)
+    setPreviewUrl(show.poster_url || null)
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

@@ -98,7 +98,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
   }, [limit, days, weeks])
 
   useEffect(() => {
-    fetchReleases()
+    queueMicrotask(() => fetchReleases())
   }, [limit, days, weeks, fetchReleases])
 
   const handleLoadMore = useCallback(async () => {
@@ -282,8 +282,14 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
     return expandedWeeks.has(weekStart)
   }
 
-  // Set the newest week as expanded by default when releases change
-  useEffect(() => {
+  // Set the newest week as expanded by default when releases change.
+  // Adjusted during render (not in an effect) per the React docs' "reset
+  // state when a prop changes" pattern.
+  const [lastReleases, setLastReleases] = useState(releases)
+  const [lastWeeks, setLastWeeks] = useState(weeks)
+  if (releases !== lastReleases || weeks !== lastWeeks) {
+    setLastReleases(releases)
+    setLastWeeks(weeks)
     if (weeks > 0 && releases.length > 0) {
       const weekGroups = groupReleasesByWeek(releases)
       if (weekGroups.length > 0) {
@@ -291,7 +297,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
         setExpandedWeeks(new Set([weekGroups[0].weekStart]))
       }
     }
-  }, [releases, weeks])
+  }
 
   if (isLoading) {
     return (

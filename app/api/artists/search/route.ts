@@ -1,14 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { searchArtists, isSpotifyConfigured } from '@/lib/spotify'
+import { searchQueryParam } from '@/lib/api-schemas'
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
-    const query = searchParams.get('q')
+    const parsedQuery = searchQueryParam.safeParse(searchParams.get('q'))
 
-    if (!query) {
+    if (!parsedQuery.success) {
       return NextResponse.json({ error: 'Query parameter is required' }, { status: 400 })
     }
+    const query = parsedQuery.data
 
     // Check if Spotify is configured
     if (!isSpotifyConfigured) {

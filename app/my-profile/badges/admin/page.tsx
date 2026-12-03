@@ -137,7 +137,7 @@ export default function BadgesAdminPage() {
   }, [])
 
   useEffect(() => {
-    if (isAdmin) fetchDefinitions()
+    if (isAdmin) queueMicrotask(() => fetchDefinitions())
   }, [isAdmin, fetchDefinitions])
 
   // ---- Spotify search ----

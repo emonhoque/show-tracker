@@ -14,6 +14,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { RecapChart } from '@/components/RecapChart'
 import { RecapData } from '@/app/api/recap/route'
 import { RecapStoryPlayer, type RecapData as StoryRecapData } from '@/components/recap/stories'
+import { useIsClient } from '@/lib/hooks/browser-state'
 
 interface Profile {
   id: string
@@ -21,7 +22,7 @@ interface Profile {
 }
 
 export default function RecapPage() {
-  const [mounted, setMounted] = useState(false)
+  const mounted = useIsClient()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
   const [recapData, setRecapData] = useState<RecapData | null>(null)
@@ -51,7 +52,6 @@ export default function RecapPage() {
   // Load the signed-in member's own profile (replaces the old localStorage
   // identity gate, P1-APP-10).
   useEffect(() => {
-    setMounted(true)
     let cancelled = false
     fetch('/api/profile')
       .then((res) => {
@@ -73,7 +73,7 @@ export default function RecapPage() {
   // Fetch recap data when year changes
   useEffect(() => {
     if (profile) {
-      fetchRecapData()
+      queueMicrotask(() => fetchRecapData())
     }
   }, [selectedYear, profile, fetchRecapData])
 

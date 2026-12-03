@@ -21,6 +21,7 @@ import { useToast } from '@/components/ui/toast'
 import { PageHeader } from '@/components/PageHeader'
 import { useRouter } from 'next/navigation'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
+import { useIsClient, useIsOnline } from '@/lib/hooks/browser-state'
 
 interface Profile {
   id: string
@@ -31,7 +32,7 @@ interface Profile {
 
 export default function Home() {
   const router = useRouter()
-  const [mounted, setMounted] = useState(false)
+  const mounted = useIsClient()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [upcomingShows, setUpcomingShows] = useState<Show[]>([])
   const [pastShows, setPastShows] = useState<Show[]>([])
@@ -56,7 +57,7 @@ export default function Home() {
   const [deletingShowTitle, setDeletingShowTitle] = useState<string>('')
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [isOffline, setIsOffline] = useState(false)
+  const isOffline = !useIsOnline()
   const [cacheVersion, setCacheVersion] = useState(0)
 
   const [upcomingSearchQuery, setUpcomingSearchQuery] = useState('')
@@ -70,11 +71,12 @@ export default function Home() {
   const [merchShowArtist, setMerchShowArtist] = useState<string | null>(null)
   const [merchShowArtistSpotifyId, setMerchShowArtistSpotifyId] = useState<string | null>(null)
 
-  // Check if component is mounted on client side
+  // Hydrate the compact-view preference from its cookie on mount.
   useEffect(() => {
-    setMounted(true)
-    const compactMatch = document.cookie.match(/(?:^|;\s*)showCardCompact=([^;]+)/)
-    if (compactMatch) setIsCompact(compactMatch[1] === 'true')
+    queueMicrotask(() => {
+      const compactMatch = document.cookie.match(/(?:^|;\s*)showCardCompact=([^;]+)/)
+      if (compactMatch) setIsCompact(compactMatch[1] === 'true')
+    })
   }, [])
 
   // Identity comes from the authenticated session, never localStorage
@@ -101,23 +103,6 @@ export default function Home() {
   }, [router])
 
   const { showToast } = useToast()
-
-  // Monitor online/offline status
-  useEffect(() => {
-    const handleOnline = () => setIsOffline(false)
-    const handleOffline = () => setIsOffline(true)
-    
-    window.addEventListener('online', handleOnline)
-    window.addEventListener('offline', handleOffline)
-    
-    // Check initial status
-    setIsOffline(!navigator.onLine)
-    
-    return () => {
-      window.removeEventListener('online', handleOnline)
-      window.removeEventListener('offline', handleOffline)
-    }
-  }, [])
 
   const fetchShows = useCallback(async (pastPage: number = 1, isLoadMore: boolean = false) => {
     if (isLoadMore) {
@@ -222,7 +207,7 @@ export default function Home() {
   // Fetch shows once the session's profile has loaded
   useEffect(() => {
     if (profile) {
-      fetchShows()
+      queueMicrotask(() => fetchShows())
     }
   }, [profile, fetchShows])
 
@@ -244,6 +229,7 @@ export default function Home() {
 
   // Apply filters to upcoming shows
   useEffect(() => {
+    queueMicrotask(() => {
     if (selectedStatusFilters.has('all') && selectedPeopleFilters.has('all')) {
       setFilteredUpcomingShows(upcomingShows)
       return
@@ -298,6 +284,7 @@ export default function Home() {
     })
     
     setFilteredUpcomingShows(filtered)
+    })
   }, [selectedStatusFilters, selectedPeopleFilters, upcomingShows, rsvpsData])
 
   // Filter functions

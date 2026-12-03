@@ -46,10 +46,15 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
   const [inlineExpanded, setInlineExpanded] = useState(false)
   const { showToast } = useToast()
 
-  // Reset inline expansion when leaving compact mode so cards start collapsed next time
-  useEffect(() => {
+  // Reset inline expansion when leaving compact mode so cards start collapsed
+  // next time. Adjusted during render (not in an effect) per the React docs'
+  // "reset state when a prop changes" pattern, since it only needs to run
+  // when `compact` itself changes, not after every commit.
+  const [prevCompact, setPrevCompact] = useState(compact)
+  if (compact !== prevCompact) {
+    setPrevCompact(compact)
     if (!compact) setInlineExpanded(false)
-  }, [compact])
+  }
 
   // Check if this show should be highlighted (linked from URL hash)
   useEffect(() => {

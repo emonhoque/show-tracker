@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/db'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { showToCalendarEvent, generateICSContent, validateShowForCalendar, getDefaultDuration } from '@/lib/calendar'
+import { ianaTimezoneParam } from '@/lib/api-schemas'
 
 export async function GET(
   request: NextRequest,
@@ -41,7 +42,7 @@ export async function GET(
     // Get query parameters
     const { searchParams } = new URL(request.url)
     const duration = parseFloat(searchParams.get('duration') || getDefaultDuration(show).toString())
-    const timezone = searchParams.get('timezone') || 'America/New_York'
+    const timezoneRaw = searchParams.get('timezone') || 'America/New_York'
 
     // Validate duration
     if (isNaN(duration) || duration <= 0 || duration > 24) {
@@ -50,6 +51,15 @@ export async function GET(
         { status: 400 }
       )
     }
+
+    const timezoneValidation = ianaTimezoneParam.safeParse(timezoneRaw)
+    if (!timezoneValidation.success) {
+      return NextResponse.json(
+        { error: 'Invalid timezone' },
+        { status: 400 }
+      )
+    }
+    const timezone = timezoneValidation.data
 
     // Convert show to calendar event
     const event = showToCalendarEvent(show, { duration, timezone })

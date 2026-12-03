@@ -3,7 +3,6 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
 import { toZonedTime } from 'date-fns-tz'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
-import { normalizeNameForStorage } from '@/lib/validation'
 
 // Partial RSVP type for recap queries that only select name, status and user_id
 interface PartialRSVP {
@@ -1321,19 +1320,9 @@ export async function GET(request: NextRequest) {
     }
 
     // Fire-and-forget badge evaluation scoped to the recap year.
-    // lib/badges.ts still keys evaluation by legacy display name, not
-    // user_id — bridge via the member's own profile name until it's
-    // converted (tracked in docs/v2/PROGRESS.md), same as app/api/rsvp/route.ts.
-    const { data: ownProfile } = await supabase
-      .from('profiles')
-      .select('display_name')
-      .eq('id', user.id)
-      .single()
-    if (ownProfile?.display_name) {
-      evaluateAndUnlockBadges(normalizeNameForStorage(ownProfile.display_name), [year]).catch((err) =>
-        console.error('[badges] async eval in recap failed:', err),
-      )
-    }
+    evaluateAndUnlockBadges(user.id, [year]).catch((err) =>
+      console.error('[badges] async eval in recap failed:', err),
+    )
 
     const response = NextResponse.json(recapData)
     response.headers.set('Cache-Control', 'private, no-store')

@@ -68,7 +68,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
 
   useEffect(() => {
     if (open) {
-      fetchArtists()
+      queueMicrotask(() => fetchArtists())
     }
   }, [open, fetchArtists])
 
