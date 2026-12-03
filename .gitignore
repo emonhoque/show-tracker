@@ -165,6 +165,11 @@ temp/
 .turbo
 
 # Local planning docs (never commit)
+docs/
 V2-PLAN.md
 *.PLAN.md
 *.TODO.md
+
+# Claude
+.claude/
+CLAUDE.md
