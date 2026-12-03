@@ -163,3 +163,8 @@ temp/
 
 # Turbo
 .turbo
+
+# Local planning docs (never commit)
+V2-PLAN.md
+*.PLAN.md
+*.TODO.md
