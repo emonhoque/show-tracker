@@ -1,6 +1,6 @@
-const STATIC_CACHE = 'show-tracker-static-1766091765720';
-const DYNAMIC_CACHE = 'show-tracker-dynamic-1766091765720';
-const VERSION = 'v2025-12-18T21-02-45-34785dc'; // Update this when you deploy changes
+const STATIC_CACHE = 'show-tracker-static-1796286142752';
+const DYNAMIC_CACHE = 'show-tracker-dynamic-1796286142752';
+const VERSION = 'v2026-12-03T08-22-22-d253b62'; // Update this when you deploy changes
 
 const urlsToCache = [
   '/',

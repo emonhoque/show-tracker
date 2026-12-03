@@ -52,24 +52,31 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Upsert RSVP as the signed-in member. `name` is intentionally omitted:
-    // the authenticated role has no write grant on it (MIG-006) — V2 rows
-    // are identified by user_id only, resolved to a display name on read.
-    const { data, error } = await supabase
+    const changes = { status: statusValidation.sanitizedValue, updated_at: new Date().toISOString() }
+    // PostgREST's merge upsert would also UPDATE the immutable ownership columns.
+    // Ignore a conflicting insert, then update only columns granted by MIG-006.
+    let result = await supabase
       .from('rsvps')
       .upsert(
-        { show_id, user_id: user.id, status: statusValidation.sanitizedValue, updated_at: new Date().toISOString() },
-        { onConflict: 'show_id,user_id' }
+        { show_id, user_id: user.id, ...changes },
+        { onConflict: 'show_id,user_id', ignoreDuplicates: true }
       )
       .select()
-      .single()
+      .maybeSingle()
 
-    if (error) {
-      console.error('Database error:', error)
+    if (!result.error && !result.data) {
+      result = await supabase.from('rsvps').update(changes)
+        .eq('show_id', show_id).eq('user_id', user.id).select().maybeSingle()
+    }
+    if (result.error) {
+      console.error('Database error:', result.error)
       return NextResponse.json(
         { error: 'Failed to save RSVP' },
         { status: 500 }
       )
+    }
+    if (!result.data) {
+      return NextResponse.json({ error: 'RSVP was removed concurrently. Please retry.' }, { status: 409 })
     }
 
     // Fire-and-forget badge evaluation so it does not delay the response.
@@ -78,7 +85,7 @@ export async function POST(request: NextRequest) {
       (err) => console.error('[badges] async eval failed:', err),
     )
 
-    return NextResponse.json(data)
+    return NextResponse.json(result.data)
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json(

@@ -1,3 +1,4 @@
+import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/db'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
@@ -14,11 +15,9 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { id } = await params
-
-    if (!id) {
-      return NextResponse.json({ error: 'Artist ID is required' }, { status: 400 })
-    }
+    const parsedId = uuidParam.safeParse((await params).id)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
+    const id = parsedId.data
 
     // Delete the artist
     const { error } = await supabase

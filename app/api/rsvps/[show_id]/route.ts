@@ -1,7 +1,8 @@
+import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
-import { RSVPSummary } from '@/lib/types'
+import type { RSVPSummary } from '@/lib/types'
 
 export async function GET(
   request: NextRequest,
@@ -13,7 +14,9 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { show_id } = await params
+    const parsedId = uuidParam.safeParse((await params).show_id)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
+    const show_id = parsedId.data
 
     // Fetch all RSVPs for this show
     const { data, error } = await supabase

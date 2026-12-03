@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { createSupabaseServerClient, getAuthenticatedUser } from '@/lib/supabase/server'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
+import { profileSetupDestination } from '@/lib/auth/onboarding'
 import { safeNextPath } from '@/lib/auth/redirect'
 
 const emailField = z.string().trim().email().max(254)
@@ -21,12 +22,12 @@ export async function login(_: string, form: FormData) {
   const password = passwordField.safeParse(form.get('password'))
   if (!email.success || !password.success) return 'Enter your email and password.'
   const supabase = await createSupabaseServerClient()
-  const { error } = await supabase.auth.signInWithPassword({ email: email.data, password: password.data })
+  const { data, error } = await supabase.auth.signInWithPassword({ email: email.data, password: password.data })
   if (error) return error.code === 'email_not_confirmed'
     ? 'Confirm your email using the link in your inbox, then sign in.'
     : 'Sign-in failed. Check your email and password and try again.'
   await claimLegacyIdentities(supabase)
-  redirect(nextPath(form))
+  redirect(profileSetupDestination(data.user, nextPath(form)))
 }
 
 export async function signup(_: string, form: FormData) {
@@ -76,5 +77,5 @@ export async function resetPassword(_: string, form: FormData) {
   if (!user) return 'Your reset link has expired. Request a new one.'
   const { error } = await supabase.auth.updateUser({ password: password.data })
   if (error) return 'Could not update the password. Try a different password or request a new reset link.'
-  redirect('/')
+  redirect(profileSetupDestination(user, '/'))
 }

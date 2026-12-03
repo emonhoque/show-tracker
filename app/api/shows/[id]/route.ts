@@ -1,8 +1,9 @@
+import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { bostonToUTC } from '@/lib/time'
-import { discordService, ShowData } from '@/lib/discord'
+import { discordService, type ShowData } from '@/lib/discord'
 import {
   validateTitle,
   validateVenue,
@@ -23,14 +24,9 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { id } = await params
-
-    if (!id) {
-      return NextResponse.json(
-        { error: 'Show ID is required' },
-        { status: 400 }
-      )
-    }
+    const parsedId = uuidParam.safeParse((await params).id)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
+    const id = parsedId.data
 
     // Admin-only (DEC-014): deleting a show cascades to every member's RSVPs
     // and private expense records. app_admins has no authenticated grant, so
@@ -85,15 +81,11 @@ export async function PUT(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { id } = await params
+    const parsedId = uuidParam.safeParse((await params).id)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
+    const id = parsedId.data
     const { title, date_local, time_local, city, venue, ticket_url, google_photos_url, poster_url, notes, show_artists } = await request.json()
 
-    if (!id) {
-      return NextResponse.json(
-        { error: 'Show ID is required' },
-        { status: 400 }
-      )
-    }
 
     // Validate and sanitize all inputs
     const titleValidation = validateTitle(title)

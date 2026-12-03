@@ -1,6 +1,7 @@
+import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { discordService, ShowData } from '@/lib/discord'
+import { discordService, type ShowData } from '@/lib/discord'
 
 export async function POST(
   request: NextRequest,
@@ -12,14 +13,9 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { id } = await params
-
-    if (!id) {
-      return NextResponse.json(
-        { error: 'Show ID is required' },
-        { status: 400 }
-      )
-    }
+    const parsedId = uuidParam.safeParse((await params).id)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
+    const id = parsedId.data
 
     // Get the original show
     const { data: originalShow, error: fetchError } = await supabase

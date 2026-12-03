@@ -1,3 +1,4 @@
+import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { COST_CATEGORIES } from '@/lib/costs'
@@ -12,7 +13,9 @@ export async function PATCH(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { costId } = await params
+    const parsedId = uuidParam.safeParse((await params).costId)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid cost ID' }, { status: 400 })
+    const costId = parsedId.data
     const body = await request.json()
     const { category, amount_minor, note } = body
 
@@ -98,7 +101,9 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { costId } = await params
+    const parsedId = uuidParam.safeParse((await params).costId)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid cost ID' }, { status: 400 })
+    const costId = parsedId.data
 
     const { data: existingCost, error: fetchError } = await supabase
       .from('show_costs')
