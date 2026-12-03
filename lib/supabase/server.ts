@@ -16,6 +16,7 @@ export async function createSupabaseServerClient() {
   const { url, publishableKey } = getSupabasePublicEnv()
 
   return createServerClient(url, publishableKey, {
+    cookieOptions: { httpOnly: true },
     cookies: {
       getAll() {
         return cookieStore.getAll()

@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+import { AppSpeedInsights } from "@/components/AppSpeedInsights";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
@@ -222,7 +222,7 @@ export default function RootLayout({
             {children}
           </ToastProvider>
         </ThemeProvider>
-        <SpeedInsights />
+        <AppSpeedInsights />
       </body>
     </html>
   );

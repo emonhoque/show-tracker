@@ -26,6 +26,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   let response = NextResponse.next({ request })
 
   const supabase = createServerClient(url, publishableKey, {
+    cookieOptions: { httpOnly: true },
     cookies: {
       getAll() {
         return request.cookies.getAll()

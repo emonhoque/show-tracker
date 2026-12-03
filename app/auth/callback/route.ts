@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { cookies } from 'next/headers'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
@@ -11,7 +12,9 @@ import { claimLegacyIdentities } from '@/lib/auth/claims'
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl
   const code = searchParams.get('code')
-  const next = safeNextPath(searchParams.get('next'))
+  const next = safeNextPath(searchParams.get('next') ?? request.cookies.get('oauth_return_to')?.value)
+  const cookieStore = await cookies()
+  cookieStore.set('oauth_return_to', '', { path: '/auth/callback', maxAge: 0 })
 
   if (code) {
     const supabase = await createSupabaseServerClient()
