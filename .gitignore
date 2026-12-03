@@ -8,8 +8,8 @@
 
 # testing
 /coverage
+/supabase
 /docs
-/migrations
 
 # next.js
 /.next/
@@ -164,12 +164,15 @@ temp/
 # Turbo
 .turbo
 
-# Local planning docs (never commit)
-docs/
-V2-PLAN.md
+# Local planning docs (never commit to public repo)
+# Only the original V2 planning file is local-only.
+# docs/v2/ documentation IS tracked in git.
+# migrations/ IS tracked in git for version-controlled schema migrations.
+docs/V2-PLAN.md
 *.PLAN.md
 *.TODO.md
 
-# Claude
+# Claude Code internal files (settings, memory — not for git)
 .claude/
-CLAUDE.md
+# CLAUDE.md is project documentation — it IS tracked in git
+.mcp.json
