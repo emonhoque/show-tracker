@@ -1,14 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { timingSafeEqual } from 'node:crypto'
 import { supabase } from '@/lib/db'
 import { getArtistAlbums, mapSpotifyReleaseToRelease } from '@/lib/spotify'
 
+function isAuthorizedCronRequest(request: NextRequest): boolean {
+  const cronSecret = process.env.CRON_SECRET
+  if (!cronSecret) {
+    // Fail closed: this route is exempt from session auth, so a missing
+    // secret must never leave it open.
+    console.error('CRON_SECRET is not configured; rejecting cron request')
+    return false
+  }
+  const provided = Buffer.from(request.headers.get('authorization') ?? '')
+  const expected = Buffer.from(`Bearer ${cronSecret}`)
+  return provided.length === expected.length && timingSafeEqual(provided, expected)
+}
+
 export async function GET(request: NextRequest) {
   try {
-    // Verify this is a cron job (optional security check)
-    const authHeader = request.headers.get('authorization')
-    const cronSecret = process.env.CRON_SECRET
-    
-    if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+    if (!isAuthorizedCronRequest(request)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 

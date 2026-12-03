@@ -1,0 +1,47 @@
+import 'server-only'
+import { cookies } from 'next/headers'
+import { createServerClient } from '@supabase/ssr'
+import type { User } from '@supabase/supabase-js'
+import { getSupabasePublicEnv } from './env'
+import { assertV2SupabaseEnv } from './project-guard'
+
+/**
+ * Per-request Supabase client acting as the signed-in user.
+ * All user-facing reads/writes go through this client so RLS applies.
+ * Create a new client for every request; never share one across requests.
+ */
+export async function createSupabaseServerClient() {
+  assertV2SupabaseEnv()
+  const cookieStore = await cookies()
+  const { url, anonKey } = getSupabasePublicEnv()
+
+  return createServerClient(url, anonKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll()
+      },
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options))
+        } catch {
+          // Called from a Server Component, where cookies are read-only.
+          // The proxy refreshes the session on the next request.
+        }
+      },
+    },
+  })
+}
+
+/**
+ * Returns the user verified by the Supabase Auth server, or null.
+ * Use this (never a caller-supplied id) as the source of identity.
+ */
+export async function getAuthenticatedUser(): Promise<{
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>
+  user: User | null
+}> {
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase.auth.getUser()
+  const user = !error && data.user && !data.user.is_anonymous ? data.user : null
+  return { supabase, user }
+}

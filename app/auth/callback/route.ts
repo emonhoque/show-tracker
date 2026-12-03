@@ -1,0 +1,28 @@
+import { NextResponse, type NextRequest } from 'next/server'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { safeNextPath } from '@/lib/auth/redirect'
+import { claimLegacyIdentities } from '@/lib/auth/claims'
+
+/**
+ * OAuth (Google) and PKCE callback: exchanges the one-time code for a
+ * session cookie. Signups rejected by the invite-only hook arrive here with
+ * an `error` parameter instead of a code.
+ */
+export async function GET(request: NextRequest) {
+  const { searchParams, origin } = request.nextUrl
+  const code = searchParams.get('code')
+  const next = safeNextPath(searchParams.get('next'))
+
+  if (code) {
+    const supabase = await createSupabaseServerClient()
+    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    if (!error) {
+      await claimLegacyIdentities(supabase)
+      return NextResponse.redirect(new URL(next, origin))
+    }
+  }
+
+  const loginUrl = new URL('/auth/login', origin)
+  loginUrl.searchParams.set('error', searchParams.get('error') ? 'signup_not_allowed' : 'auth_callback_failed')
+  return NextResponse.redirect(loginUrl)
+}

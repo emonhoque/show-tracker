@@ -8,8 +8,12 @@ on:
 
 jobs:
   check-releases:
+    # Production job: VERCEL_URL/CRON_SECRET target the production deployment.
+    # Only run from main, so a manual dispatch on any other branch (e.g. the
+    # V2 development branch) can never trigger production operations.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Check for new releases
         run: |

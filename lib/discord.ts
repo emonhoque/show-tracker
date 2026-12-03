@@ -21,7 +21,12 @@ class DiscordNotificationService {
   private timeout: number = 5000 // 5 seconds timeout
 
   constructor() {
-    this.baseUrl = process.env.DISCORD_BOT_API_URL
+    // Only the Vercel production deployment may notify Discord. Preview
+    // (V2 development) and local builds are always disabled, even if
+    // DISCORD_BOT_API_URL is inherited from a shared environment scope.
+    this.baseUrl = process.env.VERCEL_ENV === 'production'
+      ? process.env.DISCORD_BOT_API_URL
+      : undefined
   }
 
   /**

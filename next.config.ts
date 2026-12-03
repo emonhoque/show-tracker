@@ -1,4 +1,9 @@
 import type { NextConfig } from "next";
+import { assertV2SupabaseEnv } from "./lib/supabase/project-guard";
+
+// Fail `next dev` / `next build` if Supabase variables target the V1
+// production project or mix projects.
+assertV2SupabaseEnv();
 
 const nextConfig: NextConfig = {
   // Optimize for mobile and PWA
