@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/db'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getArtist, mapSpotifyArtistToArtist, isSpotifyConfigured } from '@/lib/spotify'
+import { spotifyIdParam } from '@/lib/api-schemas'
 
 export async function GET() {
   try {
@@ -42,11 +43,13 @@ export async function POST(request: NextRequest) {
       }, { status: 503 })
     }
 
-    const { spotifyId } = await request.json()
+    const body = await request.json()
+    const parsedSpotifyId = spotifyIdParam.safeParse(body.spotifyId)
 
-    if (!spotifyId) {
-      return NextResponse.json({ error: 'Spotify ID is required' }, { status: 400 })
+    if (!parsedSpotifyId.success) {
+      return NextResponse.json({ error: 'A valid Spotify ID is required' }, { status: 400 })
     }
+    const spotifyId = parsedSpotifyId.data
 
     // Identity comes from the session, never from the request body.
     const { data: profile } = await userClient

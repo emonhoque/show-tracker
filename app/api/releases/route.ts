@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/db'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getArtistAlbums, mapSpotifyReleaseToRelease, isSpotifyConfigured } from '@/lib/spotify'
+import { uuidParam, parsePagination, parseReleaseWindow } from '@/lib/api-schemas'
 
 async function fetchReleasesForAllArtists() {
   try {
@@ -123,10 +124,16 @@ export async function GET(request: NextRequest) {
     }
 
     const { searchParams } = new URL(request.url)
-    const limit = parseInt(searchParams.get('limit') || '50')
-    const page = parseInt(searchParams.get('page') || '1')
-    const days = parseInt(searchParams.get('days') || '30')
-    const weeks = parseInt(searchParams.get('weeks') || '0')
+    const pagination = parsePagination(searchParams, { defaultLimit: 50, maxLimit: 100 })
+    if (!pagination.success) {
+      return NextResponse.json({ error: pagination.error }, { status: 400 })
+    }
+    const window = parseReleaseWindow(searchParams)
+    if (!window.success) {
+      return NextResponse.json({ error: window.error }, { status: 400 })
+    }
+    const { page, limit } = pagination.data
+    const { days, weeks } = window.data
     const offset = (page - 1) * limit
 
     // Get releases from the last N days or weeks
@@ -184,12 +191,18 @@ export async function POST(request: NextRequest) {
       }, { status: 503 })
     }
 
-    const { artistId } = await request.json()
+    const body = await request.json()
 
     // If no artistId provided, fetch releases for all artists
-    if (!artistId) {
+    if (body.artistId === undefined || body.artistId === null) {
       return await fetchReleasesForAllArtists()
     }
+
+    const parsedArtistId = uuidParam.safeParse(body.artistId)
+    if (!parsedArtistId.success) {
+      return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
+    }
+    const artistId = parsedArtistId.data
 
     // Get artist from database
     const { data: artist, error: artistError } = await supabase

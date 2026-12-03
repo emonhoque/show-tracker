@@ -572,7 +572,7 @@ interface AttendedShow {
 
 interface CoAttendance {
   show_id: string
-  name: string
+  user_id: string
 }
 
 /**
@@ -582,7 +582,7 @@ async function fetchAttendedShows(userId: string): Promise<AttendedShow[]> {
   const { data: rsvpData, error: rsvpError } = await supabase
     .from('rsvps')
     .select('show_id')
-    .eq('name', userId)
+    .eq('user_id', userId)
     .eq('status', 'going')
 
   if (rsvpError || !rsvpData) return []
@@ -610,9 +610,10 @@ async function fetchCoAttendance(showIds: string[]): Promise<CoAttendance[]> {
   if (showIds.length === 0) return []
   const { data, error } = await supabase
     .from('rsvps')
-    .select('show_id, name')
+    .select('show_id, user_id')
     .in('show_id', showIds)
     .eq('status', 'going')
+    .not('user_id', 'is', null)
 
   if (error || !data) return []
   return data as CoAttendance[]
@@ -822,14 +823,14 @@ function computeLifetimeBadges(ctx: EvalContext): BadgeGrant[] {
   const showGoingMap = new Map<string, Set<string>>()
   for (const ca of ctx.coAttendance) {
     if (!showGoingMap.has(ca.show_id)) showGoingMap.set(ca.show_id, new Set())
-    showGoingMap.get(ca.show_id)!.add(ca.name)
+    showGoingMap.get(ca.show_id)!.add(ca.user_id)
   }
   const friendCounts = new Map<string, number>()
   for (const s of shows) {
     const goingSet = showGoingMap.get(s.id) ?? new Set()
-    for (const name of goingSet) {
-      if (name !== ctx.userId) {
-        friendCounts.set(name, (friendCounts.get(name) ?? 0) + 1)
+    for (const id of goingSet) {
+      if (id !== ctx.userId) {
+        friendCounts.set(id, (friendCounts.get(id) ?? 0) + 1)
       }
     }
   }
@@ -987,7 +988,7 @@ function computeYearBadges(ctx: EvalContext, year: number): BadgeGrant[] {
   for (const ca of ctx.coAttendance) {
     if (!yearShowIds.has(ca.show_id)) continue
     if (!showGoingMap.has(ca.show_id)) showGoingMap.set(ca.show_id, new Set())
-    showGoingMap.get(ca.show_id)!.add(ca.name)
+    showGoingMap.get(ca.show_id)!.add(ca.user_id)
   }
 
   let hasSolo = false
@@ -1001,8 +1002,8 @@ function computeYearBadges(ctx: EvalContext, year: number): BadgeGrant[] {
     if (goingCount === 1 && goingSet.has(ctx.userId)) hasSolo = true
     if (goingCount >= 6 && goingSet.has(ctx.userId)) hasSquad = true
 
-    for (const name of goingSet) {
-      if (name !== ctx.userId) allFriends.add(name)
+    for (const id of goingSet) {
+      if (id !== ctx.userId) allFriends.add(id)
     }
   }
 
@@ -1238,7 +1239,7 @@ async function persistBadges(
 
 /**
  * Evaluate and persist badges for a single user.
- * @param userId  - the user name (lowercase)
+ * @param userId  - the user's `auth.users.id` (uuid)
  * @param years   - optional: only evaluate these year-scoped years.
  *                  If omitted, evaluates all years the user has shows in.
  * Returns the list of newly unlocked badge identifiers.
@@ -1454,31 +1455,34 @@ export async function getUserBadgesGrouped(userId: string): Promise<{
 }
 
 /**
- * Backfill: discover all distinct user IDs from rsvps and evaluate
- * badges for each. Returns a summary.
+ * Backfill: discover all distinct `user_id`s with a "going" RSVP and
+ * evaluate badges for each. Unclaimed legacy rows (`user_id` still null)
+ * are skipped — there is no stable identity to evaluate until a claim
+ * attaches them (MIG-013). Returns a summary.
  */
 export async function backfillAllUsers(): Promise<{
   processed: number
   totalNewBadges: number
-  details: Array<{ user: string; newBadges: string[] }>
+  details: Array<{ user_id: string; newBadges: string[] }>
 }> {
   const { data: users, error } = await supabase
     .from('rsvps')
-    .select('name')
+    .select('user_id')
     .eq('status', 'going')
+    .not('user_id', 'is', null)
 
   if (error || !users) {
     return { processed: 0, totalNewBadges: 0, details: [] }
   }
 
-  const uniqueUsers = [...new Set(users.map((u) => u.name))]
-  const details: Array<{ user: string; newBadges: string[] }> = []
+  const uniqueUsers = [...new Set(users.map((u) => u.user_id as string))]
+  const details: Array<{ user_id: string; newBadges: string[] }> = []
   let totalNew = 0
 
-  for (const user of uniqueUsers) {
-    const newBadges = await evaluateAndUnlockBadges(user)
+  for (const userId of uniqueUsers) {
+    const newBadges = await evaluateAndUnlockBadges(userId)
     if (newBadges.length > 0) {
-      details.push({ user, newBadges })
+      details.push({ user_id: userId, newBadges })
       totalNew += newBadges.length
     }
   }

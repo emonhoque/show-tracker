@@ -44,7 +44,7 @@ async function main() {
   if (result.details && result.details.length > 0) {
     console.log('\nDetails:')
     for (const d of result.details) {
-      console.log(`  ${d.user}: ${d.newBadges.join(', ')}`)
+      console.log(`  ${d.user_id}: ${d.newBadges.join(', ')}`)
     }
   } else {
     console.log('No new badges to unlock.')

@@ -105,8 +105,13 @@ export function AddMerchModal({
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  // Reset form when modal opens with prefill values
-  useEffect(() => {
+  // Reset form when modal opens with prefill values. Adjusted during render
+  // (not in an effect) per the React docs' "reset state when a prop changes"
+  // pattern.
+  const [lastResetKey, setLastResetKey] = useState<string | null>(null)
+  const resetKey = `${open}:${prefillArtist ?? ''}:${prefillShowId ?? ''}`
+  if (resetKey !== lastResetKey) {
+    setLastResetKey(resetKey)
     if (open) {
       setFormData(prev => ({
         ...prev,
@@ -135,7 +140,7 @@ export function AddMerchModal({
       setSelectedArtistImage(null)
       setError('')
     }
-  }, [open, prefillArtist, prefillShowId])
+  }
 
   // Auto-link prefilled artist to Spotify/DB when modal opens
   useEffect(() => {

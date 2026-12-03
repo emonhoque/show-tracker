@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { isShowPast } from '@/lib/time'
-import { validateRsvpStatus, normalizeNameForStorage } from '@/lib/validation'
+import { validateRsvpStatus } from '@/lib/validation'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
+import { uuidParam } from '@/lib/api-schemas'
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,15 +13,17 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { show_id, status } = body
+    const { status } = body
+    const parsedShowId = uuidParam.safeParse(body.show_id)
 
     // Identity comes from the session, never from the request body (P1-25).
-    if (!show_id || !status) {
+    if (!parsedShowId.success || !status) {
       return NextResponse.json(
         { error: 'Missing required fields' },
         { status: 400 }
       )
     }
+    const show_id = parsedShowId.data
 
     const statusValidation = validateRsvpStatus(status)
     if (!statusValidation.isValid) {
@@ -70,21 +73,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Fire-and-forget badge evaluation so it does not delay the response.
-    // lib/badges.ts still keys evaluation by legacy display name, not
-    // user_id — bridge via the member's own profile name until it's
-    // converted (tracked in docs/v2/PROGRESS.md).
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('display_name')
-      .eq('id', user.id)
-      .single()
-
-    if (profile?.display_name) {
-      const showYear = new Date(show.date_time).getUTCFullYear()
-      evaluateAndUnlockBadges(normalizeNameForStorage(profile.display_name), [showYear]).catch(
-        (err) => console.error('[badges] async eval failed:', err),
-      )
-    }
+    const showYear = new Date(show.date_time).getUTCFullYear()
+    evaluateAndUnlockBadges(user.id, [showYear]).catch(
+      (err) => console.error('[badges] async eval failed:', err),
+    )
 
     return NextResponse.json(data)
   } catch (error) {

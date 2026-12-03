@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { uuidParam } from '@/lib/api-schemas'
 
 export async function POST(request: NextRequest) {
   try {
@@ -9,14 +10,15 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { show_id } = body
+    const parsedShowId = uuidParam.safeParse(body.show_id)
 
-    if (!show_id) {
+    if (!parsedShowId.success) {
       return NextResponse.json(
         { error: 'Missing required fields' },
         { status: 400 }
       )
     }
+    const show_id = parsedShowId.data
 
     // Allow RSVP removal for both past and future shows
     // (Users should be able to clear their "I went!" status for past shows)

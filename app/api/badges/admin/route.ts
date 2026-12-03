@@ -1,37 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { supabase } from '@/lib/db'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { requireAdmin } from '@/lib/admin'
+import { uuidParam, spotifyIdParam } from '@/lib/api-schemas'
 
-/**
- * Verifies the session, then checks app_admins (service-role-only, no
- * authenticated grant) — the same pattern as /api/profile and the shows
- * delete route. Replaces the old shared CRON_SECRET bearer check: this
- * route is driven by a human admin in the browser, not a cron job.
- */
-async function requireAdmin(): Promise<NextResponse | null> {
-  const { user } = await getAuthenticatedUser()
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-  const admin = createSupabaseAdminClient()
-  const { data: adminRow } = await admin
-    .from('app_admins')
-    .select('user_id')
-    .eq('user_id', user.id)
-    .maybeSingle()
-  if (!adminRow) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
-  return null
-}
+const createBadgeSchema = z.object({
+  spotify_id: spotifyIdParam,
+  name: z.string().trim().min(1).max(100),
+  description: z.string().trim().min(1).max(300),
+  image_url: z.string().trim().url().max(2000).optional().nullable(),
+  scope: z.enum(['lifetime', 'year']).optional(),
+})
+
+const updateBadgeSchema = z.object({
+  id: uuidParam,
+  name: z.string().trim().min(1).max(100).optional(),
+  description: z.string().trim().min(1).max(300).optional(),
+  scope: z.enum(['lifetime', 'year']).optional(),
+})
 
 /**
  * GET /api/badges/admin — list all secret badge definitions.
  */
 export async function GET() {
-  const authError = await requireAdmin()
-  if (authError) return authError
+  const admin = await requireAdmin()
+  if (!admin.ok) return admin.response
 
   const { data, error } = await supabase
     .from('secret_badge_definitions')
@@ -50,18 +43,18 @@ export async function GET() {
  * Body: { spotify_id, name, description, image_url? }
  */
 export async function POST(request: NextRequest) {
-  const authError = await requireAdmin()
-  if (authError) return authError
+  const admin = await requireAdmin()
+  if (!admin.ok) return admin.response
 
   const body = await request.json()
-  const { spotify_id, name, description, image_url, scope } = body
-
-  if (!spotify_id || !name || !description) {
+  const parsed = createBadgeSchema.safeParse(body)
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: 'Missing required fields: spotify_id, name, description' },
+      { error: 'Missing or invalid fields: spotify_id, name, description' },
       { status: 400 },
     )
   }
+  const { spotify_id, name, description, image_url, scope } = parsed.data
 
   const badgeScope = scope === 'year' ? 'year' : 'lifetime'
 
@@ -92,20 +85,20 @@ export async function POST(request: NextRequest) {
  * Body: { id, name?, description?, scope? }
  */
 export async function PATCH(request: NextRequest) {
-  const authError = await requireAdmin()
-  if (authError) return authError
+  const admin = await requireAdmin()
+  if (!admin.ok) return admin.response
 
   const body = await request.json()
-  const { id, name, description, scope } = body
-
-  if (!id) {
-    return NextResponse.json({ error: 'Missing required field: id' }, { status: 400 })
+  const parsed = updateBadgeSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Missing or invalid field: id' }, { status: 400 })
   }
+  const { id, name, description, scope } = parsed.data
 
   const updates: Record<string, string> = {}
   if (name !== undefined) updates.name = name
   if (description !== undefined) updates.description = description
-  if (scope === 'year' || scope === 'lifetime') updates.scope = scope
+  if (scope !== undefined) updates.scope = scope
 
   if (Object.keys(updates).length === 0) {
     return NextResponse.json({ error: 'No fields to update' }, { status: 400 })
@@ -130,15 +123,16 @@ export async function PATCH(request: NextRequest) {
  * Body: { id }
  */
 export async function DELETE(request: NextRequest) {
-  const authError = await requireAdmin()
-  if (authError) return authError
+  const admin = await requireAdmin()
+  if (!admin.ok) return admin.response
 
   const body = await request.json()
-  const { id } = body
+  const parsedId = uuidParam.safeParse(body.id)
 
-  if (!id) {
-    return NextResponse.json({ error: 'Missing required field: id' }, { status: 400 })
+  if (!parsedId.success) {
+    return NextResponse.json({ error: 'Missing or invalid field: id' }, { status: 400 })
   }
+  const id = parsedId.data
 
   const { error } = await supabase
     .from('secret_badge_definitions')

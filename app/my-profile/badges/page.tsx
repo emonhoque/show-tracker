@@ -10,6 +10,7 @@ import { Trophy, Lock, Sparkles, Shield, Ticket, Flame, MapPin, Mic, Users, Musi
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import type { BadgeCategory } from '@/lib/badges'
 import type { ReactNode } from 'react'
+import { useIsClient } from '@/lib/hooks/browser-state'
 
 interface Profile {
   display_name: string
@@ -133,7 +134,7 @@ interface TabDef {
 // ---- Page component ----
 
 export default function BadgesPage() {
-  const [mounted, setMounted] = useState(false)
+  const mounted = useIsClient()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [data, setData] = useState<BadgesPayload | null>(null)
   const [loading, setLoading] = useState(false)
@@ -146,7 +147,6 @@ export default function BadgesPage() {
   // identity gate, P1-APP-10). is_admin comes from the verified app_admins
   // check in /api/profile, never a client-side name comparison.
   useEffect(() => {
-    setMounted(true)
     let cancelled = false
     fetch('/api/profile')
       .then((res) => {
@@ -183,7 +183,7 @@ export default function BadgesPage() {
 
   useEffect(() => {
     if (profile) {
-      fetchBadges()
+      queueMicrotask(() => fetchBadges())
     }
   }, [profile, fetchBadges])
 

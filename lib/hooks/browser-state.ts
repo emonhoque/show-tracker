@@ -27,6 +27,22 @@ export function useMediaQuery(query: string, serverValue = false): boolean {
   )
 }
 
+/** Live `navigator.onLine` status; `true` during SSR and hydration. */
+export function useIsOnline(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener('online', onChange)
+      window.addEventListener('offline', onChange)
+      return () => {
+        window.removeEventListener('online', onChange)
+        window.removeEventListener('offline', onChange)
+      }
+    },
+    () => navigator.onLine,
+    () => true,
+  )
+}
+
 /** Whether the Web Share API is available (false during SSR and hydration). */
 export function useCanShare(): boolean {
   return useSyncExternalStore(

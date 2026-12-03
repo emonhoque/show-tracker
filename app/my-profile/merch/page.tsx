@@ -18,13 +18,14 @@ import { Button } from '@/components/ui/button'
 import { Plus, ShoppingBag } from 'lucide-react'
 import { MerchItem, MerchStats } from '@/lib/types'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
+import { useIsClient } from '@/lib/hooks/browser-state'
 
 interface Profile {
   display_name: string
 }
 
 export default function MerchPage() {
-  const [mounted, setMounted] = useState(false)
+  const mounted = useIsClient()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [items, setItems] = useState<MerchItem[]>([])
   const [allItems, setAllItems] = useState<MerchItem[]>([])
@@ -54,7 +55,6 @@ export default function MerchPage() {
   const { showToast } = useToast()
 
   useEffect(() => {
-    setMounted(true)
     let cancelled = false
     fetch('/api/profile')
       .then((res) => {
@@ -131,8 +131,10 @@ export default function MerchPage() {
 
   useEffect(() => {
     if (profile) {
-      fetchMerch()
-      fetchStats()
+      queueMicrotask(() => {
+        fetchMerch()
+        fetchStats()
+      })
     }
   }, [profile, fetchMerch, fetchStats])
 

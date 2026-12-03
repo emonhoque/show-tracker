@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { PageHeader } from '@/components/PageHeader'
 import { useToast } from '@/components/ui/toast'
-import { DollarSign, ChevronDown, CalendarDays, History } from 'lucide-react'
+import { DollarSign, ChevronDown, CalendarDays, History, Mail } from 'lucide-react'
 import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import {
   type CostsSummary,
@@ -14,16 +14,18 @@ import {
 } from '@/lib/costs'
 import { ShowCostsCard } from '@/components/CostsComponents'
 import { ProfileTabs } from '@/components/ProfileTabs'
+import { useIsClient } from '@/lib/hooks/browser-state'
 
 interface Profile {
   display_name: string
+  is_admin: boolean
 }
 
 const fmtUSD = (value: number) =>
   '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export default function MyShowsPage() {
-  const [mounted, setMounted] = useState(false)
+  const mounted = useIsClient()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
   const [summary, setSummary] = useState<CostsSummary | null>(null)
@@ -39,7 +41,6 @@ export default function MyShowsPage() {
   // Load the signed-in member's own profile (replaces the old localStorage
   // identity gate, P1-APP-10).
   useEffect(() => {
-    setMounted(true)
     let cancelled = false
     fetch('/api/profile')
       .then((res) => {
@@ -86,7 +87,7 @@ export default function MyShowsPage() {
 
   useEffect(() => {
     if (profile) {
-      fetchData()
+      queueMicrotask(() => fetchData())
     }
   }, [selectedYear, profile, fetchData])
 
@@ -125,6 +126,17 @@ export default function MyShowsPage() {
         showHome
         showLogout
         onLogout={handleLogout}
+        extraButtons={
+          profile.is_admin ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => router.push('/my-profile/invitations/admin')}
+            >
+              <Mail className="w-4 h-4" />
+            </Button>
+          ) : undefined
+        }
       />
       <ProfileTabs />
 

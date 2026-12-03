@@ -203,11 +203,6 @@ export function validateRsvpStatus(status: string): ValidationResult {
   return { isValid: true, sanitizedValue: status }
 }
 
-// Normalize name for storage (lowercase)
-export function normalizeNameForStorage(name: string): string {
-  return sanitizeText(name).toLowerCase()
-}
-
 // ── Merch validation ────────────────────────────────────
 
 const VALID_MERCH_CATEGORIES = [

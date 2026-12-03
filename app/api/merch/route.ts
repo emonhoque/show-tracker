@@ -12,6 +12,7 @@ import {
   validateUrl,
 } from '@/lib/validation'
 import { parsePriceToMinor } from '@/lib/merch'
+import { parsePagination } from '@/lib/api-schemas'
 
 // GET /api/merch — List the signed-in member's own merch items
 export async function GET(request: NextRequest) {
@@ -26,8 +27,11 @@ export async function GET(request: NextRequest) {
     const artist = searchParams.get('artist')
     const showId = searchParams.get('show_id')
     const signed = searchParams.get('signed')
-    const page = parseInt(searchParams.get('page') || '1', 10)
-    const limit = parseInt(searchParams.get('limit') || '50', 10)
+    const pagination = parsePagination(searchParams, { defaultLimit: 50, maxLimit: 100 })
+    if (!pagination.success) {
+      return NextResponse.json({ error: pagination.error }, { status: 400 })
+    }
+    const { page, limit } = pagination.data
 
     let query = supabase
       .from('merch_items')
