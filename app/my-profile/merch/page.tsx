@@ -17,12 +17,15 @@ import { useToast } from '@/components/ui/toast'
 import { Button } from '@/components/ui/button'
 import { Plus, ShoppingBag } from 'lucide-react'
 import { MerchItem, MerchStats } from '@/lib/types'
-import { formatNameForDisplay } from '@/lib/validation'
+import { createSupabaseBrowserClient } from '@/lib/supabase/client'
+
+interface Profile {
+  display_name: string
+}
 
 export default function MerchPage() {
   const [mounted, setMounted] = useState(false)
-  const [authenticated, setAuthenticated] = useState(false)
-  const [userName, setUserName] = useState<string | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
   const [items, setItems] = useState<MerchItem[]>([])
   const [allItems, setAllItems] = useState<MerchItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -52,29 +55,37 @@ export default function MerchPage() {
 
   useEffect(() => {
     setMounted(true)
-    const storedName = localStorage.getItem('userName')
-    if (storedName) {
-      setUserName(storedName)
-      setAuthenticated(true)
+    let cancelled = false
+    fetch('/api/profile')
+      .then((res) => {
+        if (res.status === 401) {
+          router.push('/auth/login')
+          return null
+        }
+        return res.ok ? res.json() : null
+      })
+      .then((data) => {
+        if (!cancelled && data) setProfile(data)
+      })
+      .catch((err) => console.error('Failed to load profile:', err))
+    return () => {
+      cancelled = true
     }
-  }, [])
+  }, [router])
 
-  const handleLogout = () => {
-    localStorage.removeItem('userName')
-    setAuthenticated(false)
-    setUserName(null)
-    router.push('/')
+  const handleLogout = async () => {
+    const supabase = createSupabaseBrowserClient()
+    await supabase.auth.signOut()
+    router.push('/auth/login')
   }
 
   const fetchMerch = useCallback(async () => {
-    if (!userName) return
+    if (!profile) return
     setLoading(true)
     setError(null)
 
     try {
-      const params = new URLSearchParams({ user: userName })
-
-      const res = await fetch(`/api/merch?${params}`)
+      const res = await fetch('/api/merch')
       if (!res.ok) throw new Error('Failed to load merch')
 
       const data = await res.json()
@@ -99,14 +110,14 @@ export default function MerchPage() {
     } finally {
       setLoading(false)
     }
-  }, [userName, selectedCategory, selectedArtist, signedOnly, customOnly, showLinkedOnly])
+  }, [profile, selectedCategory, selectedArtist, signedOnly, customOnly, showLinkedOnly])
 
   const fetchStats = useCallback(async () => {
-    if (!userName) return
+    if (!profile) return
     setStatsLoading(true)
 
     try {
-      const res = await fetch(`/api/merch/stats?user=${userName}`)
+      const res = await fetch('/api/merch/stats')
       if (res.ok) {
         const data = await res.json()
         setStats(data)
@@ -116,14 +127,14 @@ export default function MerchPage() {
     } finally {
       setStatsLoading(false)
     }
-  }, [userName])
+  }, [profile])
 
   useEffect(() => {
-    if (authenticated && userName) {
+    if (profile) {
       fetchMerch()
       fetchStats()
     }
-  }, [authenticated, userName, fetchMerch, fetchStats])
+  }, [profile, fetchMerch, fetchStats])
 
   const handleEdit = (item: MerchItem) => {
     setEditingItem(item)
@@ -174,18 +185,13 @@ export default function MerchPage() {
     setShowLinkedOnly(false)
   }
 
-  if (!mounted) return null
-
-  if (!authenticated) {
-    router.push('/')
-    return null
-  }
+  if (!mounted || !profile) return null
 
   return (
     <div className="min-h-screen bg-background">
       <PageHeader
         title="My Profile"
-        subtitle={userName ? `Welcome, ${formatNameForDisplay(userName)}` : undefined}
+        subtitle={`Welcome, ${profile.display_name}`}
         backHref="/"
         showHome
         showLogout

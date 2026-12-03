@@ -1,21 +1,19 @@
-import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
+import { NextResponse } from 'next/server'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 
-// GET /api/merch/stats — Get merch stats for a user
-export async function GET(request: NextRequest) {
+// GET /api/merch/stats — Get merch stats for the signed-in member
+export async function GET() {
   try {
-    const { searchParams } = new URL(request.url)
-    const userId = searchParams.get('user')
-
-    if (!userId) {
-      return NextResponse.json({ error: 'User parameter is required' }, { status: 400 })
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
     // Get all items for the user (select only needed fields)
     const { data: items, error } = await supabase
       .from('merch_items')
       .select('category, quantity, purchase_price_minor, artist_name, is_signed, is_limited_edition, is_custom')
-      .eq('user_id', userId)
+      .eq('user_id', user.id)
 
     if (error) {
       console.error('Database error:', error)
@@ -49,7 +47,7 @@ export async function GET(request: NextRequest) {
       topArtist = { name, count }
     }
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       totalItems,
       totalQuantity,
       totalSpent,
@@ -59,6 +57,8 @@ export async function GET(request: NextRequest) {
       limitedEditionCount,
       customCount,
     })
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

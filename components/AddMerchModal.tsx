@@ -13,7 +13,7 @@ import {
   validateMerchNotes,
 } from '@/lib/validation'
 import { MERCH_CATEGORIES, PURCHASE_SOURCES, parsePriceToMinor } from '@/lib/merch'
-import { Show, ShowArtist, RSVPSummary, SpotifyArtist } from '@/lib/types'
+import { Show, ShowArtist, SpotifyArtist } from '@/lib/types'
 import { X, Upload, ImageIcon, Search } from 'lucide-react'
 
 const MAX_IMAGES = 5
@@ -72,19 +72,18 @@ export function AddMerchModal({
   const [selectedArtistImage, setSelectedArtistImage] = useState<string | null>(null)
   const { showToast } = useToast()
 
-  // Fetch shows the user has RSVP'd to
+  // Fetch shows the signed-in member has RSVP'd "going" to (identity comes
+  // from the session via Show.myStatus, never from localStorage).
   useEffect(() => {
     if (!open) return
-    const userName = localStorage.getItem('userName')
-    if (!userName) return
     const fetchShows = async () => {
       try {
         const res = await fetch('/api/shows/past?limit=200')
         if (res.ok) {
           const data = await res.json()
-          const pastShows = (data.shows || []) as (Show & { rsvps?: RSVPSummary })[]
+          const pastShows = (data.shows || []) as Show[]
           const filtered = pastShows
-            .filter(s => s.rsvps?.going?.includes(userName))
+            .filter(s => s.myStatus === 'going')
             .map(s => ({ id: s.id, title: s.title, date_time: s.date_time, venue: s.venue, show_artists: s.show_artists }))
           setShows(filtered)
         }
@@ -143,11 +142,10 @@ export function AddMerchModal({
     if (!open || !prefillArtistSpotifyId) return
     const linkArtist = async () => {
       try {
-        const userName = localStorage.getItem('userName')
         const res = await fetch('/api/artists', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ spotifyId: prefillArtistSpotifyId, createdBy: userName }),
+          body: JSON.stringify({ spotifyId: prefillArtistSpotifyId }),
         })
         if (res.ok) {
           const dbArtist = await res.json()
@@ -185,11 +183,10 @@ export function AddMerchModal({
     setArtistResults([])
     // Upsert to artists table to get DB id
     try {
-      const userName = localStorage.getItem('userName')
       const res = await fetch('/api/artists', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ spotifyId: artist.id, createdBy: userName }),
+        body: JSON.stringify({ spotifyId: artist.id }),
       })
       if (res.ok) {
         const dbArtist = await res.json()
@@ -292,12 +289,6 @@ export function AddMerchModal({
       }
     }
 
-    const userName = localStorage.getItem('userName')
-    if (!userName) {
-      setError('You must be logged in to add items')
-      return
-    }
-
     setSaving(true)
     try {
       // Upload images to Vercel Blob first
@@ -315,7 +306,6 @@ export function AddMerchModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          user_id: userName,
           name: formData.name,
           artist_name: formData.artist_name,
           artist_id: selectedArtistId || null,

@@ -16,7 +16,6 @@ import {
   Pencil,
   Check,
   X,
-  ArrowLeft,
 } from 'lucide-react'
 
 // ---- Types ----
@@ -58,10 +57,10 @@ export default function BadgesAdminPage() {
   const router = useRouter()
   const { showToast } = useToast()
 
-  // Auth state
-  const [adminSecret, setAdminSecret] = useState('')
-  const [authenticated, setAuthenticated] = useState(false)
-  const [authError, setAuthError] = useState('')
+  // Auth state — real session + app_admins check, replacing the old
+  // shared-secret entry form (P1-APP-08 continuation).
+  const [checkingAuth, setCheckingAuth] = useState(true)
+  const [isAdmin, setIsAdmin] = useState(false)
 
   // Data
   const [definitions, setDefinitions] = useState<BadgeDefinition[]>([])
@@ -89,41 +88,43 @@ export default function BadgesAdminPage() {
   const [saving, setSaving] = useState(false)
 
   // ---- Auth ----
+  // Real session + app_admins check (verified server-side by /api/profile),
+  // replacing the old shared-secret entry form.
 
-  const handleAuth = useCallback(async () => {
-    setAuthError('')
-    try {
-      const res = await fetch('/api/badges/admin', {
-        headers: { Authorization: `Bearer ${adminSecret}` },
-      })
-      if (res.ok) {
-        sessionStorage.setItem('badgeAdminSecret', adminSecret)
-        setAuthenticated(true)
-      } else {
-        setAuthError('Invalid admin secret')
-      }
-    } catch {
-      setAuthError('Failed to connect')
-    }
-  }, [adminSecret])
-
-  // Restore session
   useEffect(() => {
-    const stored = sessionStorage.getItem('badgeAdminSecret')
-    if (stored) {
-      setAdminSecret(stored)
-      setAuthenticated(true)
+    let cancelled = false
+    fetch('/api/profile')
+      .then((res) => {
+        if (res.status === 401) {
+          router.push('/auth/login')
+          return null
+        }
+        return res.ok ? res.json() : null
+      })
+      .then((data) => {
+        if (cancelled) return
+        if (data?.is_admin) {
+          setIsAdmin(true)
+        } else if (data) {
+          router.push('/my-profile/badges')
+        }
+        setCheckingAuth(false)
+      })
+      .catch((err) => {
+        console.error('Failed to load profile:', err)
+        setCheckingAuth(false)
+      })
+    return () => {
+      cancelled = true
     }
-  }, [])
+  }, [router])
 
   // ---- Fetch definitions ----
 
   const fetchDefinitions = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/badges/admin', {
-        headers: { Authorization: `Bearer ${adminSecret}` },
-      })
+      const res = await fetch('/api/badges/admin')
       if (res.ok) {
         const json = await res.json()
         setDefinitions(json.definitions ?? [])
@@ -133,11 +134,11 @@ export default function BadgesAdminPage() {
     } finally {
       setLoading(false)
     }
-  }, [adminSecret])
+  }, [])
 
   useEffect(() => {
-    if (authenticated) fetchDefinitions()
-  }, [authenticated, fetchDefinitions])
+    if (isAdmin) fetchDefinitions()
+  }, [isAdmin, fetchDefinitions])
 
   // ---- Spotify search ----
 
@@ -175,10 +176,7 @@ export default function BadgesAdminPage() {
     try {
       const res = await fetch('/api/badges/admin', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminSecret}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           spotify_id: selectedArtist.id,
           name: badgeName.trim(),
@@ -239,10 +237,7 @@ export default function BadgesAdminPage() {
     try {
       const res = await fetch('/api/badges/admin', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminSecret}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: editingId,
           name: editName.trim(),
@@ -287,10 +282,7 @@ export default function BadgesAdminPage() {
     try {
       const res = await fetch('/api/badges/admin', {
         method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminSecret}`,
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: def.id }),
       })
       if (res.ok) {
@@ -314,50 +306,13 @@ export default function BadgesAdminPage() {
 
   // ---- Auth screen ----
 
-  if (!authenticated) {
+  if (checkingAuth || !isAdmin) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-background">
-        <Card className="w-full max-w-md">
-          <CardContent className="pt-6 space-y-4">
-            <div className="text-center mb-2">
-              <Shield className="w-10 h-10 mx-auto text-muted-foreground mb-2" />
-              <h1 className="text-xl font-bold text-foreground">
-                Badge Admin
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                Enter the admin secret to manage secret badges
-              </p>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
-                handleAuth()
-              }}
-              className="space-y-3"
-            >
-              <Input
-                type="password"
-                placeholder="Admin secret"
-                value={adminSecret}
-                onChange={(e) => setAdminSecret(e.target.value)}
-              />
-              {authError && (
-                <p className="text-sm text-red-500">{authError}</p>
-              )}
-              <Button type="submit" className="w-full">
-                Authenticate
-              </Button>
-            </form>
-            <Button
-              variant="ghost"
-              className="w-full"
-              onClick={() => router.push('/my-profile/badges')}
-            >
-              <ArrowLeft className="w-4 h-4 mr-1" />
-              Back to Badges
-            </Button>
-          </CardContent>
-        </Card>
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mx-auto" />
+          <p className="mt-2 text-muted-foreground">Loading...</p>
+        </div>
       </div>
     )
   }

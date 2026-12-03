@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
-import { validateUserName } from '@/lib/validation'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { COST_CATEGORIES } from '@/lib/costs'
 
 export async function GET(
@@ -8,25 +7,18 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { id } = await params
-    const { searchParams } = new URL(request.url)
-    const userParam = searchParams.get('user')
-
-    if (!userParam) {
-      return NextResponse.json({ error: 'User parameter is required' }, { status: 400 })
-    }
-
-    const nameValidation = validateUserName(userParam)
-    if (!nameValidation.isValid) {
-      return NextResponse.json({ error: nameValidation.error }, { status: 400 })
-    }
-    const userName = nameValidation.sanitizedValue!
 
     const { data: costs, error } = await supabase
       .from('show_costs')
       .select('*')
       .eq('show_id', id)
-      .eq('user_id', userName)
+      .eq('user_id', user.id)
       .order('created_at', { ascending: true })
 
     if (error) {
@@ -34,7 +26,9 @@ export async function GET(
       return NextResponse.json({ error: 'Failed to fetch costs' }, { status: 500 })
     }
 
-    return NextResponse.json(costs || [])
+    const response = NextResponse.json(costs || [])
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
@@ -46,19 +40,14 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { id: showId } = await params
     const body = await request.json()
-    const { user, category, amount_minor, note } = body
-
-    if (!user) {
-      return NextResponse.json({ error: 'User is required' }, { status: 400 })
-    }
-
-    const nameValidation = validateUserName(user)
-    if (!nameValidation.isValid) {
-      return NextResponse.json({ error: nameValidation.error }, { status: 400 })
-    }
-    const userName = nameValidation.sanitizedValue!
+    const { category, amount_minor, note } = body
 
     const validCategories = COST_CATEGORIES.map(c => c.value)
     if (!category || !validCategories.includes(category)) {
@@ -83,7 +72,7 @@ export async function POST(
       .from('rsvps')
       .select('status')
       .eq('show_id', showId)
-      .eq('name', userName)
+      .eq('user_id', user.id)
       .single()
 
     if (rsvpError || !rsvp || rsvp.status !== 'going') {
@@ -99,7 +88,7 @@ export async function POST(
       .from('show_costs')
       .insert({
         show_id: showId,
-        user_id: userName,
+        user_id: user.id,
         category,
         amount_minor,
         currency: 'USD',

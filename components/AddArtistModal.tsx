@@ -13,10 +13,9 @@ import { useToast } from '@/components/ui/toast'
 
 interface AddArtistModalProps {
   onArtistAdded?: (artist: Artist) => void
-  userName?: string | null
 }
 
-export function AddArtistModal({ onArtistAdded, userName }: AddArtistModalProps) {
+export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
   const [open, setOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<SpotifyArtist[]>([])
@@ -79,7 +78,6 @@ export function AddArtistModal({ onArtistAdded, userName }: AddArtistModalProps)
         },
         body: JSON.stringify({
           spotifyId: spotifyArtist.id,
-          createdBy: userName || 'unknown'
         })
       })
 

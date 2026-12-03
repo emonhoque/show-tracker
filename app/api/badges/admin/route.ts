@@ -1,23 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { supabase } from '@/lib/db'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
 /**
- * Auth helper — checks CRON_SECRET via Bearer header or ?secret= query param.
+ * Verifies the session, then checks app_admins (service-role-only, no
+ * authenticated grant) — the same pattern as /api/profile and the shows
+ * delete route. Replaces the old shared CRON_SECRET bearer check: this
+ * route is driven by a human admin in the browser, not a cron job.
  */
-function isAuthorized(request: NextRequest): boolean {
-  const secret =
-    request.headers.get('authorization')?.replace('Bearer ', '') ??
-    request.nextUrl.searchParams.get('secret')
-  return !!process.env.CRON_SECRET && secret === process.env.CRON_SECRET
+async function requireAdmin(): Promise<NextResponse | null> {
+  const { user } = await getAuthenticatedUser()
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+  const admin = createSupabaseAdminClient()
+  const { data: adminRow } = await admin
+    .from('app_admins')
+    .select('user_id')
+    .eq('user_id', user.id)
+    .maybeSingle()
+  if (!adminRow) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+  return null
 }
 
 /**
  * GET /api/badges/admin — list all secret badge definitions.
  */
-export async function GET(request: NextRequest) {
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+export async function GET() {
+  const authError = await requireAdmin()
+  if (authError) return authError
 
   const { data, error } = await supabase
     .from('secret_badge_definitions')
@@ -36,9 +50,8 @@ export async function GET(request: NextRequest) {
  * Body: { spotify_id, name, description, image_url? }
  */
 export async function POST(request: NextRequest) {
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const authError = await requireAdmin()
+  if (authError) return authError
 
   const body = await request.json()
   const { spotify_id, name, description, image_url, scope } = body
@@ -79,9 +92,8 @@ export async function POST(request: NextRequest) {
  * Body: { id, name?, description?, scope? }
  */
 export async function PATCH(request: NextRequest) {
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const authError = await requireAdmin()
+  if (authError) return authError
 
   const body = await request.json()
   const { id, name, description, scope } = body
@@ -118,9 +130,8 @@ export async function PATCH(request: NextRequest) {
  * Body: { id }
  */
 export async function DELETE(request: NextRequest) {
-  if (!isAuthorized(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
+  const authError = await requireAdmin()
+  if (authError) return authError
 
   const body = await request.json()
   const { id } = body

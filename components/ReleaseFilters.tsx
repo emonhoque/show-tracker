@@ -10,20 +10,18 @@ interface ReleaseFiltersProps {
   isRefreshing: boolean
   onArtistAdded?: () => void
   onArtistRemoved?: () => void
-  userName?: string | null
 }
 
-export function ReleaseFilters({ 
-  onRefresh, 
-  isRefreshing, 
-  onArtistAdded = () => {}, 
+export function ReleaseFilters({
+  onRefresh,
+  isRefreshing,
+  onArtistAdded = () => {},
   onArtistRemoved = () => {},
-  userName
 }: ReleaseFiltersProps) {
   return (
     <div className="grid grid-cols-3 gap-2">
       <div>
-        <AddArtistModal onArtistAdded={onArtistAdded} userName={userName} />
+        <AddArtistModal onArtistAdded={onArtistAdded} />
       </div>
       <div>
         <ArtistsListModal onArtistRemoved={onArtistRemoved} />

@@ -7,9 +7,14 @@ import { Card, CardContent } from '@/components/ui/card'
 import { PageHeader } from '@/components/PageHeader'
 import { ProfileTabs } from '@/components/ProfileTabs'
 import { Trophy, Lock, Sparkles, Shield, Ticket, Flame, MapPin, Mic, Users, Music, Building2, Handshake, ShoppingBag, ChevronDown } from 'lucide-react'
-import { formatNameForDisplay } from '@/lib/validation'
+import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import type { BadgeCategory } from '@/lib/badges'
 import type { ReactNode } from 'react'
+
+interface Profile {
+  display_name: string
+  is_admin: boolean
+}
 
 // ---- Types matching the grouped API response ----
 
@@ -129,8 +134,7 @@ interface TabDef {
 
 export default function BadgesPage() {
   const [mounted, setMounted] = useState(false)
-  const [authenticated, setAuthenticated] = useState(false)
-  const [userName, setUserName] = useState<string | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
   const [data, setData] = useState<BadgesPayload | null>(null)
   const [loading, setLoading] = useState(false)
   const [activeTab, setActiveTab] = useState<TabId>('overview')
@@ -138,22 +142,34 @@ export default function BadgesPage() {
 
   const router = useRouter()
 
+  // Load the signed-in member's own profile (replaces the old localStorage
+  // identity gate, P1-APP-10). is_admin comes from the verified app_admins
+  // check in /api/profile, never a client-side name comparison.
   useEffect(() => {
     setMounted(true)
-    const storedName = localStorage.getItem('userName')
-    if (storedName) {
-      setUserName(storedName)
-      setAuthenticated(true)
+    let cancelled = false
+    fetch('/api/profile')
+      .then((res) => {
+        if (res.status === 401) {
+          router.push('/auth/login')
+          return null
+        }
+        return res.ok ? res.json() : null
+      })
+      .then((data) => {
+        if (!cancelled && data) setProfile(data)
+      })
+      .catch((err) => console.error('Failed to load profile:', err))
+    return () => {
+      cancelled = true
     }
-  }, [])
+  }, [router])
 
   const fetchBadges = useCallback(async () => {
-    if (!userName) return
+    if (!profile) return
     setLoading(true)
     try {
-      const res = await fetch(
-        `/api/badges?user=${encodeURIComponent(userName)}`,
-      )
+      const res = await fetch('/api/badges')
       if (res.ok) {
         const json: BadgesPayload = await res.json()
         setData(json)
@@ -163,17 +179,23 @@ export default function BadgesPage() {
     } finally {
       setLoading(false)
     }
-  }, [userName])
+  }, [profile])
 
   useEffect(() => {
-    if (authenticated && userName) {
+    if (profile) {
       fetchBadges()
     }
-  }, [authenticated, userName, fetchBadges])
+  }, [profile, fetchBadges])
+
+  const handleLogout = useCallback(async () => {
+    const supabase = createSupabaseBrowserClient()
+    await supabase.auth.signOut()
+    router.push('/auth/login')
+  }, [router])
 
   // ---- Guards ----
 
-  if (!mounted) {
+  if (!mounted || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
@@ -182,11 +204,6 @@ export default function BadgesPage() {
         </div>
       </div>
     )
-  }
-
-  if (!authenticated) {
-    router.push('/')
-    return null
   }
 
   // ---- Derived data ----
@@ -270,16 +287,13 @@ export default function BadgesPage() {
       {/* ---- Header ---- */}
       <PageHeader
         title="My Profile"
-        subtitle={userName ? `Welcome, ${formatNameForDisplay(userName)}` : undefined}
+        subtitle={`Welcome, ${profile.display_name}`}
         backHref="/"
         showHome
         showLogout
-        onLogout={() => {
-          localStorage.removeItem('userName')
-          router.push('/')
-        }}
+        onLogout={handleLogout}
         extraButtons={
-          userName?.toLowerCase() === 'emon hoque' ? (
+          profile.is_admin ? (
             <Button
               variant="outline"
               size="sm"

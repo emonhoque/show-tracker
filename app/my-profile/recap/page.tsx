@@ -10,14 +10,19 @@ import { PageHeader } from '@/components/PageHeader'
 import { ProfileTabs } from '@/components/ProfileTabs'
 import { Copy, Play, Plus } from 'lucide-react'
 import { formatNameForDisplay } from '@/lib/validation'
+import { createSupabaseBrowserClient } from '@/lib/supabase/client'
 import { RecapChart } from '@/components/RecapChart'
 import { RecapData } from '@/app/api/recap/route'
 import { RecapStoryPlayer, type RecapData as StoryRecapData } from '@/components/recap/stories'
 
+interface Profile {
+  id: string
+  display_name: string
+}
+
 export default function RecapPage() {
   const [mounted, setMounted] = useState(false)
-  const [authenticated, setAuthenticated] = useState(false)
-  const [userName, setUserName] = useState<string | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
   const [recapData, setRecapData] = useState<RecapData | null>(null)
   const [loading, setLoading] = useState(false)
@@ -29,8 +34,7 @@ export default function RecapPage() {
   const fetchRecapData = useCallback(async () => {
     setLoading(true)
     try {
-      const userParam = userName ? `&user=${encodeURIComponent(userName)}` : ''
-      const response = await fetch(`/api/recap?year=${selectedYear}${userParam}`)
+      const response = await fetch(`/api/recap?year=${selectedYear}`)
       if (response.ok) {
         const data = await response.json()
         setRecapData(data)
@@ -42,36 +46,47 @@ export default function RecapPage() {
     } finally {
       setLoading(false)
     }
-  }, [selectedYear, userName])
+  }, [selectedYear])
 
-  // Check if component is mounted on client side
+  // Load the signed-in member's own profile (replaces the old localStorage
+  // identity gate, P1-APP-10).
   useEffect(() => {
     setMounted(true)
-    const storedName = localStorage.getItem('userName')
-    if (storedName) {
-      setUserName(storedName)
-      setAuthenticated(true)
+    let cancelled = false
+    fetch('/api/profile')
+      .then((res) => {
+        if (res.status === 401) {
+          router.push('/auth/login')
+          return null
+        }
+        return res.ok ? res.json() : null
+      })
+      .then((data) => {
+        if (!cancelled && data) setProfile(data)
+      })
+      .catch((err) => console.error('Failed to load profile:', err))
+    return () => {
+      cancelled = true
     }
-  }, [])
+  }, [router])
 
   // Fetch recap data when year changes
   useEffect(() => {
-    if (authenticated) {
+    if (profile) {
       fetchRecapData()
     }
-  }, [selectedYear, authenticated, fetchRecapData])
+  }, [selectedYear, profile, fetchRecapData])
 
-  const handleLogout = () => {
-    localStorage.removeItem('userName')
-    setAuthenticated(false)
-    setUserName(null)
-    router.push('/')
+  const handleLogout = async () => {
+    const supabase = createSupabaseBrowserClient()
+    await supabase.auth.signOut()
+    router.push('/auth/login')
   }
 
   const handleCopySummary = async () => {
-    if (!recapData || !userName) return
-    
-    const userIndex = recapData.leaderboard.findIndex(user => user.name === userName)
+    if (!recapData || !profile) return
+
+    const userIndex = recapData.leaderboard.findIndex(user => user.name === profile.id)
     const position = userIndex + 1
     const totalUsers = recapData.leaderboard.length
     
@@ -119,15 +134,15 @@ export default function RecapPage() {
 
   // Transform API RecapData to Story RecapData format
   const storyRecapData: StoryRecapData | null = useMemo(() => {
-    if (!recapData || !userName) return null
+    if (!recapData || !profile) return null
 
-    const userIndex = recapData.leaderboard.findIndex(user => user.name === userName)
+    const userIndex = recapData.leaderboard.findIndex(user => user.name === profile.id)
     const position = userIndex + 1
     const totalUsers = recapData.leaderboard.length
 
     // Build monthCounts from monthlyData if available
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-    const userMonthlyData = recapData.monthlyData.find(d => d.name === userName)
+    const userMonthlyData = recapData.monthlyData.find(d => d.name === profile.id)
     const monthCounts: Record<string, number> = {}
     if (userMonthlyData) {
       monthNames.forEach((month, index) => {
@@ -154,13 +169,13 @@ export default function RecapPage() {
       rank: totalUsers > 0 ? { position, total: totalUsers } : undefined,
       monthCounts: Object.keys(monthCounts).length > 0 ? monthCounts : undefined,
       topArtists: topArtists && topArtists.length > 0 ? topArtists : undefined,
-      userName: userName,
+      userName: profile.display_name,
       leaderboard: recapData.leaderboard,
     }
-  }, [recapData, userName, selectedYear])
+  }, [recapData, profile, selectedYear])
 
-  // Show loading state until component is mounted
-  if (!mounted) {
+  // Show loading state until component is mounted and the profile has loaded
+  if (!mounted || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
@@ -171,17 +186,12 @@ export default function RecapPage() {
     )
   }
 
-  if (!authenticated) {
-    router.push('/')
-    return null
-  }
-
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
       <PageHeader
         title="My Profile"
-        subtitle={userName ? `Welcome, ${formatNameForDisplay(userName)}` : undefined}
+        subtitle={`Welcome, ${profile.display_name}`}
         backHref="/"
         showHome
         showLogout
@@ -288,7 +298,7 @@ export default function RecapPage() {
                   </Button>
                   
                   {recapData.personalSummary.totalShows > 0 && (() => {
-                    const userIndex = recapData.leaderboard.findIndex(user => user.name === userName)
+                    const userIndex = recapData.leaderboard.findIndex(user => user.name === profile.id)
                     const position = userIndex + 1
                     const totalUsers = recapData.leaderboard.length
                     

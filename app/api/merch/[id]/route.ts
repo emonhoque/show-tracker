@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 import {
   validateMerchName,
   validateArtistName,
@@ -13,18 +13,20 @@ import {
 } from '@/lib/validation'
 import { parsePriceToMinor } from '@/lib/merch'
 
-// GET /api/merch/[id] — Get a single merch item
+// GET /api/merch/[id] — Get a single merch item owned by the signed-in member
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await params
-
-    if (!id) {
-      return NextResponse.json({ error: 'Item ID is required' }, { status: 400 })
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    const { id } = await params
+
+    // RLS scopes this to the signed-in member's own items (merch_items_select_own).
     const { data: item, error } = await supabase
       .from('merch_items')
       .select('*')
@@ -76,18 +78,19 @@ export async function GET(
   }
 }
 
-// PUT /api/merch/[id] — Update a merch item
+// PUT /api/merch/[id] — Update a merch item owned by the signed-in member
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { id } = await params
     const body = await request.json()
-
-    if (!id) {
-      return NextResponse.json({ error: 'Item ID is required' }, { status: 400 })
-    }
 
     const {
       artist_name,
@@ -155,7 +158,8 @@ export async function PUT(
       priceMinor = parsePriceToMinor(String(purchase_price))
     }
 
-    // Update the item
+    // Update the item — RLS (merch_items_update_own) restricts this to rows
+    // the signed-in member owns.
     const { data, error } = await supabase
       .from('merch_items')
       .update({
@@ -228,19 +232,21 @@ export async function PUT(
   }
 }
 
-// DELETE /api/merch/[id] — Delete a merch item
+// DELETE /api/merch/[id] — Delete a merch item owned by the signed-in member
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await params
-
-    if (!id) {
-      return NextResponse.json({ error: 'Item ID is required' }, { status: 400 })
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    // Images will be cascade deleted
+    const { id } = await params
+
+    // Images will be cascade deleted. RLS (merch_items_delete_own) restricts
+    // this to rows the signed-in member owns.
     const { error } = await supabase
       .from('merch_items')
       .delete()

@@ -1,12 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
 import { toZonedTime } from 'date-fns-tz'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
+import { normalizeNameForStorage } from '@/lib/validation'
 
-// Partial RSVP type for recap queries that only select name and status
+// Partial RSVP type for recap queries that only select name, status and user_id
 interface PartialRSVP {
-  name: string
+  name: string | null
   status: 'going' | 'maybe' | 'not_going'
+  user_id: string | null
+}
+
+// Stable per-person grouping key: user_id for session-backed RSVPs, the
+// legacy display name for unclaimed pre-V2 rows that still lack one.
+function rsvpKey(rsvp: PartialRSVP): string {
+  return rsvp.user_id ?? (rsvp.name ?? 'Unknown').trim()
 }
 
 const BOSTON_TZ = 'America/New_York'
@@ -508,10 +517,17 @@ function calculateGroupArtistStats(shows: Array<{
 
 export async function GET(request: NextRequest) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    // Identity comes from the session, never from a client-supplied name.
+    const currentUser = user.id
+
     const { searchParams } = new URL(request.url)
     const year = parseInt(searchParams.get('year') || new Date().getFullYear().toString())
-    const currentUser = searchParams.get('user') || null
-    
+
     // Validate year
     if (isNaN(year) || year < 2023 || year > new Date().getFullYear()) {
       return NextResponse.json(
@@ -537,7 +553,7 @@ export async function GET(request: NextRequest) {
         date_time,
         venue,
         show_artists,
-        rsvps(name, status)
+        rsvps(name, status, user_id)
       `)
       .gte('date_time', yearStartUTC.toISOString())
       .lte('date_time', yearEndUTC.toISOString())
@@ -550,6 +566,13 @@ export async function GET(request: NextRequest) {
         { status: 500 }
       )
     }
+
+    // Resolve V2-native RSVPs' display names from profiles; legacy
+    // unclaimed rows fall back to their stored name (lib/rsvp-display.ts).
+    const allRsvpRows: PartialRSVP[] = (shows ?? []).flatMap(
+      (show) => (show.rsvps as PartialRSVP[] | null) ?? [],
+    )
+    const profileNames = await fetchProfileDisplayNames(supabase, allRsvpRows)
 
     // Process the data
     const userStats = new Map<string, {
@@ -575,9 +598,9 @@ export async function GET(request: NextRequest) {
           show.rsvps.forEach((rsvp: PartialRSVP) => {
             // Only count "going" status
             if (rsvp.status === 'going') {
-              const userName = rsvp.name.trim()
-              const displayName = rsvp.name.trim()
-              
+              const userName = rsvpKey(rsvp)
+              const displayName = rsvpDisplayName(rsvp, profileNames)
+
               if (!userStats.has(userName)) {
                 userStats.set(userName, {
                   name: userName,
@@ -727,7 +750,7 @@ export async function GET(request: NextRequest) {
       if (shows && currentUser) {
         shows.forEach(show => {
           const goingRSVPs = show.rsvps?.filter((rsvp: PartialRSVP) => rsvp.status === 'going') || []
-          if (goingRSVPs.length === 1 && goingRSVPs[0].name.trim() === currentUser) {
+          if (goingRSVPs.length === 1 && rsvpKey(goingRSVPs[0]) === currentUser) {
             personalSolos++
           }
         })
@@ -738,7 +761,7 @@ export async function GET(request: NextRequest) {
       let personalLastShow = null
       if (currentUser && shows) {
         const userShows = shows.filter(show => 
-          show.rsvps?.some((rsvp: PartialRSVP) => rsvp.name.trim() === currentUser && rsvp.status === 'going')
+          show.rsvps?.some((rsvp: PartialRSVP) => rsvpKey(rsvp) === currentUser && rsvp.status === 'going')
         ).sort((a, b) => new Date(a.date_time).getTime() - new Date(b.date_time).getTime())
         
         if (userShows.length > 0) {
@@ -762,7 +785,7 @@ export async function GET(request: NextRequest) {
       let personalLongestGap = null
       if (currentUser && shows) {
         const userShows = shows.filter(show => 
-          show.rsvps?.some((rsvp: PartialRSVP) => rsvp.name.trim() === currentUser && rsvp.status === 'going')
+          show.rsvps?.some((rsvp: PartialRSVP) => rsvpKey(rsvp) === currentUser && rsvp.status === 'going')
         ).sort((a, b) => new Date(a.date_time).getTime() - new Date(b.date_time).getTime())
         
         let maxGap = 0
@@ -800,7 +823,7 @@ export async function GET(request: NextRequest) {
           const showDate = new Date(show.date_time)
           const bostonDate = toZonedTime(showDate, BOSTON_TZ)
           
-          if (show.rsvps?.some((rsvp: PartialRSVP) => rsvp.name.trim() === currentUser && rsvp.status === 'going')) {
+          if (show.rsvps?.some((rsvp: PartialRSVP) => rsvpKey(rsvp) === currentUser && rsvp.status === 'going')) {
             userShowDates.push(bostonDate)
           }
         })
@@ -868,7 +891,7 @@ export async function GET(request: NextRequest) {
         const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
         
         shows.forEach(show => {
-          if (show.rsvps?.some((rsvp: PartialRSVP) => rsvp.name.trim() === currentUser && rsvp.status === 'going')) {
+          if (show.rsvps?.some((rsvp: PartialRSVP) => rsvpKey(rsvp) === currentUser && rsvp.status === 'going')) {
             const showDate = new Date(show.date_time)
             const bostonDate = toZonedTime(showDate, BOSTON_TZ)
             const dayOfWeek = dayNames[bostonDate.getDay()]
@@ -911,7 +934,7 @@ export async function GET(request: NextRequest) {
       
       if (currentUser && shows) {
         const userShows = shows.filter(show => 
-          show.rsvps?.some((rsvp: PartialRSVP) => rsvp.name.trim() === currentUser && rsvp.status === 'going')
+          show.rsvps?.some((rsvp: PartialRSVP) => rsvpKey(rsvp) === currentUser && rsvp.status === 'going')
         ).map(show => ({
           id: show.id,
           show_artists: show.show_artists
@@ -988,7 +1011,7 @@ export async function GET(request: NextRequest) {
         shows.forEach(show => {
           const goingRSVPs = show.rsvps?.filter((rsvp: PartialRSVP) => rsvp.status === 'going') || []
           if (goingRSVPs.length === 1) {
-            const userName = goingRSVPs[0].name.trim()
+            const userName = rsvpKey(goingRSVPs[0])
             soloCounts.set(userName, (soloCounts.get(userName) || 0) + 1)
           }
         })
@@ -1054,7 +1077,7 @@ export async function GET(request: NextRequest) {
           
           show.rsvps?.forEach((rsvp: PartialRSVP) => {
             if (rsvp.status === 'going') {
-              const userName = rsvp.name.trim()
+              const userName = rsvpKey(rsvp)
               if (!userShowDates.has(userName)) {
                 userShowDates.set(userName, [])
               }
@@ -1226,7 +1249,7 @@ export async function GET(request: NextRequest) {
         
         users.forEach(user => {
           const userShows = shows.filter(show => 
-            show.rsvps?.some((rsvp: PartialRSVP) => rsvp.name.trim() === user.name && rsvp.status === 'going')
+            show.rsvps?.some((rsvp: PartialRSVP) => rsvpKey(rsvp) === user.name && rsvp.status === 'going')
           ).map(show => ({
             id: show.id,
             show_artists: show.show_artists
@@ -1297,14 +1320,24 @@ export async function GET(request: NextRequest) {
       stats
     }
 
-    // Fire-and-forget badge evaluation scoped to the recap year
-    if (currentUser) {
-      evaluateAndUnlockBadges(currentUser, [year]).catch((err) =>
+    // Fire-and-forget badge evaluation scoped to the recap year.
+    // lib/badges.ts still keys evaluation by legacy display name, not
+    // user_id — bridge via the member's own profile name until it's
+    // converted (tracked in docs/v2/PROGRESS.md), same as app/api/rsvp/route.ts.
+    const { data: ownProfile } = await supabase
+      .from('profiles')
+      .select('display_name')
+      .eq('id', user.id)
+      .single()
+    if (ownProfile?.display_name) {
+      evaluateAndUnlockBadges(normalizeNameForStorage(ownProfile.display_name), [year]).catch((err) =>
         console.error('[badges] async eval in recap failed:', err),
       )
     }
 
-    return NextResponse.json(recapData)
+    const response = NextResponse.json(recapData)
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json(

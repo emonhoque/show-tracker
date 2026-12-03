@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 import {
   validateMerchName,
   validateArtistName,
@@ -9,16 +9,19 @@ import {
   validateMerchVariant,
   validateMerchNotes,
   validateQuantity,
-  validateUserName,
   validateUrl,
 } from '@/lib/validation'
 import { parsePriceToMinor } from '@/lib/merch'
 
-// GET /api/merch — List merch items for a user
+// GET /api/merch — List the signed-in member's own merch items
 export async function GET(request: NextRequest) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { searchParams } = new URL(request.url)
-    const userId = searchParams.get('user')
     const category = searchParams.get('category')
     const artist = searchParams.get('artist')
     const showId = searchParams.get('show_id')
@@ -26,14 +29,10 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get('page') || '1', 10)
     const limit = parseInt(searchParams.get('limit') || '50', 10)
 
-    if (!userId) {
-      return NextResponse.json({ error: 'User parameter is required' }, { status: 400 })
-    }
-
     let query = supabase
       .from('merch_items')
       .select('*', { count: 'exact' })
-      .eq('user_id', userId)
+      .eq('user_id', user.id)
       .order('created_at', { ascending: false })
 
     if (category) {
@@ -125,7 +124,7 @@ export async function GET(request: NextRequest) {
     const total = count || 0
     const totalPages = Math.ceil(total / limit)
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       items: enrichedItems,
       pagination: {
         page,
@@ -136,18 +135,24 @@ export async function GET(request: NextRequest) {
         hasPrev: page > 1,
       },
     })
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
 
-// POST /api/merch — Create a new merch item
+// POST /api/merch — Create a new merch item owned by the signed-in member
 export async function POST(request: NextRequest) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const body = await request.json()
     const {
-      user_id,
       artist_name,
       artist_id,
       show_id,
@@ -165,12 +170,6 @@ export async function POST(request: NextRequest) {
       notes,
       image_urls,
     } = body
-
-    // Validate required fields
-    const userValidation = validateUserName(user_id)
-    if (!userValidation.isValid) {
-      return NextResponse.json({ error: userValidation.error }, { status: 400 })
-    }
 
     const nameValidation = validateMerchName(name)
     if (!nameValidation.isValid) {
@@ -237,7 +236,7 @@ export async function POST(request: NextRequest) {
       .from('merch_items')
       .insert([
         {
-          user_id: userValidation.sanitizedValue,
+          user_id: user.id,
           artist_name: artistNameValidation.sanitizedValue,
           artist_id: artist_id || null,
           show_id: show_id || null,
