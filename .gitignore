@@ -188,7 +188,8 @@ docs/V2-PLAN.md
 *.PLAN.md
 *.TODO.md
 
-# Claude Code files — local-only (CLAUDE.md, settings, memory, MCP config)
+# Agent instructions and Claude Code files — local-only (DEC-025/030: public repo)
 .claude/
 CLAUDE.md
+AGENTS.md
 .mcp.json

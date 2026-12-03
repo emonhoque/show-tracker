@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { bostonToUTC } from '@/lib/time'
 import { discordService, ShowData } from '@/lib/discord'
-import { 
-  validateTitle, 
-  validateVenue, 
-  validateCity, 
-  validateUrl, 
-  validateNotes, 
-  validateDate, 
-  validateTime 
+import {
+  validateTitle,
+  validateVenue,
+  validateCity,
+  validateUrl,
+  validateNotes,
+  validateDate,
+  validateTime
 } from '@/lib/validation'
 
 export async function DELETE(
@@ -17,12 +18,36 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { id } = await params
 
     if (!id) {
       return NextResponse.json(
         { error: 'Show ID is required' },
         { status: 400 }
+      )
+    }
+
+    // Admin-only (DEC-014): deleting a show cascades to every member's RSVPs
+    // and private expense records. app_admins has no authenticated grant, so
+    // this check runs against the admin client, after the session above —
+    // the delete itself still goes through the user-scoped client so RLS
+    // (shows_delete_admins) independently confirms admin status.
+    const admin = createSupabaseAdminClient()
+    const { data: adminRow } = await admin
+      .from('app_admins')
+      .select('user_id')
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+    if (!adminRow) {
+      return NextResponse.json(
+        { error: 'Only administrators can delete shows' },
+        { status: 403 }
       )
     }
 
@@ -55,6 +80,11 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { id } = await params
     const { title, date_local, time_local, city, venue, ticket_url, google_photos_url, poster_url, notes, show_artists } = await request.json()
 

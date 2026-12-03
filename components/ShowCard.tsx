@@ -29,6 +29,7 @@ interface ShowCardProps {
   show: Show
   isPast: boolean
   rsvps: RSVPSummary
+  isAdmin?: boolean
   onEdit?: (show: Show) => void
   onDelete?: (showId: string) => void
   onRSVPUpdate?: () => void
@@ -37,9 +38,8 @@ interface ShowCardProps {
   compact?: boolean
 }
 
-export function ShowCard({ show, isPast, rsvps, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, compact }: ShowCardProps) {
+export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, compact }: ShowCardProps) {
   const [loading, setLoading] = useState(false)
-  const [userName, setUserName] = useState<string | null>(null)
   const [imageModalOpen, setImageModalOpen] = useState(false)
   const [copySuccess, setCopySuccess] = useState(false)
   const [isHighlighted, setIsHighlighted] = useState(false)
@@ -50,11 +50,6 @@ export function ShowCard({ show, isPast, rsvps, onEdit, onDelete, onRSVPUpdate, 
   useEffect(() => {
     if (!compact) setInlineExpanded(false)
   }, [compact])
-
-  // Get userName from localStorage on client side
-  useEffect(() => {
-    setUserName(localStorage.getItem('userName'))
-  }, [])
 
   // Check if this show should be highlighted (linked from URL hash)
   useEffect(() => {
@@ -202,19 +197,18 @@ export function ShowCard({ show, isPast, rsvps, onEdit, onDelete, onRSVPUpdate, 
   }
 
   const handleRSVP = async (status: 'going' | 'maybe' | 'not_going' | null) => {
-    if (!userName || loading) return
+    if (loading) return
 
     setLoading(true)
-    
+
     try {
       if (status) {
-        // Add or update RSVP
+        // Add or update RSVP — identity comes from the session server-side
         const response = await fetch('/api/rsvp', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             show_id: show.id,
-            name: userName,
             status
           })
         })
@@ -235,8 +229,7 @@ export function ShowCard({ show, isPast, rsvps, onEdit, onDelete, onRSVPUpdate, 
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            show_id: show.id,
-            name: userName
+            show_id: show.id
           })
         })
 
@@ -269,15 +262,9 @@ export function ShowCard({ show, isPast, rsvps, onEdit, onDelete, onRSVPUpdate, 
     }
   }
 
-  const userStatus = userName && rsvps
-    ? rsvps.going?.includes(userName.toLowerCase())
-      ? 'going'
-      : rsvps.maybe?.includes(userName.toLowerCase())
-      ? 'maybe'
-      : rsvps.not_going?.includes(userName.toLowerCase())
-      ? 'not_going'
-      : null
-    : null
+  // Set server-side from the session's own RSVP row (P1-25) — never derived
+  // from a display name, which can collide or be absent for V2 rows.
+  const userStatus = show.myStatus ?? null
 
   if (compact && !inlineExpanded) {
     return (
@@ -348,13 +335,13 @@ export function ShowCard({ show, isPast, rsvps, onEdit, onDelete, onRSVPUpdate, 
                       Edit
                     </DropdownMenu.DropdownMenuItem>
                   )}
-                  {onDuplicate && userName === 'emon hoque' && !isPast && (
+                  {onDuplicate && !isPast && (
                     <DropdownMenu.DropdownMenuItem onClick={handleDuplicate} disabled={loading}>
                       <CopyIcon className="mr-2 h-4 w-4" />
                       Duplicate
                     </DropdownMenu.DropdownMenuItem>
                   )}
-                  {onDelete && (!isPast || userName === 'emon hoque') && (
+                  {onDelete && isAdmin && (
                     <DropdownMenu.DropdownMenuItem
                       onClick={() => onDelete(show.id)}
                       className="text-red-600 focus:text-red-600"
@@ -376,7 +363,7 @@ export function ShowCard({ show, isPast, rsvps, onEdit, onDelete, onRSVPUpdate, 
             {/* Action buttons row */}
             <div className="flex flex-wrap items-center gap-1 mt-2">
               {/* Upcoming RSVP */}
-              {!isPast && userName && (
+              {!isPast && (
                 <>
                   <Button
                     size="sm"
@@ -409,7 +396,7 @@ export function ShowCard({ show, isPast, rsvps, onEdit, onDelete, onRSVPUpdate, 
               )}
 
               {/* Past: attendance */}
-              {isPast && userName && (
+              {isPast && (
                 <Button
                   size="sm"
                   variant={userStatus === 'going' ? 'default' : 'outline'}
@@ -487,8 +474,8 @@ export function ShowCard({ show, isPast, rsvps, onEdit, onDelete, onRSVPUpdate, 
                     Edit
                   </DropdownMenu.DropdownMenuItem>
                 )}
-                {onDuplicate && userName === 'emon hoque' && !isPast && (
-                  <DropdownMenu.DropdownMenuItem 
+                {onDuplicate && !isPast && (
+                  <DropdownMenu.DropdownMenuItem
                     onClick={handleDuplicate}
                     disabled={loading}
                   >
@@ -496,7 +483,7 @@ export function ShowCard({ show, isPast, rsvps, onEdit, onDelete, onRSVPUpdate, 
                     Duplicate
                   </DropdownMenu.DropdownMenuItem>
                 )}
-                {onDelete && (!isPast || userName === 'emon hoque') && (
+                {onDelete && isAdmin && (
                   <DropdownMenu.DropdownMenuItem 
                     onClick={() => onDelete(show.id)}
                     className="text-red-600 focus:text-red-600"
@@ -763,7 +750,7 @@ export function ShowCard({ show, isPast, rsvps, onEdit, onDelete, onRSVPUpdate, 
         </div>
 
         {/* RSVP Buttons (only for upcoming shows) */}
-        {!isPast && userName && (
+        {!isPast && (
           <div className="pt-2 border-t border-border">
             <div className="text-sm text-muted-foreground mb-2">Your RSVP:</div>
             <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
@@ -810,7 +797,7 @@ export function ShowCard({ show, isPast, rsvps, onEdit, onDelete, onRSVPUpdate, 
         )}
 
         {/* Attendance Button (only for past shows) */}
-        {isPast && userName && (
+        {isPast && (
           <div className="pt-2 border-t border-border">
             <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
               <Button

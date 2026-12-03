@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
 import { RSVPSummary } from '@/lib/types'
 
 export async function GET(
@@ -7,12 +8,17 @@ export async function GET(
   { params }: { params: Promise<{ show_id: string }> }
 ) {
   try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { show_id } = await params
 
     // Fetch all RSVPs for this show
     const { data, error } = await supabase
       .from('rsvps')
-      .select('name, status')
+      .select('name, status, user_id')
       .eq('show_id', show_id)
 
     if (error) {
@@ -23,6 +29,9 @@ export async function GET(
       )
     }
 
+    const rows = data || []
+    const profileNames = await fetchProfileDisplayNames(supabase, rows)
+
     // Organize RSVPs by status
     const summary: RSVPSummary = {
       going: [],
@@ -30,17 +39,16 @@ export async function GET(
       not_going: []
     }
 
-    if (data) {
-      data.forEach((rsvp) => {
-        if (rsvp.status === 'going') {
-          summary.going.push(rsvp.name)
-        } else if (rsvp.status === 'maybe') {
-          summary.maybe.push(rsvp.name)
-        } else if (rsvp.status === 'not_going') {
-          summary.not_going.push(rsvp.name)
-        }
-      })
-    }
+    rows.forEach((rsvp) => {
+      const name = rsvpDisplayName(rsvp, profileNames)
+      if (rsvp.status === 'going') {
+        summary.going.push(name)
+      } else if (rsvp.status === 'maybe') {
+        summary.maybe.push(name)
+      } else if (rsvp.status === 'not_going') {
+        summary.not_going.push(name)
+      }
+    })
 
     return NextResponse.json(summary)
   } catch (error) {
