@@ -4,8 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { PageHeader } from '@/components/PageHeader'
-import { ProfileTabs } from '@/components/ProfileTabs'
+import { ProfileShell } from '@/components/ProfileShell'
 import { Trophy, Lock, Sparkles, Shield, Ticket, Flame, MapPin, Mic, Users, Music, Building2, Handshake, ShoppingBag, ChevronDown } from 'lucide-react'
 import type { BadgeCategory } from '@/lib/badges'
 import type { ReactNode } from 'react'
@@ -277,29 +276,15 @@ export default function BadgesPage() {
   }).filter((c) => c.total > 0)
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* ---- Header ---- */}
-      <PageHeader
-        title="My Profile"
-        subtitle={`Welcome, ${profile.display_name}`}
-        backHref="/"
-        extraButtons={
-          profile.is_admin ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => router.push('/my-profile/badges/admin')}
-              aria-label="Secret badge admin"
-            >
+    <ProfileShell title="Badges">
+        {profile.is_admin && (
+          <div className="profile-admin-link">
+            <Button variant="outline" size="sm" onClick={() => router.push('/my-profile/badges/admin')}>
               <Shield className="w-4 h-4" />
+              Secret Badge Admin
             </Button>
-          ) : undefined
-        }
-      />
-      <ProfileTabs />
-
-      {/* ---- Main ---- */}
-      <main className="max-w-4xl mx-auto p-4 space-y-4">
+          </div>
+        )}
 
         {/* ---- Loading skeleton ---- */}
         {loading && !data && (
@@ -577,8 +562,7 @@ export default function BadgesPage() {
             </div>
           </>
         )}
-      </main>
-    </div>
+    </ProfileShell>
   )
 }
 

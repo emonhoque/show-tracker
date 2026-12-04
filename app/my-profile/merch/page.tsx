@@ -2,8 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { PageHeader } from '@/components/PageHeader'
-import { ProfileTabs } from '@/components/ProfileTabs'
+import { ProfileShell } from '@/components/ProfileShell'
 import { MerchCard } from '@/components/MerchCard'
 import { MerchCardSkeleton } from '@/components/MerchCardSkeleton'
 import { MerchEmptyState } from '@/components/MerchEmptyState'
@@ -183,21 +182,16 @@ export default function MerchPage() {
   if (!mounted || !profile) return null
 
   return (
-    <div className="min-h-screen bg-background">
-      <PageHeader
-        title="My Profile"
-        subtitle={`Welcome, ${profile.display_name}`}
-        backHref="/"
-        extraButtons={
-          <Button onClick={() => setShowAddModal(true)} size="sm">
-            <Plus className="w-4 h-4 mr-1" />
-            Add Item
-          </Button>
-        }
-      />
-      <ProfileTabs />
-
-      <main className="max-w-4xl mx-auto px-4 py-6 space-y-4">
+    <>
+    <ProfileShell
+      title="Merch"
+      primaryAction={
+        <Button type="button" onClick={() => setShowAddModal(true)}>
+          <Plus aria-hidden="true" />
+          Add Item
+        </Button>
+      }
+    >
         {/* Stats */}
         <MerchStatsBar stats={stats} loading={statsLoading} />
 
@@ -245,7 +239,7 @@ export default function MerchPage() {
             ))}
           </div>
         )}
-      </main>
+    </ProfileShell>
 
       {/* Modals */}
       <AddMerchModal
@@ -268,6 +262,6 @@ export default function MerchPage() {
         onConfirm={handleDeleteConfirm}
         loading={deleting}
       />
-    </div>
+    </>
   )
 }

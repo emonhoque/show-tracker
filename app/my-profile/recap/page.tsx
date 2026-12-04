@@ -6,8 +6,7 @@ import Image from 'next/image'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
-import { PageHeader } from '@/components/PageHeader'
-import { ProfileTabs } from '@/components/ProfileTabs'
+import { ProfileShell } from '@/components/ProfileShell'
 import { Copy, Play, Plus } from 'lucide-react'
 import { formatNameForDisplay } from '@/lib/validation'
 import { RecapChart } from '@/components/RecapChart'
@@ -181,17 +180,8 @@ export default function RecapPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <PageHeader
-        title="My Profile"
-        subtitle={`Welcome, ${profile.display_name}`}
-        backHref="/"
-      />
-      <ProfileTabs />
-
-      {/* Main Content */}
-      <main className="max-w-4xl mx-auto p-4 space-y-6">
+    <>
+    <ProfileShell title="Recap">
         {/* Year Selector */}
         <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
           {generateYearOptions().map(year => (
@@ -985,7 +975,7 @@ export default function RecapPage() {
             </CardContent>
           </Card>
         )}
-      </main>
+    </ProfileShell>
 
       {/* Story Player Modal */}
       {showStoryPlayer && storyRecapData && (
@@ -994,6 +984,6 @@ export default function RecapPage() {
           onClose={() => setShowStoryPlayer(false)}
         />
       )}
-    </div>
+    </>
   )
 }
