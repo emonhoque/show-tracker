@@ -1,0 +1,17 @@
+/** Compositions the UI Kit can render in a fixed-width frame (see ResponsiveFrame). */
+export const frameNames = [
+  'page-header',
+  'shows-toolbar',
+  'music-toolbar',
+  'profile-nav',
+  'merch-toolbar',
+  'card-actions',
+  'dialog-form',
+  'dialog-confirm',
+] as const
+
+export type FrameName = (typeof frameNames)[number]
+
+export function isFrameName(value: string): value is FrameName {
+  return (frameNames as readonly string[]).includes(value)
+}

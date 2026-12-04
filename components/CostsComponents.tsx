@@ -396,7 +396,7 @@ export function CostItemRow({ cost, onUpdated, onDelete }: CostItemRowProps) {
   }
 
   return (
-    <div className="px-3 py-2 text-sm hover:bg-muted/30 rounded-md group">
+    <div className="px-3 py-2 text-sm hover:bg-muted/30 rounded-control group">
       <div className="flex items-center gap-2">
         <CostCategoryIcon category={cost.category} className="size-4 shrink-0 text-muted-foreground" />
         <span className="text-muted-foreground min-w-[80px]">
@@ -508,11 +508,11 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                 alt={show.title}
                 width={56}
                 height={56}
-                className="w-14 h-14 rounded-lg object-cover hover:opacity-80 transition-opacity"
+                className="w-14 h-14 rounded-control object-cover hover:opacity-80 transition-opacity"
               />
             </div>
           ) : (
-            <div className="w-14 h-14 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
+            <div className="w-14 h-14 rounded-control bg-muted flex items-center justify-center flex-shrink-0">
               <Music className="w-6 h-6 text-muted-foreground" />
             </div>
           )}
@@ -548,7 +548,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {headliners.map(a => (
-                    <div key={a.artist} className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-primary/10 border border-primary/20">
+                    <div key={a.artist} className="flex items-center gap-1.5 px-2 py-1 rounded-chip bg-primary/10 border border-primary/20">
                       {a.image_url ? (
                         <Image src={a.image_url} alt={a.artist} width={20} height={20} className="w-5 h-5 rounded-full object-cover" />
                       ) : (
@@ -560,7 +560,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                     </div>
                   ))}
                   {supports.map(a => (
-                    <div key={a.artist} className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-muted/50 border border-border">
+                    <div key={a.artist} className="flex items-center gap-1.5 px-2 py-1 rounded-chip bg-muted/50 border border-border">
                       {a.image_url ? (
                         <Image src={a.image_url} alt={a.artist} width={20} height={20} className="w-5 h-5 rounded-full object-cover" />
                       ) : (

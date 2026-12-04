@@ -1,8 +1,10 @@
 'use client'
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useId, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'
+import { Field } from '@/components/ui/form'
+import { cn } from '@/lib/utils'
 import './financial-privacy.css'
 
 /**
@@ -95,7 +97,9 @@ export function PrivateBarFill({
 /**
  * The one Reveal / Hide control (eye / eye-off + label), a standard
  * secondary ActionButton. `subject` names what is being hidden for assistive
- * technology; the visible label stays "Reveal" / "Hide".
+ * technology; the visible label stays "Reveal" / "Hide". The name states the
+ * action the button will take, so it deliberately has no `aria-pressed`: a
+ * toggle must change either its name or its pressed state, never both.
  */
 export function PrivacyToggle({
   subject = 'amounts',
@@ -111,7 +115,6 @@ export function PrivacyToggle({
       type="button"
       onClick={toggle}
       aria-label={`${revealed ? 'Hide' : 'Reveal'} ${subject}`}
-      aria-pressed={revealed}
       className={className}
     >
       <Icon aria-hidden="true" />
@@ -133,6 +136,35 @@ export function ConcealedField({ label = 'Amount hidden' }: { label?: string }) 
       <Button type="button" variant="ghost" size="sm" onClick={reveal} className="text-primary">
         Reveal to edit
       </Button>
+    </div>
+  )
+}
+
+/**
+ * A labelled amount field that is valid in both states. Revealed, it is the
+ * shared `Field` (label for the real control). Concealed there is no control to
+ * label, so the label becomes plain text naming a group that holds the mask and
+ * the "Reveal to edit" action; nothing points at an element that is not there.
+ * `children` is the real input (a single element, as `Field` requires).
+ */
+export function ConcealableField({
+  label,
+  concealedLabel = 'Amount hidden',
+  className,
+  children,
+}: {
+  label: string
+  concealedLabel?: string
+  className?: string
+  children: ReactElement<Record<string, unknown>>
+}) {
+  const { revealed } = useFinancialPrivacy()
+  const labelId = useId()
+  if (revealed) return <Field label={label} className={className}>{children}</Field>
+  return (
+    <div role="group" aria-labelledby={labelId} className={cn('grid gap-1.5', className)}>
+      <span id={labelId} className="text-sm font-medium leading-snug text-foreground">{label}</span>
+      <ConcealedField label={concealedLabel} />
     </div>
   )
 }

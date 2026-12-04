@@ -21,16 +21,6 @@
   display: none;
 }
 
-@media (min-width: 1024px) {
-  /* app-page-header's card surface is for mobile legibility while content
-     scrolls underneath it; at the static desktop position it would just be
-     an unexplained contrasting strip, so it's dropped (the border stays as
-     a normal tab-bar underline). */
-  .profile-tabs {
-    background: transparent;
-  }
-}
-
 .profile-tab {
   display: inline-flex;
   flex: none;

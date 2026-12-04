@@ -14,7 +14,7 @@ import {
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { CostCategoryIcon, MerchCategoryIcon, PurchaseSourceIcon } from '@/components/CategoryIcon'
 import {
-  ConcealedField,
+  ConcealableField,
   FinancialPrivacyProvider,
   PrivacyToggle,
   PrivateBarFill,
@@ -63,8 +63,9 @@ import { YearSelector } from '@/components/ui/year-selector'
 import { COST_CATEGORIES } from '@/lib/costs'
 import { MERCH_CATEGORIES, PURCHASE_SOURCES } from '@/lib/merch'
 import { matchesSearch } from '@/lib/search'
+import { ResponsiveFrame } from './ResponsiveFrame'
+import { searchSample, syntheticMerch, syntheticStats } from './kit-data'
 import { appearanceModes, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
-import type { MerchItem, MerchStats } from '@/lib/types'
 
 /*
  * Development-only UI Kit. Every block renders the real shared component from
@@ -82,6 +83,7 @@ const sections = [
   ['overlays', 'Dialogs & menus'],
   ['privacy', 'Financial privacy'],
   ['domain', 'Domain components'],
+  ['compositions', 'Compositions'],
 ] as const
 
 const tokenSwatches = [
@@ -96,29 +98,6 @@ const tokenSwatches = [
   ['danger', 'bg-danger'],
   ['border', 'bg-border'],
 ] as const
-
-const syntheticMerch: MerchItem[] = [
-  {
-    id: 'kit-1', user_id: 'kit', artist_name: 'Example Artist', name: 'Tour Tee', category: 'shirt',
-    variant: 'Large, Black', quantity: 1, condition: 'new', currency: 'USD', purchase_price_minor: 3500,
-    is_signed: true, is_limited_edition: false, is_custom: false, created_at: '', updated_at: '',
-    show: { id: 's1', title: 'Sample Festival', date_time: '2026-01-01T00:00:00Z', venue: 'Sample Arena' },
-  },
-  {
-    id: 'kit-2', user_id: 'kit', artist_name: 'Another Act With A Rather Long Name', name: 'First Press Vinyl, Limited Colour Variant',
-    category: 'vinyl', quantity: 2, condition: 'sealed', currency: 'USD', purchase_price_minor: 4200,
-    is_signed: false, is_limited_edition: true, is_custom: true, created_at: '', updated_at: '',
-  },
-]
-
-const syntheticStats: MerchStats = {
-  totalItems: 12, totalQuantity: 15, totalSpent: 41250, categoryBreakdown: {},
-  topArtist: { name: 'Example Artist', count: 4 }, signedCount: 3, limitedEditionCount: 2, customCount: 1,
-}
-
-const searchSample = [
-  'Alpha Sunrise', 'Blue Hour Collective', 'Café Del Mar', 'Delta Pulse', 'Echo Chamber', 'Foxglove Parade',
-]
 
 function Section({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
   return (
@@ -142,7 +121,7 @@ function Specimen({ label, children, className }: { label: string; children: Rea
 }
 
 export function UiKit() {
-  const { preferences, savePreferences } = useTheme()
+  const { preferences, savePreferences, theme: effectiveAppearance } = useTheme()
   const { showToast } = useToast()
 
   const [searchText, setSearchText] = useState('')
@@ -194,6 +173,9 @@ export function UiKit() {
               onValueChange={(mode: AppearanceMode) => void savePreferences({ appearance_mode: mode })}
               options={appearanceModes.map((mode) => ({ value: mode, label: mode[0].toUpperCase() + mode.slice(1) }))}
             />
+            <p className="text-xs text-muted-foreground" role="status">
+              Configured: {preferences.appearance_mode}. Effective: {effectiveAppearance}.
+            </p>
           </div>
         </div>
 
@@ -296,14 +278,13 @@ export function UiKit() {
           <Field label="Textarea" className="md:col-span-2">
             <Textarea rows={3} placeholder="Additional information…" />
           </Field>
-          <Field label="Search field (instant local filter)" className="md:col-span-2">
-            <div>
-              <SearchField value={searchText} onValueChange={setSearchText} label="Search sample artists" placeholder="Try “cafe” (accents and case are ignored)" />
-              <p className="mt-2 text-sm text-muted-foreground" role="status">
-                {filteredSample.length ? filteredSample.join(' · ') : 'No matches'}
-              </p>
-            </div>
-          </Field>
+          <div className="grid gap-1.5 md:col-span-2">
+            {/* SearchField names its own input (aria-label) and search landmark; it needs no Field wrapper. */}
+            <SearchField value={searchText} onValueChange={setSearchText} label="Search sample artists" placeholder="Try “cafe” (accents and case are ignored)" />
+            <p className="text-sm text-muted-foreground" role="status">
+              {filteredSample.length ? filteredSample.join(' · ') : 'No matches'}
+            </p>
+          </div>
         </div>
 
         <div className="grid gap-5 md:grid-cols-2">
@@ -357,7 +338,8 @@ export function UiKit() {
         <Specimen label="Navigation" className="grid gap-2">
           <p className="text-sm text-muted-foreground">
             The primary navigation (bottom bar under 1024px, top bar from 1024px) is the real application shell
-            rendered around this page. Profile section tabs are the link-tab family in components/ProfileTabs.
+            rendered around this page. Profile section tabs are the link-tab family in components/ProfileTabs; see
+            Compositions for them in context.
           </p>
         </Specimen>
       </Section>
@@ -477,9 +459,9 @@ export function UiKit() {
                 </div>
               ))}
             </div>
-            <Field label="Amount (edit stand-in)">
-              <ConcealedField />
-            </Field>
+            <ConcealableField label="Amount (editable)" concealedLabel="Amount hidden">
+              <Input defaultValue="42.00" inputMode="decimal" />
+            </ConcealableField>
           </div>
         </FinancialPrivacyProvider>
       </Section>
@@ -542,6 +524,60 @@ export function UiKit() {
           <Card><CardContent><AppearancePicker headingId="kit-appearance" description="In the kit this only changes this browser." /></CardContent></Card>
         </Specimen>
 
+      </Section>
+
+      {/* ───────────── Compositions ───────────── */}
+      <Section id="compositions" title="Compositions" description="How the shared components combine on real pages. Each frame renders the actual page components (PageTitleBar, ShowsToolbar, MusicToolbar, ProfileTabs, MerchFilters, ShowRsvp, ShowActions, Dialog) with synthetic data, inside an iframe at a fixed width so the application's own media queries apply. Nothing here calls an API. Use the width switch to review phone, tablet and desktop.">
+        <ResponsiveFrame
+          name="page-header"
+          title="Page header (PageTitleBar)"
+          description="Phone and tablet (under 1024px): sticky, full-width, opaque card surface; scroll inside the frame. Desktop: static and transparent with the divider. Shows and Music both use this."
+          height={440}
+        />
+        <ResponsiveFrame
+          name="shows-toolbar"
+          title="Shows toolbar"
+          description="Upcoming/Past tabs, search, RSVP filter, sort, Group RSVP and the Detailed/Compact switch. Under 760px the selects collapse behind Filters."
+          height={460}
+          defaultViewport="820"
+        />
+        <ResponsiveFrame
+          name="music-toolbar"
+          title="Music toolbar"
+          description="Manage Artists, refresh, search and the range label, under the same page header."
+          height={260}
+        />
+        <ResponsiveFrame
+          name="profile-nav"
+          title="Profile subsection navigation"
+          description="The approved sticky subsection tabs (the same .app-page-header surface); Merch is shown active."
+          height={360}
+        />
+        <ResponsiveFrame
+          name="merch-toolbar"
+          title="Merchandise search and filters"
+          description="Search, category and flag chips, artist select, result count and trailing actions."
+          height={420}
+          defaultViewport="820"
+        />
+        <ResponsiveFrame
+          name="card-actions"
+          title="RSVP controls and card action rows"
+          description="Unselected, selected, past and compact RSVP states (the Clear slot is reserved so nothing shifts), the show action row, and a merch card's actions."
+          height={620}
+        />
+        <ResponsiveFrame
+          name="dialog-form"
+          title="Form dialog"
+          description="Header, two-column field grid collapsing to one column on phones, validation message, action footer."
+          height={620}
+        />
+        <ResponsiveFrame
+          name="dialog-confirm"
+          title="Confirmation dialog"
+          description="Destructive confirmation: Cancel is focused first."
+          height={320}
+        />
         <p className="flex items-center gap-2 text-xs text-muted-foreground"><Check aria-hidden="true" className="size-3.5" />End of kit. Tab through every control to review focus order and indicators.</p>
       </Section>
     </main>

@@ -13,8 +13,10 @@ const TABS = [
   { href: '/my-profile/settings', label: 'Settings', icon: Settings },
 ] as const
 
-export function ProfileTabs() {
-  const pathname = usePathname()
+/** `activePath` overrides the current route; only the dev-only UI Kit uses it. */
+export function ProfileTabs({ activePath }: { activePath?: string } = {}) {
+  const currentPath = usePathname()
+  const pathname = activePath ?? currentPath
   const activeRef = useRef<HTMLAnchorElement>(null)
 
   // Bring the active tab into view when the scrollable tab strip doesn't fit

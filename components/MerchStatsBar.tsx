@@ -25,7 +25,7 @@ export function MerchStatsBar({ stats, loading }: MerchStatsBarProps) {
     return (
       <div className="merch-stats" aria-hidden="true">
         {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-[34px] rounded-lg" />
+          <Skeleton key={i} className="h-[34px] rounded-control" />
         ))}
       </div>
     )

@@ -266,9 +266,9 @@ function MyShowsContent() {
         <div className="my-shows-shows">
           {loading ? (
             <div className="space-y-3" aria-hidden="true">
-              <Skeleton className="h-20 rounded-lg" />
-              <Skeleton className="h-20 rounded-lg" />
-              <Skeleton className="h-20 rounded-lg" />
+              <Skeleton className="h-20 rounded-card" />
+              <Skeleton className="h-20 rounded-card" />
+              <Skeleton className="h-20 rounded-card" />
             </div>
           ) : upcoming.length === 0 && past.length === 0 ? (
             <EmptyState

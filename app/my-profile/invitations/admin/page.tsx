@@ -360,7 +360,7 @@ export default function InvitationsAdminPage() {
             </Button>
 
             {newLink && (
-              <div className="p-3 rounded-lg border border-primary/30 bg-primary/5 space-y-2">
+              <div className="p-3 rounded-card border border-primary/30 bg-primary/5 space-y-2">
                 <p className="text-sm font-medium text-foreground">
                   Link for {newLink.email} — shown once, copy it now:
                 </p>
@@ -437,7 +437,7 @@ export default function InvitationsAdminPage() {
                     </div>
 
                     {expandedId === inv.id && (
-                      <div className="mt-3 p-3 rounded-lg border border-border bg-muted/30 space-y-3">
+                      <div className="mt-3 p-3 rounded-card border border-border bg-muted/30 space-y-3">
                         <p className="text-xs text-muted-foreground">
                           Legacy V1 names approved for this invitation&apos;s account to claim on sign-in
                           (SCOPE.md P1-13). Only identities not already claimed by another account can be

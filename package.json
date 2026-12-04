@@ -13,9 +13,10 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:guard && npm run test:db && npm run test:routes",
+    "test": "npm run test:guard && npm run test:kit && npm run test:db && npm run test:routes",
     "test:routes": "node --test tests/member-routes.test.mjs",
     "test:guard": "node --test tests/supabase-guard.test.mjs",
+    "test:kit": "node --test tests/dev-kit-access.test.mjs",
     "test:db": "node tests/db/run-migration-tests.mjs",
     "verify:supabase-env": "node scripts/verify-supabase-env.mjs",
     "update-version": "node scripts/update-version.mjs"

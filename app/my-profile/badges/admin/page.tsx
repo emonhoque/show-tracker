@@ -371,7 +371,7 @@ export default function BadgesAdminPage() {
 
                 {/* Search results */}
                 {searchResults.length > 0 && (
-                  <div className="border border-border rounded-lg divide-y divide-border max-h-60 overflow-y-auto">
+                  <div className="border border-border rounded-control divide-y divide-border max-h-60 overflow-y-auto">
                     {searchResults.map((artist) => (
                       <button
                         key={artist.id}
@@ -404,7 +404,7 @@ export default function BadgesAdminPage() {
             {/* Selected artist & form */}
             {selectedArtist && (
               <div className="space-y-3">
-                <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
+                <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-card">
                   {pickImage(selectedArtist.images) ? (
                     <img
                       src={proxyUrl(pickImage(selectedArtist.images)!)}

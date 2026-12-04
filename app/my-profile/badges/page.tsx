@@ -305,11 +305,11 @@ export default function BadgesPage() {
       {/* ---- Loading skeleton ---- */}
       {loading && !data && (
         <div className="badges-layout" aria-hidden="true">
-          <Skeleton className="h-36 rounded-xl" />
+          <Skeleton className="h-36 rounded-card" />
           <Skeleton className="h-10" />
           <div className="badge-grid">
             {[...Array(6)].map((_, j) => (
-              <Skeleton key={j} className="h-40 rounded-xl" />
+              <Skeleton key={j} className="h-40 rounded-card" />
             ))}
           </div>
         </div>

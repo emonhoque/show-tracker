@@ -306,8 +306,8 @@ export default function RecapPage() {
 
           {loading ? (
             <div className="recap-layout" aria-hidden="true">
-              <Skeleton className="h-40 rounded-xl" />
-              <Skeleton className="h-64 rounded-xl" />
+              <Skeleton className="h-40 rounded-card" />
+              <Skeleton className="h-64 rounded-card" />
             </div>
           ) : recapData ? (
             <>
