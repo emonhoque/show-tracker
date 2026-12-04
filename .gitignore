@@ -164,6 +164,9 @@ supabase/.env*
 supabase/config.toml
 supabase/seed*.sql
 supabase/snippets/
+/supabase/full_v1_data_import*.sql
+/supabase/.snapshot-import/
+/supabase/parts/
 
 # Database dumps and backups (never commit production data)
 /*.sql

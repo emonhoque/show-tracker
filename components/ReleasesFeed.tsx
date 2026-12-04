@@ -1,30 +1,21 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
-import { Music, ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Release } from '@/lib/types'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { addDays, format, parseISO, startOfWeek, subWeeks } from 'date-fns'
+import { ChevronDown, ChevronRight, RefreshCw, Search, X } from 'lucide-react'
+import { AddArtistModal } from '@/components/AddArtistModal'
+import { ArtistsListModal } from '@/components/ArtistsListModal'
 import { ReleaseCard } from '@/components/ReleaseCard'
 import { ReleaseCardSkeleton } from '@/components/ReleaseCardSkeleton'
-import { ReleaseFilters } from '@/components/ReleaseFilters'
 import { ReleaseEmptyState } from '@/components/ReleaseEmptyState'
 import { ReleaseErrorState } from '@/components/ReleaseErrorState'
 import { SpotifyDisclaimer } from '@/components/SpotifyDisclaimer'
-import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
+import { ActionButton } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/toast'
-
-interface ReleaseWithArtist extends Release {
-  artists: Array<{ id: string; name: string }> | null
-}
-
-interface PaginationInfo {
-  page: number
-  limit: number
-  total: number
-  totalPages: number
-  hasNext: boolean
-  hasPrev: boolean
-}
+import { getReleaseArtistNames, normalizeReleaseSearch, readReleaseCatalog } from '@/lib/release-catalog'
+import type { Release } from '@/lib/types'
+import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 
 interface ReleasesFeedProps {
   limit?: number
@@ -32,428 +23,271 @@ interface ReleasesFeedProps {
   weeks?: number
 }
 
-export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedProps) {
-  const [releases, setReleases] = useState<ReleaseWithArtist[]>([])
-  const [isLoading, setIsLoading] = useState(true)
-  const [isRefreshing, setIsRefreshing] = useState(false)
-  const [isLoadingMore, setIsLoadingMore] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [spotifyError, setSpotifyError] = useState<string | null>(null)
-  const [expandedWeeks, setExpandedWeeks] = useState<Set<string>>(new Set())
-  const [pagination, setPagination] = useState<PaginationInfo>({
-    page: 1,
-    limit,
-    total: 0,
-    totalPages: 0,
-    hasNext: false,
-    hasPrev: false
-  })
-  const { showToast } = useToast()
+function groupReleasesByWeek(releases: Release[]) {
+  const groups = new Map<string, Release[]>()
+  for (const release of releases) {
+    const week = format(startOfWeek(parseISO(release.release_date), { weekStartsOn: 0 }), 'yyyy-MM-dd')
+    const items = groups.get(week)
+    if (items) items.push(release)
+    else groups.set(week, [release])
+  }
+  return [...groups.entries()]
+}
 
-  const fetchReleases = useCallback(async (isRefresh = false, page = 1, append = false) => {
-    if (isRefresh) {
-      setIsRefreshing(true)
-    } else if (page === 1) {
-      setIsLoading(true)
-    } else {
-      setIsLoadingMore(true)
-    }
+function formatWeekLabel(week: string) {
+  const thisWeek = startOfWeek(new Date(), { weekStartsOn: 0 })
+  if (week === format(thisWeek, 'yyyy-MM-dd')) return 'This Week'
+  if (week === format(subWeeks(thisWeek, 1), 'yyyy-MM-dd')) return 'Last Week'
+  const start = parseISO(week)
+  return `${format(start, 'MMM d')} – ${format(addDays(start, 6), 'MMM d')}`
+}
+
+export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedProps) {
+  const [releases, setReleases] = useState<Release[]>([])
+  const [page, setPage] = useState(1)
+  const [isLoading, setIsLoading] = useState(true)
+  const [activeRefreshes, setActiveRefreshes] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const [spotifyUnavailable, setSpotifyUnavailable] = useState(false)
+  const [search, setSearch] = useState('')
+  const [browseWeeks, setBrowseWeeks] = useState<Record<string, boolean>>({})
+  const [searchWeeks, setSearchWeeks] = useState<Record<string, boolean>>({})
+  const requestRef = useRef<AbortController | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const { showToast } = useToast()
+  const isRefreshing = activeRefreshes > 0
+  const query = normalizeReleaseSearch(search)
+  const isSearching = query.length > 0
+
+  const loadCatalog = useCallback(async (showLoading = true) => {
+    requestRef.current?.abort()
+    const request = new AbortController()
+    requestRef.current = request
+    setIsLoading(showLoading)
     setError(null)
-    setSpotifyError(null)
+    setSpotifyUnavailable(false)
 
     try {
-      const url = weeks > 0 
-        ? `/api/releases?limit=${limit}&weeks=${weeks}&page=${page}`
-        : `/api/releases?limit=${limit}&days=${days}&page=${page}`
-      
-      const response = await fetch(url)
-      if (response.ok) {
-        const data = await response.json()
-        
-        if (append && data.releases) {
-          setReleases(prev => [...prev, ...data.releases])
-        } else {
-          setReleases(data.releases || [])
-        }
-        
-        if (data.pagination) {
-          setPagination(data.pagination)
-        }
-      } else {
-        const errorData = await response.json()
-        if (response.status === 503) {
-          setSpotifyError(errorData.message || 'Spotify API not configured')
-        } else {
-          setError('Failed to fetch releases')
-        }
-      }
-    } catch (err) {
-      setError('Error loading releases')
-      console.error('Error fetching releases:', err)
+      const result = await readReleaseCatalog({ days, weeks }, request.signal)
+      if (request.signal.aborted) return
+      setReleases(result.releases)
+      setSpotifyUnavailable(result.unavailable)
+      setPage(1)
+    } catch (cause) {
+      if (request.signal.aborted) return
+      setError('Could not load recent releases.')
+      console.error('Error loading releases:', cause)
     } finally {
-      setIsLoading(false)
-      setIsRefreshing(false)
-      setIsLoadingMore(false)
+      if (requestRef.current === request) {
+        requestRef.current = null
+        setIsLoading(false)
+      }
     }
-  }, [limit, days, weeks])
+  }, [days, weeks])
 
   useEffect(() => {
-    queueMicrotask(() => fetchReleases())
-  }, [limit, days, weeks, fetchReleases])
-
-  const handleLoadMore = useCallback(async () => {
-    if (pagination.hasNext && !isLoadingMore) {
-      await fetchReleases(false, pagination.page + 1, true)
+    let disposed = false
+    queueMicrotask(() => {
+      if (!disposed) void loadCatalog()
+    })
+    return () => {
+      disposed = true
+      requestRef.current?.abort()
+      requestRef.current = null
     }
-  }, [pagination.hasNext, pagination.page, isLoadingMore, fetchReleases])
+  }, [loadCatalog])
 
-  // Set up infinite scroll
-  const { sentinelRef } = useInfiniteScroll({
-    hasMore: pagination.hasNext,
-    isLoading: isLoadingMore,
-    onLoadMore: handleLoadMore,
-    threshold: 200
-  })
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true)
-    setError(null)
-    setSpotifyError(null)
-
+  const refreshFromSpotify = async (announce: boolean) => {
+    setActiveRefreshes(count => count + 1)
     try {
-      // First, fetch releases for all artists from Spotify
       const response = await fetch('/api/releases', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({})
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
       })
-      
-      if (response.ok) {
-        await response.json()
-        // Show success toast
+      if (!response.ok) {
+        const message = response.status === 503
+          ? 'Spotify API not configured'
+          : 'Failed to fetch releases from Spotify'
+        throw new Error(message)
+      }
+      if (announce) {
         showToast({
           title: 'Refresh Complete',
           description: 'New releases have been fetched from Spotify',
           type: 'success',
-          duration: 3000
+          duration: 3000,
         })
-      } else {
-        const errorData = await response.json()
-        if (response.status === 503) {
-          setSpotifyError(errorData.message || 'Spotify API not configured')
-          showToast({
-            title: 'Refresh Failed',
-            description: errorData.message || 'Spotify API not configured',
-            type: 'error',
-            duration: 4000
-          })
-        } else {
-          console.error('Failed to fetch releases from Spotify')
-          showToast({
-            title: 'Refresh Failed',
-            description: 'Failed to fetch releases from Spotify',
-            type: 'error',
-            duration: 4000
-          })
-        }
       }
-    } catch (error) {
-      console.error('Error fetching releases from Spotify:', error)
-      showToast({
-        title: 'Refresh Failed',
-        description: 'Network error while refreshing releases',
-        type: 'error',
-        duration: 4000
-      })
-    }
-
-    // Then refresh the releases list from database
-    fetchReleases(true)
-  }
-
-  const handleArtistAdded = async () => {
-    // When an artist is added, fetch new releases from Spotify first, then refresh local data
-    setIsRefreshing(true)
-    setError(null)
-    setSpotifyError(null)
-
-    try {
-      // First, fetch releases for all artists from Spotify (including the newly added one)
-      const response = await fetch('/api/releases', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({})
-      })
-      
-      if (response.ok) {
-        await response.json()
-        console.log('Successfully fetched new releases from Spotify')
-      } else {
-        const errorData = await response.json()
-        if (response.status === 503) {
-          setSpotifyError(errorData.message || 'Spotify API not configured')
-        } else {
-          console.error('Failed to fetch releases from Spotify')
-        }
+    } catch (cause) {
+      console.error('Error refreshing releases from Spotify:', cause)
+      if (announce) {
+        showToast({
+          title: 'Refresh Failed',
+          description: cause instanceof Error ? cause.message : 'Failed to fetch releases from Spotify',
+          type: 'error',
+          duration: 4000,
+        })
       }
-    } catch (error) {
-      console.error('Error fetching releases from Spotify:', error)
-    }
-
-    // Then refresh the releases list from database
-    await fetchReleases(true)
-    setIsRefreshing(false)
-  }
-
-  const handleArtistRemoved = async () => {
-    // When an artist is removed, refresh local data
-    // Note: We don't need to fetch from Spotify since we're just removing data
-    await fetchReleases(true)
-  }
-
-  const groupReleasesByWeek = (releases: ReleaseWithArtist[]) => {
-    const groups: { [key: string]: ReleaseWithArtist[] } = {}
-    
-    releases.forEach(release => {
-      const releaseDate = new Date(release.release_date)
-      const weekStart = new Date(releaseDate)
-      weekStart.setDate(releaseDate.getDate() - releaseDate.getDay()) // Start of week (Sunday)
-      
-      const weekKey = weekStart.toISOString().split('T')[0]
-      
-      if (!groups[weekKey]) {
-        groups[weekKey] = []
-      }
-      groups[weekKey].push(release)
-    })
-    
-    // Sort weeks by date (newest first)
-    return Object.entries(groups)
-      .sort(([a], [b]) => b.localeCompare(a))
-      .map(([weekKey, weekReleases]) => ({
-        weekStart: weekKey,
-        weekEnd: new Date(new Date(weekKey).getTime() + 6 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        releases: weekReleases.sort((a, b) => new Date(b.release_date).getTime() - new Date(a.release_date).getTime())
-      }))
-  }
-
-  const formatWeekLabel = (weekStart: string, weekEnd: string) => {
-    const start = new Date(weekStart)
-    const end = new Date(weekEnd)
-    const now = new Date()
-    
-    // Check if it's this week
-    const thisWeekStart = new Date(now)
-    thisWeekStart.setDate(now.getDate() - now.getDay())
-    
-    if (weekStart === thisWeekStart.toISOString().split('T')[0]) {
-      return 'This Week'
-    }
-    
-    // Check if it's last week
-    const lastWeekStart = new Date(thisWeekStart)
-    lastWeekStart.setDate(thisWeekStart.getDate() - 7)
-    
-    if (weekStart === lastWeekStart.toISOString().split('T')[0]) {
-      return 'Last Week'
-    }
-    
-    // Format as date range
-    return `${start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${end.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
-  }
-
-  const toggleWeek = (weekStart: string) => {
-    setExpandedWeeks(prev => {
-      const newSet = new Set(prev)
-      if (newSet.has(weekStart)) {
-        newSet.delete(weekStart)
-      } else {
-        newSet.add(weekStart)
-      }
-      return newSet
-    })
-  }
-
-  const isWeekExpanded = (weekStart: string) => {
-    return expandedWeeks.has(weekStart)
-  }
-
-  // Set the newest week as expanded by default when releases change.
-  // Adjusted during render (not in an effect) per the React docs' "reset
-  // state when a prop changes" pattern.
-  const [lastReleases, setLastReleases] = useState(releases)
-  const [lastWeeks, setLastWeeks] = useState(weeks)
-  if (releases !== lastReleases || weeks !== lastWeeks) {
-    setLastReleases(releases)
-    setLastWeeks(weeks)
-    if (weeks > 0 && releases.length > 0) {
-      const weekGroups = groupReleasesByWeek(releases)
-      if (weekGroups.length > 0) {
-        // Only expand the first (newest) week
-        setExpandedWeeks(new Set([weekGroups[0].weekStart]))
-      }
+    } finally {
+      await loadCatalog(false)
+      setActiveRefreshes(count => count - 1)
     }
   }
 
-  if (isLoading) {
-    return (
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-bold flex items-center gap-2">
-            <Music className="h-6 w-6" />
-            Recent Releases
-          </h2>
-        </div>
-        <div className="grid gap-4">
-          {[...Array(3)].map((_, i) => (
-            <ReleaseCardSkeleton key={i} />
-          ))}
-        </div>
-      </div>
-    )
+  const searchIndex = useMemo(() => releases.map(release => ({
+    release,
+    text: normalizeReleaseSearch([release.name, ...getReleaseArtistNames(release.artists)].join(' ')),
+  })), [releases])
+
+  const matches = useMemo(() => {
+    if (!query) return []
+    const words = query.split(/\s+/)
+    return searchIndex.filter(({ text }) => words.every(word => text.includes(word))).map(({ release }) => release)
+  }, [query, searchIndex])
+
+  const visible = isSearching ? matches : releases.slice(0, page * limit)
+  const totalPages = Math.ceil(releases.length / limit)
+  const hasMore = !isSearching && !error && !isLoading && page < totalPages
+  const handleLoadMore = useCallback(() => {
+    setPage(current => Math.min(current + 1, totalPages))
+  }, [totalPages])
+
+  useInfiniteScroll({ hasMore, isLoading: isRefreshing, onLoadMore: handleLoadMore })
+
+  const updateSearch = (value: string) => {
+    setSearch(value)
+    setSearchWeeks({})
   }
 
-  if (spotifyError) {
-    return (
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-bold flex items-center gap-2">
-            <Music className="h-6 w-6" />
-            Release Radar
-            <span className="text-sm font-normal text-muted-foreground">
-              {weeks > 0 ? `(Last ${weeks * 7} days)` : `(Last ${days} days)`}
-            </span>
-          </h2>
-        </div>
-        <SpotifyDisclaimer feature="Release Radar" />
-      </div>
-    )
+  const clearSearch = () => {
+    updateSearch('')
+    searchRef.current?.focus()
   }
 
-  if (error) {
-    return (
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-2xl font-bold flex items-center gap-2">
-            <Music className="h-6 w-6" />
-            Recent Releases
-          </h2>
-        </div>
-        <ReleaseErrorState error={error} onRetry={handleRefresh} />
-      </div>
-    )
-  }
+  const visibleWeeks = isSearching ? searchWeeks : browseWeeks
+  const setVisibleWeeks = isSearching ? setSearchWeeks : setBrowseWeeks
+  const rangeLabel = weeks > 0 ? `Last ${weeks} ${weeks === 1 ? 'week' : 'weeks'}` : `Last ${days} days`
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-4">
-        <h2 className="text-2xl font-bold flex items-center gap-2">
-          <Music className="h-6 w-6" />
-          Release Radar
-          <span className="text-sm font-normal text-muted-foreground">
-            {weeks > 0 ? `(Last ${weeks * 7} days)` : `(Last ${days} days)`}
-          </span>
-        </h2>
-        <ReleaseFilters 
-          onRefresh={handleRefresh}
-          isRefreshing={isRefreshing}
-          onArtistAdded={handleArtistAdded}
-          onArtistRemoved={handleArtistRemoved}
-        />
+    <>
+      <header className="music-heading">
+        <h1 className="text-2xl font-headline">Music</h1>
+        <AddArtistModal onArtistAdded={() => void refreshFromSpotify(false)} />
+      </header>
+
+      <div className="music-toolbar">
+        <ArtistsListModal onArtistRemoved={() => void loadCatalog(false)} />
+        <ActionButton
+          type="button"
+          iconOnly
+          className="music-icon-action"
+          aria-label="Refresh releases"
+          title="Refresh releases"
+          disabled={isLoading || isRefreshing}
+          onClick={() => void refreshFromSpotify(true)}
+        >
+          <RefreshCw aria-hidden="true" className={isRefreshing ? 'motion-safe:animate-spin' : undefined} />
+        </ActionButton>
+        <div className="music-search" role="search" aria-label="Release catalog">
+          <Search aria-hidden="true" className="music-search-icon" />
+          <Input
+            ref={searchRef}
+            type="search"
+            aria-label="Search releases and artists"
+            placeholder="Search releases and artists"
+            value={search}
+            onChange={event => updateSearch(event.target.value)}
+          />
+          {search.length > 0 && (
+            <ActionButton
+              type="button"
+              variant="ghost"
+              iconOnly
+              className="music-search-clear"
+              aria-label="Clear release search"
+              onClick={clearSearch}
+            >
+              <X aria-hidden="true" />
+            </ActionButton>
+          )}
+        </div>
+        <span className="music-range">{rangeLabel}</span>
       </div>
 
-      {releases.length === 0 ? (
-        <ReleaseEmptyState days={weeks > 0 ? weeks * 7 : days} />
+      {isLoading ? (
+        <div className="release-grid" role="status">
+          <span className="sr-only">Loading releases</span>
+          {Array.from({ length: 6 }, (_, index) => <ReleaseCardSkeleton key={index} />)}
+        </div>
+      ) : spotifyUnavailable ? (
+        <SpotifyDisclaimer feature="Release Radar" />
+      ) : error ? (
+        <ReleaseErrorState error={error} onRetry={() => void loadCatalog()} />
+      ) : releases.length === 0 ? (
+        <ReleaseEmptyState days={days} weeks={weeks} />
+      ) : visible.length === 0 ? (
+        <div className="music-no-results" role="status">
+          <h2>No matching releases</h2>
+          <p>Try another release title or artist name.</p>
+        </div>
       ) : (
-        <div className="space-y-6">
+        <>
+          {isSearching && (
+            <p className="music-match-count" role="status">
+              {matches.length} matching {matches.length === 1 ? 'release' : 'releases'}
+            </p>
+          )}
           {weeks > 0 ? (
-            // Group by weeks with collapsible functionality
-            groupReleasesByWeek(releases).map((weekGroup) => {
-              const isExpanded = isWeekExpanded(weekGroup.weekStart)
-              return (
-                <div key={weekGroup.weekStart} className="space-y-3">
-                  <div className="w-full">
-                    <Button
-                      variant="ghost"
-                      onClick={() => toggleWeek(weekGroup.weekStart)}
-                      className="w-full justify-between p-0 h-auto hover:bg-transparent"
-                    >
-                      <div className="flex items-center gap-2">
-                        {isExpanded ? (
-                          <ChevronDown className="h-4 w-4" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4" />
-                        )}
-                        <span className="text-lg font-semibold text-foreground">
-                          {formatWeekLabel(weekGroup.weekStart, weekGroup.weekEnd)}
-                        </span>
-                      </div>
-                      <span className="text-sm font-normal text-muted-foreground">
-                        ({weekGroup.releases.length} release{weekGroup.releases.length !== 1 ? 's' : ''})
-                      </span>
-                    </Button>
-                    <div className="w-full border-b border-border mt-2"></div>
-                  </div>
-                  {isExpanded && (
-                    <div className="grid gap-4">
-                      {weekGroup.releases.map((release) => (
-                        <ReleaseCard key={release.id} release={release} />
-                      ))}
+            <div className="release-weeks">
+              {groupReleasesByWeek(visible).map(([week, items], index) => {
+                const expanded = visibleWeeks[week] ?? (isSearching || index === 0)
+                const panelId = `music-week-${week}`
+                return (
+                  <section key={week} className="release-week">
+                    <h2>
+                      <ActionButton
+                        type="button"
+                        variant="ghost"
+                        className="release-week-toggle"
+                        aria-controls={panelId}
+                        aria-expanded={expanded}
+                        onClick={() => setVisibleWeeks(current => ({ ...current, [week]: !expanded }))}
+                      >
+                        {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+                        <span className="release-week-date">{formatWeekLabel(week)}</span>
+                        <span className="release-week-count">{items.length} {items.length === 1 ? 'release' : 'releases'}</span>
+                      </ActionButton>
+                    </h2>
+                    <div id={panelId} hidden={!expanded}>
+                      {expanded && (
+                        <div className="release-grid">
+                          {items.map(release => <ReleaseCard key={release.id} release={release} />)}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              )
-            })
+                  </section>
+                )
+              })}
+            </div>
           ) : (
-            // Show all releases without grouping
-            <div className="grid gap-4">
-              {releases.map((release) => (
-                <ReleaseCard key={release.id} release={release} />
-              ))}
+            <div className="release-grid">
+              {visible.map(release => <ReleaseCard key={release.id} release={release} />)}
             </div>
           )}
-        </div>
-      )}
 
-      {/* Pagination Controls */}
-      {releases.length > 0 && (
-        <div className="flex flex-col items-center space-y-4 pt-6">
-          <div className="text-sm text-muted-foreground">
-            Showing {releases.length} of {pagination.total} releases
-          </div>
-          
-          {pagination.hasNext && (
-            <Button
-              onClick={handleLoadMore}
-              disabled={isLoadingMore}
-              variant="outline"
-              className="w-full max-w-xs"
-            >
-              {isLoadingMore ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Loading more...
-                </>
-              ) : (
-                'Load More Releases'
+          {!isSearching && (
+            <div className="music-pagination">
+              <p>Showing {visible.length} of {releases.length} releases</p>
+              {hasMore && (
+                <ActionButton type="button" onClick={handleLoadMore} disabled={isRefreshing}>
+                  Load More Releases
+                </ActionButton>
               )}
-            </Button>
-          )}
-          
-          {pagination.totalPages > 1 && (
-            <div className="text-xs text-muted-foreground">
-              Page {pagination.page} of {pagination.totalPages}
             </div>
           )}
-        </div>
+        </>
       )}
-
-      {/* Infinite scroll sentinel */}
-      <div ref={sentinelRef} className="h-4" />
-    </div>
+    </>
   )
 }

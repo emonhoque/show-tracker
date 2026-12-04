@@ -149,6 +149,7 @@ export async function GET(request: NextRequest) {
       .select('*', { count: 'exact' })
       .gte('release_date', cutoffDate.toISOString().split('T')[0])
       .order('release_date', { ascending: false })
+      .order('id', { ascending: true })
       .range(offset, offset + limit - 1)
 
     if (error) {
