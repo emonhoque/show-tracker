@@ -120,14 +120,65 @@
 
   .app-shell {
     --app-nav-bottom: calc(53px + env(safe-area-inset-bottom, 0px));
+    --app-sticky-header-offset: 61px;
     padding-bottom: var(--app-nav-bottom);
+  }
+
+  @media (min-width: 760px) {
+    .app-shell {
+      --app-sticky-header-offset: 73px;
+    }
   }
 
   @media (min-width: 1024px) {
     .app-shell {
       --app-nav-bottom: 0px;
       --app-nav-top: 65px;
+      --app-sticky-header-offset: 0px;
       padding-top: var(--app-nav-top);
+    }
+  }
+
+  /* Shared sticky mobile page-header standard. Any authenticated view's own
+     heading element (e.g. .shows-heading, .music-heading) adds this class
+     alongside its page-specific one, so the title and primary action stay
+     visible while scrolling with one shared height/padding/surface/border
+     recipe instead of each page redefining them. Secondary toolbar controls
+     (search, filters, sort, view switches) stay out of this class and keep
+     scrolling normally below it. Applies only under the 1024px nav
+     breakpoint -- the fixed desktop top nav already reserves this role
+     there, so the existing approved desktop heading layout is untouched. */
+  .app-page-header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 61px;
+    margin-inline: -16px;
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+    padding-block: 8px;
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+  }
+
+  @media (min-width: 760px) {
+    .app-page-header {
+      min-height: 73px;
+      padding-block: 14px;
+      padding-top: calc(14px + env(safe-area-inset-top, 0px));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .app-page-header {
+      position: static;
+      margin-inline: 0;
+      padding-inline: 0;
+      padding-top: 14px;
     }
   }
   

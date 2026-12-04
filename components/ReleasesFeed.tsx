@@ -171,7 +171,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
 
   return (
     <>
-      <header className="music-heading">
+      <header className="music-heading app-page-header">
         <h1 className="text-2xl font-headline">Music</h1>
         <AddArtistModal onArtistAdded={() => void refreshFromSpotify(false)} />
       </header>

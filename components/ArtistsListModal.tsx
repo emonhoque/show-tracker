@@ -1,12 +1,14 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Image from 'next/image'
-import { Music, X } from 'lucide-react'
+import { Music, Search, X } from 'lucide-react'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Artist } from '@/lib/types'
+import { normalizeReleaseSearch } from '@/lib/release-catalog'
 import { useToast } from '@/components/ui/toast'
 
 interface ArtistsListModalProps {
@@ -18,6 +20,8 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
   const [artists, setArtists] = useState<Artist[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
   const [isRemoving, setIsRemoving] = useState(false)
   const { showToast } = useToast()
 
@@ -60,6 +64,22 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
       queueMicrotask(() => fetchArtists())
     }
   }, [open, fetchArtists])
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next)
+    if (next) setSearch('')
+  }
+
+  const query = normalizeReleaseSearch(search)
+  const filteredArtists = useMemo(() => {
+    if (!query) return artists
+    return artists.filter(artist => normalizeReleaseSearch(artist.artist_name).includes(query))
+  }, [artists, query])
+
+  const clearSearch = () => {
+    setSearch('')
+    searchRef.current?.focus()
+  }
 
   const handleRemoveArtist = async (artist: Artist) => {
     if (!window.confirm(`Remove "${artist.artist_name}" and its releases from the community feed?`)) return
@@ -104,7 +124,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <ActionButton type="button">
           <Music aria-hidden="true" className="h-4 w-4" />
@@ -117,6 +137,32 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
           <DialogDescription>Artists tracked in the community release feed.</DialogDescription>
         </DialogHeader>
         
+        {!isLoading && !error && artists.length > 0 && (
+          <div className="artist-search" role="search" aria-label="Tracked artists">
+            <Search aria-hidden="true" className="music-search-icon" />
+            <Input
+              ref={searchRef}
+              type="search"
+              aria-label="Search tracked artists"
+              placeholder="Search tracked artists"
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+            />
+            {search.length > 0 && (
+              <ActionButton
+                type="button"
+                variant="ghost"
+                iconOnly
+                className="music-search-clear"
+                aria-label="Clear artist search"
+                onClick={clearSearch}
+              >
+                <X aria-hidden="true" />
+              </ActionButton>
+            )}
+          </div>
+        )}
+
         <div className="min-h-0 max-h-[60dvh] overflow-y-auto pe-1">
           {isLoading ? (
             <div className="text-center py-8">
@@ -136,9 +182,16 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
                 Add some artists to start tracking their releases!
               </p>
             </div>
+          ) : filteredArtists.length === 0 ? (
+            <div className="text-center py-8" role="status">
+              <Search className="h-12 w-12 text-muted-foreground/40 mx-auto mb-4" />
+              <h3 className="text-lg font-medium mb-2">No matching artists</h3>
+              <p className="text-muted-foreground mb-4">Try another artist name.</p>
+              <Button onClick={clearSearch} size="sm" variant="outline">Clear Search</Button>
+            </div>
           ) : (
             <ul className="tracked-artists-list">
-              {artists.map((artist) => (
+              {filteredArtists.map((artist) => (
                 <li key={artist.id} className="flex items-center gap-2 py-2 sm:gap-3">
                   {artist.image_url && (
                     <Image src={artist.image_url} alt="" width={40} height={40} className="size-10 shrink-0 rounded-full object-cover" />
