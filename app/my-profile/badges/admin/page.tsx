@@ -1,624 +1,387 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
-import { useRouter } from 'next/navigation'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Card, CardContent } from '@/components/ui/card'
-import { PageHeader } from '@/components/PageHeader'
-import { useToast } from '@/components/ui/toast'
-import { Spinner } from '@/components/ui/spinner'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import Image from 'next/image'
+import { Award, Music, Pencil, Plus, Trash2 } from 'lucide-react'
+import { AdminColumns, AdminRecordsLoading, AdminWorkspace } from '@/components/AdminWorkspace'
+import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Field, FieldDescription } from '@/components/ui/form'
-import { SegmentedControl } from '@/components/ui/segmented-control'
-import {
-  Search,
-  Plus,
-  Trash2,
-  Shield,
-  Loader2,
-  Pencil,
-  Check,
-  Music,
-  X,
-} from 'lucide-react'
+import { Button, IconButton } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Field } from '@/components/ui/form'
+import { Input, Textarea } from '@/components/ui/input'
+import { SearchField } from '@/components/ui/search-field'
+import { NativeSelect } from '@/components/ui/select'
+import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { useToast } from '@/components/ui/toast'
 
-// ---- Types ----
+type BadgeScope = 'lifetime' | 'year'
 
 interface BadgeDefinition {
   id: string
   key: string
-  spotify_id: string
   name: string
   description: string
   image_url: string | null
-  scope: 'lifetime' | 'year'
-  created_at: string
+  scope: BadgeScope
 }
 
 interface SpotifyArtist {
   id: string
   name: string
-  external_urls: { spotify: string }
   images: Array<{ url: string; height: number; width: number }>
 }
 
-/** Pick the smallest Spotify image that's >= targetSize, or the last (smallest) available. */
-function pickImage(images: SpotifyArtist['images'], targetSize = 200): string | null {
-  if (!images.length) return null
-  // Spotify images are ordered largest→smallest
-  const suitable = images.filter((img) => img.width >= targetSize || img.height >= targetSize)
-  const picked = suitable.length ? suitable[suitable.length - 1] : images[images.length - 1]
-  return picked.url
+function pickImage(images: SpotifyArtist['images']): string | null {
+  return (images.findLast((image) => image.width >= 200 || image.height >= 200) ?? images.at(-1))?.url ?? null
 }
 
-function proxyUrl(url: string): string {
-  return `/api/image-proxy?url=${encodeURIComponent(url)}`
+function ArtistArtwork({ url }: { url: string | null }) {
+  return url ? (
+    <Image unoptimized src={'/api/image-proxy?url=' + encodeURIComponent(url)}
+      alt="" width={40} height={40} className="size-10 shrink-0 rounded-control object-cover" />
+  ) : (
+    <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-control bg-muted text-muted-foreground">
+      <Music className="size-4" />
+    </span>
+  )
 }
 
-// ---- Page ----
+function BadgeFields({ name, description, scope = 'lifetime', nameRef }: {
+  name: string
+  description: string
+  scope?: BadgeScope
+  nameRef?: React.Ref<HTMLInputElement>
+}) {
+  return (
+    <>
+      <Field label="Badge name" required>
+        <Input ref={nameRef} name="name" defaultValue={name} required maxLength={100} />
+      </Field>
+      <Field label="Description" required>
+        <Textarea name="description" defaultValue={description} required maxLength={300} rows={2} />
+      </Field>
+      <Field label="Unlock type" description="Lifetime badges unlock once. Yearly badges can unlock each year the artist is seen.">
+        <NativeSelect name="scope" defaultValue={scope}>
+          <option value="lifetime">Lifetime</option>
+          <option value="year">Yearly</option>
+        </NativeSelect>
+      </Field>
+    </>
+  )
+}
+
+function badgeFields(form: HTMLFormElement) {
+  const data = new FormData(form)
+  return {
+    name: String(data.get('name') ?? '').trim(),
+    description: String(data.get('description') ?? '').trim(),
+    scope: data.get('scope') === 'year' ? 'year' : 'lifetime',
+  }
+}
 
 export default function BadgesAdminPage() {
-  const router = useRouter()
-  const { showToast } = useToast()
-
-  // Auth state — real session + app_admins check, replacing the old
-  // shared-secret entry form (P1-APP-08 continuation).
-  const [checkingAuth, setCheckingAuth] = useState(true)
-  const [isAdmin, setIsAdmin] = useState(false)
-
-  // Data
-  const [definitions, setDefinitions] = useState<BadgeDefinition[]>([])
-  const [loading, setLoading] = useState(false)
-
-  // Search
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<SpotifyArtist[]>([])
-  const [searching, setSearching] = useState(false)
-
-  // New badge form
-  const [selectedArtist, setSelectedArtist] = useState<SpotifyArtist | null>(
-    null,
+  return (
+    <AdminWorkspace title="Secret badges" description="Manage the badges members unlock by seeing selected artists live.">
+      <BadgeWorkspace />
+    </AdminWorkspace>
   )
-  const [badgeName, setBadgeName] = useState('')
-  const [badgeDescription, setBadgeDescription] = useState('')
-  const [badgeScope, setBadgeScope] = useState<'lifetime' | 'year'>('lifetime')
+}
+
+function BadgeWorkspace() {
+  const { showToast } = useToast()
+  const [definitions, setDefinitions] = useState<BadgeDefinition[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [query, setQuery] = useState('')
+  const [scope, setScope] = useState('all')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<SpotifyArtist[] | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [searchFailed, setSearchFailed] = useState(false)
+  const [selectedArtist, setSelectedArtist] = useState<SpotifyArtist | null>(null)
   const [creating, setCreating] = useState(false)
-
-  // Edit state
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [editName, setEditName] = useState('')
-  const [editDescription, setEditDescription] = useState('')
-  const [editScope, setEditScope] = useState<'lifetime' | 'year'>('lifetime')
+  const [editTarget, setEditTarget] = useState<BadgeDefinition | null>(null)
   const [saving, setSaving] = useState(false)
+  const [editError, setEditError] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<BadgeDefinition | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+  const latestLoad = useRef(0)
+  const actionTrigger = useRef<HTMLButtonElement | null>(null)
+  const recordsSearch = useRef<HTMLInputElement>(null)
+  const artistSearch = useRef<HTMLInputElement>(null)
+  const badgeName = useRef<HTMLInputElement>(null)
+  const editName = useRef<HTMLInputElement>(null)
 
-  // ---- Auth ----
-  // Real session + app_admins check (verified server-side by /api/profile),
-  // replacing the old shared-secret entry form.
-
-  useEffect(() => {
-    let cancelled = false
-    fetch('/api/profile')
-      .then((res) => {
-        if (res.status === 401) {
-          router.push('/auth/login')
-          return null
-        }
-        return res.ok ? res.json() : null
-      })
-      .then((data) => {
-        if (cancelled) return
-        if (data?.is_admin) {
-          setIsAdmin(true)
-        } else if (data) {
-          router.push('/my-profile/settings')
-        }
-        setCheckingAuth(false)
-      })
-      .catch((err) => {
-        console.error('Failed to load profile:', err)
-        setCheckingAuth(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [router])
-
-  // ---- Fetch definitions ----
-
-  const fetchDefinitions = useCallback(async () => {
+  const fetchDefinitions = useCallback(async (signal?: AbortSignal) => {
+    const load = ++latestLoad.current
+    const isCurrent = () => load === latestLoad.current && !signal?.aborted
     setLoading(true)
+    setLoadFailed(false)
     try {
-      const res = await fetch('/api/badges/admin')
-      if (res.ok) {
-        const json = await res.json()
-        setDefinitions(json.definitions ?? [])
-      }
-    } catch (err) {
-      console.error('Fetch definitions error:', err)
+      const response = await fetch('/api/badges/admin', { signal })
+      if (!response.ok) throw new Error('Could not load definitions')
+      const data = await response.json()
+      if (isCurrent()) setDefinitions(data.definitions ?? [])
+    } catch {
+      if (isCurrent()) setLoadFailed(true)
     } finally {
-      setLoading(false)
+      if (isCurrent()) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    if (isAdmin) queueMicrotask(() => fetchDefinitions())
-  }, [isAdmin, fetchDefinitions])
+    const request = new AbortController()
+    queueMicrotask(() => {
+      if (!request.signal.aborted) void fetchDefinitions(request.signal)
+    })
+    return () => request.abort()
+  }, [fetchDefinitions])
 
-  // ---- Spotify search ----
-
-  const searchArtists = async () => {
-    if (!searchQuery.trim()) return
+  async function searchArtists() {
+    if (searching || !searchQuery.trim()) return
     setSearching(true)
+    setSearchFailed(false)
+    setSearchResults(null)
     try {
-      const res = await fetch(
-        `/api/artists/search?q=${encodeURIComponent(searchQuery)}`,
-      )
-      if (res.ok) {
-        const json = await res.json()
-        setSearchResults(json.artists ?? [])
-      }
-    } catch (err) {
-      console.error('Search error:', err)
+      const response = await fetch('/api/artists/search?q=' + encodeURIComponent(searchQuery))
+      if (!response.ok) throw new Error('Artist search failed')
+      const data = await response.json()
+      setSearchResults(data.artists ?? [])
+    } catch {
+      setSearchFailed(true)
     } finally {
       setSearching(false)
     }
   }
 
-  const selectArtist = (artist: SpotifyArtist) => {
-    setSelectedArtist(artist)
-    setBadgeName(`${artist.name} Award`)
-    setBadgeDescription(`Saw ${artist.name} live`)
-    setSearchResults([])
-    setSearchQuery('')
-  }
+  useEffect(() => {
+    if (selectedArtist) badgeName.current?.focus()
+  }, [selectedArtist])
 
-  // ---- Create badge ----
-
-  const createBadge = async () => {
-    if (!selectedArtist || !badgeName.trim() || !badgeDescription.trim()) return
-    setCreating(true)
+  async function saveBadge(form: HTMLFormElement, editing: boolean) {
+    const showError = (message: string) => {
+      if (editing) setEditError(message)
+      else showToast({ title: 'Could not save badge', description: message, type: 'error' })
+    }
+    const fields = badgeFields(form)
+    if (!fields.name || !fields.description) {
+      showError('Enter a badge name and description.')
+      return
+    }
+    if (editing && (!editTarget || saving)) return
+    if (!editing && (!selectedArtist || creating)) return
+    if (editing) setEditError('')
+    const setPending = editing ? setSaving : setCreating
+    setPending(true)
     try {
-      const res = await fetch('/api/badges/admin', {
-        method: 'POST',
+      const response = await fetch('/api/badges/admin', {
+        method: editing ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          spotify_id: selectedArtist.id,
-          name: badgeName.trim(),
-          description: badgeDescription.trim(),
-          image_url: pickImage(selectedArtist.images) || null,
-          scope: badgeScope,
+        body: JSON.stringify(editTarget && editing ? { id: editTarget.id, ...fields } : {
+          spotify_id: selectedArtist?.id,
+          image_url: selectedArtist && pickImage(selectedArtist.images),
+          ...fields,
         }),
       })
-      if (res.ok) {
-        showToast({
-          title: 'Badge Created',
-          description: `"${badgeName}" has been added`,
-          type: 'success',
-          duration: 3000,
-        })
-        setSelectedArtist(null)
-        setBadgeName('')
-        setBadgeDescription('')
-        setBadgeScope('lifetime')
-        fetchDefinitions()
-      } else {
-        const err = await res.json().catch(() => ({ error: 'Unknown error' }))
-        showToast({
-          title: 'Error',
-          description: err.error || 'Failed to create badge',
-          type: 'error',
-          duration: 4000,
-        })
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        showError(data.error || 'Try saving the badge again.')
+        return
       }
+      if (editing) setEditTarget(null)
+      else clearArtist()
+      showToast({ title: editing ? 'Badge updated' : 'Badge created', type: 'success' })
+      void fetchDefinitions()
     } catch {
-      showToast({
-        title: 'Error',
-        description: 'Network error',
-        type: 'error',
-        duration: 4000,
-      })
+      showError('Check your connection and try again.')
     } finally {
-      setCreating(false)
+      setPending(false)
     }
   }
 
-  // ---- Edit badge ----
-
-  const startEdit = (def: BadgeDefinition) => {
-    setEditingId(def.id)
-    setEditName(def.name)
-    setEditDescription(def.description)
-    setEditScope(def.scope)
-  }
-
-  const cancelEdit = () => {
-    setEditingId(null)
-  }
-
-  const saveEdit = async () => {
-    if (!editingId || !editName.trim() || !editDescription.trim()) return
-    setSaving(true)
+  async function deleteBadge() {
+    if (!deleteTarget || deleting) return
+    setDeleting(true)
+    setDeleteError('')
     try {
-      const res = await fetch('/api/badges/admin', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: editingId,
-          name: editName.trim(),
-          description: editDescription.trim(),
-          scope: editScope,
-        }),
-      })
-      if (res.ok) {
-        showToast({
-          title: 'Updated',
-          description: `"${editName}" saved`,
-          type: 'success',
-          duration: 3000,
-        })
-        setEditingId(null)
-        fetchDefinitions()
-      } else {
-        const err = await res.json().catch(() => ({ error: 'Unknown error' }))
-        showToast({
-          title: 'Error',
-          description: err.error || 'Failed to update badge',
-          type: 'error',
-          duration: 4000,
-        })
-      }
-    } catch {
-      showToast({
-        title: 'Error',
-        description: 'Network error',
-        type: 'error',
-        duration: 4000,
-      })
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  // ---- Delete badge ----
-
-  const deleteBadge = async (def: BadgeDefinition) => {
-    if (!confirm(`Delete "${def.name}"? This cannot be undone.`)) return
-    try {
-      const res = await fetch('/api/badges/admin', {
+      const response = await fetch('/api/badges/admin', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: def.id }),
+        body: JSON.stringify({ id: deleteTarget.id }),
       })
-      if (res.ok) {
-        showToast({
-          title: 'Deleted',
-          description: `"${def.name}" removed`,
-          type: 'success',
-          duration: 3000,
-        })
-        fetchDefinitions()
+      if (!response.ok) {
+        setDeleteError('Could not delete badge. Try again.')
+        return
       }
+      setDefinitions((current) => current.filter((definition) => definition.id !== deleteTarget.id))
+      actionTrigger.current = null
+      setDeleteTarget(null)
+      showToast({ title: 'Badge deleted', type: 'success' })
+      void fetchDefinitions()
     } catch {
-      showToast({
-        title: 'Error',
-        description: 'Failed to delete badge',
-        type: 'error',
-        duration: 4000,
-      })
+      setDeleteError('Could not delete badge. Check your connection and try again.')
+    } finally {
+      setDeleting(false)
     }
   }
 
-  // ---- Auth screen ----
-
-  if (checkingAuth || !isAdmin) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-center">
-          <Spinner size="lg" className="mx-auto" />
-          <p className="mt-2 text-muted-foreground">Loading...</p>
-        </div>
-      </div>
-    )
+  function clearArtist() {
+    setSelectedArtist(null)
+    // The search field remounts after the artist form is removed.
+    requestAnimationFrame(() => artistSearch.current?.focus())
   }
 
-  // ---- Admin dashboard ----
+  function returnToRecord(event: Event) {
+    event.preventDefault()
+    const target = actionTrigger.current?.isConnected ? actionTrigger.current : recordsSearch.current
+    target?.focus()
+  }
+
+  const searchTerm = query.trim().toLowerCase()
+  const records = definitions.filter((definition) =>
+    (scope === 'all' || definition.scope === scope) &&
+    (definition.name.toLowerCase().includes(searchTerm) || definition.key.toLowerCase().includes(searchTerm)))
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <PageHeader
-        title="Secret Badge Admin"
-        titleIcon={<Shield className="w-5 h-5" />}
-        subtitle={`${definitions.length} definition${definitions.length !== 1 ? 's' : ''}`}
-        backHref="/my-profile/settings"
-      />
-
-      <main className="max-w-4xl mx-auto px-4 py-6 space-y-6">
-        {/* ---- Add New Badge ---- */}
-        <Card>
-          <CardContent className="pt-6 space-y-4">
-            <h2 className="text-lg font-semibold flex items-center gap-2">
-              <Plus className="w-5 h-5" />
-              Add Secret Badge
-            </h2>
-
-            {/* Spotify search */}
-            {!selectedArtist && (
-              <div className="space-y-2">
-                <span className="text-sm font-medium text-foreground">Search artist on Spotify</span>
-                <div className="flex gap-2">
-                  <Input
-                    aria-label="Search artist on Spotify"
-                    placeholder="Search for an artist..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && searchArtists()}
-                  />
-                  <Button
-                    onClick={searchArtists}
-                    disabled={searching || !searchQuery.trim()}
-                    size="sm"
-                    aria-label="Search for artist"
-                  >
-                    {searching ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Search className="w-4 h-4" />
-                    )}
-                  </Button>
-                </div>
-
-                {/* Search results */}
-                {searchResults.length > 0 && (
-                  <div className="border border-border rounded-control divide-y divide-border max-h-60 overflow-y-auto">
-                    {searchResults.map((artist) => (
-                      <button
-                        key={artist.id}
-                        onClick={() => selectArtist(artist)}
-                        className="w-full flex items-center gap-3 p-2 hover:bg-muted/50 transition-colors text-left"
-                      >
-                        {pickImage(artist.images) ? (
-                          <img
-                            src={proxyUrl(pickImage(artist.images)!)}
-                            alt={artist.name}
-                            width={36}
-                            height={36}
-                            className="w-9 h-9 rounded-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center text-xs">
-                            <Music aria-hidden="true" className="size-4 text-muted-foreground" />
-                          </div>
-                        )}
-                        <span className="text-sm font-medium truncate">
-                          {artist.name}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Selected artist & form */}
-            {selectedArtist && (
-              <div className="space-y-3">
-                <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-card">
-                  {pickImage(selectedArtist.images) ? (
-                    <img
-                      src={proxyUrl(pickImage(selectedArtist.images)!)}
-                      alt={selectedArtist.name}
-                      width={48}
-                      height={48}
-                      className="w-12 h-12 rounded-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center">
-                            <Music aria-hidden="true" className="size-4 text-muted-foreground" />
-                    </div>
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium truncate">
-                      {selectedArtist.name}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {selectedArtist.id}
-                    </p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setSelectedArtist(null)}
-                  >
-                    Change
-                  </Button>
-                </div>
-
-                <Field label="Badge Name">
-                  <Input
-                    value={badgeName}
-                    onChange={(e) => setBadgeName(e.target.value)}
-                    placeholder="e.g. Illenium Award"
-                  />
-                </Field>
-                <Field label="Description">
-                  <Input
-                    value={badgeDescription}
-                    onChange={(e) => setBadgeDescription(e.target.value)}
-                    placeholder="e.g. Saw Illenium live"
-                  />
-                </Field>
-                <div className="grid gap-1.5">
-                  <span className="text-sm font-medium text-foreground">Unlock Type</span>
-                  <SegmentedControl
-                    label="Unlock type"
-                    value={badgeScope}
-                    onValueChange={setBadgeScope}
-                    options={[{ value: 'lifetime', label: 'Lifetime' }, { value: 'year', label: 'Yearly' }]}
-                    className="w-full"
-                  />
-                  <FieldDescription>
-                    {badgeScope === 'lifetime' ? 'Unlocks once, forever.' : 'Unlocks each year the artist is seen.'}
-                  </FieldDescription>
-                </div>
-                <Button
-                  onClick={createBadge}
-                  disabled={
-                    creating || !badgeName.trim() || !badgeDescription.trim()
-                  }
-                  className="w-full"
-                >
-                  {creating ? (
-                    <Loader2 className="w-4 h-4 animate-spin mr-1" />
-                  ) : (
-                    <Plus className="w-4 h-4 mr-1" />
-                  )}
-                  Create Badge
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* ---- Existing Definitions ---- */}
-        <Card>
-          <CardContent className="pt-6 space-y-4">
-            <h2 className="text-lg font-semibold">
-              Existing Badges ({definitions.length})
-            </h2>
-
-            {loading ? (
-              <div className="flex justify-center py-8">
-                <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : definitions.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-4 text-center">
-                No secret badges defined yet. Search for an artist above to add
-                one.
-              </p>
-            ) : (
-              <div className="divide-y divide-border">
-                {definitions.map((def) => (
-                  <div key={def.id} className="py-3">
-                    {editingId === def.id ? (
-                      /* ---- Inline edit form ---- */
-                      <div className="flex items-start gap-3">
-                        {def.image_url ? (
-                          <img
-                            src={proxyUrl(def.image_url)}
-                            alt={def.name}
-                            width={40}
-                            height={40}
-                            className="w-10 h-10 rounded-full object-cover mt-1"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center mt-1">
-                            <Music aria-hidden="true" className="size-4 text-muted-foreground" />
-                          </div>
-                        )}
-                        <div className="flex-1 min-w-0 space-y-2">
-                          <Input
-                            value={editName}
-                            onChange={(e) => setEditName(e.target.value)}
-                            placeholder="Badge name"
-                            className="h-8 text-sm"
-                          />
-                          <Input
-                            value={editDescription}
-                            onChange={(e) => setEditDescription(e.target.value)}
-                            placeholder="Description"
-                            className="h-8 text-sm"
-                          />
-                          <SegmentedControl
-                            label="Unlock type"
-                            value={editScope}
-                            onValueChange={setEditScope}
-                            options={[{ value: 'lifetime', label: 'Lifetime' }, { value: 'year', label: 'Yearly' }]}
-                            className="h-9"
-                          />
-                        </div>
-                        <div className="flex gap-1 mt-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={saveEdit}
-                            disabled={saving || !editName.trim() || !editDescription.trim()}
-                            className="text-success hover:bg-success/12 hover:text-success h-8 w-8 p-0"
-                            aria-label="Save changes"
-                          >
-                            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={cancelEdit}
-                            className="text-muted-foreground hover:text-foreground h-8 w-8 p-0"
-                            aria-label="Cancel"
-                          >
-                            <X className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      /* ---- Read-only row ---- */
-                      <div className="flex items-center gap-3">
-                        {def.image_url ? (
-                          <img
-                            src={proxyUrl(def.image_url)}
-                            alt={def.name}
-                            width={40}
-                            height={40}
-                            className="w-10 h-10 rounded-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
-                            <Music aria-hidden="true" className="size-4 text-muted-foreground" />
-                          </div>
-                        )}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="font-medium text-sm truncate">
-                              {def.name}
-                            </p>
-                            <Badge variant={def.scope === 'year' ? 'info' : 'warning'}>
-                              {def.scope === 'year' ? 'Yearly' : 'Lifetime'}
-                            </Badge>
-                          </div>
-                          <p className="text-xs text-muted-foreground truncate">
-                            {def.description}
-                          </p>
-                          <p className="text-[10px] text-muted-foreground/60 font-mono">
-                            {def.key}
-                          </p>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => startEdit(def)}
-                          className="text-muted-foreground hover:text-foreground"
-                          aria-label={`Edit ${def.name}`}
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => deleteBadge(def)}
-                          className="text-danger hover:bg-danger/12 hover:text-danger"
-                          aria-label={`Delete ${def.name}`}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+    <AdminColumns>
+      <section aria-labelledby="create-badge" className="min-w-0 rounded-card border border-border bg-card p-4 lg:p-5">
+        <h2 id="create-badge" className="text-lg font-bold">Create a secret badge</h2>
+        {!selectedArtist ? (
+          <>
+            <p className="mt-1 text-sm text-muted-foreground">Find the artist on Spotify to start a badge.</p>
+            <form className="mt-4 flex gap-2" onSubmit={(event) => { event.preventDefault(); void searchArtists() }}>
+              <SearchField ref={artistSearch} label="Search artists on Spotify" placeholder="Artist name" wrapperClassName="flex-1"
+                value={searchQuery} onValueChange={(value) => {
+                  if (searching) return
+                  setSearchQuery(value)
+                  setSearchResults(null)
+                  setSearchFailed(false)
+                }} readOnly={searching} />
+              <Button type="submit" variant="outline" disabled={!searchQuery.trim()} loading={searching}>Search</Button>
+            </form>
+            {searchFailed && <Alert tone="danger" className="mt-3">Could not search Spotify. Try searching again.</Alert>}
+            {searchResults?.length === 0 && <p role="status" className="mt-3 text-sm text-muted-foreground">No artists found. Try another name.</p>}
+            {Boolean(searchResults?.length) && (
+              <ul aria-label="Spotify results" className="mt-3 max-h-72 divide-y divide-border overflow-y-auto rounded-card border border-border">
+                {searchResults?.map((artist) => (
+                  <li key={artist.id}>
+                    <Button type="button" variant="ghost" className="h-auto min-h-11 w-full justify-start gap-3 whitespace-normal px-2 py-1.5 text-left focus-visible:-outline-offset-2"
+                      onClick={() => {
+                        setSelectedArtist(artist)
+                        setSearchResults(null)
+                        setSearchQuery('')
+                      }}>
+                      <ArtistArtwork url={pickImage(artist.images)} />
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{artist.name}</span>
+                    </Button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+          </>
+        ) : (
+          <form className="mt-4 grid gap-4" onSubmit={(event) => { event.preventDefault(); void saveBadge(event.currentTarget, false) }}>
+            <div className="flex items-center gap-2 border-b border-border pb-3">
+              <ArtistArtwork url={pickImage(selectedArtist.images)} />
+              <p className="min-w-0 flex-1 text-sm font-bold [overflow-wrap:anywhere]">{selectedArtist.name}</p>
+              <Button type="button" variant="ghost" size="sm" onClick={clearArtist} disabled={creating}>Change artist</Button>
+            </div>
+            <BadgeFields nameRef={badgeName} name={selectedArtist.name + ' Award'} description={'Saw ' + selectedArtist.name + ' live'} />
+            <Button type="submit" className="w-full" loading={creating}>
+              {!creating && <Plus aria-hidden="true" />} {creating ? 'Creating…' : 'Create badge'}
+            </Button>
+          </form>
+        )}
+      </section>
+
+      <section aria-labelledby="badge-records" className="min-w-0">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h2 id="badge-records" className="text-lg font-bold">Badge catalog</h2>
+          {definitions.length > 0 && <p className="text-sm tabular-nums text-muted-foreground">{definitions.length} {definitions.length === 1 ? 'badge' : 'badges'}</p>}
+        </div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_9.5rem]">
+          <SearchField ref={recordsSearch} label="Search badge catalog" placeholder="Search names or keys" value={query} onValueChange={setQuery} />
+          <NativeSelect aria-label="Filter by unlock type" value={scope} onChange={(event) => setScope(event.target.value)}>
+            <option value="all">All unlock types</option>
+            <option value="lifetime">Lifetime</option>
+            <option value="year">Yearly</option>
+          </NativeSelect>
+        </div>
+        <div className="mt-3 grid gap-3" aria-busy={loading}>
+          {loadFailed && <ErrorState title="Could not load badges" onRetry={() => void fetchDefinitions()} />}
+          {loading && definitions.length === 0 && <AdminRecordsLoading label="Loading badge catalog" />}
+          {!loading && !loadFailed && records.length === 0 && (
+            <EmptyState icon={Award}
+              title={definitions.length === 0 ? 'No secret badges yet' : 'No matching badges'}
+              description={definitions.length === 0 ? 'Search for an artist to create the first badge.' : 'Try another name, key, or unlock type.'}
+              actionLabel={definitions.length ? 'Clear filters' : undefined}
+              onAction={() => { setQuery(''); setScope('all'); recordsSearch.current?.focus() }}
+            />
+          )}
+          {records.length > 0 && (
+            <ul className="divide-y divide-border rounded-card border border-border bg-card">
+              {records.map((definition) => (
+                <li key={definition.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:px-4">
+                  <ArtistArtwork url={definition.image_url} />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <h3 className="font-bold [overflow-wrap:anywhere]">{definition.name}</h3>
+                      <Badge variant={definition.scope === 'year' ? 'info' : 'neutral'}>{definition.scope === 'year' ? 'Yearly' : 'Lifetime'}</Badge>
+                    </div>
+                    <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{definition.description}</p>
+                    <p className="mt-1 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{definition.key}</p>
+                  </div>
+                  <div className="col-start-2 flex gap-1 sm:col-start-auto">
+                    <IconButton type="button" size="icon-sm" variant="outline" label={'Edit ' + definition.name}
+                      onClick={(event) => {
+                        actionTrigger.current = event.currentTarget
+                        setEditError('')
+                        setEditTarget(definition)
+                      }}>
+                      <Pencil aria-hidden="true" />
+                    </IconButton>
+                    <IconButton type="button" size="icon-sm" className="text-danger hover:bg-danger/10" label={'Delete ' + definition.name}
+                      onClick={(event) => {
+                        actionTrigger.current = event.currentTarget
+                        setDeleteError('')
+                        setDeleteTarget(definition)
+                      }}>
+                      <Trash2 aria-hidden="true" />
+                    </IconButton>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+      <Dialog open={Boolean(editTarget)} onOpenChange={(open) => { if (!open && !saving) setEditTarget(null) }}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" onCloseAutoFocus={returnToRecord}
+          onOpenAutoFocus={(event) => { event.preventDefault(); editName.current?.focus() }}>
+          <DialogHeader>
+            <DialogTitle>Edit secret badge</DialogTitle>
+            <DialogDescription>Update the label, description, or how often the badge can unlock.</DialogDescription>
+          </DialogHeader>
+          {editTarget && (
+            <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); void saveBadge(event.currentTarget, true) }}>
+              <BadgeFields nameRef={editName} name={editTarget.name} description={editTarget.description} scope={editTarget.scope} />
+              {editError && <Alert tone="danger">{editError}</Alert>}
+              <DialogFooter>
+                <Button type="button" variant="outline" disabled={saving} onClick={() => setEditTarget(null)}>Cancel</Button>
+                <Button type="submit" loading={saving}>{saving ? 'Saving…' : 'Save changes'}</Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+      <ConfirmDialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null) }}
+        title="Delete secret badge?" description={<><strong className="[overflow-wrap:anywhere]">{deleteTarget?.name}</strong> will be removed. This cannot be undone.</>}
+        confirmLabel="Delete badge" loadingLabel="Deleting…" loading={deleting} error={deleteError}
+        onConfirm={deleteBadge} onCloseAutoFocus={returnToRecord}
+      />
+    </AdminColumns>
   )
 }

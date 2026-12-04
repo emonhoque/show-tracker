@@ -1,0 +1,123 @@
+/* App-wide type and theme tokens apply to all entry states, including standalone mode. */
+.auth-layout {
+  display: grid;
+  align-content: safe center;
+  gap: 1.5rem;
+  width: min(100%, 28.5rem);
+  min-block-size: 100dvh;
+  margin-inline: auto;
+  padding-block: max(1rem, env(safe-area-inset-top)) max(2rem, env(safe-area-inset-bottom));
+  padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+}
+
+.auth-layout > p,
+.auth-heading {
+  text-align: center;
+}
+
+.auth-screen {
+  display: grid;
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.auth-heading h1 {
+  color: var(--foreground);
+  font-size: 1.875rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.auth-heading p {
+  max-width: 40ch;
+  margin: 0.65rem auto 0;
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.auth-content {
+  display: grid;
+  min-inline-size: 0;
+  gap: 1rem;
+}
+
+.auth-method-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.auth-method-divider::before,
+.auth-method-divider::after {
+  content: "";
+  flex: 1;
+  border-block-start: 1px solid var(--border);
+}
+
+@media (min-width: 52rem) {
+  .auth-heading h1 {
+    font-size: 2.25rem;
+  }
+}
+
+.auth-layout:has(> .auth-screen-onboarding) {
+  width: min(100%, 54rem);
+  align-content: start;
+  gap: 0.875rem;
+  padding-block: max(1.25rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-bottom));
+}
+
+@media (min-width: 38rem) {
+  .auth-layout:has(> .auth-screen-onboarding) {
+    padding-inline: max(2rem, env(safe-area-inset-left)) max(2rem, env(safe-area-inset-right));
+  }
+}
+
+.auth-screen-onboarding .auth-content {
+  gap: 0.875rem;
+}
+
+.auth-screen-onboarding {
+  gap: 1rem;
+}
+
+.auth-screen-onboarding .auth-heading p {
+  max-inline-size: 62ch;
+  margin-inline: auto;
+  margin-block-start: 0.5rem;
+}
+
+.auth-profile,
+.auth-identity {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.auth-appearance {
+  min-inline-size: 0;
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 0.875rem;
+}
+
+@media (min-width: 42rem) {
+  .auth-identity {
+    grid-template-columns: minmax(15rem, 0.85fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 1.5rem;
+  }
+
+  .auth-identity > [data-slot='field'] {
+    align-self: center;
+  }
+}
+
+@media (min-width: 52rem) and (min-height: 46rem) {
+  .auth-layout:has(> .auth-screen-onboarding) {
+    align-content: safe center;
+  }
+}

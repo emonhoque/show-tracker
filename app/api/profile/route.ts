@@ -1,6 +1,97 @@
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { displayNameSchema } from '@/lib/profile'
+import { avatarMimeTypes, maxAvatarBytes } from '@/lib/profile-avatar'
+import { deleteOwnedBlob, ProfilePhotoError, readLimitedBody, uploadProfilePhoto } from '@/lib/profile-photo.server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+
+const editableProfile = 'display_name, avatar_url'
+const maxProfileBytes = maxAvatarBytes + 8192
+const avatarContentType = z.enum(avatarMimeTypes)
+const profileEditSchema = z.strictObject({
+  display_name: displayNameSchema,
+  photo: z.instanceof(File).optional(),
+  remove_photo: z.literal('yes').optional(),
+}).refine(({ photo, remove_photo }) => !(photo && remove_photo))
+
+function editError(error: string, status: number) {
+  return NextResponse.json({ error }, { status })
+}
+
+export async function PATCH(request: Request) {
+  const { supabase, user } = await getAuthenticatedUser()
+  if (!user) return editError('Unauthorized', 401)
+
+  if (!request.headers.get('content-type')?.startsWith('multipart/form-data;')) {
+    return editError('Invalid profile details.', 415)
+  }
+  if (Number(request.headers.get('content-length')) > maxProfileBytes) {
+    return editError('Choose an image that is 4 MB or smaller.', 413)
+  }
+  const body = await readLimitedBody(request, maxProfileBytes).catch(() => null)
+  if (!body) return editError('Choose an image that is 4 MB or smaller.', 413)
+
+  const form = await new Response(new Uint8Array(body), { headers: request.headers }).formData().catch(() => null)
+  if (!form) return editError('Invalid profile details.', 400)
+  if (!displayNameSchema.safeParse(form.get('display_name')).success) {
+    return editError('Enter a display name of 1–50 characters.', 400)
+  }
+  const parsed = profileEditSchema.safeParse(Object.fromEntries(form))
+  if (!parsed.success) return editError('Invalid profile details.', 400)
+  const { display_name, photo, remove_photo } = parsed.data
+
+  const readProfile = () => supabase.from('profiles').select(editableProfile).eq('id', user.id).maybeSingle()
+  const profile = await readProfile()
+  if (profile.error) return editError('Could not load your profile.', 503)
+  if (!profile.data) return editError('Profile not found', 404)
+
+  const previous = profile.data
+  let avatar_url = remove_photo ? null : previous.avatar_url
+  let uploaded: string | null = null
+  if (photo) {
+    const type = avatarContentType.safeParse(photo.type)
+    if (!type.success || photo.size === 0) return editError('Choose a JPEG, PNG, or WebP image.', 415)
+    if (photo.size > maxAvatarBytes) return editError('Choose an image that is 4 MB or smaller.', 413)
+    try {
+      uploaded = await uploadProfilePhoto(Buffer.from(await photo.arrayBuffer()), type.data, user.id)
+      avatar_url = uploaded
+    } catch (error) {
+      if (error instanceof ProfilePhotoError) return editError(error.message, error.status)
+      throw error
+    }
+  }
+
+  if (previous.display_name === display_name && previous.avatar_url === avatar_url) {
+    return NextResponse.json(previous)
+  }
+
+  const update = supabase.from('profiles').update({ display_name, avatar_url }).eq('id', user.id)
+    .eq('display_name', previous.display_name)
+  const result = await (previous.avatar_url === null
+    ? update.is('avatar_url', null)
+    : update.eq('avatar_url', previous.avatar_url)).select(editableProfile).maybeSingle()
+
+  if (result.error) {
+    // A lost response can follow a committed write. Verify before deleting any upload.
+    const latest = await readProfile()
+    if (latest.data?.display_name === display_name && latest.data.avatar_url === avatar_url) {
+      if (previous.avatar_url !== avatar_url) await deleteOwnedBlob(previous.avatar_url, user.id)
+      return NextResponse.json(latest.data)
+    }
+    if (result.status >= 400 && result.status < 500 && latest.data?.avatar_url !== uploaded) {
+      await deleteOwnedBlob(uploaded, user.id)
+    }
+    return editError('Could not save your profile. Try again.', 503)
+  }
+  if (!result.data) {
+    await deleteOwnedBlob(uploaded, user.id)
+    return editError('Your profile changed in another session. Try saving again.', 409)
+  }
+
+  if (previous.avatar_url !== avatar_url) await deleteOwnedBlob(previous.avatar_url, user.id)
+  return NextResponse.json(result.data)
+}
 
 /**
  * Returns the signed-in member's own profile, verified by the session

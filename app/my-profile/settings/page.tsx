@@ -3,19 +3,18 @@
 import { useEffect, useState, useActionState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import Image from 'next/image'
 import { signOut } from '@/app/auth/actions'
 import { AppearancePicker } from '@/components/AppearancePicker'
+import { EditProfileDialog, type EditableProfile } from '@/components/EditProfileDialog'
+import { ProfileAvatarPreview } from '@/components/ProfileAvatar'
 import { ProfileShell } from '@/components/ProfileShell'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Mail, Shield, ChevronRight, LogOut } from 'lucide-react'
+import { Mail, Shield, ChevronRight, LogOut, UserRoundPlus } from 'lucide-react'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import './settings.css'
 
-interface Profile {
-  display_name: string
-  avatar_url: string | null
+interface Profile extends EditableProfile {
   is_admin: boolean
 }
 
@@ -23,6 +22,12 @@ interface Profile {
 // only decides what an administrator sees, and it is rendered for
 // administrators only.
 const ADMIN_LINKS = [
+  {
+    href: '/my-profile/settings/registration',
+    label: 'Registration Settings',
+    description: 'Choose who can create a Show Tracker account.',
+    icon: UserRoundPlus,
+  },
   {
     href: '/my-profile/invitations/admin',
     label: 'Manage Invitations',
@@ -40,6 +45,7 @@ const ADMIN_LINKS = [
 export default function ProfileSettingsPage() {
   const mounted = useIsClient()
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [profileStatus, setProfileStatus] = useState('')
   const [signOutError, signOutAction, signingOut] = useActionState(signOut, '')
   const router = useRouter()
 
@@ -74,18 +80,17 @@ export default function ProfileSettingsPage() {
         {ready ? (
           <>
             <div className="settings-identity">
-              <span className="settings-avatar" aria-hidden="true">
-                {profile.avatar_url ? (
-                  <Image src={profile.avatar_url} alt="" width={56} height={56} />
-                ) : (
-                  profile.display_name.charAt(0).toUpperCase()
-                )}
-              </span>
+              <ProfileAvatarPreview name={profile.display_name} url={profile.avatar_url} />
               <div className="settings-identity-text">
                 <p className="settings-name">{profile.display_name}</p>
                 <span className="settings-role">{profile.is_admin ? 'Administrator' : 'Member'}</span>
               </div>
+              <EditProfileDialog profile={profile} onSaved={(updated) => {
+                setProfile({ ...profile, ...updated })
+                setProfileStatus('Profile updated.')
+              }} />
             </div>
+            <p role="status" className={profileStatus ? 'text-sm text-muted-foreground' : 'sr-only'}>{profileStatus}</p>
 
             <form action={signOutAction} className="settings-signout">
               <div className="settings-signout-text">

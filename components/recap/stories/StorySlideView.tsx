@@ -11,7 +11,6 @@ import {
   Cell,
 } from 'recharts'
 import { cn } from '@/lib/utils'
-import { formatNameForDisplay } from '@/lib/validation'
 import type { StorySlide, TextSlide, ChartSlide, ListSlide, ComparisonSlide, ThemeConfig } from './types'
 import { THEME_CONFIGS } from './types'
 
@@ -457,7 +456,7 @@ function ComparisonSlideView({
                       isUser ? 'font-bold text-black' : 'text-white/90'
                     )}
                   >
-                    {isUser ? 'You' : formatNameForDisplay(user.name)}
+                    {isUser ? 'You' : user.name}
                   </span>
                   
                   {/* Count */}

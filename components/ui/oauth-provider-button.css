@@ -1,0 +1,51 @@
+@font-face {
+  font-family: "Google Sans";
+  src: url("/assets/google-sans-medium.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+/* Provider colors and type follow the published sign-in brand guidance. */
+.oauth-provider-button {
+  --provider-background: #fff;
+  --provider-border: #747775;
+  --provider-text: #1f1f1f;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 20px;
+  gap: 10px;
+  width: 100%;
+  padding-inline: 12px;
+  background: var(--provider-background);
+  border-color: var(--provider-border);
+  color: var(--provider-text);
+  font: 500 0.875rem/1.25rem "Google Sans", var(--font-sans), sans-serif;
+}
+
+.dark .oauth-provider-button {
+  --provider-background: #131314;
+  --provider-border: #8e918f;
+  --provider-text: #e3e3e3;
+}
+
+.oauth-provider-button:hover {
+  background: color-mix(in srgb, var(--provider-background), var(--provider-text) 5%);
+}
+
+.oauth-provider-button:active {
+  background: color-mix(in srgb, var(--provider-background), var(--provider-text) 10%);
+}
+
+.oauth-provider-button[aria-busy="true"] {
+  opacity: 1;
+}
+
+.oauth-provider-mark,
+.oauth-provider-button > svg {
+  justify-self: center;
+}
+
+.oauth-google-mark { background: #fff; border-radius: 50%; }
+.oauth-discord-dark,
+.dark .oauth-discord-light { display: none; }
+.dark .oauth-discord-dark { display: block; }

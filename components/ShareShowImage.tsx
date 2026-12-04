@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { ActionButton } from '@/components/ui/button'
 import { Show, RSVPSummary } from '@/lib/types'
 import { formatUserTime } from '@/lib/time'
-import { formatNameForDisplay } from '@/lib/validation'
 import { Download, Loader2 } from 'lucide-react'
 import { useToast } from '@/components/ui/toast'
 import { useTheme } from '@/components/ThemeProvider'
@@ -192,7 +191,7 @@ export function ShareShowImage({ show, rsvps, isPast, className }: ShareShowImag
       if (rsvps?.going?.length > 0) {
         y += 16 + 8
         tmpCtx.font = '14px system-ui, -apple-system, sans-serif'
-        const goingText = rsvps.going.map(formatNameForDisplay).join(', ')
+        const goingText = rsvps.going.map(({ displayName }) => displayName).join(', ')
         const goingLines = wrapText(tmpCtx, goingText, contentW - 24)
         y += goingLines.length * 20 + 24 + 8
       }
@@ -325,7 +324,7 @@ export function ShareShowImage({ show, rsvps, isPast, className }: ShareShowImag
         ctx.fillText(isPast ? 'WHO WENT' : "WHO'S GOING", pad, cy + 11)
         cy += 16 + 8
 
-        const goingText = rsvps.going.map(formatNameForDisplay).join(', ')
+        const goingText = rsvps.going.map(({ displayName }) => displayName).join(', ')
         ctx.font = '14px system-ui, -apple-system, sans-serif'
         const goingLines = wrapText(ctx, goingText, contentW - 24)
         const boxH = goingLines.length * 20 + 16

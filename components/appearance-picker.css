@@ -215,3 +215,91 @@
   border-style: dashed;
   border-color: var(--primary);
 }
+
+/* Compact appearance layout for use alongside profile fields. */
+.appearance[data-variant='compact'] {
+  container: compact-appearance / inline-size;
+  gap: 0.625rem;
+}
+
+.appearance[data-variant='compact'] .appearance-status {
+  margin-block-start: 0;
+  font-size: 0.8125rem;
+}
+
+.appearance[data-variant='compact'] .appearance-group {
+  gap: 0.5rem;
+}
+
+.appearance[data-variant='compact'] .appearance-themes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.appearance[data-variant='compact'] .theme-option {
+  grid-template-rows: auto 1fr;
+  gap: 0.375rem;
+  padding: 0.375rem;
+}
+
+.appearance[data-variant='compact'] .theme-preview {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  min-block-size: 2.375rem;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  aspect-ratio: auto;
+}
+
+.appearance[data-variant='compact'] .theme-preview-bar,
+.appearance[data-variant='compact'] .theme-preview-card > b {
+  display: none;
+}
+
+.appearance[data-variant='compact'] .theme-preview-card {
+  justify-self: start;
+  padding: 0.125rem;
+  border: 0;
+}
+
+.appearance[data-variant='compact'] .theme-preview-row {
+  gap: 0.125rem;
+  margin-block-start: 0;
+}
+
+.appearance[data-variant='compact'] .theme-preview-row em {
+  padding-inline: 0.25rem;
+}
+
+.appearance[data-variant='compact'] .theme-preview-swatches {
+  gap: 0.1875rem;
+}
+
+.appearance[data-variant='compact'] .theme-preview-swatches i {
+  width: 0.375rem;
+  height: 0.375rem;
+}
+
+.appearance[data-variant='compact'] .theme-option[data-selected='true'] .theme-option-label {
+  padding-inline-end: 1.125rem;
+}
+
+.appearance[data-variant='compact'] .theme-option-check {
+  inset: auto 0.4375rem 0.4375rem auto;
+  width: 1rem;
+  height: 1rem;
+}
+
+@container compact-appearance (min-width: 38rem) {
+  .appearance[data-variant='compact'] .appearance-mode {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.75rem;
+  }
+
+  .appearance[data-variant='compact'] .appearance-themes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

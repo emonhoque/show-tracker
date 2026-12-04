@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
-import { RSVPSummary } from '@/lib/types'
+import { fetchRsvpMemberIdentities, summarizeRsvps, type RawRsvpRow } from '@/lib/rsvp-display'
 
 export async function GET() {
   try {
@@ -29,49 +28,17 @@ export async function GET() {
       )
     }
 
-    const allRsvps = (shows || []).flatMap((show) => show.rsvps || [])
-    const profileNames = await fetchProfileDisplayNames(supabase, allRsvps)
-
-    // Process shows and organize RSVPs
-    const processedShows = (shows || []).map(show => {
-      const rsvps: RSVPSummary = {
-        going: [],
-        maybe: [],
-        not_going: []
-      }
-      let myStatus: 'going' | 'maybe' | 'not_going' | null = null
-
-      // Group RSVPs by status
-      if (show.rsvps && Array.isArray(show.rsvps)) {
-        show.rsvps.forEach((rsvp: { name: string | null; status: 'going' | 'maybe' | 'not_going'; user_id: string | null }) => {
-          const name = rsvpDisplayName(rsvp, profileNames)
-          if (rsvp.status === 'going') {
-            rsvps.going.push(name)
-          } else if (rsvp.status === 'maybe') {
-            rsvps.maybe.push(name)
-          } else if (rsvp.status === 'not_going') {
-            rsvps.not_going.push(name)
-          }
-          if (rsvp.user_id === user.id) {
-            myStatus = rsvp.status
-          }
-        })
-      }
-
-      // Remove rsvps from the show object and add processed rsvps
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { rsvps: _rsvps, ...showWithoutRsvps } = show
-      return {
-        ...showWithoutRsvps,
-        rsvps,
-        myStatus
-      }
-    })
+    const rows = shows ?? []
+    const profiles = await fetchRsvpMemberIdentities(supabase, rows.flatMap((show) => show.rsvps ?? []))
+    const processedShows = rows.map(({ rsvps, ...show }) => ({
+      ...show,
+      ...summarizeRsvps((rsvps ?? []) as RawRsvpRow[], profiles, user.id),
+    }))
 
     const response = NextResponse.json(processedShows)
 
     // No caching for upcoming shows to ensure real-time updates
-    response.headers.set('Cache-Control', 'no-cache, no-store, must-revalidate')
+    response.headers.set('Cache-Control', 'private, no-store')
 
     return response
   } catch (error) {

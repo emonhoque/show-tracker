@@ -3,13 +3,14 @@
 import { useState, useEffect } from 'react'
 import { Show, RSVPSummary } from '@/lib/types'
 import { formatUserTime, formatDaysUntilShow } from '@/lib/time'
-import { formatNameForDisplay } from '@/lib/validation'
 import { ShowPoster } from '@/components/ShowPoster'
 import { cn } from '@/lib/utils'
 import { ShowLineup } from '@/components/ShowLineup'
 import { useToast } from '@/components/ui/toast'
-import { rsvpStatusOptions as statusOptions, ShowRsvp } from '@/components/ShowRsvp'
+import { ShowRsvp } from '@/components/ShowRsvp'
 import { ShowActions } from '@/components/ShowActions'
+import { ShowAttendance } from '@/components/ShowAttendance'
+import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 
 interface ShowCardProps {
   show: Show
@@ -18,7 +19,7 @@ interface ShowCardProps {
   isAdmin?: boolean
   onEdit?: (show: Show) => void
   onDelete?: (showId: string) => void
-  onRSVPUpdate?: (status: NonNullable<Show['myStatus']> | null) => void
+  onRSVPUpdate?: (status: NonNullable<Show['myStatus']> | null) => void | Promise<void>
   onDuplicate?: (show: Show) => void
   onAddMerch?: (show: Show) => void
   compact?: boolean
@@ -234,9 +235,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
       }
 
       // Update RSVPs after successful API call
-      if (onRSVPUpdate) {
-        onRSVPUpdate(status)
-      }
+      await onRSVPUpdate?.(status)
     } catch (error) {
       console.error('Error saving RSVP:', error)
       showToast({
@@ -252,24 +251,21 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
 
   const userStatus = show.myStatus ?? null
   const collapsed = compact && !inlineExpanded
+  const toggleExpanded = () => setInlineExpanded(expanded => !expanded)
   const dateLabel = formatUserTime(show.date_time, '')
   const time = formatUserTime(show.date_time, show.time_local).slice(dateLabel.length + 2)
   const countdown = isPast ? null : formatDaysUntilShow(show.date_time)
   const artists = show.show_artists ?? []
   const lineupSummary = artists.filter(artist => artist.position !== 'Headliner').map(artist => artist.artist).join(' · ')
-  const attendance = statusOptions.map(({ value, label, color }) => ({
-    value,
-    label: isPast && value === 'going' ? 'Went' : label,
-    color,
-    names: rsvps[value],
-  })).filter(({ names }) => names.length > 0)
-
   return (
     <article
       id={'show-' + show.id}
       className={cn('show-row', isHighlighted && 'ring-2 ring-primary ring-offset-2 ring-offset-background')}
       data-collapsed={collapsed ? '' : undefined}
       data-compact={compact ? '' : undefined}
+      onClick={compact ? event => {
+        if (isCompactCardSurfaceClick(event)) toggleExpanded()
+      } : undefined}
     >
       <ShowPoster src={show.poster_url} title={show.title} dateLabel={dateLabel} countdown={countdown} />
       <div className="show-info">
@@ -299,34 +295,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         </div>
 
         <div className="show-community">
-          <div className="show-attendance" aria-label={isPast ? 'Attendance' : 'Community RSVPs'}>
-            {attendance.length === 0 ? (
-              <p className="text-text-subtle">{isPast ? 'No attendance recorded' : 'No responses yet'}</p>
-            ) : (
-              <>
-                {collapsed && (
-                  <>
-                    <p className="show-attendance-summary">{attendance.map(({ names, label }) => names.length + ' ' + label.toLowerCase()).join(' · ')}</p>
-                    <div className="show-attendee-preview" aria-hidden="true">
-                      {attendance.flatMap(({ color, names }) => names.map(name => ({ color, name }))).slice(0, 5)
-                        .map(({ color, name }, index) => (
-                          <span key={name + index} title={formatNameForDisplay(name)} className={color}>
-                            {formatNameForDisplay(name).charAt(0).toUpperCase()}
-                          </span>
-                        ))}
-                    </div>
-                  </>
-                )}
-                {attendance.map(({ value, label, color, names }) => (
-                  <p key={value} className="show-attendance-group">
-                    <span className={cn('show-attendance-label', color)}>{label} ({names.length})</span>
-                    <span>{names.map(formatNameForDisplay).join(', ')}</span>
-                  </p>
-                ))}
-              </>
-            )}
-          </div>
-
+          <ShowAttendance rsvps={rsvps} isPast={isPast} collapsed={!!collapsed} />
           <ShowRsvp
             isPast={isPast}
             status={userStatus}
@@ -335,7 +304,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             expand={compact ? {
               collapsed: !!collapsed,
               label: (collapsed ? 'Expand ' : 'Collapse ') + show.title,
-              onToggle: () => setInlineExpanded(!inlineExpanded),
+              onToggle: toggleExpanded,
             } : undefined}
           />
         </div>

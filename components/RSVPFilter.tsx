@@ -2,14 +2,16 @@
 
 import { Button } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
-import { formatNameForDisplay } from '@/lib/validation'
+import { memberIdentityKey } from '@/lib/rsvp-attendance'
+import type { MemberIdentity } from '@/lib/types'
+import { useId } from 'react'
 
 interface RSVPFilterProps {
   selectedStatusFilters: Set<string>
   selectedPeopleFilters: Set<string>
-  availableAttendees: string[]
+  availableAttendees: MemberIdentity[]
   onStatusFilterToggle: (filter: string) => void
-  onPeopleFilterToggle: (filter: string) => void
+  onPeopleFilterToggle: (filter: string | null) => void
   onClearAllFilters: () => void
 }
 
@@ -25,10 +27,11 @@ export function RSVPFilter({
   onPeopleFilterToggle,
   onClearAllFilters,
 }: RSVPFilterProps) {
-  const active = !selectedStatusFilters.has('all') || !selectedPeopleFilters.has('all')
+  const headingId = useId()
+  const active = !selectedStatusFilters.has('all') || selectedPeopleFilters.size > 0
   return (
-    <section aria-labelledby="group-rsvp-heading" className="space-y-3 rounded-card border bg-card p-3">
-      <h2 id="group-rsvp-heading" className="text-sm font-label">Group RSVP filters</h2>
+    <section aria-labelledby={headingId} className="space-y-3 rounded-card border bg-card p-3">
+      <h2 id={headingId} className="text-sm font-label">Group RSVP filters</h2>
       <fieldset>
         <legend className="mb-2 text-sm font-label">Status</legend>
         <ChipGroup label="Status">
@@ -42,14 +45,17 @@ export function RSVPFilter({
       <fieldset>
         <legend className="mb-2 text-sm font-label">People</legend>
         <ChipGroup label="People">
-          <FilterChip selected={selectedPeopleFilters.has('all')} onClick={() => onPeopleFilterToggle('all')}>
+          <FilterChip selected={selectedPeopleFilters.size === 0} onClick={() => onPeopleFilterToggle(null)}>
             Everyone
           </FilterChip>
-          {availableAttendees.map((attendee) => (
-            <FilterChip key={attendee} selected={selectedPeopleFilters.has(attendee)} onClick={() => onPeopleFilterToggle(attendee)}>
-              {formatNameForDisplay(attendee)}
-            </FilterChip>
-          ))}
+          {availableAttendees.map((attendee) => {
+            const key = memberIdentityKey(attendee)
+            return (
+              <FilterChip key={key} selected={selectedPeopleFilters.has(key)} onClick={() => onPeopleFilterToggle(key)}>
+                {attendee.displayName}
+              </FilterChip>
+            )
+          })}
         </ChipGroup>
       </fieldset>
       {active && <Button type="button" variant="ghost" onClick={onClearAllFilters}>Clear group filters</Button>}

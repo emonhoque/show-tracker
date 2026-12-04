@@ -1,12 +1,14 @@
 'use client'
 
 import { ListFilter } from 'lucide-react'
+import { useId } from 'react'
 import { ActionButton } from '@/components/ui/button'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { NativeSelect } from '@/components/ui/select'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RSVPFilter } from '@/components/RSVPFilter'
+import type { MemberIdentity } from '@/lib/types'
 
 export type ShowSort = 'soonest' | 'latest'
 
@@ -28,9 +30,9 @@ interface ShowsToolbarProps {
   onCompactChange: (compact: boolean) => void
   selectedStatusFilters: Set<string>
   selectedPeopleFilters: Set<string>
-  availableAttendees: string[]
+  availableAttendees: MemberIdentity[]
   onStatusFilterToggle: (filter: string) => void
-  onPeopleFilterToggle: (filter: string) => void
+  onPeopleFilterToggle: (filter: string | null) => void
   onClearAllFilters: () => void
 }
 
@@ -62,19 +64,22 @@ export function ShowsToolbar({
   onPeopleFilterToggle,
   onClearAllFilters,
 }: ShowsToolbarProps) {
+  const filtersId = useId()
+  const groupId = useId()
+  // Each breakpoint keeps its layout switch in keyboard order. Both instances share the same value.
+  const densityControl = (className: string) => (
+    <SegmentedControl label="Show layout" value={isCompact ? 'compact' : 'detailed'}
+      onValueChange={(value) => onCompactChange(value === 'compact')}
+      options={[{ value: 'detailed', label: 'Detailed' }, { value: 'compact', label: 'Compact' }]}
+      className={className} />
+  )
+
   return (
     <div className="show-toolbar">
       <TabsList aria-label="Upcoming or past shows">
         <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
         <TabsTrigger value="past">Past</TabsTrigger>
       </TabsList>
-      <ActionButton type="button" className="show-filter-trigger show-filter-trigger-mobile" aria-expanded={filtersOpen}
-        aria-controls="show-filters"
-        onClick={() => onFiltersOpenChange(!filtersOpen)}>
-        <ListFilter aria-hidden="true" />
-        Filters
-        {filtersActive && <span className="size-1.5 rounded-full bg-primary" aria-label="Active filters" />}
-      </ActionButton>
       <SearchField
         value={searchQuery}
         onValueChange={onSearchChange}
@@ -82,7 +87,17 @@ export function ShowsToolbar({
         placeholder="Search shows, artists, venues…"
         wrapperClassName="show-search"
       />
-      <div id="show-filters" className="show-filter-panel" data-open={filtersOpen ? '' : undefined}>
+      <div className="show-mobile-actions">
+        {densityControl('show-density-mobile')}
+        <ActionButton type="button" className="show-filter-trigger" aria-expanded={filtersOpen}
+          aria-controls={filtersId} aria-label={filtersActive ? 'Filters, active filters' : undefined}
+          onClick={() => onFiltersOpenChange(!filtersOpen)}>
+          <ListFilter aria-hidden="true" />
+          Filters
+          {filtersActive && <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />}
+        </ActionButton>
+      </div>
+      <div id={filtersId} className="show-filter-panel" data-open={filtersOpen ? '' : undefined}>
         <NativeSelect aria-label="Filter by your RSVP" value={myRsvpFilter} onChange={(event) => onMyRsvpFilterChange(event.target.value)} wrapperClassName="show-select show-select-rsvp">
           <option value="all">All RSVPs</option>
           <option value="going">Going</option>
@@ -97,14 +112,17 @@ export function ShowsToolbar({
           <option value="latest">Date: latest first</option>
         </NativeSelect>
         {!viewingPast && (
-          <>
-            <ActionButton type="button" className="show-filter-trigger show-filter-trigger-desktop"
-              aria-expanded={filtersOpen} aria-controls="show-group-filters" onClick={() => onFiltersOpenChange(!filtersOpen)}>
-              <ListFilter aria-hidden="true" />
-              Group RSVP
-              {hasGroupFilters && <span className="size-1.5 rounded-full bg-primary" aria-label="Active group filters" />}
-            </ActionButton>
-            <div className="shows-group-panel" id="show-group-filters" hidden={!filtersOpen}>
+          <ActionButton type="button" className="show-filter-trigger show-filter-trigger-desktop"
+            aria-expanded={filtersOpen} aria-controls={groupId} onClick={() => onFiltersOpenChange(!filtersOpen)}
+            aria-label={hasGroupFilters ? 'Group RSVP, active group filters' : undefined}>
+            <ListFilter aria-hidden="true" />
+            Group RSVP
+            {hasGroupFilters && <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />}
+          </ActionButton>
+        )}
+        {densityControl('show-density-desktop')}
+        {!viewingPast && (
+            <div className="shows-group-panel" id={groupId} hidden={!filtersOpen}>
               <RSVPFilter
                 selectedStatusFilters={selectedStatusFilters}
                 selectedPeopleFilters={selectedPeopleFilters}
@@ -114,16 +132,8 @@ export function ShowsToolbar({
                 onClearAllFilters={onClearAllFilters}
               />
             </div>
-          </>
         )}
       </div>
-      <SegmentedControl
-        label="Show layout"
-        value={isCompact ? 'compact' : 'detailed'}
-        onValueChange={(value) => onCompactChange(value === 'compact')}
-        options={[{ value: 'detailed', label: 'Detailed' }, { value: 'compact', label: 'Compact' }]}
-        className="show-density"
-      />
     </div>
   )
 }

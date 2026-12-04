@@ -33,11 +33,14 @@ export interface RSVP {
   updated_at: string
 }
 
-export interface RSVPSummary {
-  going: string[]
-  maybe: string[]
-  not_going: string[]
+export interface MemberIdentity {
+  /** Null for unclaimed historical responses. */
+  userId: string | null
+  displayName: string
+  avatarUrl: string | null
 }
+
+export type RSVPSummary = Record<RSVP['status'], MemberIdentity[]>
 
 export interface Artist {
   id: string

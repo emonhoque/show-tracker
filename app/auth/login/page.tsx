@@ -1,14 +1,21 @@
 import { AuthForm } from '../AuthForm'
 import { safeNextPath } from '@/lib/auth/redirect'
+import { getRegistrationMode } from '@/lib/auth/registration.server'
+import { invitationRequired, registrationUnavailable, verifiedEmailRequired } from '@/lib/auth/registration'
 
 const messages: Record<string, string> = {
   link_invalid_or_expired: 'This email link is invalid or has expired.',
-  signup_not_allowed: 'Google sign-in was declined. New accounts need an invitation.',
+  invitation_required: invitationRequired,
+  registration_unavailable: registrationUnavailable,
+  signup_not_allowed: 'New registrations are unavailable. Existing members can still sign in.',
+  oauth_cancelled: 'Sign-in was cancelled. Choose a sign-in method to try again.',
+  oauth_email_required: verifiedEmailRequired,
   auth_callback_failed: 'Sign-in could not be completed. Please try again.',
 }
 
 export default async function Login({ searchParams }: PageProps<'/auth/login'>) {
-  const { next, error } = await searchParams
+  const [{ next, error }, registrationMode] = await Promise.all([searchParams, getRegistrationMode()])
   return <AuthForm mode="login" next={safeNextPath(typeof next === 'string' ? next : null)}
+    registrationMode={registrationMode}
     notice={typeof error === 'string' && Object.hasOwn(messages, error) ? messages[error] : undefined} />
 }

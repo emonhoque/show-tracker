@@ -1,536 +1,278 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
-import { useRouter } from 'next/navigation'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Card, CardContent } from '@/components/ui/card'
-import { PageHeader } from '@/components/PageHeader'
-import { useToast } from '@/components/ui/toast'
-import { Mail, Plus, Ban, Loader2, Copy, Check, Link2, X, Search } from 'lucide-react'
-import { Spinner } from '@/components/ui/spinner'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Ban, Check, ChevronDown, Copy, Mail, Plus } from 'lucide-react'
+import { AdminColumns, AdminRecordsLoading, AdminWorkspace } from '@/components/AdminWorkspace'
+import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Field } from '@/components/ui/form'
+import { Input } from '@/components/ui/input'
+import { SearchField } from '@/components/ui/search-field'
+import { NativeSelect } from '@/components/ui/select'
+import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { useToast } from '@/components/ui/toast'
+import { LegacyMappings } from './LegacyMappings'
 
-// ---- Types ----
+const statuses = {
+  pending: 'info',
+  used: 'success',
+  revoked: 'danger',
+  expired: 'neutral',
+} as const
 
-type InvitationStatus = 'pending' | 'used' | 'revoked' | 'expired'
+type InvitationStatus = keyof typeof statuses
 
 interface Invitation {
   id: string
   email: string
   created_at: string
   expires_at: string
-  revoked_at: string | null
-  used_at: string | null
   note: string | null
   status: InvitationStatus
 }
 
-interface LegacyIdentity {
-  id: string
-  legacy_name: string
-  user_id: string | null
-  claimed_at: string | null
-}
-
-const STATUS_VARIANT: Record<InvitationStatus, 'info' | 'success' | 'danger' | 'neutral'> = {
-  pending: 'info',
-  used: 'success',
-  revoked: 'danger',
-  expired: 'neutral',
-}
-
-function formatDate(iso: string | null): string {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  })
-}
-
-// ---- Page ----
+const dateFormatter = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' })
 
 export default function InvitationsAdminPage() {
-  const router = useRouter()
+  return (
+    <AdminWorkspace title="Invitations" description="Invite members and approve access to their historical show records.">
+      <InvitationWorkspace />
+    </AdminWorkspace>
+  )
+}
+
+function InvitationWorkspace() {
   const { showToast } = useToast()
-
-  // Auth state — real session + app_admins check (same pattern as the
-  // secret-badge admin page).
-  const [checkingAuth, setCheckingAuth] = useState(true)
-  const [isAdmin, setIsAdmin] = useState(false)
-
-  // Data
   const [invitations, setInvitations] = useState<Invitation[]>([])
-  const [loading, setLoading] = useState(false)
-  const [revokingId, setRevokingId] = useState<string | null>(null)
-
-  // Create form
+  const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('all')
+  const [expandedId, setExpandedId] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const [note, setNote] = useState('')
   const [creating, setCreating] = useState(false)
-
-  // One-time reveal of the newest invite link — never recoverable after
-  // this response, since only the token's hash is stored (MIG-008).
   const [newLink, setNewLink] = useState<{ email: string; url: string } | null>(null)
   const [copied, setCopied] = useState(false)
+  const [revokeTarget, setRevokeTarget] = useState<Invitation | null>(null)
+  const [revoking, setRevoking] = useState(false)
+  const [revokeError, setRevokeError] = useState('')
+  const latestLoad = useRef(0)
+  const revokeTrigger = useRef<HTMLButtonElement | null>(null)
+  const recordsSearch = useRef<HTMLInputElement>(null)
 
-  // ---- Legacy-identity mapping (P1-APP-19, SCOPE.md P1-13) ----
-  const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [mappedIdentities, setMappedIdentities] = useState<LegacyIdentity[]>([])
-  const [mappingLoading, setMappingLoading] = useState(false)
-  const [legacySearch, setLegacySearch] = useState('')
-  const [legacyResults, setLegacyResults] = useState<LegacyIdentity[]>([])
-  const [searchingLegacy, setSearchingLegacy] = useState(false)
-  const [addingLegacyId, setAddingLegacyId] = useState<string | null>(null)
-  const [removingLegacyId, setRemovingLegacyId] = useState<string | null>(null)
-
-  // ---- Auth ----
-
-  useEffect(() => {
-    let cancelled = false
-    fetch('/api/profile')
-      .then((res) => {
-        if (res.status === 401) {
-          router.push('/auth/login')
-          return null
-        }
-        return res.ok ? res.json() : null
-      })
-      .then((data) => {
-        if (cancelled) return
-        if (data?.is_admin) {
-          setIsAdmin(true)
-        } else if (data) {
-          router.push('/my-profile/settings')
-        }
-        setCheckingAuth(false)
-      })
-      .catch((err) => {
-        console.error('Failed to load profile:', err)
-        setCheckingAuth(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [router])
-
-  // ---- Fetch invitations ----
-
-  const fetchInvitations = useCallback(async () => {
+  const fetchInvitations = useCallback(async (signal?: AbortSignal) => {
+    const load = ++latestLoad.current
+    const isCurrent = () => load === latestLoad.current && !signal?.aborted
     setLoading(true)
+    setLoadFailed(false)
     try {
-      const res = await fetch('/api/invitations/admin')
-      if (res.ok) {
-        const json = await res.json()
-        setInvitations(json.invitations ?? [])
-      }
-    } catch (err) {
-      console.error('Fetch invitations error:', err)
+      const response = await fetch('/api/invitations/admin', { signal })
+      if (!response.ok) throw new Error('Could not load invitations')
+      const data = await response.json()
+      if (isCurrent()) setInvitations(data.invitations ?? [])
+    } catch {
+      if (isCurrent()) setLoadFailed(true)
     } finally {
-      setLoading(false)
+      if (isCurrent()) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    if (isAdmin) queueMicrotask(() => fetchInvitations())
-  }, [isAdmin, fetchInvitations])
+    const request = new AbortController()
+    queueMicrotask(() => {
+      if (!request.signal.aborted) void fetchInvitations(request.signal)
+    })
+    return () => request.abort()
+  }, [fetchInvitations])
 
-  // ---- Create invitation ----
-
-  const createInvitation = async () => {
-    if (!email.trim()) return
+  async function createInvitation() {
+    if (creating || !email.trim()) return
     setCreating(true)
     try {
-      const res = await fetch('/api/invitations/admin', {
+      const response = await fetch('/api/invitations/admin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim(), note: note.trim() || undefined }),
       })
-      const json = await res.json().catch(() => ({ error: 'Unknown error' }))
-      if (res.ok) {
-        setNewLink({ email: json.invitation.email, url: `${window.location.origin}${json.signupUrl}` })
-        setCopied(false)
-        setEmail('')
-        setNote('')
-        showToast({
-          title: 'Invitation Created',
-          description: `Link generated for ${json.invitation.email}`,
-          type: 'success',
-          duration: 3000,
-        })
-        fetchInvitations()
-      } else {
-        showToast({
-          title: 'Error',
-          description: json.error || 'Failed to create invitation',
-          type: 'error',
-          duration: 4000,
-        })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        showToast({ title: 'Could not create invitation', description: data.error, type: 'error' })
+        return
       }
+      setNewLink({ email: data.invitation.email, url: window.location.origin + data.signupUrl })
+      setCopied(false)
+      setEmail('')
+      setNote('')
+      showToast({ title: 'Invitation created', type: 'success' })
+      void fetchInvitations()
     } catch {
-      showToast({ title: 'Error', description: 'Network error', type: 'error', duration: 4000 })
+      showToast({ title: 'Could not create invitation', description: 'Check your connection and try again.', type: 'error' })
     } finally {
       setCreating(false)
     }
   }
 
-  const copyLink = async () => {
+  async function copyLink() {
     if (!newLink) return
     try {
       await navigator.clipboard.writeText(newLink.url)
       setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch (err) {
-      console.error('Failed to copy link:', err)
-      showToast({ title: 'Copy Failed', description: 'Failed to copy invite link', type: 'error', duration: 3000 })
-    }
-  }
-
-  // ---- Revoke invitation ----
-
-  const revokeInvitation = async (invitation: Invitation) => {
-    if (!confirm(`Revoke the invitation for ${invitation.email}?`)) return
-    setRevokingId(invitation.id)
-    try {
-      const res = await fetch(`/api/invitations/admin/${invitation.id}`, { method: 'PATCH' })
-      if (res.ok) {
-        showToast({
-          title: 'Revoked',
-          description: `Invitation for ${invitation.email} revoked`,
-          type: 'success',
-          duration: 3000,
-        })
-        fetchInvitations()
-      } else {
-        const err = await res.json().catch(() => ({ error: 'Unknown error' }))
-        showToast({ title: 'Error', description: err.error || 'Failed to revoke', type: 'error', duration: 4000 })
-      }
     } catch {
-      showToast({ title: 'Error', description: 'Network error', type: 'error', duration: 4000 })
-    } finally {
-      setRevokingId(null)
+      showToast({ title: 'Could not copy link', description: 'Select the link to copy it manually.', type: 'error' })
     }
   }
 
-  // ---- Legacy-identity mapping ----
-
-  const fetchMappedIdentities = useCallback(async (invitationId: string) => {
-    setMappingLoading(true)
+  async function revokeInvitation() {
+    if (!revokeTarget || revoking) return
+    setRevoking(true)
+    setRevokeError('')
     try {
-      const res = await fetch(`/api/invitations/admin/${invitationId}/legacy-identities`)
-      if (res.ok) {
-        const json = await res.json()
-        setMappedIdentities(json.identities ?? [])
+      const response = await fetch('/api/invitations/admin/' + revokeTarget.id, { method: 'PATCH' })
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        setRevokeError(data.error || 'Could not revoke invitation. Try again.')
+        return
       }
-    } catch (err) {
-      console.error('Fetch mapped identities error:', err)
-    } finally {
-      setMappingLoading(false)
-    }
-  }, [])
-
-  const toggleExpanded = (invitation: Invitation) => {
-    if (expandedId === invitation.id) {
-      setExpandedId(null)
-      return
-    }
-    setExpandedId(invitation.id)
-    setLegacySearch('')
-    setLegacyResults([])
-    queueMicrotask(() => fetchMappedIdentities(invitation.id))
-  }
-
-  const searchLegacyIdentities = async () => {
-    setSearchingLegacy(true)
-    try {
-      const qs = legacySearch.trim() ? `?q=${encodeURIComponent(legacySearch.trim())}` : ''
-      const res = await fetch(`/api/legacy-identities/admin${qs}`)
-      if (res.ok) {
-        const json = await res.json()
-        setLegacyResults(json.identities ?? [])
-      }
-    } catch (err) {
-      console.error('Search legacy identities error:', err)
-    } finally {
-      setSearchingLegacy(false)
-    }
-  }
-
-  const addMapping = async (invitationId: string, identity: LegacyIdentity) => {
-    setAddingLegacyId(identity.id)
-    try {
-      const res = await fetch(`/api/invitations/admin/${invitationId}/legacy-identities`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ legacyIdentityId: identity.id }),
-      })
-      if (res.ok) {
-        setLegacyResults((prev) => prev.filter((r) => r.id !== identity.id))
-        fetchMappedIdentities(invitationId)
-        showToast({
-          title: 'Mapped',
-          description: `"${identity.legacy_name}" approved for this invitation`,
-          type: 'success',
-          duration: 3000,
-        })
-      } else {
-        const err = await res.json().catch(() => ({ error: 'Unknown error' }))
-        showToast({ title: 'Error', description: err.error || 'Failed to map', type: 'error', duration: 4000 })
-      }
+      setInvitations((current) => current.map((invitation) =>
+        invitation.id === revokeTarget.id ? { ...invitation, status: 'revoked' } : invitation))
+      revokeTrigger.current = null
+      setRevokeTarget(null)
+      showToast({ title: 'Invitation revoked', type: 'success' })
+      void fetchInvitations()
     } catch {
-      showToast({ title: 'Error', description: 'Network error', type: 'error', duration: 4000 })
+      setRevokeError('Could not revoke invitation. Check your connection and try again.')
     } finally {
-      setAddingLegacyId(null)
+      setRevoking(false)
     }
   }
 
-  const removeMapping = async (invitationId: string, identity: LegacyIdentity) => {
-    setRemovingLegacyId(identity.id)
-    try {
-      const res = await fetch(`/api/invitations/admin/${invitationId}/legacy-identities/${identity.id}`, {
-        method: 'DELETE',
-      })
-      if (res.ok) {
-        setMappedIdentities((prev) => prev.filter((i) => i.id !== identity.id))
-      } else {
-        const err = await res.json().catch(() => ({ error: 'Unknown error' }))
-        showToast({ title: 'Error', description: err.error || 'Failed to remove', type: 'error', duration: 4000 })
-      }
-    } catch {
-      showToast({ title: 'Error', description: 'Network error', type: 'error', duration: 4000 })
-    } finally {
-      setRemovingLegacyId(null)
-    }
-  }
-
-  // ---- Auth screen ----
-
-  if (checkingAuth || !isAdmin) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-center">
-          <Spinner size="lg" className="mx-auto" />
-          <p className="mt-2 text-muted-foreground">Loading...</p>
-        </div>
-      </div>
-    )
-  }
-
-  const pendingCount = invitations.filter((i) => i.status === 'pending').length
+  const pendingCount = invitations.filter((invitation) => invitation.status === 'pending').length
+  const searchTerm = query.trim().toLowerCase()
+  const visibleInvitations = invitations.filter((invitation) =>
+    (status === 'all' || invitation.status === status) &&
+    (invitation.email.toLowerCase().includes(searchTerm) || invitation.note?.toLowerCase().includes(searchTerm)))
 
   return (
-    <div className="min-h-screen bg-background">
-      <PageHeader
-        title="Invitations"
-        titleIcon={<Mail className="w-5 h-5" />}
-        subtitle={`${pendingCount} pending`}
-        backHref="/my-profile/settings"
-      />
-
-      <main className="max-w-2xl mx-auto px-4 py-6 space-y-6">
-        {/* ---- Create invitation ---- */}
-        <Card>
-          <CardContent className="pt-6 space-y-4">
-            <h2 className="text-lg font-semibold flex items-center gap-2">
-              <Plus className="w-5 h-5" />
-              Invite a Member
-            </h2>
-
-            <Field label="Email">
-              <Input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="person@example.com"
-                onKeyDown={(e) => e.key === 'Enter' && createInvitation()}
-              />
+    <AdminColumns>
+      <section aria-labelledby="invite-member" className="min-w-0 rounded-card border border-border bg-card p-4 lg:p-5">
+        <h2 id="invite-member" className="text-lg font-bold">Invite a member</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Create a single-use signup link for their email address.</p>
+        <form className="mt-5 grid gap-4" onSubmit={(event) => {
+          event.preventDefault()
+          void createInvitation()
+        }}>
+          <Field label="Email" required>
+            <Input type="email" name="email" autoComplete="off" required maxLength={254}
+              value={email} onChange={(event) => setEmail(event.target.value)} />
+          </Field>
+          <Field label="Note (optional)">
+            <Input name="note" maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} />
+          </Field>
+          <Button type="submit" disabled={!email.trim()} loading={creating} className="w-full">
+            {!creating && <Plus aria-hidden="true" />}
+            {creating ? 'Creating…' : 'Create invitation'}
+          </Button>
+        </form>
+        {newLink && (
+          <div className="mt-5 grid gap-3 border-t border-border pt-4">
+            <Alert tone="success">
+              <p className="font-bold">Invitation ready</p>
+              <p className="[overflow-wrap:anywhere]">Copy the link now and share it with {newLink.email}. It is shown only here.</p>
+            </Alert>
+            <Field label="Signup link">
+              <Input readOnly value={newLink.url} onFocus={(event) => event.target.select()} />
             </Field>
-            <Field label="Note (optional)">
-              <Input
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="e.g. Friend of the group"
-              />
-            </Field>
-            <Button onClick={createInvitation} disabled={creating || !email.trim()} className="w-full">
-              {creating ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Plus className="w-4 h-4 mr-1" />}
-              Create Invitation
+            <Button type="button" variant="outline" onClick={copyLink}>
+              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+              Copy link
             </Button>
+            <span role="status" className={copied ? 'text-sm text-muted-foreground' : 'sr-only'}>
+              {copied ? 'Copied to clipboard.' : ''}
+            </span>
+          </div>
+        )}
+      </section>
 
-            {newLink && (
-              <div className="p-3 rounded-card border border-primary/30 bg-primary/5 space-y-2">
-                <p className="text-sm font-medium text-foreground">
-                  Link for {newLink.email} — shown once, copy it now:
-                </p>
-                <div className="flex gap-2">
-                  <Input readOnly value={newLink.url} className="text-xs font-mono" />
-                  <Button variant="outline" size="sm" onClick={copyLink} aria-label="Copy invitation link">
-                    {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  </Button>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Send this to {newLink.email}. It can&apos;t be recovered after you leave this page — only its
-                  hash is stored.
-                </p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* ---- Existing invitations ---- */}
-        <Card>
-          <CardContent className="pt-6 space-y-4">
-            <h2 className="text-lg font-semibold">Invitations ({invitations.length})</h2>
-
-            {loading ? (
-              <div className="flex justify-center py-8">
-                <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : invitations.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-4 text-center">
-                No invitations yet. Create one above.
-              </p>
-            ) : (
-              <div className="divide-y divide-border">
-                {invitations.map((inv) => (
-                  <div key={inv.id} className="py-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="font-medium text-sm truncate">{inv.email}</p>
-                          <Badge variant={STATUS_VARIANT[inv.status]} className="capitalize">
-                            {inv.status}
-                          </Badge>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          Created {formatDate(inv.created_at)} · Expires {formatDate(inv.expires_at)}
-                        </p>
-                        {inv.note && <p className="text-xs text-muted-foreground/80 italic truncate">{inv.note}</p>}
+      <section aria-labelledby="invitation-records" className="min-w-0">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h2 id="invitation-records" className="text-lg font-bold">Invitation history</h2>
+          {invitations.length > 0 && <p className="text-sm tabular-nums text-muted-foreground">{pendingCount} pending · {invitations.length} total</p>}
+        </div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_9.5rem]">
+          <SearchField ref={recordsSearch} label="Search invitations" placeholder="Search emails or notes" value={query} onValueChange={setQuery} />
+          <NativeSelect aria-label="Invitation status" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="all">All statuses</option>
+            <option value="pending">Pending</option>
+            <option value="used">Used</option>
+            <option value="revoked">Revoked</option>
+            <option value="expired">Expired</option>
+          </NativeSelect>
+        </div>
+        <div className="mt-3 grid gap-3" aria-busy={loading}>
+          {loadFailed && <ErrorState title="Could not load invitations" onRetry={() => void fetchInvitations()} />}
+          {loading && invitations.length === 0 && <AdminRecordsLoading label="Loading invitations" />}
+          {!loading && !loadFailed && visibleInvitations.length === 0 && (
+            <EmptyState icon={Mail}
+              title={invitations.length === 0 ? 'No invitations yet' : 'No matching invitations'}
+              description={invitations.length === 0 ? 'Invite a member to start your invitation history.' : 'Try another email, note, or status.'}
+              actionLabel={invitations.length ? 'Clear filters' : undefined}
+              onAction={() => { setQuery(''); setStatus('all'); recordsSearch.current?.focus() }}
+            />
+          )}
+          {visibleInvitations.length > 0 && (
+            <ul className="divide-y divide-border rounded-card border border-border bg-card">
+              {visibleInvitations.map((invitation) => (
+                <li key={invitation.id} className="p-3 sm:px-4">
+                  <div className="grid items-center gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="font-bold [overflow-wrap:anywhere]">{invitation.email}</p>
+                        <Badge variant={statuses[invitation.status]} className="capitalize">{invitation.status}</Badge>
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => toggleExpanded(inv)}
-                        className="shrink-0"
-                        aria-label="Legacy identities"
-                      >
-                        <Link2 className="w-4 h-4" />
+                      <p className="mt-1 flex flex-wrap gap-x-3 text-sm tabular-nums text-muted-foreground">
+                        <span>Created <time dateTime={invitation.created_at}>{dateFormatter.format(new Date(invitation.created_at))}</time></span>
+                        <span>Expires <time dateTime={invitation.expires_at}>{dateFormatter.format(new Date(invitation.expires_at))}</time></span>
+                      </p>
+                      {invitation.note && <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{invitation.note}</p>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button type="button" variant="outline" size="sm" aria-expanded={expandedId === invitation.id}
+                        aria-controls={expandedId === invitation.id ? 'legacy-' + invitation.id : undefined}
+                        onClick={() => setExpandedId(expandedId === invitation.id ? null : invitation.id)}>
+                        Legacy identities
+                        <ChevronDown aria-hidden="true" className={expandedId === invitation.id ? 'rotate-180' : undefined} />
                       </Button>
-                      {inv.status === 'pending' && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => revokeInvitation(inv)}
-                          disabled={revokingId === inv.id}
-                          className="text-danger hover:bg-danger/12 hover:text-danger shrink-0"
-                          aria-label={`Revoke invitation for ${inv.email}`}
-                        >
-                          {revokingId === inv.id ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                          ) : (
-                            <Ban className="w-4 h-4" />
-                          )}
+                      {invitation.status === 'pending' && (
+                        <Button type="button" variant="ghost" size="sm" className="text-danger hover:bg-danger/10"
+                          aria-label={'Revoke invitation for ' + invitation.email} onClick={(event) => {
+                            revokeTrigger.current = event.currentTarget
+                            setRevokeError('')
+                            setRevokeTarget(invitation)
+                          }}>
+                          <Ban aria-hidden="true" /> Revoke
                         </Button>
                       )}
                     </div>
-
-                    {expandedId === inv.id && (
-                      <div className="mt-3 p-3 rounded-card border border-border bg-muted/30 space-y-3">
-                        <p className="text-xs text-muted-foreground">
-                          Legacy V1 names approved for this invitation&apos;s account to claim on sign-in
-                          (SCOPE.md P1-13). Only identities not already claimed by another account can be
-                          mapped.
-                        </p>
-
-                        {mappingLoading ? (
-                          <div className="flex justify-center py-2">
-                            <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-                          </div>
-                        ) : mappedIdentities.length === 0 ? (
-                          <p className="text-xs text-muted-foreground">No legacy identities mapped yet.</p>
-                        ) : (
-                          <ul className="space-y-1">
-                            {mappedIdentities.map((identity) => (
-                              <li
-                                key={identity.id}
-                                className="flex items-center justify-between gap-2 text-sm bg-background rounded px-2 py-1"
-                              >
-                                <span className="truncate">{identity.legacy_name}</span>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => removeMapping(inv.id, identity)}
-                                  disabled={removingLegacyId === identity.id}
-                                  className="h-6 w-6 p-0 text-muted-foreground hover:text-danger shrink-0"
-                                  aria-label={`Remove mapping to ${identity.legacy_name}`}
-                                >
-                                  {removingLegacyId === identity.id ? (
-                                    <Loader2 className="w-3 h-3 animate-spin" />
-                                  ) : (
-                                    <X className="w-3 h-3" />
-                                  )}
-                                </Button>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-
-                        <div className="flex gap-2">
-                          <Input
-                            value={legacySearch}
-                            onChange={(e) => setLegacySearch(e.target.value)}
-                            placeholder="Search V1 display names..."
-                            className="text-sm"
-                            onKeyDown={(e) => e.key === 'Enter' && searchLegacyIdentities()}
-                          />
-                          <Button variant="outline" size="sm" onClick={searchLegacyIdentities} disabled={searchingLegacy} aria-label="Search legacy identities">
-                            {searchingLegacy ? (
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                            ) : (
-                              <Search className="w-4 h-4" />
-                            )}
-                          </Button>
-                        </div>
-
-                        {legacyResults.length > 0 && (
-                          <ul className="space-y-1">
-                            {legacyResults
-                              .filter((r) => !mappedIdentities.some((m) => m.id === r.id))
-                              .map((identity) => (
-                                <li
-                                  key={identity.id}
-                                  className="flex items-center justify-between gap-2 text-sm bg-background rounded px-2 py-1"
-                                >
-                                  <span className="truncate">{identity.legacy_name}</span>
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => addMapping(inv.id, identity)}
-                                    disabled={addingLegacyId === identity.id}
-                                    className="h-6 px-2 shrink-0"
-                                    aria-label={`Add mapping to ${identity.legacy_name}`}
-                                  >
-                                    {addingLegacyId === identity.id ? (
-                                      <Loader2 className="w-3 h-3 animate-spin" />
-                                    ) : (
-                                      <Plus className="w-3 h-3" />
-                                    )}
-                                  </Button>
-                                </li>
-                              ))}
-                          </ul>
-                        )}
-                      </div>
-                    )}
                   </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+                  {expandedId === invitation.id && <LegacyMappings id={invitation.id} />}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+      <ConfirmDialog open={Boolean(revokeTarget)} onOpenChange={(open) => { if (!open && !revoking) setRevokeTarget(null) }}
+        title="Revoke invitation?" description={<>The signup link for <strong className="[overflow-wrap:anywhere]">{revokeTarget?.email}</strong> will stop working.</>}
+        confirmLabel="Revoke invitation" loadingLabel="Revoking…" loading={revoking} error={revokeError} onConfirm={revokeInvitation}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          const target = revokeTrigger.current?.isConnected ? revokeTrigger.current : recordsSearch.current
+          target?.focus()
+        }}
+      />
+    </AdminColumns>
   )
 }

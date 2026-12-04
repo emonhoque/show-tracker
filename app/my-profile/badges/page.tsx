@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useId, useRef } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { ProfileShell } from '@/components/ProfileShell'
 import { Lock, Sparkles, Ticket, Flame, MapPin, Mic, Users, Music, Building2, Handshake, ShoppingBag, ChevronDown, Check, HelpCircle } from 'lucide-react'
@@ -11,6 +12,8 @@ import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { ProgressBar } from '@/components/ui/progress'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { Spinner } from '@/components/ui/spinner'
+import { Button } from '@/components/ui/button'
+import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import './badges.css'
 
 interface Profile {
@@ -142,8 +145,10 @@ export default function BadgesPage() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [data, setData] = useState<BadgesPayload | null>(null)
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [activeTab, setActiveTab] = useState<TabId>('overview')
   const activeNavRef = useRef<HTMLButtonElement>(null)
+  const focusScope = useRef(false)
 
   const router = useRouter()
 
@@ -172,14 +177,15 @@ export default function BadgesPage() {
   const fetchBadges = useCallback(async () => {
     if (!profile) return
     setLoading(true)
+    setLoadError(false)
     try {
       const res = await fetch('/api/badges')
-      if (res.ok) {
-        const json: BadgesPayload = await res.json()
-        setData(json)
-      }
+      if (!res.ok) throw new Error('Could not load badges')
+      const json: BadgesPayload = await res.json()
+      setData(json)
     } catch (err) {
       console.error('Error fetching badges:', err)
+      setLoadError(true)
     } finally {
       setLoading(false)
     }
@@ -194,8 +200,17 @@ export default function BadgesPage() {
   // Keep the selected section in view when the pill row scrolls (many years,
   // or a narrow screen).
   useEffect(() => {
+    if (focusScope.current) {
+      activeNavRef.current?.focus({ preventScroll: true })
+      focusScope.current = false
+    }
     activeNavRef.current?.scrollIntoView({ block: 'nearest', inline: 'center' })
   }, [activeTab, data])
+
+  function openScope(tab: TabId) {
+    focusScope.current = true
+    setActiveTab(tab)
+  }
 
   // ---- Guards ----
 
@@ -315,6 +330,8 @@ export default function BadgesPage() {
         </div>
       )}
 
+      {loadError && !data && <ErrorState description="Your badges could not be loaded." onRetry={fetchBadges} />}
+
       {data && (
         <div className="badges-layout">
           {/* ---- Section navigation ---- */}
@@ -377,7 +394,7 @@ export default function BadgesPage() {
                       Recently unlocked
                     </h2>
                     <ul className="badges-showcase">
-                      {allRecentlyUnlocked.map((badge, i) => {
+                      {allRecentlyUnlocked.map((badge) => {
                         const isNew = newlySet.has(badge.key)
                         const yearLabel =
                           'scope' in badge && badge.scope === 'year' && 'scope_year' in badge && badge.scope_year
@@ -386,15 +403,14 @@ export default function BadgesPage() {
                         return (
                           <li
                             key={`${badge.key}-${('scope_year' in badge ? badge.scope_year : undefined) ?? 'secret'}`}
-                            className={`badges-showcase-item ${i === 0 ? 'badges-showcase-lead' : ''}`}
+                            className="badges-showcase-item"
                           >
                             <Medal
                               state="unlocked"
                               secret={badge._isSecret}
-                              size={i === 0 ? 84 : 64}
+                              compact
                               imageUrl={badge.image_url}
                               proxy={badge._isSecret}
-                              alt={badge.name}
                               fallback={
                                 badge._isSecret ? (
                                   <Mic className="w-7 h-7" />
@@ -418,6 +434,10 @@ export default function BadgesPage() {
                       })}
                     </ul>
                   </section>
+                )}
+                {allRecentlyUnlocked.length === 0 && (
+                  <EmptyState icon={Sparkles} title="No recent unlocks"
+                    description="Badges you earn will appear here." />
                 )}
               </div>
 
@@ -443,13 +463,13 @@ export default function BadgesPage() {
                 )}
 
                 <section aria-labelledby="badges-scope-heading">
-                  <h2 id="badges-scope-heading" className="badges-heading">By scope</h2>
+                  <h2 id="badges-scope-heading" className="badges-heading">Lifetime and years</h2>
                   <div className="badge-scope-grid">
                     <ScopeTile
                       label="Lifetime"
                       unlocked={data.summary.lifetimeUnlocked}
                       total={data.summary.lifetimeTotal}
-                      onClick={() => setActiveTab('lifetime')}
+                      onClick={() => openScope('lifetime')}
                     />
                     {data.summary.unlockedByYear.map(({ year, unlocked, total }) => (
                       <ScopeTile
@@ -457,20 +477,20 @@ export default function BadgesPage() {
                         label={String(year)}
                         unlocked={unlocked}
                         total={total}
-                        onClick={() => setActiveTab(year)}
+                        onClick={() => openScope(year)}
                       />
                     ))}
-                    {data.secretArtists.length > 0 && (
-                      <ScopeTile
-                        label="Secret"
-                        icon={<Lock aria-hidden="true" className="w-3 h-3" />}
-                        unlocked={secretTotalUnlocked}
-                        total={null}
-                        onClick={() => setActiveTab('secret')}
-                      />
-                    )}
                   </div>
                 </section>
+                {data.secretArtists.length > 0 && (
+                  <section aria-labelledby="badges-secret-heading">
+                    <h2 id="badges-secret-heading" className="badges-heading">
+                      <Lock aria-hidden="true" className="size-4" /> Secret badges
+                    </h2>
+                    <ScopeTile label="Secret badges" unlocked={secretTotalUnlocked} total={null}
+                      onClick={() => openScope('secret')} />
+                  </section>
+                )}
               </aside>
             </div>
           )}
@@ -546,53 +566,48 @@ function ProgressRing({ percent }: { percent: number }) {
 function Medal({
   state,
   secret = false,
-  size = 64,
+  compact = false,
   imageUrl,
   proxy = false,
-  alt,
   fallback,
 }: {
   state: 'unlocked' | 'locked'
   secret?: boolean
-  size?: number
+  compact?: boolean
   imageUrl?: string | null
   proxy?: boolean
-  alt: string
   fallback: ReactNode
 }) {
   const src = imageUrl ? (proxy ? `/api/image-proxy?url=${encodeURIComponent(imageUrl)}` : imageUrl) : null
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const size = compact ? 48 : 64
   return (
-    <span
-      className={`badge-medal badge-medal-${state} ${secret ? 'badge-medal-secret' : ''}`}
-      style={{ ['--medal' as string]: `${size}px` }}
-    >
-      {state === 'unlocked' && src ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt={alt} />
-      ) : (
-        <span aria-hidden="true" className="badge-medal-icon">{fallback}</span>
-      )}
+    <span aria-hidden="true"
+      className={`badge-medal badge-medal-${state}${secret ? ' badge-medal-secret' : ''}${compact ? ' badge-medal-compact' : ''}`}>
+      <span className="badge-medal-face">
+        {state === 'unlocked' && src && failedSrc !== src
+          ? <Image unoptimized src={src} width={size} height={size} alt="" onError={() => setFailedSrc(src)} />
+          : fallback}
+      </span>
     </span>
   )
 }
 
 function ScopeTile({
   label,
-  icon,
   unlocked,
   total,
   onClick,
 }: {
   label: string
-  icon?: ReactNode
   unlocked: number
   total: number | null
   onClick: () => void
 }) {
   const pct = total && total > 0 ? (unlocked / total) * 100 : 0
   return (
-    <button type="button" onClick={onClick} className="badge-scope-tile">
-      <span className="badge-scope-label">{icon}{label}</span>
+    <Button type="button" variant="outline" onClick={onClick} className="badge-scope-tile">
+      <span className="badge-scope-label">{total === null ? 'View secret badges' : label}</span>
       <span className="badge-scope-value">
         {unlocked}
         <span>/{total ?? '?'}</span>
@@ -600,7 +615,7 @@ function ScopeTile({
       {total !== null && (
         <ProgressBar decorative value={pct} size="sm" />
       )}
-    </button>
+    </Button>
   )
 }
 
@@ -657,6 +672,7 @@ function BadgeGrid({
       )}
 
       {/* Category groups */}
+      {chipCount === 0 && <EmptyState icon={Ticket} title="No badges in this collection" />}
       {grouped.filter(({ category }) => showGroup(category)).map(({ category, badges: catBadges }) => {
         const meta = CATEGORY_META[category]
         const unlockedInCat = catBadges.filter((b) => b.unlocked).length
@@ -723,27 +739,32 @@ function CollapsibleSection({
   defaultOpen?: boolean
 }) {
   const [open, setOpen] = useState(defaultOpen)
+  const contentId = useId()
 
   return (
     <section className="badges-group">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="badges-group-head"
-      >
-        <span className="badge-cat-icon" aria-hidden="true">{icon}</span>
-        <h3>{label}</h3>
-        <span className="badges-group-count">{count}</span>
-        {pct !== undefined && (
-          <ProgressBar decorative value={pct} size="sm" className="badges-group-bar" />
-        )}
-        <ChevronDown
-          aria-hidden="true"
-          className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${open ? '' : '-rotate-90'}`}
-        />
-      </button>
-      {open && children}
+      <h3>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls={contentId}
+          className="badges-group-head"
+        >
+          <span className="badge-cat-icon" aria-hidden="true">{icon}</span>
+          <span className="badges-group-label">{label}</span>
+          <span className="badges-group-count">{count}</span>
+          {pct !== undefined && (
+            <ProgressBar decorative value={pct} size="sm" className="badges-group-bar" />
+          )}
+          <ChevronDown
+            aria-hidden="true"
+            className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${open ? '' : '-rotate-90'}`}
+          />
+        </Button>
+      </h3>
+      <div id={contentId} hidden={!open}>{open && children}</div>
     </section>
   )
 }
@@ -759,7 +780,6 @@ function BadgeCard({ badge }: { badge: BadgeResponse }) {
       <Medal
         state={state}
         imageUrl={badge.image_url}
-        alt={badge.name}
         fallback={badge.unlocked ? placeholder : <Lock className="w-6 h-6" />}
       />
       <h4 className="badge-card-name">{badge.name}</h4>
@@ -877,8 +897,8 @@ function SecretBadgesTab({ badges }: { badges: SecretArtistBadge[] }) {
 function LockedPlaceholderCard() {
   return (
     <article className="badge-card badge-card-locked badge-card-secret-locked">
-      <span className="badge-medal badge-medal-locked badge-medal-hidden">
-        <span aria-hidden="true" className="badge-medal-icon"><HelpCircle className="w-6 h-6" /></span>
+      <span aria-hidden="true" className="badge-medal badge-medal-locked badge-medal-hidden">
+        <span className="badge-medal-face"><HelpCircle className="w-6 h-6" /></span>
       </span>
       <h4 className="badge-card-name">???</h4>
       <p className="badge-card-desc">See the right artist to unlock</p>
@@ -900,7 +920,6 @@ function SecretArtistCard({ badge }: { badge: SecretArtistBadge }) {
         secret
         imageUrl={badge.image_url}
         proxy
-        alt={badge.name}
         fallback={<Mic className="w-6 h-6" />}
       />
       <h4 className="badge-card-name">{badge.name}</h4>
