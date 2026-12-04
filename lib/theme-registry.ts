@@ -1,6 +1,9 @@
+import { UI_KIT_ROOT } from '@/lib/supabase/public-paths'
+
 export const appearanceModes = ['light', 'dark', 'system'] as const
 export const appearanceStorageKey = 'show-tracker-theme'
 export const themeStorageKey = 'show-tracker-color-theme'
+export const uiKitPreferenceSuffix = ':ui-kit'
 export type AppearanceMode = typeof appearanceModes[number]
 type Appearance = Exclude<AppearanceMode, 'system'>
 
@@ -205,8 +208,11 @@ export function themeBootstrapScript() {
     const palettes = ${JSON.stringify(palettes)};
     let themeId, appearance;
     try {
-      themeId = localStorage.getItem(${JSON.stringify(themeStorageKey)});
-      appearance = localStorage.getItem(${JSON.stringify(appearanceStorageKey)});
+      const kitRoot = ${JSON.stringify(UI_KIT_ROOT)};
+      const pathname = location.pathname;
+      const suffix = pathname === kitRoot || pathname.startsWith(kitRoot + "/") ? ${JSON.stringify(uiKitPreferenceSuffix)} : "";
+      themeId = localStorage.getItem(${JSON.stringify(themeStorageKey)} + suffix);
+      appearance = localStorage.getItem(${JSON.stringify(appearanceStorageKey)} + suffix);
     } catch {}
     if (!Object.hasOwn(palettes, themeId)) themeId = ${JSON.stringify(defaultThemeId)};
     if (appearance !== "light" && appearance !== "dark") {

@@ -38,7 +38,7 @@ export function ShowRsvp({ isPast, status, loading = false, onChange, expand }: 
       <div className="show-rsvp-main">
         {isPast ? (
           <ActionButton type="button" className="show-rsvp-button" data-status="going"
-            aria-pressed={status === 'going'} disabled={loading}
+            aria-label="I was there" aria-pressed={status === 'going'} disabled={loading}
             onClick={() => onChange(status === 'going' ? null : 'going')}>
             {status === 'going' ? 'Was there' : 'I was there!'}
           </ActionButton>

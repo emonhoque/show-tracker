@@ -21,7 +21,7 @@ import {
   type CostCategory,
 } from '@/lib/costs'
 import { formatNameForDisplay } from '@/lib/validation'
-import { ConcealedField, PrivateValue, useFinancialPrivacy } from '@/components/FinancialPrivacy'
+import { ConcealableField, PrivateValue, useFinancialPrivacy } from '@/components/FinancialPrivacy'
 
 interface AddCostRowProps {
   showId: string
@@ -242,7 +242,7 @@ export function EditCostRow({ cost, onCostUpdated, onCancel }: EditCostRowProps)
   }, [amount, category, note, cost.id, onCostUpdated, showToast])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
       e.preventDefault()
       handleSubmit()
     }
@@ -266,29 +266,26 @@ export function EditCostRow({ cost, onCostUpdated, onCancel }: EditCostRowProps)
         </NativeSelect>
 
         <div className="flex-1 relative">
-          {revealed ? (
-            <>
-              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
-                $
-              </span>
-              <Input
-                type="text"
-                inputMode="decimal"
-                placeholder="0.00"
-                value={amount}
-                onChange={e => {
-                  setAmount(e.target.value)
-                  setError(null)
-                }}
-                aria-invalid={error ? true : undefined}
-            aria-label="Amount"
-            className="pl-6"
-                disabled={submitting}
-              />
-            </>
-          ) : (
-            <ConcealedField />
+          {revealed && (
+            <span aria-hidden="true" className="absolute left-2 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
+              $
+            </span>
           )}
+          <ConcealableField label="Amount" hideLabel>
+            <Input
+              type="text"
+              inputMode="decimal"
+              placeholder="0.00"
+              value={amount}
+              onChange={e => {
+                setAmount(e.target.value)
+                setError(null)
+              }}
+              aria-invalid={error ? true : undefined}
+              className="pl-6"
+              disabled={submitting}
+            />
+          </ConcealableField>
         </div>
       </div>
 

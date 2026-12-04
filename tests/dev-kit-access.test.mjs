@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 const { isPublicPath } = await import('../lib/supabase/public-paths.ts')
+const { frameNames } = await import('../app/dev/ui-kit/frame-names.ts')
 
 function withNodeEnv(value, fn) {
   const previous = process.env.NODE_ENV
@@ -12,17 +13,18 @@ function withNodeEnv(value, fn) {
   try {
     return fn()
   } finally {
-    process.env.NODE_ENV = previous
+    if (previous === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = previous
   }
 }
 
-const kitPaths = ['/dev/ui-kit', '/dev/ui-kit/frame/page-header', '/dev/ui-kit/frame/dialog-form']
+const kitPaths = ['/dev/ui-kit', ...frameNames.map((name) => `/dev/ui-kit/frame/${name}`)]
 
 test('kit and its frames are public under next dev', () => {
   for (const path of kitPaths) assert.equal(withNodeEnv('development', () => isPublicPath(path)), true, path)
 })
 
-test('kit and its frames require a session in production and test environments', () => {
+test('kit and its frames are excluded from the public allowlist in production and test', () => {
   for (const env of ['production', 'test']) {
     for (const path of kitPaths) assert.equal(withNodeEnv(env, () => isPublicPath(path)), false, env + ' ' + path)
   }
