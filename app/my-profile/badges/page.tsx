@@ -2,13 +2,16 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Card, CardContent } from '@/components/ui/card'
 import { ProfileShell } from '@/components/ProfileShell'
-import { Trophy, Lock, Sparkles, Ticket, Flame, MapPin, Mic, Users, Music, Building2, Handshake, ShoppingBag, ChevronDown } from 'lucide-react'
+import { Lock, Sparkles, Ticket, Flame, MapPin, Mic, Users, Music, Building2, Handshake, ShoppingBag, ChevronDown, Check, HelpCircle } from 'lucide-react'
 import type { BadgeCategory } from '@/lib/badges'
 import type { ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ChipGroup, FilterChip } from '@/components/ui/chip'
+import { ProgressBar } from '@/components/ui/progress'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { Spinner } from '@/components/ui/spinner'
+import './badges.css'
 
 interface Profile {
   display_name: string
@@ -65,14 +68,16 @@ interface BadgesPayload {
 }
 
 // ---- Category display helpers ----
+// Icons share the theme accent (var(--primary)) rather than a hardcoded hue per
+// category, so every theme and appearance stays coherent.
 
 const CATEGORY_META: Record<BadgeCategory, { label: string; icon: ReactNode }> = {
-  attendance: { label: 'Attendance', icon: <Ticket className="w-4 h-4 text-blue-500" /> },
-  streaks: { label: 'Streaks & Timing', icon: <Flame className="w-4 h-4 text-orange-500" /> },
-  venues: { label: 'Venues & Cities', icon: <MapPin className="w-4 h-4 text-green-500" /> },
-  artists: { label: 'Artists', icon: <Mic className="w-4 h-4 text-purple-500" /> },
-  social: { label: 'Social', icon: <Users className="w-4 h-4 text-pink-500" /> },
-  merch: { label: 'Merch', icon: <ShoppingBag className="w-4 h-4 text-amber-500" /> },
+  attendance: { label: 'Attendance', icon: <Ticket className="w-4 h-4" /> },
+  streaks: { label: 'Streaks & Timing', icon: <Flame className="w-4 h-4" /> },
+  venues: { label: 'Venues & Cities', icon: <MapPin className="w-4 h-4" /> },
+  artists: { label: 'Artists', icon: <Mic className="w-4 h-4" /> },
+  social: { label: 'Social', icon: <Users className="w-4 h-4" /> },
+  merch: { label: 'Merch', icon: <ShoppingBag className="w-4 h-4" /> },
 }
 
 const CATEGORY_ORDER: BadgeCategory[] = [
@@ -87,12 +92,12 @@ const CATEGORY_ORDER: BadgeCategory[] = [
 // ---- Placeholder badge icon by category ----
 
 const PLACEHOLDER_ICONS: Record<BadgeCategory, ReactNode> = {
-  attendance: <Ticket className="w-6 h-6 text-blue-500/70" />,
-  streaks: <Flame className="w-6 h-6 text-orange-500/70" />,
-  venues: <Building2 className="w-6 h-6 text-green-500/70" />,
-  artists: <Music className="w-6 h-6 text-purple-500/70" />,
-  social: <Handshake className="w-6 h-6 text-pink-500/70" />,
-  merch: <ShoppingBag className="w-6 h-6 text-amber-500/70" />,
+  attendance: <Ticket className="w-7 h-7" />,
+  streaks: <Flame className="w-7 h-7" />,
+  venues: <Building2 className="w-7 h-7" />,
+  artists: <Music className="w-7 h-7" />,
+  social: <Handshake className="w-7 h-7" />,
+  merch: <ShoppingBag className="w-7 h-7" />,
 }
 
 function formatDate(iso: string): string {
@@ -127,6 +132,7 @@ interface TabDef {
   id: TabId
   label: string
   icon?: ReactNode
+  count?: string
 }
 
 // ---- Page component ----
@@ -137,7 +143,7 @@ export default function BadgesPage() {
   const [data, setData] = useState<BadgesPayload | null>(null)
   const [loading, setLoading] = useState(false)
   const [activeTab, setActiveTab] = useState<TabId>('overview')
-  const tabBarRef = useRef<HTMLDivElement>(null)
+  const activeNavRef = useRef<HTMLButtonElement>(null)
 
   const router = useRouter()
 
@@ -185,13 +191,19 @@ export default function BadgesPage() {
     }
   }, [profile, fetchBadges])
 
+  // Keep the selected section in view when the pill row scrolls (many years,
+  // or a narrow screen).
+  useEffect(() => {
+    activeNavRef.current?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [activeTab, data])
+
   // ---- Guards ----
 
   if (!mounted || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mx-auto" />
+          <Spinner size="lg" className="mx-auto" />
           <p className="mt-2 text-muted-foreground">Loading...</p>
         </div>
       </div>
@@ -222,10 +234,21 @@ export default function BadgesPage() {
   // Build tab list
   const tabs: TabDef[] = [
     { id: 'overview', label: 'Overview' },
-    { id: 'lifetime', label: 'Lifetime' },
-    ...(data?.years.map((yg) => ({ id: yg.year as TabId, label: String(yg.year) })) ?? []),
+    {
+      id: 'lifetime',
+      label: 'Lifetime',
+      count: data ? `${data.summary.lifetimeUnlocked}/${data.summary.lifetimeTotal}` : undefined,
+    },
+    ...(data?.years.map((yg) => {
+      const stat = data.summary.unlockedByYear.find((u) => u.year === yg.year)
+      return {
+        id: yg.year as TabId,
+        label: String(yg.year),
+        count: stat ? `${stat.unlocked}/${stat.total}` : undefined,
+      }
+    }) ?? []),
     ...(data && data.secretArtists.length > 0
-      ? [{ id: 'secret' as TabId, label: 'Secret', icon: <Lock className="w-3.5 h-3.5" /> }]
+      ? [{ id: 'secret' as TabId, label: 'Secret', icon: <Lock className="w-3.5 h-3.5" aria-hidden="true" /> }]
       : []),
   ]
 
@@ -274,285 +297,310 @@ export default function BadgesPage() {
     }
   }).filter((c) => c.total > 0)
 
+  const overallPct = totalBadges > 0 ? Math.round((totalUnlocked / totalBadges) * 100) : 0
+  const secretTotalUnlocked = secretUnlocked + yearlySecretUnlocked
+
   return (
     <ProfileShell title="Badges">
-        {/* ---- Loading skeleton ---- */}
-        {loading && !data && (
-          <div className="space-y-4" aria-hidden="true">
-            <Skeleton className="h-10" />
-            {[...Array(3)].map((_, i) => (
-              <div key={i} className="space-y-3">
-                <Skeleton className="h-6 w-40" />
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {[...Array(3)].map((_, j) => (
-                    <Skeleton key={j} className="h-32 rounded-lg" />
-                  ))}
-                </div>
-              </div>
+      {/* ---- Loading skeleton ---- */}
+      {loading && !data && (
+        <div className="badges-layout" aria-hidden="true">
+          <Skeleton className="h-36 rounded-xl" />
+          <Skeleton className="h-10" />
+          <div className="badge-grid">
+            {[...Array(6)].map((_, j) => (
+              <Skeleton key={j} className="h-40 rounded-xl" />
             ))}
           </div>
-        )}
+        </div>
+      )}
 
-        {data && (
-          <>
-            {/* ---- Tab bar ---- */}
-            <div
-              ref={tabBarRef}
-              className="flex gap-1 overflow-x-auto pb-1 scrollbar-hide -mx-4 px-4 scroll-hint-bounce"
-              style={{ WebkitOverflowScrolling: 'touch' }}
-            >
-              {tabs.map((tab) => {
-                const isActive = activeTab === tab.id
-                return (
-                  <button
-                    key={String(tab.id)}
-                    type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                      isActive
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-muted text-muted-foreground hover:bg-muted/80'
-                    }`}
-                  >
-                    {tab.icon && <span className="mr-1 inline-flex">{tab.icon}</span>}
-                    {tab.label}
-                  </button>
-                )
-              })}
-            </div>
+      {data && (
+        <div className="badges-layout">
+          {/* ---- Section navigation ---- */}
+          <ChipGroup label="Badge sections" scroll className="badges-nav">
+            {tabs.map((tab) => (
+              <FilterChip
+                key={String(tab.id)}
+                ref={activeTab === tab.id ? activeNavRef : undefined}
+                selected={activeTab === tab.id}
+                icon={tab.icon}
+                count={tab.count}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                {tab.label}
+              </FilterChip>
+            ))}
+          </ChipGroup>
 
-            {/* ---- Tab content ---- */}
-            <div className="space-y-6">
-              {/* ===== OVERVIEW TAB ===== */}
-              {activeTab === 'overview' && (
-                <>
-                  {/* Overall progress */}
-                  {totalBadges > 0 && (
-                    <Card>
-                      <CardContent className="py-5 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <p className="text-lg font-semibold text-foreground">
-                            {totalUnlocked} / {totalBadges} unlocked
-                          </p>
-                          <span className="text-sm font-bold text-primary">
-                            {Math.round((totalUnlocked / totalBadges) * 100)}%
-                          </span>
+          {/* ===== OVERVIEW ===== */}
+          {activeTab === 'overview' && (
+            <div className="badges-overview">
+              <div className="badges-overview-main">
+                {totalBadges > 0 && (
+                  <section className="badges-hero" aria-label="Overall progress">
+                    <ProgressRing percent={overallPct} />
+                    <div className="badges-hero-summary">
+                      <p className="badges-hero-count">
+                        <strong>{totalUnlocked}</strong>
+                        <span> / {totalBadges} unlocked</span>
+                      </p>
+                      <p className="badges-hero-note">
+                        {totalUnlocked >= totalBadges
+                          ? 'Every badge unlocked. Nicely done.'
+                          : 'Keep going to shows to earn more badges!'}
+                      </p>
+                    </div>
+                    <dl className="badges-hero-stats">
+                        <div>
+                          <dt>Lifetime</dt>
+                          <dd>{data.summary.lifetimeUnlocked}/{data.summary.lifetimeTotal}</dd>
                         </div>
-                        <div className="h-3 bg-muted rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-primary rounded-full transition-all duration-500"
-                            style={{
-                              width: `${(totalUnlocked / totalBadges) * 100}%`,
-                            }}
-                          />
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          Keep going to shows to earn more badges!
-                        </p>
-                      </CardContent>
-                    </Card>
-                  )}
-
-                  {/* Recently unlocked */}
-                  {allRecentlyUnlocked.length > 0 && (
-                    <div className="space-y-3">
-                      <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-yellow-500" />
-                        Recently Unlocked
-                      </h2>
-                      <div className="flex gap-3 overflow-x-auto pb-1 -mx-4 px-4" style={{ WebkitOverflowScrolling: 'touch' }}>
-                        {allRecentlyUnlocked.map((badge) => (
-                          <div
-                            key={`${badge.key}-${('scope_year' in badge ? badge.scope_year : undefined) ?? 'secret'}`}
-                            className="shrink-0 w-24 flex flex-col items-center text-center gap-1"
-                          >
-                            <div className="w-14 h-14 rounded-full bg-primary/10 border-2 border-primary/40 flex items-center justify-center overflow-hidden">
-                              {badge.image_url ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={badge._isSecret ? `/api/image-proxy?url=${encodeURIComponent(badge.image_url)}` : badge.image_url}
-                                  alt={badge.name}
-                                  className="w-14 h-14 rounded-full object-cover"
-                                />
-                              ) : badge._isSecret ? (
-                                <Mic className="w-7 h-7 text-primary/70" />
-                              ) : (
-                                PLACEHOLDER_ICONS[('category' in badge ? badge.category : 'artists') as BadgeCategory]
-                              )}
-                            </div>
-                            <p className="text-[11px] font-medium text-foreground leading-tight">
-                              {badge.name}{'scope' in badge && badge.scope === 'year' && 'scope_year' in badge && badge.scope_year ? ` [${badge.scope_year}]` : ''}
-                            </p>
+                        {data.secretArtists.length > 0 && (
+                          <div>
+                            <dt>Secret</dt>
+                            <dd>{secretTotalUnlocked}</dd>
                           </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Category breakdown */}
-                  {categoryProgress.length > 0 && (
-                    <div className="space-y-3">
-                      <h2 className="text-sm font-semibold text-foreground">
-                        Category Breakdown
-                      </h2>
-                      <Card>
-                        <CardContent className="py-4 space-y-3">
-                          {categoryProgress.map(({ category, unlocked, total }) => {
-                            const meta = CATEGORY_META[category]
-                            const pct = total > 0 ? (unlocked / total) * 100 : 0
-                            return (
-                              <div key={category} className="space-y-1">
-                                <div className="flex items-center justify-between text-sm">
-                                  <span className="flex items-center gap-2">
-                                    <span>{meta.icon}</span>
-                                    <span className="font-medium text-foreground">
-                                      {meta.label}
-                                    </span>
-                                  </span>
-                                  <span className="text-xs text-muted-foreground">
-                                    {unlocked}/{total}
-                                  </span>
-                                </div>
-                                <div className="h-2 bg-muted rounded-full overflow-hidden">
-                                  <div
-                                    className="h-full bg-primary/70 rounded-full transition-all duration-500"
-                                    style={{ width: `${pct}%` }}
-                                  />
-                                </div>
-                              </div>
-                            )
-                          })}
-                        </CardContent>
-                      </Card>
-                    </div>
-                  )}
-
-                  {/* Scope breakdown (Lifetime + years) */}
-                  <div className="space-y-3">
-                    <h2 className="text-sm font-semibold text-foreground">
-                      By Scope
-                    </h2>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                      {/* Lifetime chip */}
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('lifetime')}
-                        className="bg-card border border-border rounded-lg p-3 text-left hover:border-primary/40 transition-colors"
-                      >
-                        <p className="text-xs text-muted-foreground">
-                          Lifetime
-                        </p>
-                        <p className="text-lg font-bold text-foreground">
-                          {data.summary.lifetimeUnlocked}
-                          <span className="text-sm font-normal text-muted-foreground">
-                            /{data.summary.lifetimeTotal}
-                          </span>
-                        </p>
-                        <div className="mt-1 h-1.5 bg-muted rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-primary rounded-full"
-                            style={{
-                              width: `${(data.summary.lifetimeUnlocked / data.summary.lifetimeTotal) * 100}%`,
-                            }}
-                          />
+                        )}
+                        <div>
+                          <dt>Categories</dt>
+                          <dd>{categoryProgress.length}</dd>
                         </div>
-                      </button>
+                    </dl>
+                  </section>
+                )}
 
-                      {/* Year chips */}
-                      {data.summary.unlockedByYear.map(
-                        ({ year, unlocked, total }) => (
-                          <button
-                            key={year}
-                            type="button"
-                            onClick={() => setActiveTab(year)}
-                            className="bg-card border border-border rounded-lg p-3 text-left hover:border-primary/40 transition-colors"
+                {allRecentlyUnlocked.length > 0 && (
+                  <section aria-labelledby="badges-recent-heading" className="badges-recent">
+                    <h2 id="badges-recent-heading" className="badges-heading">
+                      <Sparkles aria-hidden="true" className="w-4 h-4" />
+                      Recently unlocked
+                    </h2>
+                    <ul className="badges-showcase">
+                      {allRecentlyUnlocked.map((badge, i) => {
+                        const isNew = newlySet.has(badge.key)
+                        const yearLabel =
+                          'scope' in badge && badge.scope === 'year' && 'scope_year' in badge && badge.scope_year
+                            ? ` [${badge.scope_year}]`
+                            : ''
+                        return (
+                          <li
+                            key={`${badge.key}-${('scope_year' in badge ? badge.scope_year : undefined) ?? 'secret'}`}
+                            className={`badges-showcase-item ${i === 0 ? 'badges-showcase-lead' : ''}`}
                           >
-                            <p className="text-xs text-muted-foreground">
-                              {year}
-                            </p>
-                            <p className="text-lg font-bold text-foreground">
-                              {unlocked}
-                              <span className="text-sm font-normal text-muted-foreground">
-                                /{total}
-                              </span>
-                            </p>
-                            <div className="mt-1 h-1.5 bg-muted rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-primary rounded-full"
-                                style={{
-                                  width: `${total > 0 ? (unlocked / total) * 100 : 0}%`,
-                                }}
-                              />
+                            <Medal
+                              state="unlocked"
+                              secret={badge._isSecret}
+                              size={i === 0 ? 84 : 64}
+                              imageUrl={badge.image_url}
+                              proxy={badge._isSecret}
+                              alt={badge.name}
+                              fallback={
+                                badge._isSecret ? (
+                                  <Mic className="w-7 h-7" />
+                                ) : (
+                                  PLACEHOLDER_ICONS[('category' in badge ? badge.category : 'artists') as BadgeCategory]
+                                )
+                              }
+                            />
+                            <div className="badges-showcase-text">
+                              <p className="badges-showcase-name">
+                                {badge.name}
+                                {yearLabel}
+                              </p>
+                              {badge.unlocked_at && (
+                                <p className="badges-showcase-date">{formatDate(badge.unlocked_at)}</p>
+                              )}
+                              {isNew && <span className="badge-new">New</span>}
                             </div>
-                          </button>
-                        ),
-                      )}
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </section>
+                )}
+              </div>
 
-                      {/* Secret chip */}
-                      {data.secretArtists.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('secret')}
-                          className="bg-card border border-border rounded-lg p-3 text-left hover:border-primary/40 transition-colors"
-                        >
-                          <p className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Lock className="w-3 h-3" /> Secret
-                          </p>
-                          <p className="text-lg font-bold text-foreground">
-                            {secretUnlocked + yearlySecretUnlocked}
-                            <span className="text-sm font-normal text-muted-foreground">
-                              /?
-                            </span>
-                          </p>
-                        </button>
-                      )}
-                    </div>
+              <aside className="badges-overview-aside">
+                {categoryProgress.length > 0 && (
+                  <section aria-labelledby="badges-cat-heading">
+                    <h2 id="badges-cat-heading" className="badges-heading">By category</h2>
+                    <ul className="badge-cat-grid">
+                      {categoryProgress.map(({ category, unlocked, total }) => {
+                        const meta = CATEGORY_META[category]
+                        const pct = total > 0 ? (unlocked / total) * 100 : 0
+                        return (
+                          <li key={category} className="badge-cat-tile">
+                            <span className="badge-cat-icon" aria-hidden="true">{meta.icon}</span>
+                            <span className="badge-cat-label">{meta.label}</span>
+                            <span className="badge-cat-count">{unlocked}/{total}</span>
+                            <ProgressBar decorative value={pct} size="sm" className="badge-cat-bar" />
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </section>
+                )}
+
+                <section aria-labelledby="badges-scope-heading">
+                  <h2 id="badges-scope-heading" className="badges-heading">By scope</h2>
+                  <div className="badge-scope-grid">
+                    <ScopeTile
+                      label="Lifetime"
+                      unlocked={data.summary.lifetimeUnlocked}
+                      total={data.summary.lifetimeTotal}
+                      onClick={() => setActiveTab('lifetime')}
+                    />
+                    {data.summary.unlockedByYear.map(({ year, unlocked, total }) => (
+                      <ScopeTile
+                        key={year}
+                        label={String(year)}
+                        unlocked={unlocked}
+                        total={total}
+                        onClick={() => setActiveTab(year)}
+                      />
+                    ))}
+                    {data.secretArtists.length > 0 && (
+                      <ScopeTile
+                        label="Secret"
+                        icon={<Lock aria-hidden="true" className="w-3 h-3" />}
+                        unlocked={secretTotalUnlocked}
+                        total={null}
+                        onClick={() => setActiveTab('secret')}
+                      />
+                    )}
                   </div>
-                </>
-              )}
-
-              {/* ===== LIFETIME TAB ===== */}
-              {activeTab === 'lifetime' && (
-                <BadgeGrid
-                  badges={data.lifetime}
-                  sectionLabel="Lifetime"
-                  unlocked={data.summary.lifetimeUnlocked}
-                  total={data.summary.lifetimeTotal}
-                  secretBadges={lifetimeSecrets}
-                />
-              )}
-
-              {/* ===== YEAR TABS ===== */}
-              {typeof activeTab === 'number' && (() => {
-                const yg = data.years.find((y) => y.year === activeTab)
-                if (!yg) return null
-                const yearStats = data.summary.unlockedByYear.find(
-                  (u) => u.year === activeTab,
-                )
-                const yearSecrets = data.secretArtists.filter(
-                  (s) => s.scope === 'year' && s.scope_year === activeTab,
-                )
-                return (
-                  <BadgeGrid
-                    badges={yg.badges}
-                    sectionLabel={String(activeTab)}
-                    unlocked={yearStats?.unlocked ?? 0}
-                    total={yearStats?.total ?? yg.badges.length}
-                    secretBadges={yearSecrets}
-                  />
-                )
-              })()}
-
-              {/* ===== SECRET TAB ===== */}
-              {activeTab === 'secret' && (
-                <SecretBadgesTab
-                  badges={data.secretArtists}
-                />
-              )}
+                </section>
+              </aside>
             </div>
-          </>
-        )}
+          )}
+
+          {/* ===== LIFETIME TAB ===== */}
+          {activeTab === 'lifetime' && (
+            <BadgeGrid
+              key="lifetime"
+              badges={data.lifetime}
+              sectionLabel="Lifetime"
+              unlocked={data.summary.lifetimeUnlocked}
+              total={data.summary.lifetimeTotal}
+              secretBadges={lifetimeSecrets}
+            />
+          )}
+
+          {/* ===== YEAR TABS ===== */}
+          {typeof activeTab === 'number' && (() => {
+            const yg = data.years.find((y) => y.year === activeTab)
+            if (!yg) return null
+            const yearStats = data.summary.unlockedByYear.find(
+              (u) => u.year === activeTab,
+            )
+            const yearSecrets = data.secretArtists.filter(
+              (s) => s.scope === 'year' && s.scope_year === activeTab,
+            )
+            return (
+              <BadgeGrid
+                key={activeTab}
+                badges={yg.badges}
+                sectionLabel={String(activeTab)}
+                unlocked={yearStats?.unlocked ?? 0}
+                total={yearStats?.total ?? yg.badges.length}
+                secretBadges={yearSecrets}
+              />
+            )
+          })()}
+
+          {/* ===== SECRET TAB ===== */}
+          {activeTab === 'secret' && (
+            <SecretBadgesTab badges={data.secretArtists} />
+          )}
+        </div>
+      )}
     </ProfileShell>
+  )
+}
+
+// ---- Shared presentational pieces ----
+
+function ProgressRing({ percent }: { percent: number }) {
+  const r = 42
+  const c = 2 * Math.PI * r
+  return (
+    <div className="badges-ring" aria-hidden="true">
+      <svg viewBox="0 0 100 100">
+        <circle className="badges-ring-track" cx="50" cy="50" r={r} />
+        <circle
+          className="badges-ring-value"
+          cx="50"
+          cy="50"
+          r={r}
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - percent / 100)}
+        />
+      </svg>
+      <span>{percent}%</span>
+    </div>
+  )
+}
+
+/** Round badge artwork (or a category placeholder) in unlocked / locked / secret states. */
+function Medal({
+  state,
+  secret = false,
+  size = 64,
+  imageUrl,
+  proxy = false,
+  alt,
+  fallback,
+}: {
+  state: 'unlocked' | 'locked'
+  secret?: boolean
+  size?: number
+  imageUrl?: string | null
+  proxy?: boolean
+  alt: string
+  fallback: ReactNode
+}) {
+  const src = imageUrl ? (proxy ? `/api/image-proxy?url=${encodeURIComponent(imageUrl)}` : imageUrl) : null
+  return (
+    <span
+      className={`badge-medal badge-medal-${state} ${secret ? 'badge-medal-secret' : ''}`}
+      style={{ ['--medal' as string]: `${size}px` }}
+    >
+      {state === 'unlocked' && src ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={alt} />
+      ) : (
+        <span aria-hidden="true" className="badge-medal-icon">{fallback}</span>
+      )}
+    </span>
+  )
+}
+
+function ScopeTile({
+  label,
+  icon,
+  unlocked,
+  total,
+  onClick,
+}: {
+  label: string
+  icon?: ReactNode
+  unlocked: number
+  total: number | null
+  onClick: () => void
+}) {
+  const pct = total && total > 0 ? (unlocked / total) * 100 : 0
+  return (
+    <button type="button" onClick={onClick} className="badge-scope-tile">
+      <span className="badge-scope-label">{icon}{label}</span>
+      <span className="badge-scope-value">
+        {unlocked}
+        <span>/{total ?? '?'}</span>
+      </span>
+      {total !== null && (
+        <ProgressBar decorative value={pct} size="sm" />
+      )}
+    </button>
   )
 }
 
@@ -573,41 +621,55 @@ function BadgeGrid({
 }) {
   const grouped = groupByCategory(badges)
   const pct = total > 0 ? (unlocked / total) * 100 : 0
-  const hasSecrets = secretBadges && secretBadges.length > 0
+  const hasSecrets = !!secretBadges && secretBadges.length > 0
+  const [filter, setFilter] = useState<BadgeCategory | 'secret' | 'all'>('all')
+  const showGroup = (c: BadgeCategory | 'secret') => filter === 'all' || filter === c
+  const chipCount = grouped.length + (hasSecrets ? 1 : 0)
 
   return (
-    <div className="space-y-6">
+    <div className="badges-section">
       {/* Section header with progress */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-foreground">
-            {sectionLabel}
-          </h2>
-          <span className="text-sm text-muted-foreground">
-            {unlocked}/{total}
-          </span>
+      <header className="badges-section-head">
+        <div className="badges-section-title">
+          <h2>{sectionLabel}</h2>
+          <span>{unlocked}/{total} unlocked</span>
         </div>
-        <div className="h-2 bg-muted rounded-full overflow-hidden">
-          <div
-            className="h-full bg-primary rounded-full transition-all duration-500"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-      </div>
+        <ProgressBar decorative value={pct} size="lg" />
+      </header>
+
+      {/* Category navigation */}
+      {chipCount > 1 && (
+        <ChipGroup label="Filter by category" scroll className="badges-filter">
+          <FilterChip selected={filter === 'all'} onClick={() => setFilter('all')}>
+            All
+          </FilterChip>
+          {grouped.map(({ category }) => (
+            <FilterChip key={category} selected={filter === category} onClick={() => setFilter(category)}>
+              {CATEGORY_META[category].label}
+            </FilterChip>
+          ))}
+          {hasSecrets && (
+            <FilterChip selected={filter === 'secret'} icon={<Lock aria-hidden="true" />} onClick={() => setFilter('secret')}>
+              Secret
+            </FilterChip>
+          )}
+        </ChipGroup>
+      )}
 
       {/* Category groups */}
-      {grouped.map(({ category, badges: catBadges }) => {
+      {grouped.filter(({ category }) => showGroup(category)).map(({ category, badges: catBadges }) => {
         const meta = CATEGORY_META[category]
         const unlockedInCat = catBadges.filter((b) => b.unlocked).length
 
         return (
           <CollapsibleSection
             key={category}
-            icon={<span className="text-base">{meta.icon}</span>}
+            icon={meta.icon}
             label={meta.label}
             count={`${unlockedInCat}/${catBadges.length}`}
+            pct={(unlockedInCat / catBadges.length) * 100}
           >
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="badge-grid">
               {catBadges.map((badge) => (
                 <BadgeCard
                   key={`${badge.key}-${badge.scope_year ?? 'lt'}`}
@@ -620,13 +682,13 @@ function BadgeGrid({
       })}
 
       {/* Year-scoped secret badges inside year tab */}
-      {hasSecrets && (
+      {hasSecrets && showGroup('secret') && (
         <CollapsibleSection
           icon={<Lock className="w-4 h-4" />}
           label="Secret"
           count={`${secretBadges.filter((s) => s.unlocked).length}/?`}
         >
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="badge-grid">
             {secretBadges
               .filter((s) => s.unlocked)
               .map((badge) => (
@@ -635,21 +697,7 @@ function BadgeGrid({
                   badge={badge}
                 />
               ))}
-            {secretBadges.some((s) => !s.unlocked) && (
-              <Card className="opacity-60 grayscale">
-                <CardContent className="py-4 px-3 flex flex-col items-center text-center gap-2">
-                  <div className="text-3xl opacity-40">
-                    <Lock className="w-8 h-8 text-muted-foreground" />
-                  </div>
-                  <p className="text-sm font-semibold text-foreground leading-tight">
-                    ???
-                  </p>
-                  <p className="text-xs text-muted-foreground leading-snug">
-                    See the right artist to unlock
-                  </p>
-                </CardContent>
-              </Card>
-            )}
+            {secretBadges.some((s) => !s.unlocked) && <LockedPlaceholderCard />}
           </div>
         </CollapsibleSection>
       )}
@@ -663,39 +711,40 @@ function CollapsibleSection({
   icon,
   label,
   count,
+  pct,
   children,
   defaultOpen = true,
 }: {
   icon: ReactNode
   label: string
   count: string
+  pct?: number
   children: ReactNode
   defaultOpen?: boolean
 }) {
   const [open, setOpen] = useState(defaultOpen)
 
   return (
-    <div className="space-y-2">
+    <section className="badges-group">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 w-full text-left"
+        aria-expanded={open}
+        className="badges-group-head"
       >
-        {icon}
-        <h3 className="text-sm font-medium text-foreground">
-          {label}
-        </h3>
-        <span className="text-xs text-muted-foreground ml-auto mr-1">
-          {count}
-        </span>
+        <span className="badge-cat-icon" aria-hidden="true">{icon}</span>
+        <h3>{label}</h3>
+        <span className="badges-group-count">{count}</span>
+        {pct !== undefined && (
+          <ProgressBar decorative value={pct} size="sm" className="badges-group-bar" />
+        )}
         <ChevronDown
-          className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${
-            open ? '' : '-rotate-90'
-          }`}
+          aria-hidden="true"
+          className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${open ? '' : '-rotate-90'}`}
         />
       </button>
       {open && children}
-    </div>
+    </section>
   )
 }
 
@@ -703,46 +752,37 @@ function CollapsibleSection({
 
 function BadgeCard({ badge }: { badge: BadgeResponse }) {
   const placeholder = PLACEHOLDER_ICONS[badge.category]
+  const state = badge.unlocked ? 'unlocked' : 'locked'
 
   return (
-    <Card
-      className={`transition-all duration-200 ${
-        badge.unlocked
-          ? 'border-primary/40 bg-primary/5'
-          : 'opacity-60 grayscale'
-      }`}
-    >
-      <CardContent className="py-4 px-3 flex flex-col items-center text-center gap-2">
-        <div className={`text-3xl ${badge.unlocked ? '' : 'opacity-40'}`}>
-          {badge.image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={badge.image_url}
-              alt={badge.name}
-              className="w-12 h-12 rounded-full object-cover"
-            />
-          ) : badge.unlocked ? (
-            placeholder
-          ) : (
-            <Lock className="w-8 h-8 text-muted-foreground" />
-          )}
-        </div>
-
-        <p className="text-sm font-semibold text-foreground leading-tight">
-          {badge.name}
-        </p>
-
-        <p className="text-xs text-muted-foreground leading-snug">
-          {badge.description}
-        </p>
-
-        {badge.unlocked && badge.unlocked_at && (
-          <p className="text-[10px] text-primary/70 mt-1">
+    <article className={`badge-card badge-card-${state}`}>
+      <Medal
+        state={state}
+        imageUrl={badge.image_url}
+        alt={badge.name}
+        fallback={badge.unlocked ? placeholder : <Lock className="w-6 h-6" />}
+      />
+      <h4 className="badge-card-name">{badge.name}</h4>
+      <p className="badge-card-desc">{badge.description}</p>
+      <p className="badge-card-status">
+        {badge.unlocked && badge.unlocked_at ? (
+          <>
+            <Check aria-hidden="true" className="w-3 h-3" />
             Unlocked {formatDate(badge.unlocked_at)}
-          </p>
+          </>
+        ) : badge.unlocked ? (
+          <>
+            <Check aria-hidden="true" className="w-3 h-3" />
+            Unlocked
+          </>
+        ) : (
+          <>
+            <Lock aria-hidden="true" className="w-3 h-3" />
+            Locked
+          </>
         )}
-      </CardContent>
-    </Card>
+      </p>
+    </article>
   )
 }
 
@@ -766,15 +806,13 @@ function SecretBadgesTab({ badges }: { badges: SecretArtistBadge[] }) {
   const hasLocked = badges.some((b) => !b.unlocked)
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h2 className="text-lg font-semibold text-foreground flex items-center gap-2">
-          <Lock className="w-5 h-5" /> Secret Badges
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          {allUnlocked} unlocked — see the right artists to discover more
-        </p>
-      </div>
+    <div className="badges-section">
+      <header className="badges-section-head">
+        <div className="badges-section-title">
+          <h2>Secret badges</h2>
+          <span>{allUnlocked} unlocked — see the right artists to discover more</span>
+        </div>
+      </header>
 
       {/* Lifetime secrets */}
       {lifetimeSecrets.length > 0 && (
@@ -783,7 +821,7 @@ function SecretBadgesTab({ badges }: { badges: SecretArtistBadge[] }) {
           label="Lifetime"
           count={`${lifetimeSecrets.filter((s) => s.unlocked).length}/?`}
         >
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="badge-grid">
             {lifetimeSecrets
               .filter((s) => s.unlocked)
               .map((badge) => (
@@ -806,7 +844,7 @@ function SecretBadgesTab({ badges }: { badges: SecretArtistBadge[] }) {
             label={String(year)}
             count={`${yearBadges.filter((s) => s.unlocked).length}/?`}
           >
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <div className="badge-grid">
               {yearBadges
                 .filter((s) => s.unlocked)
                 .map((badge) => (
@@ -825,11 +863,9 @@ function SecretBadgesTab({ badges }: { badges: SecretArtistBadge[] }) {
 
       {/* If no secrets at all yet but there are locked ones */}
       {allUnlocked === 0 && hasLocked && (
-        <div className="text-center py-8 text-muted-foreground">
-          <Lock className="w-10 h-10 mx-auto mb-3 opacity-40" />
-          <p className="text-sm">
-            No secret badges unlocked yet. Keep exploring!
-          </p>
+        <div className="badges-empty">
+          <Lock aria-hidden="true" className="w-8 h-8" />
+          <p>No secret badges unlocked yet. Keep exploring!</p>
         </div>
       )}
     </div>
@@ -840,56 +876,39 @@ function SecretBadgesTab({ badges }: { badges: SecretArtistBadge[] }) {
 
 function LockedPlaceholderCard() {
   return (
-    <Card className="opacity-60 grayscale">
-      <CardContent className="py-4 px-3 flex flex-col items-center text-center gap-2">
-        <div className="text-3xl opacity-40">
-          <Lock className="w-8 h-8 text-muted-foreground" />
-        </div>
-        <p className="text-sm font-semibold text-foreground leading-tight">
-          ???
-        </p>
-        <p className="text-xs text-muted-foreground leading-snug">
-          See the right artist to unlock
-        </p>
-      </CardContent>
-    </Card>
+    <article className="badge-card badge-card-locked badge-card-secret-locked">
+      <span className="badge-medal badge-medal-locked badge-medal-hidden">
+        <span aria-hidden="true" className="badge-medal-icon"><HelpCircle className="w-6 h-6" /></span>
+      </span>
+      <h4 className="badge-card-name">???</h4>
+      <p className="badge-card-desc">See the right artist to unlock</p>
+      <p className="badge-card-status">
+        <Lock aria-hidden="true" className="w-3 h-3" />
+        Secret
+      </p>
+    </article>
   )
 }
 
 // ---- Secret artist card ----
 
 function SecretArtistCard({ badge }: { badge: SecretArtistBadge }) {
-  const proxiedUrl = badge.image_url
-    ? `/api/image-proxy?url=${encodeURIComponent(badge.image_url)}`
-    : null
-
   return (
-    <Card className="border-primary/40 bg-primary/5 transition-all duration-200">
-      <CardContent className="py-4 px-3 flex flex-col items-center text-center gap-2">
-        <div className="w-12 h-12 rounded-full overflow-hidden bg-muted flex items-center justify-center">
-          {proxiedUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={proxiedUrl}
-              alt={badge.name}
-              className="w-12 h-12 rounded-full object-cover"
-            />
-          ) : (
-            <Mic className="w-6 h-6 text-primary/70" />
-          )}
-        </div>
-        <p className="text-sm font-semibold text-foreground leading-tight">
-          {badge.name}
-        </p>
-        <p className="text-xs text-muted-foreground leading-snug">
-          {badge.description}
-        </p>
-        {badge.unlocked_at && (
-          <p className="text-[10px] text-primary/70 mt-1">
-            Unlocked {formatDate(badge.unlocked_at)}
-          </p>
-        )}
-      </CardContent>
-    </Card>
+    <article className="badge-card badge-card-unlocked badge-card-secret">
+      <Medal
+        state="unlocked"
+        secret
+        imageUrl={badge.image_url}
+        proxy
+        alt={badge.name}
+        fallback={<Mic className="w-6 h-6" />}
+      />
+      <h4 className="badge-card-name">{badge.name}</h4>
+      <p className="badge-card-desc">{badge.description}</p>
+      <p className="badge-card-status">
+        <Check aria-hidden="true" className="w-3 h-3" />
+        {badge.unlocked_at ? `Unlocked ${formatDate(badge.unlocked_at)}` : 'Unlocked'}
+      </p>
+    </article>
   )
 }

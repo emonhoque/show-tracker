@@ -2,16 +2,18 @@
 
 import React, { useState, useRef, useCallback } from 'react'
 import Image from 'next/image'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/toast'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { AlertTriangle, Pencil, Trash2, Plus, X, Check, ChevronDown, Music, DollarSign, Users } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { NativeSelect } from '@/components/ui/select'
+import { CostCategoryIcon } from '@/components/CategoryIcon'
+import { Pencil, Trash2, Plus, X, Check, ChevronDown, Music, DollarSign, Users } from 'lucide-react'
 import { ImageModal } from '@/components/ImageModal'
 import {
   COST_CATEGORIES,
   getCategoryLabel,
-  getCategoryEmoji,
   parseAmountToMinorUnits,
   formatMinorUnits,
   formatMinorToDecimal,
@@ -19,6 +21,7 @@ import {
   type CostCategory,
 } from '@/lib/costs'
 import { formatNameForDisplay } from '@/lib/validation'
+import { ConcealedField, PrivateValue, useFinancialPrivacy } from '@/components/FinancialPrivacy'
 
 interface AddCostRowProps {
   showId: string
@@ -93,33 +96,34 @@ export function AddCostRow({ showId, onCostAdded }: AddCostRowProps) {
 
   if (!expanded) {
     return (
-      <button
+      <Button
+        type="button"
+        variant="outline"
         onClick={() => {
           setExpanded(true)
           setTimeout(() => amountRef.current?.focus(), 50)
         }}
-        className="w-full flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-muted/50 rounded-md transition-colors border border-dashed border-border"
+        className="w-full justify-start border-dashed bg-transparent text-muted-foreground hover:text-foreground"
       >
-        <Plus className="w-4 h-4" />
+        <Plus />
         Add cost
-      </button>
+      </Button>
     )
   }
 
   return (
-    <div className="space-y-2 p-3 bg-muted/30 rounded-md border border-border" onKeyDown={handleKeyDown}>
+    <div className="space-y-2 p-3 bg-muted/30 rounded-control border border-border" onKeyDown={handleKeyDown}>
       <div className="flex flex-col sm:flex-row gap-2">
-        <select
+        <NativeSelect
+          aria-label="Cost category"
           value={category}
           onChange={e => setCategory(e.target.value)}
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm min-w-[120px]"
+          wrapperClassName="sm:w-44"
         >
           {COST_CATEGORIES.map(cat => (
-            <option key={cat.value} value={cat.value}>
-              {cat.emoji} {cat.label}
-            </option>
+            <option key={cat.value} value={cat.value}>{cat.label}</option>
           ))}
-        </select>
+        </NativeSelect>
 
         <div className="flex-1 relative">
           <span className="absolute left-2 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
@@ -135,7 +139,9 @@ export function AddCostRow({ showId, onCostAdded }: AddCostRowProps) {
               setAmount(e.target.value)
               setError(null)
             }}
-            className={`pl-6 ${error ? 'border-danger' : ''}`}
+            aria-invalid={error ? true : undefined}
+            aria-label="Amount"
+            className="pl-6"
             disabled={submitting}
           />
         </div>
@@ -152,37 +158,31 @@ export function AddCostRow({ showId, onCostAdded }: AddCostRowProps) {
           disabled={submitting}
         />
 
-        <Button
-          size="sm"
+        <IconButton
+          label="Add cost"
+          variant="default"
           onClick={handleSubmit}
-          disabled={submitting || !amount}
-          className="h-9"
-          aria-label="Add cost"
+          loading={submitting}
+          disabled={!amount}
         >
-          {submitting ? (
-            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current" />
-          ) : (
-            <Check className="w-4 h-4" />
-          )}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
+          {!submitting && <Check />}
+        </IconButton>
+        <IconButton
+          label="Cancel"
+          variant="outline"
           onClick={() => {
             setExpanded(false)
             setAmount('')
             setNote('')
             setError(null)
           }}
-          className="h-9"
-          aria-label="Cancel"
         >
-          <X className="w-4 h-4" />
-        </Button>
+          <X />
+        </IconButton>
       </div>
 
       {error && (
-        <p className="text-xs text-danger">{error}</p>
+        <p role="alert" className="text-xs font-medium text-danger">{error}</p>
       )}
     </div>
   )
@@ -201,6 +201,7 @@ export function EditCostRow({ cost, onCostUpdated, onCancel }: EditCostRowProps)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const { showToast } = useToast()
+  const { revealed } = useFinancialPrivacy()
 
   const handleSubmit = useCallback(async () => {
     setError(null)
@@ -251,36 +252,43 @@ export function EditCostRow({ cost, onCostUpdated, onCancel }: EditCostRowProps)
   }
 
   return (
-    <div className="space-y-2 p-3 bg-blue-50/50 dark:bg-blue-950/20 rounded-md border border-blue-200 dark:border-blue-800" onKeyDown={handleKeyDown}>
+    <div className="space-y-2 p-3 bg-muted/40 rounded-control border border-border" onKeyDown={handleKeyDown}>
       <div className="flex flex-col sm:flex-row gap-2">
-        <select
+        <NativeSelect
+          aria-label="Cost category"
           value={category}
           onChange={e => setCategory(e.target.value as CostCategory)}
-          className="h-9 rounded-md border border-input bg-background px-2 text-sm min-w-[120px]"
+          wrapperClassName="sm:w-44"
         >
           {COST_CATEGORIES.map(cat => (
-            <option key={cat.value} value={cat.value}>
-              {cat.emoji} {cat.label}
-            </option>
+            <option key={cat.value} value={cat.value}>{cat.label}</option>
           ))}
-        </select>
+        </NativeSelect>
 
         <div className="flex-1 relative">
-          <span className="absolute left-2 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
-            $
-          </span>
-          <Input
-            type="text"
-            inputMode="decimal"
-            placeholder="0.00"
-            value={amount}
-            onChange={e => {
-              setAmount(e.target.value)
-              setError(null)
-            }}
-            className={`pl-6 ${error ? 'border-danger' : ''}`}
-            disabled={submitting}
-          />
+          {revealed ? (
+            <>
+              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-sm text-muted-foreground pointer-events-none">
+                $
+              </span>
+              <Input
+                type="text"
+                inputMode="decimal"
+                placeholder="0.00"
+                value={amount}
+                onChange={e => {
+                  setAmount(e.target.value)
+                  setError(null)
+                }}
+                aria-invalid={error ? true : undefined}
+            aria-label="Amount"
+            className="pl-6"
+                disabled={submitting}
+              />
+            </>
+          ) : (
+            <ConcealedField />
+          )}
         </div>
       </div>
 
@@ -295,19 +303,15 @@ export function EditCostRow({ cost, onCostUpdated, onCancel }: EditCostRowProps)
           disabled={submitting}
         />
 
-        <Button size="sm" onClick={handleSubmit} disabled={submitting || !amount} className="h-9" aria-label="Save changes">
-          {submitting ? (
-            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current" />
-          ) : (
-            <Check className="w-4 h-4" />
-          )}
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel} className="h-9" aria-label="Cancel">
-          <X className="w-4 h-4" />
-        </Button>
+        <IconButton label="Save changes" variant="default" onClick={handleSubmit} loading={submitting} disabled={!amount}>
+          {!submitting && <Check />}
+        </IconButton>
+        <IconButton label="Cancel" variant="outline" onClick={onCancel}>
+          <X />
+        </IconButton>
       </div>
 
-      {error && <p className="text-xs text-danger">{error}</p>}
+      {error && <p role="alert" className="text-xs font-medium text-danger">{error}</p>}
     </div>
   )
 }
@@ -348,33 +352,24 @@ export function DeleteCostDialog({ open, onOpenChange, cost, onDeleted }: Delete
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] max-w-md mx-auto">
-        <DialogHeader>
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-danger" />
-            <DialogTitle>Delete Cost</DialogTitle>
-          </div>
-          <DialogDescription>
-            {cost && (
-              <>
-                Are you sure you want to delete this {getCategoryLabel(cost.category)} cost of{' '}
-                <strong>{formatMinorUnits(cost.amount_minor)}</strong>?
-                This action cannot be undone.
-              </>
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="flex flex-row justify-end gap-2 pt-4">
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
-            Cancel
-          </Button>
-          <Button variant="destructive" onClick={handleConfirm} disabled={loading}>
-            {loading ? 'Deleting...' : 'Delete'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Delete Cost"
+      description={
+        cost && (
+          <>
+            Are you sure you want to delete this {getCategoryLabel(cost.category)} cost of{' '}
+            <strong><PrivateValue size="sm">{formatMinorUnits(cost.amount_minor)}</PrivateValue></strong>?
+            This action cannot be undone.
+          </>
+        )
+      }
+      confirmLabel="Delete"
+      loadingLabel="Deleting..."
+      loading={loading}
+      onConfirm={handleConfirm}
+    />
   )
 }
 
@@ -403,32 +398,20 @@ export function CostItemRow({ cost, onUpdated, onDelete }: CostItemRowProps) {
   return (
     <div className="px-3 py-2 text-sm hover:bg-muted/30 rounded-md group">
       <div className="flex items-center gap-2">
-        <span className="text-base" title={getCategoryLabel(cost.category)}>
-          {getCategoryEmoji(cost.category)}
-        </span>
+        <CostCategoryIcon category={cost.category} className="size-4 shrink-0 text-muted-foreground" />
         <span className="text-muted-foreground min-w-[80px]">
           {getCategoryLabel(cost.category)}
         </span>
         <span className="font-medium flex-1">
-          {formatMinorUnits(cost.amount_minor)}
+          <PrivateValue size="sm">{formatMinorUnits(cost.amount_minor)}</PrivateValue>
         </span>
-        <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
-          <button
-            onClick={() => setEditing(true)}
-            className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
-            title="Edit"
-            aria-label="Edit cost"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={() => onDelete(cost)}
-            className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-950/30 text-muted-foreground hover:text-danger"
-            title="Delete"
-            aria-label="Delete cost"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+        <div className="flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover:opacity-100">
+          <IconButton label="Edit cost" size="icon-sm" onClick={() => setEditing(true)} className="text-muted-foreground">
+            <Pencil />
+          </IconButton>
+          <IconButton label="Delete cost" size="icon-sm" onClick={() => onDelete(cost)} className="text-muted-foreground hover:bg-danger/12 hover:text-danger">
+            <Trash2 />
+          </IconButton>
         </div>
       </div>
       {cost.note && (
@@ -510,7 +493,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
 
   return (
     <>
-      <div className="bg-card rounded-lg border border-border overflow-hidden">
+      <div className="bg-card rounded-card border border-border overflow-hidden">
         <button
           onClick={() => setExpanded(!expanded)}
           className="w-full flex items-center gap-3 p-4 text-left hover:bg-muted/30 transition-colors"
@@ -547,7 +530,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
           <div className="flex items-center gap-2 flex-shrink-0">
             {totalCents > 0 && (
               <span className="text-sm font-medium text-muted-foreground">
-                {formatMinorUnits(totalCents)}
+                <PrivateValue size="sm">{formatMinorUnits(totalCents)}</PrivateValue>
               </span>
             )}
             <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
@@ -601,12 +584,9 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {attendees.map(name => (
-                    <span
-                      key={name}
-                      className="px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 dark:bg-green-950/30 text-green-800 dark:text-green-300 border border-green-200 dark:border-green-800/30"
-                    >
+                    <Badge key={name} variant="success" className="rounded-full px-2 font-medium">
                       {formatNameForDisplay(name)}
-                    </span>
+                    </Badge>
                   ))}
                 </div>
               </div>
@@ -619,7 +599,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                 Costs
                 {totalCents > 0 && (
                   <span className="ml-auto text-sm font-semibold text-foreground">
-                    {formatMinorUnits(totalCents)}
+                    <PrivateValue size="sm">{formatMinorUnits(totalCents)}</PrivateValue>
                   </span>
                 )}
               </div>

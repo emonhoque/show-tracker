@@ -4,7 +4,9 @@ import { useState } from 'react'
 import { ActionButton } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Select, SelectContent, SelectOption, SelectTrigger } from '@/components/ui/select'
+import { NativeSelect } from '@/components/ui/select'
+import { Field } from '@/components/ui/form'
+import { Alert } from '@/components/ui/alert'
 import { Show } from '@/lib/types'
 import { 
   showToCalendarEvent, 
@@ -16,7 +18,7 @@ import {
   getDefaultDuration,
   CalendarExportOptions 
 } from '@/lib/calendar'
-import { Calendar, Download, ExternalLink, Clock, MapPin, AlertCircle } from 'lucide-react'
+import { Calendar, Download, ExternalLink, MapPin } from 'lucide-react'
 import { useToast } from '@/components/ui/toast'
 
 interface ExportToCalendarProps {
@@ -105,10 +107,7 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
         </CardHeader>
         <CardContent className="space-y-4">
           {validationError && (
-            <div className="flex items-center gap-2 p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 rounded-lg">
-              <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
-              <p className="text-sm text-red-600 dark:text-red-400">{validationError}</p>
-            </div>
+            <Alert tone="danger">{validationError}</Alert>
           )}
           
           <div className="space-y-3">
@@ -131,25 +130,13 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
             </ActionButton>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium flex items-center gap-2">
-              <Clock className="h-4 w-4" />
-              Approximate Duration
-            </label>
-            <Select value={duration.toString()} onChange={(value) => setDuration(Number(value))}>
-              <SelectTrigger>
-                {duration} hour{duration !== 1 ? 's' : ''}
-              </SelectTrigger>
-              <SelectContent>
-                <SelectOption value="1">1 hour</SelectOption>
-                <SelectOption value="2">2 hours</SelectOption>
-                <SelectOption value="3">3 hours</SelectOption>
-                <SelectOption value="4">4 hours</SelectOption>
-                <SelectOption value="5">5 hours</SelectOption>
-                <SelectOption value="6">6 hours</SelectOption>
-              </SelectContent>
-            </Select>
-          </div>
+          <Field label="Approximate duration">
+              <NativeSelect value={duration.toString()} onChange={(e) => setDuration(Number(e.target.value))}>
+                {[1, 2, 3, 4, 5, 6].map(hours => (
+                  <option key={hours} value={hours}>{hours} hour{hours !== 1 ? 's' : ''}</option>
+                ))}
+              </NativeSelect>
+            </Field>
 
           <div className="text-xs text-muted-foreground space-y-1">
             <div className="flex items-center gap-2">
@@ -185,10 +172,7 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
         
         <div className="space-y-4">
           {validationError && (
-            <div className="flex items-center gap-2 p-3 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 rounded-lg">
-              <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
-              <p className="text-sm text-red-600 dark:text-red-400">{validationError}</p>
-            </div>
+            <Alert tone="danger">{validationError}</Alert>
           )}
 
           <div className="space-y-3">
@@ -211,25 +195,13 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
             </ActionButton>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-sm font-medium flex items-center gap-2">
-              <Clock className="h-4 w-4" />
-              Approximate Duration
-            </label>
-            <Select value={duration.toString()} onChange={(value) => setDuration(Number(value))}>
-              <SelectTrigger>
-                {duration} hour{duration !== 1 ? 's' : ''}
-              </SelectTrigger>
-              <SelectContent>
-                <SelectOption value="1">1 hour</SelectOption>
-                <SelectOption value="2">2 hours</SelectOption>
-                <SelectOption value="3">3 hours</SelectOption>
-                <SelectOption value="4">4 hours</SelectOption>
-                <SelectOption value="5">5 hours</SelectOption>
-                <SelectOption value="6">6 hours</SelectOption>
-              </SelectContent>
-            </Select>
-          </div>
+          <Field label="Approximate duration">
+              <NativeSelect value={duration.toString()} onChange={(e) => setDuration(Number(e.target.value))}>
+                {[1, 2, 3, 4, 5, 6].map(hours => (
+                  <option key={hours} value={hours}>{hours} hour{hours !== 1 ? 's' : ''}</option>
+                ))}
+              </NativeSelect>
+            </Field>
 
           <div className="text-xs text-muted-foreground space-y-1">
             <div className="flex items-center gap-2">

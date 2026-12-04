@@ -1,0 +1,335 @@
+/* Recap: Phase 2 visual refresh only. Brings the existing statistics and
+   leaderboard into the V2 surfaces and tokens with flatter structure and
+   better desktop space use. The full Recap 2.0 overhaul is Phase 8, so this
+   stays deliberately small. */
+
+.recap-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.recap-years {
+  min-width: 0;
+}
+
+.recap-leader:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ---- Hero ---- */
+
+.recap-hero {
+  display: grid;
+  gap: 20px;
+  padding: 20px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  border-radius: var(--radius-card, 14px);
+  background: color-mix(in srgb, var(--primary) 7%, var(--card));
+}
+
+.recap-eyebrow {
+  color: var(--primary);
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.recap-hero-title {
+  margin-top: 4px;
+  color: var(--foreground);
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.recap-hero-note {
+  margin-top: 6px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.recap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.recap-rank {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.recap-rank svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--palette-warning);
+}
+
+.recap-hero-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  align-content: center;
+}
+
+.recap-hero-stats .recap-stat {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+@media (min-width: 900px) {
+  .recap-hero {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 32px;
+    padding: 24px;
+  }
+
+  .recap-hero-title {
+    font-size: 1.875rem;
+  }
+}
+
+/* ---- Statistics ---- */
+
+.recap-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.recap-section-title {
+  color: var(--foreground);
+  font-size: 1.0625rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.recap-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 760px) {
+  .recap-stat-grid {
+    grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
+  }
+}
+
+.recap-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control, 8px);
+  background: var(--card);
+}
+
+.recap-stat-label {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.recap-stat-value {
+  color: var(--foreground);
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Names and titles are text, not figures: smaller, and allowed to wrap. */
+.recap-stat-value-text {
+  font-size: 1.0625rem;
+  letter-spacing: -0.005em;
+}
+
+.recap-stat-note {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Panels (leaderboard, chart, artist lists) ---- */
+
+.recap-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .recap-split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+}
+
+.recap-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 14px);
+  background: var(--card);
+}
+
+.recap-panel-title {
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.recap-leaderboard {
+  display: flex;
+  flex-direction: column;
+}
+
+.recap-leader {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-chip, 6px);
+}
+
+.recap-leader:last-child {
+  border-bottom: 0;
+}
+
+.recap-leader-you {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.recap-leader-rank {
+  color: var(--muted-foreground);
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-leader-name {
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.recap-leader-count {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.recap-leader-bar {
+  grid-column: 2 / -1;
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+.recap-leader-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+
+.recap-footnote {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.recap-empty {
+  padding: 24px 8px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.recap-artists {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.recap-artists h4 {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+
+.recap-artists ol {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.recap-artist {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control, 8px);
+  background: var(--muted);
+}
+
+.recap-artist-rank {
+  width: 1.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.recap-artist-image {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.recap-artist-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.recap-artist-count {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+

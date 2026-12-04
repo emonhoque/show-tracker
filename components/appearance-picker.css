@@ -1,0 +1,217 @@
+/* Shared appearance picker: theme previews and a segmented mode control.
+   The preview colours are inline (they are the *other* themes' palettes, not
+   the active one); everything else uses the active theme's tokens. */
+
+.appearance {
+  display: grid;
+  gap: 20px;
+}
+
+.appearance-heading {
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.appearance-status {
+  margin-top: 2px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.appearance-group {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.appearance-group:disabled {
+  opacity: 0.6;
+}
+
+.appearance-legend {
+  padding: 0;
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+/* Visually hidden but focusable and keyboard-operable: native radio
+   semantics (arrow keys, grouping) come for free. */
+.appearance-radio {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- Theme previews ---- */
+
+.appearance-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: 10px;
+}
+
+.theme-option {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 14px);
+  background: var(--card);
+  cursor: pointer;
+}
+
+.theme-option:hover {
+  background: var(--muted);
+}
+
+.theme-option[data-selected='true'] {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+  background: var(--accent);
+}
+
+.theme-option:has(.appearance-radio:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.theme-preview {
+  display: grid;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid;
+  border-radius: 10px;
+  aspect-ratio: 16 / 10;
+  align-content: start;
+}
+
+.theme-preview-bar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 4px;
+  border: 1px solid;
+  border-radius: 5px;
+}
+
+.theme-preview-bar i {
+  display: block;
+  width: 10px;
+  height: 4px;
+  border-radius: 999px;
+}
+
+.theme-preview-bar i:first-child {
+  width: 14px;
+}
+
+.theme-preview-card {
+  display: grid;
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid;
+  border-radius: 6px;
+}
+
+.theme-preview-card b {
+  display: block;
+  width: 80%;
+  height: 4px;
+  border-radius: 999px;
+}
+
+.theme-preview-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 1px;
+}
+
+.theme-preview-row em {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.5625rem;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.theme-preview-swatches {
+  display: flex;
+  gap: 4px;
+}
+
+.theme-preview-swatches i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.theme-option-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  padding-inline: 2px;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.theme-option-label small {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.theme-option-check {
+  position: absolute;
+  inset: 12px 12px auto auto;
+  display: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.theme-option-check svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+.theme-option[data-selected='true'] .theme-option-check {
+  display: grid;
+}
+
+/* The appearance mode is the shared SegmentedControl. */
+
+.appearance-default-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.appearance-default-row .appearance-status {
+  margin-top: 0;
+}
+
+/* The default theme's card carries a quiet marker while the member follows it
+   (no explicit choice): a ring without the check, so it never reads as chosen. */
+.theme-option[data-current='true'] {
+  border-style: dashed;
+  border-color: var(--primary);
+}

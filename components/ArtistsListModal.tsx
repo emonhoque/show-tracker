@@ -6,10 +6,13 @@ import { Music, Search, X } from 'lucide-react'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { SearchField } from '@/components/ui/search-field'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { Artist } from '@/lib/types'
 import { normalizeReleaseSearch } from '@/lib/release-catalog'
 import { useToast } from '@/components/ui/toast'
+import { Spinner } from '@/components/ui/spinner'
 
 interface ArtistsListModalProps {
   onArtistRemoved?: (artistId: string) => void
@@ -23,6 +26,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
   const [search, setSearch] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
   const [isRemoving, setIsRemoving] = useState(false)
+  const [pendingRemoval, setPendingRemoval] = useState<Artist | null>(null)
   const { showToast } = useToast()
 
   const fetchArtists = useCallback(async () => {
@@ -82,8 +86,6 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
   }
 
   const handleRemoveArtist = async (artist: Artist) => {
-    if (!window.confirm(`Remove "${artist.artist_name}" and its releases from the community feed?`)) return
-
     setIsRemoving(true)
     try {
       const response = await fetch(`/api/artists/${artist.id}`, {
@@ -120,6 +122,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
       })
     } finally {
       setIsRemoving(false)
+      setPendingRemoval(null)
     }
   }
 
@@ -138,57 +141,27 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
         </DialogHeader>
         
         {!isLoading && !error && artists.length > 0 && (
-          <div className="artist-search" role="search" aria-label="Tracked artists">
-            <Search aria-hidden="true" className="music-search-icon" />
-            <Input
-              ref={searchRef}
-              type="search"
-              aria-label="Search tracked artists"
-              placeholder="Search tracked artists"
-              value={search}
-              onChange={event => setSearch(event.target.value)}
-            />
-            {search.length > 0 && (
-              <ActionButton
-                type="button"
-                variant="ghost"
-                iconOnly
-                className="music-search-clear"
-                aria-label="Clear artist search"
-                onClick={clearSearch}
-              >
-                <X aria-hidden="true" />
-              </ActionButton>
-            )}
-          </div>
+          <SearchField
+            ref={searchRef}
+            value={search}
+            onValueChange={setSearch}
+            label="Search tracked artists"
+            wrapperClassName="artist-search"
+          />
         )}
 
         <div className="min-h-0 max-h-[60dvh] overflow-y-auto pe-1">
           {isLoading ? (
             <div className="text-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mx-auto"></div>
+              <Spinner size="lg" className="mx-auto" />
               <p role="status" className="text-sm text-muted-foreground mt-2">Loading artists...</p>
             </div>
           ) : error ? (
-            <div className="text-center py-8">
-              <p className="text-danger mb-4">{error}</p>
-              <Button onClick={fetchArtists} size="sm">Try Again</Button>
-            </div>
+            <ErrorState title="Couldn't load artists" description={error} onRetry={fetchArtists} />
           ) : artists.length === 0 ? (
-            <div className="text-center py-8">
-              <Music className="h-12 w-12 text-muted-foreground/40 mx-auto mb-4" />
-              <h3 className="text-lg font-medium mb-2">No artists tracked</h3>
-              <p className="text-muted-foreground">
-                Add some artists to start tracking their releases!
-              </p>
-            </div>
+            <EmptyState icon={Music} title="No artists tracked" description="Add some artists to start tracking their releases." />
           ) : filteredArtists.length === 0 ? (
-            <div className="text-center py-8" role="status">
-              <Search className="h-12 w-12 text-muted-foreground/40 mx-auto mb-4" />
-              <h3 className="text-lg font-medium mb-2">No matching artists</h3>
-              <p className="text-muted-foreground mb-4">Try another artist name.</p>
-              <Button onClick={clearSearch} size="sm" variant="outline">Clear Search</Button>
-            </div>
+            <EmptyState icon={Search} title="No matching artists" description="Try another artist name." secondaryLabel="Clear search" onSecondary={clearSearch} />
           ) : (
             <ul className="tracked-artists-list">
               {filteredArtists.map((artist) => (
@@ -219,7 +192,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
                     variant="ghost"
                     iconOnly
                     disabled={isRemoving}
-                    onClick={() => handleRemoveArtist(artist)}
+                    onClick={() => setPendingRemoval(artist)}
                     aria-label={`Remove ${artist.artist_name}`}
                     className="text-danger hover:text-danger"
                   >
@@ -231,6 +204,21 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
           )}
         </div>
       </DialogContent>
+      <ConfirmDialog
+        open={pendingRemoval !== null}
+        onOpenChange={(next) => { if (!next && !isRemoving) setPendingRemoval(null) }}
+        title="Remove artist"
+        description={
+          <>
+            Remove <strong>&ldquo;{pendingRemoval?.artist_name}&rdquo;</strong> and its releases from the community
+            feed? Everyone in the group will stop seeing them.
+          </>
+        }
+        confirmLabel="Remove"
+        loadingLabel="Removing..."
+        loading={isRemoving}
+        onConfirm={() => { if (pendingRemoval) void handleRemoveArtist(pendingRemoval) }}
+      />
     </Dialog>
   )
 }

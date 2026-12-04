@@ -1,75 +1,90 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { MerchStats } from '@/lib/types'
 import { formatPriceMinor } from '@/lib/merch'
-import { ShoppingBag, DollarSign, Star, Sparkles, Palette } from 'lucide-react'
+import { PrivateValue } from '@/components/FinancialPrivacy'
+import { Skeleton } from '@/components/ui/skeleton'
+import { ShoppingBag, Wallet, Crown, Star, Sparkles, Palette } from 'lucide-react'
+import './merch.css'
 
 interface MerchStatsBarProps {
   stats: MerchStats | null
   loading: boolean
 }
 
+interface Stat {
+  key: string
+  icon: ReactNode
+  value: ReactNode
+  label: string
+}
+
 export function MerchStatsBar({ stats, loading }: MerchStatsBarProps) {
-  if (loading) {
+  if (loading && !stats) {
     return (
-      <div className="flex items-center gap-3 px-3 py-2 rounded-lg border border-border bg-card animate-pulse">
-        <div className="h-4 bg-muted rounded w-32"></div>
+      <div className="merch-stats" aria-hidden="true">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-[34px] rounded-lg" />
+        ))}
       </div>
     )
   }
 
   if (!stats || stats.totalItems === 0) return null
 
-  const chips: { icon: React.ReactNode; text: string }[] = [
+  const icon = (node: ReactNode) => <span className="merch-stat-icon" aria-hidden="true">{node}</span>
+
+  const items: Stat[] = [
     {
-      icon: <ShoppingBag className="w-3.5 h-3.5 text-blue-500" />,
-      text: `${stats.totalItems} item${stats.totalItems !== 1 ? 's' : ''}`,
+      key: 'items',
+      icon: icon(<ShoppingBag className="w-4 h-4" />),
+      value: stats.totalItems,
+      label: stats.totalQuantity > stats.totalItems ? `Items · ${stats.totalQuantity} pieces` : 'Items',
     },
   ]
 
   if (stats.totalSpent > 0) {
-    chips.push({
-      icon: <DollarSign className="w-3.5 h-3.5 text-green-500" />,
-      text: formatPriceMinor(stats.totalSpent),
+    items.push({
+      key: 'spent',
+      icon: icon(<Wallet className="w-4 h-4" />),
+      value: <PrivateValue size="lg">{formatPriceMinor(stats.totalSpent)}</PrivateValue>,
+      label: 'Total spent',
     })
   }
 
   if (stats.topArtist) {
-    chips.push({
-      icon: <span className="text-xs">🏆</span>,
-      text: stats.topArtist.name + (stats.topArtist.count > 1 ? ` (${stats.topArtist.count})` : ''),
+    items.push({
+      key: 'top',
+      icon: icon(<Crown className="w-4 h-4" />),
+      value: stats.topArtist.name,
+      label: stats.topArtist.count > 1 ? `Top artist · ${stats.topArtist.count} items` : 'Top artist',
     })
   }
 
   if (stats.signedCount > 0) {
-    chips.push({
-      icon: <Star className="w-3.5 h-3.5 text-yellow-500" />,
-      text: `${stats.signedCount} signed`,
-    })
+    items.push({ key: 'signed', icon: icon(<Star className="w-4 h-4" />), value: stats.signedCount, label: 'Signed' })
   }
 
   if (stats.limitedEditionCount > 0) {
-    chips.push({
-      icon: <Sparkles className="w-3.5 h-3.5 text-purple-500" />,
-      text: `${stats.limitedEditionCount} limited`,
-    })
+    items.push({ key: 'limited', icon: icon(<Sparkles className="w-4 h-4" />), value: stats.limitedEditionCount, label: 'Limited' })
   }
 
   if (stats.customCount > 0) {
-    chips.push({
-      icon: <Palette className="w-3.5 h-3.5 text-pink-500" />,
-      text: `${stats.customCount} custom`,
-    })
+    items.push({ key: 'custom', icon: icon(<Palette className="w-4 h-4" />), value: stats.customCount, label: 'Custom' })
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 rounded-lg border border-border bg-card text-sm">
-      {chips.map((chip, i) => (
-        <span key={i} className="flex items-center gap-1 text-foreground whitespace-nowrap">
-          {chip.icon}
-          <span>{chip.text}</span>
-        </span>
+    <section className="merch-stats" aria-label="Collection summary">
+      {items.map(({ key, icon: ic, value, label }) => (
+        <div key={key} className="merch-stat">
+          {ic}
+          <div className="merch-stat-text">
+            <div className="merch-stat-value">{value}</div>
+            <div className="merch-stat-label">{label}</div>
+          </div>
+        </div>
       ))}
-    </div>
+    </section>
   )
 }

@@ -1,26 +1,35 @@
 'use client'
 
-import { ShoppingBag } from 'lucide-react'
-import { Card, CardContent } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
+import { ShoppingBag, SearchX } from 'lucide-react'
+import { EmptyState } from '@/components/ui/state-panel'
 
 interface MerchEmptyStateProps {
   onAddItem?: () => void
+  /** Set when the collection has items but the active filters match none. */
+  filtered?: boolean
+  onClearFilters?: () => void
 }
 
-export function MerchEmptyState({ onAddItem }: MerchEmptyStateProps) {
+export function MerchEmptyState({ onAddItem, filtered = false, onClearFilters }: MerchEmptyStateProps) {
+  if (filtered) {
+    return (
+      <EmptyState
+        icon={SearchX}
+        title="No items match"
+        description="Try a different search, category or artist, or clear the filters to see your whole collection."
+        secondaryLabel={onClearFilters ? 'Clear filters' : undefined}
+        onSecondary={onClearFilters}
+      />
+    )
+  }
+
   return (
-    <Card>
-      <CardContent className="p-6 text-center">
-        <ShoppingBag className="h-12 w-12 text-muted-foreground/40 mx-auto mb-4" />
-        <h3 className="text-lg font-medium mb-2">No merch items yet</h3>
-        <p className="text-muted-foreground mb-4">
-          Start tracking your concert merch collection by adding your first item.
-        </p>
-        {onAddItem && (
-          <Button onClick={onAddItem}>Add First Item</Button>
-        )}
-      </CardContent>
-    </Card>
+    <EmptyState
+      icon={ShoppingBag}
+      title="No merch items yet"
+      description="Start tracking your concert merch collection by adding your first item."
+      actionLabel={onAddItem ? 'Add First Item' : undefined}
+      onAction={onAddItem}
+    />
   )
 }

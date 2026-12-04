@@ -1,0 +1,532 @@
+/* Badges: an achievement collection. Semantic tokens only, so unlocked,
+   locked, and secret states read correctly in every theme and appearance.
+   State is never carried by colour alone: each card also says Unlocked,
+   Locked, or Secret in text. */
+
+.badges-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* ---- Section navigation (Overview / Lifetime / years / Secret) ---- */
+
+.badges-nav {
+  scroll-snap-type: x proximity;
+  /* Soft edge fade hints that the row scrolls on narrow screens. */
+  mask-image: linear-gradient(to right, transparent 0, #000 16px, #000 calc(100% - 24px), transparent 100%);
+}
+
+.badges-nav > * {
+  scroll-snap-align: center;
+}
+
+/* Hero: overall completion. The ring sits beside the primary statistics
+   (count and note) at every width; the secondary stats run below on phones and
+   tuck under the note beside the ring from 480px, as on desktop. */
+.badges-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'ring summary'
+    'stats stats';
+  align-items: center;
+  gap: 12px 16px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  border-radius: var(--radius-card, 14px);
+  background: color-mix(in srgb, var(--primary) 7%, var(--card));
+}
+
+.badges-ring {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-area: ring;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+}
+
+.badges-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.badges-ring circle {
+  fill: none;
+  stroke-width: 9;
+}
+
+.badges-ring-track {
+  stroke: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+.badges-ring-value {
+  stroke: var(--primary);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 600ms ease;
+}
+
+.badges-ring span {
+  position: relative;
+  color: var(--foreground);
+  font-size: 1.0625rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.badges-hero-summary {
+  grid-area: summary;
+  min-width: 0;
+}
+
+.badges-hero-count strong {
+  color: var(--foreground);
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.badges-hero-count span {
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.badges-hero-note {
+  margin-top: 2px;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.badges-hero-stats {
+  grid-area: stats;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border));
+}
+
+.badges-hero-stats dt {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.badges-hero-stats dd {
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 480px) {
+  .badges-hero {
+    grid-template-areas:
+      'ring summary'
+      'ring stats';
+    gap: 0 18px;
+    padding: 18px;
+  }
+
+  .badges-ring {
+    width: 96px;
+    height: 96px;
+  }
+
+  .badges-ring span {
+    font-size: 1.25rem;
+  }
+
+  .badges-hero-stats {
+    margin-top: 12px;
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+
+/* Recently unlocked showcase */
+.badges-showcase {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.badges-showcase-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border));
+  border-radius: var(--radius-card, 14px);
+  background: var(--card);
+}
+
+.badges-showcase-lead {
+  grid-column: 1 / -1;
+  padding: 16px;
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+
+.badges-showcase-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.badges-showcase-name {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.badges-showcase-lead .badges-showcase-name {
+  font-size: 1.0625rem;
+}
+
+.badges-showcase-date {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.badge-new {
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.6875rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+@media (min-width: 640px) {
+  .badges-showcase {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Category progress tiles */
+.badge-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 8px;
+}
+
+.badge-cat-tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control, 8px);
+  background: var(--card);
+}
+
+.badge-cat-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--primary);
+}
+
+.badge-cat-label {
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.badge-cat-count {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge-cat-tile /* Scope tiles double as navigation into each year */
+.badge-scope-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: 8px;
+}
+
+.badge-scope-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control, 8px);
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
+}
+
+.badge-scope-tile:hover {
+  border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+  background: var(--muted);
+}
+
+.badge-scope-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.badge-scope-value {
+  color: var(--foreground);
+  font-size: 1.125rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.badge-scope-value span {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+/* ---- Lifetime / year / secret sections ---- */
+
+.badges-section {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.badges-section-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.badges-section-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.badges-section-title h2 {
+  color: var(--foreground);
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.badges-section-title span {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+@media (min-width: 1024px) {
+  .badges-filter {
+    margin-inline: 0;
+    padding-inline: 0;
+    flex-wrap: wrap;
+  }
+}
+
+.badges-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.badges-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  cursor: pointer;
+}
+
+.badges-group-head h3 {
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  font-weight: 750;
+}
+
+.badges-group-count {
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.badges-group-bar {
+  width: 56px;
+  flex: none;
+}
+
+/* ---- Badge grid and cards ---- */
+
+.badge-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .badge-grid {
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 12px;
+  }
+}
+
+.badge-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 14px);
+  background: var(--card);
+  text-align: center;
+}
+
+/* Unlocked: tinted surface, accent ring */
+.badge-card-unlocked {
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+}
+
+/* Locked: quiet and dashed, but text stays at full contrast and readable */
+.badge-card-locked {
+  border-style: dashed;
+  background: transparent;
+}
+
+.badge-card-name {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.badge-card-desc {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.badge-card-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 4px;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 650;
+}
+
+.badge-card-unlocked .badge-card-status svg {
+  color: var(--palette-success);
+}
+
+/* Medallion */
+.badge-medal {
+  --medal: 64px;
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--medal);
+  height: var(--medal);
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.badge-medal img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.badge-medal-unlocked {
+  background: color-mix(in srgb, var(--primary) 14%, var(--card));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 60%, transparent);
+  color: var(--primary);
+}
+
+.badge-medal-locked {
+  background: var(--muted);
+  box-shadow: 0 0 0 1px var(--border);
+  color: var(--muted-foreground);
+}
+
+/* Secret badges get a second, offset ring in the theme's warning tone */
+.badge-medal-secret {
+  overflow: visible;
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px color-mix(in srgb, var(--palette-warning) 75%, transparent);
+}
+
+.badge-medal-secret img {
+  border-radius: 50%;
+}
+
+/* Undiscovered secrets: hatched, like a covered answer */
+.badge-medal-hidden {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--foreground) 9%, transparent) 5px 7px
+  );
+}
+
+.badge-medal-icon {
+  display: grid;
+  place-items: center;
+}
+
+.badges-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badges-ring-value {
+    transition: none;
+  }
+}

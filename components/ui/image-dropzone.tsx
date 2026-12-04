@@ -1,0 +1,84 @@
+'use client'
+
+import * as React from 'react'
+import Image from 'next/image'
+import { ImagePlus, X } from 'lucide-react'
+
+import { cn } from '@/lib/utils'
+import { Button, IconButton } from '@/components/ui/button'
+
+/**
+ * Image upload area shared by the Add/Edit Show dialogs. With no image it is
+ * a dashed drop target whose file input is a real, focusable control (the
+ * whole area is its label, so click, Enter/Space and drag-and-drop all work);
+ * with an image it shows a contained preview plus Change and Remove actions.
+ * The caller owns the file state and validation.
+ */
+function ImageDropzone({
+  id,
+  label,
+  hint,
+  previewUrl,
+  hasImage,
+  onSelect,
+  onRemove,
+  dragHandlers,
+  className,
+}: {
+  /** Unique id for the file input (two dropzones may exist on a page). */
+  id: string
+  label: string
+  hint: string
+  previewUrl: string | null
+  hasImage: boolean
+  onSelect: (event: React.ChangeEvent<HTMLInputElement>) => void
+  onRemove: () => void
+  dragHandlers: Pick<React.ComponentProps<'label'>, 'onDragOver' | 'onDragEnter' | 'onDragLeave' | 'onDrop'>
+  className?: string
+}) {
+  return (
+    <div className={cn('grid gap-1.5', className)}>
+      <span className="text-sm font-medium text-foreground">{label}</span>
+      {!hasImage ? (
+        <label
+          htmlFor={id}
+          {...dragHandlers}
+          className="flex cursor-pointer flex-col items-center gap-1.5 rounded-control border-2 border-dashed border-border p-4 text-center text-sm text-muted-foreground transition-colors hover:border-primary hover:bg-accent hover:text-foreground has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring"
+        >
+          <input id={id} type="file" accept="image/*" onChange={onSelect} className="sr-only" />
+          <ImagePlus aria-hidden="true" className="size-5" />
+          <span>Click to upload or drag and drop</span>
+          <span className="text-xs">{hint}</span>
+        </label>
+      ) : (
+        <div className="grid gap-2">
+          {previewUrl && (
+            <div className="relative">
+              <Image
+                src={previewUrl}
+                alt="Poster preview"
+                width={400}
+                height={128}
+                className="max-h-32 w-full rounded-control bg-muted object-contain"
+              />
+              <IconButton label="Remove image" size="icon-sm" variant="secondary" onClick={onRemove} className="absolute right-2 top-2">
+                <X />
+              </IconButton>
+            </div>
+          )}
+          <div className="flex gap-2">
+            <input id={`${id}-change`} type="file" accept="image/*" onChange={onSelect} className="sr-only peer" />
+            <Button asChild variant="outline" className="flex-1 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
+              <label htmlFor={`${id}-change`}>Change Image</label>
+            </Button>
+            <Button type="button" variant="outline" onClick={onRemove} className="text-danger">
+              Remove
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export { ImageDropzone }

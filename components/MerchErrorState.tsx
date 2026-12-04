@@ -1,7 +1,6 @@
 'use client'
 
-import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
+import { ErrorState } from '@/components/ui/state-panel'
 
 interface MerchErrorStateProps {
   error: string
@@ -9,12 +8,5 @@ interface MerchErrorStateProps {
 }
 
 export function MerchErrorState({ error, onRetry }: MerchErrorStateProps) {
-  return (
-    <Card>
-      <CardContent className="p-6 text-center">
-        <p className="text-danger mb-4">{error}</p>
-        <Button onClick={onRetry}>Try Again</Button>
-      </CardContent>
-    </Card>
-  )
+  return <ErrorState title="Couldn't load your collection" description={error} onRetry={onRetry} />
 }

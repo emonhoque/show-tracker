@@ -63,7 +63,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const path = usePathname()
   // Every /auth/* route is a pre-authentication page except setup-profile, which only an
   // already-signed-in member reaches and which offers its own appearance selection (P2-15).
-  const accountPage = path === '/auth/setup-profile' || (path !== '/auth' && !path.startsWith('/auth/'))
+  // The development-only UI Kit changes themes locally (this browser's storage), never the account.
+  const accountPage = path === '/auth/setup-profile' || (path !== '/auth' && !path.startsWith('/auth/') && !path.startsWith('/dev/'))
   return (
     <PreferencesProvider key={accountPage ? 'account' : 'auth'} accountPage={accountPage}>
       {children}

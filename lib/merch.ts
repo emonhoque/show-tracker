@@ -1,27 +1,23 @@
 import type { MerchCategory, MerchCondition, PurchaseSource } from '@/lib/types'
 
 // ── Category definitions ────────────────────────────────
-export const MERCH_CATEGORIES: { value: MerchCategory; label: string; emoji: string }[] = [
-  { value: 'shirt', label: 'Shirt', emoji: '👕' },
-  { value: 'hoodie', label: 'Hoodie', emoji: '🧥' },
-  { value: 'vinyl', label: 'Vinyl', emoji: '💿' },
-  { value: 'poster', label: 'Poster', emoji: '🖼️' },
-  { value: 'hat', label: 'Hat', emoji: '🧢' },
-  { value: 'pin', label: 'Pin', emoji: '📌' },
-  { value: 'sticker', label: 'Sticker', emoji: '🏷️' },
-  { value: 'flag', label: 'Flag', emoji: '🚩' },
-  { value: 'jersey', label: 'Jersey', emoji: '🎽' },
-  { value: 'jacket', label: 'Jacket', emoji: '🧥' },
-  { value: 'accessory', label: 'Accessory', emoji: '💎' },
-  { value: 'other', label: 'Other', emoji: '📦' },
+export const MERCH_CATEGORIES: { value: MerchCategory; label: string }[] = [
+  { value: 'shirt', label: 'Shirt' },
+  { value: 'hoodie', label: 'Hoodie' },
+  { value: 'vinyl', label: 'Vinyl' },
+  { value: 'poster', label: 'Poster' },
+  { value: 'hat', label: 'Hat' },
+  { value: 'pin', label: 'Pin' },
+  { value: 'sticker', label: 'Sticker' },
+  { value: 'flag', label: 'Flag' },
+  { value: 'jersey', label: 'Jersey' },
+  { value: 'jacket', label: 'Jacket' },
+  { value: 'accessory', label: 'Accessory' },
+  { value: 'other', label: 'Other' },
 ]
 
 export function getCategoryLabel(category: string): string {
   return MERCH_CATEGORIES.find(c => c.value === category)?.label || category
-}
-
-export function getCategoryEmoji(category: string): string {
-  return MERCH_CATEGORIES.find(c => c.value === category)?.emoji || '📦'
 }
 
 // ── Condition definitions ───────────────────────────────
@@ -37,20 +33,16 @@ export function getConditionLabel(condition: string): string {
 }
 
 // ── Purchase source definitions ─────────────────────────
-export const PURCHASE_SOURCES: { value: PurchaseSource; label: string; emoji: string }[] = [
-  { value: 'concert', label: 'Concert', emoji: '🎤' },
-  { value: 'online', label: 'Online', emoji: '🛒' },
-  { value: 'resale', label: 'Resale', emoji: '🔄' },
-  { value: 'gift', label: 'Gift', emoji: '🎁' },
-  { value: 'other', label: 'Other', emoji: '📦' },
+export const PURCHASE_SOURCES: { value: PurchaseSource; label: string }[] = [
+  { value: 'concert', label: 'Concert' },
+  { value: 'online', label: 'Online' },
+  { value: 'resale', label: 'Resale' },
+  { value: 'gift', label: 'Gift' },
+  { value: 'other', label: 'Other' },
 ]
 
 export function getSourceLabel(source: string): string {
   return PURCHASE_SOURCES.find(s => s.value === source)?.label || source
-}
-
-export function getSourceEmoji(source: string): string {
-  return PURCHASE_SOURCES.find(s => s.value === source)?.emoji || '📦'
 }
 
 // ── Price helpers (mirror lib/costs.ts pattern) ─────────

@@ -7,6 +7,10 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 import { PageHeader } from '@/components/PageHeader'
 import { useToast } from '@/components/ui/toast'
+import { Spinner } from '@/components/ui/spinner'
+import { Badge } from '@/components/ui/badge'
+import { Field, FieldDescription } from '@/components/ui/form'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import {
   Search,
   Plus,
@@ -15,6 +19,7 @@ import {
   Loader2,
   Pencil,
   Check,
+  Music,
   X,
 } from 'lucide-react'
 
@@ -310,7 +315,7 @@ export default function BadgesAdminPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mx-auto" />
+          <Spinner size="lg" className="mx-auto" />
           <p className="mt-2 text-muted-foreground">Loading...</p>
         </div>
       </div>
@@ -341,11 +346,10 @@ export default function BadgesAdminPage() {
             {/* Spotify search */}
             {!selectedArtist && (
               <div className="space-y-2">
-                <label className="text-sm font-medium text-foreground">
-                  Search artist on Spotify
-                </label>
+                <span className="text-sm font-medium text-foreground">Search artist on Spotify</span>
                 <div className="flex gap-2">
                   <Input
+                    aria-label="Search artist on Spotify"
                     placeholder="Search for an artist..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -384,7 +388,7 @@ export default function BadgesAdminPage() {
                           />
                         ) : (
                           <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center text-xs">
-                            🎵
+                            <Music aria-hidden="true" className="size-4 text-muted-foreground" />
                           </div>
                         )}
                         <span className="text-sm font-medium truncate">
@@ -411,7 +415,7 @@ export default function BadgesAdminPage() {
                     />
                   ) : (
                     <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center">
-                      🎵
+                            <Music aria-hidden="true" className="size-4 text-muted-foreground" />
                     </div>
                   )}
                   <div className="flex-1 min-w-0">
@@ -431,60 +435,32 @@ export default function BadgesAdminPage() {
                   </Button>
                 </div>
 
-                <div>
-                  <label className="text-sm font-medium text-foreground">
-                    Badge Name
-                  </label>
+                <Field label="Badge Name">
                   <Input
                     value={badgeName}
                     onChange={(e) => setBadgeName(e.target.value)}
                     placeholder="e.g. Illenium Award"
                   />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-foreground">
-                    Description
-                  </label>
+                </Field>
+                <Field label="Description">
                   <Input
                     value={badgeDescription}
                     onChange={(e) => setBadgeDescription(e.target.value)}
                     placeholder="e.g. Saw Illenium live"
                   />
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-foreground">
-                    Unlock Type
-                  </label>
-                  <div className="flex gap-2 mt-1">
-                    <button
-                      type="button"
-                      onClick={() => setBadgeScope('lifetime')}
-                      className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${
-                        badgeScope === 'lifetime'
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border text-muted-foreground hover:bg-muted/50'
-                      }`}
-                    >
-                      Lifetime
-                      <p className="text-[10px] font-normal mt-0.5 opacity-70">
-                        Unlocks once, forever
-                      </p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setBadgeScope('year')}
-                      className={`flex-1 px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${
-                        badgeScope === 'year'
-                          ? 'border-primary bg-primary/10 text-primary'
-                          : 'border-border text-muted-foreground hover:bg-muted/50'
-                      }`}
-                    >
-                      Yearly
-                      <p className="text-[10px] font-normal mt-0.5 opacity-70">
-                        Unlocks each year seen
-                      </p>
-                    </button>
-                  </div>
+                </Field>
+                <div className="grid gap-1.5">
+                  <span className="text-sm font-medium text-foreground">Unlock Type</span>
+                  <SegmentedControl
+                    label="Unlock type"
+                    value={badgeScope}
+                    onValueChange={setBadgeScope}
+                    options={[{ value: 'lifetime', label: 'Lifetime' }, { value: 'year', label: 'Yearly' }]}
+                    className="w-full"
+                  />
+                  <FieldDescription>
+                    {badgeScope === 'lifetime' ? 'Unlocks once, forever.' : 'Unlocks each year the artist is seen.'}
+                  </FieldDescription>
                 </div>
                 <Button
                   onClick={createBadge}
@@ -537,8 +513,8 @@ export default function BadgesAdminPage() {
                             className="w-10 h-10 rounded-full object-cover mt-1"
                           />
                         ) : (
-                          <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-sm mt-1">
-                            🎵
+                          <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center mt-1">
+                            <Music aria-hidden="true" className="size-4 text-muted-foreground" />
                           </div>
                         )}
                         <div className="flex-1 min-w-0 space-y-2">
@@ -554,30 +530,13 @@ export default function BadgesAdminPage() {
                             placeholder="Description"
                             className="h-8 text-sm"
                           />
-                          <div className="flex gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setEditScope('lifetime')}
-                              className={`px-2 py-1 rounded text-[10px] font-medium border transition-colors ${
-                                editScope === 'lifetime'
-                                  ? 'border-amber-500 bg-amber-500/10 text-amber-500'
-                                  : 'border-border text-muted-foreground'
-                              }`}
-                            >
-                              Lifetime
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditScope('year')}
-                              className={`px-2 py-1 rounded text-[10px] font-medium border transition-colors ${
-                                editScope === 'year'
-                                  ? 'border-blue-500 bg-blue-500/10 text-blue-500'
-                                  : 'border-border text-muted-foreground'
-                              }`}
-                            >
-                              Yearly
-                            </button>
-                          </div>
+                          <SegmentedControl
+                            label="Unlock type"
+                            value={editScope}
+                            onValueChange={setEditScope}
+                            options={[{ value: 'lifetime', label: 'Lifetime' }, { value: 'year', label: 'Yearly' }]}
+                            className="h-9"
+                          />
                         </div>
                         <div className="flex gap-1 mt-1">
                           <Button
@@ -585,7 +544,7 @@ export default function BadgesAdminPage() {
                             size="sm"
                             onClick={saveEdit}
                             disabled={saving || !editName.trim() || !editDescription.trim()}
-                            className="text-green-500 hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-950/20 h-8 w-8 p-0"
+                            className="text-success hover:bg-success/12 hover:text-success h-8 w-8 p-0"
                             aria-label="Save changes"
                           >
                             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
@@ -613,8 +572,8 @@ export default function BadgesAdminPage() {
                             className="w-10 h-10 rounded-full object-cover"
                           />
                         ) : (
-                          <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-sm">
-                            🎵
+                          <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
+                            <Music aria-hidden="true" className="size-4 text-muted-foreground" />
                           </div>
                         )}
                         <div className="flex-1 min-w-0">
@@ -622,15 +581,9 @@ export default function BadgesAdminPage() {
                             <p className="font-medium text-sm truncate">
                               {def.name}
                             </p>
-                            <span
-                              className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded-full font-medium ${
-                                def.scope === 'year'
-                                  ? 'bg-blue-500/10 text-blue-500'
-                                  : 'bg-amber-500/10 text-amber-500'
-                              }`}
-                            >
+                            <Badge variant={def.scope === 'year' ? 'info' : 'warning'}>
                               {def.scope === 'year' ? 'Yearly' : 'Lifetime'}
-                            </span>
+                            </Badge>
                           </div>
                           <p className="text-xs text-muted-foreground truncate">
                             {def.description}
@@ -652,7 +605,7 @@ export default function BadgesAdminPage() {
                           variant="ghost"
                           size="sm"
                           onClick={() => deleteBadge(def)}
-                          className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20"
+                          className="text-danger hover:bg-danger/12 hover:text-danger"
                           aria-label={`Delete ${def.name}`}
                         >
                           <Trash2 className="w-4 h-4" />
