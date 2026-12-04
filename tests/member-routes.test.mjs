@@ -55,6 +55,8 @@ const tsxModules = [
   'components/ShowLineup.tsx',
   'components/ShowRsvp.tsx',
   'components/ShowAttendance.tsx',
+  'components/MemberIdentity.tsx',
+  'components/ui/avatar.tsx',
   'components/ui/button.tsx',
   'components/ui/oauth-provider-button.tsx',
 ].map(path => new URL(path, root).href)
@@ -81,6 +83,10 @@ const { POST } = await import('../app/api/rsvp/route.ts')
 const { POST: removeRsvp } = await import('../app/api/rsvp/remove/route.ts')
 const { ShowRsvp } = await import('../components/ShowRsvp.tsx')
 const { ShowAttendance } = await import('../components/ShowAttendance.tsx')
+const { MemberIdentity } = await import('../components/MemberIdentity.tsx')
+const { matchesAttendance, memberIdentityKey } = await import('../lib/rsvp-attendance.ts')
+const kitData = await import('../app/dev/ui-kit/kit-data.ts')
+const { GET: getUpcomingShows } = await import('../app/api/shows/upcoming/route.ts')
 const { OAuthProviderButton } = await import('../components/ui/oauth-provider-button.tsx')
 const { ShowCard } = await import('../components/ShowCard.tsx')
 const merch = await import('../app/api/merch/[id]/route.ts')
@@ -114,6 +120,8 @@ const { NextRequest } = await import('next/server')
 function request(method, body) {
   return new Request('http://localhost', { method, body: JSON.stringify(body) })
 }
+const identity = (displayName, userId = null, avatarUrl = null) => ({ userId, displayName, avatarUrl })
+const uuid = (n) => `30000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 test('shared RSVP controls select, change, and clear by pressing the same option again', () => {
   let status = null
@@ -207,7 +215,7 @@ test('Compact ShowCard handles bubbled clicks inside the actual Radix tab panel'
     return createElement(Tabs, { defaultValue: 'upcoming' },
       createElement(TabsContent, { value: 'upcoming' },
         createElement(ShowCard, {
-          compact, isPast: false, rsvps: { going: ['Alex', 'Sam'], maybe: [], not_going: [] },
+          compact, isPast: false, rsvps: { going: [identity('Alex', uuid(1)), identity('Sam', uuid(2))], maybe: [], not_going: [] },
           onRSVPUpdate: setStatus,
           show: {
             id: show, myStatus: status, title: 'Example Show', venue: 'Example Venue', city: 'Example City',
@@ -233,7 +241,8 @@ test('Compact ShowCard handles bubbled clicks inside the actual Radix tab panel'
   for (const surface of [
     card, card.querySelector('.show-info'), card.querySelector('.show-title'), card.querySelector('time'),
     card.querySelector('.show-venue'), card.querySelector('.show-attendance-label'),
-    card.querySelector('.show-attendance-group > span:last-child'),
+    card.querySelector('.show-attendance-members'), card.querySelector('[data-slot="member-identity"]'),
+    card.querySelector('[data-slot="member-identity"] > span:last-child'), card.querySelector('[data-slot="avatar"]'),
   ]) {
     assertExpanded(false)
     await click(surface)
@@ -279,15 +288,193 @@ test('Compact ShowCard handles bubbled clicks inside the actual Radix tab panel'
   assert.equal(card.querySelector('.show-expand'), null)
 })
 
-test('Compact attendance keeps status and count separate from the associated names', () => {
-  const html = renderToStaticMarkup(createElement(ShowAttendance, {
-    collapsed: true, isPast: false,
-    rsvps: { going: ['Alex', 'Sam'], maybe: ['Jordan'], not_going: [] },
-  }))
-  assert.match(html, /show-attendance-summary">2 going · 1 maybe/)
-  assert.match(html, /Going \(2\)<\/span><span>Alex, Sam<\/span>/)
-  assert.match(html, /Maybe \(1\)<\/span><span>Jordan<\/span>/)
-  assert.doesNotMatch(html, /Not Going \(0\)/)
+test('attendance shows status and count on their own line above inline avatar and name pairs', () => {
+  const rsvps = {
+    going: [identity('Alex', uuid(1), 'https://example.test/alex.webp'), identity('Sam', uuid(2))],
+    maybe: [identity('Jordan', uuid(3))],
+    not_going: [],
+  }
+  for (const [variant, size] of [['compact', 22], ['detailed', 26]]) {
+    const html = renderToStaticMarkup(createElement(ShowAttendance, { variant, isPast: false, rsvps }))
+    assert.match(html, new RegExp(`data-variant="${variant}"`))
+    assert.match(html, /show-attendance-label[^>]*>Going \(2\)<\/span><ul/)
+    assert.match(html, /show-attendance-label[^>]*>Maybe \(1\)<\/span><ul/)
+    assert.doesNotMatch(html, /Not Going/)
+    assert.doesNotMatch(html, /Community attendance|show-attendance-summary/)
+    assert.equal(html.split('data-slot="member-identity"').length - 1, 3)
+    assert.equal(html.split(`--avatar-size:${size}px`).length - 1, 3)
+    assert.match(html, /<img alt=""[^>]*src="https:\/\/example\.test\/alex\.webp"/)
+    // Initials replace a missing photo, and avatars stay decorative beside the visible name.
+    assert.match(html, /aria-hidden="true"[^>]*data-slot="avatar"[^>]*>S<\/span><span[^>]*>Sam<\/span>/)
+    assert.doesNotMatch(html, /<a |<button|border/)
+  }
+  const past = renderToStaticMarkup(createElement(ShowAttendance, { variant: 'detailed', isPast: true, rsvps }))
+  assert.match(past, /Went \(2\)/)
+  assert.match(past, /aria-label="Attendance"/)
+  for (const [isPast, text] of [[false, 'No responses yet'], [true, 'No attendance recorded']]) {
+    const empty = renderToStaticMarkup(createElement(ShowAttendance, {
+      variant: 'compact', isPast, rsvps: { going: [], maybe: [], not_going: [] },
+    }))
+    assert.match(empty, new RegExp(text))
+    assert.doesNotMatch(empty, /member-identity/)
+  }
+})
+
+test('members with the same display name stay separate people in attendance', () => {
+  const rsvps = {
+    going: [identity('Sam', uuid(1), 'https://example.test/one.webp'), identity('Sam', uuid(2)), identity('Sam')],
+    maybe: [], not_going: [],
+  }
+  const html = renderToStaticMarkup(createElement(ShowAttendance, { variant: 'detailed', isPast: false, rsvps }))
+  assert.match(html, /Going \(3\)/)
+  assert.equal(html.split('data-slot="member-identity"').length - 1, 3)
+  assert.equal(new Set(rsvps.going.map(memberIdentityKey)).size, 3)
+})
+
+test('member identity renders a clipped circular photo, or initials when it is missing, unsafe, or fails', async () => {
+  const photo = identity('Long Display Name With Several Words', uuid(1), 'https://example.test/photo.webp')
+  const html = renderToStaticMarkup(createElement(MemberIdentity, { member: photo }))
+  assert.match(html, /overflow-hidden rounded-full/)
+  assert.match(html, /size-\[var\(--avatar-size\)\]/)
+  assert.match(html, /object-cover/)
+  assert.match(html, /Long Display Name With Several Words<\/span>/)
+  for (const avatarUrl of [null, '', 'http://example.test/plain.png', '//example.test/protocol-relative.png', 'javascript:alert(1)']) {
+    const fallback = renderToStaticMarkup(createElement(MemberIdentity, { member: identity('élan vital', null, avatarUrl) }))
+    assert.doesNotMatch(fallback, /<img/)
+    assert.match(fallback, />ÉV<\/span>/)
+  }
+  assert.match(renderToStaticMarkup(createElement(MemberIdentity, { member: identity('   ') })), />\?<\/span>/)
+
+  // A photo that fails to load falls back to initials.
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
+  const saved = ['window', 'document', 'IS_REACT_ACT_ENVIRONMENT'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)])
+  Object.defineProperty(globalThis, 'window', { value: dom.window, configurable: true })
+  Object.defineProperty(globalThis, 'document', { value: dom.window.document, configurable: true })
+  Object.defineProperty(globalThis, 'IS_REACT_ACT_ENVIRONMENT', { value: true, configurable: true })
+  const { createRoot } = await import('react-dom/client')
+  const root = createRoot(dom.window.document.getElementById('root'))
+  try {
+    await act(() => root.render(createElement(MemberIdentity, { member: identity('Sam', uuid(1), 'https://example.test/broken.webp') })))
+    const img = dom.window.document.querySelector('img')
+    assert.ok(img)
+    await act(async () => { img.dispatchEvent(new dom.window.Event('error')) })
+    assert.equal(dom.window.document.querySelector('img'), null)
+    assert.equal(dom.window.document.querySelector('[data-slot="avatar"]').textContent, 'S')
+  } finally {
+    await act(() => root.unmount())
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else delete globalThis[key]
+    }
+    dom.window.close()
+  }
+})
+
+test('group RSVP filters match by member UUID, so duplicate display names never merge', () => {
+  const first = identity('Sam', uuid(1)), second = identity('Sam', uuid(2)), legacy = identity('Sam')
+  const showA = { going: [first], maybe: [second], not_going: [] }
+  const showB = { going: [legacy], maybe: [], not_going: [first] }
+  const all = new Set(['all']), going = new Set(['going']), none = new Set()
+  const only = (...people) => new Set(people.map(memberIdentityKey))
+
+  assert.equal(matchesAttendance(showA, all, none), true)
+  assert.equal(matchesAttendance({ going: [], maybe: [], not_going: [] }, all, none), true)
+  assert.equal(matchesAttendance({ going: [], maybe: [], not_going: [] }, going, none), false)
+  assert.equal(matchesAttendance(showA, going, only(first)), true)
+  assert.equal(matchesAttendance(showA, going, only(second)), false)
+  assert.equal(matchesAttendance(showA, all, only(second)), true)
+  assert.equal(matchesAttendance(showB, going, only(first)), false)
+  assert.equal(matchesAttendance(showB, going, only(legacy)), true)
+  assert.equal(matchesAttendance(showB, all, only(first)), true)
+  assert.equal(matchesAttendance(showA, going, only(first, second)), false)
+  assert.equal(matchesAttendance(showA, new Set(['going', 'maybe']), only(first, second)), true)
+  assert.notEqual(memberIdentityKey(first), memberIdentityKey(legacy))
+})
+
+test('attendance feeds resolve every member identity with one restricted profile lookup', async () => {
+  const showTwo = '10000000-0000-4000-8000-000000000009'
+  const claimed = uuid(1), duplicate = uuid(2), other = uuid(3)
+  const photo = 'https://example.test/current.webp'
+  let profileRequests = 0
+  handleRequest = (url, init) => {
+    assert.equal(init.method, 'GET')
+    if (url.pathname === '/rest/v1/shows') {
+      return Response.json([
+        { id: show, title: 'One', rsvps: [
+          { user_id: claimed, name: 'historical claimed name', status: 'going' },
+          { user_id: duplicate, name: null, status: 'going' },
+          { user_id: null, name: 'legacy member', status: 'maybe' },
+          { user_id: member, name: null, status: 'not_going' },
+        ] },
+        { id: showTwo, title: 'Two', rsvps: [
+          { user_id: claimed, name: null, status: 'maybe' },
+          { user_id: other, name: null, status: 'going' },
+          { user_id: null, name: 'legacy member', status: 'going' },
+        ] },
+        { id: '10000000-0000-4000-8000-000000000010', title: 'Empty', rsvps: [] },
+      ])
+    }
+    assert.equal(url.pathname, '/rest/v1/profiles')
+    profileRequests++
+    // Only the attendance fields are requested, for the distinct UUIDs of every show at once.
+    assert.equal(url.searchParams.get('select'), 'id,display_name,avatar_url')
+    assert.deepEqual(url.searchParams.get('id').match(/^in\.\((.*)\)$/)[1].split(',').sort(),
+      [claimed, duplicate, member, other].sort())
+    // Even if the database returned more, none of it reaches the response.
+    return Response.json([
+      { id: claimed, display_name: 'Sam', avatar_url: photo, email: 'leak@example.test', is_admin: true, theme_id: 'x' },
+      { id: duplicate, display_name: 'Sam', avatar_url: null, email: 'leak@example.test' },
+      { id: member, display_name: 'Viewer', avatar_url: null },
+      { id: other, display_name: 'Pat', avatar_url: null },
+    ])
+  }
+  const response = await getUpcomingShows()
+  assert.equal(response.status, 200)
+  assert.equal(profileRequests, 1)
+  const shows = await response.json()
+  assert.deepEqual(shows[0].rsvps, {
+    going: [identity('Sam', claimed, photo), identity('Sam', duplicate)],
+    maybe: [identity('Legacy Member')],
+    not_going: [identity('Viewer', member)],
+  })
+  assert.equal(shows[0].myStatus, 'not_going')
+  assert.deepEqual(shows[1].rsvps, {
+    going: [identity('Pat', other), identity('Legacy Member')],
+    maybe: [identity('Sam', claimed, photo)],
+    not_going: [],
+  })
+  assert.equal(shows[1].myStatus, null)
+  assert.deepEqual(shows[2].rsvps, { going: [], maybe: [], not_going: [] })
+  const text = JSON.stringify(shows)
+  assert.doesNotMatch(text, /leak@example|is_admin|theme_id|historical claimed name/)
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
+})
+
+test('UI Kit attendance fixtures are synthetic and cover each presentation case', () => {
+  const { syntheticAttendanceScenarios: scenarios, syntheticAttendees } = kitData
+  const members = scenarios.flatMap(({ rsvps }) => Object.values(rsvps).flat())
+  assert.ok(members.some((m) => m.userId && m.avatarUrl?.startsWith('/dev-ui-kit/')), 'claimed member with a photo')
+  assert.ok(members.some((m) => m.userId && !m.avatarUrl), 'initials fallback')
+  assert.ok(members.some((m) => !m.userId), 'unclaimed legacy identity')
+  assert.ok(members.some((m) => m.displayName.length > 30), 'long display name')
+  assert.ok(scenarios.some(({ rsvps }) => rsvps.going.length >= 10), 'large group')
+  assert.ok(scenarios.some(({ rsvps }) => Object.values(rsvps).every((group) => group.length === 0)), 'no responses')
+  assert.ok(scenarios.some(({ isPast }) => isPast), 'past show')
+  const names = members.filter((m) => m.userId).map((m) => m.displayName)
+  assert.ok(new Set(names.filter((name, i) => names.indexOf(name) !== i)).size > 0, 'duplicate display names')
+  // Duplicate names are distinct identities, and nothing outside the local synthetic assets is referenced.
+  assert.equal(new Set(syntheticAttendees.map(memberIdentityKey)).size, syntheticAttendees.length)
+  for (const { avatarUrl } of members) assert.ok(avatarUrl === null || /^\/dev-ui-kit\/avatar-\d\.svg$/.test(avatarUrl))
+  assert.doesNotMatch(JSON.stringify(members), /@|https?:\/\//)
+})
+
+test('attendance feeds skip the profile lookup when no response belongs to a member', async () => {
+  handleRequest = (url) => {
+    assert.equal(url.pathname, '/rest/v1/shows')
+    return Response.json([{ id: show, rsvps: [{ user_id: null, name: 'legacy member', status: 'going' }] }])
+  }
+  const [only] = await (await getUpcomingShows()).json()
+  assert.deepEqual(only.rsvps.going, [identity('Legacy Member')])
 })
 
 test('OAuth controls render named submit buttons with decorative provider marks', () => {
@@ -655,7 +842,8 @@ test('renaming a profile keeps the existing avatar and existing RSVP ownership a
     assert.equal(url.pathname, '/rest/v1/profiles')
     if (url.searchParams.get('id') === 'in.(' + member + ')') {
       assert.equal(init.method, 'GET')
-      return Response.json([{ id: member, display_name: current.display_name }])
+      assert.equal(url.searchParams.get('select'), 'id,display_name,avatar_url')
+      return Response.json([{ id: member, display_name: current.display_name, avatar_url: current.avatar_url }])
     }
     assert.equal(url.searchParams.get('id'), 'eq.' + member)
     if (init.method === 'PATCH') {
@@ -671,7 +859,11 @@ test('renaming a profile keeps the existing avatar and existing RSVP ownership a
   assert.equal(result.status, 200)
   assert.deepEqual(await result.json(), current)
   const attendance = await rsvps.GET(new Request('http://localhost'), { params: Promise.resolve({ show_id: show }) })
-  assert.deepEqual(await attendance.json(), { going: ['dj Fixture'], maybe: ['Legacy Member'], not_going: [] })
+  assert.deepEqual(await attendance.json(), {
+    going: [identity('dj Fixture', member, 'https://example.test/photo.webp')],
+    maybe: [identity('Legacy Member')],
+    not_going: [],
+  })
 })
 
 test('profile save commits the name and photo together and removes only the unused blob on conflict', async () => {

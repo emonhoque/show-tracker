@@ -295,7 +295,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         </div>
 
         <div className="show-community">
-          <ShowAttendance rsvps={rsvps} isPast={isPast} collapsed={!!collapsed} />
+          <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? 'compact' : 'detailed'} />
           <ShowRsvp
             isPast={isPast}
             status={userStatus}

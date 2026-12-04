@@ -25,10 +25,12 @@ async function fetchRsvpProfiles(
   const profiles = new Map<string, { display_name: string; avatar_url?: string | null }>()
   if (userIds.length === 0) return profiles
 
+  // Only these columns are ever read: no email, role, or preference fields.
   const { data } = await supabase
     .from('profiles')
     .select(includeAvatar ? 'id, display_name, avatar_url' : 'id, display_name')
     .in('id', userIds)
+    .overrideTypes<Array<{ id: string; display_name: string; avatar_url?: string | null }>, { merge: false }>()
 
   data?.forEach((profile) => profiles.set(profile.id, profile))
   return profiles

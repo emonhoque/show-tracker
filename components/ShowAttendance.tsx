@@ -25,8 +25,8 @@ export function ShowAttendance({ rsvps, isPast, variant }: {
               {isPast && value === 'going' ? 'Went' : label} ({members.length})
             </span>
             <ul role="list" aria-labelledby={labelId} className="show-attendance-members">
-              {members.map((member) => (
-                <li key={memberIdentityKey(member)}>
+              {members.map((member, index) => (
+                <li key={`${memberIdentityKey(member)}:${index}`}>
                   <MemberIdentity member={member} size={variant} />
                 </li>
               ))}

@@ -368,6 +368,11 @@
   }
 
   .show-row:not([data-collapsed]) .show-attendance { border: 0; padding: 0; }
+  /* Personal RSVP controls sit beneath the attendance, set off by a subtle divider. */
+  .show-row:not([data-collapsed]) .show-rsvp {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+  }
   .show-row[data-compact]:not([data-collapsed]) .show-summary { padding-inline-end: 0; }
   .show-row[data-compact]:not([data-collapsed]) .show-expand { position: static; }
 }

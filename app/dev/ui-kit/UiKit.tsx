@@ -615,8 +615,15 @@ export function UiKit() {
         <ResponsiveFrame
           name="card-actions"
           title="RSVP controls and card action rows"
-          description="Select a response twice to clear it. Click the Compact card or its chevron to reveal details."
-          height={620}
+          description="Select a response twice to clear it. Select the active response again to clear it."
+          height={420}
+        />
+        <ResponsiveFrame
+          name="show-cards"
+          title="Show cards: member attendance"
+          description="Compact collapsed and expanded, and Detailed. Photos, initials fallbacks, long and duplicate names, large groups, unclaimed legacy identities and empty states. Use the layout switch inside the frame and the viewport switch above it."
+          height={900}
+          defaultViewport="1180"
         />
         <ResponsiveFrame
           name="dialog-form"

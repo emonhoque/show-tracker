@@ -1,4 +1,5 @@
-import type { MerchItem, MerchStats, RSVPSummary, Show } from '@/lib/types'
+import { memberIdentityKey } from '@/lib/rsvp-attendance'
+import type { MemberIdentity, MerchItem, MerchStats, RSVPSummary, Show } from '@/lib/types'
 
 /* Synthetic data for the dev-only UI Kit. Nothing here is real or private. */
 
@@ -33,8 +34,89 @@ export const syntheticShow: Show = {
   created_at: '2026-01-01T00:00:00Z',
 }
 
-export const syntheticRsvps: RSVPSummary = { going: ['Alex', 'Sam'], maybe: ['Jordan'], not_going: [] }
+const kitMember = (n: number, displayName: string, photo?: 1 | 2 | 3 | 4): MemberIdentity => ({
+  userId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+  displayName,
+  avatarUrl: photo ? `/dev-ui-kit/avatar-${photo}.svg` : null,
+})
+/** An unclaimed historical response: no account, so no UUID and no photo. */
+const kitLegacy = (displayName: string): MemberIdentity => ({ userId: null, displayName, avatarUrl: null })
+
+export const syntheticRsvps: RSVPSummary = {
+  going: [kitMember(1, 'Alex', 1), kitMember(2, 'Sam')],
+  maybe: [kitMember(3, 'Jordan', 2)],
+  not_going: [],
+}
+
+/** Attendance scenarios for the show-card frame. All names and photos are synthetic. */
+export const syntheticAttendanceScenarios: ReadonlyArray<{
+  id: string
+  label: string
+  show: Show
+  rsvps: RSVPSummary
+  isPast?: boolean
+}> = [
+  {
+    id: 'mixed', label: 'Photos, initials fallbacks and all three groups', show: syntheticShow,
+    rsvps: {
+      going: [kitMember(1, 'Alex', 1), kitMember(2, 'Sam'), kitMember(4, 'Riley', 3)],
+      maybe: [kitMember(3, 'Jordan', 2), kitMember(5, 'Casey')],
+      not_going: [kitMember(6, 'Morgan', 4)],
+    },
+  },
+  {
+    id: 'long-names', label: 'Long display names wrap naturally',
+    show: { ...syntheticShow, id: 'kit-long', title: 'A Show With A Very Long Title That Needs To Wrap Across Lines' },
+    rsvps: {
+      going: [kitMember(7, 'Alexandria Montgomery-Featherstonehaugh', 1), kitMember(8, 'Sam', 2), kitMember(9, 'Wolfeschlegelsteinhausenbergerdorff-Test')],
+      maybe: [kitMember(10, 'Jean-Baptiste Emmanuel Zorg', 3)],
+      not_going: [],
+    },
+  },
+  {
+    id: 'large-group', label: 'Large attendance groups', show: { ...syntheticShow, id: 'kit-large', title: 'Sold-out Warehouse Night' },
+    rsvps: {
+      going: ['Alex', 'Blake', 'Cam', 'Dana', 'Eli', 'Fran', 'Gray', 'Harper', 'Indy', 'Jules', 'Kai', 'Lee']
+        .map((name, i) => kitMember(20 + i, name, i % 3 === 0 ? ((i / 3 + 1) as 1 | 2 | 3 | 4) : undefined)),
+      maybe: ['Mika', 'Noa', 'Oak', 'Pax'].map((name, i) => kitMember(40 + i, name, i === 1 ? 2 : undefined)),
+      not_going: ['Quin', 'Rae', 'Sky'].map((name, i) => kitMember(50 + i, name)),
+    },
+  },
+  {
+    id: 'legacy', label: 'Unclaimed legacy identities beside claimed members',
+    show: { ...syntheticShow, id: 'kit-legacy', title: 'Archive Night' },
+    rsvps: {
+      going: [kitLegacy('Legacy Guest'), kitMember(1, 'Alex', 1), kitLegacy('Old Friend')],
+      maybe: [kitLegacy('Another Legacy Name')],
+      not_going: [],
+    },
+  },
+  {
+    id: 'duplicate-names', label: 'Duplicate display names stay separate people',
+    show: { ...syntheticShow, id: 'kit-dupes', title: 'Same Name, Different People' },
+    rsvps: {
+      going: [kitMember(60, 'Sam', 1), kitMember(61, 'Sam', 4), kitLegacy('Sam')],
+      maybe: [kitMember(62, 'Jordan', 2), kitMember(63, 'Jordan')],
+      not_going: [],
+    },
+  },
+  {
+    id: 'past', label: 'Past show attendance', isPast: true,
+    show: { ...syntheticShow, id: 'kit-past', title: 'Last Season Finale', date_time: '2026-01-12T23:00:00Z' },
+    rsvps: { going: [kitMember(1, 'Alex', 1), kitMember(3, 'Jordan', 2), kitLegacy('Legacy Guest')], maybe: [], not_going: [] },
+  },
+  {
+    id: 'empty', label: 'No responses yet', show: { ...syntheticShow, id: 'kit-empty', title: 'Brand New Announcement' },
+    rsvps: { going: [], maybe: [], not_going: [] },
+  },
+]
 
 export const searchSample = [
   'Alpha Sunrise', 'Blue Hour Collective', 'Café Del Mar', 'Delta Pulse', 'Echo Chamber', 'Foxglove Parade',
 ]
+
+/** Distinct attendees across the scenarios, as the Shows page derives them for the people filter. */
+export const syntheticAttendees: MemberIdentity[] = Array.from(new Map(
+  syntheticAttendanceScenarios.flatMap(({ rsvps }) => Object.values(rsvps).flat())
+    .map((member) => [memberIdentityKey(member), member]),
+).values()).slice(0, 8)
