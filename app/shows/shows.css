@@ -5,13 +5,7 @@
 }
 
 .shows-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 20px 0 16px;
   margin-bottom: 18px;
-  border-bottom: 1px solid var(--border);
 }
 
 .show-toolbar {
@@ -19,6 +13,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 14px;
+}
+
+.show-toolbar :is(input, select, button, a) {
+  scroll-margin-top: var(--app-sticky-header-offset, 0px);
 }
 
 .show-toolbar-tabs,
@@ -100,6 +98,7 @@
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 14px;
+  scroll-margin-top: calc(var(--app-sticky-header-offset, 0px) + 10px);
 }
 
 .show-row[data-collapsed] {
@@ -432,7 +431,7 @@
 }
 
 @media (max-width: 759.98px) {
-  .shows-heading { padding: 14px 0 12px; margin-bottom: 12px; }
+  .shows-heading { margin-bottom: 12px; }
   .show-toolbar { gap: 8px 10px; }
   .show-toolbar-tabs > button, .show-density > button { min-height: 42px; }
   .show-filter-trigger-mobile { display: inline-flex; margin-left: auto; }

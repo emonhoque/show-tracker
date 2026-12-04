@@ -4,22 +4,16 @@
   padding: 0 16px 28px;
 }
 
-.music-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 61px;
-  padding-block: 8px;
-  border-bottom: 1px solid var(--border);
-}
-
 .music-toolbar {
   display: grid;
   grid-template-columns: max-content var(--action-control-size) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   padding: 8px 0 4px;
+}
+
+.music-toolbar :is(input, select, button, a) {
+  scroll-margin-top: var(--app-sticky-header-offset, 0px);
 }
 
 .music-range {
@@ -61,6 +55,23 @@
 .music-search-clear {
   position: absolute;
   inset: 0 0 auto auto;
+}
+
+.artist-search {
+  position: relative;
+  min-width: 0;
+  margin-bottom: 12px;
+}
+
+.artist-search [data-slot="input"] {
+  height: var(--action-control-size);
+  padding-inline: 36px var(--action-control-size);
+  border-radius: var(--radius-control, 8px);
+  background: var(--card);
+}
+
+.artist-search input::-webkit-search-cancel-button {
+  appearance: none;
 }
 
 .music-icon-action {
@@ -238,7 +249,6 @@
 }
 
 @media (min-width: 760px) {
-  .music-heading { min-height: 73px; padding-block: 14px; }
   .music-toolbar {
     grid-template-columns: max-content var(--action-control-size) minmax(180px, 21rem) minmax(0, 1fr);
     padding-block: 12px 8px;

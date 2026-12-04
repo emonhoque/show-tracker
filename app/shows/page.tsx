@@ -549,7 +549,7 @@ export default function ShowsPage() {
 
   return (
     <main className="show-page">
-      <header className="shows-heading">
+      <header className="shows-heading app-page-header">
         <h1 className="text-2xl font-label">Shows</h1>
         <Button type="button" onClick={() => setShowAddModal(true)}><Plus aria-hidden="true" />Add Show</Button>
       </header>
