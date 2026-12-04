@@ -36,7 +36,7 @@ export function ShowLineup({ artists }: { artists: ShowArtist[] }) {
                 )
                 const key = `${artist.spotify_id || artist.artist}-${index}`
                 return artist.spotify_url ? (
-                  <a key={key} href={artist.spotify_url} target="_blank" rel="noopener noreferrer" className={`${artistClass} hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}>
+                  <a key={key} href={artist.spotify_url} target="_blank" rel="noopener noreferrer" className={`${artistClass} hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring`}>
                     {content}
                   </a>
                 ) : (

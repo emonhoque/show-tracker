@@ -32,7 +32,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
                 href={href}
                 aria-current={isCurrent ? 'page' : isActive ? 'location' : undefined}
                 className={cn(
-                  'flex min-h-[52px] min-w-0 flex-1 items-center justify-center px-1 text-[0.6875rem] font-medium text-text-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10 lg:rounded-chip lg:text-[0.8125rem]',
+                  'flex min-h-[52px] min-w-0 flex-1 items-center justify-center px-1 text-[0.6875rem] font-medium text-text-subtle focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10 lg:rounded-chip lg:text-[0.8125rem]',
                   isActive ? 'font-semibold text-primary lg:text-accent-foreground' : 'hover:text-foreground',
                 )}
               >
@@ -46,7 +46,7 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
               </Link>
             )
           })}
-          <Link href="/my-profile/settings" aria-label="Profile settings" className="ml-3 hidden size-[30px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:inline-flex">
+          <Link href="/my-profile/settings" aria-label="Profile settings" className="ml-3 hidden size-[30px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring lg:inline-flex">
             <User aria-hidden="true" className="size-4" />
           </Link>
         </div>
