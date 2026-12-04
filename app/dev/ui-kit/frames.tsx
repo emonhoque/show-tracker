@@ -7,6 +7,7 @@ import { MerchFilters } from '@/components/MerchFilters'
 import { MusicToolbar } from '@/components/MusicToolbar'
 import { ProfileTabs } from '@/components/ProfileTabs'
 import { ShowActions } from '@/components/ShowActions'
+import { ShowAttendance } from '@/components/ShowAttendance'
 import { ShowRsvp, type RsvpStatus } from '@/components/ShowRsvp'
 import { ShowsToolbar, type ShowSort } from '@/components/ShowsToolbar'
 import { ActionButton, Button } from '@/components/ui/button'
@@ -20,6 +21,7 @@ import { NativeSelect } from '@/components/ui/select'
 import { Tabs } from '@/components/ui/tabs'
 import { MerchCard } from '@/components/MerchCard'
 import { matchesSearch } from '@/lib/search'
+import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { syntheticMerch, syntheticRsvps, syntheticShow } from './kit-data'
 import type { FrameName } from './frame-names'
 import '@/app/shows/shows.css'
@@ -72,7 +74,7 @@ function ShowsToolbarFrame() {
   const [open, setOpen] = useState(false)
   const [compact, setCompact] = useState(false)
   const [status, setStatus] = useState(new Set(['all']))
-  const [people, setPeople] = useState(new Set(['all']))
+  const [people, setPeople] = useState<Set<string>>(new Set())
   const toggle = (setter: typeof setStatus) => (value: string) =>
     setter((current) => {
       if (value === 'all') return new Set(['all'])
@@ -82,7 +84,12 @@ function ShowsToolbarFrame() {
       else next.add(value)
       return next.size ? next : new Set(['all'])
     })
-  const hasGroup = !status.has('all') || !people.has('all')
+  const togglePerson = (value: string | null) => setPeople((current) => {
+    const next = value === null ? new Set<string>() : new Set(current)
+    if (value !== null && !next.delete(value)) next.add(value)
+    return next
+  })
+  const hasGroup = !status.has('all') || people.size > 0
   return (
     <main className="show-page">
       <PageTitleBar title="Shows" actions={<Button type="button"><Plus aria-hidden="true" />Add Show</Button>} />
@@ -103,10 +110,10 @@ function ShowsToolbarFrame() {
           onCompactChange={setCompact}
           selectedStatusFilters={status}
           selectedPeopleFilters={people}
-          availableAttendees={['alex', 'sam', 'jordan']}
+          availableAttendees={['Alex', 'Sam', 'Jordan']}
           onStatusFilterToggle={toggle(setStatus)}
-          onPeopleFilterToggle={toggle(setPeople)}
-          onClearAllFilters={() => { setStatus(new Set(['all'])); setPeople(new Set(['all'])) }}
+          onPeopleFilterToggle={togglePerson}
+          onClearAllFilters={() => { setStatus(new Set(['all'])); setPeople(new Set()) }}
         />
       </Tabs>
     </main>
@@ -199,10 +206,11 @@ function CardActionsFrame() {
   const [past, setPast] = useState<RsvpStatus | null>('going')
   const [compact, setCompact] = useState<RsvpStatus | null>('maybe')
   const [collapsed, setCollapsed] = useState(true)
+  const toggleExpanded = () => setCollapsed(value => !value)
   return (
     <main className="show-page grid gap-4 py-4">
       <Card>
-        <CardHeader><CardTitle>RSVP: unselected, then select one</CardTitle><CardDescription>The buttons and the Clear slot never move when a response is chosen.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>RSVP</CardTitle><CardDescription>Select the active response again to clear it.</CardDescription></CardHeader>
         <CardContent><ShowRsvp isPast={false} status={upcoming} onChange={setUpcoming} /></CardContent>
       </Card>
       <Card>
@@ -210,17 +218,25 @@ function CardActionsFrame() {
         <CardContent><ShowRsvp isPast status={past} onChange={setPast} /></CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle>RSVP: compact row with expander</CardTitle></CardHeader>
+        <CardHeader><CardTitle>Compact row</CardTitle><CardDescription>Click the card or use the chevron. RSVP buttons change your response independently.</CardDescription></CardHeader>
         <CardContent>
-          <article className="show-row" data-compact="" data-collapsed={collapsed ? '' : undefined}>
+          <article className="show-row" data-compact="" data-collapsed={collapsed ? '' : undefined}
+            onClick={event => {
+              if (isCompactCardSurfaceClick(event)) toggleExpanded()
+            }}>
             <div className="show-info">
-              <div className="show-summary"><h3 className="show-title">{syntheticShow.title}</h3></div>
-              <div className="show-attendance">{collapsed ? '2 going' : 'Going: Alex, Sam'}</div>
-              <ShowRsvp isPast={false} status={compact} onChange={setCompact} expand={{
-                collapsed,
-                label: `${collapsed ? 'Expand' : 'Collapse'} ${syntheticShow.title}`,
-                onToggle: () => setCollapsed((value) => !value),
-              }} />
+              <div className="show-event">
+                <div className="show-summary"><h3 className="show-title">{syntheticShow.title}</h3></div>
+                {!collapsed && <div className="show-lineup"><p>Doors open at 7 pm.</p></div>}
+              </div>
+              <div className="show-community">
+                <ShowAttendance rsvps={syntheticRsvps} isPast={false} collapsed={collapsed} />
+                <ShowRsvp isPast={false} status={compact} onChange={setCompact} expand={{
+                  collapsed,
+                  label: `${collapsed ? 'Expand' : 'Collapse'} ${syntheticShow.title}`,
+                  onToggle: toggleExpanded,
+                }} />
+              </div>
             </div>
           </article>
         </CardContent>

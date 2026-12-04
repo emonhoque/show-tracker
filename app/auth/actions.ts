@@ -7,10 +7,13 @@ import { createSupabaseServerClient, getAuthenticatedUser } from '@/lib/supabase
 import { claimLegacyIdentities } from '@/lib/auth/claims'
 import { profileSetupDestination } from '@/lib/auth/onboarding'
 import { safeNextPath } from '@/lib/auth/redirect'
+import { getRegistrationMode } from '@/lib/auth/registration.server'
+import { invitationRequired, oauthProviderSchema, oauthProviders, registrationClosed, registrationUnavailable } from '@/lib/auth/registration'
 
 const emailField = z.string().trim().email().max(254)
 const passwordField = z.string().min(1)
 const newPassword = z.string().min(8, 'Use at least 8 characters.')
+const invitationToken = z.string().regex(/^[a-f0-9]{64}$/)
 
 function nextPath(form: FormData) {
   const next = form.get('next')
@@ -42,18 +45,32 @@ export async function signOut() {
 export async function signup(_: string, form: FormData) {
   const email = emailField.safeParse(form.get('email'))
   const password = newPassword.safeParse(form.get('password'))
-  const token = form.get('token')
+  const token = invitationToken.safeParse(form.get('token'))
   if (!email.success || !password.success) return 'Enter a valid email and a password of at least 8 characters.'
-  if (typeof token !== 'string' || !token.trim()) return 'Open the signup link from your invitation.'
   const supabase = await createSupabaseServerClient()
+  const mode = await getRegistrationMode(supabase)
+  if (!mode) return registrationUnavailable
+  if (mode === 'closed') return registrationClosed
+  if (mode === 'invite_only' && !token.success) return 'Open the signup link from your invitation.'
   const { error } = await supabase.auth.signUp({
-    email: email.data, password: password.data, options: { data: { invite_token: token } },
+    email: email.data,
+    password: password.data,
+    options: mode === 'invite_only' && token.success ? { data: { invite_token: token.data } } : undefined,
   })
-  if (error) return 'Registration failed. Check that registrations are open and your invitation is still valid for this email.'
+  if (error) {
+    const currentMode = await getRegistrationMode(supabase)
+    if (!currentMode) return registrationUnavailable
+    if (currentMode === 'closed') return registrationClosed
+    if (error.code === 'signup_disabled') return registrationUnavailable
+    if (currentMode === 'invite_only') return `${invitationRequired} Check that your invitation is still valid for this email.`
+    return 'Registration could not be completed. Check your details and try again.'
+  }
   redirect('/auth/verify-email')
 }
 
-export async function google(_: string, form: FormData) {
+export async function startOAuth(_: string, form: FormData) {
+  const provider = oauthProviderSchema.safeParse(form.get('provider'))
+  if (!provider.success) return 'Choose an available sign-in provider.'
   const origin = (await headers()).get('origin')
   if (!origin || !/^https?:\/\//.test(origin)) return 'Open the sign-in page in your browser and try again.'
   const callback = new URL('/auth/callback', origin)
@@ -64,8 +81,9 @@ export async function google(_: string, form: FormData) {
     secure: callback.protocol === 'https:', maxAge: 600,
   })
   const supabase = await createSupabaseServerClient()
-  const { data, error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: callback.href } })
-  if (error || !data.url) return 'Google sign-in is unavailable. Please try again later.'
+  // Supabase requests Discord's identify and email scopes by default.
+  const { data, error } = await supabase.auth.signInWithOAuth({ provider: provider.data, options: { redirectTo: callback.href } })
+  if (error || !data.url) return `${oauthProviders[provider.data]} sign-in is unavailable. Please try again later.`
   redirect(data.url)
 }
 

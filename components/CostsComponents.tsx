@@ -20,7 +20,6 @@ import {
   type ShowCost,
   type CostCategory,
 } from '@/lib/costs'
-import { formatNameForDisplay } from '@/lib/validation'
 import { ConcealableField, PrivateValue, useFinancialPrivacy } from '@/components/FinancialPrivacy'
 
 interface AddCostRowProps {
@@ -580,9 +579,9 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                   {isPast ? 'Who Went' : 'Who\'s Going'}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {attendees.map(name => (
-                    <Badge key={name} variant="success" className="rounded-full px-2 font-medium">
-                      {formatNameForDisplay(name)}
+                  {attendees.map((name, index) => (
+                    <Badge key={name + index} variant="success" className="rounded-full px-2 font-medium">
+                      {name}
                     </Badge>
                   ))}
                 </div>

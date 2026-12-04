@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { createClient } from '@supabase/supabase-js'
+import sharp from 'sharp'
+import { act, Children, createElement, isValidElement, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { JSDOM } from 'jsdom'
+import ts from 'typescript'
 
 // Run the actual route handlers and PostgREST client, with a local HTTP double.
 // Stub session lookup and integrations unrelated to the assertions.
@@ -21,24 +29,60 @@ const stubs = {
   '@/lib/auth/claims': 'export const claimLegacyIdentities = async () => {}',
   '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => {}',
   '@/lib/db': 'export const supabase = { from() { throw Error("Unexpected privileged query") } }',
-  '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { throw Error("Unexpected admin client") }',
+  '@/lib/supabase/admin': `
+    export const createSupabaseAdminClient = () => {
+      if (globalThis.routeTestAdminClient) return globalThis.routeTestAdminClient
+      throw Error("Unexpected admin client")
+    }
+  `,
   '@/lib/discord': 'export const discordService = {}',
+  '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
+  '@/components/ShowPoster': 'export const ShowPoster = () => globalThis.routeTestCardControls.poster',
+  '@/components/ShowActions': 'export const ShowActions = () => globalThis.routeTestCardControls.actions',
+  '@vercel/blob': `
+    export const put = (...args) => globalThis.routeTestBlob.put(...args)
+    export const del = (...args) => globalThis.routeTestBlob.del(...args)
+  `,
   'server-only': '',
   'next/navigation': 'export function redirect(path) { throw new Error(path) }',
-  'next/headers': 'export const cookies = async () => ({ set() {} }); export const headers = async () => new Headers()',
+  'next/headers': 'export const cookies = async () => ({ set() {} }); export const headers = async () => new Headers({ origin: "http://localhost" })',
+  'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
+    export default imageModule.default`,
+  './oauth-provider-button.css': '',
 }
+const tsxModules = [
+  'components/ShowCard.tsx',
+  'components/ShowLineup.tsx',
+  'components/ShowRsvp.tsx',
+  'components/ShowAttendance.tsx',
+  'components/ui/button.tsx',
+  'components/ui/oauth-provider-button.tsx',
+].map(path => new URL(path, root).href)
 registerHooks({
   resolve(specifier, context, next) {
     if (Object.hasOwn(stubs, specifier)) {
       return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(stubs[specifier]) }
     }
     if (specifier.startsWith('@/')) {
-      return next(new URL(specifier.slice(2) + '.ts', root).href, context)
+      const path = new URL(specifier.slice(2), root).href
+      return next(tsxModules.includes(path + '.tsx') ? path + '.tsx' : path + '.ts', context)
     }
     return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
   },
+  load(url, context, next) {
+    if (!tsxModules.includes(url)) return next(url, context)
+    const { outputText } = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
+      compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext },
+    })
+    return { shortCircuit: true, format: 'module', source: outputText }
+  },
 })
 const { POST } = await import('../app/api/rsvp/route.ts')
+const { POST: removeRsvp } = await import('../app/api/rsvp/remove/route.ts')
+const { ShowRsvp } = await import('../components/ShowRsvp.tsx')
+const { ShowAttendance } = await import('../components/ShowAttendance.tsx')
+const { OAuthProviderButton } = await import('../components/ui/oauth-provider-button.tsx')
+const { ShowCard } = await import('../components/ShowCard.tsx')
 const merch = await import('../app/api/merch/[id]/route.ts')
 const { PUT } = merch
 const calendar = await import('../app/api/calendar/export/[id]/route.ts')
@@ -49,16 +93,234 @@ const duplicateShow = await import('../app/api/shows/[id]/duplicate/route.ts')
 const artist = await import('../app/api/artists/[id]/route.ts')
 const rsvps = await import('../app/api/rsvps/[show_id]/route.ts')
 const { saveProfile } = await import('../app/auth/setup-profile/actions.ts')
+const { getGoogleAvatar } = await import('../lib/auth/google-avatar.ts')
 const { profileSetupDestination } = await import('../lib/auth/onboarding.ts')
 const { GET: confirmEmail } = await import('../app/auth/confirm/route.ts')
 const { GET: callback } = await import('../app/auth/callback/route.ts')
-const { login, signOut } = await import('../app/auth/actions.ts')
+const { login, signOut, signup, startOAuth, forgotPassword } = await import('../app/auth/actions.ts')
+const { saveRegistrationMode, loadMembersForSearch } = await import('../app/my-profile/settings/registration/actions.ts')
+const { matchesSearch } = await import('../lib/search.ts')
 const preferences = await import('../app/api/profile/preferences/route.ts')
+const profileAvatar = await import('../app/api/profile/avatar/route.ts')
+const profileRoute = await import('../app/api/profile/route.ts')
 const { GET: getPastShows } = await import('../app/api/shows/past/route.ts')
+const badgeAdmin = await import('../app/api/badges/admin/route.ts')
+const invitationAdmin = await import('../app/api/invitations/admin/route.ts')
+const invitationRevoke = await import('../app/api/invitations/admin/[id]/route.ts')
+const legacySearch = await import('../app/api/legacy-identities/admin/route.ts')
+const legacyMappings = await import('../app/api/invitations/admin/[id]/legacy-identities/route.ts')
+const legacyRemoval = await import('../app/api/invitations/admin/[id]/legacy-identities/[legacyIdentityId]/route.ts')
 const { NextRequest } = await import('next/server')
 function request(method, body) {
   return new Request('http://localhost', { method, body: JSON.stringify(body) })
 }
+
+test('shared RSVP controls select, change, and clear by pressing the same option again', () => {
+  let status = null
+  let controls
+  function findButtons(children) {
+    Children.forEach(children, (child) => {
+      if (!isValidElement(child)) return
+      if (child.props['data-status']) controls.push(child.props)
+      findButtons(child.props.children)
+    })
+  }
+  function render(isPast = false, loading = false) {
+    controls = []
+    return renderToStaticMarkup(createElement(function Specimen() {
+      const element = ShowRsvp({ isPast, status, loading, onChange: (next) => { status = next } })
+      findButtons(element)
+      return element
+    }))
+  }
+  for (const [choice, expected] of [
+    ['going', 'going'], ['going', null], ['going', 'going'], ['maybe', 'maybe'],
+    ['maybe', null], ['not_going', 'not_going'], ['not_going', null],
+  ]) {
+    const markup = render()
+    assert.match(markup, /Select the active response again to clear it/)
+    assert.doesNotMatch(markup, /Clear RSVP|Clear attendance/)
+    assert.equal(controls.length, 3)
+    assert.deepEqual(controls.filter((button) => button['aria-pressed']).map((button) => button['data-status']),
+      status === null ? [] : [status])
+    controls.find((button) => button['data-status'] === choice).onClick()
+    assert.equal(status, expected)
+  }
+  render(false, true)
+  assert.ok(controls.every((button) => button.disabled))
+  render(true)
+  assert.equal(controls.length, 1)
+  controls[0].onClick()
+  render(true)
+  assert.equal(controls[0]['aria-pressed'], true)
+  controls[0].onClick()
+  assert.equal(status, null)
+})
+
+test('Compact ShowCard handles bubbled clicks inside the actual Radix tab panel', async (t) => {
+  const dom = new JSDOM('<div id="root"></div><div id="portal"></div><p id="outside">Outside text</p>', {
+    url: 'http://localhost/shows', pretendToBeVisual: true,
+  })
+  const { window } = dom
+  const { document } = window
+  const globals = {
+    window, document, Element: window.Element, IS_REACT_ACT_ENVIRONMENT: true,
+    getComputedStyle: window.getComputedStyle.bind(window),
+    requestAnimationFrame: window.requestAnimationFrame.bind(window),
+    cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
+  }
+  const originals = Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)])
+  for (const [key, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, key, { value, configurable: true })
+  }
+
+  const { createRoot } = await import('react-dom/client')
+  const { Root: Tabs, Content: TabsContent } = await import('@radix-ui/react-tabs')
+  const root = createRoot(document.getElementById('root'))
+  t.after(async () => {
+    await act(() => root.unmount())
+    delete globalThis.routeTestCardControls
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else delete globalThis[key]
+    }
+    window.close()
+  })
+
+  const actionLog = []
+  globalThis.routeTestCardControls = {
+    poster: createElement('button', { 'aria-label': 'View poster', onClick: () => actionLog.push('poster') }),
+    actions: createElement('div', { className: 'show-actions' },
+      createElement('button', { key: 'share', onClick: () => actionLog.push('share') }, 'Share'),
+      createPortal(createElement('div', { onClick: () => actionLog.push('portal') }, 'Portaled content'),
+        document.getElementById('portal'), 'portal'),
+    ),
+  }
+  const saveRsvp = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/rsvp/remove')
+    assert.equal(options.method, 'POST')
+    return new Response(null, { status: 204 })
+  })
+
+  function Fixture({ compact }) {
+    const [status, setStatus] = useState('going')
+    return createElement(Tabs, { defaultValue: 'upcoming' },
+      createElement(TabsContent, { value: 'upcoming' },
+        createElement(ShowCard, {
+          compact, isPast: false, rsvps: { going: ['Alex', 'Sam'], maybe: [], not_going: [] },
+          onRSVPUpdate: setStatus,
+          show: {
+            id: show, myStatus: status, title: 'Example Show', venue: 'Example Venue', city: 'Example City',
+            date_time: '2030-01-01T00:00:00.000Z', time_local: '19:00',
+            show_artists: [{ artist: 'Example Artist', position: 'Headliner', spotify_url: '#artist' }],
+          },
+        })))
+  }
+
+  await act(() => root.render(createElement(Fixture, { compact: true })))
+  const card = document.querySelector('article')
+  assert.equal(card.closest('[role="tabpanel"]').getAttribute('tabindex'), '0')
+  const chevron = card.querySelector('.show-expand')
+  const click = (node, detail = 1) => act(async () => {
+    node.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+  })
+  const assertExpanded = expanded => {
+    assert.equal(card.hasAttribute('data-collapsed'), !expanded)
+    assert.equal(chevron.getAttribute('aria-expanded'), String(expanded))
+    assert.equal(Boolean(card.querySelector('.show-lineup')), expanded)
+  }
+
+  for (const surface of [
+    card, card.querySelector('.show-info'), card.querySelector('.show-title'), card.querySelector('time'),
+    card.querySelector('.show-venue'), card.querySelector('.show-attendance-label'),
+    card.querySelector('.show-attendance-group > span:last-child'),
+  ]) {
+    assertExpanded(false)
+    await click(surface)
+    assertExpanded(true)
+    await click(surface)
+    assertExpanded(false)
+  }
+
+  // A keyboard-generated button click has no pointer click count.
+  await click(chevron.querySelector('svg'), 0)
+  assertExpanded(true)
+  for (const control of [
+    card.querySelector('[aria-label="View poster"]'),
+    card.querySelector('.show-lineup a > span'),
+    card.querySelector('.show-actions button'),
+    document.querySelector('#portal > div'),
+    card.querySelector('[data-status="going"]'),
+  ]) {
+    await click(control)
+    assertExpanded(true)
+  }
+  assert.deepEqual(actionLog, ['poster', 'share', 'portal'])
+  assert.equal(saveRsvp.mock.callCount(), 1)
+  assert.equal(card.querySelector('[data-status="going"]').getAttribute('aria-pressed'), 'false')
+
+  const selection = document.getSelection()
+  selection.selectAllChildren(card.querySelector('.show-title'))
+  await click(card.querySelector('.show-title'))
+  assertExpanded(true)
+  assert.equal(selection.toString(), 'Example Show')
+  selection.selectAllChildren(document.getElementById('outside'))
+  await click(card)
+  assertExpanded(false)
+  selection.removeAllRanges()
+  await click(chevron, 0)
+  assertExpanded(true)
+  await click(chevron, 0)
+  assertExpanded(false)
+
+  await act(() => root.render(createElement(Fixture, { compact: false })))
+  await click(card.querySelector('.show-title'))
+  assert.equal(card.hasAttribute('data-collapsed'), false)
+  assert.equal(card.querySelector('.show-expand'), null)
+})
+
+test('Compact attendance keeps status and count separate from the associated names', () => {
+  const html = renderToStaticMarkup(createElement(ShowAttendance, {
+    collapsed: true, isPast: false,
+    rsvps: { going: ['Alex', 'Sam'], maybe: ['Jordan'], not_going: [] },
+  }))
+  assert.match(html, /show-attendance-summary">2 going · 1 maybe/)
+  assert.match(html, /Going \(2\)<\/span><span>Alex, Sam<\/span>/)
+  assert.match(html, /Maybe \(1\)<\/span><span>Jordan<\/span>/)
+  assert.doesNotMatch(html, /Not Going \(0\)/)
+})
+
+test('OAuth controls render named submit buttons with decorative provider marks', () => {
+  for (const [provider, label] of [['google', 'Sign in with Google'], ['discord', 'Continue with Discord']]) {
+    const markup = renderToStaticMarkup(createElement(OAuthProviderButton, { provider, disabled: true }))
+    assert.match(markup, /<button[^>]*type="submit"[^>]*name="provider"/)
+    assert.match(markup, new RegExp(`<button[^>]*value="${provider}"[^>]*>`))
+    assert.match(markup, /<button[^>]*disabled=""/)
+    assert.match(markup, new RegExp(`<img[^>]*alt=""[^>]*src="/${provider}\\.svg"`))
+    assert.ok(markup.includes(`<span>${label}</span>`))
+  }
+})
+
+test('clearing an RSVP deletes the session owner row and reports a failed delete', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  let rows = [member, show]
+  let fail = true
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/rsvps')
+    assert.equal(init.method, 'DELETE')
+    assert.equal(url.searchParams.get('show_id'), 'eq.' + show)
+    assert.equal(url.searchParams.get('user_id'), 'eq.' + member)
+    if (fail) return Response.json({ code: 'fixture', message: 'Delete failed' }, { status: 400 })
+    rows = rows.filter((owner) => owner !== member)
+    return new Response(null, { status: 204 })
+  }
+  const clear = () => removeRsvp(request('POST', { show_id: show, user_id: show }))
+  assert.equal((await clear()).status, 500)
+  assert.deepEqual(rows, [member, show])
+  fail = false
+  assert.equal((await clear()).status, 200)
+  assert.deepEqual(rows, [show])
+})
 
 test('RSVP insert and repeat write use the session owner and only update granted columns', async () => {
   let saved
@@ -155,8 +417,8 @@ test('calendar export honors whether the session can read the show', async () =>
 
 test('profile setup saves only the session profile and prompts only until complete', async () => {
   const data = new FormData()
-  data.set('display_name', ' Fixture Member ')
-  data.set('avatar_url', 'http://example.test/avatar')
+  data.set('display_name', ' ')
+  data.set('avatar_url', 'https://example.test/not-accepted-from-the-form.png')
   data.set('next', '/my-profile')
   data.set('id', show)
   const session = globalThis.routeTestSession
@@ -165,8 +427,8 @@ test('profile setup saves only the session profile and prompts only until comple
   assert.equal(profileSetupDestination(session.user, '//example.test'), '/auth/setup-profile?next=%2F')
 
   handleRequest = () => assert.fail('Invalid input reached PostgREST')
-  assert.match(await saveProfile('', data), /HTTPS/)
-  data.delete('avatar_url')
+  assert.match(await saveProfile('', data), /display name/)
+  data.set('display_name', ' Fixture Member ')
   const requests = []
   session.supabase = {
     from: client.from.bind(client),
@@ -183,7 +445,7 @@ test('profile setup saves only the session profile and prompts only until comple
     assert.equal(url.pathname, '/rest/v1/profiles')
     assert.equal(init.method, 'PATCH')
     assert.equal(url.searchParams.get('id'), 'eq.' + member)
-    assert.deepEqual(JSON.parse(init.body), { display_name: 'Fixture Member', avatar_url: null })
+    assert.deepEqual(JSON.parse(init.body), { display_name: 'Fixture Member' })
     return Response.json([{ id: member }])
   }
   await assert.rejects(saveProfile('', data), { message: '/my-profile' })
@@ -192,9 +454,331 @@ test('profile setup saves only the session profile and prompts only until comple
   assert.equal(profileSetupDestination(session.user, '/my-profile'), '/my-profile')
 })
 
+test('onboarding uses only a Google identity photo and keeps an avatar already saved on the profile', async () => {
+  const session = globalThis.routeTestSession
+  const original = { ...session }
+  const googlePhoto = 'https://lh3.googleusercontent.com/fixture'
+  const user = {
+    id: member,
+    user_metadata: { picture: 'https://example.test/from-user-metadata.png' },
+    identities: [{ provider: 'google', identity_data: { picture: googlePhoto } }],
+  }
+  assert.equal(getGoogleAvatar({ ...user, identities: [] }), null)
+  assert.equal(getGoogleAvatar({ identities: [{
+    provider: 'google', identity_data: { picture: 'https://lh3.googleusercontent.com.example.test/photo' },
+  }] }), null)
+  session.user = user
+  session.supabase = {
+    from: client.from.bind(client),
+    auth: { updateUser: async () => ({ error: null }) },
+  }
+
+  const form = new FormData()
+  form.set('display_name', 'Fixture Member')
+  form.set('keep_google_avatar', 'yes')
+  form.set('avatar_url', 'https://example.test/forged.png')
+
+  try {
+    let hasStoredAvatar = false
+    for (const existing of [false, true]) {
+      hasStoredAvatar = existing
+      const writes = []
+      handleRequest = (url, init) => {
+        assert.equal(url.searchParams.get('id'), 'eq.' + member)
+        const fields = JSON.parse(init.body)
+        writes.push(fields)
+        if (url.searchParams.get('avatar_url') === 'is.null' && hasStoredAvatar) return Response.json([])
+        return Response.json([{ id: member }])
+      }
+      await assert.rejects(saveProfile('', form), { message: '/' })
+      assert.deepEqual(writes, [
+        { display_name: 'Fixture Member', avatar_url: googlePhoto },
+        ...(existing ? [{ display_name: 'Fixture Member' }] : []),
+      ])
+    }
+  } finally {
+    Object.assign(session, original)
+  }
+})
+
+test('profile photo routes reject missing sessions, unsupported content and oversized uploads', async () => {
+  const session = globalThis.routeTestSession
+  const previous = { ...session }
+  const upload = (type, body, length) => new Request('http://localhost/api/profile/avatar', {
+    method: 'PUT', body, headers: { 'Content-Type': type, ...(length ? { 'Content-Length': length } : {}) },
+  })
+  session.supabase = client
+  handleRequest = () => assert.fail('Unexpected profile query')
+  try {
+    session.user = null
+    assert.equal((await profileAvatar.PUT(upload('image/png', 'fixture'))).status, 401)
+    assert.equal((await profileAvatar.DELETE()).status, 401)
+
+    session.user = { id: member }
+    assert.equal((await profileAvatar.PUT(upload('image/svg+xml', '<svg/>'))).status, 415)
+    assert.equal((await profileAvatar.PUT(upload('image/png', 'fixture', '4194305'))).status, 413)
+    handleRequest = (_url, init) => {
+      assert.equal(init.method, 'GET')
+      return Response.json([{ avatar_url: null }])
+    }
+    assert.equal((await profileAvatar.PUT(upload('image/png', '<svg/>'))).status, 400)
+    assert.equal((await profileAvatar.PUT(upload('image/png', new Uint8Array(4194305)))).status, 413)
+  } finally {
+    Object.assign(session, previous)
+  }
+})
+
+test('profile photos are normalized and replace or remove only managed blobs owned by the session', async () => {
+  const session = globalThis.routeTestSession
+  const previous = { ...session }
+  session.supabase = client
+  session.user = { id: member }
+  const host = 'https://fixture.public.blob.vercel-storage.com/'
+  const prefix = 'avatars/' + createHash('sha256').update(member).digest('hex') + '/'
+  const stored = host + prefix + show + '.webp'
+  let current = stored
+  let lastUpload
+  let conflict = false
+  const removed = []
+
+  globalThis.routeTestBlob = {
+    async put(path, bytes, options) {
+      assert.ok(path.startsWith(prefix))
+      assert.match(path.split('/').at(-1), /^[0-9a-f-]{36}\.webp$/)
+      assert.equal(options.contentType, 'image/webp')
+      assert.equal(options.access, 'public')
+      const { format, width, height, exif } = await sharp(bytes).metadata()
+      assert.deepEqual({ format, width, height, exif }, { format: 'webp', width: 384, height: 384, exif: undefined })
+      lastUpload = host + path
+      return { url: lastUpload }
+    },
+    async del(url) {
+      removed.push(url)
+    },
+  }
+
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/profiles')
+    assert.equal(url.searchParams.get('id'), 'eq.' + member)
+    if (init.method === 'PATCH') {
+      assert.equal(url.searchParams.get('avatar_url'), current === null ? 'is.null' : 'eq.' + current)
+      if (conflict) return Response.json([])
+      const data = JSON.parse(init.body)
+      assert.deepEqual(Object.keys(data), ['avatar_url'])
+      current = data.avatar_url
+    } else {
+      assert.equal(init.method, 'GET')
+    }
+    return Response.json([{ avatar_url: current }])
+  }
+
+  try {
+    const fixture = await sharp({
+      create: { width: 30, height: 50, channels: 3, background: 'blue' },
+    }).png().toBuffer()
+    const upload = () => profileAvatar.PUT(new Request('http://localhost/api/profile/avatar', {
+      method: 'PUT', body: fixture, headers: { 'Content-Type': 'image/png', 'X-User-Id': show },
+    }))
+
+    const response = await upload()
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), { avatar_url: lastUpload })
+    assert.deepEqual(removed, [stored])
+
+    const active = lastUpload
+    conflict = true
+    assert.equal((await upload()).status, 409)
+    assert.equal(current, active)
+    assert.deepEqual(removed, [stored, lastUpload])
+    conflict = false
+
+    const deletion = await profileAvatar.DELETE()
+    assert.equal(deletion.status, 200)
+    assert.deepEqual(await deletion.json(), { avatar_url: null })
+    assert.equal(removed.at(-1), active)
+    const completedDeletes = removed.length
+
+    for (const external of [
+      'https://lh3.googleusercontent.com/fixture',
+      host + 'avatars/' + createHash('sha256').update(show).digest('hex') + '/' + show + '.webp',
+      'https://example.test/' + prefix + show + '.webp',
+    ]) {
+      current = external
+      assert.equal((await profileAvatar.DELETE()).status, 200)
+      assert.equal(current, null)
+      assert.equal(removed.length, completedDeletes)
+    }
+  } finally {
+    delete globalThis.routeTestBlob
+    Object.assign(session, previous)
+  }
+})
+
+function profileEdit(fields) {
+  const body = new FormData()
+  for (const [key, value] of Object.entries(fields)) body.set(key, value)
+  return profileRoute.PATCH(new Request('http://localhost/api/profile', { method: 'PATCH', body }))
+}
+
+test('profile edits reject unauthenticated, foreign-owner, role, and invalid name submissions', async () => {
+  const session = globalThis.routeTestSession
+  const previous = session.user
+  handleRequest = () => assert.fail('Invalid profile edit reached PostgREST')
+  try {
+    session.user = null
+    assert.equal((await profileEdit({ display_name: 'Fixture' })).status, 401)
+    session.user = previous
+    for (const fields of [
+      { display_name: '   ' },
+      { display_name: 'A'.repeat(51) },
+      { display_name: 'Fixture', id: show },
+      { display_name: 'Fixture', is_admin: 'true' },
+      { display_name: 'Fixture', avatar_url: 'https://example.test/forged.png' },
+    ]) {
+      assert.equal((await profileEdit(fields)).status, 400)
+    }
+  } finally {
+    session.user = previous
+  }
+})
+
+test('renaming a profile keeps the existing avatar and existing RSVP ownership and display casing', async () => {
+  let current = { display_name: 'Fixture Member', avatar_url: 'https://example.test/photo.webp' }
+  handleRequest = (url, init) => {
+    if (url.pathname.endsWith('/rsvps')) {
+      assert.equal(init.method, 'GET')
+      return Response.json([
+        { user_id: member, name: 'historical name', status: 'going' },
+        { user_id: null, name: 'legacy member', status: 'maybe' },
+      ])
+    }
+    assert.equal(url.pathname, '/rest/v1/profiles')
+    if (url.searchParams.get('id') === 'in.(' + member + ')') {
+      assert.equal(init.method, 'GET')
+      return Response.json([{ id: member, display_name: current.display_name }])
+    }
+    assert.equal(url.searchParams.get('id'), 'eq.' + member)
+    if (init.method === 'PATCH') {
+      assert.equal(url.searchParams.get('display_name'), 'eq.' + current.display_name)
+      assert.equal(url.searchParams.get('avatar_url'), 'eq.' + current.avatar_url)
+      const update = JSON.parse(init.body)
+      assert.deepEqual(update, { display_name: 'dj Fixture', avatar_url: current.avatar_url })
+      current = update
+    }
+    return Response.json([current])
+  }
+  const result = await profileEdit({ display_name: '  dj Fixture  ' })
+  assert.equal(result.status, 200)
+  assert.deepEqual(await result.json(), current)
+  const attendance = await rsvps.GET(new Request('http://localhost'), { params: Promise.resolve({ show_id: show }) })
+  assert.deepEqual(await attendance.json(), { going: ['dj Fixture'], maybe: ['Legacy Member'], not_going: [] })
+})
+
+test('profile save commits the name and photo together and removes only the unused blob on conflict', async () => {
+  const host = 'https://fixture.public.blob.vercel-storage.com/'
+  const prefix = 'avatars/' + createHash('sha256').update(member).digest('hex') + '/'
+  const original = host + prefix + show + '.webp'
+  let current = { display_name: 'Before', avatar_url: original }
+  let conflict = true
+  let latestUpload
+  const removed = []
+  let writes = 0
+  globalThis.routeTestBlob = {
+    async put(path, bytes) {
+      assert.ok(path.startsWith(prefix))
+      assert.equal((await sharp(bytes).metadata()).format, 'webp')
+      latestUpload = host + path
+      return { url: latestUpload }
+    },
+    async del(url) { removed.push(url) },
+  }
+  handleRequest = (url, init) => {
+    assert.equal(url.searchParams.get('id'), 'eq.' + member)
+    if (init.method === 'PATCH') {
+      writes++
+      assert.equal(url.searchParams.get('avatar_url'), 'eq.' + current.avatar_url)
+      assert.equal(url.searchParams.get('display_name'), 'eq.' + current.display_name)
+      if (conflict) return Response.json([])
+      current = JSON.parse(init.body)
+    }
+    return Response.json([current])
+  }
+  try {
+    const invalid = new File(['invalid'], 'invalid.png', { type: 'image/png' })
+    assert.equal((await profileEdit({ display_name: 'After', photo: invalid })).status, 400)
+    assert.equal(writes, 0)
+    assert.equal(latestUpload, undefined)
+
+    const fixture = await sharp({ create: { width: 24, height: 24, channels: 3, background: 'blue' } }).png().toBuffer()
+    const photo = new File([fixture], 'fixture.png', { type: 'image/png' })
+    const edit = () => profileEdit({ display_name: 'After', photo })
+    assert.equal((await edit()).status, 409)
+    assert.deepEqual(current, { display_name: 'Before', avatar_url: original })
+    assert.deepEqual(removed, [latestUpload])
+    conflict = false
+    assert.equal((await edit()).status, 200)
+    assert.deepEqual(current, { display_name: 'After', avatar_url: latestUpload })
+    assert.equal(removed.at(-1), original)
+
+    assert.equal((await profileEdit({ display_name: 'Final', remove_photo: 'yes' })).status, 200)
+    assert.deepEqual(current, { display_name: 'Final', avatar_url: null })
+    assert.equal(removed.at(-1), latestUpload)
+  } finally {
+    delete globalThis.routeTestBlob
+  }
+})
+
+test('admin records and mutations reject signed-out visitors and non-admin members', async () => {
+  const session = globalThis.routeTestSession
+  const originalUser = session.user
+  const untouched = () => assert.fail('An unauthorized request reached application data')
+  handleRequest = untouched
+  const routes = [
+    [badgeAdmin, ['GET', 'POST', 'PATCH', 'DELETE']],
+    [invitationAdmin, ['GET', 'POST']],
+    [invitationRevoke, ['PATCH']],
+    [legacySearch, ['GET']],
+    [legacyMappings, ['GET', 'POST']],
+    [legacyRemoval, ['DELETE']],
+  ]
+
+  try {
+    for (const status of [401, 403]) {
+      session.user = status === 401 ? null : { id: member }
+      if (session.user) {
+        globalThis.routeTestAdminClient = {
+          from(table) {
+            assert.equal(table, 'app_admins')
+            return {
+              select: () => ({
+                eq(column, value) {
+                  assert.equal(column, 'user_id')
+                  assert.equal(value, member)
+                  return { maybeSingle: async () => ({ data: null }) }
+                },
+              }),
+            }
+          },
+        }
+      }
+      for (const [route, methods] of routes) {
+        for (const method of methods) {
+          const response = await route[method](new Request('http://localhost', { method }), {
+            params: Promise.resolve({ id: show, legacyIdentityId: show }),
+          })
+          assert.equal(response.status, status, method)
+        }
+      }
+    }
+  } finally {
+    session.user = originalUser
+    delete globalThis.routeTestAdminClient
+  }
+})
+
 test('password sign-in, email confirmation and OAuth callback route first-time members to setup', async () => {
   const session = globalThis.routeTestSession
-  const user = { id: member, user_metadata: {} }
+  const user = { id: member, email: 'member@example.test', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: {} }
   const signedIn = { data: { user }, error: null }
   session.supabase = { auth: {
     signInWithPassword: async () => signedIn,
@@ -236,6 +820,195 @@ test('profile sign-out uses the session-scoped server client', async () => {
   error = null
   await assert.rejects(signOut(), { message: '/auth/login' })
   assert.equal(signOutCalls, 2)
+})
+
+test('email signup follows the current mode and handles a policy change during submit', async () => {
+  const session = globalThis.routeTestSession
+  const form = new FormData()
+  const authCalls = []
+  let mode = 'invite_only'
+  let lookupError = null
+  let switchModeDuringSignup = false
+  form.set('email', 'new@example.test')
+  form.set('password', 'fixture-password')
+  session.supabase = {
+    rpc: async (name) => {
+      assert.equal(name, 'get_registration_mode')
+      return { data: mode, error: lookupError }
+    },
+    auth: { signUp: async (data) => {
+      authCalls.push(data)
+      if (switchModeDuringSignup) {
+        mode = 'closed'
+        return { error: { message: 'Registration is currently closed.' } }
+      }
+      return { error: null }
+    } },
+  }
+  assert.match(await signup('', form), /Open the signup link/)
+  assert.equal(authCalls.length, 0)
+  form.set('token', 'a'.repeat(64))
+  await assert.rejects(signup('', form), { message: '/auth/verify-email' })
+  assert.equal(authCalls[0].options.data.invite_token, 'a'.repeat(64))
+
+  form.delete('token')
+  mode = 'open'
+  await assert.rejects(signup('', form), { message: '/auth/verify-email' })
+  assert.equal(authCalls[1].options, undefined)
+  form.set('token', 'a'.repeat(64))
+  await assert.rejects(signup('', form), { message: '/auth/verify-email' })
+  assert.equal(authCalls[2].options, undefined)
+  switchModeDuringSignup = true
+  assert.match(await signup('', form), /currently closed/)
+  form.set('token', 'a'.repeat(64))
+  assert.match(await signup('', form), /currently closed/)
+  mode = 'invalid'
+  assert.match(await signup('', form), /temporarily unavailable/)
+  mode = null
+  assert.match(await signup('', form), /temporarily unavailable/)
+  lookupError = { code: 'fixture_outage' }
+  assert.match(await signup('', form), /temporarily unavailable/)
+  assert.equal(authCalls.length, 4)
+})
+
+test('password and both OAuth providers keep existing sessions and recovery across all registration modes', async () => {
+  const session = globalThis.routeTestSession
+  const form = new FormData()
+  form.set('email', 'member@example.test')
+  form.set('password', 'fixture-password')
+  form.set('next', '/my-profile')
+  const user = { id: member, email: 'member@example.test', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: { profile_setup_complete: true } }
+  for (const mode of ['invite_only', 'open', 'closed', null]) {
+    let activeProvider
+    session.supabase = {
+      rpc: () => assert.fail(`Existing sign-in and recovery must not read policy ${mode}`),
+      auth: {
+        signInWithPassword: async () => ({ data: { user }, error: null }),
+        resetPasswordForEmail: async () => ({ error: null }),
+        verifyOtp: async () => ({ data: { user }, error: null }),
+        signInWithOAuth: async ({ provider, options }) => {
+          activeProvider = provider
+          assert.deepEqual(options, { redirectTo: 'http://localhost/auth/callback' })
+          return { data: { url: `https://provider.example.test/${provider}` }, error: null }
+        },
+        exchangeCodeForSession: async (code) => {
+          assert.equal(code, activeProvider)
+          return { data: { user }, error: null }
+        },
+      },
+    }
+    await assert.rejects(login('', form), { message: '/my-profile' })
+    await assert.rejects(forgotPassword('', form), { message: '/auth/verify-email?purpose=recovery' })
+    const confirmation = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=signup&token_hash=fixture&next=%2Fmy-profile'))
+    assert.equal(confirmation.headers.get('location'), 'http://localhost/my-profile')
+    for (const provider of ['google', 'discord']) {
+      form.set('provider', provider)
+      await assert.rejects(startOAuth('', form), { message: `https://provider.example.test/${provider}` })
+      const response = await callback(new NextRequest(`http://localhost/auth/callback?code=${provider}&next=%2Fmy-profile`))
+      assert.equal(response.headers.get('location'), 'http://localhost/my-profile')
+    }
+  }
+  form.set('provider', 'github')
+  assert.match(await startOAuth('', form), /available sign-in provider/)
+})
+
+test('OAuth failures use safe notices and reject a session with missing or unconfirmed email', async () => {
+  const session = globalThis.routeTestSession
+  let signedOut = 0
+  session.supabase = { auth: {
+    exchangeCodeForSession: async (code) => {
+      assert.notEqual(code, 'cancelled')
+      return { data: { user: { id: member, email: code === 'unverified' ? 'member@example.test' : null } }, error: null }
+    },
+    signOut: async (options) => {
+      assert.deepEqual(options, { scope: 'local' })
+      signedOut++
+    },
+  } }
+  for (const [params, expected] of [
+    ['error=access_denied&code=cancelled', 'oauth_cancelled'],
+    ['error=server_error&error_description=Error+getting+user+email+from+external+provider', 'oauth_email_required'],
+    ['error=server_error&error_description=A+valid%2C+verified+email+is+required+for+provider+sign-in.', 'oauth_email_required'],
+    ['error=provider_email_needs_verification&error_code=provider_email_needs_verification', 'oauth_email_required'],
+    ['error=hook_error&error_description=Registration+requires+a+valid+invitation.', 'invitation_required'],
+    ['error=hook_error&error_description=Registration+is+currently+closed.', 'signup_not_allowed'],
+    ['error=server_error&error_description=do-not-echo-provider-details', 'auth_callback_failed'],
+    ['code=missing', 'oauth_email_required'],
+    ['code=unverified', 'oauth_email_required'],
+  ]) {
+    const response = await callback(new NextRequest(`http://localhost/auth/callback?${params}&next=%2Fmy-profile`))
+    assert.equal(response.headers.get('location'), `http://localhost/auth/login?error=${expected}&next=%2Fmy-profile`)
+  }
+  assert.equal(signedOut, 2)
+})
+
+test('registration settings action requires a session, explicit open confirmation and database authorization', async () => {
+  const session = globalThis.routeTestSession
+  session.user = null
+  session.supabase = { rpc: () => assert.fail('Unauthenticated or unconfirmed action reached database') }
+  assert.match((await saveRegistrationMode({ mode: 'open', revision: 0, confirmedOpen: true })).error, /Sign in/)
+  session.user = { id: member }
+  assert.match((await saveRegistrationMode({ mode: 'invalid', revision: 0, confirmedOpen: true })).error, /valid registration mode/)
+  assert.match((await saveRegistrationMode({ mode: 'open', revision: 0, confirmedOpen: false })).error, /Confirm/)
+  session.supabase.rpc = async (name, args) => {
+    assert.equal(name, 'set_registration_mode')
+    assert.deepEqual(args, { p_mode: 'open', p_expected_revision: 0 })
+    return { data: null, error: { code: '42501' } }
+  }
+  const update = { mode: 'open', revision: 0, confirmedOpen: true, changedBy: show }
+  assert.match((await saveRegistrationMode(update)).error, /Administrator access/)
+  session.supabase.rpc = async () => ({ data: null, error: { code: '40001' } })
+  assert.equal((await saveRegistrationMode(update)).stale, true)
+  const settings = { mode: 'open', revision: 1, updated_at: '2026-01-01T00:00:00+00:00', changed_by_name: 'Synthetic admin' }
+  session.supabase.rpc = async () => ({ data: settings, error: null })
+  assert.deepEqual(await saveRegistrationMode(update), { settings })
+})
+
+test('member search loads every authorized page and can match a later name without accents', async () => {
+  const session = globalThis.routeTestSession
+  const entry = {
+    display_name: 'Directory fixture',
+    joined_at: '2026-01-01T00:00:00+00:00',
+    last_sign_in_at: null,
+    email_verified: true,
+    is_admin: false,
+    providers: ['email'],
+  }
+  const offsets = []
+  session.user = { id: member }
+  session.supabase = client
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/rpc/list_registration_members')
+    assert.equal(init.method, 'POST')
+    const { p_offset } = JSON.parse(init.body)
+    offsets.push(p_offset)
+    if (p_offset === 0) {
+      return Response.json({ members: Array.from({ length: 25 }, () => entry), has_more: true })
+    }
+    assert.equal(p_offset, 25)
+    return Response.json({
+      members: [{ ...entry, display_name: 'Áda Lovelace', email: 'synthetic@example.test' }],
+      has_more: false,
+    })
+  }
+  const result = await loadMembersForSearch()
+  assert.deepEqual(offsets, [0, 25])
+  assert.equal(result.members?.length, 26)
+  assert.deepEqual(result.members?.filter((row) => matchesSearch([row.display_name], 'ADA love')), [
+    { ...entry, display_name: 'Áda Lovelace' },
+  ])
+})
+
+test('member search checks the session and returns no rows if directory access fails', async () => {
+  const session = globalThis.routeTestSession
+  session.user = null
+  session.supabase = client
+  handleRequest = () => assert.fail('Signed-out search reached the member directory')
+  assert.deepEqual(await loadMembersForSearch(), { error: 'Sign in again to search members.' })
+
+  session.user = { id: member }
+  handleRequest = () => Response.json({ code: '42501', message: 'Administrator access required.' }, { status: 403 })
+  assert.deepEqual(await loadMembersForSearch(), { error: 'Try again in a moment.' })
 })
 
 test('theme preferences validate the payload and persist only to the session member', async () => {

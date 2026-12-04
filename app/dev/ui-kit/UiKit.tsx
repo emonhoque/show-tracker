@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Check,
   ChevronDown,
@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
+import { EditProfileDialog } from '@/components/EditProfileDialog'
 import { CostCategoryIcon, MerchCategoryIcon, PurchaseSourceIcon } from '@/components/CategoryIcon'
 import {
   ConcealableField,
@@ -23,6 +24,7 @@ import {
 import { MerchCard } from '@/components/MerchCard'
 import { MerchFilters } from '@/components/MerchFilters'
 import { MerchStatsBar } from '@/components/MerchStatsBar'
+import { ProfileAvatar, ProfileAvatarPreview } from '@/components/ProfileAvatar'
 import { useTheme } from '@/components/ThemeProvider'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -49,6 +51,8 @@ import {
 import { CheckboxField, Field, Switch } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { Input, Textarea } from '@/components/ui/input'
+import { OAuthProviderButton } from '@/components/ui/oauth-provider-button'
+import { PasswordInput } from '@/components/ui/password-input'
 import { ProgressBar } from '@/components/ui/progress'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -133,11 +137,18 @@ export function UiKit() {
   const [select, setSelect] = useState('soonest')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [confirmLoading, setConfirmLoading] = useState(false)
+  const [confirmError, setConfirmError] = useState('')
+  const confirmTrigger = useRef<HTMLButtonElement>(null)
   const [neutralConfirmOpen, setNeutralConfirmOpen] = useState(false)
   const [loadingDemo, setLoadingDemo] = useState(false)
   const [merchSearch, setMerchSearch] = useState('')
   const [merchCategory, setMerchCategory] = useState('')
   const [dropImage, setDropImage] = useState<string | null>(null)
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (avatarPreview) return () => URL.revokeObjectURL(avatarPreview)
+  }, [avatarPreview])
 
   const filteredSample = useMemo(() => searchSample.filter((name) => matchesSearch([name], searchText)), [searchText])
 
@@ -255,6 +266,13 @@ export function UiKit() {
           <Button variant="outline" aria-pressed="true">Pressed</Button>
           <Button className="outline-2 outline-offset-2 outline-ring">Focus (static preview)</Button>
         </Specimen>
+        <Specimen label="Authentication providers">
+          <form className="grid w-full max-w-sm gap-3"
+            action={async () => { await new Promise(resolve => setTimeout(resolve, 1200)) }}>
+            <OAuthProviderButton provider="google" />
+            <OAuthProviderButton provider="discord" />
+          </form>
+        </Specimen>
       </Section>
 
       {/* ───────────── Forms ───────────── */}
@@ -268,6 +286,9 @@ export function UiKit() {
           </Field>
           <Field label="Disabled">
             <Input defaultValue="Read only value" disabled />
+          </Field>
+          <Field label="Password visibility" description="The eye button shows or hides a synthetic sample.">
+            <PasswordInput defaultValue="fixture-password" autoComplete="off" />
           </Field>
           <Field label="Select (native)">
             <NativeSelect value={select} onChange={(e) => setSelect(e.target.value)}>
@@ -406,7 +427,10 @@ export function UiKit() {
               <DialogFooter><Button variant="outline">Cancel</Button><Button>Save</Button></DialogFooter>
             </DialogContent>
           </Dialog>
-          <Button variant="destructive" onClick={() => setConfirmOpen(true)}>Destructive confirm</Button>
+          <Button variant="destructive" ref={confirmTrigger} onClick={() => {
+            setConfirmError('')
+            setConfirmOpen(true)
+          }}>Destructive confirm</Button>
           <Button variant="outline" onClick={() => setNeutralConfirmOpen(true)}>Neutral confirm</Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><ActionButton>Menu<ChevronDown /></ActionButton></DropdownMenuTrigger>
@@ -425,7 +449,21 @@ export function UiKit() {
           confirmLabel="Delete Item"
           loadingLabel="Deleting..."
           loading={confirmLoading}
-          onConfirm={() => { setConfirmLoading(true); setTimeout(() => { setConfirmLoading(false); setConfirmOpen(false) }, 1200) }}
+          error={confirmError}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            confirmTrigger.current?.focus()
+          }}
+          onConfirm={() => {
+            const retry = Boolean(confirmError)
+            setConfirmError('')
+            setConfirmLoading(true)
+            setTimeout(() => {
+              setConfirmLoading(false)
+              if (retry) setConfirmOpen(false)
+              else setConfirmError('The sample could not be deleted. Try again.')
+            }, 700)
+          }}
         />
         <ConfirmDialog
           open={neutralConfirmOpen}
@@ -520,8 +558,22 @@ export function UiKit() {
           />
         </Specimen>
 
-        <Specimen label="Appearance picker (shared by Settings and onboarding; local in this kit)" className="max-w-3xl">
+        <Specimen label="Profile photo (local preview)" className="max-w-md">
+          <ProfileAvatar name="Sample Member" url={avatarPreview} onChange={setAvatarPreview}
+            save={async (file) => file ? URL.createObjectURL(file) : null} />
+        </Specimen>
+
+        <Specimen label="Edit profile (local preview)">
+          <ProfileEditorSpecimen />
+        </Specimen>
+
+        <Specimen label="Appearance picker (Settings layout)" className="max-w-3xl">
           <Card><CardContent><AppearancePicker headingId="kit-appearance" description="Changes apply to the UI Kit and its preview frames." /></CardContent></Card>
+        </Specimen>
+
+        <Specimen label="Appearance picker (compact onboarding layout)" className="max-w-[50rem]">
+          <AppearancePicker variant="compact" headingId="kit-appearance-compact"
+            description="Changes apply to the UI Kit and its preview frames." />
         </Specimen>
 
       </Section>
@@ -537,7 +589,7 @@ export function UiKit() {
         <ResponsiveFrame
           name="shows-toolbar"
           title="Shows toolbar"
-          description="Upcoming/Past tabs, search, RSVP filter, sort, Group RSVP and the Detailed/Compact switch. Under 760px the selects collapse behind Filters."
+          description="Under 760px, full-width tabs and search sit above the layout switch and Filters. Expand Filters to see RSVP, sort and Group RSVP below them."
           height={460}
           defaultViewport="820"
         />
@@ -563,7 +615,7 @@ export function UiKit() {
         <ResponsiveFrame
           name="card-actions"
           title="RSVP controls and card action rows"
-          description="Unselected, selected, past and compact RSVP states (the Clear slot is reserved so nothing shifts), the show action row, and a merch card's actions."
+          description="Select a response twice to clear it. Click the Compact card or its chevron to reveal details."
           height={620}
         />
         <ResponsiveFrame
@@ -581,5 +633,24 @@ export function UiKit() {
         <p className="flex items-center gap-2 text-xs text-muted-foreground"><Check aria-hidden="true" className="size-3.5" />End of kit. Tab through every control to review focus order and indicators.</p>
       </Section>
     </main>
+  )
+}
+
+function ProfileEditorSpecimen() {
+  const [profile, setProfile] = useState({ display_name: 'Sample Member', avatar_url: null as string | null })
+  useEffect(() => {
+    const url = profile.avatar_url
+    if (url) return () => URL.revokeObjectURL(url)
+  }, [profile.avatar_url])
+
+  return (
+    <>
+      <ProfileAvatarPreview name={profile.display_name} url={profile.avatar_url} />
+      <span className="text-sm font-bold">{profile.display_name}</span>
+      <EditProfileDialog profile={profile} onSaved={setProfile} save={async (display_name, photo) => ({
+        display_name,
+        avatar_url: photo === undefined ? profile.avatar_url : photo && URL.createObjectURL(photo),
+      })} />
+    </>
   )
 }

@@ -2,7 +2,6 @@
 
 import { useState } from 'react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
-import { formatNameForDisplay } from '@/lib/validation'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { BarChart3, TrendingUp } from 'lucide-react'
 
@@ -35,11 +34,8 @@ export function RecapChart({ data }: RecapChartProps) {
   const chartData = monthNames.map((month, index) => {
     const dataPoint: Record<string, string | number> = { month }
     
-    // Sort users by their count for this month (descending)
-    const sortedUsers = [...data].sort((a, b) => b.monthlyCounts[index] - a.monthlyCounts[index])
-    
-    sortedUsers.forEach(user => {
-      dataPoint[formatNameForDisplay(user.displayName)] = user.monthlyCounts[index]
+    data.forEach(user => {
+      dataPoint['member:' + user.name] = user.monthlyCounts[index]
     })
     
     return dataPoint
@@ -93,7 +89,7 @@ export function RecapChart({ data }: RecapChartProps) {
                       />
                       <div className="min-w-0 flex-1">
                         <div className="font-medium text-sm">
-                          {formatNameForDisplay(user.displayName)}
+                          {user.displayName}
                         </div>
                         <div className="text-xs text-muted-foreground">
                           {totalShows} total shows
@@ -166,7 +162,7 @@ export function RecapChart({ data }: RecapChartProps) {
                     />
                     <div className="min-w-0 flex-1">
                       <div className="font-medium text-base">
-                        {formatNameForDisplay(user.displayName)}
+                        {user.displayName}
                       </div>
                       <div className="text-sm text-muted-foreground">
                         {totalShows} total shows
@@ -285,7 +281,8 @@ export function RecapChart({ data }: RecapChartProps) {
                 <Line
                   key={user.name}
                   type="monotone"
-                  dataKey={formatNameForDisplay(user.displayName)}
+                  dataKey={(point) => point['member:' + user.name]}
+                  name={user.displayName}
                   stroke={user.color}
                   strokeWidth={2}
                   dot={{ r: 2.5, fill: user.color }}
@@ -304,7 +301,7 @@ export function RecapChart({ data }: RecapChartProps) {
           const monthlyText = user.monthlyCounts.map((count, index) => 
             `${monthNames[index]}: ${count}`
           ).join(', ')
-          return `${formatNameForDisplay(user.displayName)}: ${monthlyText}`
+          return `${user.displayName}: ${monthlyText}`
         }).join('; ')}
       </div>
 

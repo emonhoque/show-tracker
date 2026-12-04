@@ -3,6 +3,7 @@
 import * as React from "react"
 import { AlertTriangle } from "lucide-react"
 
+import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -30,7 +31,9 @@ function ConfirmDialog({
   cancelLabel = "Cancel",
   tone = "destructive",
   loading = false,
+  error,
   onConfirm,
+  onCloseAutoFocus,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -42,13 +45,18 @@ function ConfirmDialog({
   cancelLabel?: string
   tone?: "destructive" | "default"
   loading?: boolean
+  /** An operation error stays next to its confirmation so the user can retry. */
+  error?: string
   onConfirm: () => void
+  /** Restore focus when the invoking action is outside the dialog or its record was removed. */
+  onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>["onCloseAutoFocus"]
 }) {
   const cancelRef = React.useRef<HTMLButtonElement>(null)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="w-[95vw] max-w-md"
+        className="max-h-[calc(100dvh-2rem)] w-[95vw] max-w-md overflow-y-auto"
+        onCloseAutoFocus={onCloseAutoFocus}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           cancelRef.current?.focus()
@@ -61,6 +69,7 @@ function ConfirmDialog({
           </div>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {error && <Alert tone="danger">{error}</Alert>}
         <DialogFooter>
           <Button
             type="button"

@@ -1,4 +1,6 @@
 import 'server-only'
+import { formatNameForDisplay } from '@/lib/validation'
+import type { MemberIdentity, RSVPSummary } from '@/lib/types'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export interface RawRsvpRow {
@@ -12,23 +14,55 @@ export interface RawRsvpRow {
  * authenticated writers — see MIG-006). Resolve display names for a batch
  * of rows with one profiles lookup instead of one per row.
  */
-export async function fetchProfileDisplayNames(
+async function fetchRsvpProfiles(
   supabase: SupabaseClient,
   rows: RawRsvpRow[],
-): Promise<Map<string, string>> {
+  includeAvatar: boolean,
+) {
   const userIds = Array.from(
     new Set(rows.map((r) => r.user_id).filter((id): id is string => !!id)),
   )
-  if (userIds.length === 0) return new Map()
+  const profiles = new Map<string, { display_name: string; avatar_url?: string | null }>()
+  if (userIds.length === 0) return profiles
 
   const { data } = await supabase
     .from('profiles')
-    .select('id, display_name')
+    .select(includeAvatar ? 'id, display_name, avatar_url' : 'id, display_name')
     .in('id', userIds)
 
-  const map = new Map<string, string>()
-  data?.forEach((p: { id: string; display_name: string }) => map.set(p.id, p.display_name))
-  return map
+  data?.forEach((profile) => profiles.set(profile.id, profile))
+  return profiles
+}
+
+export async function fetchProfileDisplayNames(supabase: SupabaseClient, rows: RawRsvpRow[]) {
+  const profiles = await fetchRsvpProfiles(supabase, rows, false)
+  return new Map(Array.from(profiles, ([id, profile]) => [id, profile.display_name]))
+}
+
+export async function fetchRsvpMemberIdentities(supabase: SupabaseClient, rows: RawRsvpRow[]) {
+  return fetchRsvpProfiles(supabase, rows, true)
+}
+
+export function summarizeRsvps(
+  rows: RawRsvpRow[],
+  profiles: Awaited<ReturnType<typeof fetchRsvpMemberIdentities>>,
+  viewerId: string,
+) {
+  const rsvps: RSVPSummary = { going: [], maybe: [], not_going: [] }
+  let myStatus: RawRsvpRow['status'] | null = null
+
+  for (const row of rows) {
+    const profile = row.user_id ? profiles.get(row.user_id) : undefined
+    const identity: MemberIdentity = {
+      userId: row.user_id,
+      displayName: row.user_id ? profile?.display_name ?? 'Member' : formatNameForDisplay(row.name ?? 'Unknown'),
+      avatarUrl: profile?.avatar_url ?? null,
+    }
+    if (Object.hasOwn(rsvps, row.status)) rsvps[row.status].push(identity)
+    if (row.user_id === viewerId) myStatus = row.status
+  }
+
+  return { rsvps, myStatus }
 }
 
 /** Legacy rows (pre-V2, unclaimed) show their original name; V2 rows show the profile. */
@@ -36,5 +70,5 @@ export function rsvpDisplayName(row: RawRsvpRow, profileNames: Map<string, strin
   if (row.user_id) {
     return profileNames.get(row.user_id) ?? 'Member'
   }
-  return row.name ?? 'Unknown'
+  return formatNameForDisplay(row.name ?? 'Unknown')
 }

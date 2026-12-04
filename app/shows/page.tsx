@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
@@ -13,7 +13,8 @@ import { EditShowModal } from '@/components/EditShowModal'
 import { DeleteConfirmDialog } from '@/components/DeleteConfirmDialog'
 import { AddMerchModal } from '@/components/AddMerchModal'
 import { PWAFeatures } from '@/components/PWAFeatures'
-import { Show, RSVPSummary } from '@/lib/types'
+import { matchesAttendance, memberIdentityKey } from '@/lib/rsvp-attendance'
+import type { MemberIdentity, Show, RSVPSummary } from '@/lib/types'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 import { useToast } from '@/components/ui/toast'
 import { useRouter } from 'next/navigation'
@@ -38,9 +39,7 @@ export default function ShowsPage() {
   const [pastShows, setPastShows] = useState<Show[]>([])
   const [rsvpsData, setRsvpsData] = useState<Record<string, RSVPSummary>>({})
   const [selectedStatusFilters, setSelectedStatusFilters] = useState<Set<string>>(new Set(['all']))
-  const [selectedPeopleFilters, setSelectedPeopleFilters] = useState<Set<string>>(new Set(['all']))
-  const [availableAttendees, setAvailableAttendees] = useState<string[]>([])
-  const [filteredUpcomingShows, setFilteredUpcomingShows] = useState<Show[]>([])
+  const [selectedPeopleFilters, setSelectedPeopleFilters] = useState<Set<string>>(new Set())
   const [pastShowsPagination, setPastShowsPagination] = useState({
     page: 1,
     limit: 20,
@@ -137,23 +136,11 @@ export default function ShowsPage() {
           if (Array.isArray(upcomingData)) {
             setUpcomingShows(upcomingData)
             
-            // Extract RSVPs from shows and attendees
             const newRsvpsData: Record<string, RSVPSummary> = {}
-            const attendees = new Set<string>()
-            
             upcomingData.forEach((show: Show & { rsvps?: RSVPSummary }) => {
-              if (show.rsvps) {
-                newRsvpsData[show.id] = show.rsvps
-                
-                // Extract attendees from RSVPs
-                show.rsvps.going?.forEach(name => attendees.add(name))
-                show.rsvps.maybe?.forEach(name => attendees.add(name))
-                show.rsvps.not_going?.forEach(name => attendees.add(name))
-              }
+              if (show.rsvps) newRsvpsData[show.id] = show.rsvps
             })
-            
             setRsvpsData(prev => ({ ...prev, ...newRsvpsData }))
-            setAvailableAttendees(Array.from(attendees).sort())
           } else {
             throw new Error('Invalid upcoming shows response')
           }
@@ -245,65 +232,19 @@ export default function ShowsPage() {
     }
   }, [loading, upcomingShows, pastShows])
 
-  // Apply filters to upcoming shows
-  useEffect(() => {
-    queueMicrotask(() => {
-    if (selectedStatusFilters.has('all') && selectedPeopleFilters.has('all')) {
-      setFilteredUpcomingShows(upcomingShows)
-      return
+  const availableAttendees = useMemo(() => {
+    const attendees = new Map<string, MemberIdentity>()
+    for (const show of upcomingShows) {
+      for (const group of Object.values(rsvpsData[show.id] ?? emptyRsvps)) {
+        for (const member of group) attendees.set(memberIdentityKey(member), member)
+      }
     }
+    return Array.from(attendees.values()).sort((a, b) => a.displayName.localeCompare(b.displayName))
+  }, [upcomingShows, rsvpsData])
 
-    const filtered = upcomingShows.filter(show => {
-      const rsvps = rsvpsData[show.id]
-      if (!rsvps) return false
-
-      // If both groups have "all" selected, show all shows
-      if (selectedStatusFilters.has('all') && selectedPeopleFilters.has('all')) {
-        return true
-      }
-
-      // If only status has "all", check people filters
-      if (selectedStatusFilters.has('all')) {
-        return selectedPeopleFilters.has('all') ||
-          Array.from(selectedPeopleFilters).some(person => {
-            return rsvps.going?.includes(person) || 
-                   rsvps.maybe?.includes(person) ||
-                   rsvps.not_going?.includes(person)
-          })
-      }
-
-      // If only people has "all", check status filters
-      if (selectedPeopleFilters.has('all')) {
-        return Array.from(selectedStatusFilters).some(status => {
-          if (status === 'going') {
-            return rsvps.going && rsvps.going.length > 0
-          } else if (status === 'maybe') {
-            return rsvps.maybe && rsvps.maybe.length > 0
-          } else if (status === 'not_going') {
-            return rsvps.not_going && rsvps.not_going.length > 0
-          }
-          return false
-        })
-      }
-
-      // Both groups have specific selections - check if ALL selected people have the selected statuses
-      return Array.from(selectedPeopleFilters).every(person => {
-        return Array.from(selectedStatusFilters).some(status => {
-          if (status === 'going') {
-            return rsvps.going?.includes(person)
-          } else if (status === 'maybe') {
-            return rsvps.maybe?.includes(person)
-          } else if (status === 'not_going') {
-            return rsvps.not_going?.includes(person)
-          }
-          return false
-        })
-      })
-    })
-    
-    setFilteredUpcomingShows(filtered)
-    })
-  }, [selectedStatusFilters, selectedPeopleFilters, upcomingShows, rsvpsData])
+  const filteredUpcomingShows = useMemo(() => upcomingShows.filter(show =>
+    matchesAttendance(rsvpsData[show.id] ?? emptyRsvps, selectedStatusFilters, selectedPeopleFilters),
+  ), [upcomingShows, rsvpsData, selectedStatusFilters, selectedPeopleFilters])
 
   // Filter functions
   const handleStatusFilterToggle = (filter: string) => {
@@ -329,32 +270,18 @@ export default function ShowsPage() {
     })
   }
 
-  const handlePeopleFilterToggle = (filter: string) => {
+  const handlePeopleFilterToggle = (filter: string | null) => {
     setSelectedPeopleFilters(prev => {
-      const newFilters = new Set(prev)
-      
-      if (filter === 'all') {
-        return new Set(['all'])
-      } else {
-        newFilters.delete('all')
-        
-        if (newFilters.has(filter)) {
-          newFilters.delete(filter)
-          if (newFilters.size === 0) {
-            return new Set(['all'])
-          }
-        } else {
-          newFilters.add(filter)
-        }
-      }
-      
-      return newFilters
+      if (filter === null) return new Set()
+      const next = new Set(prev)
+      if (!next.delete(filter)) next.add(filter)
+      return next
     })
   }
 
   const handleClearAllFilters = () => {
     setSelectedStatusFilters(new Set(['all']))
-    setSelectedPeopleFilters(new Set(['all']))
+    setSelectedPeopleFilters(new Set())
   }
 
   const changeDensity = (next: boolean) => {
@@ -452,11 +379,6 @@ export default function ShowsPage() {
     // Add the duplicated show to the upcoming shows list
     setUpcomingShows(prev => [duplicatedShow, ...prev])
     
-    // Update filtered shows if they exist
-    if (filteredUpcomingShows.length > 0) {
-      setFilteredUpcomingShows(prev => [duplicatedShow, ...prev])
-    }
-    
     // Show success toast
     showToast({
       title: 'Show Duplicated',
@@ -546,7 +468,7 @@ export default function ShowsPage() {
   if (!viewingPast) {
     displayShows.sort((a, b) => (Date.parse(a.date_time) - Date.parse(b.date_time)) * (sort === 'soonest' ? 1 : -1))
   }
-  const hasGroupFilters = !selectedStatusFilters.has('all') || !selectedPeopleFilters.has('all')
+  const hasGroupFilters = !selectedStatusFilters.has('all') || selectedPeopleFilters.size > 0
   const filtersActive = myRsvpFilter !== 'all' || (!viewingPast && hasGroupFilters)
 
   return (
@@ -605,7 +527,7 @@ export default function ShowsPage() {
                     isAdmin={profile.is_admin}
                     onEdit={handleEditShow}
                     onDelete={handleDeleteShow}
-                    onRSVPUpdate={(status) => void updateRSVPs(show.id, status)}
+                    onRSVPUpdate={(status) => updateRSVPs(show.id, status)}
                     onDuplicate={handleDuplicateShow}
                     onAddMerch={viewingPast ? handleAddMerchFromShow : undefined}
                     compact={isCompact}

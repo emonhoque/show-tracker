@@ -4,11 +4,10 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
 import { profileSetupDestination } from '@/lib/auth/onboarding'
+import { oauthFailureNotice } from '@/lib/auth/registration'
 
 /**
- * OAuth (Google) and PKCE callback: exchanges the one-time code for a
- * session cookie. Signups rejected by the invite-only hook arrive here with
- * an `error` parameter instead of a code.
+ * Exchanges a Supabase OAuth PKCE code for a session cookie.
  */
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl
@@ -17,16 +16,24 @@ export async function GET(request: NextRequest) {
   const cookieStore = await cookies()
   cookieStore.set('oauth_return_to', '', { path: '/auth/callback', maxAge: 0 })
 
-  if (code) {
+  if (code && !searchParams.has('error')) {
     const supabase = await createSupabaseServerClient()
     const { data, error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error && data.user) {
-      await claimLegacyIdentities(supabase)
-      return NextResponse.redirect(new URL(profileSetupDestination(data.user, next), origin))
+      if (data.user.email && data.user.email_confirmed_at) {
+        await claimLegacyIdentities(supabase)
+        return NextResponse.redirect(new URL(profileSetupDestination(data.user, next), origin))
+      }
+      await supabase.auth.signOut({ scope: 'local' })
+      const loginUrl = new URL('/auth/login', origin)
+      loginUrl.searchParams.set('error', 'oauth_email_required')
+      if (next !== '/') loginUrl.searchParams.set('next', next)
+      return NextResponse.redirect(loginUrl)
     }
   }
 
   const loginUrl = new URL('/auth/login', origin)
-  loginUrl.searchParams.set('error', searchParams.get('error') ? 'signup_not_allowed' : 'auth_callback_failed')
+  loginUrl.searchParams.set('error', oauthFailureNotice(searchParams))
+  if (next !== '/') loginUrl.searchParams.set('next', next)
   return NextResponse.redirect(loginUrl)
 }

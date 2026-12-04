@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { ProfileShell } from '@/components/ProfileShell'
 import { CalendarDays, Copy, Check, Play, Trophy } from 'lucide-react'
-import { formatNameForDisplay } from '@/lib/validation'
 import { RecapChart } from '@/components/RecapChart'
 import { RecapData } from '@/app/api/recap/route'
 import { RecapStoryPlayer, type RecapData as StoryRecapData } from '@/components/recap/stories'
@@ -364,7 +363,7 @@ export default function RecapPage() {
                             className={`recap-leader ${user.name === profile.id ? 'recap-leader-you' : ''}`}
                           >
                             <span className="recap-leader-rank">{index + 1}</span>
-                            <span className="recap-leader-name">{formatNameForDisplay(user.displayName)}</span>
+                            <span className="recap-leader-name">{user.displayName}</span>
                             <span className="recap-leader-count">{showCount(user.totalShows)}</span>
                             <span className="recap-leader-bar" aria-hidden="true">
                               <span style={{ width: `${(user.totalShows / maxLeaderboardShows) * 100}%` }} />
@@ -430,9 +429,9 @@ export default function RecapPage() {
                       <Stat label="Group Top Venue" value={recapData.stats.groupTopVenue?.venue || 'N/A'} note={`${recapData.stats.groupTopVenue?.count || 0} visits`} text />
                       <Stat label="Most Popular Day" value={recapData.stats.mostPopularDay?.day || 'N/A'} note={`${recapData.stats.mostPopularDay?.count || 0} total attendance`} text />
                       <Stat label="Most People in One Show" value={`${recapData.stats.mostPeopleInOneShow?.count || 0} people`} note={`${recapData.stats.mostPeopleInOneShow?.showTitle || 'N/A'} · ${recapData.stats.mostPeopleInOneShow?.date || 'N/A'}`} text />
-                      <Stat label="Most Solos" value={recapData.stats.mostSolos?.name ? formatNameForDisplay(recapData.stats.mostSolos.name) : 'N/A'} note={`${recapData.stats.mostSolos?.count || 0} solo shows`} text />
-                      <Stat label="Most Active User" value={recapData.stats.mostActiveUser?.name ? formatNameForDisplay(recapData.stats.mostActiveUser.name) : 'N/A'} note={`${recapData.stats.mostActiveUser?.count || 0} shows`} text />
-                      <Stat label="Biggest Streak" value={recapData.stats.biggestStreak?.user ? formatNameForDisplay(recapData.stats.biggestStreak.user) : 'N/A'} note={`${recapData.stats.biggestStreak?.streak || 0} months in a row`} text />
+                      <Stat label="Most Solos" value={recapData.stats.mostSolos?.name ? recapData.stats.mostSolos.name : 'N/A'} note={`${recapData.stats.mostSolos?.count || 0} solo shows`} text />
+                      <Stat label="Most Active User" value={recapData.stats.mostActiveUser?.name ? recapData.stats.mostActiveUser.name : 'N/A'} note={`${recapData.stats.mostActiveUser?.count || 0} shows`} text />
+                      <Stat label="Biggest Streak" value={recapData.stats.biggestStreak?.user ? recapData.stats.biggestStreak.user : 'N/A'} note={`${recapData.stats.biggestStreak?.streak || 0} months in a row`} text />
                       <Stat label="Group Most Seen Artist" value={recapData.stats.groupMostSeenArtist?.artist || 'N/A'} note={`${recapData.stats.groupMostSeenArtist?.count || 0} ${recapData.stats.groupMostSeenArtist?.count !== 1 ? 'times seen' : 'time seen'}`} text />
                     </dl>
                   </section>

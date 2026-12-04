@@ -29,9 +29,9 @@
 .show-select-sort { flex: 0 1 12.5rem; min-width: 10rem; }
 
 .show-filter-panel { display: contents; }
-.show-filter-trigger-mobile { display: none; }
+.show-mobile-actions { display: none; }
 .show-filter-trigger[aria-expanded="true"] { background: var(--accent); color: var(--foreground); }
-.show-density { margin-left: auto; }
+.show-density-desktop { margin-inline-start: auto; }
 .show-result { color: var(--muted-foreground); font-size: 0.8125rem; margin-block: 14px 10px; }
 .shows-group-panel { flex: 0 0 100%; order: 1; }
 
@@ -60,6 +60,16 @@
   --show-poster-height: 76px;
   gap: 12px;
   padding: 10px 14px;
+}
+
+.show-row[data-compact] { cursor: pointer; }
+/* Keep disabled controls as the event target so the card can exclude them. */
+.show-row[data-compact] button:disabled { pointer-events: auto; cursor: default; }
+
+@media (hover: hover) {
+  .show-row[data-compact]:hover {
+    border-color: color-mix(in srgb, var(--border), var(--foreground) 18%);
+  }
 }
 
 .show-poster {
@@ -181,7 +191,7 @@
 
 @media (min-width: 760px) {
   .show-row:not([data-collapsed]) .show-title { font-size: 1.3125rem; }
-  .show-lineup > p, .show-attendance-group { max-inline-size: 76ch; }
+  .show-lineup > p { max-inline-size: 76ch; }
 }
 
 .show-row[data-collapsed] .show-title { font-size: 0.96875rem; }
@@ -213,23 +223,41 @@
 }
 
 .show-attendance {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
   font-size: 0.8125rem;
   color: var(--muted-foreground);
   border-top: 1px solid var(--border);
   padding-top: 10px;
 }
 
-.show-row[data-collapsed] .show-attendance { border: 0; padding: 0; }
-.show-attendance-group { display: flex; gap: 2px 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
-.show-attendance-label { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; align-self: baseline; }
+.show-attendance[data-variant="compact"] { border: 0; padding: 0; }
 
-/* Collapsed rows show the condensed count + avatar-initial preview by default
-   (mobile). The 760px-and-wider override below swaps to the full named
-   breakdown instead, since isolated initials aren't readable at a glance. */
-.show-row[data-collapsed] .show-attendance-group { display: none; }
+.show-attendance-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  min-width: 0;
+}
 
-.show-attendee-preview { display: flex; align-items: center; gap: 3px; margin-top: 3px; }
-.show-attendee-preview span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); font-size: 9px; font-weight: 700; }
+.show-attendance-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.show-attendance-members {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
+  min-width: 0;
+}
+
+.show-attendance-members > li { max-width: 100%; min-width: 0; }
 
 .show-rsvp, .show-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .show-rsvp-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -257,9 +285,7 @@
   border-color: var(--rsvp-active);
   background: color-mix(in srgb, var(--rsvp-active) 12%, var(--muted));
 }
-.show-rsvp-button:disabled, .show-clear:disabled { opacity: 0.65; }
-.show-clear { color: var(--muted-foreground); text-decoration: underline; text-underline-offset: 0.15em; font-size: 0.75rem; }
-.show-clear:hover { color: var(--foreground); }
+.show-rsvp-button:disabled { opacity: 0.65; }
 
 .show-toolbar :focus-visible,
 .show-row :focus-visible,
@@ -281,66 +307,37 @@
 
   .show-row[data-collapsed] .show-info {
     display: grid;
-    /* The RSVP column is a fixed length (not auto/fr) on purpose: an auto
-       track would resize per row depending on whether Clear RSVP happens to
-       be showing, shifting the title/attendance columns out of alignment
-       between cards. A fixed track keeps every row's columns identical
-       regardless of that row's own RSVP state. 340px fits the three RSVP
-       buttons plus the expand chevron on one line down to this breakpoint;
-       the 1100px tier below widens it enough to also fit Clear RSVP inline. */
-    grid-template-columns: minmax(0, 1fr) minmax(140px, 0.85fr) 340px;
+    /* Keep Compact columns aligned across rows with space for the three
+       RSVP options and the expander. */
+    grid-template-columns: minmax(0, 1fr) minmax(140px, 0.85fr) 18rem;
     column-gap: 16px;
     align-items: center;
   }
 
-  /* Desktop collapsed rows drop the condensed count + avatar-initial preview
-     in favor of the same named breakdown Detailed uses, so attendance reads
-     as names and counts rather than isolated initials. */
-  .show-row[data-collapsed] .show-attendance-summary,
-  .show-row[data-collapsed] .show-attendee-preview {
-    display: none;
-  }
-
-  .show-row[data-collapsed] .show-attendance-group {
-    display: flex;
-  }
-
-  .show-row[data-collapsed] .show-attendance-group + .show-attendance-group {
-    margin-top: 2px;
-  }
-
-  /* Row layout (not stacked) so Clear RSVP stays beside the RSVP buttons
-     instead of adding a second line when a status is selected. The fixed
-     column width above reserves its space on every row regardless of
-     whether Clear RSVP is currently shown, so selecting a status never
-     changes the row's height or shifts the title/attendance columns. */
-  .show-row[data-collapsed] .show-rsvp {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 10px;
-  }
-
-  .show-row[data-collapsed] .show-expand { position: static; }
-
-  /* Restore the approved solid status-fill for the selected RSVP button.
-     Text uses --background (not a fixed white/black) because every theme's
-     success/warning/declined palette value is already chosen to contrast
-     against its own background: dark status colors in light mode pair with
-     light text, light status colors in dark mode pair with dark text. */
-  .show-row[data-collapsed] .show-rsvp-button[aria-pressed="true"] {
+  .show-rsvp-button[aria-pressed="true"] {
     background: var(--rsvp-active);
     border-color: transparent;
     color: var(--background);
   }
+
+  .show-attendance { gap: 8px; }
+  .show-attendance[data-variant="compact"] { gap: 5px; }
+
+  .show-attendance-group {
+    display: grid;
+    gap: 2px;
+  }
+
+  .show-row[data-collapsed] .show-rsvp {
+    justify-content: flex-end;
+  }
+
+  .show-row[data-collapsed] .show-expand { position: static; }
 }
 
 @media (min-width: 1100px) {
-  /* Sufficiently wide: widen the fixed RSVP column so Clear RSVP sits on the
-     same line as the buttons instead of wrapping below them. */
   .show-row[data-collapsed] .show-info {
-    grid-template-columns: minmax(0, 1fr) minmax(170px, 0.9fr) 440px;
+    grid-template-columns: minmax(0, 1fr) minmax(170px, 0.9fr) 18rem;
     column-gap: 18px;
   }
 }
@@ -370,28 +367,31 @@
     padding-inline-start: 16px;
   }
 
-  .show-row:not([data-collapsed]) .show-attendance { display: flow-root; border: 0; padding: 0; }
-  .show-row:not([data-collapsed]) .show-attendance-group { display: block; }
-  .show-row:not([data-collapsed]) .show-attendance-group + .show-attendance-group { margin-top: 4px; }
-  .show-row:not([data-collapsed]) .show-attendance-label { margin-inline-end: 6px; }
+  .show-row:not([data-collapsed]) .show-attendance { border: 0; padding: 0; }
   .show-row[data-compact]:not([data-collapsed]) .show-summary { padding-inline-end: 0; }
-  .show-row[data-compact]:not([data-collapsed]) .show-attendance::before {
-    content: "";
-    float: inline-end;
-    inline-size: calc(var(--action-control-size) + 6px);
-    block-size: var(--action-control-size);
-  }
+  .show-row[data-compact]:not([data-collapsed]) .show-expand { position: static; }
 }
 
 @media (max-width: 759.98px) {
   .show-toolbar { gap: 8px 10px; }
-  .show-filter-trigger-mobile { display: inline-flex; margin-left: auto; }
-  .show-filter-trigger-desktop { display: none; }
+  .show-toolbar > [data-slot="tabs-list"] {
+    display: grid;
+    flex: 1 0 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .show-search { flex: 1 0 100%; }
+  .show-mobile-actions {
+    display: flex;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .show-filter-trigger-desktop, .show-density-desktop { display: none; }
   .show-filter-panel { display: none; }
   .show-filter-panel[data-open] { display: grid; gap: 8px; flex: 0 0 100%; }
   .show-select { width: 100%; }
-  .show-density { margin-left: 0; }
   .show-list { gap: 10px; }
 
   .show-row {
@@ -410,8 +410,7 @@
   .show-row[data-collapsed] .show-summary { padding-inline-end: var(--action-control-size); }
   .show-row[data-compact] .show-title { overflow-wrap: anywhere; }
   .show-lineup, .show-attendance, .show-rsvp, .show-actions { grid-column: 1 / -1; }
-  .show-attendee-preview { display: none; }
   .show-rsvp-main:has(.show-rsvp-options) { flex: 1 0 100%; }
   .show-rsvp-options { flex: 1; }
-  .show-clear { margin-left: auto; }
+  .show-row .show-actions { margin-block-start: 4px; }
 }

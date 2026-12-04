@@ -1,62 +1,145 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Alert } from '@/components/ui/alert'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { forgotPassword, google, login, resetPassword, signup } from './actions'
+import { OAuthProviderButton } from '@/components/ui/oauth-provider-button'
+import { PasswordInput } from '@/components/ui/password-input'
+import { AuthScreen } from './AuthScreen'
+import { registrationClosed, registrationUnavailable, type RegistrationMode } from '@/lib/auth/registration'
+import { forgotPassword, login, resetPassword, signup, startOAuth } from './actions'
 
 const modes = {
-  login: { title: 'Sign in', submit: 'Sign in', action: login },
-  signup: { title: 'Accept your invitation', submit: 'Create account', action: signup },
-  forgot: { title: 'Forgot your password?', submit: 'Send reset link', action: forgotPassword },
-  reset: { title: 'Choose a new password', submit: 'Save password', action: resetPassword },
+  login: {
+    title: 'Sign in',
+    description: 'Sign in to keep track of shows, new releases, and plans with your group.',
+    submit: 'Sign in',
+    pending: 'Signing in…',
+    action: login,
+  },
+  signup: {
+    title: 'Accept your invitation',
+    description: 'Create your Show Tracker account using the email address on your invitation.',
+    submit: 'Create account',
+    pending: 'Creating account…',
+    action: signup,
+  },
+  forgot: {
+    title: 'Reset your password',
+    description: 'Enter the email you use for Show Tracker. If it’s registered, we’ll send you a reset link.',
+    submit: 'Send reset link',
+    pending: 'Sending…',
+    action: forgotPassword,
+  },
+  reset: {
+    title: 'Choose a new password',
+    description: 'Use at least 8 characters for your new password.',
+    submit: 'Save password',
+    pending: 'Saving password…',
+    action: resetPassword,
+  },
 }
 
-export function AuthForm({ mode, token, next = '/', notice }: {
+export function AuthForm({ mode, token, next = '/', notice, registrationMode = null }: {
   mode: keyof typeof modes
   token?: string
   next?: string
   notice?: string
+  registrationMode?: RegistrationMode | null
 }) {
-  const { title, submit, action } = modes[mode]
-  const [error, submitForm, pending] = useActionState(action, '')
-  const [oauthError, submitGoogle, oauthPending] = useActionState(google, '')
+  const details = modes[mode]
+  const [email, setEmail] = useState('')
+  const [error, submitForm, pending] = useActionState(details.action, '')
+  const [oauthError, submitOAuth, oauthPending] = useActionState(startOAuth, '')
+  const isSignup = mode === 'signup'
+  const isOpen = registrationMode === 'open'
+  const isInviteOnly = registrationMode === 'invite_only'
+  const registrationNotice = registrationMode === 'closed' ? registrationClosed
+    : registrationMode === null ? registrationUnavailable : null
+  const blockedSignup = isSignup && Boolean(registrationNotice)
+  const needsInvitationLink = isSignup && isInviteOnly && !token?.trim()
+  const supportsOAuth = mode === 'login' || (isSignup && !blockedSignup)
+  const title = blockedSignup
+    ? registrationMode === 'closed' ? 'Registration closed' : 'Registration unavailable'
+    : isSignup && isOpen ? 'Create your account' : details.title
+  const description = isSignup && isOpen
+    ? 'Join Show Tracker with email, Google, or Discord.'
+    : blockedSignup ? 'Already a member? You can still sign in.' : details.description
+
   return (
-    <>
-      <h1 className="text-2xl font-semibold">{title}</h1>
-      {notice && <Alert tone="info">{notice}</Alert>}
-      {mode === 'signup' && <p>Use the email address on your invitation.</p>}
-      {mode === 'signup' && !token ? <p>Open your invitation link to register with a password.</p> : (
-        <form action={submitForm} className="space-y-4">
-          {mode === 'signup' && <input type="hidden" name="token" value={token} />}
-          {mode === 'login' && <input type="hidden" name="next" value={next} />}
-          {mode !== 'reset' && <Field label="Email" required><Input required type="email" name="email" autoComplete="email" /></Field>}
-          {mode !== 'forgot' && (
-            <Field label="Password" required>
-              <Input required type="password" name="password"
-                minLength={mode === 'login' ? 1 : 8} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
-            </Field>
-          )}
-          {mode === 'reset' && <Field label="Confirm password" required><Input required type="password" name="confirmation" autoComplete="new-password" /></Field>}
-          {error && <Alert tone="danger">{error}</Alert>}
-          <Button className="w-full" disabled={pending || oauthPending}>{pending ? 'Please wait…' : submit}</Button>
-        </form>
-      )}
-      {(mode === 'login' || mode === 'signup') && (
-        <form action={submitGoogle} className="space-y-3">
-          <input type="hidden" name="next" value={next} />
-          {oauthError && <Alert tone="danger">{oauthError}</Alert>}
-          <Button variant="outline" className="w-full" disabled={pending || oauthPending}>Continue with Google</Button>
-        </form>
-      )}
-      <nav className="flex flex-wrap gap-4 text-sm underline">
-        {mode !== 'login' && <Link href="/auth/login">Back to sign in</Link>}
-        {(mode === 'login' || mode === 'reset') && <Link href="/auth/forgot-password">Request a password reset</Link>}
-        {mode === 'login' && <Link href="/auth/signup">Use an invitation</Link>}
+    <AuthScreen title={title} description={description}>
+      <div className="grid gap-4">
+        {notice && <Alert tone="danger">{notice}</Alert>}
+        {mode === 'login' && registrationNotice && <Alert>{registrationNotice} Existing members can still sign in.</Alert>}
+        {needsInvitationLink && (
+          <Alert>Open the link from your invitation to create an account with a password. You can also use Google or Discord with the email address on your invitation.</Alert>
+        )}
+        {!needsInvitationLink && !blockedSignup && (
+          <form action={submitForm} className="grid gap-4">
+            {mode === 'signup' && <input type="hidden" name="token" value={token} />}
+            {mode === 'login' && <input type="hidden" name="next" value={next} />}
+            {mode !== 'reset' && (
+              <Field label="Email" required>
+                <Input required type="email" name="email" autoComplete="email" inputMode="email" autoCapitalize="none"
+                  value={email} onChange={(event) => setEmail(event.target.value)} />
+              </Field>
+            )}
+            {mode !== 'forgot' && (
+              <div className="grid gap-1">
+                <Field label="Password" required description={mode === 'signup' ? 'At least 8 characters.' : undefined}>
+                  <PasswordInput required name="password" minLength={mode === 'login' ? 1 : 8}
+                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
+                </Field>
+                {mode === 'login' && (
+                  <Button asChild variant="link" className="min-h-9 justify-self-end">
+                    <Link href="/auth/forgot-password">Forgot your password?</Link>
+                  </Button>
+                )}
+              </div>
+            )}
+            {mode === 'reset' && (
+              <Field label="Confirm password" required>
+                <PasswordInput required name="confirmation" autoComplete="new-password" visibilityLabel="password confirmation" />
+              </Field>
+            )}
+            {error && <Alert tone="danger">{error}</Alert>}
+            <Button type="submit" className="w-full" disabled={oauthPending} loading={pending}>
+              {pending ? details.pending : details.submit}
+            </Button>
+          </form>
+        )}
+        {supportsOAuth && (
+          <form action={submitOAuth} className="grid gap-3" aria-busy={oauthPending}>
+            <input type="hidden" name="next" value={next} />
+            {!needsInvitationLink && <p className="auth-method-divider">or</p>}
+            {oauthError && <Alert tone="danger">{oauthError}</Alert>}
+            {oauthPending && <p role="status" className="sr-only">Opening your sign-in provider…</p>}
+            <OAuthProviderButton provider="google" disabled={pending} />
+            <OAuthProviderButton provider="discord" disabled={pending} />
+          </form>
+        )}
+      </div>
+      <nav aria-label="Account options" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
+        {mode !== 'login' && (
+          <Button asChild variant="link" className="min-h-9">
+            <Link href="/auth/login"><ArrowLeft aria-hidden="true" /> Back to sign in</Link>
+          </Button>
+        )}
+        {mode === 'reset' && (
+          <Button asChild variant="link" className="min-h-9">
+            <Link href="/auth/forgot-password">Request a new reset link</Link>
+          </Button>
+        )}
+        {mode === 'login' && (isOpen || isInviteOnly) && (
+          <Button asChild variant="link" className="min-h-9">
+            <Link href="/auth/signup">{isOpen ? 'Create account' : 'Use an invitation'}</Link>
+          </Button>
+        )}
       </nav>
-    </>
+    </AuthScreen>
   )
 }
