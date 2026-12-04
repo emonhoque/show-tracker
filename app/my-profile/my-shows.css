@@ -1,0 +1,153 @@
+.my-shows-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.my-shows-years {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.my-shows-years::-webkit-scrollbar {
+  display: none;
+}
+
+.my-shows-shows {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+@media (min-width: 1024px) {
+  .my-shows-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 13fr) minmax(300px, 7fr);
+    grid-template-areas:
+      'years sidebar'
+      'shows sidebar';
+    column-gap: 28px;
+    row-gap: 20px;
+    align-items: start;
+  }
+
+  .my-shows-years {
+    grid-area: years;
+  }
+
+  .my-shows-shows {
+    grid-area: shows;
+  }
+
+  .my-shows-sidebar {
+    grid-area: sidebar;
+  }
+}
+
+/* ---- Spending summary panel: a redesigned hierarchy (hero total, then
+   secondary stats, then highlights, then category breakdown) instead of
+   the old grid of individually-bordered, individually-colored tiles. ---- */
+
+.spending-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 14px);
+  background: var(--card);
+}
+
+.spending-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.spending-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.9375rem;
+  color: var(--foreground);
+}
+
+.spending-hero-value {
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--foreground);
+}
+
+.spending-hero-label {
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+
+.spending-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.spending-stat-label {
+  margin-bottom: 2px;
+  font-size: 0.6875rem;
+  color: var(--muted-foreground);
+}
+
+.spending-stat-value {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.spending-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.spending-highlight-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.8125rem;
+}
+
+.spending-highlight-label {
+  flex: none;
+  color: var(--muted-foreground);
+}
+
+.spending-highlight-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.spending-highlight-value {
+  flex: none;
+  margin-left: auto;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.spending-categories {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}

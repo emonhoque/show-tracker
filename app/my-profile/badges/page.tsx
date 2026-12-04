@@ -2,10 +2,9 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ProfileShell } from '@/components/ProfileShell'
-import { Trophy, Lock, Sparkles, Shield, Ticket, Flame, MapPin, Mic, Users, Music, Building2, Handshake, ShoppingBag, ChevronDown } from 'lucide-react'
+import { Trophy, Lock, Sparkles, Ticket, Flame, MapPin, Mic, Users, Music, Building2, Handshake, ShoppingBag, ChevronDown } from 'lucide-react'
 import type { BadgeCategory } from '@/lib/badges'
 import type { ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -277,15 +276,6 @@ export default function BadgesPage() {
 
   return (
     <ProfileShell title="Badges">
-        {profile.is_admin && (
-          <div className="profile-admin-link">
-            <Button variant="outline" size="sm" onClick={() => router.push('/my-profile/badges/admin')}>
-              <Shield className="w-4 h-4" />
-              Secret Badge Admin
-            </Button>
-          </div>
-        )}
-
         {/* ---- Loading skeleton ---- */}
         {loading && !data && (
           <div className="space-y-4" aria-hidden="true">

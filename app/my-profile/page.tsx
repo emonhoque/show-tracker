@@ -3,10 +3,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { ProfileShell } from '@/components/ProfileShell'
 import { useToast } from '@/components/ui/toast'
-import { DollarSign, ChevronDown, CalendarDays, History, Mail } from 'lucide-react'
+import { DollarSign, ChevronDown, CalendarDays, History } from 'lucide-react'
 import {
   type CostsSummary,
   type ShowWithCosts,
@@ -14,6 +14,7 @@ import {
 import { ShowCostsCard } from '@/components/CostsComponents'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import './my-shows.css'
 
 interface Profile {
   display_name: string
@@ -112,23 +113,12 @@ export default function MyShowsPage() {
   }
 
   return (
-    <ProfileShell
-      title="My Shows"
-      identity={{ displayName: profile.display_name, avatarUrl: profile.avatar_url, isAdmin: profile.is_admin }}
-    >
-      {profile.is_admin && (
-        <div className="profile-admin-link">
-          <Button variant="outline" size="sm" onClick={() => router.push('/my-profile/invitations/admin')}>
-            <Mail className="w-4 h-4" />
-            Manage Invitations
-          </Button>
-        </div>
-      )}
-
-      {/* Year Selector */}
-      <div
+    <ProfileShell title="My Shows">
+      <div className="my-shows-layout">
+        {/* Year selector -- sits above the concert history it filters on desktop */}
+        <div
           ref={scrollBarRef}
-          className="flex gap-1 overflow-x-auto pb-1 scrollbar-hide -mx-4 px-4"
+          className="my-shows-years"
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
           {generateYearOptions().map((year) => (
@@ -147,183 +137,173 @@ export default function MyShowsPage() {
           ))}
         </div>
 
-        {loading ? (
-          <div className="space-y-3" aria-hidden="true">
-            <Skeleton className="h-20 rounded-lg" />
-            <Skeleton className="h-20 rounded-lg" />
-            <Skeleton className="h-20 rounded-lg" />
-          </div>
-        ) : upcoming.length === 0 && past.length === 0 ? (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <CalendarDays className="w-12 h-12 mx-auto text-muted-foreground/30 mb-4" />
-              <h3 className="text-lg font-semibold text-foreground mb-2">No Shows Yet</h3>
-              <p className="text-muted-foreground mb-4">
-                RSVP &quot;Going&quot; on Shows to see them here.
-              </p>
-              <Button onClick={() => router.push('/shows')}>
-                Go to Shows
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <>
-            {/* Upcoming Shows */}
-            {upcoming.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <CalendarDays className="w-4 h-4 text-primary" />
-                  <h2 className="text-lg font-semibold text-foreground">
-                    Upcoming ({upcoming.length})
-                  </h2>
+        {/* Spending summary -- redesigned hierarchy (hero total, then
+            secondary stats, highlights, category breakdown). On mobile this
+            sits right under the year selector, not buried below the list;
+            on desktop it's the 35% sidebar alongside concert history. */}
+        {summary && summary.total_attended_shows > 0 && (
+          <div className="my-shows-sidebar">
+            <div className="spending-panel">
+              <button
+                onClick={() => setSpendingOpen(o => !o)}
+                className="w-full lg:pointer-events-none"
+              >
+                <div className="spending-panel-header">
+                  <span className="spending-panel-title">
+                    <DollarSign className="w-4 h-4" />
+                    {selectedYear} Spending
+                  </span>
+                  <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform duration-200 lg:hidden ${spendingOpen ? 'rotate-180' : ''}`} />
                 </div>
-                {upcoming.map(show => (
-                  <ShowCostsCard
-                    key={show.id}
-                    show={show}
-                    isPast={false}
-                    onCostsChanged={fetchData}
-                  />
-                ))}
-              </div>
-            )}
+              </button>
 
-            {/* Past Shows */}
-            {past.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <History className="w-4 h-4 text-muted-foreground" />
-                  <h2 className="text-lg font-semibold text-foreground">
-                    Past ({past.length})
-                  </h2>
+              <div className={`lg:block ${spendingOpen ? '' : 'hidden'}`}>
+                <div>
+                  <div className="spending-hero-value">{fmtUSD(summary.total_spend)}</div>
+                  <div className="spending-hero-label">Total spend</div>
                 </div>
-                {past.map(show => (
-                  <ShowCostsCard
-                    key={show.id}
-                    show={show}
-                    isPast={true}
-                    onCostsChanged={fetchData}
-                  />
-                ))}
-              </div>
-            )}
 
-            {/* Spending Summary — collapsible */}
-            {summary && summary.total_attended_shows > 0 && (
-              <Card>
-                <button
-                  onClick={() => setSpendingOpen(o => !o)}
-                  className="w-full"
-                >
-                  <CardHeader className="flex flex-row items-center justify-between cursor-pointer hover:bg-muted/30 transition-colors">
-                    <CardTitle className="flex items-center gap-2">
-                      <DollarSign className="w-5 h-5" />
-                      {selectedYear} Spending Summary
-                    </CardTitle>
-                    <ChevronDown className={`w-5 h-5 text-muted-foreground transition-transform duration-200 ${spendingOpen ? 'rotate-180' : ''}`} />
-                  </CardHeader>
-                </button>
-
-                {spendingOpen && (
-                  <CardContent className="space-y-6 pt-0">
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-3">
-                        <div className="text-xs text-muted-foreground">Total Spend</div>
-                        <div className="text-xl font-bold text-foreground">
-                          {fmtUSD(summary.total_spend)}
-                        </div>
-                      </div>
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-3">
-                        <div className="text-xs text-muted-foreground">Avg per Show</div>
-                        <div className="text-xl font-bold text-foreground">
-                          {fmtUSD(summary.average_per_show)}
-                        </div>
-                      </div>
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-3">
-                        <div className="text-xs text-muted-foreground">
-                          {selectedYear < new Date().getFullYear() ? 'Shows Attended' : 'Total Shows'}
-                        </div>
-                        <div className="text-xl font-bold text-foreground">
-                          {summary.total_attended_shows}
-                        </div>
-                      </div>
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-3">
-                        <div className="text-xs text-muted-foreground">Costs Tracked</div>
-                        <div className="text-xl font-bold text-foreground">
-                          {summary.total_shows_with_costs}/{summary.total_attended_shows}
-                        </div>
-                      </div>
+                <div className="spending-stats-row">
+                  <div>
+                    <div className="spending-stat-label">Avg / show</div>
+                    <div className="spending-stat-value">{fmtUSD(summary.average_per_show)}</div>
+                  </div>
+                  <div>
+                    <div className="spending-stat-label">
+                      {selectedYear < new Date().getFullYear() ? 'Attended' : 'Shows'}
                     </div>
+                    <div className="spending-stat-value">{summary.total_attended_shows}</div>
+                  </div>
+                  <div>
+                    <div className="spending-stat-label">Tracked</div>
+                    <div className="spending-stat-value">
+                      {summary.total_shows_with_costs}/{summary.total_attended_shows}
+                    </div>
+                  </div>
+                </div>
 
-                    <div className="space-y-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        {summary.most_expensive_show && (
-                          <div className="bg-red-50/50 dark:bg-red-950/10 border border-red-200 dark:border-red-800/30 rounded-lg p-3">
-                            <div className="text-xs text-muted-foreground mb-1">Most Expensive Show</div>
-                            <div className="font-semibold text-foreground">
-                              {summary.most_expensive_show.title}
-                            </div>
-                            <div className="text-sm text-red-600 dark:text-red-400 font-medium">
-                              {fmtUSD(summary.most_expensive_show.total)}
-                            </div>
-                          </div>
-                        )}
-
-                        {summary.cheapest_show && (
-                          <div className="bg-green-50/50 dark:bg-green-950/10 border border-green-200 dark:border-green-800/30 rounded-lg p-3">
-                            <div className="text-xs text-muted-foreground mb-1">Cheapest Show</div>
-                            <div className="font-semibold text-foreground">
-                              {summary.cheapest_show.title}
-                            </div>
-                            <div className="text-sm text-green-600 dark:text-green-400 font-medium">
-                              {fmtUSD(summary.cheapest_show.total)}
-                            </div>
-                          </div>
-                        )}
-
-                        {summary.cost_per_artist !== null && (
-                          <div className="bg-purple-50/50 dark:bg-purple-950/10 border border-purple-200 dark:border-purple-800/30 rounded-lg p-3">
-                            <div className="text-xs text-muted-foreground mb-1">Cost per Artist Seen</div>
-                            <div className="text-xl font-bold text-foreground">
-                              {fmtUSD(summary.cost_per_artist)}
-                            </div>
-                          </div>
-                        )}
+                {(summary.most_expensive_show || summary.cheapest_show || summary.cost_per_artist !== null) && (
+                  <div className="spending-highlights">
+                    {summary.most_expensive_show && (
+                      <div className="spending-highlight-row">
+                        <span className="spending-highlight-label">Priciest</span>
+                        <span className="spending-highlight-title">{summary.most_expensive_show.title}</span>
+                        <span className="spending-highlight-value">{fmtUSD(summary.most_expensive_show.total)}</span>
                       </div>
-
-                        {summary.spend_by_category.length > 0 && (
-                          <div>
-                            <h4 className="text-sm font-semibold text-foreground mb-3">Spend by Category</h4>
-                            <div className="space-y-2">
-                              {summary.spend_by_category.map(cat => {
-                                const maxTotal = summary.spend_by_category[0]?.total || 1
-                                const percentage = (cat.total / maxTotal) * 100
-                                return (
-                                  <div key={cat.category} className="flex items-center gap-2">
-                                    <span className="text-base w-6 text-center">{cat.emoji}</span>
-                                    <span className="text-sm text-muted-foreground w-24">{cat.label}</span>
-                                    <div className="flex-1 h-6 bg-muted rounded-full overflow-hidden">
-                                      <div
-                                        className="h-full bg-primary/70 rounded-full transition-all duration-300"
-                                        style={{ width: `${Math.max(percentage, 2)}%` }}
-                                      />
-                                    </div>
-                                    <span className="text-sm font-medium text-foreground min-w-[80px] text-right">
-                                      {fmtUSD(cat.total)}
-                                    </span>
-                                  </div>
-                                )
-                              })}
-                            </div>
-                          </div>
-                        )}
+                    )}
+                    {summary.cheapest_show && (
+                      <div className="spending-highlight-row">
+                        <span className="spending-highlight-label">Cheapest</span>
+                        <span className="spending-highlight-title">{summary.cheapest_show.title}</span>
+                        <span className="spending-highlight-value">{fmtUSD(summary.cheapest_show.total)}</span>
                       </div>
-                  </CardContent>
+                    )}
+                    {summary.cost_per_artist !== null && (
+                      <div className="spending-highlight-row">
+                        <span className="spending-highlight-label">Per artist</span>
+                        <span className="spending-highlight-value">{fmtUSD(summary.cost_per_artist)}</span>
+                      </div>
+                    )}
+                  </div>
                 )}
-              </Card>
-            )}
-          </>
+
+                {summary.spend_by_category.length > 0 && (
+                  <div className="spending-categories">
+                    <h4 className="text-sm font-semibold text-foreground mb-3">Spend by category</h4>
+                    <div className="space-y-2">
+                      {summary.spend_by_category.map(cat => {
+                        const maxTotal = summary.spend_by_category[0]?.total || 1
+                        const percentage = (cat.total / maxTotal) * 100
+                        return (
+                          <div key={cat.category} className="flex items-center gap-2">
+                            <span className="text-base w-6 text-center">{cat.emoji}</span>
+                            <span className="text-sm text-muted-foreground w-14 truncate">{cat.label}</span>
+                            <div className="flex-1 h-5 bg-muted rounded-full overflow-hidden">
+                              <div
+                                className="h-full bg-primary/70 rounded-full transition-all duration-300"
+                                style={{ width: `${Math.max(percentage, 2)}%` }}
+                              />
+                            </div>
+                            <span className="text-sm font-medium text-foreground min-w-[64px] text-right">
+                              {fmtUSD(cat.total)}
+                            </span>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         )}
+
+        {/* Concert history -- the primary area on desktop */}
+        <div className="my-shows-shows">
+          {loading ? (
+            <div className="space-y-3" aria-hidden="true">
+              <Skeleton className="h-20 rounded-lg" />
+              <Skeleton className="h-20 rounded-lg" />
+              <Skeleton className="h-20 rounded-lg" />
+            </div>
+          ) : upcoming.length === 0 && past.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <CalendarDays className="w-12 h-12 mx-auto text-muted-foreground/30 mb-4" />
+                <h3 className="text-lg font-semibold text-foreground mb-2">No Shows Yet</h3>
+                <p className="text-muted-foreground mb-4">
+                  RSVP &quot;Going&quot; on Shows to see them here.
+                </p>
+                <Button onClick={() => router.push('/shows')}>
+                  Go to Shows
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              {/* Upcoming Shows */}
+              {upcoming.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <CalendarDays className="w-4 h-4 text-primary" />
+                    <h2 className="text-lg font-semibold text-foreground">
+                      Upcoming ({upcoming.length})
+                    </h2>
+                  </div>
+                  {upcoming.map(show => (
+                    <ShowCostsCard
+                      key={show.id}
+                      show={show}
+                      isPast={false}
+                      onCostsChanged={fetchData}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* Past Shows */}
+              {past.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <History className="w-4 h-4 text-muted-foreground" />
+                    <h2 className="text-lg font-semibold text-foreground">
+                      Past ({past.length})
+                    </h2>
+                  </div>
+                  {past.map(show => (
+                    <ShowCostsCard
+                      key={show.id}
+                      show={show}
+                      isPast={true}
+                      onCostsChanged={fetchData}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
     </ProfileShell>
   )
 }
