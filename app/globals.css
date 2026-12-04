@@ -128,13 +128,13 @@
 
   .app-shell {
     --app-nav-bottom: calc(53px + env(safe-area-inset-bottom, 0px));
-    --app-sticky-header-offset: 61px;
+    --app-sticky-header-offset: calc(61px + env(safe-area-inset-top, 0px));
     padding-bottom: var(--app-nav-bottom);
   }
 
   @media (min-width: 760px) {
     .app-shell {
-      --app-sticky-header-offset: 73px;
+      --app-sticky-header-offset: calc(73px + env(safe-area-inset-top, 0px));
     }
   }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useCallback, useContext, useId, useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/form'
@@ -128,12 +128,11 @@ export function PrivacyToggle({
  * exposed just because its row is being edited. Editing it requires an
  * explicit reveal.
  */
-export function ConcealedField({ label = 'Amount hidden' }: { label?: string }) {
-  const { reveal } = useFinancialPrivacy()
+function ConcealedField({ label, onReveal }: { label: string; onReveal: () => void }) {
   return (
     <div className="fin-field">
       <span role="img" aria-label={label} className="fin-mask fin-mask-md" />
-      <Button type="button" variant="ghost" size="sm" onClick={reveal} className="text-primary">
+      <Button type="button" variant="ghost" size="sm" onClick={onReveal} className="text-primary">
         Reveal to edit
       </Button>
     </div>
@@ -150,21 +149,38 @@ export function ConcealedField({ label = 'Amount hidden' }: { label?: string }) 
 export function ConcealableField({
   label,
   concealedLabel = 'Amount hidden',
+  hideLabel,
   className,
   children,
 }: {
   label: string
   concealedLabel?: string
+  hideLabel?: boolean
   className?: string
   children: ReactElement<Record<string, unknown>>
 }) {
-  const { revealed } = useFinancialPrivacy()
+  const { revealed, reveal } = useFinancialPrivacy()
   const labelId = useId()
-  if (revealed) return <Field label={label} className={className}>{children}</Field>
+  const inputId = typeof children.props.id === 'string' ? children.props.id : `${labelId}-input`
+  const focusAfterReveal = useRef(false)
+
+  useEffect(() => {
+    if (revealed && focusAfterReveal.current) {
+      focusAfterReveal.current = false
+      document.getElementById(inputId)?.focus()
+    }
+  }, [inputId, revealed])
+
+  if (revealed) {
+    return <Field label={label} hideLabel={hideLabel} className={className}>{cloneElement(children, { id: inputId })}</Field>
+  }
   return (
     <div role="group" aria-labelledby={labelId} className={cn('grid gap-1.5', className)}>
-      <span id={labelId} className="text-sm font-medium leading-snug text-foreground">{label}</span>
-      <ConcealedField label={concealedLabel} />
+      <span id={labelId} className={hideLabel ? 'sr-only' : 'text-sm font-medium leading-snug text-foreground'}>{label}</span>
+      <ConcealedField label={concealedLabel} onReveal={() => {
+        focusAfterReveal.current = true
+        reveal()
+      }} />
     </div>
   )
 }

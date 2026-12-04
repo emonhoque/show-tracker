@@ -13,10 +13,10 @@ const TABS = [
   { href: '/my-profile/settings', label: 'Settings', icon: Settings },
 ] as const
 
-/** `activePath` overrides the current route; only the dev-only UI Kit uses it. */
-export function ProfileTabs({ activePath }: { activePath?: string } = {}) {
+/** The dev-only UI Kit uses local navigation to preview each active state. */
+export function ProfileTabs({ preview }: { preview?: { activePath: string; onSelect: (path: string) => void } } = {}) {
   const currentPath = usePathname()
-  const pathname = activePath ?? currentPath
+  const pathname = preview?.activePath ?? currentPath
   const activeRef = useRef<HTMLAnchorElement>(null)
 
   // Bring the active tab into view when the scrollable tab strip doesn't fit
@@ -36,7 +36,9 @@ export function ProfileTabs({ activePath }: { activePath?: string } = {}) {
         return (
           <Link
             key={href}
-            href={href}
+            href={preview ? '#' : href}
+            prefetch={preview ? false : undefined}
+            onClick={preview ? (event) => { event.preventDefault(); preview.onSelect(href) } : undefined}
             ref={isActive ? activeRef : undefined}
             aria-current={pathname === href ? 'page' : isActive ? 'location' : undefined}
             className={`profile-tab ${isActive ? 'profile-tab-active' : ''}`}

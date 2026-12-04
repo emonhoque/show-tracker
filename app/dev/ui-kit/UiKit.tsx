@@ -151,7 +151,7 @@ export function UiKit() {
           <h1 className="text-3xl font-headline tracking-headline">UI Kit</h1>
           <p className="max-w-3xl text-sm text-muted-foreground">
             The canonical shared components, rendered live with synthetic data. This page is a 404 in every build and
-            deployment. Theme and appearance choices here are stored in this browser only, not on any account.
+            deployment. Theme and appearance choices are saved to this browser’s UI Kit preview.
           </p>
         </div>
 
@@ -521,7 +521,7 @@ export function UiKit() {
         </Specimen>
 
         <Specimen label="Appearance picker (shared by Settings and onboarding; local in this kit)" className="max-w-3xl">
-          <Card><CardContent><AppearancePicker headingId="kit-appearance" description="In the kit this only changes this browser." /></CardContent></Card>
+          <Card><CardContent><AppearancePicker headingId="kit-appearance" description="Changes apply to the UI Kit and its preview frames." /></CardContent></Card>
         </Specimen>
 
       </Section>
@@ -550,7 +550,7 @@ export function UiKit() {
         <ResponsiveFrame
           name="profile-nav"
           title="Profile subsection navigation"
-          description="The approved sticky subsection tabs (the same .app-page-header surface); Merch is shown active."
+          description="The sticky subsection tabs start on Merch. Select a tab to preview its active state."
           height={360}
         />
         <ResponsiveFrame

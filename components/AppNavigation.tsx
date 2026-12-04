@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CalendarDays, House, Music, User } from 'lucide-react'
+import { isUiKitPath } from '@/lib/supabase/public-paths'
 import { cn } from '@/lib/utils'
 
 const destinations = [
@@ -15,9 +16,7 @@ const destinations = [
 export function AppNavigation({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
-  // The dev-only UI Kit's responsive frames render one composition at a fixed
-  // viewport width; the app shell would add navigation they don't contain.
-  if (pathname.startsWith('/dev/ui-kit/frame/')) return children
+  if (isUiKitPath(pathname)) return children
 
   return (
     <div className="app-shell">

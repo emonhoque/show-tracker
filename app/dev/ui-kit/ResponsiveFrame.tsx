@@ -16,8 +16,7 @@ type Viewport = (typeof viewports)[number]['value']
  * Embeds one composition (app/dev/ui-kit/frames.tsx) at a fixed viewport width.
  * It is an iframe so the application's real media queries (sticky header under
  * 1024px, toolbar collapse under 760px) respond to the frame width. The frame
- * is same-origin, so it follows the theme chosen at the top of the kit through
- * the shared browser storage.
+ * is same-origin, so it follows the kit's separate preview preferences.
  */
 export function ResponsiveFrame({
   name,
@@ -55,7 +54,7 @@ export function ResponsiveFrame({
           src={`/dev/ui-kit/frame/${name}`}
           loading="lazy"
           style={{ width: `${viewport}px`, height }}
-          className="mx-auto block max-w-none rounded-control border border-border bg-background"
+          className="mx-auto block max-w-none rounded-control bg-background ring-1 ring-border"
         />
       </div>
     </figure>

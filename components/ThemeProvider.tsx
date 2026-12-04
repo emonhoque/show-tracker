@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
-import { appearanceStorageKey, defaultThemeId, normalizeThemePreferences, themeStorageKey, type ThemePreferences } from '@/lib/theme-registry'
+import { isUiKitPath } from '@/lib/supabase/public-paths'
+import { appearanceStorageKey, defaultThemeId, normalizeThemePreferences, themeStorageKey, uiKitPreferenceSuffix, type ThemePreferences } from '@/lib/theme-registry'
 
 const preferencesPath = '/api/profile/preferences'
 const listeners = new Set<() => void>()
@@ -28,17 +29,17 @@ function readPreference(key: string) {
   }
 }
 
-function cachePreferences(preferences: Partial<ThemePreferences>) {
+function cachePreferences(preferences: Partial<ThemePreferences>, suffix = '') {
   for (const [key, value] of [
     [themeStorageKey, preferences.theme_id === null ? '' : preferences.theme_id],
     [appearanceStorageKey, preferences.appearance_mode],
   ] as const) {
     if (value === undefined) continue
     try {
-      window.localStorage.setItem(key, value)
-      sessionPreferences.delete(key)
+      window.localStorage.setItem(key + suffix, value)
+      sessionPreferences.delete(key + suffix)
     } catch {
-      sessionPreferences.set(key, value)
+      sessionPreferences.set(key + suffix, value)
     }
   }
   listeners.forEach((listener) => listener())
@@ -61,21 +62,22 @@ const ThemeContext = createContext<ThemeContextValue>({
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const path = usePathname()
+  const preview = isUiKitPath(path)
   // Every /auth/* route is a pre-authentication page except setup-profile, which only an
   // already-signed-in member reaches and which offers its own appearance selection (P2-15).
-  // The development-only UI Kit changes themes locally (this browser's storage), never the account.
   const accountPage = path === '/auth/setup-profile' || (path !== '/auth' && !path.startsWith('/auth/') && !path.startsWith('/dev/'))
   return (
-    <PreferencesProvider key={accountPage ? 'account' : 'auth'} accountPage={accountPage}>
+    <PreferencesProvider key={preview ? 'preview' : accountPage ? 'account' : 'auth'} accountPage={accountPage} preview={preview}>
       {children}
     </PreferencesProvider>
   )
 }
 
-function PreferencesProvider({ children, accountPage }: { children: React.ReactNode; accountPage: boolean }) {
+function PreferencesProvider({ children, accountPage, preview }: { children: React.ReactNode; accountPage: boolean; preview: boolean }) {
   const isClient = useIsClient()
-  const storedAppearance = useSyncExternalStore(subscribe, () => readPreference(appearanceStorageKey), () => '')
-  const storedColorTheme = useSyncExternalStore(subscribe, () => readPreference(themeStorageKey), () => '')
+  const suffix = preview ? uiKitPreferenceSuffix : ''
+  const storedAppearance = useSyncExternalStore(subscribe, () => readPreference(appearanceStorageKey + suffix), () => '')
+  const storedColorTheme = useSyncExternalStore(subscribe, () => readPreference(themeStorageKey + suffix), () => '')
   const [account, setAccount] = useState<ThemePreferences | null>(null)
   const [accountStatus, setAccountStatus] = useState<AccountStatus>(accountPage ? 'loading' : 'unavailable')
   const prefersDark = useMediaQuery('(prefers-color-scheme: dark)')
@@ -113,7 +115,7 @@ function PreferencesProvider({ children, accountPage }: { children: React.ReactN
   async function savePreferences(patch: Partial<ThemePreferences>) {
     if (accountStatus === 'loading') return false
     if (!account) {
-      cachePreferences(patch)
+      cachePreferences(patch, suffix)
       return true
     }
     setAccount({ ...account, ...patch })

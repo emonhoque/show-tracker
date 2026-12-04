@@ -33,9 +33,12 @@ function SearchField({
   wrapperClassName,
   className,
   placeholder,
+  id,
   ref,
   ...props
 }: SearchFieldProps) {
+  const generatedId = React.useId()
+  const inputId = id ?? generatedId
   const innerRef = React.useRef<HTMLInputElement | null>(null)
   const setRef = (node: HTMLInputElement | null) => {
     innerRef.current = node
@@ -51,13 +54,14 @@ function SearchField({
 
   return (
     <div role="search" aria-label={label} data-slot="search-field" className={cn("relative min-w-0", wrapperClassName)}>
+      <label htmlFor={inputId} className="sr-only">{label}</label>
       <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         {...props}
+        id={inputId}
         ref={setRef}
         type="search"
         value={value}
-        aria-label={label}
         placeholder={placeholder ?? label}
         autoComplete="off"
         onChange={(event) => onValueChange(event.target.value)}

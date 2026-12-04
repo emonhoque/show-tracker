@@ -2,8 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { getSupabasePublicEnv } from './env'
 import { assertV2SupabaseEnv } from './project-guard'
-
-import { isPublicPath } from './public-paths'
+import { isPublicPath, isUiKitPath } from './public-paths'
 
 /**
  * Refreshes the Supabase session cookie and enforces authentication.
@@ -13,6 +12,14 @@ import { isPublicPath } from './public-paths'
 export async function updateSession(request: NextRequest): Promise<NextResponse> {
   // Refuse every request if the deployment is configured for V1.
   assertV2SupabaseEnv('public')
+  const { pathname, search } = request.nextUrl
+
+  // Synthetic previews have no session dependency and are absent in production.
+  if (isUiKitPath(pathname)) {
+    if (isPublicPath(pathname)) return NextResponse.next({ request })
+    return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } })
+  }
+
   const { url, publishableKey } = getSupabasePublicEnv()
   let response = NextResponse.next({ request })
 
@@ -36,8 +43,6 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   const { data } = await supabase.auth.getClaims()
   const claims = data?.claims
   const isAuthenticated = Boolean(claims?.sub) && claims?.is_anonymous !== true
-
-  const { pathname, search } = request.nextUrl
 
   if (!isAuthenticated && !isPublicPath(pathname)) {
     if (pathname.startsWith('/api/')) {

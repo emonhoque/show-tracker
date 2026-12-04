@@ -13,8 +13,6 @@
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
-  padding-block: 10px;
-  margin-bottom: 14px;
 }
 
 .profile-tabs::-webkit-scrollbar {
@@ -27,7 +25,7 @@
   align-items: center;
   gap: 5px;
   padding: 8px 12px;
-  min-height: 40px;
+  min-height: var(--control-height);
   border-radius: 999px;
   color: var(--muted-foreground);
   font-size: 0.8125rem;

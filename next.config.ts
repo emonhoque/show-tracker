@@ -1,11 +1,26 @@
 import type { NextConfig } from "next";
 import { assertV2SupabaseEnv } from "./lib/supabase/project-guard";
+import { UI_KIT_ROOT } from "./lib/supabase/public-paths";
 
 // Fail `next dev` / `next build` unless all four modern Supabase variables
 // are present, well-formed, and target one known V2 project (never V1).
 assertV2SupabaseEnv("all");
 if (!process.env.CRON_SECRET?.trim()) {
   throw new Error("CRON_SECRET is required to start or build Show Tracker V2");
+}
+
+function reportOnlyCsp(frameAncestors: "'none'" | "'self'") {
+  return [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https://i.scdn.co https://*.public.blob.vercel-storage.com https://*.supabase.co",
+    "connect-src 'self' https://*.supabase.co https://fonts.googleapis.com https://fonts.gstatic.com",
+    `frame-ancestors ${frameAncestors}`,
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join('; ');
 }
 
 const nextConfig: NextConfig = {
@@ -83,20 +98,17 @@ const nextConfig: NextConfig = {
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
           {
             key: 'Content-Security-Policy-Report-Only',
-            value: [
-              "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-              "font-src 'self' https://fonts.gstatic.com",
-              "img-src 'self' data: blob: https://i.scdn.co https://*.public.blob.vercel-storage.com https://*.supabase.co",
-              "connect-src 'self' https://*.supabase.co https://fonts.googleapis.com https://fonts.gstatic.com",
-              "frame-ancestors 'none'",
-              "base-uri 'self'",
-              "form-action 'self'",
-            ].join('; '),
+            value: reportOnlyCsp("'none'"),
           },
         ],
       },
+      ...(process.env.NODE_ENV === 'development' ? [{
+        source: `${UI_KIT_ROOT}/frame/:name`,
+        headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Content-Security-Policy-Report-Only', value: reportOnlyCsp("'self'") },
+        ],
+      }] : []),
       {
         source: '/auth/:path*',
         headers: [

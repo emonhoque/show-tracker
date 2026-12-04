@@ -12,13 +12,14 @@ import { ShowsToolbar, type ShowSort } from '@/components/ShowsToolbar'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { CheckboxField, Field } from '@/components/ui/form'
 import { Input, Textarea } from '@/components/ui/input'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { NativeSelect } from '@/components/ui/select'
 import { Tabs } from '@/components/ui/tabs'
 import { MerchCard } from '@/components/MerchCard'
+import { matchesSearch } from '@/lib/search'
 import { syntheticMerch, syntheticRsvps, syntheticShow } from './kit-data'
 import type { FrameName } from './frame-names'
 import '@/app/shows/shows.css'
@@ -29,8 +30,8 @@ import '@/components/profile-shell.css'
  * Each frame renders ONE composition using the same components, wrappers and
  * page CSS as the real page, with synthetic data and no network calls. The kit
  * embeds them in fixed-width iframes (ResponsiveFrame) so the real media queries
- * apply at phone, tablet and desktop widths. Anything that would navigate or
- * call an API is inert here.
+ * apply at phone, tablet and desktop widths. Data-driven actions use local
+ * state or inert handlers. Export and download use the synthetic show.
  */
 
 function Filler({ count = 6 }: { count?: number }) {
@@ -131,9 +132,10 @@ function MusicToolbarFrame() {
 }
 
 function ProfileNavFrame() {
+  const [activePath, setActivePath] = useState('/my-profile/merch')
   return (
     <main className="profile-page">
-      <ProfileTabs activePath="/my-profile/merch" />
+      <ProfileTabs preview={{ activePath, onSelect: setActivePath }} />
       <Filler count={4} />
     </main>
   )
@@ -142,31 +144,49 @@ function ProfileNavFrame() {
 function MerchToolbarFrame() {
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
+  const [artist, setArtist] = useState('')
+  const [signedOnly, setSignedOnly] = useState(false)
+  const [customOnly, setCustomOnly] = useState(false)
+  const [showLinkedOnly, setShowLinkedOnly] = useState(false)
+  const filtered = syntheticMerch.filter((item) =>
+    matchesSearch([item.name, item.artist_name, item.show?.title, item.notes], search)
+    && (!category || item.category === category)
+    && (!artist || item.artist_name === artist)
+    && (!signedOnly || item.is_signed)
+    && (!customOnly || item.is_custom)
+    && (!showLinkedOnly || item.show))
   return (
     <main className="profile-page">
       <FinancialPrivacyProvider>
         <MerchFilters
           search={search}
           selectedCategory={category}
-          selectedArtist=""
-          signedOnly={false}
-          customOnly={false}
-          showLinkedOnly={false}
+          selectedArtist={artist}
+          signedOnly={signedOnly}
+          customOnly={customOnly}
+          showLinkedOnly={showLinkedOnly}
           availableCategories={['shirt', 'vinyl']}
-          categoryCounts={{ shirt: 7, vinyl: 5 }}
-          availableArtists={['Example Artist']}
+          categoryCounts={{ shirt: 1, vinyl: 1 }}
+          availableArtists={syntheticMerch.map((item) => item.artist_name)}
           hasSigned
           hasCustom
           hasShowLinked
-          filteredCount={2}
-          totalCount={12}
+          filteredCount={filtered.length}
+          totalCount={syntheticMerch.length}
           onSearchChange={setSearch}
           onCategoryChange={setCategory}
-          onArtistChange={() => {}}
-          onSignedToggle={() => {}}
-          onCustomToggle={() => {}}
-          onShowLinkedToggle={() => {}}
-          onClearAll={() => { setSearch(''); setCategory('') }}
+          onArtistChange={setArtist}
+          onSignedToggle={setSignedOnly}
+          onCustomToggle={setCustomOnly}
+          onShowLinkedToggle={setShowLinkedOnly}
+          onClearAll={() => {
+            setSearch('')
+            setCategory('')
+            setArtist('')
+            setSignedOnly(false)
+            setCustomOnly(false)
+            setShowLinkedOnly(false)
+          }}
           actions={<><PrivacyToggle subject="merch prices" /><ActionButton variant="default"><Plus />Add Item</ActionButton></>}
         />
       </FinancialPrivacyProvider>
@@ -177,6 +197,8 @@ function MerchToolbarFrame() {
 function CardActionsFrame() {
   const [upcoming, setUpcoming] = useState<RsvpStatus | null>(null)
   const [past, setPast] = useState<RsvpStatus | null>('going')
+  const [compact, setCompact] = useState<RsvpStatus | null>('maybe')
+  const [collapsed, setCollapsed] = useState(true)
   return (
     <main className="show-page grid gap-4 py-4">
       <Card>
@@ -189,7 +211,19 @@ function CardActionsFrame() {
       </Card>
       <Card>
         <CardHeader><CardTitle>RSVP: compact row with expander</CardTitle></CardHeader>
-        <CardContent><ShowRsvp isPast={false} status="maybe" onChange={() => {}} expand={{ collapsed: true, label: 'Expand Sample Festival Night', onToggle: () => {} }} /></CardContent>
+        <CardContent>
+          <article className="show-row" data-compact="" data-collapsed={collapsed ? '' : undefined}>
+            <div className="show-info">
+              <div className="show-summary"><h3 className="show-title">{syntheticShow.title}</h3></div>
+              <div className="show-attendance">{collapsed ? '2 going' : 'Going: Alex, Sam'}</div>
+              <ShowRsvp isPast={false} status={compact} onChange={setCompact} expand={{
+                collapsed,
+                label: `${collapsed ? 'Expand' : 'Collapse'} ${syntheticShow.title}`,
+                onToggle: () => setCollapsed((value) => !value),
+              }} />
+            </div>
+          </article>
+        </CardContent>
       </Card>
       <Card>
         <CardHeader><CardTitle>Show action row</CardTitle><CardDescription>Same component as the Shows page (links, calendar, share, overflow menu).</CardDescription></CardHeader>
@@ -206,8 +240,10 @@ function CardActionsFrame() {
 }
 
 function DialogFormFrame() {
+  const [open, setOpen] = useState(false)
   return (
-    <Dialog open onOpenChange={() => {}}>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button className="m-4">Open form dialog</Button></DialogTrigger>
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Add item</DialogTitle>
@@ -221,22 +257,29 @@ function DialogFormFrame() {
           <Field label="Notes" className="sm:col-span-2"><Textarea rows={3} /></Field>
           <CheckboxField label="Signed" description="Autographed by the artist" className="sm:col-span-2" />
         </div>
-        <DialogFooter><Button variant="outline">Cancel</Button><Button>Save</Button></DialogFooter>
+        <DialogFooter>
+          <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
+          <DialogClose asChild><Button>Save</Button></DialogClose>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
 }
 
 function DialogConfirmFrame() {
+  const [open, setOpen] = useState(false)
   return (
-    <ConfirmDialog
-      open
-      onOpenChange={() => {}}
-      title="Delete Item"
-      description={<>Are you sure you want to delete <strong>“Sample Tee”</strong>? This action cannot be undone.</>}
-      confirmLabel="Delete Item"
-      onConfirm={() => {}}
-    />
+    <>
+      <Button variant="destructive" className="m-4" onClick={() => setOpen(true)}>Open confirmation dialog</Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Delete Item"
+        description={<>Are you sure you want to delete <strong>“Sample Tee”</strong>? This action cannot be undone.</>}
+        confirmLabel="Delete Item"
+        onConfirm={() => setOpen(false)}
+      />
+    </>
   )
 }
 
@@ -253,10 +296,5 @@ const frames: Record<FrameName, () => ReactNode> = {
 
 export function KitFrame({ name }: { name: FrameName }) {
   const Composition = frames[name]
-  // Links in a composition (Profile tabs) must not navigate away inside the frame.
-  return (
-    <div onClickCapture={(event) => { if ((event.target as HTMLElement).closest('a[href^="/"]')) event.preventDefault() }}>
-      <Composition />
-    </div>
-  )
+  return <Composition />
 }

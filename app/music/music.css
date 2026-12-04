@@ -21,7 +21,8 @@
   justify-self: end;
   color: var(--muted-foreground);
   font-size: 0.8125rem;
-  white-space: nowrap;
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 
 /* The field itself is the shared SearchField; this only places it. */
