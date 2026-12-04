@@ -1,35 +1,15 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { ActionButton } from '@/components/ui/button'
 import { Show, RSVPSummary } from '@/lib/types'
 import { formatUserTime, formatDaysUntilShow } from '@/lib/time'
 import { formatNameForDisplay } from '@/lib/validation'
-import { ChevronDown, ChevronUp, Copy, Edit, Ellipsis, ExternalLink, Link2, ShoppingBag, Trash2 } from 'lucide-react'
 import { ShowPoster } from '@/components/ShowPoster'
 import { cn } from '@/lib/utils'
 import { ShowLineup } from '@/components/ShowLineup'
-import { ExportToCalendar } from '@/components/ExportToCalendar'
-import { ShareShowImage } from '@/components/ShareShowImage'
 import { useToast } from '@/components/ui/toast'
-
-// Apple Music icon as SVG component
-
-const AppleMusicIcon = ({ className }: { className?: string }) => (
-  <svg className={className} viewBox="0 0 256 256" fill="currentColor">
-    <g transform="translate(1.4065934065934016 1.4065934065934016) scale(2.81 2.81)">
-      <circle cx="45" cy="45" r="45" fill="currentColor"/>
-      <path d="M 63.574 17.51 c -0.195 0.018 -1.931 0.326 -2.14 0.368 l -24.029 4.848 l -0.009 0.002 c -0.627 0.132 -1.118 0.355 -1.498 0.674 c -0.458 0.384 -0.712 0.927 -0.808 1.561 c -0.02 0.135 -0.054 0.409 -0.054 0.813 c 0 0 0 24.55 0 30.074 c 0 0.703 -0.056 1.386 -0.532 1.967 c -0.476 0.582 -1.064 0.757 -1.754 0.896 c -0.523 0.106 -1.046 0.211 -1.57 0.317 c -1.985 0.4 -3.276 0.671 -4.446 1.125 c -1.118 0.433 -1.956 0.986 -2.623 1.686 c -1.323 1.386 -1.859 3.265 -1.675 5.026 c 0.157 1.502 0.833 2.94 1.994 4.002 c 0.784 0.719 1.763 1.264 2.917 1.496 c 1.197 0.24 2.472 0.157 4.336 -0.22 c 0.993 -0.2 1.922 -0.512 2.807 -1.035 c 0.876 -0.516 1.626 -1.206 2.212 -2.046 c 0.588 -0.842 0.968 -1.779 1.177 -2.773 c 0.216 -1.026 0.267 -1.954 0.267 -2.978 V 37.229 c 0 -1.397 0.395 -1.765 1.523 -2.039 c 0 0 19.973 -4.029 20.905 -4.211 c 1.3 -0.249 1.913 0.121 1.913 1.484 V 50.27 c 0 0.705 -0.007 1.419 -0.487 2.003 c -0.476 0.582 -1.064 0.757 -1.754 0.896 c -0.523 0.106 -1.046 0.211 -1.57 0.317 c -1.985 0.4 -3.276 0.671 -4.446 1.125 c -1.118 0.433 -1.956 0.986 -2.623 1.686 c -1.323 1.386 -1.907 3.265 -1.722 5.026 c 0.157 1.502 0.88 2.94 2.041 4.002 c 0.784 0.719 1.763 1.249 2.917 1.482 c 1.197 0.24 2.472 0.155 4.336 -0.22 c 0.993 -0.2 1.922 -0.499 2.807 -1.022 c 0.876 -0.517 1.626 -1.206 2.212 -2.046 c 0.588 -0.842 0.968 -1.779 1.177 -2.773 c 0.216 -1.026 0.225 -1.954 0.225 -2.978 V 19.634 C 65.604 18.251 64.874 17.398 63.574 17.51 z" fill="white"/>
-    </g>
-  </svg>
-)
-import * as DropdownMenu from '@/components/ui/dropdown-menu'
-
-const statusOptions = [
-  { value: 'going', label: 'Going', color: 'text-rsvp-going' },
-  { value: 'maybe', label: 'Maybe', color: 'text-rsvp-maybe' },
-  { value: 'not_going', label: 'Not Going', color: 'text-rsvp-not-going' },
-] as const
+import { rsvpStatusOptions as statusOptions, ShowRsvp } from '@/components/ShowRsvp'
+import { ShowActions } from '@/components/ShowActions'
 
 interface ShowCardProps {
   show: Show
@@ -347,82 +327,34 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             )}
           </div>
 
-          <div className="show-rsvp">
-            <div className="show-rsvp-main">
-              {isPast ? (
-                <ActionButton type="button" className="show-rsvp-button" data-status="going"
-                  aria-pressed={userStatus === 'going'} disabled={loading}
-                  onClick={() => void handleRSVP(userStatus === 'going' ? null : 'going')}>
-                  {userStatus === 'going' ? 'Was there' : 'I was there!'}
-                </ActionButton>
-              ) : (
-                <div role="group" aria-label="Your RSVP" className="show-rsvp-options">
-                  {statusOptions.map(({ value, label }) => (
-                    <ActionButton type="button" key={value} data-status={value} className="show-rsvp-button"
-                      aria-pressed={userStatus === value} disabled={loading}
-                      onClick={() => void handleRSVP(userStatus === value ? null : value)}>
-                      {label}
-                    </ActionButton>
-                  ))}
-                </div>
-              )}
-              {compact && (
-                <ActionButton type="button" iconOnly className="show-expand" aria-expanded={!collapsed}
-                  aria-label={(collapsed ? 'Expand ' : 'Collapse ') + show.title}
-                  onClick={() => setInlineExpanded(!inlineExpanded)}>
-                  {collapsed ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}
-                </ActionButton>
-              )}
-            </div>
-            {userStatus && (
-              <ActionButton type="button" variant="link" className="show-clear" disabled={loading} onClick={() => void handleRSVP(null)}>
-                {isPast ? 'Clear attendance' : 'Clear RSVP'}
-              </ActionButton>
-            )}
-          </div>
+          <ShowRsvp
+            isPast={isPast}
+            status={userStatus}
+            loading={loading}
+            onChange={(status) => void handleRSVP(status)}
+            expand={compact ? {
+              collapsed: !!collapsed,
+              label: (collapsed ? 'Expand ' : 'Collapse ') + show.title,
+              onToggle: () => setInlineExpanded(!inlineExpanded),
+            } : undefined}
+          />
         </div>
 
         {!collapsed && (
-          <div className="show-actions">
-            {show.ticket_url && !isPast && (
-              <ActionButton asChild>
-                <a href={show.ticket_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Tickets</a>
-              </ActionButton>
-            )}
-            {!isPast && <ExportToCalendar show={show} />}
-            <ShareShowImage show={show} rsvps={rsvps} isPast={isPast} />
-            {show.google_photos_url && isPast && (
-              <ActionButton asChild>
-                <a href={show.google_photos_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Photos</a>
-              </ActionButton>
-            )}
-            {!artists.length && show.apple_music_url && (
-              <ActionButton asChild>
-                <a href={show.apple_music_url} target="_blank" rel="noopener noreferrer"><AppleMusicIcon className="size-4" />Apple Music</a>
-              </ActionButton>
-            )}
-            <DropdownMenu.DropdownMenu>
-              <DropdownMenu.DropdownMenuTrigger asChild>
-                <ActionButton type="button" iconOnly aria-label={'More options for ' + show.title}>
-                  <Ellipsis aria-hidden="true" />
-                </ActionButton>
-              </DropdownMenu.DropdownMenuTrigger>
-              <DropdownMenu.DropdownMenuContent align="start">
-                <DropdownMenu.DropdownMenuItem onSelect={handleCopyShowInfo}><Copy />Copy info</DropdownMenu.DropdownMenuItem>
-                <DropdownMenu.DropdownMenuItem onSelect={handleCopyLink}><Link2 />Copy link</DropdownMenu.DropdownMenuItem>
-                {onEdit && <DropdownMenu.DropdownMenuItem onSelect={() => onEdit(show)}><Edit />Edit</DropdownMenu.DropdownMenuItem>}
-                {onDuplicate && !isPast && (
-                  <DropdownMenu.DropdownMenuItem onSelect={handleDuplicate} disabled={loading}><Copy />Duplicate</DropdownMenu.DropdownMenuItem>
-                )}
-                {isPast && onAddMerch && (
-                  <DropdownMenu.DropdownMenuItem onSelect={() => onAddMerch(show)}><ShoppingBag />Add merch</DropdownMenu.DropdownMenuItem>
-                )}
-                {isAdmin && onDelete && (
-                  <DropdownMenu.DropdownMenuItem variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />Delete</DropdownMenu.DropdownMenuItem>
-                )}
-              </DropdownMenu.DropdownMenuContent>
-            </DropdownMenu.DropdownMenu>
-          </div>
+          <ShowActions
+            show={show}
+            rsvps={rsvps}
+            isPast={isPast}
+            isAdmin={isAdmin}
+            hasLineup={artists.length > 0}
+            loading={loading}
+            onCopyInfo={handleCopyShowInfo}
+            onCopyLink={handleCopyLink}
+            onEdit={onEdit}
+            onDuplicate={onDuplicate ? handleDuplicate : undefined}
+            onAddMerch={onAddMerch}
+            onDelete={onDelete}
+          />
         )}
       </div>
     </article>

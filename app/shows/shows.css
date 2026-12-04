@@ -4,10 +4,6 @@
   padding: 0 16px 28px;
 }
 
-.shows-heading {
-  margin-bottom: 18px;
-}
-
 .show-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -26,7 +22,11 @@
   min-width: 160px;
 }
 
+/* Fixed widths (not content-sized) so the toolbar wraps at the same widths
+   whatever the selected option, and the two selects line up between rows. */
 .show-select { max-width: 100%; }
+.show-select-rsvp { flex: 0 1 10.5rem; min-width: 8.5rem; }
+.show-select-sort { flex: 0 1 12.5rem; min-width: 10rem; }
 
 .show-filter-panel { display: contents; }
 .show-filter-trigger-mobile { display: none; }
@@ -384,7 +384,6 @@
 }
 
 @media (max-width: 759.98px) {
-  .shows-heading { margin-bottom: 12px; }
   .show-toolbar { gap: 8px 10px; }
   .show-filter-trigger-mobile { display: inline-flex; margin-left: auto; }
   .show-filter-trigger-desktop { display: none; }

@@ -13,6 +13,10 @@ import { cn } from "@/lib/utils"
  * - Corner radius: `--radius-control` (8px). Icons: 16px. Label: 13px / 500.
  * - Focus: 2px `--ring` outline with a 2px offset (same on every control).
  * - Disabled: 50% opacity, no pointer events. Loading: spinner + aria-busy.
+ * - Toggle buttons (`aria-pressed="true"`) take the selected fill and, for the
+ *   bordered variant, a primary border -- the same state filter chips use, so
+ *   selection is never conveyed by an unstyled attribute. (Primary and
+ *   destructive are not toggles.)
  */
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-[0.8125rem] font-medium transition-colors cursor-pointer select-none outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress shrink-0 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[var(--action-icon-size)]",
@@ -24,11 +28,11 @@ const buttonVariants = cva(
         /** Destructive: irreversible actions (delete, revoke). */
         destructive: "bg-danger text-background hover:bg-danger/90 focus-visible:outline-danger",
         /** Secondary: the standard bordered control for toolbars, rows and dialog cancel. */
-        outline: "border border-border bg-background text-foreground hover:bg-accent",
+        outline: "border border-border bg-background text-foreground hover:bg-accent aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-foreground",
         /** Tonal: a filled, borderless secondary for low-emphasis grouped actions. */
-        secondary: "bg-secondary text-secondary-foreground hover:bg-accent",
+        secondary: "bg-secondary text-secondary-foreground hover:bg-accent aria-pressed:bg-accent aria-pressed:text-foreground",
         /** Ghost: chrome-free, for icon actions and tertiary text actions. */
-        ghost: "text-foreground hover:bg-accent",
+        ghost: "text-foreground hover:bg-accent aria-pressed:bg-accent",
         link: "text-primary underline-offset-4 hover:underline h-auto min-w-0 px-0",
       },
       size: {

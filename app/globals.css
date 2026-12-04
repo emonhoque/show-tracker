@@ -147,15 +147,20 @@
     }
   }
 
-  /* Shared sticky mobile page-header standard. Any authenticated view's own
-     heading element (e.g. .shows-heading, .music-heading) adds this class
-     alongside its page-specific one, so the title and primary action stay
-     visible while scrolling with one shared height/padding/surface/border
-     recipe instead of each page redefining them. Secondary toolbar controls
+  /* Shared page-header standard. Shows and Music render PageTitleBar and the
+     Profile subsection navigation adds this class, so the title and primary
+     action stay visible while scrolling with one shared
+     height/padding/surface/border recipe instead of each page redefining it. Secondary toolbar controls
      (search, filters, sort, view switches) stay out of this class and keep
      scrolling normally below it. Applies only under the 1024px nav
      breakpoint -- the fixed desktop top nav already reserves this role
-     there, so the existing approved desktop heading layout is untouched. */
+     there, so the existing approved desktop heading layout is untouched.
+     From 1024px the header is static and TRANSPARENT: the opaque surface is
+     only for legibility while content scrolls underneath it, and on desktop it
+     would be an unexplained contrasting strip. The bottom border stays as the
+     divider on every view (a tab-bar underline on Profile). Use the
+     PageTitleBar component (components/ui/page-title-bar.tsx) rather than
+     re-creating this markup, and never override these rules per page. */
   .app-page-header {
     position: sticky;
     top: 0;
@@ -169,6 +174,7 @@
     padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
     padding-block: 8px;
     padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    margin-bottom: 14px;
     background: var(--card);
     border-bottom: 1px solid var(--border);
   }
@@ -185,8 +191,10 @@
     .app-page-header {
       position: static;
       margin-inline: 0;
+      margin-bottom: 18px;
       padding-inline: 0;
       padding-top: 14px;
+      background: transparent;
     }
   }
   

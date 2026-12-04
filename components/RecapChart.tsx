@@ -157,7 +157,7 @@ export function RecapChart({ data }: RecapChartProps) {
               const peakMonthIndex = user.monthlyCounts.indexOf(maxMonth)
               
               return (
-                <div key={user.name} className="bg-card border border-border rounded-lg p-4 space-y-3">
+                <div key={user.name} className="bg-card border border-border rounded-card p-4 space-y-3">
                   {/* User header */}
                   <div className="flex items-center gap-3">
                     <div 
@@ -232,7 +232,7 @@ export function RecapChart({ data }: RecapChartProps) {
         <div className="h-64 w-full sm:h-72 text-foreground">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={chartData} margin={{ top: 15, right: 20, left: 15, bottom: 15 }}>
-              <CartesianGrid strokeDasharray="1 1" stroke="hsl(var(--muted))" opacity={0.3} />
+              <CartesianGrid strokeDasharray="1 1" stroke="var(--border)" opacity={0.3} />
               <XAxis 
                 dataKey="month" 
                 tick={{ fontSize: 10, fill: 'currentColor' }}
@@ -249,10 +249,10 @@ export function RecapChart({ data }: RecapChartProps) {
               />
               <Tooltip 
                 contentStyle={{
-                  backgroundColor: 'hsl(var(--popover))',
-                  border: '1px solid hsl(var(--border))',
+                  backgroundColor: 'var(--popover)',
+                  border: '1px solid var(--border)',
                   borderRadius: '8px',
-                  color: 'hsl(var(--popover-foreground))',
+                  color: 'var(--popover-foreground)',
                   fontSize: '11px',
                   padding: '6px 10px',
                   boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
@@ -261,11 +261,11 @@ export function RecapChart({ data }: RecapChartProps) {
                 }}
                 labelStyle={{ 
                   fontWeight: '500',
-                  color: 'hsl(var(--popover-foreground))',
+                  color: 'var(--popover-foreground)',
                   fontSize: '11px'
                 }}
                 wrapperStyle={{
-                  backgroundColor: 'hsl(var(--popover))',
+                  backgroundColor: 'var(--popover)',
                   borderRadius: '8px'
                 }}
               />

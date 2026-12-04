@@ -2,13 +2,13 @@
 
 import { useState, useEffect, useRef } from 'react'
 import Image from 'next/image'
-import { Button } from '@/components/ui/button'
+import { ActionButton, Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
 import { CheckboxField, Field } from '@/components/ui/form'
 import { useToast } from '@/components/ui/toast'
-import { ConcealedField, useFinancialPrivacy } from '@/components/FinancialPrivacy'
+import { ConcealableField } from '@/components/FinancialPrivacy'
 import {
   validateMerchName,
   validateArtistName,
@@ -64,7 +64,6 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
   const [selectedArtistId, setSelectedArtistId] = useState<string | null>(null)
   const [selectedArtistImage, setSelectedArtistImage] = useState<string | null>(null)
   const { showToast } = useToast()
-  const { revealed } = useFinancialPrivacy()
 
   // Fetch shows the signed-in member has RSVP'd "going" to (identity comes
   // from the session via Show.myStatus, never from localStorage).
@@ -357,7 +356,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
             <div>
               <span className="text-sm font-medium text-foreground">Artist<span aria-hidden="true" className="ms-0.5 text-danger">*</span></span>
               {formData.artist_name ? (
-                <div className="mt-1 flex items-center gap-2 p-2 border border-border rounded-md bg-muted/30">
+                <div className="mt-1 flex items-center gap-2 p-2 border border-border rounded-control bg-muted/30">
                   {selectedArtistImage && (
                     <Image src={selectedArtistImage} alt="" width={32} height={32} className="rounded-full object-cover w-8 h-8" />
                   )}
@@ -381,7 +380,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                     </Button>
                   </div>
                   {artistResults.length > 0 && (
-                    <div className="max-h-40 overflow-y-auto border border-border rounded-md divide-y divide-border">
+                    <div className="max-h-40 overflow-y-auto border border-border rounded-control divide-y divide-border">
                       {artistResults.map(a => (
                         <button
                           key={a.id}
@@ -444,21 +443,14 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                 />
               </Field>
 
-              {revealed ? (
-                <Field label="Price">
-                  <Input
-                    type="text"
-                    value={formData.purchase_price}
-                    onChange={(e) => updateField('purchase_price', e.target.value)}
-                    placeholder="e.g. 35.00"
-                  />
-                </Field>
-              ) : (
-                <div className="grid gap-1.5">
-                  <span className="text-sm font-medium text-foreground">Price</span>
-                  <ConcealedField label="Price hidden" />
-                </div>
-              )}
+              <ConcealableField label="Price" concealedLabel="Price hidden">
+                <Input
+                  type="text"
+                  value={formData.purchase_price}
+                  onChange={(e) => updateField('purchase_price', e.target.value)}
+                  placeholder="e.g. 35.00"
+                />
+              </ConcealableField>
               <Field label="Purchase Date">
                 <Input
                   type="date"
@@ -482,7 +474,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                 <span className="text-sm font-medium text-foreground">Purchased at Show</span>
                 <div className="mt-1 relative" ref={showDropdownRef}>
                   {selectedShowId ? (
-                    <div className="flex items-center gap-2 p-2 border border-border rounded-md bg-muted/30">
+                    <div className="flex items-center gap-2 p-2 border border-border rounded-control bg-muted/30">
                       <span className="text-sm flex-1">
                         <Ticket aria-hidden="true" className="mr-1 inline size-4 text-muted-foreground" />{(() => {
                           const s = shows.find(s => s.id === selectedShowId)
@@ -503,7 +495,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                         placeholder="Search past shows..."
                       />
                       {showDropdownOpen && (
-                        <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-48 overflow-auto">
+                        <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-control shadow-lg max-h-48 overflow-auto">
                           {shows
                             .filter(s => {
                               if (!showSearch) return true
@@ -579,12 +571,12 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                 {(existingImageUrls.length > 0 || newImagePreviews.length > 0) && (
                   <div className="flex flex-wrap gap-2">
                     {existingImageUrls.map((src, i) => (
-                      <div key={`existing-${i}`} className="relative w-20 h-20 rounded-md overflow-hidden border border-border">
+                      <div key={`existing-${i}`} className="relative w-20 h-20 rounded-control overflow-hidden border border-border">
                         <Image src={src} alt={`Image ${i + 1}`} fill className="object-cover" sizes="80px" />
                         <button
                           type="button"
                           onClick={() => removeExistingImage(i)}
-                          className="absolute top-0.5 right-0.5 bg-foreground/70 text-background rounded-full p-0.5 hover:bg-foreground/90"
+                          className="absolute top-0.5 right-0.5 rounded-full bg-foreground/70 p-0.5 text-background before:absolute before:-inset-2 before:content-[''] hover:bg-foreground/90"
                           aria-label={`Remove image ${i + 1}`}
                         >
                           <X className="w-3 h-3" />
@@ -592,12 +584,12 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                       </div>
                     ))}
                     {newImagePreviews.map((src, i) => (
-                      <div key={`new-${i}`} className="relative w-20 h-20 rounded-md overflow-hidden border border-border">
+                      <div key={`new-${i}`} className="relative w-20 h-20 rounded-control overflow-hidden border border-border">
                         <Image src={src} alt={`New ${i + 1}`} fill className="object-cover" sizes="80px" />
                         <button
                           type="button"
                           onClick={() => removeNewImage(i)}
-                          className="absolute top-0.5 right-0.5 bg-foreground/70 text-background rounded-full p-0.5 hover:bg-foreground/90"
+                          className="absolute top-0.5 right-0.5 rounded-full bg-foreground/70 p-0.5 text-background before:absolute before:-inset-2 before:content-[''] hover:bg-foreground/90"
                           aria-label={`Remove new image ${i + 1}`}
                         >
                           <X className="w-3 h-3" />
@@ -607,14 +599,10 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                   </div>
                 )}
                 {totalImages < MAX_IMAGES && (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex items-center gap-2 px-3 py-2 text-sm border border-dashed border-border rounded-md hover:bg-muted transition-colors w-full justify-center"
-                  >
-                    <Upload className="w-4 h-4" />
+                  <ActionButton type="button" className="w-full border-dashed" onClick={() => fileInputRef.current?.click()}>
+                    <Upload aria-hidden="true" />
                     {totalImages === 0 ? 'Add images' : 'Add more'}
-                  </button>
+                  </ActionButton>
                 )}
                 <input
                   ref={fileInputRef}
@@ -633,7 +621,6 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                 onChange={(e) => updateField('notes', e.target.value)}
                 placeholder="Any additional details..."
                 rows={2}
-                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </Field>
           </div>

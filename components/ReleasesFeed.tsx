@@ -2,16 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, format, parseISO, startOfWeek, subWeeks } from 'date-fns'
-import { ChevronDown, ChevronRight, RefreshCw, SearchX } from 'lucide-react'
+import { ChevronDown, ChevronRight, SearchX } from 'lucide-react'
 import { AddArtistModal } from '@/components/AddArtistModal'
 import { ArtistsListModal } from '@/components/ArtistsListModal'
 import { ReleaseCard } from '@/components/ReleaseCard'
 import { ReleaseCardSkeleton } from '@/components/ReleaseCardSkeleton'
 import { ReleaseEmptyState } from '@/components/ReleaseEmptyState'
 import { ReleaseErrorState } from '@/components/ReleaseErrorState'
+import { MusicToolbar } from '@/components/MusicToolbar'
 import { SpotifyDisclaimer } from '@/components/SpotifyDisclaimer'
 import { ActionButton } from '@/components/ui/button'
-import { SearchField } from '@/components/ui/search-field'
+import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { EmptyState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { getReleaseArtistNames, normalizeReleaseSearch, readReleaseCatalog } from '@/lib/release-catalog'
@@ -166,32 +167,17 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
 
   return (
     <>
-      <header className="music-heading app-page-header">
-        <h1 className="text-2xl font-headline">Music</h1>
-        <AddArtistModal onArtistAdded={() => void refreshFromSpotify(false)} />
-      </header>
+      <PageTitleBar title="Music" actions={<AddArtistModal onArtistAdded={() => void refreshFromSpotify(false)} />} />
 
-      <div className="music-toolbar">
-        <ArtistsListModal onArtistRemoved={() => void loadCatalog(false)} />
-        <ActionButton
-          type="button"
-          iconOnly
-          className="music-icon-action"
-          aria-label="Refresh releases"
-          title="Refresh releases"
-          disabled={isLoading || isRefreshing}
-          onClick={() => void refreshFromSpotify(true)}
-        >
-          <RefreshCw aria-hidden="true" className={isRefreshing ? 'motion-safe:animate-spin' : undefined} />
-        </ActionButton>
-        <SearchField
-          value={search}
-          onValueChange={updateSearch}
-          label="Search releases and artists"
-          wrapperClassName="music-search"
-        />
-        <span className="music-range">{rangeLabel}</span>
-      </div>
+      <MusicToolbar
+        manageArtists={<ArtistsListModal onArtistRemoved={() => void loadCatalog(false)} />}
+        refreshing={isRefreshing}
+        refreshDisabled={isLoading || isRefreshing}
+        onRefresh={() => void refreshFromSpotify(true)}
+        search={search}
+        onSearchChange={updateSearch}
+        rangeLabel={rangeLabel}
+      />
 
       {isLoading ? (
         <div className="release-grid" role="status">

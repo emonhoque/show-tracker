@@ -101,8 +101,8 @@ export default function ProfileSettingsPage() {
           </>
         ) : (
           <div className="settings-skeleton" aria-hidden="true">
-            <Skeleton className="h-14 rounded-lg" />
-            <Skeleton className="h-10 rounded-lg" />
+            <Skeleton className="h-14 rounded-card" />
+            <Skeleton className="h-10 rounded-control" />
           </div>
         )}
       </section>

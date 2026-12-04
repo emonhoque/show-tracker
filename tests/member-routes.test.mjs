@@ -292,3 +292,31 @@ test('past show date sort is validated and applied before pagination', async () 
     assert.equal(result.status, 200)
   }
 })
+
+const { GET: getCostsSummary } = await import('../app/api/costs/summary/route.ts')
+
+test('costs summary keeps its response contract, including spend_by_category emoji', async () => {
+  handleRequest = (url) => {
+    if (url.pathname === '/rest/v1/rsvps') return Response.json([{ show_id: show }])
+    if (url.pathname === '/rest/v1/shows') {
+      return Response.json([{ id: show, title: 'Fixture show', date_time: '2026-06-01T00:00:00Z', show_artists: [] }])
+    }
+    assert.equal(url.pathname, '/rest/v1/show_costs')
+    return Response.json([
+      { show_id: show, category: 'ticket', amount_minor: 5000 },
+      { show_id: show, category: 'food_drink', amount_minor: 1500 },
+    ])
+  }
+  const response = await getCostsSummary(new NextRequest('http://localhost/api/costs/summary?year=2026'))
+  assert.equal(response.status, 200)
+  const summary = await response.json()
+  assert.deepEqual(Object.keys(summary).sort(), [
+    'average_per_show', 'cheapest_show', 'cost_per_artist', 'most_expensive_show', 'spend_by_category',
+    'total_attended_shows', 'total_shows_with_costs', 'total_spend', 'year',
+  ])
+  // The application UI renders icons, not this field, but API consumers still receive it.
+  assert.deepEqual(summary.spend_by_category, [
+    { category: 'ticket', label: 'Ticket', emoji: '\u{1F3AB}', total: 50 },
+    { category: 'food_drink', label: 'Food & Drink', emoji: '\u{1F354}', total: 15 },
+  ])
+})

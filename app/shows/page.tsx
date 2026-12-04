@@ -1,12 +1,11 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { ListFilter, Plus, X } from 'lucide-react'
-import { ActionButton, Button } from '@/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { SearchField } from '@/components/ui/search-field'
-import { NativeSelect } from '@/components/ui/select'
-import { SegmentedControl } from '@/components/ui/segmented-control'
+import { Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { PageTitleBar } from '@/components/ui/page-title-bar'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
+import { ShowsToolbar } from '@/components/ShowsToolbar'
 import { ShowCard } from '@/components/ShowCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { AddShowModal } from '@/components/AddShowModal'
@@ -14,7 +13,6 @@ import { EditShowModal } from '@/components/EditShowModal'
 import { DeleteConfirmDialog } from '@/components/DeleteConfirmDialog'
 import { AddMerchModal } from '@/components/AddMerchModal'
 import { PWAFeatures } from '@/components/PWAFeatures'
-import { RSVPFilter } from '@/components/RSVPFilter'
 import { Show, RSVPSummary } from '@/lib/types'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 import { useToast } from '@/components/ui/toast'
@@ -553,77 +551,34 @@ export default function ShowsPage() {
 
   return (
     <main className="show-page">
-      <header className="shows-heading app-page-header">
-        <h1 className="text-2xl font-label">Shows</h1>
-        <Button type="button" onClick={() => setShowAddModal(true)}><Plus aria-hidden="true" />Add Show</Button>
-      </header>
+      <PageTitleBar
+        title="Shows"
+        actions={<Button type="button" onClick={() => setShowAddModal(true)}><Plus aria-hidden="true" />Add Show</Button>}
+      />
       {isOffline && <p role="status" className="mb-3 text-sm text-rsvp-maybe">You’re offline. Some features may be unavailable.</p>}
 
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value === 'past' ? 'past' : 'upcoming')}>
-        <div className="show-toolbar">
-          <TabsList aria-label="Upcoming or past shows">
-            <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
-            <TabsTrigger value="past">Past</TabsTrigger>
-          </TabsList>
-          <ActionButton type="button" className="show-filter-trigger show-filter-trigger-mobile" aria-expanded={filtersOpen}
-            aria-controls="show-filters"
-            onClick={() => setFiltersOpen(!filtersOpen)}>
-            <ListFilter aria-hidden="true" />
-            Filters
-            {filtersActive && <span className="size-1.5 rounded-full bg-primary" aria-label="Active filters" />}
-          </ActionButton>
-          <SearchField
-            value={searchQuery}
-            onValueChange={setSearchQuery}
-            label="Search shows"
-            placeholder="Search shows, artists, venues…"
-            wrapperClassName="show-search"
-          />
-          <div id="show-filters" className="show-filter-panel" data-open={filtersOpen ? '' : undefined}>
-            <NativeSelect aria-label="Filter by your RSVP" value={myRsvpFilter} onChange={(event) => setMyRsvpFilter(event.target.value)} wrapperClassName="show-select">
-              <option value="all">All RSVPs</option>
-              <option value="going">Going</option>
-              <option value="maybe">Maybe</option>
-              <option value="not_going">Not Going</option>
-              <option value="none">No response</option>
-            </NativeSelect>
-            <NativeSelect aria-label="Sort shows" value={sort} wrapperClassName="show-select" onChange={(event) => {
-              const value = event.target.value === 'latest' ? 'latest' : 'soonest'
-              if (viewingPast) setPastSort(value)
-              else setUpcomingSort(value)
-            }}>
-              <option value="soonest">Date: {viewingPast ? 'earliest' : 'soonest'} first</option>
-              <option value="latest">Date: latest first</option>
-            </NativeSelect>
-            {!viewingPast && (
-              <>
-                <ActionButton type="button" className="show-filter-trigger show-filter-trigger-desktop"
-                  aria-expanded={filtersOpen} aria-controls="show-group-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
-                  <ListFilter aria-hidden="true" />
-                  Group RSVP
-                  {hasGroupFilters && <span className="size-1.5 rounded-full bg-primary" aria-label="Active group filters" />}
-                </ActionButton>
-                <div className="shows-group-panel" id="show-group-filters" hidden={!filtersOpen}>
-                  <RSVPFilter
-                    selectedStatusFilters={selectedStatusFilters}
-                    selectedPeopleFilters={selectedPeopleFilters}
-                    availableAttendees={availableAttendees}
-                    onStatusFilterToggle={handleStatusFilterToggle}
-                    onPeopleFilterToggle={handlePeopleFilterToggle}
-                    onClearAllFilters={handleClearAllFilters}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-          <SegmentedControl
-            label="Show layout"
-            value={isCompact ? 'compact' : 'detailed'}
-            onValueChange={(value) => changeDensity(value === 'compact')}
-            options={[{ value: 'detailed', label: 'Detailed' }, { value: 'compact', label: 'Compact' }]}
-            className="show-density"
-          />
-        </div>
+        <ShowsToolbar
+          viewingPast={viewingPast}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          myRsvpFilter={myRsvpFilter}
+          onMyRsvpFilterChange={setMyRsvpFilter}
+          sort={sort}
+          onSortChange={viewingPast ? setPastSort : setUpcomingSort}
+          filtersOpen={filtersOpen}
+          onFiltersOpenChange={setFiltersOpen}
+          filtersActive={filtersActive}
+          hasGroupFilters={hasGroupFilters}
+          isCompact={isCompact}
+          onCompactChange={changeDensity}
+          selectedStatusFilters={selectedStatusFilters}
+          selectedPeopleFilters={selectedPeopleFilters}
+          availableAttendees={availableAttendees}
+          onStatusFilterToggle={handleStatusFilterToggle}
+          onPeopleFilterToggle={handlePeopleFilterToggle}
+          onClearAllFilters={handleClearAllFilters}
+        />
 
         <TabsContent value={activeTab}>
           {loading ? (

@@ -132,6 +132,11 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
           })}
           className="w-full sm:w-80"
         />
+        <p className="appearance-status" role="status">
+          {preferences.appearance_mode === 'system'
+            ? `System follows this device; it is currently ${modeMeta[resolvedAppearance].label}.`
+            : `Always ${modeMeta[preferences.appearance_mode].label}, regardless of this device.`}
+        </p>
       </fieldset>
 
       {saveFailed && <FieldError>Could not save your preference. Please try again.</FieldError>}

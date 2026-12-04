@@ -168,7 +168,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
 
       {/* Search Section */}
       {showSearch && (
-        <div className="space-y-3 p-3 border rounded-lg bg-muted/50">
+        <div className="space-y-3 p-3 border rounded-card bg-muted/50">
           <div className="flex gap-2">
             <SearchField
               value={searchQuery}
@@ -208,7 +208,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
                         alt={artist.name}
                         width={32}
                         height={32}
-                        className="w-8 h-8 rounded-lg object-cover"
+                        className="w-8 h-8 rounded-control object-cover"
                       />
                     )}
                     <span className="text-sm font-medium">{artist.name}</span>
@@ -273,10 +273,10 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
                     alt={artist.artist}
                     width={48}
                     height={48}
-                    className="w-12 h-12 rounded-lg object-cover"
+                    className="w-12 h-12 rounded-control object-cover"
                   />
                 ) : (
-                  <div className="w-12 h-12 rounded-lg bg-muted flex items-center justify-center">
+                  <div className="w-12 h-12 rounded-control bg-muted flex items-center justify-center">
                     <Music className="w-6 h-6 text-muted-foreground" />
                   </div>
                 )}
