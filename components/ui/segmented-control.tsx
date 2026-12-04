@@ -10,7 +10,7 @@ export const segmentedListClasses =
 
 /** Shared look of one segment (works for buttons, tab triggers and radio labels). */
 export const segmentClasses =
-  "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 px-3.5 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:z-10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 not-first:border-s not-first:border-border"
+  "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 px-3.5 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 not-first:border-s not-first:border-border"
 
 export const segmentActiveClasses = "bg-accent text-foreground"
 
@@ -66,7 +66,7 @@ function SegmentedControl<T extends string>({
           />
           {option.icon}
           <span className={cn(hideLabelOnMobile && "max-sm:sr-only")}>{option.label}</span>
-          <span aria-hidden="true" className="pointer-events-none absolute inset-0 peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-ring" />
+          <span aria-hidden="true" className="pointer-events-none absolute inset-0 peer-focus-visible:outline-2 focus-visible:outline-solid peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-ring" />
         </label>
       ))}
     </div>

@@ -193,7 +193,7 @@ export function UiKit() {
         <nav aria-label="UI Kit sections">
           <ChipGroup label="Jump to section">
             {sections.map(([id, label]) => (
-              <a key={id} href={`#${id}`} className="inline-flex h-9 items-center rounded-full border border-border bg-card px-3 text-[0.8125rem] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              <a key={id} href={`#${id}`} className="inline-flex h-9 items-center rounded-full border border-border bg-card px-3 text-[0.8125rem] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
                 {label}
               </a>
             ))}

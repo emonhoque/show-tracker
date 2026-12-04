@@ -58,6 +58,7 @@ const tsxModules = [
   'components/MemberIdentity.tsx',
   'components/ui/avatar.tsx',
   'components/ui/button.tsx',
+  'components/ui/dialog.tsx',
   'components/ui/oauth-provider-button.tsx',
 ].map(path => new URL(path, root).href)
 registerHooks({
@@ -1284,4 +1285,105 @@ test('costs summary keeps its response contract, including spend_by_category emo
     { category: 'ticket', label: 'Ticket', emoji: '\u{1F3AB}', total: 50 },
     { category: 'food_drink', label: 'Food & Drink', emoji: '\u{1F354}', total: 15 },
   ])
+})
+
+test('dialogs opened without a DialogTrigger return focus to the control that opened them', async () => {
+  const dom = new JSDOM('<button id="opener">Open</button><div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
+  const { window } = dom
+  const globals = {
+    window, document: window.document, Element: window.Element, HTMLElement: window.HTMLElement, Node: window.Node, NodeFilter: window.NodeFilter,
+    MutationObserver: window.MutationObserver, Event: window.Event, CustomEvent: window.CustomEvent, KeyboardEvent: window.KeyboardEvent, IS_REACT_ACT_ENVIRONMENT: true,
+    getComputedStyle: window.getComputedStyle.bind(window),
+    requestAnimationFrame: window.requestAnimationFrame.bind(window),
+    cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
+  }
+  const saved = Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)])
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true })
+  const { createRoot } = await import('react-dom/client')
+  const { Dialog, DialogContent, DialogTitle, DialogDescription } = await import('../components/ui/dialog.tsx')
+  const root = createRoot(dom.window.document.getElementById('root'))
+  const opener = dom.window.document.getElementById('opener')
+  const render = (open, onCloseAutoFocus) => act(() => root.render(createElement(Dialog, { open },
+    createElement(DialogContent, { onCloseAutoFocus },
+      createElement(DialogTitle, null, 'Title'), createElement(DialogDescription, null, 'Body')))))
+  const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 30)))
+  try {
+    opener.focus()
+    await render(true)
+    await settle()
+    assert.ok(dom.window.document.querySelector('[role="dialog"]').contains(dom.window.document.activeElement))
+    await render(false)
+    await settle()
+    assert.equal(dom.window.document.activeElement, opener)
+
+    // A caller that manages focus itself keeps control.
+    const elsewhere = dom.window.document.createElement('input')
+    dom.window.document.body.append(elsewhere)
+    opener.focus()
+    await render(true, event => { event.preventDefault(); elsewhere.focus() })
+    await settle()
+    await render(false, event => { event.preventDefault(); elsewhere.focus() })
+    await settle()
+    assert.equal(dom.window.document.activeElement, elsewhere)
+  } finally {
+    await act(() => root.unmount())
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else delete globalThis[key]
+    }
+    dom.window.close()
+  }
+})
+
+test('theme accents and body text keep AA contrast on every surface they are drawn on', async () => {
+  const { themeRegistry } = await import('../lib/theme-registry.ts')
+  const channel = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
+  const luminance = rgb => {
+    const [r, g, b] = rgb.map(v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const rgb = hex => [0, 1, 2].map(i => channel(hex, i))
+  const mix = (top, bottom, alpha) => top.map((v, i) => v * alpha + bottom[i] * (1 - alpha))
+  const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05) }
+  const failures = []
+  for (const [id, theme] of Object.entries(themeRegistry)) {
+    for (const appearance of ['light', 'dark']) {
+      const p = theme[appearance]
+      for (const surface of ['background', 'surface', 'raised', 'selected']) {
+        for (const text of ['foreground', 'muted', 'primary']) {
+          const value = ratio(rgb(p[text]), rgb(p[surface]))
+          if (value < 4.5) failures.push(`${id}/${appearance} ${text} on ${surface}: ${value.toFixed(2)}`)
+        }
+      }
+      // Info badges and tinted chips draw the accent over a 12% accent wash.
+      for (const surface of ['background', 'surface', 'raised']) {
+        const wash = mix(rgb(p.primary), rgb(p[surface]), 0.12)
+        const value = ratio(rgb(p.primary), wash)
+        if (value < 4.5) failures.push(`${id}/${appearance} primary on tinted ${surface}: ${value.toFixed(2)}`)
+      }
+    }
+  }
+  assert.deepEqual(failures, [])
+})
+
+test('every focus-visible outline sets a solid style, so Tailwind outline-none cannot hide the focus ring', async () => {
+  // `outline-none` sets --tw-outline-style: none, and `focus-visible:outline-2` takes its style from
+  // that variable. Without `focus-visible:outline-solid` the 2px ring is drawn with no style, i.e. not at all.
+  const { readdirSync } = await import('node:fs')
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const next = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir)
+    return entry.isDirectory() ? walk(next) : /\.tsx$/.test(entry.name) ? [next] : []
+  })
+  const missing = []
+  let checked = 0
+  for (const dir of ['app/', 'components/']) {
+    for (const file of walk(new URL(dir, root))) {
+      for (const match of readFileSync(file, 'utf8').matchAll(/(["'`])((?:(?!\1)[^\n])*focus-visible:outline-2(?:(?!\1)[^\n])*)\1/g)) {
+        checked += 1
+        if (!match[2].includes('focus-visible:outline-solid')) missing.push(file.pathname.split('/show-tracker/').pop() + ': ' + match[2].slice(0, 80))
+      }
+    }
+  }
+  assert.ok(checked >= 10, 'expected to find the shared focus-ring class strings, found ' + checked)
+  assert.deepEqual(missing, [])
 })

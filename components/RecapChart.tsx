@@ -276,6 +276,9 @@ export function RecapChart({ data }: RecapChartProps) {
                   color: 'currentColor'
                 }}
                 iconType="line"
+                // Legend text defaults to each series' colour, which fails contrast on both
+                // appearances. The coloured line icon still identifies the series.
+                formatter={(name) => <span className="text-foreground">{name}</span>}
               />
               {data.map(user => (
                 <Line
