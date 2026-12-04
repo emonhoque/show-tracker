@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, type ReactElement } from 'react'
 import Image from 'next/image'
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog'
 import { X, ChevronLeft, ChevronRight } from 'lucide-react'
 
 interface ImageModalProps {
@@ -11,9 +11,10 @@ interface ImageModalProps {
   src: string
   alt: string
   images?: string[]
+  trigger?: ReactElement
 }
 
-export function ImageModal({ open, onOpenChange, src, alt, images }: ImageModalProps) {
+export function ImageModal({ open, onOpenChange, src, alt, images, trigger }: ImageModalProps) {
   const allImages = images && images.length > 0 ? images : [src]
   const [currentIndex, setCurrentIndex] = useState(0)
   const hasMultiple = allImages.length > 1
@@ -83,6 +84,7 @@ export function ImageModal({ open, onOpenChange, src, alt, images }: ImageModalP
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent 
         className="max-w-[95vw] max-h-[95vh] w-[95vw] h-[95vh] p-0 bg-transparent border-0 shadow-none"
         showCloseButton={false}
