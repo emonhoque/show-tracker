@@ -30,15 +30,15 @@ export function ReleaseCard({ release }: ReleaseCardProps) {
   const getReleaseTypeColor = (type: string) => {
     switch (type) {
       case 'album':
-        return 'bg-blue-100 text-blue-800'
+        return 'bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300'
       case 'single':
-        return 'bg-green-100 text-green-800'
+        return 'bg-green-100 text-green-800 dark:bg-green-500/15 dark:text-green-300'
       case 'ep':
-        return 'bg-purple-100 text-purple-800'
+        return 'bg-purple-100 text-purple-800 dark:bg-purple-500/15 dark:text-purple-300'
       case 'compilation':
-        return 'bg-orange-100 text-orange-800'
+        return 'bg-orange-100 text-orange-800 dark:bg-orange-500/15 dark:text-orange-300'
       default:
-        return 'bg-gray-100 text-gray-800'
+        return 'bg-muted text-muted-foreground'
     }
   }
 
@@ -85,7 +85,7 @@ export function ReleaseCard({ release }: ReleaseCardProps) {
                 alt={release.name}
                 width={300}
                 height={192}
-                className="w-full max-h-48 object-contain rounded-lg bg-gray-50 dark:bg-gray-800 cursor-pointer hover:opacity-90 transition-opacity"
+                className="w-full max-h-48 object-contain rounded-lg bg-muted cursor-pointer hover:opacity-90 transition-opacity"
                 onClick={() => setImageModalOpen(true)}
               />
             </div>
@@ -142,7 +142,7 @@ export function ReleaseCard({ release }: ReleaseCardProps) {
                 alt={release.name}
                 width={96}
                 height={96}
-                className="w-24 h-24 object-cover rounded-lg bg-gray-50 dark:bg-gray-800 cursor-pointer hover:opacity-90 transition-opacity"
+                className="w-24 h-24 object-cover rounded-lg bg-muted cursor-pointer hover:opacity-90 transition-opacity"
                 onClick={() => setImageModalOpen(true)}
               />
             </div>

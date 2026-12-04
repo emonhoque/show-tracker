@@ -24,7 +24,7 @@ export function DeleteConfirmDialog({
       <DialogContent className="w-[95vw] max-w-md mx-auto">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-red-600" />
+            <AlertTriangle className="w-5 h-5 text-danger" />
             <DialogTitle>Delete Show</DialogTitle>
           </div>
           <DialogDescription>

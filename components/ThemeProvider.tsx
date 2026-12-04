@@ -61,7 +61,9 @@ const ThemeContext = createContext<ThemeContextValue>({
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const path = usePathname()
-  const accountPage = path !== '/auth' && !path.startsWith('/auth/')
+  // Every /auth/* route is a pre-authentication page except setup-profile, which only an
+  // already-signed-in member reaches and which offers its own appearance selection (P2-15).
+  const accountPage = path === '/auth/setup-profile' || (path !== '/auth' && !path.startsWith('/auth/'))
   return (
     <PreferencesProvider key={accountPage ? 'account' : 'auth'} accountPage={accountPage}>
       {children}

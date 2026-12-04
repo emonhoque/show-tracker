@@ -399,7 +399,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
                       <button
                         type="button"
                         onClick={removeFile}
-                        className="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-700 rounded text-sm"
+                        className="px-3 py-2 bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-950/30 dark:hover:bg-red-950/50 dark:text-red-300 rounded text-sm"
                       >
                         Remove
                       </button>
@@ -421,7 +421,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
             </div>
 
             {error && (
-              <p className="text-sm text-red-600">{error}</p>
+              <p className="text-sm text-danger">{error}</p>
             )}
           </div>
           

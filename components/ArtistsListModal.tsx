@@ -131,19 +131,19 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
         <div className="space-y-4 max-h-[60vh] overflow-y-auto">
           {isLoading ? (
             <div className="text-center py-8">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
-              <p className="text-sm text-gray-600 mt-2">Loading artists...</p>
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mx-auto"></div>
+              <p className="text-sm text-muted-foreground mt-2">Loading artists...</p>
             </div>
           ) : error ? (
             <div className="text-center py-8">
-              <p className="text-red-600 mb-4">{error}</p>
+              <p className="text-danger mb-4">{error}</p>
               <Button onClick={fetchArtists} size="sm">Try Again</Button>
             </div>
           ) : artists.length === 0 ? (
             <div className="text-center py-8">
-              <Music className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <Music className="h-12 w-12 text-muted-foreground/40 mx-auto mb-4" />
               <h3 className="text-lg font-medium mb-2">No artists tracked</h3>
-              <p className="text-gray-600">
+              <p className="text-muted-foreground">
                 Add some artists to start tracking their releases!
               </p>
             </div>
@@ -166,7 +166,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
                         )}
                         <div className="flex-1 min-w-0">
                           <h3 className="font-semibold truncate">{artist.artist_name}</h3>
-                          <div className="flex flex-wrap gap-2 text-sm text-gray-600 mt-1">
+                          <div className="flex flex-wrap gap-2 text-sm text-muted-foreground mt-1">
                             {artist.followers_count && (
                               <span>{artist.followers_count.toLocaleString()} followers</span>
                             )}
@@ -179,7 +179,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
                       
                       {/* Genres */}
                       {artist.genres && artist.genres.length > 0 && (
-                        <p className="text-xs text-gray-500">
+                        <p className="text-xs text-muted-foreground">
                           {artist.genres.slice(0, 3).join(', ')}
                         </p>
                       )}

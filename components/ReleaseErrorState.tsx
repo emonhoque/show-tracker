@@ -12,7 +12,7 @@ export function ReleaseErrorState({ error, onRetry }: ReleaseErrorStateProps) {
   return (
     <Card>
       <CardContent className="p-6 text-center">
-        <p className="text-red-600 mb-4">{error}</p>
+        <p className="text-danger mb-4">{error}</p>
         <Button onClick={onRetry}>Try Again</Button>
       </CardContent>
     </Card>

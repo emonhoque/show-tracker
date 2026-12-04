@@ -327,7 +327,8 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
                 variant="outline"
                 size="sm"
                 onClick={() => removeArtist(index)}
-                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                className="text-danger hover:text-danger hover:bg-danger/10"
+                aria-label={`Remove ${artist.artist}`}
               >
                 <Trash2 className="w-4 h-4" />
               </Button>

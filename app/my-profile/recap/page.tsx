@@ -13,6 +13,7 @@ import { formatNameForDisplay } from '@/lib/validation'
 import { RecapChart } from '@/components/RecapChart'
 import { RecapData } from '@/app/api/recap/route'
 import { RecapStoryPlayer, type RecapData as StoryRecapData } from '@/components/recap/stories'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useIsClient } from '@/lib/hooks/browser-state'
 
 interface Profile {
@@ -209,13 +210,9 @@ export default function RecapPage() {
         </div>
 
         {loading ? (
-          <div className="space-y-6">
-            <div className="animate-pulse">
-              <div className="h-32 bg-muted rounded-lg"></div>
-            </div>
-            <div className="animate-pulse">
-              <div className="h-64 bg-muted rounded-lg"></div>
-            </div>
+          <div className="space-y-6" aria-hidden="true">
+            <Skeleton className="h-32 rounded-lg" />
+            <Skeleton className="h-64 rounded-lg" />
           </div>
         ) : recapData ? (
           <>
@@ -980,7 +977,7 @@ export default function RecapPage() {
                 <p className="text-muted-foreground">
                   There are no shows to recap for {selectedYear}.
                 </p>
-                <Button onClick={() => router.push('/')}>
+                <Button onClick={() => router.push('/shows')}>
                   <Plus className="w-4 h-4 mr-2" />
                   Add a show
                 </Button>

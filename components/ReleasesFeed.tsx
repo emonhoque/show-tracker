@@ -324,7 +324,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
           <h2 className="text-2xl font-bold flex items-center gap-2">
             <Music className="h-6 w-6" />
             Release Radar
-            <span className="text-sm font-normal text-gray-600">
+            <span className="text-sm font-normal text-muted-foreground">
               {weeks > 0 ? `(Last ${weeks * 7} days)` : `(Last ${days} days)`}
             </span>
           </h2>
@@ -354,7 +354,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
         <h2 className="text-2xl font-bold flex items-center gap-2">
           <Music className="h-6 w-6" />
           Release Radar
-          <span className="text-sm font-normal text-gray-600">
+          <span className="text-sm font-normal text-muted-foreground">
             {weeks > 0 ? `(Last ${weeks * 7} days)` : `(Last ${days} days)`}
           </span>
         </h2>
