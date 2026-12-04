@@ -6,6 +6,7 @@ export const frameNames = [
   'profile-nav',
   'merch-toolbar',
   'card-actions',
+  'show-cards',
   'dialog-form',
   'dialog-confirm',
 ] as const

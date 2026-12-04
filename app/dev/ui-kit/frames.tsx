@@ -8,6 +8,7 @@ import { MusicToolbar } from '@/components/MusicToolbar'
 import { ProfileTabs } from '@/components/ProfileTabs'
 import { ShowActions } from '@/components/ShowActions'
 import { ShowAttendance } from '@/components/ShowAttendance'
+import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp, type RsvpStatus } from '@/components/ShowRsvp'
 import { ShowsToolbar, type ShowSort } from '@/components/ShowsToolbar'
 import { ActionButton, Button } from '@/components/ui/button'
@@ -18,11 +19,13 @@ import { CheckboxField, Field } from '@/components/ui/form'
 import { Input, Textarea } from '@/components/ui/input'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { NativeSelect } from '@/components/ui/select'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Tabs } from '@/components/ui/tabs'
 import { MerchCard } from '@/components/MerchCard'
 import { matchesSearch } from '@/lib/search'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
-import { syntheticMerch, syntheticRsvps, syntheticShow } from './kit-data'
+import type { RSVPSummary, Show } from '@/lib/types'
+import { syntheticAttendanceScenarios, syntheticAttendees, syntheticMerch, syntheticRsvps, syntheticShow } from './kit-data'
 import type { FrameName } from './frame-names'
 import '@/app/shows/shows.css'
 import '@/app/music/music.css'
@@ -110,7 +113,7 @@ function ShowsToolbarFrame() {
           onCompactChange={setCompact}
           selectedStatusFilters={status}
           selectedPeopleFilters={people}
-          availableAttendees={['Alex', 'Sam', 'Jordan']}
+          availableAttendees={syntheticAttendees}
           onStatusFilterToggle={toggle(setStatus)}
           onPeopleFilterToggle={togglePerson}
           onClearAllFilters={() => { setStatus(new Set(['all'])); setPeople(new Set()) }}
@@ -204,9 +207,6 @@ function MerchToolbarFrame() {
 function CardActionsFrame() {
   const [upcoming, setUpcoming] = useState<RsvpStatus | null>(null)
   const [past, setPast] = useState<RsvpStatus | null>('going')
-  const [compact, setCompact] = useState<RsvpStatus | null>('maybe')
-  const [collapsed, setCollapsed] = useState(true)
-  const toggleExpanded = () => setCollapsed(value => !value)
   return (
     <main className="show-page grid gap-4 py-4">
       <Card>
@@ -218,30 +218,6 @@ function CardActionsFrame() {
         <CardContent><ShowRsvp isPast status={past} onChange={setPast} /></CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle>Compact row</CardTitle><CardDescription>Click the card or use the chevron. RSVP buttons change your response independently.</CardDescription></CardHeader>
-        <CardContent>
-          <article className="show-row" data-compact="" data-collapsed={collapsed ? '' : undefined}
-            onClick={event => {
-              if (isCompactCardSurfaceClick(event)) toggleExpanded()
-            }}>
-            <div className="show-info">
-              <div className="show-event">
-                <div className="show-summary"><h3 className="show-title">{syntheticShow.title}</h3></div>
-                {!collapsed && <div className="show-lineup"><p>Doors open at 7 pm.</p></div>}
-              </div>
-              <div className="show-community">
-                <ShowAttendance rsvps={syntheticRsvps} isPast={false} collapsed={collapsed} />
-                <ShowRsvp isPast={false} status={compact} onChange={setCompact} expand={{
-                  collapsed,
-                  label: `${collapsed ? 'Expand' : 'Collapse'} ${syntheticShow.title}`,
-                  onToggle: toggleExpanded,
-                }} />
-              </div>
-            </div>
-          </article>
-        </CardContent>
-      </Card>
-      <Card>
         <CardHeader><CardTitle>Show action row</CardTitle><CardDescription>Same component as the Shows page (links, calendar, share, overflow menu).</CardDescription></CardHeader>
         <CardContent>
           <ShowActions show={syntheticShow} rsvps={syntheticRsvps} isPast={false} isAdmin hasLineup loading={false}
@@ -250,6 +226,75 @@ function CardActionsFrame() {
       </Card>
       <div className="merch-grid">
         {syntheticMerch.slice(0, 1).map((item) => <MerchCard key={item.id} item={item} onEdit={() => {}} onDelete={() => {}} />)}
+      </div>
+    </main>
+  )
+}
+
+/**
+ * A show card assembled from the same shared pieces as components/ShowCard.tsx
+ * (poster, attendance, personal RSVP controls, action row, Compact surface-click
+ * rule). It keeps RSVP state local, because the real card saves through the API.
+ */
+function KitShowCard({ show, rsvps, isPast = false, compact }: {
+  show: Show
+  rsvps: RSVPSummary
+  isPast?: boolean
+  compact: boolean
+}) {
+  const [status, setStatus] = useState<RsvpStatus | null>(null)
+  const [expanded, setExpanded] = useState(false)
+  const collapsed = compact && !expanded
+  const toggleExpanded = () => setExpanded(value => !value)
+  return (
+    <article className="show-row" data-compact={compact ? '' : undefined} data-collapsed={collapsed ? '' : undefined}
+      onClick={compact ? event => { if (isCompactCardSurfaceClick(event)) toggleExpanded() } : undefined}>
+      <ShowPoster src={null} title={show.title} dateLabel="Jun 12" countdown={isPast ? null : 'In 190 days'} />
+      <div className="show-info">
+        <div className="show-event">
+          <header className="show-summary">
+            <time className="show-date" dateTime={show.date_time}>Jun 12</time>
+            <h2 className="show-title">{show.title}{isPast && <span className="show-past-label">Past</span>}</h2>
+            <p className="show-venue">{show.venue} · {show.city}</p>
+          </header>
+          {!collapsed && <div className="show-lineup"><p>Doors open at 7 pm.</p></div>}
+        </div>
+        <div className="show-community">
+          <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? 'compact' : 'detailed'} />
+          <ShowRsvp isPast={isPast} status={status} onChange={setStatus} expand={compact ? {
+            collapsed,
+            label: `${collapsed ? 'Expand' : 'Collapse'} ${show.title}`,
+            onToggle: toggleExpanded,
+          } : undefined} />
+        </div>
+        {!collapsed && (
+          <ShowActions show={show} rsvps={rsvps} isPast={isPast} isAdmin={false} hasLineup={false} loading={false}
+            onCopyInfo={() => {}} onCopyLink={() => {}} />
+        )}
+      </div>
+    </article>
+  )
+}
+
+function ShowCardsFrame() {
+  const [layout, setLayout] = useState<'compact' | 'detailed'>('compact')
+  return (
+    <main className="show-page grid gap-4 py-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          Click a Compact card to expand it. Names and photos are synthetic.
+        </p>
+        <SegmentedControl label="Show layout" value={layout} onValueChange={setLayout}
+          options={[{ value: 'detailed', label: 'Detailed' }, { value: 'compact', label: 'Compact' }]} />
+      </div>
+      <div className="show-list">
+        {syntheticAttendanceScenarios.map(scenario => (
+          <section key={scenario.id} className="grid gap-2" aria-label={scenario.label}>
+            <h3 className="text-xs font-bold tracking-label text-muted-foreground uppercase">{scenario.label}</h3>
+            <KitShowCard key={layout} show={scenario.show} rsvps={scenario.rsvps} isPast={scenario.isPast}
+              compact={layout === 'compact'} />
+          </section>
+        ))}
       </div>
     </main>
   )
@@ -306,6 +351,7 @@ const frames: Record<FrameName, () => ReactNode> = {
   'profile-nav': ProfileNavFrame,
   'merch-toolbar': MerchToolbarFrame,
   'card-actions': CardActionsFrame,
+  'show-cards': ShowCardsFrame,
   'dialog-form': DialogFormFrame,
   'dialog-confirm': DialogConfirmFrame,
 }
