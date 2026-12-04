@@ -355,6 +355,7 @@ export default function BadgesAdminPage() {
                     onClick={searchArtists}
                     disabled={searching || !searchQuery.trim()}
                     size="sm"
+                    aria-label="Search for artist"
                   >
                     {searching ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -585,6 +586,7 @@ export default function BadgesAdminPage() {
                             onClick={saveEdit}
                             disabled={saving || !editName.trim() || !editDescription.trim()}
                             className="text-green-500 hover:text-green-600 hover:bg-green-50 dark:hover:bg-green-950/20 h-8 w-8 p-0"
+                            aria-label="Save changes"
                           >
                             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                           </Button>
@@ -593,6 +595,7 @@ export default function BadgesAdminPage() {
                             size="sm"
                             onClick={cancelEdit}
                             className="text-muted-foreground hover:text-foreground h-8 w-8 p-0"
+                            aria-label="Cancel"
                           >
                             <X className="w-4 h-4" />
                           </Button>
@@ -641,6 +644,7 @@ export default function BadgesAdminPage() {
                           size="sm"
                           onClick={() => startEdit(def)}
                           className="text-muted-foreground hover:text-foreground"
+                          aria-label={`Edit ${def.name}`}
                         >
                           <Pencil className="w-4 h-4" />
                         </Button>
@@ -649,6 +653,7 @@ export default function BadgesAdminPage() {
                           size="sm"
                           onClick={() => deleteBadge(def)}
                           className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20"
+                          aria-label={`Delete ${def.name}`}
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>

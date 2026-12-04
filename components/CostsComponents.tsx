@@ -135,7 +135,7 @@ export function AddCostRow({ showId, onCostAdded }: AddCostRowProps) {
               setAmount(e.target.value)
               setError(null)
             }}
-            className={`pl-6 ${error ? 'border-red-500' : ''}`}
+            className={`pl-6 ${error ? 'border-danger' : ''}`}
             disabled={submitting}
           />
         </div>
@@ -157,9 +157,10 @@ export function AddCostRow({ showId, onCostAdded }: AddCostRowProps) {
           onClick={handleSubmit}
           disabled={submitting || !amount}
           className="h-9"
+          aria-label="Add cost"
         >
           {submitting ? (
-            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" />
+            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current" />
           ) : (
             <Check className="w-4 h-4" />
           )}
@@ -174,13 +175,14 @@ export function AddCostRow({ showId, onCostAdded }: AddCostRowProps) {
             setError(null)
           }}
           className="h-9"
+          aria-label="Cancel"
         >
           <X className="w-4 h-4" />
         </Button>
       </div>
 
       {error && (
-        <p className="text-xs text-red-500">{error}</p>
+        <p className="text-xs text-danger">{error}</p>
       )}
     </div>
   )
@@ -276,7 +278,7 @@ export function EditCostRow({ cost, onCostUpdated, onCancel }: EditCostRowProps)
               setAmount(e.target.value)
               setError(null)
             }}
-            className={`pl-6 ${error ? 'border-red-500' : ''}`}
+            className={`pl-6 ${error ? 'border-danger' : ''}`}
             disabled={submitting}
           />
         </div>
@@ -293,19 +295,19 @@ export function EditCostRow({ cost, onCostUpdated, onCancel }: EditCostRowProps)
           disabled={submitting}
         />
 
-        <Button size="sm" onClick={handleSubmit} disabled={submitting || !amount} className="h-9">
+        <Button size="sm" onClick={handleSubmit} disabled={submitting || !amount} className="h-9" aria-label="Save changes">
           {submitting ? (
-            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" />
+            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current" />
           ) : (
             <Check className="w-4 h-4" />
           )}
         </Button>
-        <Button size="sm" variant="ghost" onClick={onCancel} className="h-9">
+        <Button size="sm" variant="ghost" onClick={onCancel} className="h-9" aria-label="Cancel">
           <X className="w-4 h-4" />
         </Button>
       </div>
 
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
     </div>
   )
 }
@@ -350,7 +352,7 @@ export function DeleteCostDialog({ open, onOpenChange, cost, onDeleted }: Delete
       <DialogContent className="w-[95vw] max-w-md mx-auto">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-red-600" />
+            <AlertTriangle className="w-5 h-5 text-danger" />
             <DialogTitle>Delete Cost</DialogTitle>
           </div>
           <DialogDescription>
@@ -415,13 +417,15 @@ export function CostItemRow({ cost, onUpdated, onDelete }: CostItemRowProps) {
             onClick={() => setEditing(true)}
             className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground"
             title="Edit"
+            aria-label="Edit cost"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onDelete(cost)}
-            className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-950/30 text-muted-foreground hover:text-red-600"
+            className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-950/30 text-muted-foreground hover:text-danger"
             title="Delete"
+            aria-label="Delete cost"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>

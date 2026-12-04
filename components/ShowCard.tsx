@@ -322,25 +322,28 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
           <div className="show-attendance" aria-label={isPast ? 'Attendance' : 'Community RSVPs'}>
             {attendance.length === 0 ? (
               <p className="text-text-subtle">{isPast ? 'No attendance recorded' : 'No responses yet'}</p>
-            ) : collapsed ? (
-              <>
-                <p>{attendance.map(({ names, label }) => names.length + ' ' + label.toLowerCase()).join(' · ')}</p>
-                <div className="show-attendee-preview" aria-hidden="true">
-                  {attendance.flatMap(({ color, names }) => names.map(name => ({ color, name }))).slice(0, 5)
-                    .map(({ color, name }, index) => (
-                      <span key={name + index} title={formatNameForDisplay(name)} className={color}>
-                        {formatNameForDisplay(name).charAt(0).toUpperCase()}
-                      </span>
-                    ))}
-                </div>
-              </>
             ) : (
-              attendance.map(({ value, label, color, names }) => (
-                <p key={value} className="show-attendance-group">
-                  <span className={cn('show-attendance-label', color)}>{label} ({names.length})</span>
-                  <span>{names.map(formatNameForDisplay).join(', ')}</span>
-                </p>
-              ))
+              <>
+                {collapsed && (
+                  <>
+                    <p className="show-attendance-summary">{attendance.map(({ names, label }) => names.length + ' ' + label.toLowerCase()).join(' · ')}</p>
+                    <div className="show-attendee-preview" aria-hidden="true">
+                      {attendance.flatMap(({ color, names }) => names.map(name => ({ color, name }))).slice(0, 5)
+                        .map(({ color, name }, index) => (
+                          <span key={name + index} title={formatNameForDisplay(name)} className={color}>
+                            {formatNameForDisplay(name).charAt(0).toUpperCase()}
+                          </span>
+                        ))}
+                    </div>
+                  </>
+                )}
+                {attendance.map(({ value, label, color, names }) => (
+                  <p key={value} className="show-attendance-group">
+                    <span className={cn('show-attendance-label', color)}>{label} ({names.length})</span>
+                    <span>{names.map(formatNameForDisplay).join(', ')}</span>
+                  </p>
+                ))}
+              </>
             )}
           </div>
 

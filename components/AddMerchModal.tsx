@@ -379,7 +379,7 @@ export function AddMerchModal({
                   <Image src={selectedArtistImage} alt="" width={32} height={32} className="rounded-full object-cover w-8 h-8" />
                 )}
                 <span className="text-sm font-medium flex-1">{formData.artist_name}</span>
-                <button type="button" onClick={clearArtist} className="text-muted-foreground hover:text-foreground">
+                <button type="button" onClick={clearArtist} className="text-muted-foreground hover:text-foreground" aria-label="Clear selected artist">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -393,7 +393,7 @@ export function AddMerchModal({
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleArtistSearch() } }}
                     placeholder="Search Spotify for artist..."
                   />
-                  <Button type="button" size="sm" variant="outline" onClick={handleArtistSearch} disabled={searchingArtist} className="px-2">
+                  <Button type="button" size="sm" variant="outline" onClick={handleArtistSearch} disabled={searchingArtist} className="px-2" aria-label="Search for artist">
                     <Search className="w-4 h-4" />
                   </Button>
                 </div>
@@ -529,7 +529,7 @@ export function AddMerchModal({
                       return s ? `${s.title} — ${s.venue}` : (prefillShowTitle || 'Selected show')
                     })()}
                   </span>
-                  <button type="button" onClick={() => { setSelectedShowId(''); setShowSearch('') }} className="text-muted-foreground hover:text-foreground">
+                  <button type="button" onClick={() => { setSelectedShowId(''); setShowSearch('') }} className="text-muted-foreground hover:text-foreground" aria-label="Clear selected show">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -632,6 +632,7 @@ export function AddMerchModal({
                         type="button"
                         onClick={() => removeImage(i)}
                         className="absolute top-0.5 right-0.5 bg-black/60 text-white rounded-full p-0.5 hover:bg-black/80"
+                        aria-label={`Remove image ${i + 1}`}
                       >
                         <X className="w-3 h-3" />
                       </button>

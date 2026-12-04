@@ -118,7 +118,7 @@ export function MerchCard({ item, onEdit, onDelete }: MerchCardProps) {
               {(onEdit || onDelete) && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button className="p-1 rounded-md hover:bg-muted transition-colors flex-shrink-0">
+                    <button className="p-1 rounded-md hover:bg-muted transition-colors flex-shrink-0" aria-label="More options">
                       <MoreVertical className="w-4 h-4 text-muted-foreground" />
                     </button>
                   </DropdownMenuTrigger>

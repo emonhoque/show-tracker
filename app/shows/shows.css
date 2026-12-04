@@ -270,6 +270,11 @@
 .show-attendance-group { display: flex; gap: 2px 6px; flex-wrap: wrap; overflow-wrap: anywhere; }
 .show-attendance-label { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; align-self: baseline; }
 
+/* Collapsed rows show the condensed count + avatar-initial preview by default
+   (mobile). The 760px-and-wider override below swaps to the full named
+   breakdown instead, since isolated initials aren't readable at a glance. */
+.show-row[data-collapsed] .show-attendance-group { display: none; }
+
 .show-attendee-preview { display: flex; align-items: center; gap: 3px; margin-top: 3px; }
 .show-attendee-preview span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--muted); font-size: 9px; font-weight: 700; }
 
@@ -318,18 +323,74 @@
 }
 
 @media (min-width: 760px) {
-  .show-row[data-collapsed] .show-info {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(92px, 0.37fr) auto;
+  .show-row[data-collapsed] {
     align-items: center;
   }
 
+  .show-row[data-collapsed] .show-info {
+    display: grid;
+    /* The RSVP column is a fixed length (not auto/fr) on purpose: an auto
+       track would resize per row depending on whether Clear RSVP happens to
+       be showing, shifting the title/attendance columns out of alignment
+       between cards. A fixed track keeps every row's columns identical
+       regardless of that row's own RSVP state. 340px fits the three RSVP
+       buttons plus the expand chevron on one line down to this breakpoint;
+       the 1100px tier below widens it enough to also fit Clear RSVP inline. */
+    grid-template-columns: minmax(0, 1fr) minmax(140px, 0.85fr) 340px;
+    column-gap: 16px;
+    align-items: center;
+  }
+
+  /* Desktop collapsed rows drop the condensed count + avatar-initial preview
+     in favor of the same named breakdown Detailed uses, so attendance reads
+     as names and counts rather than isolated initials. */
+  .show-row[data-collapsed] .show-attendance-summary,
+  .show-row[data-collapsed] .show-attendee-preview {
+    display: none;
+  }
+
+  .show-row[data-collapsed] .show-attendance-group {
+    display: flex;
+  }
+
+  .show-row[data-collapsed] .show-attendance-group + .show-attendance-group {
+    margin-top: 2px;
+  }
+
+  /* Row layout (not stacked) so Clear RSVP stays beside the RSVP buttons
+     instead of adding a second line when a status is selected. The fixed
+     column width above reserves its space on every row regardless of
+     whether Clear RSVP is currently shown, so selecting a status never
+     changes the row's height or shifts the title/attendance columns. */
   .show-row[data-collapsed] .show-rsvp {
-    flex-direction: column;
-    align-items: flex-end;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
   }
 
   .show-row[data-collapsed] .show-expand { position: static; }
+
+  /* Restore the approved solid status-fill for the selected RSVP button.
+     Text uses --background (not a fixed white/black) because every theme's
+     success/warning/declined palette value is already chosen to contrast
+     against its own background: dark status colors in light mode pair with
+     light text, light status colors in dark mode pair with dark text. */
+  .show-row[data-collapsed] .show-rsvp-button[aria-pressed="true"] {
+    background: var(--rsvp-active);
+    border-color: transparent;
+    color: var(--background);
+  }
+}
+
+@media (min-width: 1100px) {
+  /* Sufficiently wide: widen the fixed RSVP column so Clear RSVP sits on the
+     same line as the buttons instead of wrapping below them. */
+  .show-row[data-collapsed] .show-info {
+    grid-template-columns: minmax(0, 1fr) minmax(170px, 0.9fr) 440px;
+    column-gap: 18px;
+  }
 }
 
 @media (min-width: 960px) {

@@ -30,9 +30,9 @@ export function PWAFeatures({ onRefresh }: PWAFeaturesProps) {
           opacity: pullToRefreshState.pullDistance > 20 ? 1 : 0
         }}
       >
-        <div className="bg-white rounded-full p-3 shadow-lg border">
-          <RefreshCw 
-            className={`w-6 h-6 text-gray-600 transition-transform duration-200 ${
+        <div className="bg-card rounded-full p-3 shadow-lg border">
+          <RefreshCw
+            className={`w-6 h-6 text-muted-foreground transition-transform duration-200 ${
               pullToRefreshState.isRefreshing ? 'animate-spin' : ''
             }`}
             style={{

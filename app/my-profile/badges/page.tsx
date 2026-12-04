@@ -9,6 +9,7 @@ import { ProfileTabs } from '@/components/ProfileTabs'
 import { Trophy, Lock, Sparkles, Shield, Ticket, Flame, MapPin, Mic, Users, Music, Building2, Handshake, ShoppingBag, ChevronDown } from 'lucide-react'
 import type { BadgeCategory } from '@/lib/badges'
 import type { ReactNode } from 'react'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useIsClient } from '@/lib/hooks/browser-state'
 
 interface Profile {
@@ -288,6 +289,7 @@ export default function BadgesPage() {
               variant="outline"
               size="sm"
               onClick={() => router.push('/my-profile/badges/admin')}
+              aria-label="Secret badge admin"
             >
               <Shield className="w-4 h-4" />
             </Button>
@@ -301,14 +303,14 @@ export default function BadgesPage() {
 
         {/* ---- Loading skeleton ---- */}
         {loading && !data && (
-          <div className="space-y-4">
-            <div className="h-10 bg-muted rounded animate-pulse" />
+          <div className="space-y-4" aria-hidden="true">
+            <Skeleton className="h-10" />
             {[...Array(3)].map((_, i) => (
-              <div key={i} className="animate-pulse space-y-3">
-                <div className="h-6 w-40 bg-muted rounded" />
+              <div key={i} className="space-y-3">
+                <Skeleton className="h-6 w-40" />
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {[...Array(3)].map((_, j) => (
-                    <div key={j} className="h-32 bg-muted rounded-lg" />
+                    <Skeleton key={j} className="h-32 rounded-lg" />
                   ))}
                 </div>
               </div>

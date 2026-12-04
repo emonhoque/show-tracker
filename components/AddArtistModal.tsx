@@ -163,10 +163,11 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
                   onKeyPress={handleKeyPress}
                   className="flex-1"
                 />
-                <Button 
-                  onClick={handleSearch} 
+                <Button
+                  onClick={handleSearch}
                   disabled={isSearching || !searchQuery.trim()}
                   size="sm"
+                  aria-label="Search for artist"
                 >
                   <Search className="h-4 w-4" />
                 </Button>
@@ -178,8 +179,8 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
             <>
               {isSearching && (
                 <div className="text-center py-4">
-                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-gray-900 mx-auto"></div>
-                  <p className="text-sm text-gray-600 mt-2">Searching...</p>
+                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-foreground mx-auto"></div>
+                  <p className="text-sm text-muted-foreground mt-2">Searching...</p>
                 </div>
               )}
 
@@ -200,11 +201,11 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
                           )}
                           <div className="flex-1 min-w-0">
                             <h3 className="font-medium truncate">{artist.name}</h3>
-                            <p className="text-sm text-gray-600">
+                            <p className="text-sm text-muted-foreground">
                               {artist.followers?.total?.toLocaleString()} followers
                             </p>
                             {artist.genres && artist.genres.length > 0 && (
-                              <p className="text-xs text-gray-500 truncate">
+                              <p className="text-xs text-muted-foreground truncate">
                                 {artist.genres.slice(0, 3).join(', ')}
                               </p>
                             )}
@@ -214,6 +215,7 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
                             onClick={() => handleAddArtist(artist)}
                             disabled={isAdding}
                             className="shrink-0"
+                            aria-label={`Add ${artist.name}`}
                           >
                             <Plus className="h-4 w-4" />
                           </Button>
@@ -226,7 +228,7 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
 
               {searchResults.length === 0 && !isSearching && searchQuery && (
                 <div className="text-center py-4">
-                  <p className="text-gray-600">No artists found</p>
+                  <p className="text-muted-foreground">No artists found</p>
                 </div>
               )}
             </>

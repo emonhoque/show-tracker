@@ -26,19 +26,19 @@ function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: () => void }) 
   const getToastStyles = () => {
     switch (toast.type) {
       case 'success':
-        return 'bg-green-50 border-green-200 text-green-800'
+        return 'bg-green-50 dark:bg-green-950/30 border-green-200 dark:border-green-800/40 text-green-800 dark:text-green-300'
       case 'error':
-        return 'bg-red-50 border-red-200 text-red-800'
+        return 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800/40 text-red-800 dark:text-red-300'
       case 'info':
       default:
-        return 'bg-blue-50 border-blue-200 text-blue-800'
+        return 'bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800/40 text-blue-800 dark:text-blue-300'
     }
   }
 
   return (
     <div
       className={`
-        max-w-sm w-full bg-white shadow-lg rounded-lg border-l-4 p-4
+        max-w-sm w-full shadow-lg rounded-lg border-l-4 p-4
         transform transition-all duration-300 ease-in-out
         ${getToastStyles()}
       `}
@@ -52,7 +52,7 @@ function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: () => void }) 
         </div>
         <button
           onClick={onRemove}
-          className="ml-4 text-gray-400 hover:text-gray-600 focus:outline-none"
+          className="ml-4 opacity-60 hover:opacity-100 focus:outline-none"
         >
           <span className="sr-only">Close</span>
           <svg className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">

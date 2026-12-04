@@ -13,6 +13,7 @@ import {
 } from '@/lib/costs'
 import { ShowCostsCard } from '@/components/CostsComponents'
 import { ProfileTabs } from '@/components/ProfileTabs'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useIsClient } from '@/lib/hooks/browser-state'
 
 interface Profile {
@@ -122,6 +123,7 @@ export default function MyShowsPage() {
               variant="outline"
               size="sm"
               onClick={() => router.push('/my-profile/invitations/admin')}
+              aria-label="Invitation admin"
             >
               <Mail className="w-4 h-4" />
             </Button>
@@ -154,12 +156,10 @@ export default function MyShowsPage() {
         </div>
 
         {loading ? (
-          <div className="space-y-6">
-            <div className="animate-pulse space-y-3">
-              <div className="h-20 bg-muted rounded-lg" />
-              <div className="h-20 bg-muted rounded-lg" />
-              <div className="h-20 bg-muted rounded-lg" />
-            </div>
+          <div className="space-y-3" aria-hidden="true">
+            <Skeleton className="h-20 rounded-lg" />
+            <Skeleton className="h-20 rounded-lg" />
+            <Skeleton className="h-20 rounded-lg" />
           </div>
         ) : upcoming.length === 0 && past.length === 0 ? (
           <Card>

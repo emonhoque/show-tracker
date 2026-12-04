@@ -365,7 +365,7 @@ export default function InvitationsAdminPage() {
                 </p>
                 <div className="flex gap-2">
                   <Input readOnly value={newLink.url} className="text-xs font-mono" />
-                  <Button variant="outline" size="sm" onClick={copyLink}>
+                  <Button variant="outline" size="sm" onClick={copyLink} aria-label="Copy invitation link">
                     {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                   </Button>
                 </div>
@@ -415,7 +415,7 @@ export default function InvitationsAdminPage() {
                         size="sm"
                         onClick={() => toggleExpanded(inv)}
                         className="shrink-0"
-                        title="Legacy identities"
+                        aria-label="Legacy identities"
                       >
                         <Link2 className="w-4 h-4" />
                       </Button>
@@ -426,6 +426,7 @@ export default function InvitationsAdminPage() {
                           onClick={() => revokeInvitation(inv)}
                           disabled={revokingId === inv.id}
                           className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 shrink-0"
+                          aria-label={`Revoke invitation for ${inv.email}`}
                         >
                           {revokingId === inv.id ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -463,7 +464,8 @@ export default function InvitationsAdminPage() {
                                   size="sm"
                                   onClick={() => removeMapping(inv.id, identity)}
                                   disabled={removingLegacyId === identity.id}
-                                  className="h-6 w-6 p-0 text-muted-foreground hover:text-red-500 shrink-0"
+                                  className="h-6 w-6 p-0 text-muted-foreground hover:text-danger shrink-0"
+                                  aria-label={`Remove mapping to ${identity.legacy_name}`}
                                 >
                                   {removingLegacyId === identity.id ? (
                                     <Loader2 className="w-3 h-3 animate-spin" />
@@ -484,7 +486,7 @@ export default function InvitationsAdminPage() {
                             className="text-sm"
                             onKeyDown={(e) => e.key === 'Enter' && searchLegacyIdentities()}
                           />
-                          <Button variant="outline" size="sm" onClick={searchLegacyIdentities} disabled={searchingLegacy}>
+                          <Button variant="outline" size="sm" onClick={searchLegacyIdentities} disabled={searchingLegacy} aria-label="Search legacy identities">
                             {searchingLegacy ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
                             ) : (
@@ -509,6 +511,7 @@ export default function InvitationsAdminPage() {
                                     onClick={() => addMapping(inv.id, identity)}
                                     disabled={addingLegacyId === identity.id}
                                     className="h-6 px-2 shrink-0"
+                                    aria-label={`Add mapping to ${identity.legacy_name}`}
                                   >
                                     {addingLegacyId === identity.id ? (
                                       <Loader2 className="w-3 h-3 animate-spin" />
