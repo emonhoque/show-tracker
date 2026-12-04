@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { X, Copy, Share2, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,7 @@ export function RecapStoryPlayer({
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
   const [copySuccess, setCopySuccess] = useState(false)
   const shareSupported = useCanShare()
+  const closeRef = useRef<HTMLButtonElement>(null)
 
   // Build slides from recap data
   const slides = useMemo(() => buildRecapSlides(recap), [recap])
@@ -93,6 +94,15 @@ export function RecapStoryPlayer({
     }
   }, [])
 
+  // Move focus into the player on open and give it back to whatever opened
+  // it on close, so keyboard and screen-reader users aren't left behind the
+  // overlay.
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null
+    closeRef.current?.focus()
+    return () => opener?.focus?.()
+  }, [])
+
   if (!currentSlide) {
     return null
   }
@@ -106,6 +116,29 @@ export function RecapStoryPlayer({
       aria-modal="true"
       aria-label={`Story slide ${activeIndex + 1} of ${totalSlides}: ${currentSlide.title}`}
     >
+      {/* Desktop-only previous/next buttons beside the frame. Touch uses the tap
+          zones and the keyboard uses the arrow keys, so these are a pointer
+          affordance and stay out of the tab order. */}
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={prev}
+        disabled={activeIndex === 0}
+        className="absolute top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 disabled:opacity-30 sm:grid left-[calc(50%-min(28.125vh,253px)-68px)]"
+      >
+        <ChevronLeft className="h-5 w-5" />
+      </button>
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={next}
+        className="absolute top-1/2 hidden h-11 w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 sm:grid right-[calc(50%-min(28.125vh,253px)-68px)]"
+      >
+        <ChevronRight className="h-5 w-5" />
+      </button>
+
       {/* 9:16 aspect ratio container - full height on mobile, constrained on desktop */}
       <div
         className={cn(
@@ -134,12 +167,13 @@ export function RecapStoryPlayer({
       {/* Header with close button and slide counter */}
       <div className="flex items-center justify-between px-4 py-2">
         <Button
+          ref={closeRef}
           variant="ghost"
           size="sm"
           onClick={onClose}
           className={cn(
-            'text-white/80 hover:text-white hover:bg-white/10',
-            'h-10 w-10 p-0 rounded-full'
+            'text-white/80 hover:text-white hover:bg-white/10 focus-visible:outline-white/80',
+            'size-11 p-0 rounded-full'
           )}
           aria-label="Close story"
         >
@@ -147,7 +181,7 @@ export function RecapStoryPlayer({
         </Button>
 
         {/* Slide counter */}
-        <span className="text-white/60 text-sm">
+        <span className="text-white/75 text-sm tabular-nums">
           {activeIndex + 1} / {totalSlides}
         </span>
       </div>
@@ -161,13 +195,13 @@ export function RecapStoryPlayer({
         <div className="absolute inset-0 flex z-10">
           {/* Left tap zone (previous) */}
           <button
-            className="w-1/3 h-full focus:outline-none"
+            className="w-1/3 h-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
             onClick={() => handleTapZone('left')}
             aria-label="Previous slide"
           />
           {/* Right tap zone (next) - larger for easier tapping */}
           <button
-            className="w-2/3 h-full focus:outline-none"
+            className="w-2/3 h-full outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/70"
             onClick={() => handleTapZone('right')}
             aria-label="Next slide"
           />
@@ -175,7 +209,7 @@ export function RecapStoryPlayer({
 
         {/* Navigation hints - show on first slide */}
         {activeIndex === 0 && (
-          <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-8 text-white/50 text-sm pointer-events-none">
+          <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-8 text-white/75 text-sm pointer-events-none">
             <span className="flex items-center gap-1">
               <ChevronLeft className="h-4 w-4" /> Back
             </span>
@@ -197,18 +231,18 @@ export function RecapStoryPlayer({
           <Button
             onClick={handleCopy}
             className={cn(
-              'w-full sm:w-auto bg-white/20 hover:bg-white/30 text-white border-0',
+              'w-full sm:w-auto bg-white/20 hover:bg-white/30 text-white border-0 focus-visible:outline-white/80',
               'min-w-[160px]'
             )}
           >
             {copySuccess ? (
               <>
-                <Check className="h-4 w-4 mr-2" />
+                <Check />
                 Copied!
               </>
             ) : (
               <>
-                <Copy className="h-4 w-4 mr-2" />
+                <Copy />
                 Copy Summary
               </>
             )}
@@ -218,11 +252,11 @@ export function RecapStoryPlayer({
             <Button
               onClick={handleShare}
               className={cn(
-                'w-full sm:w-auto bg-white/20 hover:bg-white/30 text-white border-0',
+                'w-full sm:w-auto bg-white/20 hover:bg-white/30 text-white border-0 focus-visible:outline-white/80',
                 'min-w-[160px]'
               )}
             >
-              <Share2 className="h-4 w-4 mr-2" />
+              <Share2 />
               Share
             </Button>
           )}

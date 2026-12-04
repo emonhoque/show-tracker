@@ -1,18 +1,40 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { Check, Monitor, Moon, RotateCcw, Sun, type LucideIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/form'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useTheme } from '@/components/ThemeProvider'
-import { appearanceModes, defaultThemeId, isAppearanceMode, isThemeId, themeRegistry, type ThemePreferences } from '@/lib/theme-registry'
+import {
+  appearanceModes,
+  defaultThemeId,
+  isAppearanceMode,
+  isThemeId,
+  themeRegistry,
+  type AppearanceMode,
+  type ThemeId,
+  type ThemePreferences,
+} from '@/lib/theme-registry'
+import './appearance-picker.css'
 
-const selectClass = 'h-11 w-full rounded-control border border-input bg-background px-3 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-44'
+const modeMeta: Record<AppearanceMode, { label: string; icon: LucideIcon }> = {
+  light: { label: 'Light', icon: Sun },
+  dark: { label: 'Dark', icon: Moon },
+  system: { label: 'System', icon: Monitor },
+}
+
+type ThemeChoice = { value: ThemeId; label: string; isDefault: boolean }
 
 export function AppearancePicker({ headingId = 'appearance-heading', description }: {
   headingId?: string
   description?: string
 }) {
-  const { preferences, accountStatus, savePreferences } = useTheme()
+  const { theme: resolvedAppearance, preferences, accountStatus, savePreferences } = useTheme()
   const [saving, setSaving] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
+  const groupName = useId()
+  const disabled = saving || accountStatus === 'loading'
 
   async function changePreferences(patch: Partial<ThemePreferences>) {
     setSaving(true)
@@ -21,48 +43,98 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
     setSaving(false)
   }
 
+  const choices: ThemeChoice[] = (Object.entries(themeRegistry) as [ThemeId, (typeof themeRegistry)[ThemeId]][]).map(
+    ([id, t]): ThemeChoice => ({ value: id, label: t.label, isDefault: id === defaultThemeId }),
+  )
+  const followingDefault = preferences.theme_id === null
+  const activeThemeLabel = themeRegistry[preferences.theme_id ?? defaultThemeId].label
+
   return (
-    <div aria-busy={saving}>
-      <h2 id={headingId} className="text-lg font-semibold">Appearance</h2>
-      <p className="mt-1 text-sm text-muted-foreground" role="status">
+    <div aria-busy={saving} className="appearance">
+      <h2 id={headingId} className="appearance-heading">Appearance</h2>
+      <p className="appearance-status" role="status">
         {description ?? (accountStatus === 'loading' ? 'Loading your appearance preferences…'
           : accountStatus === 'ready' ? 'Your preferences follow your account across devices.'
           : 'Sync is unavailable. Changes stay in this browser.')}
       </p>
-      <div className="mt-5 grid gap-4">
-        <label className="grid gap-2 text-sm font-medium sm:flex sm:items-center sm:justify-between">
-          Color theme
-          <select
-            className={selectClass}
-            value={preferences.theme_id ?? ''}
-            disabled={saving || accountStatus === 'loading'}
-            onChange={(event) => {
-              const value = event.currentTarget.value
-              if (value === '' || isThemeId(value)) void changePreferences({ theme_id: value === '' ? null : value })
-            }}
-          >
-            <option value="">Default ({themeRegistry[defaultThemeId].label})</option>
-            {Object.entries(themeRegistry).map(([id, theme]) => (
-              <option key={id} value={id}>{theme.label}</option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-2 text-sm font-medium sm:flex sm:items-center sm:justify-between">
-          Appearance mode
-          <select
-            className={selectClass}
-            value={preferences.appearance_mode}
-            disabled={saving || accountStatus === 'loading'}
-            onChange={(event) => {
-              const value = event.currentTarget.value
-              if (isAppearanceMode(value)) void changePreferences({ appearance_mode: value })
-            }}
-          >
-            {appearanceModes.map((mode) => <option key={mode} value={mode}>{mode[0].toUpperCase() + mode.slice(1)}</option>)}
-          </select>
-        </label>
-      </div>
-      {saveFailed && <p role="alert" className="mt-2 text-sm text-danger">Could not save your preference. Please try again.</p>}
+
+      <fieldset className="appearance-group" disabled={disabled}>
+        <legend className="appearance-legend">Color theme</legend>
+        <div className="appearance-themes">
+          {choices.map((choice) => {
+            const palette = themeRegistry[choice.value][resolvedAppearance]
+            const selected = preferences.theme_id === choice.value
+            return (
+              <label key={choice.value} className="theme-option" data-selected={selected} data-current={followingDefault && choice.isDefault}>
+                <input
+                  type="radio"
+                  name={`${groupName}-theme`}
+                  className="appearance-radio"
+                  value={choice.value}
+                  checked={selected}
+                  onChange={() => {
+                    if (isThemeId(choice.value)) void changePreferences({ theme_id: choice.value })
+                  }}
+                />
+                <span className="theme-preview" aria-hidden="true" style={{ background: palette.background, borderColor: palette.border }}>
+                  <span className="theme-preview-bar" style={{ background: palette.surface, borderColor: palette.border }}>
+                    <i style={{ background: palette.primary }} />
+                    <i style={{ background: palette.border }} />
+                    <i style={{ background: palette.border }} />
+                  </span>
+                  <span className="theme-preview-card" style={{ background: palette.surface, borderColor: palette.border }}>
+                    <b style={{ background: palette.foreground }} />
+                    <b style={{ background: palette.muted, width: '62%' }} />
+                    <span className="theme-preview-row">
+                      <em style={{ background: palette.primary, color: palette['on-primary'] }}>Aa</em>
+                      <em style={{ background: palette.selected, color: palette.foreground }}>Aa</em>
+                    </span>
+                  </span>
+                  <span className="theme-preview-swatches">
+                    {([palette.primary, palette.success, palette.warning, palette.danger] as const).map((color, i) => (
+                      <i key={i} style={{ background: color }} />
+                    ))}
+                  </span>
+                </span>
+                <span className="theme-option-label">
+                  <span>{choice.label}</span>
+                  {choice.isDefault && <small>App default</small>}
+                </span>
+                <span className="theme-option-check" aria-hidden="true"><Check /></span>
+              </label>
+            )
+          })}
+        </div>
+        <div className="appearance-default-row">
+          <p className="appearance-status">
+            {followingDefault
+              ? `Following the application default (${activeThemeLabel}).`
+              : `You chose ${activeThemeLabel}.`}
+          </p>
+          <Button type="button" variant="outline" disabled={followingDefault || disabled} onClick={() => void changePreferences({ theme_id: null })}>
+            <RotateCcw aria-hidden="true" />
+            Use default theme
+          </Button>
+        </div>
+      </fieldset>
+
+      <fieldset className="appearance-group" disabled={disabled}>
+        <legend className="appearance-legend">Appearance mode</legend>
+        <SegmentedControl
+          label="Appearance mode"
+          value={preferences.appearance_mode}
+          onValueChange={(mode) => {
+            if (isAppearanceMode(mode)) void changePreferences({ appearance_mode: mode })
+          }}
+          options={appearanceModes.map((mode) => {
+            const { label, icon: Icon } = modeMeta[mode]
+            return { value: mode, label, icon: <Icon aria-hidden="true" /> }
+          })}
+          className="w-full sm:w-80"
+        />
+      </fieldset>
+
+      {saveFailed && <FieldError>Could not save your preference. Please try again.</FieldError>}
     </div>
   )
 }

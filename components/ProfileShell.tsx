@@ -4,7 +4,6 @@ import './profile-shell.css'
 
 interface ProfileShellProps {
   title: string
-  primaryAction?: ReactNode
   mainClassName?: string
   children: ReactNode
 }
@@ -17,16 +16,11 @@ interface ProfileShellProps {
  * Nested admin/detail pages (e.g. badges/admin, invitations/admin) don't
  * use this -- they keep their own PageHeader with a back arrow.
  */
-export function ProfileShell({ title, primaryAction, mainClassName, children }: ProfileShellProps) {
+export function ProfileShell({ title, mainClassName, children }: ProfileShellProps) {
   return (
     <main className="profile-page">
       <h1 className="sr-only">{title}</h1>
       <ProfileTabs />
-      {primaryAction && (
-        <div className="profile-toolbar">
-          {primaryAction}
-        </div>
-      )}
       <div className={mainClassName ?? 'profile-main'}>
         {children}
       </div>

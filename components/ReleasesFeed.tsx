@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, format, parseISO, startOfWeek, subWeeks } from 'date-fns'
-import { ChevronDown, ChevronRight, RefreshCw, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, RefreshCw, SearchX } from 'lucide-react'
 import { AddArtistModal } from '@/components/AddArtistModal'
 import { ArtistsListModal } from '@/components/ArtistsListModal'
 import { ReleaseCard } from '@/components/ReleaseCard'
@@ -11,7 +11,8 @@ import { ReleaseEmptyState } from '@/components/ReleaseEmptyState'
 import { ReleaseErrorState } from '@/components/ReleaseErrorState'
 import { SpotifyDisclaimer } from '@/components/SpotifyDisclaimer'
 import { ActionButton } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { SearchField } from '@/components/ui/search-field'
+import { EmptyState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { getReleaseArtistNames, normalizeReleaseSearch, readReleaseCatalog } from '@/lib/release-catalog'
 import type { Release } from '@/lib/types'
@@ -53,7 +54,6 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
   const [browseWeeks, setBrowseWeeks] = useState<Record<string, boolean>>({})
   const [searchWeeks, setSearchWeeks] = useState<Record<string, boolean>>({})
   const requestRef = useRef<AbortController | null>(null)
-  const searchRef = useRef<HTMLInputElement>(null)
   const { showToast } = useToast()
   const isRefreshing = activeRefreshes > 0
   const query = normalizeReleaseSearch(search)
@@ -160,11 +160,6 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
     setSearchWeeks({})
   }
 
-  const clearSearch = () => {
-    updateSearch('')
-    searchRef.current?.focus()
-  }
-
   const visibleWeeks = isSearching ? searchWeeks : browseWeeks
   const setVisibleWeeks = isSearching ? setSearchWeeks : setBrowseWeeks
   const rangeLabel = weeks > 0 ? `Last ${weeks} ${weeks === 1 ? 'week' : 'weeks'}` : `Last ${days} days`
@@ -189,29 +184,12 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
         >
           <RefreshCw aria-hidden="true" className={isRefreshing ? 'motion-safe:animate-spin' : undefined} />
         </ActionButton>
-        <div className="music-search" role="search" aria-label="Release catalog">
-          <Search aria-hidden="true" className="music-search-icon" />
-          <Input
-            ref={searchRef}
-            type="search"
-            aria-label="Search releases and artists"
-            placeholder="Search releases and artists"
-            value={search}
-            onChange={event => updateSearch(event.target.value)}
-          />
-          {search.length > 0 && (
-            <ActionButton
-              type="button"
-              variant="ghost"
-              iconOnly
-              className="music-search-clear"
-              aria-label="Clear release search"
-              onClick={clearSearch}
-            >
-              <X aria-hidden="true" />
-            </ActionButton>
-          )}
-        </div>
+        <SearchField
+          value={search}
+          onValueChange={updateSearch}
+          label="Search releases and artists"
+          wrapperClassName="music-search"
+        />
         <span className="music-range">{rangeLabel}</span>
       </div>
 
@@ -227,10 +205,13 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
       ) : releases.length === 0 ? (
         <ReleaseEmptyState days={days} weeks={weeks} />
       ) : visible.length === 0 ? (
-        <div className="music-no-results" role="status">
-          <h2>No matching releases</h2>
-          <p>Try another release title or artist name.</p>
-        </div>
+        <EmptyState
+          icon={SearchX}
+          title="No matching releases"
+          description="Try another release title or artist name."
+          secondaryLabel="Clear search"
+          onSecondary={() => updateSearch('')}
+        />
       ) : (
         <>
           {isSearching && (

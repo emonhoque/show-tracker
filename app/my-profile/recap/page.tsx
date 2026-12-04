@@ -1,23 +1,142 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import Image from 'next/image'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { ProfileShell } from '@/components/ProfileShell'
-import { Copy, Play, Plus } from 'lucide-react'
+import { CalendarDays, Copy, Check, Play, Trophy } from 'lucide-react'
 import { formatNameForDisplay } from '@/lib/validation'
 import { RecapChart } from '@/components/RecapChart'
 import { RecapData } from '@/app/api/recap/route'
 import { RecapStoryPlayer, type RecapData as StoryRecapData } from '@/components/recap/stories'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { Spinner } from '@/components/ui/spinner'
+import { YearSelector } from '@/components/ui/year-selector'
+import { EmptyState } from '@/components/ui/state-panel'
+import './recap.css'
 
 interface Profile {
   id: string
   display_name: string
+}
+
+function getOrdinal(num: number) {
+  const j = num % 10
+  const k = num % 100
+  if (j === 1 && k !== 11) return num + 'st'
+  if (j === 2 && k !== 12) return num + 'nd'
+  if (j === 3 && k !== 13) return num + 'rd'
+  return num + 'th'
+}
+
+type ArtistCount = { artist: string; count: number; image_url?: string | null }
+
+/** One statistic: label, value, and a supporting note. Wraps rather than truncates. */
+function Stat({
+  label,
+  value,
+  note,
+  text = false,
+  children,
+}: {
+  label: string
+  value: ReactNode
+  note?: ReactNode
+  text?: boolean
+  children?: ReactNode
+}) {
+  return (
+    <div className="recap-stat">
+      <dt className="recap-stat-label">{label}</dt>
+      <dd className={`recap-stat-value ${text ? 'recap-stat-value-text' : ''}`}>{value}</dd>
+      {note && <dd className="recap-stat-note">{note}</dd>}
+      {children}
+    </div>
+  )
+}
+
+/** Ranked artist list used by every artist tab (personal and group). */
+function ArtistList({
+  title,
+  artists,
+  unit,
+  emptyText,
+}: {
+  title: string
+  artists: ArtistCount[]
+  unit: (count: number) => string
+  emptyText: string
+}) {
+  if (artists.length === 0) {
+    return <p className="recap-empty">{emptyText}</p>
+  }
+  return (
+    <div className="recap-artists">
+      <h4>{title}</h4>
+      <ol>
+        {artists.slice(0, 8).map((artist, index) => (
+          <li key={artist.artist} className="recap-artist">
+            <span className="recap-artist-rank">{index + 1}</span>
+            {artist.image_url && (
+              <Image
+                src={artist.image_url}
+                alt=""
+                width={32}
+                height={32}
+                className="recap-artist-image"
+              />
+            )}
+            <span className="recap-artist-name">{artist.artist}</span>
+            <span className="recap-artist-count">{unit(artist.count)}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+/** All / Headliners / Support / Local tabs over one artist dataset. */
+function ArtistTabs({
+  heading,
+  prefix,
+  all,
+  byPosition,
+  unit,
+}: {
+  heading: string
+  prefix: string
+  all: ArtistCount[]
+  byPosition: { Headliner: ArtistCount[]; Support: ArtistCount[]; Local: ArtistCount[] }
+  unit: (count: number) => string
+}) {
+  return (
+    <section className="recap-panel">
+      <h3 className="recap-panel-title">{heading}</h3>
+      <Tabs defaultValue="all" className="w-full">
+        <TabsList className="grid w-full grid-cols-4">
+          <TabsTrigger value="all">All</TabsTrigger>
+          <TabsTrigger value="headliner">Headliners</TabsTrigger>
+          <TabsTrigger value="support">Support</TabsTrigger>
+          <TabsTrigger value="local">Local</TabsTrigger>
+        </TabsList>
+        <TabsContent value="all">
+          <ArtistList title={`${prefix} Top Artists`} artists={all} unit={unit} emptyText="No artists seen this year" />
+        </TabsContent>
+        <TabsContent value="headliner">
+          <ArtistList title={`${prefix} Top Headliners`} artists={byPosition.Headliner} unit={unit} emptyText="No headliners seen this year" />
+        </TabsContent>
+        <TabsContent value="support">
+          <ArtistList title={`${prefix} Top Support Acts`} artists={byPosition.Support} unit={unit} emptyText="No support acts seen this year" />
+        </TabsContent>
+        <TabsContent value="local">
+          <ArtistList title={`${prefix} Top Local Acts`} artists={byPosition.Local} unit={unit} emptyText="No local acts seen this year" />
+        </TabsContent>
+      </Tabs>
+    </section>
+  )
 }
 
 export default function RecapPage() {
@@ -82,15 +201,6 @@ export default function RecapPage() {
     const userIndex = recapData.leaderboard.findIndex(user => user.name === profile.id)
     const position = userIndex + 1
     const totalUsers = recapData.leaderboard.length
-    
-    const getOrdinal = (num: number) => {
-      const j = num % 10
-      const k = num % 100
-      if (j === 1 && k !== 11) return num + "st"
-      if (j === 2 && k !== 12) return num + "nd"
-      if (j === 3 && k !== 13) return num + "rd"
-      return num + "th"
-    }
     
     const avgPerMonth = (recapData.personalSummary.totalShows / 12).toFixed(1)
     
@@ -172,810 +282,192 @@ export default function RecapPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mx-auto"></div>
+          <Spinner size="lg" className="mx-auto" />
           <p className="mt-2 text-muted-foreground">Loading...</p>
         </div>
       </div>
     )
   }
 
+  const personalTotal = recapData?.personalSummary.totalShows ?? 0
+  const leaderboardIndex = recapData ? recapData.leaderboard.findIndex(user => user.name === profile.id) : -1
+  const maxLeaderboardShows = recapData ? Math.max(1, ...recapData.leaderboard.map(u => u.totalShows)) : 1
+  const timesSeen = (count: number) => `${count} ${count !== 1 ? 'times seen' : 'time seen'}`
+  const showCount = (count: number) => `${count} show${count !== 1 ? 's' : ''}`
+
   return (
     <>
-    <ProfileShell title="Recap">
-        {/* Year Selector */}
-        <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
-          {generateYearOptions().map(year => (
-            <button
-              key={year}
-              onClick={() => setSelectedYear(year)}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
-                selectedYear === year
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-muted text-muted-foreground hover:bg-muted/80'
-              }`}
-            >
-              {year}
-            </button>
-          ))}
-        </div>
-
-        {loading ? (
-          <div className="space-y-6" aria-hidden="true">
-            <Skeleton className="h-32 rounded-lg" />
-            <Skeleton className="h-64 rounded-lg" />
+      <ProfileShell title="Recap">
+        <div className="recap-layout">
+          {/* Year Selector */}
+          <div className="recap-years">
+            <YearSelector years={generateYearOptions()} value={selectedYear} onValueChange={setSelectedYear} />
           </div>
-        ) : recapData ? (
-          <>
-            {/* Personal Summary */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Your {selectedYear} Recap</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-6">
-                <div className="space-y-3">
-                  <h3 className="text-2xl font-bold text-foreground">
-                    You went to {recapData.personalSummary.totalShows} show{recapData.personalSummary.totalShows !== 1 ? 's' : ''} in {selectedYear}.
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    Your year in review from January through December.
-                  </p>
-                </div>
-                
-                {recapData.personalSummary.totalShows > 0 && (
-                  <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                    <h4 className="font-semibold text-sm text-primary mb-4">Your Year in Numbers</h4>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
-                      <div>
-                        <div className="text-muted-foreground">Total Shows</div>
-                        <div className="font-semibold text-lg">{recapData.personalSummary.totalShows}</div>
-                      </div>
-                      <div>
-                        <div className="text-muted-foreground">Avg per Month</div>
-                        <div className="font-semibold text-lg">
-                          {(recapData.personalSummary.totalShows / 12).toFixed(1)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-muted-foreground">Busiest Month</div>
-                        <div className="font-semibold text-lg">
-                          {recapData.personalSummary.busiestMonthName || 'N/A'}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-muted-foreground">Top Venue</div>
-                        <div className="font-semibold text-lg">
-                          {recapData.personalSummary.topVenue || 'N/A'}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-                
-                <div className="flex flex-col sm:flex-row gap-3">
-                  {/* Play Story Button */}
-                  {storyRecapData && recapData.personalSummary.totalShows > 0 && (
-                    <Button
-                      size="sm"
-                      onClick={() => setShowStoryPlayer(true)}
-                      className="bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white border-0"
-                    >
-                      <Play className="w-4 h-4 mr-1" />
-                      Play Story
+
+          {loading ? (
+            <div className="recap-layout" aria-hidden="true">
+              <Skeleton className="h-40 rounded-xl" />
+              <Skeleton className="h-64 rounded-xl" />
+            </div>
+          ) : recapData ? (
+            <>
+              {/* Personal summary */}
+              <section className="recap-hero" aria-label={`Your ${selectedYear} recap`}>
+                <div className="recap-hero-main">
+                  <p className="recap-eyebrow">Your {selectedYear} recap</p>
+                  <h2 className="recap-hero-title">
+                    You went to {personalTotal} show{personalTotal !== 1 ? 's' : ''} in {selectedYear}.
+                  </h2>
+                  <p className="recap-hero-note">Your year in review from January through December.</p>
+
+                  <div className="recap-actions">
+                    {storyRecapData && personalTotal > 0 && (
+                      <Button onClick={() => setShowStoryPlayer(true)}>
+                        <Play aria-hidden="true" />
+                        Play Story
+                      </Button>
+                    )}
+                    <Button variant="outline" onClick={handleCopySummary}>
+                      {copySuccess ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                      {copySuccess ? 'Copied!' : 'Copy Summary'}
                     </Button>
-                  )}
-                  
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleCopySummary}
-                    className="text-blue-800 hover:text-blue-900 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-950/20"
-                  >
-                    <Copy className="w-4 h-4 mr-1" />
-                    {copySuccess ? 'Copied!' : 'Copy Summary'}
-                  </Button>
-                  
-                  {recapData.personalSummary.totalShows > 0 && (() => {
-                    const userIndex = recapData.leaderboard.findIndex(user => user.name === profile.id)
-                    const position = userIndex + 1
-                    const totalUsers = recapData.leaderboard.length
-                    
-                    const getOrdinal = (num: number) => {
-                      const j = num % 10
-                      const k = num % 100
-                      if (j === 1 && k !== 11) return num + "st"
-                      if (j === 2 && k !== 12) return num + "nd"
-                      if (j === 3 && k !== 13) return num + "rd"
-                      return num + "th"
-                    }
-                    
-                    return (
-                      <div className="text-xs text-muted-foreground flex items-center">
-                        🏆 You&apos;re ranked {getOrdinal(position)} out of {totalUsers} attendees!
-                      </div>
-                    )
-                  })()}
-                </div>
-              </CardContent>
-            </Card>
+                  </div>
 
-            {/* Leaderboard */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Leaderboard</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {recapData.leaderboard.length > 0 ? (
-                  <div className="space-y-2">
-                    {recapData.leaderboard.map((user, index) => (
-                      <div key={user.name} className="flex items-center justify-between py-2 border-b border-border last:border-b-0">
-                        <div className="flex items-center gap-3">
-                          <span className="text-lg font-bold text-foreground w-8">
-                            {index + 1}
-                          </span>
-                          <span className="font-medium text-foreground">
-                            {formatNameForDisplay(user.displayName)}
-                          </span>
-                        </div>
-                        <span className="text-sm text-muted-foreground">
-                          {user.totalShows} show{user.totalShows !== 1 ? 's' : ''}
-                        </span>
-                      </div>
-                    ))}
-                    <p className="text-xs text-muted-foreground mt-4">
-                      Totals exclude Maybe and Not going
+                  {personalTotal > 0 && (
+                    <p className="recap-rank">
+                      <Trophy aria-hidden="true" />
+                      You&apos;re ranked {getOrdinal(leaderboardIndex + 1)} out of {recapData.leaderboard.length} attendees!
                     </p>
-                  </div>
-                ) : (
-                  <p className="text-center text-muted-foreground py-8">
-                    No shows attended in {selectedYear}
-                  </p>
+                  )}
+                </div>
+
+                {personalTotal > 0 && (
+                  <dl className="recap-hero-stats">
+                    <Stat label="Total Shows" value={personalTotal} />
+                    <Stat label="Avg per Month" value={(personalTotal / 12).toFixed(1)} />
+                    <Stat label="Busiest Month" value={recapData.personalSummary.busiestMonthName || 'N/A'} text />
+                    <Stat label="Top Venue" value={recapData.personalSummary.topVenue || 'N/A'} text />
+                  </dl>
                 )}
-              </CardContent>
-            </Card>
+              </section>
 
-            {/* Monthly Chart */}
-            {recapData.monthlyData.length > 0 && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Monthly trend</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <RecapChart data={recapData.monthlyData} year={selectedYear} />
-                </CardContent>
-              </Card>
-            )}
+              {/* Leaderboard + monthly trend */}
+              <div className="recap-split">
+                <section className="recap-panel">
+                  <h3 className="recap-panel-title">Leaderboard</h3>
+                  {recapData.leaderboard.length > 0 ? (
+                    <>
+                      <ol className="recap-leaderboard">
+                        {recapData.leaderboard.map((user, index) => (
+                          <li
+                            key={user.name}
+                            className={`recap-leader ${user.name === profile.id ? 'recap-leader-you' : ''}`}
+                          >
+                            <span className="recap-leader-rank">{index + 1}</span>
+                            <span className="recap-leader-name">{formatNameForDisplay(user.displayName)}</span>
+                            <span className="recap-leader-count">{showCount(user.totalShows)}</span>
+                            <span className="recap-leader-bar" aria-hidden="true">
+                              <span style={{ width: `${(user.totalShows / maxLeaderboardShows) * 100}%` }} />
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                      <p className="recap-footnote">Totals exclude Maybe and Not going</p>
+                    </>
+                  ) : (
+                    <p className="recap-empty">No shows attended in {selectedYear}</p>
+                  )}
+                </section>
 
-            {/* Your Stats and Group Stats */}
-            {recapData.stats && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>Your Stats and Group Stats</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  {/* Your Personal Stats */}
-                  <div className="space-y-4">
-                    <h4 className="font-semibold text-lg text-foreground">Your Stats</h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                      {/* Core Activity Stats */}
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Your Total Shows</div>
-                        <div className="text-2xl font-bold text-primary">
-                          {recapData.stats.personalTotalShows}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          Shows you attended
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Your Solo Shows</div>
-                        <div className="text-2xl font-bold text-primary">
-                          {recapData.stats.personalSolos}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          Times you went alone
-                        </div>
-                      </div>
-                      
-                      {/* Time-Based Stats */}
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Your First Show</div>
-                        <div className="text-lg font-bold text-primary truncate">
-                          {recapData.stats.personalFirstShow?.title || 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.personalFirstShow?.date || 'N/A'}
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Your Last Show</div>
-                        <div className="text-lg font-bold text-primary truncate">
-                          {recapData.stats.personalLastShow?.title || 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.personalLastShow?.date || 'N/A'}
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Your Longest Gap</div>
-                        <div className="text-2xl font-bold text-primary">
-                          {recapData.stats.personalLongestGap?.days || 0} days
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.personalLongestGap?.startDate || 'N/A'} → {recapData.stats.personalLongestGap?.endDate || 'N/A'}
-                        </div>
-                      </div>
-                      
-                      {/* Pattern & Preference Stats */}
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Your Busiest Month</div>
-                        <div className="text-2xl font-bold text-primary">
-                          {recapData.stats.personalBusiestMonth?.month || 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.personalBusiestMonth?.count || 0} shows
-                        </div>
-                      </div>
-                      
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Most Common Day</div>
-                        <div className="text-lg font-bold text-primary">
-                          {recapData.stats.personalMostCommonDay?.day || 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.personalMostCommonDay?.count || 0} shows
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Your Top Venue</div>
-                        <div className="text-lg font-bold text-primary truncate">
-                          {recapData.stats.personalTopVenue?.venue || 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.personalTopVenue?.count || 0} visits
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Your Back-to-Back Nights</div>
-                        <div className="text-2xl font-bold text-primary">
-                          {recapData.stats.personalBackToBackNights?.count || 0}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          Consecutive day shows
-                        </div>
-                        {recapData.stats.personalBackToBackNights?.examples && recapData.stats.personalBackToBackNights.examples.length > 0 && (
-                          <div className="text-xs text-muted-foreground mt-2">
-                            {recapData.stats.personalBackToBackNights.examples.slice(0, 2).map((example, index) => (
-                              <div key={index} className="truncate">
-                                {example.dates.join(', ')}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      
-                      {/* Artist Diversity Stats */}
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Artist Diversity</div>
-                        <div className="text-2xl font-bold text-primary">
-                          {recapData.stats.personalUniqueArtists}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          Unique artists seen
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Most Seen Artist</div>
-                        <div className="text-lg font-bold text-primary truncate">
-                          {recapData.stats.personalMostSeenArtist?.artist || 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.personalMostSeenArtist?.count || 0} times
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Personal Artist Stats */}
-                  <div className="space-y-4">
-                    <h4 className="font-semibold text-lg text-foreground">Your Artist Stats</h4>
-                    
-                    {/* Artist Stats Tabs */}
-                    <Tabs defaultValue="all" className="w-full">
-                      <TabsList className="grid w-full grid-cols-4">
-                        <TabsTrigger value="all">
-                          All
-                        </TabsTrigger>
-                        <TabsTrigger value="headliner">
-                          Headliners
-                        </TabsTrigger>
-                        <TabsTrigger value="support">
-                          Support
-                        </TabsTrigger>
-                        <TabsTrigger value="local">
-                          Local
-                        </TabsTrigger>
-                      </TabsList>
-                      
-                      {/* All Artists Tab */}
-                      <TabsContent value="all" className="space-y-3">
-                        {recapData.stats.personalTopArtists.length > 0 && (
-                          <div className="space-y-3">
-                            <h5 className="font-medium text-foreground">Your Top Artists</h5>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {recapData.stats.personalTopArtists.slice(0, 8).map((artist, index) => (
-                                <div key={artist.artist} className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
-                                  <div className="text-sm font-medium text-muted-foreground w-6">
-                                    {index + 1}
-                                  </div>
-                                  {artist.image_url && (
-                                    <Image 
-                                      src={artist.image_url} 
-                                      alt={artist.artist}
-                                      width={32}
-                                      height={32}
-                                      className="w-8 h-8 rounded-full object-cover"
-                                    />
-                                  )}
-                                  <div className="flex-1 min-w-0">
-                                    <div className="font-medium text-foreground truncate">
-                                      {artist.artist}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">
-                                      {artist.count} show{artist.count !== 1 ? 's' : ''}
-                                    </div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </TabsContent>
-                      
-                      {/* Headliners Tab */}
-                      <TabsContent value="headliner" className="space-y-3">
-                        {recapData.stats.personalTopArtistsByPosition.Headliner.length > 0 ? (
-                          <div className="space-y-3">
-                            <h5 className="font-medium text-foreground">Your Top Headliners</h5>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {recapData.stats.personalTopArtistsByPosition.Headliner.slice(0, 8).map((artist, index) => (
-                                <div key={artist.artist} className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
-                                  <div className="text-sm font-medium text-muted-foreground w-6">
-                                    {index + 1}
-                                  </div>
-                                  {artist.image_url && (
-                                    <Image 
-                                      src={artist.image_url} 
-                                      alt={artist.artist}
-                                      width={32}
-                                      height={32}
-                                      className="w-8 h-8 rounded-full object-cover"
-                                    />
-                                  )}
-                                  <div className="flex-1 min-w-0">
-                                    <div className="font-medium text-foreground truncate">
-                                      {artist.artist}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">
-                                      {artist.count} show{artist.count !== 1 ? 's' : ''}
-                                    </div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="text-center text-muted-foreground py-8">
-                            No headliners seen this year
-                          </div>
-                        )}
-                      </TabsContent>
-                      
-                      {/* Support Tab */}
-                      <TabsContent value="support" className="space-y-3">
-                        {recapData.stats.personalTopArtistsByPosition.Support.length > 0 ? (
-                          <div className="space-y-3">
-                            <h5 className="font-medium text-foreground">Your Top Support Acts</h5>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {recapData.stats.personalTopArtistsByPosition.Support.slice(0, 8).map((artist, index) => (
-                                <div key={artist.artist} className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
-                                  <div className="text-sm font-medium text-muted-foreground w-6">
-                                    {index + 1}
-                                  </div>
-                                  {artist.image_url && (
-                                    <Image 
-                                      src={artist.image_url} 
-                                      alt={artist.artist}
-                                      width={32}
-                                      height={32}
-                                      className="w-8 h-8 rounded-full object-cover"
-                                    />
-                                  )}
-                                  <div className="flex-1 min-w-0">
-                                    <div className="font-medium text-foreground truncate">
-                                      {artist.artist}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">
-                                      {artist.count} show{artist.count !== 1 ? 's' : ''}
-                                    </div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="text-center text-muted-foreground py-8">
-                            No support acts seen this year
-                          </div>
-                        )}
-                      </TabsContent>
-                      
-                      {/* Local Tab */}
-                      <TabsContent value="local" className="space-y-3">
-                        {recapData.stats.personalTopArtistsByPosition.Local.length > 0 ? (
-                          <div className="space-y-3">
-                            <h5 className="font-medium text-foreground">Your Top Local Acts</h5>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {recapData.stats.personalTopArtistsByPosition.Local.slice(0, 8).map((artist, index) => (
-                                <div key={artist.artist} className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
-                                  <div className="text-sm font-medium text-muted-foreground w-6">
-                                    {index + 1}
-                                  </div>
-                                  {artist.image_url && (
-                                    <Image 
-                                      src={artist.image_url} 
-                                      alt={artist.artist}
-                                      width={32}
-                                      height={32}
-                                      className="w-8 h-8 rounded-full object-cover"
-                                    />
-                                  )}
-                                  <div className="flex-1 min-w-0">
-                                    <div className="font-medium text-foreground truncate">
-                                      {artist.artist}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">
-                                      {artist.count} show{artist.count !== 1 ? 's' : ''}
-                                    </div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="text-center text-muted-foreground py-8">
-                            No local acts seen this year
-                          </div>
-                        )}
-                      </TabsContent>
-                    </Tabs>
-                  </div>
-
-                  {/* Group Stats */}
-                  <div className="space-y-4">
-                    <h4 className="font-semibold text-lg text-foreground">Group Stats</h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                      {/* Group Activity Overview */}
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Total Shows</div>
-                        <div className="text-2xl font-bold text-primary">
-                          {recapData.stats.totalShows}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          Across all attendees
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Group Total</div>
-                        <div className="text-2xl font-bold text-primary">
-                          {recapData.stats.groupTotal}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          Total shows attended
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Average per Person</div>
-                        <div className="text-2xl font-bold text-primary">
-                          {recapData.stats.averageShowsPerPerson.toFixed(1)}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          Shows per person
-                        </div>
-                      </div>
-                      
-                      {/* Group Patterns & Preferences */}
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Group Busiest Month</div>
-                        <div className="text-2xl font-bold text-primary">
-                          {recapData.stats.groupBusiestMonth?.month || 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.groupBusiestMonth?.count || 0} shows
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Group Top Venue</div>
-                        <div className="text-lg font-bold text-primary truncate">
-                          {recapData.stats.groupTopVenue?.venue || 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.groupTopVenue?.count || 0} visits
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Most Popular Day</div>
-                        <div className="text-lg font-bold text-primary">
-                          {recapData.stats.mostPopularDay?.day || 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.mostPopularDay?.count || 0} total attendance
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Most People in One Show</div>
-                        <div className="text-lg font-bold text-primary">
-                          {recapData.stats.mostPeopleInOneShow?.count || 0} people
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1 truncate">
-                          {recapData.stats.mostPeopleInOneShow?.showTitle || 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {recapData.stats.mostPeopleInOneShow?.date || 'N/A'}
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Most Solos</div>
-                        <div className="text-lg font-bold text-primary">
-                          {recapData.stats.mostSolos?.name ? formatNameForDisplay(recapData.stats.mostSolos.name) : 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.mostSolos?.count || 0} solo shows
-                        </div>
-                      </div>
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Most Active User</div>
-                        <div className="text-lg font-bold text-primary">
-                          {recapData.stats.mostActiveUser?.name ? formatNameForDisplay(recapData.stats.mostActiveUser.name) : 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.mostActiveUser?.count || 0} shows
-                        </div>
-                      </div>
-                      
-                      {/* Group Achievements & Streaks */}
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Biggest Streak</div>
-                        <div className="text-lg font-bold text-primary">
-                          {recapData.stats.biggestStreak?.user ? formatNameForDisplay(recapData.stats.biggestStreak.user) : 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.biggestStreak?.streak || 0} months in a row
-                        </div>
-                      </div>
-                      
-                      
-                      <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-                        <div className="text-sm text-muted-foreground">Group Most Seen Artist</div>
-                        <div className="text-lg font-bold text-primary truncate">
-                          {recapData.stats.groupMostSeenArtist?.artist || 'N/A'}
-                        </div>
-                        <div className="text-xs text-muted-foreground mt-1">
-                          {recapData.stats.groupMostSeenArtist?.count || 0} {recapData.stats.groupMostSeenArtist?.count !== 1 ? 'times seen' : 'time seen'}
-                        </div>
-                      </div>
-                      
-                    </div>
-                  </div>
-
-                  {/* Group Artist Stats */}
-                  <div className="space-y-4">
-                    <h4 className="font-semibold text-lg text-foreground">Group Artist Stats</h4>
-                    
-                    {/* Group Artist Stats Tabs */}
-                    <Tabs defaultValue="all" className="w-full">
-                      <TabsList className="grid w-full grid-cols-4">
-                        <TabsTrigger value="all">
-                          All
-                        </TabsTrigger>
-                        <TabsTrigger value="headliner">
-                          Headliners
-                        </TabsTrigger>
-                        <TabsTrigger value="support">
-                          Support
-                        </TabsTrigger>
-                        <TabsTrigger value="local">
-                          Local
-                        </TabsTrigger>
-                      </TabsList>
-                      
-                      {/* All Artists Tab */}
-                      <TabsContent value="all" className="space-y-3">
-                        {recapData.stats.groupTopArtists.length > 0 && (
-                          <div className="space-y-3">
-                            <h5 className="font-medium text-foreground">Group Top Artists</h5>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {recapData.stats.groupTopArtists.slice(0, 8).map((artist, index) => (
-                                <div key={artist.artist} className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
-                                  <div className="text-sm font-medium text-muted-foreground w-6">
-                                    {index + 1}
-                                  </div>
-                                  {artist.image_url && (
-                                    <Image 
-                                      src={artist.image_url} 
-                                      alt={artist.artist}
-                                      width={32}
-                                      height={32}
-                                      className="w-8 h-8 rounded-full object-cover"
-                                    />
-                                  )}
-                                  <div className="flex-1 min-w-0">
-                                    <div className="font-medium text-foreground truncate">
-                                      {artist.artist}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">
-                                      {artist.count} {artist.count !== 1 ? 'times seen' : 'time seen'}
-                                    </div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </TabsContent>
-                      
-                      {/* Headliners Tab */}
-                      <TabsContent value="headliner" className="space-y-3">
-                        {recapData.stats.groupTopArtistsByPosition.Headliner.length > 0 ? (
-                          <div className="space-y-3">
-                            <h5 className="font-medium text-foreground">Group Top Headliners</h5>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {recapData.stats.groupTopArtistsByPosition.Headliner.slice(0, 8).map((artist, index) => (
-                                <div key={artist.artist} className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
-                                  <div className="text-sm font-medium text-muted-foreground w-6">
-                                    {index + 1}
-                                  </div>
-                                  {artist.image_url && (
-                                    <Image 
-                                      src={artist.image_url} 
-                                      alt={artist.artist}
-                                      width={32}
-                                      height={32}
-                                      className="w-8 h-8 rounded-full object-cover"
-                                    />
-                                  )}
-                                  <div className="flex-1 min-w-0">
-                                    <div className="font-medium text-foreground truncate">
-                                      {artist.artist}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">
-                                      {artist.count} {artist.count !== 1 ? 'times seen' : 'time seen'}
-                                    </div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="text-center text-muted-foreground py-8">
-                            No headliners seen this year
-                          </div>
-                        )}
-                      </TabsContent>
-                      
-                      {/* Support Tab */}
-                      <TabsContent value="support" className="space-y-3">
-                        {recapData.stats.groupTopArtistsByPosition.Support.length > 0 ? (
-                          <div className="space-y-3">
-                            <h5 className="font-medium text-foreground">Group Top Support Acts</h5>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {recapData.stats.groupTopArtistsByPosition.Support.slice(0, 8).map((artist, index) => (
-                                <div key={artist.artist} className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
-                                  <div className="text-sm font-medium text-muted-foreground w-6">
-                                    {index + 1}
-                                  </div>
-                                  {artist.image_url && (
-                                    <Image 
-                                      src={artist.image_url} 
-                                      alt={artist.artist}
-                                      width={32}
-                                      height={32}
-                                      className="w-8 h-8 rounded-full object-cover"
-                                    />
-                                  )}
-                                  <div className="flex-1 min-w-0">
-                                    <div className="font-medium text-foreground truncate">
-                                      {artist.artist}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">
-                                      {artist.count} {artist.count !== 1 ? 'times seen' : 'time seen'}
-                                    </div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="text-center text-muted-foreground py-8">
-                            No support acts seen this year
-                          </div>
-                        )}
-                      </TabsContent>
-                      
-                      {/* Local Tab */}
-                      <TabsContent value="local" className="space-y-3">
-                        {recapData.stats.groupTopArtistsByPosition.Local.length > 0 ? (
-                          <div className="space-y-3">
-                            <h5 className="font-medium text-foreground">Group Top Local Acts</h5>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {recapData.stats.groupTopArtistsByPosition.Local.slice(0, 8).map((artist, index) => (
-                                <div key={artist.artist} className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
-                                  <div className="text-sm font-medium text-muted-foreground w-6">
-                                    {index + 1}
-                                  </div>
-                                  {artist.image_url && (
-                                    <Image 
-                                      src={artist.image_url} 
-                                      alt={artist.artist}
-                                      width={32}
-                                      height={32}
-                                      className="w-8 h-8 rounded-full object-cover"
-                                    />
-                                  )}
-                                  <div className="flex-1 min-w-0">
-                                    <div className="font-medium text-foreground truncate">
-                                      {artist.artist}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">
-                                      {artist.count} {artist.count !== 1 ? 'times seen' : 'time seen'}
-                                    </div>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="text-center text-muted-foreground py-8">
-                            No local acts seen this year
-                          </div>
-                        )}
-                      </TabsContent>
-                    </Tabs>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-          </>
-        ) : (
-          <Card>
-            <CardContent className="py-12">
-              <div className="text-center space-y-4">
-                <h3 className="text-lg font-semibold text-foreground">No data available</h3>
-                <p className="text-muted-foreground">
-                  There are no shows to recap for {selectedYear}.
-                </p>
-                <Button onClick={() => router.push('/shows')}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  Add a show
-                </Button>
+                {recapData.monthlyData.length > 0 && (
+                  <section className="recap-panel recap-panel-chart">
+                    <h3 className="recap-panel-title">Monthly trend</h3>
+                    <RecapChart data={recapData.monthlyData} year={selectedYear} />
+                  </section>
+                )}
               </div>
-            </CardContent>
-          </Card>
-        )}
-    </ProfileShell>
+
+              {recapData.stats && (
+                <>
+                  {/* Your stats */}
+                  <section className="recap-section" aria-labelledby="recap-your-stats">
+                    <h3 id="recap-your-stats" className="recap-section-title">Your stats</h3>
+                    <dl className="recap-stat-grid">
+                      <Stat label="Your Total Shows" value={recapData.stats.personalTotalShows} note="Shows you attended" />
+                      <Stat label="Your Solo Shows" value={recapData.stats.personalSolos} note="Times you went alone" />
+                      <Stat label="Your First Show" value={recapData.stats.personalFirstShow?.title || 'N/A'} note={recapData.stats.personalFirstShow?.date || 'N/A'} text />
+                      <Stat label="Your Last Show" value={recapData.stats.personalLastShow?.title || 'N/A'} note={recapData.stats.personalLastShow?.date || 'N/A'} text />
+                      <Stat
+                        label="Your Longest Gap"
+                        value={`${recapData.stats.personalLongestGap?.days || 0} days`}
+                        note={`${recapData.stats.personalLongestGap?.startDate || 'N/A'} → ${recapData.stats.personalLongestGap?.endDate || 'N/A'}`}
+                      />
+                      <Stat label="Your Busiest Month" value={recapData.stats.personalBusiestMonth?.month || 'N/A'} note={`${recapData.stats.personalBusiestMonth?.count || 0} shows`} />
+                      <Stat label="Most Common Day" value={recapData.stats.personalMostCommonDay?.day || 'N/A'} note={`${recapData.stats.personalMostCommonDay?.count || 0} shows`} text />
+                      <Stat label="Your Top Venue" value={recapData.stats.personalTopVenue?.venue || 'N/A'} note={`${recapData.stats.personalTopVenue?.count || 0} visits`} text />
+                      <Stat label="Your Back-to-Back Nights" value={recapData.stats.personalBackToBackNights?.count || 0} note="Consecutive day shows">
+                        {recapData.stats.personalBackToBackNights?.examples && recapData.stats.personalBackToBackNights.examples.length > 0 && (
+                          <dd className="recap-stat-note">
+                            {recapData.stats.personalBackToBackNights.examples.slice(0, 2).map((example, index) => (
+                              <span key={index} className="block">{example.dates.join(', ')}</span>
+                            ))}
+                          </dd>
+                        )}
+                      </Stat>
+                      <Stat label="Artist Diversity" value={recapData.stats.personalUniqueArtists} note="Unique artists seen" />
+                      <Stat label="Most Seen Artist" value={recapData.stats.personalMostSeenArtist?.artist || 'N/A'} note={`${recapData.stats.personalMostSeenArtist?.count || 0} times`} text />
+                    </dl>
+                  </section>
+
+                  {/* Group stats */}
+                  <section className="recap-section" aria-labelledby="recap-group-stats">
+                    <h3 id="recap-group-stats" className="recap-section-title">Group stats</h3>
+                    <dl className="recap-stat-grid">
+                      <Stat label="Total Shows" value={recapData.stats.totalShows} note="Across all attendees" />
+                      <Stat label="Group Total" value={recapData.stats.groupTotal} note="Total shows attended" />
+                      <Stat label="Average per Person" value={recapData.stats.averageShowsPerPerson.toFixed(1)} note="Shows per person" />
+                      <Stat label="Group Busiest Month" value={recapData.stats.groupBusiestMonth?.month || 'N/A'} note={`${recapData.stats.groupBusiestMonth?.count || 0} shows`} />
+                      <Stat label="Group Top Venue" value={recapData.stats.groupTopVenue?.venue || 'N/A'} note={`${recapData.stats.groupTopVenue?.count || 0} visits`} text />
+                      <Stat label="Most Popular Day" value={recapData.stats.mostPopularDay?.day || 'N/A'} note={`${recapData.stats.mostPopularDay?.count || 0} total attendance`} text />
+                      <Stat label="Most People in One Show" value={`${recapData.stats.mostPeopleInOneShow?.count || 0} people`} note={`${recapData.stats.mostPeopleInOneShow?.showTitle || 'N/A'} · ${recapData.stats.mostPeopleInOneShow?.date || 'N/A'}`} text />
+                      <Stat label="Most Solos" value={recapData.stats.mostSolos?.name ? formatNameForDisplay(recapData.stats.mostSolos.name) : 'N/A'} note={`${recapData.stats.mostSolos?.count || 0} solo shows`} text />
+                      <Stat label="Most Active User" value={recapData.stats.mostActiveUser?.name ? formatNameForDisplay(recapData.stats.mostActiveUser.name) : 'N/A'} note={`${recapData.stats.mostActiveUser?.count || 0} shows`} text />
+                      <Stat label="Biggest Streak" value={recapData.stats.biggestStreak?.user ? formatNameForDisplay(recapData.stats.biggestStreak.user) : 'N/A'} note={`${recapData.stats.biggestStreak?.streak || 0} months in a row`} text />
+                      <Stat label="Group Most Seen Artist" value={recapData.stats.groupMostSeenArtist?.artist || 'N/A'} note={`${recapData.stats.groupMostSeenArtist?.count || 0} ${recapData.stats.groupMostSeenArtist?.count !== 1 ? 'times seen' : 'time seen'}`} text />
+                    </dl>
+                  </section>
+
+                  {/* Artist stats: yours beside the group's on desktop */}
+                  <div className="recap-split">
+                    <ArtistTabs
+                      heading="Your artist stats"
+                      prefix="Your"
+                      all={recapData.stats.personalTopArtists}
+                      byPosition={recapData.stats.personalTopArtistsByPosition}
+                      unit={showCount}
+                    />
+                    <ArtistTabs
+                      heading="Group artist stats"
+                      prefix="Group"
+                      all={recapData.stats.groupTopArtists}
+                      byPosition={recapData.stats.groupTopArtistsByPosition}
+                      unit={timesSeen}
+                    />
+                  </div>
+                </>
+              )}
+            </>
+          ) : (
+            <EmptyState
+              icon={CalendarDays}
+              title="No data available"
+              description={`There are no shows to recap for ${selectedYear}.`}
+              actionLabel="Add a show"
+              onAction={() => router.push('/shows')}
+            />
+          )}
+        </div>
+      </ProfileShell>
 
       {/* Story Player Modal */}
       {showStoryPlayer && storyRecapData && (

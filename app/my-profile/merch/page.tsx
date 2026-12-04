@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { ProfileShell } from '@/components/ProfileShell'
 import { MerchCard } from '@/components/MerchCard'
@@ -9,23 +9,36 @@ import { MerchEmptyState } from '@/components/MerchEmptyState'
 import { MerchErrorState } from '@/components/MerchErrorState'
 import { MerchFilters } from '@/components/MerchFilters'
 import { MerchStatsBar } from '@/components/MerchStatsBar'
+import '@/components/merch.css'
 import { AddMerchModal } from '@/components/AddMerchModal'
 import { EditMerchModal } from '@/components/EditMerchModal'
 import { DeleteMerchDialog } from '@/components/DeleteMerchDialog'
 import { useToast } from '@/components/ui/toast'
-import { Button } from '@/components/ui/button'
-import { Plus, ShoppingBag } from 'lucide-react'
+import { ActionButton } from '@/components/ui/button'
+import { FinancialPrivacyProvider, PrivacyToggle } from '@/components/FinancialPrivacy'
+import { Plus } from 'lucide-react'
 import { MerchItem, MerchStats } from '@/lib/types'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { getCategoryLabel } from '@/lib/merch'
+import { matchesSearch } from '@/lib/search'
 
 interface Profile {
   display_name: string
 }
 
 export default function MerchPage() {
+  // Prices and spending totals are concealed by default on every visit; the
+  // provider's state is created fresh with the page and never persisted.
+  return (
+    <FinancialPrivacyProvider>
+      <MerchContent />
+    </FinancialPrivacyProvider>
+  )
+}
+
+function MerchContent() {
   const mounted = useIsClient()
   const [profile, setProfile] = useState<Profile | null>(null)
-  const [items, setItems] = useState<MerchItem[]>([])
   const [allItems, setAllItems] = useState<MerchItem[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -33,12 +46,12 @@ export default function MerchPage() {
   const [statsLoading, setStatsLoading] = useState(false)
 
   // Filters
+  const [search, setSearch] = useState('')
   const [selectedCategory, setSelectedCategory] = useState('')
   const [selectedArtist, setSelectedArtist] = useState('')
   const [signedOnly, setSignedOnly] = useState(false)
   const [customOnly, setCustomOnly] = useState(false)
   const [showLinkedOnly, setShowLinkedOnly] = useState(false)
-  const [availableArtists, setAvailableArtists] = useState<string[]>([])
 
   // Modals
   const [showAddModal, setShowAddModal] = useState(false)
@@ -81,28 +94,45 @@ export default function MerchPage() {
       if (!res.ok) throw new Error('Failed to load merch')
 
       const data = await res.json()
-      const all: MerchItem[] = data.items || []
-      setAllItems(all)
-
-      // Apply filters client-side
-      let filtered = all
-      if (selectedCategory) filtered = filtered.filter(i => i.category === selectedCategory)
-      if (selectedArtist) filtered = filtered.filter(i => i.artist_name === selectedArtist)
-      if (signedOnly) filtered = filtered.filter(i => i.is_signed)
-      if (customOnly) filtered = filtered.filter(i => i.is_custom)
-      if (showLinkedOnly) filtered = filtered.filter(i => i.show_id)
-
-      setItems(filtered)
-
-      // Extract unique artist names from all items
-      const artists = [...new Set(all.map(i => i.artist_name))] as string[]
-      setAvailableArtists(artists.sort())
+      setAllItems(data.items || [])
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load merch')
     } finally {
       setLoading(false)
     }
-  }, [profile, selectedCategory, selectedArtist, signedOnly, customOnly, showLinkedOnly])
+  }, [profile])
+
+  // Filters are applied client-side to the one fetched collection, so
+  // changing a filter is instant and never re-requests or flashes skeletons.
+  const items = useMemo(() => {
+    let filtered = allItems
+    // Instant, case-insensitive search over the loaded collection (no request).
+    if (search.trim()) {
+      filtered = filtered.filter(i =>
+        matchesSearch(
+          [i.name, i.artist_name, i.variant, i.notes, getCategoryLabel(i.category), i.show?.title, i.show?.venue],
+          search,
+        ),
+      )
+    }
+    if (selectedCategory) filtered = filtered.filter(i => i.category === selectedCategory)
+    if (selectedArtist) filtered = filtered.filter(i => i.artist_name === selectedArtist)
+    if (signedOnly) filtered = filtered.filter(i => i.is_signed)
+    if (customOnly) filtered = filtered.filter(i => i.is_custom)
+    if (showLinkedOnly) filtered = filtered.filter(i => i.show_id)
+    return filtered
+  }, [allItems, search, selectedCategory, selectedArtist, signedOnly, customOnly, showLinkedOnly])
+
+  const availableArtists = useMemo(
+    () => [...new Set(allItems.map(i => i.artist_name))].sort(),
+    [allItems],
+  )
+  const availableCategories = useMemo(() => [...new Set(allItems.map(i => i.category))], [allItems])
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    for (const item of allItems) counts[item.category] = (counts[item.category] ?? 0) + 1
+    return counts
+  }, [allItems])
 
   const fetchStats = useCallback(async () => {
     if (!profile) return
@@ -154,7 +184,7 @@ export default function MerchPage() {
       setDeletingItemId(null)
       fetchMerch()
       fetchStats()
-    } catch (err) {
+    } catch {
       showToast({ title: 'Error', description: 'Failed to delete item', type: 'error' })
     } finally {
       setDeleting(false)
@@ -172,6 +202,7 @@ export default function MerchPage() {
   }
 
   const clearAllFilters = () => {
+    setSearch('')
     setSelectedCategory('')
     setSelectedArtist('')
     setSignedOnly(false)
@@ -181,65 +212,75 @@ export default function MerchPage() {
 
   if (!mounted || !profile) return null
 
+  const hasCollection = allItems.length > 0
+
   return (
     <>
-    <ProfileShell
-      title="Merch"
-      primaryAction={
-        <Button type="button" onClick={() => setShowAddModal(true)}>
-          <Plus aria-hidden="true" />
-          Add Item
-        </Button>
-      }
-    >
-        {/* Stats */}
-        <MerchStatsBar stats={stats} loading={statsLoading} />
+      <ProfileShell title="Merch">
+        <div className="merch-layout">
+          <MerchStatsBar stats={stats} loading={statsLoading} />
 
-        {/* Filters */}
-        <MerchFilters
-          selectedCategory={selectedCategory}
-          selectedArtist={selectedArtist}
-          signedOnly={signedOnly}
-          customOnly={customOnly}
-          showLinkedOnly={showLinkedOnly}
-          availableCategories={[...new Set(allItems.map(i => i.category))]}
-          availableArtists={availableArtists}
-          hasSigned={allItems.some(i => i.is_signed)}
-          hasCustom={allItems.some(i => i.is_custom)}
-          hasShowLinked={allItems.some(i => i.show_id)}
-          filteredCount={items.length}
-          onCategoryChange={setSelectedCategory}
-          onArtistChange={setSelectedArtist}
-          onSignedToggle={setSignedOnly}
-          onCustomToggle={setCustomOnly}
-          onShowLinkedToggle={setShowLinkedOnly}
-          onClearAll={clearAllFilters}
-        />
+          <MerchFilters
+            search={search}
+            onSearchChange={setSearch}
+            selectedCategory={selectedCategory}
+            selectedArtist={selectedArtist}
+            signedOnly={signedOnly}
+            customOnly={customOnly}
+            showLinkedOnly={showLinkedOnly}
+            availableCategories={availableCategories}
+            categoryCounts={categoryCounts}
+            availableArtists={availableArtists}
+            hasSigned={allItems.some(i => i.is_signed)}
+            hasCustom={allItems.some(i => i.is_custom)}
+            hasShowLinked={allItems.some(i => i.show_id)}
+            filteredCount={items.length}
+            totalCount={allItems.length}
+            onCategoryChange={setSelectedCategory}
+            onArtistChange={setSelectedArtist}
+            onSignedToggle={setSignedOnly}
+            onCustomToggle={setCustomOnly}
+            onShowLinkedToggle={setShowLinkedOnly}
+            onClearAll={clearAllFilters}
+            actions={
+              <>
+                <PrivacyToggle subject="merch prices" />
+                <ActionButton type="button" variant="default" onClick={() => setShowAddModal(true)}>
+                  <Plus aria-hidden="true" />
+                  Add Item
+                </ActionButton>
+              </>
+            }
+          />
 
-        {/* Content */}
-        {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <MerchCardSkeleton key={i} />
-            ))}
-          </div>
-        ) : error ? (
-          <MerchErrorState error={error} onRetry={fetchMerch} />
-        ) : items.length === 0 ? (
-          <MerchEmptyState onAddItem={() => setShowAddModal(true)} />
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
-            {items.map(item => (
-              <MerchCard
-                key={item.id}
-                item={item}
-                onEdit={handleEdit}
-                onDelete={handleDeletePrompt}
-              />
-            ))}
-          </div>
-        )}
-    </ProfileShell>
+          {loading ? (
+            <div className="merch-grid" aria-hidden="true">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <MerchCardSkeleton key={i} />
+              ))}
+            </div>
+          ) : error ? (
+            <MerchErrorState error={error} onRetry={fetchMerch} />
+          ) : items.length === 0 ? (
+            <MerchEmptyState
+              onAddItem={() => setShowAddModal(true)}
+              filtered={hasCollection}
+              onClearFilters={clearAllFilters}
+            />
+          ) : (
+            <div className="merch-grid">
+              {items.map(item => (
+                <MerchCard
+                  key={item.id}
+                  item={item}
+                  onEdit={handleEdit}
+                  onDelete={handleDeletePrompt}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </ProfileShell>
 
       {/* Modals */}
       <AddMerchModal

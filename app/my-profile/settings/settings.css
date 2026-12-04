@@ -1,0 +1,204 @@
+/* Settings: Account, Appearance, and (administrators only) Administration.
+   Mobile stacks them in that order. From 1024px, Appearance takes the wide
+   main column and Account / Administration stack in a side column, so the
+   page uses the available width the way Shows and Music do. */
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.settings-card {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 14px);
+  background: var(--card);
+  align-content: start;
+}
+
+@media (min-width: 1024px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr) 24rem;
+    grid-template-areas:
+      'appearance account'
+      'appearance admin';
+    gap: 20px 28px;
+    align-items: start;
+  }
+
+  .settings-account { grid-area: account; }
+  .settings-appearance { grid-area: appearance; padding: 24px; }
+  .settings-admin { grid-area: admin; }
+}
+
+.settings-heading {
+  color: var(--foreground);
+  font-size: 1.125rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+/* ---- Account ---- */
+
+.settings-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.settings-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 1.375rem;
+  font-weight: 800;
+}
+
+.settings-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.settings-identity-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.settings-name {
+  color: var(--foreground);
+  font-size: 1.0625rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.settings-role {
+  padding: 2px 8px;
+  border-radius: var(--radius-chip, 6px);
+  background: var(--palette-raised);
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.settings-signout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-signout-text p {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.settings-signout-text span {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.settings-error {
+  flex-basis: 100%;
+  color: var(--palette-danger);
+  font-size: 0.875rem;
+}
+
+.settings-skeleton {
+  display: grid;
+  gap: 10px;
+}
+
+/* ---- Administration: navigation rows ---- */
+
+.settings-rows {
+  display: grid;
+  margin-inline: -18px;
+  margin-bottom: -18px;
+}
+
+.settings-rows li + li {
+  border-top: 1px solid var(--border);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 12px 18px;
+  color: var(--foreground);
+}
+
+.settings-row:hover {
+  background: var(--muted);
+}
+
+.settings-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.settings-row:last-child {
+  border-radius: 0 0 var(--radius-card, 14px) var(--radius-card, 14px);
+}
+
+.settings-row-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-control, 8px);
+  background: var(--muted);
+  color: var(--primary);
+}
+
+.settings-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.settings-row-label {
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.settings-row-desc {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.settings-row-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted-foreground);
+}
+
+.settings-row:hover .settings-row-chevron {
+  color: var(--foreground);
+}

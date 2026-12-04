@@ -5,15 +5,7 @@
 }
 
 .my-shows-years {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.my-shows-years::-webkit-scrollbar {
-  display: none;
+  min-width: 0;
 }
 
 .my-shows-shows {
@@ -66,6 +58,46 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.spending-panel-collapse {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 36px;
+  text-align: left;
+}
+
+.spending-panel-collapse:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-control, 8px);
+}
+
+/* Plain heading, desktop only. Under lg the collapse button carries the title.
+   Display lives in this unlayered CSS, so visibility is also set here rather
+   than with Tailwind utilities (which are layered and would lose). */
+.spending-panel-title.spending-panel-heading {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .spending-panel-collapse {
+    display: none;
+  }
+
+  .spending-panel-title.spending-panel-heading {
+    display: flex;
+  }
+}
+
+/* Stacked sections of the summary. flex-direction only: display is toggled
+   by the collapse state (hidden / flex) in the component. */
+.spending-panel-body {
+  flex-direction: column;
+  gap: 16px;
 }
 
 .spending-panel-title {
@@ -150,4 +182,45 @@
 .spending-categories {
   padding-top: 14px;
   border-top: 1px solid var(--border);
+}
+
+/* Category breakdown: icon + full category name + amount on one line, the
+   bar on its own line beneath, so names never truncate in the narrow sidebar. */
+.spending-category-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.spending-category-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 6px;
+}
+
+.spending-category-name {
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.spending-category-amount {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.spending-category-track {
+  grid-column: 1 / -1;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--muted);
 }

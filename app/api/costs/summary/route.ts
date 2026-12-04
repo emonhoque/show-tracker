@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import {
   getCategoryLabel,
-  getCategoryEmoji,
   minorToDollars,
   type CostCategory,
   type CostsSummary,
@@ -108,7 +107,6 @@ export async function GET(request: NextRequest) {
       .map(([category, cents]) => ({
         category: category as CostCategory,
         label: getCategoryLabel(category),
-        emoji: getCategoryEmoji(category),
         total: minorToDollars(cents),
       }))
       .sort((a, b) => b.total - a.total)

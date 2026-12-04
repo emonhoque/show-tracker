@@ -2,12 +2,26 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
-function Card({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * Surface container. Flat (no shadow), `--radius-card` (14px), 1px `--border`.
+ * `tone="default"` is the standard `--card` surface; `raised` is a quieter
+ * `--muted` inset for content nested inside another card; `dashed` marks an
+ * empty or placeholder area. Padding comes from CardHeader/CardContent.
+ */
+function Card({
+  className,
+  tone = "default",
+  ...props
+}: React.ComponentProps<"div"> & { tone?: "default" | "raised" | "dashed" }) {
   return (
     <div
       data-slot="card"
+      data-tone={tone}
       className={cn(
-        "bg-card text-card-foreground flex flex-col gap-6 rounded-xl border py-6 shadow-sm",
+        "flex flex-col gap-6 rounded-card border py-6 text-card-foreground",
+        tone === "default" && "bg-card",
+        tone === "raised" && "bg-muted",
+        tone === "dashed" && "border-dashed bg-transparent",
         className
       )}
       {...props}

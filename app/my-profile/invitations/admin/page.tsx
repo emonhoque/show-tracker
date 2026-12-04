@@ -8,6 +8,9 @@ import { Card, CardContent } from '@/components/ui/card'
 import { PageHeader } from '@/components/PageHeader'
 import { useToast } from '@/components/ui/toast'
 import { Mail, Plus, Ban, Loader2, Copy, Check, Link2, X, Search } from 'lucide-react'
+import { Spinner } from '@/components/ui/spinner'
+import { Badge } from '@/components/ui/badge'
+import { Field } from '@/components/ui/form'
 
 // ---- Types ----
 
@@ -31,11 +34,11 @@ interface LegacyIdentity {
   claimed_at: string | null
 }
 
-const STATUS_STYLE: Record<InvitationStatus, string> = {
-  pending: 'bg-blue-500/10 text-blue-500',
-  used: 'bg-green-500/10 text-green-500',
-  revoked: 'bg-red-500/10 text-red-500',
-  expired: 'bg-muted text-muted-foreground',
+const STATUS_VARIANT: Record<InvitationStatus, 'info' | 'success' | 'danger' | 'neutral'> = {
+  pending: 'info',
+  used: 'success',
+  revoked: 'danger',
+  expired: 'neutral',
 }
 
 function formatDate(iso: string | null): string {
@@ -308,7 +311,7 @@ export default function InvitationsAdminPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mx-auto" />
+          <Spinner size="lg" className="mx-auto" />
           <p className="mt-2 text-muted-foreground">Loading...</p>
         </div>
       </div>
@@ -335,8 +338,7 @@ export default function InvitationsAdminPage() {
               Invite a Member
             </h2>
 
-            <div>
-              <label className="text-sm font-medium text-foreground">Email</label>
+            <Field label="Email">
               <Input
                 type="email"
                 value={email}
@@ -344,15 +346,14 @@ export default function InvitationsAdminPage() {
                 placeholder="person@example.com"
                 onKeyDown={(e) => e.key === 'Enter' && createInvitation()}
               />
-            </div>
-            <div>
-              <label className="text-sm font-medium text-foreground">Note (optional)</label>
+            </Field>
+            <Field label="Note (optional)">
               <Input
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="e.g. Friend of the group"
               />
-            </div>
+            </Field>
             <Button onClick={createInvitation} disabled={creating || !email.trim()} className="w-full">
               {creating ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Plus className="w-4 h-4 mr-1" />}
               Create Invitation
@@ -399,11 +400,9 @@ export default function InvitationsAdminPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <p className="font-medium text-sm truncate">{inv.email}</p>
-                          <span
-                            className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded-full font-medium capitalize ${STATUS_STYLE[inv.status]}`}
-                          >
+                          <Badge variant={STATUS_VARIANT[inv.status]} className="capitalize">
                             {inv.status}
-                          </span>
+                          </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground">
                           Created {formatDate(inv.created_at)} · Expires {formatDate(inv.expires_at)}
@@ -425,7 +424,7 @@ export default function InvitationsAdminPage() {
                           size="sm"
                           onClick={() => revokeInvitation(inv)}
                           disabled={revokingId === inv.id}
-                          className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/20 shrink-0"
+                          className="text-danger hover:bg-danger/12 hover:text-danger shrink-0"
                           aria-label={`Revoke invitation for ${inv.email}`}
                         >
                           {revokingId === inv.id ? (

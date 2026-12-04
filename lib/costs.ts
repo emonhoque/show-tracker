@@ -1,12 +1,12 @@
 export const COST_CATEGORIES = [
-  { value: 'ticket', label: 'Ticket', emoji: '🎫' },
-  { value: 'travel', label: 'Travel', emoji: '✈️' },
-  { value: 'merch', label: 'Merch', emoji: '👕' },
-  { value: 'food_drink', label: 'Food & Drink', emoji: '🍔' },
-  { value: 'lodging', label: 'Lodging', emoji: '🏨' },
-  { value: 'parking', label: 'Parking', emoji: '🅿️' },
-  { value: 'rideshare', label: 'Rideshare', emoji: '🚗' },
-  { value: 'other', label: 'Other', emoji: '📦' },
+  { value: 'ticket', label: 'Ticket' },
+  { value: 'travel', label: 'Travel' },
+  { value: 'merch', label: 'Merch' },
+  { value: 'food_drink', label: 'Food & Drink' },
+  { value: 'lodging', label: 'Lodging' },
+  { value: 'parking', label: 'Parking' },
+  { value: 'rideshare', label: 'Rideshare' },
+  { value: 'other', label: 'Other' },
 ] as const
 
 export type CostCategory = typeof COST_CATEGORIES[number]['value']
@@ -15,9 +15,6 @@ export function getCategoryLabel(category: string): string {
   return COST_CATEGORIES.find(c => c.value === category)?.label || category
 }
 
-export function getCategoryEmoji(category: string): string {
-  return COST_CATEGORIES.find(c => c.value === category)?.emoji || '📦'
-}
 
 export function parseAmountToMinorUnits(amountString: string): number | null {
   if (!amountString || typeof amountString !== 'string') return null
@@ -90,7 +87,6 @@ export interface CostsSummary {
   spend_by_category: Array<{
     category: CostCategory
     label: string
-    emoji: string
     total: number // dollars
   }>
   most_expensive_show: {

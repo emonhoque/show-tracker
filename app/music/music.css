@@ -24,54 +24,13 @@
   white-space: nowrap;
 }
 
+/* The field itself is the shared SearchField; this only places it. */
 .music-search {
-  position: relative;
   grid-column: 1 / -1;
-  min-width: 0;
-}
-
-.music-search [data-slot="input"] {
-  height: var(--action-control-size);
-  padding-inline: 36px var(--action-control-size);
-  border-radius: var(--radius-control, 8px);
-  background: var(--card);
-}
-
-.music-search input::-webkit-search-cancel-button {
-  appearance: none;
-}
-
-.music-search-icon {
-  position: absolute;
-  inset-inline-start: 12px;
-  top: 50%;
-  width: 16px;
-  height: 16px;
-  color: var(--muted-foreground);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.music-search-clear {
-  position: absolute;
-  inset: 0 0 auto auto;
 }
 
 .artist-search {
-  position: relative;
-  min-width: 0;
   margin-bottom: 12px;
-}
-
-.artist-search [data-slot="input"] {
-  height: var(--action-control-size);
-  padding-inline: 36px var(--action-control-size);
-  border-radius: var(--radius-control, 8px);
-  background: var(--card);
-}
-
-.artist-search input::-webkit-search-cancel-button {
-  appearance: none;
 }
 
 .music-icon-action {
@@ -210,18 +169,7 @@
   white-space: nowrap;
 }
 
-.release-type-badge {
-  padding: 2px 6px;
-  border-radius: var(--radius-chip, 6px);
-  background: var(--palette-raised);
-  color: var(--foreground);
-  font-size: 0.75rem;
-  font-weight: 750;
-  text-transform: capitalize;
-}
-
-.music-pagination,
-.music-no-results {
+.music-pagination {
   display: grid;
   justify-items: center;
   gap: 10px;
@@ -230,7 +178,6 @@
 }
 
 .music-pagination p,
-.music-no-results p,
 .music-match-count {
   color: var(--muted-foreground);
   font-size: 0.875rem;
@@ -240,9 +187,6 @@
   margin: 6px 0 4px;
 }
 
-.music-no-results h2 {
-  font-weight: 750;
-}
 
 @media (max-width: 359px) {
   .release-card { --release-art-size: 56px; }

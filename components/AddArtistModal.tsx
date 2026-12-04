@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { SpotifyArtist, Artist } from '@/lib/types'
 import { SpotifyDisclaimer } from '@/components/SpotifyDisclaimer'
 import { useToast } from '@/components/ui/toast'
+import { Spinner } from '@/components/ui/spinner'
 
 interface AddArtistModalProps {
   onArtistAdded?: (artist: Artist) => void
@@ -170,7 +171,7 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
               </form>
               {isSearching && (
                 <div role="status" className="text-center py-4">
-                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-foreground mx-auto"></div>
+                  <Spinner className="mx-auto" />
                   <p className="text-sm text-muted-foreground mt-2">Searching...</p>
                 </div>
               )}

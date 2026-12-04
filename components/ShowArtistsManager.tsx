@@ -2,8 +2,10 @@
 
 import { useState } from 'react'
 import Image from 'next/image'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { Button, IconButton } from '@/components/ui/button'
+import { SearchField } from '@/components/ui/search-field'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ShowArtist } from '@/lib/types'
 import { Plus, Trash2, Search, Music } from 'lucide-react'
 import { useToast } from '@/components/ui/toast'
@@ -158,9 +160,8 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
           variant="outline"
           size="sm"
           onClick={() => setShowSearch(!showSearch)}
-          className="text-green-600 hover:text-green-700 hover:bg-green-50 dark:text-green-400 dark:hover:text-green-300"
         >
-          <Plus className="w-4 h-4 mr-1" />
+          <Plus />
           Add Artist
         </Button>
       </div>
@@ -169,24 +170,25 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
       {showSearch && (
         <div className="space-y-3 p-3 border rounded-lg bg-muted/50">
           <div className="flex gap-2">
-            <Input
+            <SearchField
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onValueChange={setSearchQuery}
+              label="Search for an artist on Spotify"
+              placeholder="Search for artist on Spotify..."
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault()
                   handleSearch()
                 }
               }}
-              placeholder="Search for artist on Spotify..."
-              className="flex-1"
+              wrapperClassName="flex-1"
             />
             <Button 
               type="button"
               onClick={handleSearch} 
               disabled={searching || !searchQuery.trim()}
             >
-              <Search className="w-4 h-4 mr-1" />
+              <Search />
               {searching ? 'Searching...' : 'Search'}
             </Button>
           </div>
@@ -231,9 +233,8 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
                     variant="outline"
                     size="sm"
                     onClick={addCustomArtist}
-                    className="text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300"
                   >
-                    <Plus className="w-4 h-4 mr-1" />
+                    <Plus />
                     Add &quot;{searchQuery}&quot; as Custom Artist
                   </Button>
                 </div>
@@ -251,9 +252,8 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
                 variant="outline"
                 size="sm"
                 onClick={addCustomArtist}
-                className="text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300"
               >
-                <Plus className="w-4 h-4 mr-1" />
+                <Plus />
                 Add &quot;{searchQuery}&quot; as Custom Artist
               </Button>
             </div>
@@ -286,52 +286,30 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
                       {artist.artist}
                     </span>
                     {!artist.spotify_id && (
-                      <span className="text-xs text-muted-foreground bg-muted px-2 py-1 rounded">
-                        Custom
-                      </span>
+                      <Badge variant="outline">Custom</Badge>
                     )}
                   </div>
-                  <div className="flex border rounded-md overflow-hidden mt-1">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={artist.position === 'Headliner' ? 'default' : 'ghost'}
-                      onClick={() => updateArtistPosition(index, 'Headliner')}
-                      className="h-8 px-3 text-xs rounded-none border-0"
-                    >
-                      Headliner
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={artist.position === 'Support' ? 'default' : 'ghost'}
-                      onClick={() => updateArtistPosition(index, 'Support')}
-                      className="h-8 px-3 text-xs rounded-none border-0 border-l"
-                    >
-                      Support
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={artist.position === 'Local' ? 'default' : 'ghost'}
-                      onClick={() => updateArtistPosition(index, 'Local')}
-                      className="h-8 px-3 text-xs rounded-none border-0 border-l"
-                    >
-                      Local
-                    </Button>
-                  </div>
+                  <SegmentedControl
+                    label={`Position for ${artist.artist}`}
+                    value={artist.position as 'Headliner' | 'Support' | 'Local'}
+                    onValueChange={(position) => updateArtistPosition(index, position)}
+                    options={[
+                      { value: 'Headliner', label: 'Headliner' },
+                      { value: 'Support', label: 'Support' },
+                      { value: 'Local', label: 'Local' },
+                    ]}
+                    className="mt-1 h-9"
+                  />
                 </div>
               </div>
-              <Button
-                type="button"
+              <IconButton
+                label={`Remove ${artist.artist}`}
                 variant="outline"
-                size="sm"
                 onClick={() => removeArtist(index)}
-                className="text-danger hover:text-danger hover:bg-danger/10"
-                aria-label={`Remove ${artist.artist}`}
+                className="text-danger hover:bg-danger/10"
               >
-                <Trash2 className="w-4 h-4" />
-              </Button>
+                <Trash2 />
+              </IconButton>
             </div>
           ))}
         </div>

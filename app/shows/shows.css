@@ -19,61 +19,15 @@
   scroll-margin-top: var(--app-sticky-header-offset, 0px);
 }
 
-.show-toolbar-tabs,
-.show-density {
-  display: inline-flex;
-  flex: none;
-  align-items: stretch;
-  gap: 0;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: transparent;
-  padding: 0;
-  height: auto;
-}
-
-.show-toolbar-tabs > button,
-.show-density > button {
-  padding: 8px 14px;
-  min-height: 36px;
-  border-radius: 0;
-  color: var(--muted-foreground);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.show-toolbar-tabs > button + button,
-.show-density > button + button {
-  border-left: 1px solid var(--border);
-}
-
-.show-toolbar-tabs > button[data-state="active"],
-.show-density > button[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--foreground);
-  box-shadow: none;
-}
-
+/* Search, selects, tabs and the layout switch are the shared controls
+   (components/ui); the toolbar only lays them out. */
 .show-search {
-  position: relative;
   flex: 1 1 210px;
   min-width: 160px;
 }
 
-.show-search input,
-.show-toolbar select {
-  min-height: 38px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--muted);
-  color: var(--foreground);
-  font-size: 13px;
-  padding: 7px 10px;
-}
+.show-select { max-width: 100%; }
 
-.show-toolbar select { max-width: 100%; }
-.show-search input { width: 100%; padding-right: 2.25rem; }
 .show-filter-panel { display: contents; }
 .show-filter-trigger-mobile { display: none; }
 .show-filter-trigger[aria-expanded="true"] { background: var(--accent); color: var(--foreground); }
@@ -314,11 +268,10 @@
   outline-offset: 2px;
 }
 
-.show-toolbar-tabs > button:focus-visible,
-.show-density > button:focus-visible {
-  position: relative;
+/* Segmented groups clip their contents, so their focus ring sits inside. */
+.show-toolbar [data-slot="tabs-list"] :focus-visible,
+.show-toolbar [data-slot="segmented-control"] :focus-visible {
   outline-offset: -2px;
-  z-index: 1;
 }
 
 @media (min-width: 760px) {
@@ -433,14 +386,12 @@
 @media (max-width: 759.98px) {
   .shows-heading { margin-bottom: 12px; }
   .show-toolbar { gap: 8px 10px; }
-  .show-toolbar-tabs > button, .show-density > button { min-height: 42px; }
   .show-filter-trigger-mobile { display: inline-flex; margin-left: auto; }
   .show-filter-trigger-desktop { display: none; }
   .show-search { flex: 1 0 100%; }
-  .show-search input { min-height: 42px; }
   .show-filter-panel { display: none; }
   .show-filter-panel[data-open] { display: grid; gap: 8px; flex: 0 0 100%; }
-  .show-toolbar select { width: 100%; min-height: 42px; }
+  .show-select { width: 100%; }
   .show-density { margin-left: 0; }
   .show-list { gap: 10px; }
 

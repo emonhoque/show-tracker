@@ -4,6 +4,9 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { ListFilter, Plus, X } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { SearchField } from '@/components/ui/search-field'
+import { NativeSelect } from '@/components/ui/select'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { ShowCard } from '@/components/ShowCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { AddShowModal } from '@/components/AddShowModal'
@@ -17,6 +20,7 @@ import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 import { useToast } from '@/components/ui/toast'
 import { useRouter } from 'next/navigation'
 import { useIsClient, useIsOnline } from '@/lib/hooks/browser-state'
+import { Spinner } from '@/components/ui/spinner'
 import './shows.css'
 
 const emptyRsvps: RSVPSummary = { going: [], maybe: [], not_going: [] }
@@ -526,7 +530,7 @@ export default function ShowsPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mx-auto"></div>
+          <Spinner size="lg" className="mx-auto" />
           <p className="mt-2 text-muted-foreground">Loading...</p>
         </div>
       </div>
@@ -557,7 +561,7 @@ export default function ShowsPage() {
 
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value === 'past' ? 'past' : 'upcoming')}>
         <div className="show-toolbar">
-          <TabsList className="show-toolbar-tabs" aria-label="Upcoming or past shows">
+          <TabsList aria-label="Upcoming or past shows">
             <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
             <TabsTrigger value="past">Past</TabsTrigger>
           </TabsList>
@@ -568,30 +572,29 @@ export default function ShowsPage() {
             Filters
             {filtersActive && <span className="size-1.5 rounded-full bg-primary" aria-label="Active filters" />}
           </ActionButton>
-          <div className="show-search">
-            <input type="search" aria-label="Search shows" placeholder="Search shows, artists, venues…"
-              value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} />
-            {searchQuery && (
-              <button type="button" className="absolute inset-y-0 right-2 grid w-6 place-items-center text-muted-foreground"
-                onClick={() => setSearchQuery('')} aria-label="Clear search"><X aria-hidden="true" className="size-4" /></button>
-            )}
-          </div>
+          <SearchField
+            value={searchQuery}
+            onValueChange={setSearchQuery}
+            label="Search shows"
+            placeholder="Search shows, artists, venues…"
+            wrapperClassName="show-search"
+          />
           <div id="show-filters" className="show-filter-panel" data-open={filtersOpen ? '' : undefined}>
-            <select aria-label="Filter by your RSVP" value={myRsvpFilter} onChange={(event) => setMyRsvpFilter(event.target.value)}>
+            <NativeSelect aria-label="Filter by your RSVP" value={myRsvpFilter} onChange={(event) => setMyRsvpFilter(event.target.value)} wrapperClassName="show-select">
               <option value="all">All RSVPs</option>
               <option value="going">Going</option>
               <option value="maybe">Maybe</option>
               <option value="not_going">Not Going</option>
               <option value="none">No response</option>
-            </select>
-            <select aria-label="Sort shows" value={sort} onChange={(event) => {
+            </NativeSelect>
+            <NativeSelect aria-label="Sort shows" value={sort} wrapperClassName="show-select" onChange={(event) => {
               const value = event.target.value === 'latest' ? 'latest' : 'soonest'
               if (viewingPast) setPastSort(value)
               else setUpcomingSort(value)
             }}>
               <option value="soonest">Date: {viewingPast ? 'earliest' : 'soonest'} first</option>
               <option value="latest">Date: latest first</option>
-            </select>
+            </NativeSelect>
             {!viewingPast && (
               <>
                 <ActionButton type="button" className="show-filter-trigger show-filter-trigger-desktop"
@@ -613,10 +616,13 @@ export default function ShowsPage() {
               </>
             )}
           </div>
-          <div className="show-density" role="group" aria-label="Show layout">
-            <button type="button" aria-pressed={!isCompact} onClick={() => changeDensity(false)}>Detailed</button>
-            <button type="button" aria-pressed={isCompact} onClick={() => changeDensity(true)}>Compact</button>
-          </div>
+          <SegmentedControl
+            label="Show layout"
+            value={isCompact ? 'compact' : 'detailed'}
+            onValueChange={(value) => changeDensity(value === 'compact')}
+            options={[{ value: 'detailed', label: 'Detailed' }, { value: 'compact', label: 'Compact' }]}
+            className="show-density"
+          />
         </div>
 
         <TabsContent value={activeTab}>

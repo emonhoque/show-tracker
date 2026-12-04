@@ -1,9 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { ProfileShell } from '@/components/ProfileShell'
 import { useToast } from '@/components/ui/toast'
 import { DollarSign, ChevronDown, CalendarDays, History } from 'lucide-react'
@@ -12,8 +10,18 @@ import {
   type ShowWithCosts,
 } from '@/lib/costs'
 import { ShowCostsCard } from '@/components/CostsComponents'
+import {
+  FinancialPrivacyProvider,
+  PrivacyToggle,
+  PrivateBarFill,
+  PrivateValue,
+} from '@/components/FinancialPrivacy'
 import { Skeleton } from '@/components/ui/skeleton'
+import { YearSelector } from '@/components/ui/year-selector'
+import { CostCategoryIcon } from '@/components/CategoryIcon'
+import { EmptyState } from '@/components/ui/state-panel'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { Spinner } from '@/components/ui/spinner'
 import './my-shows.css'
 
 interface Profile {
@@ -26,6 +34,16 @@ const fmtUSD = (value: number) =>
   '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export default function MyShowsPage() {
+  // Spending is concealed by default on every visit; the provider's state
+  // is created fresh with the page and never persisted.
+  return (
+    <FinancialPrivacyProvider>
+      <MyShowsContent />
+    </FinancialPrivacyProvider>
+  )
+}
+
+function MyShowsContent() {
   const mounted = useIsClient()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
@@ -34,7 +52,6 @@ export default function MyShowsPage() {
   const [past, setPast] = useState<ShowWithCosts[]>([])
   const [loading, setLoading] = useState(false)
   const [spendingOpen, setSpendingOpen] = useState(false)
-  const scrollBarRef = useRef<HTMLDivElement>(null)
 
   const router = useRouter()
   const { showToast } = useToast()
@@ -105,7 +122,7 @@ export default function MyShowsPage() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-foreground mx-auto" />
+          <Spinner size="lg" className="mx-auto" />
           <p className="mt-2 text-muted-foreground">Loading...</p>
         </div>
       </div>
@@ -116,25 +133,8 @@ export default function MyShowsPage() {
     <ProfileShell title="My Shows">
       <div className="my-shows-layout">
         {/* Year selector -- sits above the concert history it filters on desktop */}
-        <div
-          ref={scrollBarRef}
-          className="my-shows-years"
-          style={{ WebkitOverflowScrolling: 'touch' }}
-        >
-          {generateYearOptions().map((year) => (
-            <button
-              key={year}
-              type="button"
-              onClick={() => setSelectedYear(year)}
-              className={`shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                selectedYear === year
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-muted text-muted-foreground hover:bg-muted/80'
-              }`}
-            >
-              {year}
-            </button>
-          ))}
+        <div className="my-shows-years">
+          <YearSelector years={generateYearOptions()} value={selectedYear} onValueChange={setSelectedYear} />
         </div>
 
         {/* Spending summary -- redesigned hierarchy (hero total, then
@@ -144,29 +144,43 @@ export default function MyShowsPage() {
         {summary && summary.total_attended_shows > 0 && (
           <div className="my-shows-sidebar">
             <div className="spending-panel">
-              <button
-                onClick={() => setSpendingOpen(o => !o)}
-                className="w-full lg:pointer-events-none"
-              >
-                <div className="spending-panel-header">
+              <div className="spending-panel-header">
+                {/* Under lg the title doubles as the collapse control; from lg
+                    the summary is always open, so it is a plain heading. */}
+                <button
+                  type="button"
+                  onClick={() => setSpendingOpen(o => !o)}
+                  aria-expanded={spendingOpen}
+                  aria-controls="spending-panel-body"
+                  className="spending-panel-collapse"
+                >
                   <span className="spending-panel-title">
-                    <DollarSign className="w-4 h-4" />
+                    <DollarSign aria-hidden="true" className="w-4 h-4" />
                     {selectedYear} Spending
                   </span>
-                  <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform duration-200 lg:hidden ${spendingOpen ? 'rotate-180' : ''}`} />
-                </div>
-              </button>
+                  <ChevronDown aria-hidden="true" className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${spendingOpen ? 'rotate-180' : ''}`} />
+                </button>
+                <h3 className="spending-panel-title spending-panel-heading">
+                  <DollarSign aria-hidden="true" className="w-4 h-4" />
+                  {selectedYear} Spending
+                </h3>
+                <PrivacyToggle subject="spending amounts" />
+              </div>
 
-              <div className={`lg:block ${spendingOpen ? '' : 'hidden'}`}>
+              <div id="spending-panel-body" className={`spending-panel-body lg:flex ${spendingOpen ? 'flex' : 'hidden'}`}>
                 <div>
-                  <div className="spending-hero-value">{fmtUSD(summary.total_spend)}</div>
+                  <div className="spending-hero-value">
+                    <PrivateValue size="hero">{fmtUSD(summary.total_spend)}</PrivateValue>
+                  </div>
                   <div className="spending-hero-label">Total spend</div>
                 </div>
 
                 <div className="spending-stats-row">
                   <div>
                     <div className="spending-stat-label">Avg / show</div>
-                    <div className="spending-stat-value">{fmtUSD(summary.average_per_show)}</div>
+                    <div className="spending-stat-value">
+                      <PrivateValue>{fmtUSD(summary.average_per_show)}</PrivateValue>
+                    </div>
                   </div>
                   <div>
                     <div className="spending-stat-label">
@@ -187,21 +201,31 @@ export default function MyShowsPage() {
                     {summary.most_expensive_show && (
                       <div className="spending-highlight-row">
                         <span className="spending-highlight-label">Priciest</span>
-                        <span className="spending-highlight-title">{summary.most_expensive_show.title}</span>
-                        <span className="spending-highlight-value">{fmtUSD(summary.most_expensive_show.total)}</span>
+                        <span className="spending-highlight-title">
+                          <PrivateValue size="text">{summary.most_expensive_show.title}</PrivateValue>
+                        </span>
+                        <span className="spending-highlight-value">
+                          <PrivateValue size="sm">{fmtUSD(summary.most_expensive_show.total)}</PrivateValue>
+                        </span>
                       </div>
                     )}
                     {summary.cheapest_show && (
                       <div className="spending-highlight-row">
                         <span className="spending-highlight-label">Cheapest</span>
-                        <span className="spending-highlight-title">{summary.cheapest_show.title}</span>
-                        <span className="spending-highlight-value">{fmtUSD(summary.cheapest_show.total)}</span>
+                        <span className="spending-highlight-title">
+                          <PrivateValue size="text">{summary.cheapest_show.title}</PrivateValue>
+                        </span>
+                        <span className="spending-highlight-value">
+                          <PrivateValue size="sm">{fmtUSD(summary.cheapest_show.total)}</PrivateValue>
+                        </span>
                       </div>
                     )}
                     {summary.cost_per_artist !== null && (
                       <div className="spending-highlight-row">
                         <span className="spending-highlight-label">Per artist</span>
-                        <span className="spending-highlight-value">{fmtUSD(summary.cost_per_artist)}</span>
+                        <span className="spending-highlight-value">
+                          <PrivateValue size="sm">{fmtUSD(summary.cost_per_artist)}</PrivateValue>
+                        </span>
                       </div>
                     )}
                   </div>
@@ -209,28 +233,28 @@ export default function MyShowsPage() {
 
                 {summary.spend_by_category.length > 0 && (
                   <div className="spending-categories">
-                    <h4 className="text-sm font-semibold text-foreground mb-3">Spend by category</h4>
-                    <div className="space-y-2">
+                    <h4 className="mb-3 text-sm font-semibold text-foreground">Spend by category</h4>
+                    <ul className="spending-category-list">
                       {summary.spend_by_category.map(cat => {
                         const maxTotal = summary.spend_by_category[0]?.total || 1
                         const percentage = (cat.total / maxTotal) * 100
                         return (
-                          <div key={cat.category} className="flex items-center gap-2">
-                            <span className="text-base w-6 text-center">{cat.emoji}</span>
-                            <span className="text-sm text-muted-foreground w-14 truncate">{cat.label}</span>
-                            <div className="flex-1 h-5 bg-muted rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-primary/70 rounded-full transition-all duration-300"
-                                style={{ width: `${Math.max(percentage, 2)}%` }}
+                          <li key={cat.category} className="spending-category-row">
+                            <CostCategoryIcon category={cat.category} className="size-4 shrink-0 text-muted-foreground" />
+                            <span className="spending-category-name">{cat.label}</span>
+                            <span className="spending-category-amount">
+                              <PrivateValue size="sm">{fmtUSD(cat.total)}</PrivateValue>
+                            </span>
+                            <div className="spending-category-track">
+                              <PrivateBarFill
+                                percent={Math.max(percentage, 2)}
+                                className="h-full rounded-full bg-primary/70 transition-all duration-300"
                               />
                             </div>
-                            <span className="text-sm font-medium text-foreground min-w-[64px] text-right">
-                              {fmtUSD(cat.total)}
-                            </span>
-                          </div>
+                          </li>
                         )
                       })}
-                    </div>
+                    </ul>
                   </div>
                 )}
               </div>
@@ -247,18 +271,13 @@ export default function MyShowsPage() {
               <Skeleton className="h-20 rounded-lg" />
             </div>
           ) : upcoming.length === 0 && past.length === 0 ? (
-            <Card>
-              <CardContent className="py-12 text-center">
-                <CalendarDays className="w-12 h-12 mx-auto text-muted-foreground/30 mb-4" />
-                <h3 className="text-lg font-semibold text-foreground mb-2">No Shows Yet</h3>
-                <p className="text-muted-foreground mb-4">
-                  RSVP &quot;Going&quot; on Shows to see them here.
-                </p>
-                <Button onClick={() => router.push('/shows')}>
-                  Go to Shows
-                </Button>
-              </CardContent>
-            </Card>
+            <EmptyState
+              icon={CalendarDays}
+              title="No Shows Yet"
+              description="RSVP &quot;Going&quot; on Shows to see them here."
+              actionLabel="Go to Shows"
+              onAction={() => router.push('/shows')}
+            />
           ) : (
             <>
               {/* Upcoming Shows */}

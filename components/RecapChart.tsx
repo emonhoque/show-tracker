@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import { formatNameForDisplay } from '@/lib/validation'
-import { Button } from '@/components/ui/button'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { BarChart3, TrendingUp } from 'lucide-react'
 
 interface ChartData {
@@ -50,26 +50,15 @@ export function RecapChart({ data }: RecapChartProps) {
       {/* Chart type toggle - Mobile first */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h4 className="font-semibold text-sm sm:text-base">Monthly Show Attendance</h4>
-        <div className="flex gap-1 sm:gap-2">
-          <Button
-            variant={chartType === 'line' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setChartType('line')}
-            className="flex items-center gap-1 text-xs sm:text-sm px-2 sm:px-3"
-          >
-            <TrendingUp className="w-3 h-3 sm:w-4 sm:h-4" />
-            <span>Line Chart</span>
-          </Button>
-          <Button
-            variant={chartType === 'grid' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setChartType('grid')}
-            className="flex items-center gap-1 text-xs sm:text-sm px-2 sm:px-3"
-          >
-            <BarChart3 className="w-3 h-3 sm:w-4 sm:h-4" />
-            <span>Monthly View</span>
-          </Button>
-        </div>
+        <SegmentedControl
+          label="Chart type"
+          value={chartType}
+          onValueChange={setChartType}
+          options={[
+            { value: 'line', label: 'Line Chart', icon: <TrendingUp aria-hidden="true" /> },
+            { value: 'grid', label: 'Monthly View', icon: <BarChart3 aria-hidden="true" /> },
+          ]}
+        />
       </div>
 
       {/* Mobile-optimized chart view */}

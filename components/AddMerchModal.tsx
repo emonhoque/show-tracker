@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Image from 'next/image'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Input, Textarea } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Select, SelectTrigger, SelectContent, SelectOption } from '@/components/ui/select'
+import { NativeSelect } from '@/components/ui/select'
+import { CheckboxField, Field } from '@/components/ui/form'
 import { useToast } from '@/components/ui/toast'
 import {
   validateMerchName,
@@ -14,7 +15,8 @@ import {
 } from '@/lib/validation'
 import { MERCH_CATEGORIES, PURCHASE_SOURCES, parsePriceToMinor } from '@/lib/merch'
 import { Show, ShowArtist, SpotifyArtist } from '@/lib/types'
-import { X, Upload, ImageIcon, Search } from 'lucide-react'
+import './merch.css'
+import { X, Upload, Search, Star, Sparkles, Palette, Ticket } from 'lucide-react'
 
 const MAX_IMAGES = 5
 const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
@@ -355,7 +357,7 @@ export function AddMerchModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] max-w-lg mx-auto max-h-[90vh] overflow-y-auto">
+      <DialogContent className="merch-dialog">
         <DialogHeader>
           <DialogTitle>Add Merch Item</DialogTitle>
           <DialogDescription>
@@ -363,314 +365,277 @@ export function AddMerchModal({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="merch-form">
           {error && (
-            <div className="text-red-600 text-sm bg-red-50 dark:bg-red-950/30 p-3 rounded-md">
+            <div className="merch-form-error" role="alert">
               {error}
             </div>
           )}
 
-          {/* Artist */}
-          <div>
-            <label className="text-sm font-medium text-foreground">Artist *</label>
-            {formData.artist_name ? (
-              <div className="mt-1 flex items-center gap-2 p-2 border border-border rounded-md bg-muted/30">
-                {selectedArtistImage && (
-                  <Image src={selectedArtistImage} alt="" width={32} height={32} className="rounded-full object-cover w-8 h-8" />
-                )}
-                <span className="text-sm font-medium flex-1">{formData.artist_name}</span>
-                <button type="button" onClick={clearArtist} className="text-muted-foreground hover:text-foreground" aria-label="Clear selected artist">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <div className="mt-1 space-y-1">
-                <div className="flex gap-1">
-                  <Input
-                    type="text"
-                    value={artistSearch}
-                    onChange={(e) => setArtistSearch(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleArtistSearch() } }}
-                    placeholder="Search Spotify for artist..."
-                  />
-                  <Button type="button" size="sm" variant="outline" onClick={handleArtistSearch} disabled={searchingArtist} className="px-2" aria-label="Search for artist">
-                    <Search className="w-4 h-4" />
-                  </Button>
-                </div>
-                {artistResults.length > 0 && (
-                  <div className="max-h-40 overflow-y-auto border border-border rounded-md divide-y divide-border">
-                    {artistResults.map(a => (
-                      <button
-                        key={a.id}
-                        type="button"
-                        onClick={() => handleSelectArtist(a)}
-                        className="flex items-center gap-2 w-full p-2 text-left hover:bg-muted transition-colors"
-                      >
-                        {a.images?.[0]?.url && (
-                          <Image src={a.images[0].url} alt="" width={32} height={32} className="rounded-full object-cover w-8 h-8" />
-                        )}
-                        <span className="text-sm">{a.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Category */}
-          <div>
-            <label className="text-sm font-medium text-foreground">Category *</label>
-            <Select value={formData.category} onChange={(v) => updateField('category', v)} className="mt-1">
-              <SelectTrigger className="w-full">
-                {MERCH_CATEGORIES.find(c => c.value === formData.category)?.emoji}{' '}
-                {MERCH_CATEGORIES.find(c => c.value === formData.category)?.label || 'Select'}
-              </SelectTrigger>
-              <SelectContent>
-                {MERCH_CATEGORIES.map(cat => (
-                  <SelectOption key={cat.value} value={cat.value}>
-                    {cat.emoji} {cat.label}
-                  </SelectOption>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Item Name */}
-          <div>
-            <label className="text-sm font-medium text-foreground">Item Name *</label>
-            <Input
-              type="text"
-              value={formData.name}
-              onChange={(e) => updateField('name', e.target.value)}
-              placeholder="e.g. Lost Lands 2024 Tour Tee"
-              required
-              className="mt-1"
-            />
-          </div>
-
-          {/* Variant */}
-          <div>
-            <label className="text-sm font-medium text-foreground">Variant</label>
-            <Input
-              type="text"
-              value={formData.variant}
-              onChange={(e) => updateField('variant', e.target.value)}
-              placeholder="e.g. Large, Black, First Press"
-              className="mt-1"
-            />
-          </div>
-
-          {/* Quantity */}
-          <div>
-            <label className="text-sm font-medium text-foreground">Quantity</label>
-            <Input
-              type="number"
-              min="1"
-              max="999"
-              value={formData.quantity}
-              onChange={(e) => updateField('quantity', e.target.value)}
-              className="mt-1"
-            />
-          </div>
-
-          {/* Price + Source row */}
-          <div className="grid grid-cols-2 gap-3">
+                    <div className="merch-form-section">
+            <h3>Item</h3>
             <div>
-              <label className="text-sm font-medium text-foreground">Price</label>
-              <Input
-                type="text"
-                value={formData.purchase_price}
-                onChange={(e) => updateField('purchase_price', e.target.value)}
-                placeholder="e.g. 35.00"
-                className="mt-1"
-              />
-            </div>
-            <div>
-              <label className="text-sm font-medium text-foreground">Source</label>
-              <Select value={formData.purchase_source} onChange={(v) => updateField('purchase_source', v)} className="mt-1">
-                <SelectTrigger className="w-full">
-                  {formData.purchase_source
-                    ? `${PURCHASE_SOURCES.find(s => s.value === formData.purchase_source)?.emoji} ${PURCHASE_SOURCES.find(s => s.value === formData.purchase_source)?.label}`
-                    : 'Select source'}
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectOption value="">None</SelectOption>
-                  {PURCHASE_SOURCES.map(s => (
-                    <SelectOption key={s.value} value={s.value}>
-                      {s.emoji} {s.label}
-                    </SelectOption>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* Purchase Date */}
-          <div>
-            <label className="text-sm font-medium text-foreground">Purchase Date</label>
-            <Input
-              type="date"
-              value={formData.purchase_date}
-              onChange={(e) => updateField('purchase_date', e.target.value)}
-              className="mt-1"
-            />
-          </div>
-
-          {/* Linked Show */}
-          <div>
-            <label className="text-sm font-medium text-foreground">Purchased at Show</label>
-            <div className="mt-1 relative" ref={showDropdownRef}>
-              {selectedShowId ? (
-                <div className="flex items-center gap-2 p-2 border border-border rounded-md bg-muted/30">
-                  <span className="text-sm flex-1">
-                    🎪 {(() => {
-                      const s = shows.find(s => s.id === selectedShowId)
-                      return s ? `${s.title} — ${s.venue}` : (prefillShowTitle || 'Selected show')
-                    })()}
-                  </span>
-                  <button type="button" onClick={() => { setSelectedShowId(''); setShowSearch('') }} className="text-muted-foreground hover:text-foreground" aria-label="Clear selected show">
+              <span className="text-sm font-medium text-foreground">Artist<span aria-hidden="true" className="ms-0.5 text-danger">*</span></span>
+              {formData.artist_name ? (
+                <div className="mt-1 flex items-center gap-2 p-2 border border-border rounded-md bg-muted/30">
+                  {selectedArtistImage && (
+                    <Image src={selectedArtistImage} alt="" width={32} height={32} className="rounded-full object-cover w-8 h-8" />
+                  )}
+                  <span className="text-sm font-medium flex-1">{formData.artist_name}</span>
+                  <button type="button" onClick={clearArtist} className="text-muted-foreground hover:text-foreground" aria-label="Clear selected artist">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
               ) : (
-                <>
-                  <Input
-                    type="text"
-                    value={showSearch}
-                    onChange={(e) => { setShowSearch(e.target.value); setShowDropdownOpen(true) }}
-                    onFocus={() => setShowDropdownOpen(true)}
-                    placeholder="Search past shows..."
-                  />
-                  {showDropdownOpen && (
-                    <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-48 overflow-auto">
-                      {shows
-                        .filter(s => {
-                          if (!showSearch) return true
-                          const q = showSearch.toLowerCase()
-                          const artistNames = (s.show_artists || []).map((a: ShowArtist) => a.artist.toLowerCase()).join(' ')
-                          return s.title.toLowerCase().includes(q) || s.venue.toLowerCase().includes(q) || artistNames.includes(q)
-                        })
-                        .map(s => {
-                          const artists = (s.show_artists || []).map((a: ShowArtist) => a.artist).join(', ')
-                          return (
-                            <div
-                              key={s.id}
-                              className="px-3 py-2 text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground transition-colors"
-                              onClick={() => {
-                                setSelectedShowId(s.id)
-                                setShowSearch('')
-                                setShowDropdownOpen(false)
-                                if (s.date_time) {
-                                  const d = new Date(s.date_time)
-                                  updateField('purchase_date', d.toISOString().split('T')[0])
-                                }
-                              }}
-                            >
-                              🎪 {s.title} — {s.venue} ({new Date(s.date_time).toLocaleDateString()}){artists ? ` · ${artists}` : ''}
-                            </div>
-                          )
-                        })}
-                      {shows.filter(s => {
-                        if (!showSearch) return true
-                        const q = showSearch.toLowerCase()
-                        const artistNames = (s.show_artists || []).map((a: ShowArtist) => a.artist.toLowerCase()).join(' ')
-                        return s.title.toLowerCase().includes(q) || s.venue.toLowerCase().includes(q) || artistNames.includes(q)
-                      }).length === 0 && (
-                        <div className="px-3 py-2 text-sm text-muted-foreground">No matching shows</div>
-                      )}
+                <div className="mt-1 space-y-1">
+                  <div className="flex gap-1">
+                    <Input
+                      type="text"
+                      value={artistSearch}
+                      onChange={(e) => setArtistSearch(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleArtistSearch() } }}
+                      placeholder="Search Spotify for artist..."
+                    />
+                    <Button type="button" size="sm" variant="outline" onClick={handleArtistSearch} disabled={searchingArtist} className="px-2" aria-label="Search for artist">
+                      <Search className="w-4 h-4" />
+                    </Button>
+                  </div>
+                  {artistResults.length > 0 && (
+                    <div className="max-h-40 overflow-y-auto border border-border rounded-md divide-y divide-border">
+                      {artistResults.map(a => (
+                        <button
+                          key={a.id}
+                          type="button"
+                          onClick={() => handleSelectArtist(a)}
+                          className="flex items-center gap-2 w-full p-2 text-left hover:bg-muted transition-colors"
+                        >
+                          {a.images?.[0]?.url && (
+                            <Image src={a.images[0].url} alt="" width={32} height={32} className="rounded-full object-cover w-8 h-8" />
+                          )}
+                          <span className="text-sm">{a.name}</span>
+                        </button>
+                      ))}
                     </div>
                   )}
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Checkboxes */}
-          <div className="flex flex-wrap gap-4">
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formData.is_signed}
-                onChange={(e) => updateField('is_signed', e.target.checked)}
-                className="rounded border-border"
-              />
-              ⭐ Signed
-            </label>
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formData.is_limited_edition}
-                onChange={(e) => updateField('is_limited_edition', e.target.checked)}
-                className="rounded border-border"
-              />
-              ✨ Limited Edition
-            </label>
-            <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={formData.is_custom}
-                onChange={(e) => updateField('is_custom', e.target.checked)}
-                className="rounded border-border"
-              />
-              🎨 Custom / Fan-Made
-            </label>
-          </div>
-
-          {/* Images */}
-          <div>
-            <label className="text-sm font-medium text-foreground">
-              Images {imageFiles.length > 0 && `(${imageFiles.length}/${MAX_IMAGES})`}
-            </label>
-            <div className="mt-1 space-y-2">
-              {imagePreviews.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {imagePreviews.map((src, i) => (
-                    <div key={i} className="relative w-20 h-20 rounded-md overflow-hidden border border-border">
-                      <Image src={src} alt={`Preview ${i + 1}`} fill className="object-cover" sizes="80px" />
-                      <button
-                        type="button"
-                        onClick={() => removeImage(i)}
-                        className="absolute top-0.5 right-0.5 bg-black/60 text-white rounded-full p-0.5 hover:bg-black/80"
-                        aria-label={`Remove image ${i + 1}`}
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
                 </div>
               )}
-              {imageFiles.length < MAX_IMAGES && (
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-2 px-3 py-2 text-sm border border-dashed border-border rounded-md hover:bg-muted transition-colors w-full justify-center"
-                >
-                  <Upload className="w-4 h-4" />
-                  {imageFiles.length === 0 ? 'Add images' : 'Add more'}
-                </button>
-              )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                multiple
-                onChange={handleImageSelect}
-                className="hidden"
+            </div>
+
+            <Field label="Item Name" required>
+              <Input
+                type="text"
+                value={formData.name}
+                onChange={(e) => updateField('name', e.target.value)}
+                placeholder="e.g. Lost Lands 2024 Tour Tee"
+                required
               />
+            </Field>
+
+            <div className="merch-form-grid merch-form-grid-2">
+              <Field label="Category" required>
+                <NativeSelect value={formData.category} onChange={(e) => updateField('category', e.target.value)}>
+                  {MERCH_CATEGORIES.map(cat => (
+                    <option key={cat.value} value={cat.value}>{cat.label}</option>
+                  ))}
+                </NativeSelect>
+              </Field>
+
+              <Field label="Variant">
+                <Input
+                  type="text"
+                  value={formData.variant}
+                  onChange={(e) => updateField('variant', e.target.value)}
+                  placeholder="e.g. Large, Black, First Press"
+                />
+              </Field>
             </div>
           </div>
 
-          {/* Notes */}
-          <div>
-            <label className="text-sm font-medium text-foreground">Notes</label>
-            <textarea
-              value={formData.notes}
-              onChange={(e) => updateField('notes', e.target.value)}
-              placeholder="Any additional details..."
-              rows={2}
-              className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
+          <div className="merch-form-section">
+            <h3>Purchase</h3>
+            <div className="merch-form-grid merch-form-grid-3">
+              <Field label="Quantity">
+                <Input
+                  type="number"
+                  min="1"
+                  max="999"
+                  value={formData.quantity}
+                  onChange={(e) => updateField('quantity', e.target.value)}
+                />
+              </Field>
+
+              <Field label="Price">
+                <Input
+                  type="text"
+                  value={formData.purchase_price}
+                  onChange={(e) => updateField('purchase_price', e.target.value)}
+                  placeholder="e.g. 35.00"
+                />
+              </Field>
+              <Field label="Purchase Date">
+                <Input
+                  type="date"
+                  value={formData.purchase_date}
+                  onChange={(e) => updateField('purchase_date', e.target.value)}
+                />
+              </Field>
+
+            </div>
+            <div className="merch-form-grid merch-form-grid-2">
+              <Field label="Source">
+                <NativeSelect value={formData.purchase_source} onChange={(e) => updateField('purchase_source', e.target.value)}>
+                  <option value="">None</option>
+                  {PURCHASE_SOURCES.map(src => (
+                    <option key={src.value} value={src.value}>{src.label}</option>
+                  ))}
+                </NativeSelect>
+              </Field>
+
+              <div>
+                <span className="text-sm font-medium text-foreground">Purchased at Show</span>
+                <div className="mt-1 relative" ref={showDropdownRef}>
+                  {selectedShowId ? (
+                    <div className="flex items-center gap-2 p-2 border border-border rounded-md bg-muted/30">
+                      <span className="text-sm flex-1">
+                        <Ticket aria-hidden="true" className="mr-1 inline size-4 text-muted-foreground" />{(() => {
+                          const s = shows.find(s => s.id === selectedShowId)
+                          return s ? `${s.title} — ${s.venue}` : (prefillShowTitle || 'Selected show')
+                        })()}
+                      </span>
+                      <button type="button" onClick={() => { setSelectedShowId(''); setShowSearch('') }} className="text-muted-foreground hover:text-foreground" aria-label="Clear selected show">
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <Input
+                        type="text"
+                        value={showSearch}
+                        onChange={(e) => { setShowSearch(e.target.value); setShowDropdownOpen(true) }}
+                        onFocus={() => setShowDropdownOpen(true)}
+                        placeholder="Search past shows..."
+                      />
+                      {showDropdownOpen && (
+                        <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-48 overflow-auto">
+                          {shows
+                            .filter(s => {
+                              if (!showSearch) return true
+                              const q = showSearch.toLowerCase()
+                              const artistNames = (s.show_artists || []).map((a: ShowArtist) => a.artist.toLowerCase()).join(' ')
+                              return s.title.toLowerCase().includes(q) || s.venue.toLowerCase().includes(q) || artistNames.includes(q)
+                            })
+                            .map(s => {
+                              const artists = (s.show_artists || []).map((a: ShowArtist) => a.artist).join(', ')
+                              return (
+                                <div
+                                  key={s.id}
+                                  className="px-3 py-2 text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground transition-colors"
+                                  onClick={() => {
+                                    setSelectedShowId(s.id)
+                                    setShowSearch('')
+                                    setShowDropdownOpen(false)
+                                    if (s.date_time) {
+                                      const d = new Date(s.date_time)
+                                      updateField('purchase_date', d.toISOString().split('T')[0])
+                                    }
+                                  }}
+                                >
+                                  <Ticket aria-hidden="true" className="mr-1 inline size-4 text-muted-foreground" />{s.title} — {s.venue} ({new Date(s.date_time).toLocaleDateString()}){artists ? ` · ${artists}` : ''}
+                                </div>
+                              )
+                            })}
+                          {shows.filter(s => {
+                            if (!showSearch) return true
+                            const q = showSearch.toLowerCase()
+                            const artistNames = (s.show_artists || []).map((a: ShowArtist) => a.artist.toLowerCase()).join(' ')
+                            return s.title.toLowerCase().includes(q) || s.venue.toLowerCase().includes(q) || artistNames.includes(q)
+                          }).length === 0 && (
+                            <div className="px-3 py-2 text-sm text-muted-foreground">No matching shows</div>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="merch-form-section">
+            <h3>Details</h3>
+            <div className="merch-form-flags">
+              <CheckboxField
+                label={<span className="inline-flex items-center gap-1.5"><Star aria-hidden="true" className="size-4 text-warning" />Signed</span>}
+                checked={formData.is_signed}
+                onChange={(e) => updateField('is_signed', e.target.checked)}
+                className="merch-form-flag"
+              />
+              <CheckboxField
+                label={<span className="inline-flex items-center gap-1.5"><Sparkles aria-hidden="true" className="size-4 text-primary" />Limited Edition</span>}
+                checked={formData.is_limited_edition}
+                onChange={(e) => updateField('is_limited_edition', e.target.checked)}
+                className="merch-form-flag"
+              />
+              <CheckboxField
+                label={<span className="inline-flex items-center gap-1.5"><Palette aria-hidden="true" className="size-4 text-success" />Custom / Fan-Made</span>}
+                checked={formData.is_custom}
+                onChange={(e) => updateField('is_custom', e.target.checked)}
+                className="merch-form-flag"
+              />
+            </div>
+
+            <div>
+              <span className="text-sm font-medium text-foreground">
+                Images {imageFiles.length > 0 && `(${imageFiles.length}/${MAX_IMAGES})`}
+              </span>
+              <div className="mt-1 space-y-2">
+                {imagePreviews.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {imagePreviews.map((src, i) => (
+                      <div key={i} className="relative w-20 h-20 rounded-md overflow-hidden border border-border">
+                        <Image src={src} alt={`Preview ${i + 1}`} fill className="object-cover" sizes="80px" />
+                        <button
+                          type="button"
+                          onClick={() => removeImage(i)}
+                          className="absolute top-0.5 right-0.5 bg-foreground/70 text-background rounded-full p-0.5 hover:bg-foreground/90"
+                          aria-label={`Remove image ${i + 1}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {imageFiles.length < MAX_IMAGES && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex items-center gap-2 px-3 py-2 text-sm border border-dashed border-border rounded-md hover:bg-muted transition-colors w-full justify-center"
+                  >
+                    <Upload className="w-4 h-4" />
+                    {imageFiles.length === 0 ? 'Add images' : 'Add more'}
+                  </button>
+                )}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  onChange={handleImageSelect}
+                  className="hidden"
+                />
+              </div>
+            </div>
+
+            <Field label="Notes">
+              <Textarea
+                value={formData.notes}
+                onChange={(e) => updateField('notes', e.target.value)}
+                placeholder="Any additional details..."
+                rows={2}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </Field>
           </div>
 
           <DialogFooter className="flex flex-col sm:flex-row gap-2">

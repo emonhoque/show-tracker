@@ -1,0 +1,549 @@
+'use client'
+
+import { useMemo, useState, type ReactNode } from 'react'
+import {
+  Check,
+  ChevronDown,
+  Download,
+  MoreVertical,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react'
+import { AppearancePicker } from '@/components/AppearancePicker'
+import { CostCategoryIcon, MerchCategoryIcon, PurchaseSourceIcon } from '@/components/CategoryIcon'
+import {
+  ConcealedField,
+  FinancialPrivacyProvider,
+  PrivacyToggle,
+  PrivateBarFill,
+  PrivateValue,
+} from '@/components/FinancialPrivacy'
+import { MerchCard } from '@/components/MerchCard'
+import { MerchFilters } from '@/components/MerchFilters'
+import { MerchStatsBar } from '@/components/MerchStatsBar'
+import { useTheme } from '@/components/ThemeProvider'
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { ActionButton, Button, IconButton } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { ChipGroup, FilterChip } from '@/components/ui/chip'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { CheckboxField, Field, Switch } from '@/components/ui/form'
+import { ImageDropzone } from '@/components/ui/image-dropzone'
+import { Input, Textarea } from '@/components/ui/input'
+import { ProgressBar } from '@/components/ui/progress'
+import { SearchField } from '@/components/ui/search-field'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { NativeSelect } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Spinner } from '@/components/ui/spinner'
+import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useToast } from '@/components/ui/toast'
+import { Tooltip } from '@/components/ui/tooltip'
+import { YearSelector } from '@/components/ui/year-selector'
+import { COST_CATEGORIES } from '@/lib/costs'
+import { MERCH_CATEGORIES, PURCHASE_SOURCES } from '@/lib/merch'
+import { matchesSearch } from '@/lib/search'
+import { appearanceModes, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
+import type { MerchItem, MerchStats } from '@/lib/types'
+
+/*
+ * Development-only UI Kit. Every block renders the real shared component from
+ * components/ui (or the shared domain component), never a recreated mock, with
+ * synthetic data only. See docs/v2/DESIGN.md section 13.
+ */
+
+const sections = [
+  ['foundations', 'Foundations'],
+  ['buttons', 'Buttons'],
+  ['forms', 'Form controls'],
+  ['filters', 'Filters & navigation'],
+  ['surfaces', 'Surfaces & status'],
+  ['feedback', 'Feedback'],
+  ['overlays', 'Dialogs & menus'],
+  ['privacy', 'Financial privacy'],
+  ['domain', 'Domain components'],
+] as const
+
+const tokenSwatches = [
+  ['background', 'bg-background'],
+  ['card', 'bg-card'],
+  ['muted', 'bg-muted'],
+  ['accent', 'bg-accent'],
+  ['surface-raised', 'bg-surface-raised'],
+  ['primary', 'bg-primary'],
+  ['success', 'bg-success'],
+  ['warning', 'bg-warning'],
+  ['danger', 'bg-danger'],
+  ['border', 'bg-border'],
+] as const
+
+const syntheticMerch: MerchItem[] = [
+  {
+    id: 'kit-1', user_id: 'kit', artist_name: 'Example Artist', name: 'Tour Tee', category: 'shirt',
+    variant: 'Large, Black', quantity: 1, condition: 'new', currency: 'USD', purchase_price_minor: 3500,
+    is_signed: true, is_limited_edition: false, is_custom: false, created_at: '', updated_at: '',
+    show: { id: 's1', title: 'Sample Festival', date_time: '2026-01-01T00:00:00Z', venue: 'Sample Arena' },
+  },
+  {
+    id: 'kit-2', user_id: 'kit', artist_name: 'Another Act With A Rather Long Name', name: 'First Press Vinyl, Limited Colour Variant',
+    category: 'vinyl', quantity: 2, condition: 'sealed', currency: 'USD', purchase_price_minor: 4200,
+    is_signed: false, is_limited_edition: true, is_custom: true, created_at: '', updated_at: '',
+  },
+]
+
+const syntheticStats: MerchStats = {
+  totalItems: 12, totalQuantity: 15, totalSpent: 41250, categoryBreakdown: {},
+  topArtist: { name: 'Example Artist', count: 4 }, signedCount: 3, limitedEditionCount: 2, customCount: 1,
+}
+
+const searchSample = [
+  'Alpha Sunrise', 'Blue Hour Collective', 'Café Del Mar', 'Delta Pulse', 'Echo Chamber', 'Foxglove Parade',
+]
+
+function Section({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-24 space-y-5 border-t border-border pt-8">
+      <div>
+        <h2 id={`${id}-heading`} className="text-xl font-headline tracking-headline">{title}</h2>
+        {description && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{description}</p>}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Specimen({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-bold tracking-label text-muted-foreground uppercase">{label}</p>
+      <div className={className ?? 'flex flex-wrap items-center gap-3'}>{children}</div>
+    </div>
+  )
+}
+
+export function UiKit() {
+  const { preferences, savePreferences } = useTheme()
+  const { showToast } = useToast()
+
+  const [searchText, setSearchText] = useState('')
+  const [segment, setSegment] = useState<'detailed' | 'compact'>('detailed')
+  const [year, setYear] = useState(2026)
+  const [chips, setChips] = useState<Record<string, boolean>>({ going: true })
+  const [flag, setFlag] = useState(false)
+  const [notify, setNotify] = useState(true)
+  const [select, setSelect] = useState('soonest')
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [confirmLoading, setConfirmLoading] = useState(false)
+  const [neutralConfirmOpen, setNeutralConfirmOpen] = useState(false)
+  const [loadingDemo, setLoadingDemo] = useState(false)
+  const [merchSearch, setMerchSearch] = useState('')
+  const [merchCategory, setMerchCategory] = useState('')
+  const [dropImage, setDropImage] = useState<string | null>(null)
+
+  const filteredSample = useMemo(() => searchSample.filter((name) => matchesSearch([name], searchText)), [searchText])
+
+  const themeIds = Object.keys(themeRegistry) as ThemeId[]
+
+  return (
+    <main className="mx-auto max-w-[var(--app-content-width)] space-y-10 px-4 pb-16 pt-6">
+      <header className="space-y-4">
+        <div className="space-y-1">
+          <Badge variant="warning" dot>Development only</Badge>
+          <h1 className="text-3xl font-headline tracking-headline">UI Kit</h1>
+          <p className="max-w-3xl text-sm text-muted-foreground">
+            The canonical shared components, rendered live with synthetic data. This page is a 404 in every build and
+            deployment. Theme and appearance choices here are stored in this browser only, not on any account.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-4 rounded-card border bg-card p-4">
+          <Field label="Color theme" className="w-48">
+            <NativeSelect
+              value={preferences.theme_id ?? ''}
+              onChange={(e) => void savePreferences({ theme_id: e.target.value === '' ? null : (e.target.value as ThemeId) })}
+            >
+              <option value="">Default (follows app)</option>
+              {themeIds.map((id) => <option key={id} value={id}>{themeRegistry[id].label}</option>)}
+            </NativeSelect>
+          </Field>
+          <div className="grid gap-1.5">
+            <span className="text-sm font-medium">Appearance</span>
+            <SegmentedControl
+              label="Appearance"
+              value={preferences.appearance_mode}
+              onValueChange={(mode: AppearanceMode) => void savePreferences({ appearance_mode: mode })}
+              options={appearanceModes.map((mode) => ({ value: mode, label: mode[0].toUpperCase() + mode.slice(1) }))}
+            />
+          </div>
+        </div>
+
+        <nav aria-label="UI Kit sections">
+          <ChipGroup label="Jump to section">
+            {sections.map(([id, label]) => (
+              <a key={id} href={`#${id}`} className="inline-flex h-9 items-center rounded-full border border-border bg-card px-3 text-[0.8125rem] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                {label}
+              </a>
+            ))}
+          </ChipGroup>
+        </nav>
+      </header>
+
+      {/* ───────────── Foundations ───────────── */}
+      <Section id="foundations" title="Foundations" description="Semantic tokens, type, radii and sizing. Components never use raw colours; everything below follows the selected theme and appearance.">
+        <Specimen label="Semantic colour tokens" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {tokenSwatches.map(([name, cls]) => (
+            <div key={name} className="space-y-1.5">
+              <div className={`h-12 rounded-control border border-border ${cls}`} />
+              <p className="text-xs font-medium">{name}</p>
+            </div>
+          ))}
+        </Specimen>
+
+        <Specimen label="Typography (Satoshi)" className="grid gap-2">
+          <p className="text-3xl font-headline tracking-headline">Page title · 30 / 800</p>
+          <p className="text-xl font-headline tracking-headline">Section heading · 20 / 800</p>
+          <p className="text-[1.0625rem] font-bold">Panel title · 17 / 700</p>
+          <p className="text-sm">Body text · 14 / 400. The quick brown fox jumps over the lazy dog, 0123456789.</p>
+          <p className="text-[0.8125rem] font-medium">Control label · 13 / 500</p>
+          <p className="text-xs text-muted-foreground">Caption · 12 / muted</p>
+          <p className="text-xs font-bold tracking-label uppercase text-muted-foreground">Overline · 12 / 700 / uppercase</p>
+        </Specimen>
+
+        <Specimen label="Sizing and shape standards" className="grid gap-3 sm:grid-cols-3">
+          <div className="space-y-1 rounded-card border bg-card p-3 text-sm"><b>Control height</b><p className="text-muted-foreground">44px: buttons, search, inputs, selects, segmented controls, icon buttons (square).</p></div>
+          <div className="space-y-1 rounded-card border bg-card p-3 text-sm"><b>Compact / chip height</b><p className="text-muted-foreground">36px: dense inline rows (`sm`) and filter chips.</p></div>
+          <div className="space-y-1 rounded-card border bg-card p-3 text-sm"><b>Radii</b><p className="text-muted-foreground">Controls 8px, chips 6px (pills for filter chips), cards 14px. Icons 16px (lucide only).</p></div>
+        </Specimen>
+      </Section>
+
+      {/* ───────────── Buttons ───────────── */}
+      <Section id="buttons" title="Buttons" description="One recipe: 44px high, 8px radius, 13px/500 label, 16px icons, 2px ring focus. ActionButton is the toolbar/row control (secondary by default).">
+        <Specimen label="Variants (44px)">
+          <Button>Primary</Button>
+          <Button variant="outline">Secondary (outline)</Button>
+          <Button variant="secondary">Tonal</Button>
+          <Button variant="ghost">Ghost</Button>
+          <Button variant="destructive">Destructive</Button>
+          <Button variant="link">Link</Button>
+        </Specimen>
+        <Specimen label="With icons">
+          <Button><Plus />Add Show</Button>
+          <ActionButton><Download />Download</ActionButton>
+          <ActionButton variant="default"><Plus />Add Item</ActionButton>
+        </Specimen>
+        <Specimen label="Compact (36px, dense inline rows only)">
+          <Button size="sm">Primary</Button>
+          <Button size="sm" variant="outline">Secondary</Button>
+          <Button size="sm" variant="ghost">Ghost</Button>
+          <Button size="sm" variant="destructive">Delete</Button>
+        </Specimen>
+        <Specimen label="Icon-only (named; square 44px / 36px)">
+          <IconButton label="Edit" variant="outline"><Pencil /></IconButton>
+          <IconButton label="Add" variant="default"><Plus /></IconButton>
+          <IconButton label="Delete" variant="ghost" className="text-danger hover:bg-danger/12 hover:text-danger"><Trash2 /></IconButton>
+          <IconButton label="More options" size="icon-sm"><MoreVertical /></IconButton>
+          <ActionButton iconOnly="mobile" aria-label="Download (icon-only under 640px)"><Download /><span className="hidden sm:inline">Download</span></ActionButton>
+        </Specimen>
+        <Specimen label="States">
+          <Button disabled>Disabled</Button>
+          <Button variant="outline" disabled>Disabled</Button>
+          <Button loading={loadingDemo} onClick={() => { setLoadingDemo(true); setTimeout(() => setLoadingDemo(false), 1800) }}>
+            {loadingDemo ? 'Saving…' : 'Click for loading'}
+          </Button>
+          <Button variant="outline" aria-pressed="true">Pressed</Button>
+          <Button className="outline-2 outline-offset-2 outline-ring">Focus (static preview)</Button>
+        </Specimen>
+      </Section>
+
+      {/* ───────────── Forms ───────────── */}
+      <Section id="forms" title="Form controls" description="Field wires the label, description and error to one control (ids, aria-describedby, aria-invalid). Inputs, textareas and selects share one chrome.">
+        <div className="grid gap-5 md:grid-cols-2">
+          <Field label="Text input" required description="Helper text sits under the control.">
+            <Input placeholder="Show title" />
+          </Field>
+          <Field label="With validation error" error="Enter a valid positive amount.">
+            <Input defaultValue="abc" />
+          </Field>
+          <Field label="Disabled">
+            <Input defaultValue="Read only value" disabled />
+          </Field>
+          <Field label="Select (native)">
+            <NativeSelect value={select} onChange={(e) => setSelect(e.target.value)}>
+              <option value="soonest">Date: soonest first</option>
+              <option value="latest">Date: latest first</option>
+            </NativeSelect>
+          </Field>
+          <Field label="Textarea" className="md:col-span-2">
+            <Textarea rows={3} placeholder="Additional information…" />
+          </Field>
+          <Field label="Search field (instant local filter)" className="md:col-span-2">
+            <div>
+              <SearchField value={searchText} onValueChange={setSearchText} label="Search sample artists" placeholder="Try “cafe” (accents and case are ignored)" />
+              <p className="mt-2 text-sm text-muted-foreground" role="status">
+                {filteredSample.length ? filteredSample.join(' · ') : 'No matches'}
+              </p>
+            </div>
+          </Field>
+        </div>
+
+        <div className="grid gap-5 md:grid-cols-2">
+          <Specimen label="Checkbox" className="grid">
+            <CheckboxField label="Signed" description="Autographed by the artist" checked={flag} onChange={(e) => setFlag(e.target.checked)} />
+            <CheckboxField label="Disabled option" disabled />
+          </Specimen>
+          <Specimen label="Switch (applies immediately)" className="grid gap-3">
+            <label className="flex items-center justify-between gap-3 text-sm font-medium">
+              Notify me about new releases
+              <Switch aria-label="Notify me about new releases" checked={notify} onCheckedChange={setNotify} />
+            </label>
+            <label className="flex items-center justify-between gap-3 text-sm font-medium opacity-60">
+              Disabled switch
+              <Switch aria-label="Disabled switch" checked={false} onCheckedChange={() => {}} disabled />
+            </label>
+          </Specimen>
+        </div>
+
+        <Specimen label="Segmented control (single choice) and Tabs (in-page views)" className="flex flex-wrap items-start gap-4">
+          <SegmentedControl
+            label="Layout"
+            value={segment}
+            onValueChange={setSegment}
+            options={[{ value: 'detailed', label: 'Detailed' }, { value: 'compact', label: 'Compact' }]}
+          />
+          <Tabs defaultValue="upcoming" className="gap-3">
+            <TabsList aria-label="Sample views"><TabsTrigger value="upcoming">Upcoming</TabsTrigger><TabsTrigger value="past">Past</TabsTrigger></TabsList>
+            <TabsContent value="upcoming" className="text-sm text-muted-foreground">Upcoming content</TabsContent>
+            <TabsContent value="past" className="text-sm text-muted-foreground">Past content</TabsContent>
+          </Tabs>
+        </Specimen>
+      </Section>
+
+      {/* ───────────── Filters & navigation ───────────── */}
+      <Section id="filters" title="Filters & navigation" description="Filter chips (toggle, aria-pressed) narrow a list; the year selector is a single-choice chip row; link tabs (Profile) and the app shell below are route navigation.">
+        <Specimen label="Filter chips (multi-select, with count and icon)">
+          <ChipGroup label="RSVP status">
+            {['going', 'maybe', 'not_going'].map((key) => (
+              <FilterChip key={key} selected={Boolean(chips[key])} count={key === 'going' ? 12 : undefined} onClick={() => setChips((c) => ({ ...c, [key]: !c[key] }))}>
+                {key === 'not_going' ? 'Not going' : key[0].toUpperCase() + key.slice(1)}
+              </FilterChip>
+            ))}
+            <FilterChip selected={false} disabled>Disabled</FilterChip>
+            <FilterChip selected={false} icon={<Search aria-hidden="true" />} className="outline-2 outline-offset-2 outline-ring">Focus (static)</FilterChip>
+          </ChipGroup>
+        </Specimen>
+        <Specimen label="Year selector">
+          <YearSelector years={[2026, 2025, 2024, 2023]} value={year} onValueChange={setYear} />
+        </Specimen>
+        <Specimen label="Navigation" className="grid gap-2">
+          <p className="text-sm text-muted-foreground">
+            The primary navigation (bottom bar under 1024px, top bar from 1024px) is the real application shell
+            rendered around this page. Profile section tabs are the link-tab family in components/ProfileTabs.
+          </p>
+        </Specimen>
+      </Section>
+
+      {/* ───────────── Surfaces & status ───────────── */}
+      <Section id="surfaces" title="Surfaces & status" description="Cards are flat (no shadow), 14px radius, 1px border. Badges and progress use semantic tokens.">
+        <div className="grid gap-4 md:grid-cols-3">
+          <Card><CardHeader><CardTitle>Card</CardTitle><CardDescription>Default `--card` surface</CardDescription></CardHeader><CardContent className="text-sm">Body content</CardContent></Card>
+          <Card tone="raised"><CardHeader><CardTitle>Raised</CardTitle><CardDescription>Nested inset on `--muted`</CardDescription></CardHeader><CardContent className="text-sm">Body content</CardContent></Card>
+          <Card tone="dashed"><CardHeader><CardTitle>Dashed</CardTitle><CardDescription>Empty / placeholder area</CardDescription></CardHeader><CardContent className="text-sm">Body content</CardContent></Card>
+        </div>
+        <Specimen label="Badges">
+          <Badge>Neutral</Badge><Badge variant="outline">Outline</Badge><Badge variant="primary">Primary</Badge>
+          <Badge variant="info">Info</Badge><Badge variant="success">Success</Badge><Badge variant="warning">Warning</Badge><Badge variant="danger">Danger</Badge>
+          <Badge variant="success" dot>Going</Badge><Badge variant="warning" dot>Maybe</Badge><Badge variant="danger" dot>Revoked</Badge>
+        </Specimen>
+        <Specimen label="Progress bars" className="grid max-w-xl gap-3">
+          <ProgressBar value={68} label="Completion" />
+          <ProgressBar value={40} label="Warning example" tone="warning" size="lg" />
+          <ProgressBar value={90} label="Success example" tone="success" size="sm" />
+          <ProgressBar value={15} label="Danger example" tone="danger" />
+        </Specimen>
+        <Specimen label="Loading: skeleton and spinner" className="flex flex-wrap items-center gap-6">
+          <div className="grid w-64 gap-2"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-3.5 w-1/2" /><Skeleton className="h-20 rounded-card" /></div>
+          <Spinner label="Loading" size="lg" />
+        </Specimen>
+      </Section>
+
+      {/* ───────────── Feedback ───────────── */}
+      <Section id="feedback" title="Feedback" description="Toasts for transient results, alerts for region-level messages, state panels for empty and failed views, tooltips for supplementary text.">
+        <Specimen label="Toasts">
+          <Button variant="outline" onClick={() => showToast({ title: 'Cost added', type: 'success' })}>Success</Button>
+          <Button variant="outline" onClick={() => showToast({ title: 'Error', description: 'Failed to save the item.', type: 'error' })}>Error</Button>
+          <Button variant="outline" onClick={() => showToast({ title: 'Heads up', description: 'Informational message.', type: 'info' })}>Info</Button>
+        </Specimen>
+        <Specimen label="Alerts (inline)" className="grid max-w-2xl gap-3">
+          <Alert tone="danger">Could not save your preference. Please try again.</Alert>
+          <Alert tone="warning">Spotify integration is not configured.</Alert>
+          <Alert tone="success">Invitation created.</Alert>
+          <Alert tone="info">You’re offline. Some features may be unavailable.</Alert>
+        </Specimen>
+        <div className="grid gap-4 md:grid-cols-2">
+          <EmptyState icon={Search} title="No items match" description="Try a different search or clear the filters." actionLabel="Add first item" onAction={() => {}} secondaryLabel="Clear filters" onSecondary={() => {}} />
+          <ErrorState title="Couldn’t load your collection" description="Failed to load merch." onRetry={() => {}} />
+        </div>
+        <Specimen label="Tooltip (hover or focus; Escape dismisses)">
+          <Tooltip content="Download calendar file"><IconButton label="Download" variant="outline"><Download /></IconButton></Tooltip>
+          <Tooltip content="Below the control" side="bottom"><Button variant="outline">Hover or focus me</Button></Tooltip>
+        </Specimen>
+      </Section>
+
+      {/* ───────────── Overlays ───────────── */}
+      <Section id="overlays" title="Dialogs & menus" description="Dialogs and menus are Radix primitives (focus trap, Escape, focus return) in the shared recipe. Confirmations use ConfirmDialog, never window.confirm.">
+        <Specimen label="Dialog (form) · Confirm (destructive) · Confirm (default) · Menu">
+          <Dialog>
+            <DialogTrigger asChild><Button variant="outline">Form dialog</Button></DialogTrigger>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>Add cost</DialogTitle>
+                <DialogDescription>Fields use the shared Field and control chrome.</DialogDescription>
+              </DialogHeader>
+              <Field label="Category"><NativeSelect>{COST_CATEGORIES.map((c) => <option key={c.value}>{c.label}</option>)}</NativeSelect></Field>
+              <Field label="Amount" required error="Enter a valid positive amount."><Input defaultValue="x" /></Field>
+              <DialogFooter><Button variant="outline">Cancel</Button><Button>Save</Button></DialogFooter>
+            </DialogContent>
+          </Dialog>
+          <Button variant="destructive" onClick={() => setConfirmOpen(true)}>Destructive confirm</Button>
+          <Button variant="outline" onClick={() => setNeutralConfirmOpen(true)}>Neutral confirm</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><ActionButton>Menu<ChevronDown /></ActionButton></DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem><Pencil />Edit</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive"><Trash2 />Delete</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </Specimen>
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title="Delete Item"
+          description={<>Are you sure you want to delete <strong>“Sample Tee”</strong>? This action cannot be undone.</>}
+          confirmLabel="Delete Item"
+          loadingLabel="Deleting..."
+          loading={confirmLoading}
+          onConfirm={() => { setConfirmLoading(true); setTimeout(() => { setConfirmLoading(false); setConfirmOpen(false) }, 1200) }}
+        />
+        <ConfirmDialog
+          open={neutralConfirmOpen}
+          onOpenChange={setNeutralConfirmOpen}
+          tone="default"
+          title="Discard changes?"
+          description="Your unsaved changes will be lost."
+          confirmLabel="Discard"
+          onConfirm={() => setNeutralConfirmOpen(false)}
+        />
+      </Section>
+
+      {/* ───────────── Financial privacy ───────────── */}
+      <Section id="privacy" title="Financial privacy" description="Values are concealed by default and are not rendered while hidden: only a fixed-width translucent censor bar with a generic label. Presentation only; never an authorization boundary.">
+        <FinancialPrivacyProvider>
+          <div className="space-y-4 rounded-card border bg-card p-4">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-medium">Synthetic amounts</p>
+              <PrivacyToggle subject="sample amounts" />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div><p className="text-xs text-muted-foreground">Hero</p><p className="text-3xl font-headline"><PrivateValue size="hero">$1,284.50</PrivateValue></p></div>
+              <div><p className="text-xs text-muted-foreground">Stat</p><p className="font-bold"><PrivateValue>$214.08</PrivateValue></p></div>
+              <div><p className="text-xs text-muted-foreground">Inline small</p><p className="font-semibold"><PrivateValue size="sm">$42.00</PrivateValue></p></div>
+            </div>
+            <div className="space-y-1.5">
+              <p className="text-xs text-muted-foreground">Chart bars (uniform length while concealed)</p>
+              {[100, 64, 31].map((pct) => (
+                <div key={pct} className="h-2 overflow-hidden rounded-full bg-muted">
+                  <PrivateBarFill percent={pct} className="h-full rounded-full bg-primary/70" />
+                </div>
+              ))}
+            </div>
+            <Field label="Amount (edit stand-in)">
+              <ConcealedField />
+            </Field>
+          </div>
+        </FinancialPrivacyProvider>
+      </Section>
+
+      {/* ───────────── Domain components ───────────── */}
+      <Section id="domain" title="Domain components" description="Shared composites built from the primitives, with synthetic data.">
+        <Specimen label="Category icons (replace decorative emoji)" className="grid gap-3">
+          <div className="flex flex-wrap gap-3 text-sm">{COST_CATEGORIES.map((c) => <span key={c.value} className="inline-flex items-center gap-1.5"><CostCategoryIcon category={c.value} className="size-4 text-muted-foreground" />{c.label}</span>)}</div>
+          <div className="flex flex-wrap gap-3 text-sm">{MERCH_CATEGORIES.map((c) => <span key={c.value} className="inline-flex items-center gap-1.5"><MerchCategoryIcon category={c.value} className="size-4 text-muted-foreground" />{c.label}</span>)}</div>
+          <div className="flex flex-wrap gap-3 text-sm">{PURCHASE_SOURCES.map((c) => <span key={c.value} className="inline-flex items-center gap-1.5"><PurchaseSourceIcon source={c.value} className="size-4 text-muted-foreground" />{c.label}</span>)}</div>
+        </Specimen>
+
+        <Specimen label="Merchandise toolbar, summary and cards" className="grid gap-4">
+          <FinancialPrivacyProvider>
+            <MerchStatsBar stats={syntheticStats} loading={false} />
+            <MerchFilters
+              search={merchSearch}
+              selectedCategory={merchCategory}
+              selectedArtist=""
+              signedOnly={false}
+              customOnly={false}
+              showLinkedOnly={false}
+              availableCategories={['shirt', 'vinyl']}
+              categoryCounts={{ shirt: 7, vinyl: 5 }}
+              availableArtists={['Example Artist']}
+              hasSigned
+              hasCustom
+              hasShowLinked
+              filteredCount={2}
+              totalCount={12}
+              onSearchChange={setMerchSearch}
+              onCategoryChange={setMerchCategory}
+              onArtistChange={() => {}}
+              onSignedToggle={() => {}}
+              onCustomToggle={() => {}}
+              onShowLinkedToggle={() => {}}
+              onClearAll={() => { setMerchSearch(''); setMerchCategory('') }}
+              actions={<><PrivacyToggle subject="merch prices" /><ActionButton variant="default"><Plus />Add Item</ActionButton></>}
+            />
+            <div className="merch-grid">
+              {syntheticMerch.map((item) => <MerchCard key={item.id} item={item} onEdit={() => {}} onDelete={() => {}} />)}
+            </div>
+          </FinancialPrivacyProvider>
+        </Specimen>
+
+        <Specimen label="Image dropzone (no upload happens here)" className="max-w-md">
+          <ImageDropzone
+            id="kit-dropzone"
+            label="Poster Image"
+            hint="JPEG, PNG, WebP (max 10MB)"
+            previewUrl={dropImage}
+            hasImage={dropImage !== null}
+            onSelect={(e) => { const f = e.target.files?.[0]; if (f) setDropImage(URL.createObjectURL(f)) }}
+            onRemove={() => setDropImage(null)}
+            dragHandlers={{ onDragOver: (e) => e.preventDefault() }}
+          />
+        </Specimen>
+
+        <Specimen label="Appearance picker (shared by Settings and onboarding; local in this kit)" className="max-w-3xl">
+          <Card><CardContent><AppearancePicker headingId="kit-appearance" description="In the kit this only changes this browser." /></CardContent></Card>
+        </Specimen>
+
+        <p className="flex items-center gap-2 text-xs text-muted-foreground"><Check aria-hidden="true" className="size-3.5" />End of kit. Tab through every control to review focus order and indicators.</p>
+      </Section>
+    </main>
+  )
+}

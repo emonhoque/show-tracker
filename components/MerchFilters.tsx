@@ -1,223 +1,174 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useId, useState, type ReactNode } from 'react'
+import { Palette, SlidersHorizontal, Star, Ticket } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { Filter, ChevronDown, X } from 'lucide-react'
-import { MERCH_CATEGORIES, getCategoryEmoji } from '@/lib/merch'
+import { ChipGroup, FilterChip } from '@/components/ui/chip'
+import { SearchField } from '@/components/ui/search-field'
+import { NativeSelect } from '@/components/ui/select'
+import { MERCH_CATEGORIES } from '@/lib/merch'
+import './merch.css'
 
 interface MerchFiltersProps {
+  search: string
   selectedCategory: string
   selectedArtist: string
   signedOnly: boolean
   customOnly: boolean
   showLinkedOnly: boolean
   availableCategories: string[]
+  categoryCounts: Record<string, number>
   availableArtists: string[]
   hasSigned: boolean
   hasCustom: boolean
   hasShowLinked: boolean
   filteredCount: number
+  totalCount: number
+  onSearchChange: (value: string) => void
   onCategoryChange: (category: string) => void
   onArtistChange: (artist: string) => void
   onSignedToggle: (signed: boolean) => void
   onCustomToggle: (custom: boolean) => void
   onShowLinkedToggle: (linked: boolean) => void
   onClearAll: () => void
+  /** Toolbar actions (Add Item, Reveal/Hide), rendered at the toolbar's trailing edge. */
+  actions?: ReactNode
 }
 
+/**
+ * One compact toolbar built from the shared controls: the canonical
+ * SearchField, category and flag FilterChips, a NativeSelect for artists, the
+ * live result count, and the page's actions. Search matches instantly against
+ * the already-loaded collection (the page owns the filtering). Under 760px
+ * the secondary filters collapse behind one Filters button.
+ */
 export function MerchFilters({
+  search,
   selectedCategory,
   selectedArtist,
   signedOnly,
   customOnly,
   showLinkedOnly,
   availableCategories,
+  categoryCounts,
   availableArtists,
   hasSigned,
   hasCustom,
   hasShowLinked,
   filteredCount,
+  totalCount,
+  onSearchChange,
   onCategoryChange,
   onArtistChange,
   onSignedToggle,
   onCustomToggle,
   onShowLinkedToggle,
   onClearAll,
+  actions,
 }: MerchFiltersProps) {
-  const [filtersCollapsed, setFiltersCollapsed] = useState(true)
-  const [isAnimating, setIsAnimating] = useState(false)
-  const contentRef = useRef<HTMLDivElement>(null)
-  const [contentHeight, setContentHeight] = useState<number | undefined>(undefined)
+  const [fieldsOpen, setFieldsOpen] = useState(false)
+  const fieldsId = useId()
 
-  const hasActiveFilters = selectedCategory !== '' || selectedArtist !== '' || signedOnly || customOnly || showLinkedOnly
-
-  useEffect(() => {
-    if (contentRef.current) {
-      setContentHeight(contentRef.current.scrollHeight)
-    }
-  }, [selectedCategory, selectedArtist, signedOnly, customOnly, showLinkedOnly, availableCategories, availableArtists, hasSigned, hasCustom, hasShowLinked])
-
-  const handleToggle = () => {
-    if (isAnimating) return
-    setIsAnimating(true)
-    setFiltersCollapsed(!filtersCollapsed)
-    setTimeout(() => setIsAnimating(false), 300)
-  }
+  const hasActiveFilters =
+    search.trim() !== '' || selectedCategory !== '' || selectedArtist !== '' || signedOnly || customOnly || showLinkedOnly
+  // Count only what's inside the collapsible group, since the categories are always visible.
+  const hiddenFilterCount = [selectedArtist !== '', signedOnly, customOnly, showLinkedOnly].filter(Boolean).length
+  const hasSecondaryFilters = availableArtists.length > 0 || hasSigned || hasCustom || hasShowLinked
 
   return (
-    <Card>
-      <CardContent className={filtersCollapsed ? 'p-2 sm:p-3' : 'p-3 sm:p-4'}>
-        <div className={filtersCollapsed ? 'space-y-0' : 'space-y-2 sm:space-y-3'}>
-          {/* Header */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-muted-foreground flex-shrink-0" />
-              <h2 className="text-sm sm:text-base font-semibold text-foreground">Filter Merch</h2>
-              {hasActiveFilters && (
-                <span className="text-xs text-primary font-medium">Active</span>
-              )}
-            </div>
-            <button
-              onClick={handleToggle}
-              disabled={isAnimating}
-              className="flex items-center justify-center gap-1 text-xs sm:text-sm text-muted-foreground hover:text-foreground transition-colors py-1 px-2 rounded hover:bg-muted/50 disabled:opacity-50 min-h-[32px] sm:min-h-[36px]"
-            >
-              <span className="text-xs sm:text-sm">
-                {filtersCollapsed ? 'Show Filters' : 'Hide Filters'}
-              </span>
-              <div className={`transition-transform duration-300 ${filtersCollapsed ? 'rotate-0' : 'rotate-180'}`}>
-                <ChevronDown className="w-3 h-3 sm:w-4 sm:h-4" />
-              </div>
-            </button>
-          </div>
+    <section className="merch-toolbar" aria-label="Merch filters">
+      <SearchField
+        value={search}
+        onValueChange={onSearchChange}
+        label="Search merchandise"
+        placeholder="Search name, artist, show or notes"
+        wrapperClassName="merch-search"
+      />
 
-          {/* Collapsible content */}
-          <div
-            ref={contentRef}
-            className={`overflow-hidden transition-all duration-300 ease-in-out ${
-              filtersCollapsed ? 'max-h-0 opacity-0' : 'max-h-[1000px] opacity-100'
-            }`}
-            style={{
-              maxHeight: filtersCollapsed ? '0px' : contentHeight ? `${contentHeight}px` : 'none',
-            }}
+      <div className="merch-actions">
+        {hasSecondaryFilters && (
+          <Button
+            type="button"
+            variant="outline"
+            className="merch-filters-toggle"
+            aria-expanded={fieldsOpen}
+            aria-controls={fieldsId}
+            onClick={() => setFieldsOpen((o) => !o)}
           >
-            <div className="space-y-2 sm:space-y-3 pt-2">
-              {/* Category filter */}
-              <div className="space-y-1 sm:space-y-2">
-                <span className="text-xs sm:text-sm font-medium text-foreground">Category:</span>
-                <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-1 sm:gap-2">
-                  <Button
-                    variant={selectedCategory === '' ? 'default' : 'outline'}
-                    size="sm"
-                    onClick={() => onCategoryChange('')}
-                    className="h-7 sm:h-9 text-xs sm:text-sm px-2 transition-all duration-200 hover:scale-105"
-                  >
-                    All
-                  </Button>
-                  {MERCH_CATEGORIES.filter(cat => availableCategories.includes(cat.value)).map(cat => (
-                    <Button
-                      key={cat.value}
-                      variant={selectedCategory === cat.value ? 'default' : 'outline'}
-                      size="sm"
-                      onClick={() => onCategoryChange(cat.value)}
-                      className="h-7 sm:h-9 text-xs sm:text-sm px-2 transition-all duration-200 hover:scale-105"
-                    >
-                      {getCategoryEmoji(cat.value)} {cat.label}
-                    </Button>
-                  ))}
-                </div>
-              </div>
+            <SlidersHorizontal aria-hidden="true" />
+            Filters
+            {hiddenFilterCount > 0 && (
+              <Badge variant="primary" className="rounded-full" aria-label={`${hiddenFilterCount} active`}>
+                {hiddenFilterCount}
+              </Badge>
+            )}
+          </Button>
+        )}
+        {actions}
+      </div>
 
-              {/* Artist filter */}
-              {availableArtists.length > 0 && (
-                <div className="space-y-1 sm:space-y-2">
-                  <span className="text-xs sm:text-sm font-medium text-foreground">Artist:</span>
-                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-1 sm:gap-2">
-                    <Button
-                      variant={selectedArtist === '' ? 'default' : 'outline'}
-                      size="sm"
-                      onClick={() => onArtistChange('')}
-                      className="h-7 sm:h-9 text-xs sm:text-sm px-2 transition-all duration-200 hover:scale-105"
-                    >
-                      All Artists
-                    </Button>
-                    {availableArtists.slice(0, 10).map(artist => (
-                      <Button
-                        key={artist}
-                        variant={selectedArtist === artist ? 'default' : 'outline'}
-                        size="sm"
-                        onClick={() => onArtistChange(artist)}
-                        className="h-7 sm:h-9 text-xs sm:text-sm px-2 truncate max-w-[150px] transition-all duration-200 hover:scale-105"
-                      >
-                        {artist}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-              )}
+      <ChipGroup label="Category" scroll className="merch-categories">
+        <FilterChip selected={selectedCategory === ''} count={totalCount} onClick={() => onCategoryChange('')}>
+          All
+        </FilterChip>
+        {MERCH_CATEGORIES.filter((cat) => availableCategories.includes(cat.value)).map((cat) => (
+          <FilterChip
+            key={cat.value}
+            selected={selectedCategory === cat.value}
+            count={categoryCounts[cat.value] ?? 0}
+            onClick={() => onCategoryChange(cat.value)}
+          >
+            {cat.label}
+          </FilterChip>
+        ))}
+      </ChipGroup>
 
-              {/* Toggle filters */}
-              <div className="flex flex-wrap gap-2">
-                {hasSigned && (
-                  <Button
-                    variant={signedOnly ? 'default' : 'outline'}
-                    size="sm"
-                    onClick={() => onSignedToggle(!signedOnly)}
-                    className="h-7 sm:h-9 text-xs sm:text-sm px-2 transition-all duration-200 hover:scale-105"
-                  >
-                    ⭐ Signed Only
-                  </Button>
-                )}
-                {hasCustom && (
-                  <Button
-                    variant={customOnly ? 'default' : 'outline'}
-                    size="sm"
-                    onClick={() => onCustomToggle(!customOnly)}
-                    className="h-7 sm:h-9 text-xs sm:text-sm px-2 transition-all duration-200 hover:scale-105"
-                  >
-                    🎨 Custom Only
-                  </Button>
-                )}
-                {hasShowLinked && (
-                  <Button
-                    variant={showLinkedOnly ? 'default' : 'outline'}
-                    size="sm"
-                    onClick={() => onShowLinkedToggle(!showLinkedOnly)}
-                    className="h-7 sm:h-9 text-xs sm:text-sm px-2 transition-all duration-200 hover:scale-105"
-                  >
-                    🎪 Linked to Show
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
+      <div id={fieldsId} className="merch-fields" data-open={fieldsOpen}>
+        {availableArtists.length > 0 && (
+          <NativeSelect
+            aria-label="Artist"
+            value={selectedArtist}
+            onChange={(e) => onArtistChange(e.target.value)}
+            wrapperClassName="merch-select"
+          >
+            <option value="">All artists</option>
+            {availableArtists.map((artist) => (
+              <option key={artist} value={artist}>
+                {artist}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
+        {hasSigned && (
+          <FilterChip selected={signedOnly} icon={<Star aria-hidden="true" />} onClick={() => onSignedToggle(!signedOnly)}>
+            Signed
+          </FilterChip>
+        )}
+        {hasCustom && (
+          <FilterChip selected={customOnly} icon={<Palette aria-hidden="true" />} onClick={() => onCustomToggle(!customOnly)}>
+            Custom
+          </FilterChip>
+        )}
+        {hasShowLinked && (
+          <FilterChip selected={showLinkedOnly} icon={<Ticket aria-hidden="true" />} onClick={() => onShowLinkedToggle(!showLinkedOnly)}>
+            Linked to show
+          </FilterChip>
+        )}
+      </div>
 
-          {/* Footer */}
-          <div className="flex flex-col gap-1">
-            <div className="text-xs sm:text-sm text-muted-foreground flex items-center justify-between">
-              <span>
-                {filteredCount} item{filteredCount !== 1 ? 's' : ''}
-                {hasActiveFilters && (
-                  <span className="ml-1 text-primary">(filtered)</span>
-                )}
-              </span>
-              {hasActiveFilters && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={onClearAll}
-                  className="text-xs sm:text-sm text-muted-foreground hover:text-foreground h-6 sm:h-8 px-2"
-                >
-                  <X className="w-3 h-3 mr-1" />
-                  <span className="hidden sm:inline">Clear All</span>
-                  <span className="sm:hidden">Clear</span>
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+      <div className="merch-count" aria-live="polite">
+        <span>
+          {hasActiveFilters
+            ? `${filteredCount} of ${totalCount} item${totalCount !== 1 ? 's' : ''}`
+            : `${totalCount} item${totalCount !== 1 ? 's' : ''}`}
+        </span>
+        {hasActiveFilters && (
+          <Button type="button" variant="ghost" size="sm" className="text-primary" onClick={onClearAll}>
+            Clear filters
+          </Button>
+        )}
+      </div>
+    </section>
   )
 }

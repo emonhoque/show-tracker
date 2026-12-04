@@ -1,4 +1,5 @@
 import type { Release } from '@/lib/types'
+import { normalizeSearchText } from '@/lib/search'
 
 export function getReleaseArtistNames(value: unknown): string[] {
   if (typeof value === 'string') {
@@ -23,9 +24,7 @@ export function getReleaseArtistNames(value: unknown): string[] {
   return []
 }
 
-export function normalizeReleaseSearch(value: string): string {
-  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
-}
+export const normalizeReleaseSearch = normalizeSearchText
 
 export async function readReleaseCatalog(
   { days, weeks }: { days: number; weeks: number },

@@ -5,6 +5,7 @@ import Image from 'next/image'
 import { format, parseISO } from 'date-fns'
 import { Music } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { ImageModal } from '@/components/ImageModal'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { getReleaseArtistNames } from '@/lib/release-catalog'
@@ -47,7 +48,7 @@ export function ReleaseCard({ release }: { release: Release }) {
         <h3 className="release-title">{release.name}</h3>
         <p className="release-artist">{artists.join(', ') || 'Unknown Artist'}</p>
         <div className="release-meta">
-          {releaseType && <span className="release-type-badge">{releaseType}</span>}
+          {releaseType && <Badge className="capitalize">{releaseType}</Badge>}
           <time dateTime={release.release_date}>{format(parseISO(release.release_date), 'MMM d')}</time>
           {release.total_tracks != null && (
             <span>{release.total_tracks} {release.total_tracks === 1 ? 'track' : 'tracks'}</span>

@@ -2,6 +2,8 @@
 
 import { useActionState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Alert } from '@/components/ui/alert'
+import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { saveProfile } from './actions'
 
@@ -15,15 +17,13 @@ export function ProfileForm({ displayName, avatarUrl, next }: {
   return (
     <form action={submit} className="space-y-4">
       <input type="hidden" name="next" value={next} />
-      <label className="block">
-        Display name
+      <Field label="Display name" required>
         <Input name="display_name" defaultValue={displayName} autoComplete="nickname" required maxLength={50} />
-      </label>
-      <label className="block">
-        Avatar URL (optional)
+      </Field>
+      <Field label="Avatar URL (optional)">
         <Input name="avatar_url" type="url" defaultValue={avatarUrl} maxLength={2048} />
-      </label>
-      {error && <p role="alert">{error}</p>}
+      </Field>
+      {error && <Alert tone="danger">{error}</Alert>}
       <Button className="w-full" disabled={pending}>{pending ? 'Saving…' : 'Save profile'}</Button>
     </form>
   )

@@ -236,8 +236,8 @@ function ChartSlideView({
                 <stop offset="100%" stopColor="rgba(255,255,255,0.1)" />
               </linearGradient>
               <linearGradient id="barGradientHighlight" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#a78bfa" />
-                <stop offset="100%" stopColor="#7c3aed" />
+                <stop offset="0%" stopColor="rgba(255,255,255,0.95)" />
+                <stop offset="100%" stopColor="rgba(255,255,255,0.7)" />
               </linearGradient>
             </defs>
             <XAxis
@@ -430,8 +430,8 @@ function ComparisonSlideView({
                 className={cn(
                   'w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold mr-3 flex-shrink-0',
                   isUser 
-                    ? 'bg-gradient-to-br from-indigo-500 to-purple-600 text-white' 
-                    : 'bg-white/10 text-white/70'
+                    ? 'bg-white text-black'
+                    : 'bg-white/10 text-white/80'
                 )}
               >
                 {index + 1}
@@ -443,7 +443,7 @@ function ComparisonSlideView({
                   className={cn(
                     'h-11 rounded-xl flex items-center px-4',
                     isUser
-                      ? 'bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 shadow-lg shadow-purple-500/30'
+                      ? 'bg-white'
                       : 'bg-white/15'
                   )}
                   style={{
@@ -454,7 +454,7 @@ function ComparisonSlideView({
                   <span
                     className={cn(
                       'text-sm truncate flex-1',
-                      isUser ? 'font-bold text-white' : 'text-white/90'
+                      isUser ? 'font-bold text-black' : 'text-white/90'
                     )}
                   >
                     {isUser ? 'You' : formatNameForDisplay(user.name)}
@@ -464,7 +464,7 @@ function ComparisonSlideView({
                   <span
                     className={cn(
                       'text-sm font-bold ml-2 flex-shrink-0',
-                      isUser ? 'text-white' : 'text-white/80'
+                      isUser ? 'text-black' : 'text-white/80'
                     )}
                   >
                     {user.shows}
