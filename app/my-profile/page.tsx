@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { PageHeader } from '@/components/PageHeader'
+import { ProfileShell } from '@/components/ProfileShell'
 import { useToast } from '@/components/ui/toast'
 import { DollarSign, ChevronDown, CalendarDays, History, Mail } from 'lucide-react'
 import {
@@ -12,12 +12,12 @@ import {
   type ShowWithCosts,
 } from '@/lib/costs'
 import { ShowCostsCard } from '@/components/CostsComponents'
-import { ProfileTabs } from '@/components/ProfileTabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useIsClient } from '@/lib/hooks/browser-state'
 
 interface Profile {
   display_name: string
+  avatar_url: string | null
   is_admin: boolean
 }
 
@@ -112,29 +112,21 @@ export default function MyShowsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <PageHeader
-        title="My Profile"
-        subtitle={`Welcome, ${profile.display_name}`}
-        backHref="/"
-        extraButtons={
-          profile.is_admin ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => router.push('/my-profile/invitations/admin')}
-              aria-label="Invitation admin"
-            >
-              <Mail className="w-4 h-4" />
-            </Button>
-          ) : undefined
-        }
-      />
-      <ProfileTabs />
+    <ProfileShell
+      title="My Shows"
+      identity={{ displayName: profile.display_name, avatarUrl: profile.avatar_url, isAdmin: profile.is_admin }}
+    >
+      {profile.is_admin && (
+        <div className="profile-admin-link">
+          <Button variant="outline" size="sm" onClick={() => router.push('/my-profile/invitations/admin')}>
+            <Mail className="w-4 h-4" />
+            Manage Invitations
+          </Button>
+        </div>
+      )}
 
-      <main className="max-w-4xl mx-auto p-4 space-y-6">
-        {/* Year Selector */}
-        <div
+      {/* Year Selector */}
+      <div
           ref={scrollBarRef}
           className="flex gap-1 overflow-x-auto pb-1 scrollbar-hide -mx-4 px-4"
           style={{ WebkitOverflowScrolling: 'touch' }}
@@ -332,7 +324,6 @@ export default function MyShowsPage() {
             )}
           </>
         )}
-      </main>
-    </div>
+    </ProfileShell>
   )
 }
