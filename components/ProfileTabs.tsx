@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Ticket, BarChart3, Trophy, ShoppingBag, Settings } from 'lucide-react'
@@ -14,9 +15,17 @@ const TABS = [
 
 export function ProfileTabs() {
   const pathname = usePathname()
+  const activeRef = useRef<HTMLAnchorElement>(null)
+
+  // Bring the active tab into view when the scrollable tab strip doesn't fit
+  // all five subsections (e.g. mobile widths) -- otherwise Recap/Settings
+  // can land off-screen with no indication the tab exists.
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [pathname])
 
   return (
-    <nav aria-label="Profile" className="profile-tabs">
+    <nav aria-label="Profile" className="profile-tabs app-page-header">
       {TABS.map(({ href, label, icon: Icon }) => {
         const isActive = href === '/my-profile'
           ? pathname === '/my-profile'
@@ -26,10 +35,13 @@ export function ProfileTabs() {
           <Link
             key={href}
             href={href}
+            ref={isActive ? activeRef : undefined}
             aria-current={pathname === href ? 'page' : isActive ? 'location' : undefined}
             className={`profile-tab ${isActive ? 'profile-tab-active' : ''}`}
           >
-            <Icon aria-hidden="true" className="w-4 h-4" />
+            {/* Text-only on mobile so all five destinations fit at typical
+                phone widths; icons return once there's room at desktop. */}
+            <Icon aria-hidden="true" className="hidden lg:inline-flex w-4 h-4" />
             {label}
           </Link>
         )

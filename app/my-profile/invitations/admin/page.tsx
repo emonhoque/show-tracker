@@ -100,7 +100,7 @@ export default function InvitationsAdminPage() {
         if (data?.is_admin) {
           setIsAdmin(true)
         } else if (data) {
-          router.push('/my-profile')
+          router.push('/my-profile/settings')
         }
         setCheckingAuth(false)
       })
@@ -323,7 +323,7 @@ export default function InvitationsAdminPage() {
         title="Invitations"
         titleIcon={<Mail className="w-5 h-5" />}
         subtitle={`${pendingCount} pending`}
-        backHref="/my-profile"
+        backHref="/my-profile/settings"
       />
 
       <main className="max-w-2xl mx-auto px-4 py-6 space-y-6">

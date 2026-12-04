@@ -535,7 +535,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
           )}
 
           <div className="flex-1 min-w-0">
-            <h3 className="font-semibold text-foreground truncate">{show.title}</h3>
+            <h3 className="font-semibold text-foreground">{show.title}</h3>
             <p className="text-xs text-muted-foreground mt-0.5">
               {dateStr} · {timeStr}
             </p>

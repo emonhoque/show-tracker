@@ -106,7 +106,7 @@ export default function BadgesAdminPage() {
         if (data?.is_admin) {
           setIsAdmin(true)
         } else if (data) {
-          router.push('/my-profile/badges')
+          router.push('/my-profile/settings')
         }
         setCheckingAuth(false)
       })
@@ -326,7 +326,7 @@ export default function BadgesAdminPage() {
         title="Secret Badge Admin"
         titleIcon={<Shield className="w-5 h-5" />}
         subtitle={`${definitions.length} definition${definitions.length !== 1 ? 's' : ''}`}
-        backHref="/my-profile/badges"
+        backHref="/my-profile/settings"
       />
 
       <main className="max-w-4xl mx-auto px-4 py-6 space-y-6">

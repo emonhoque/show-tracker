@@ -4,31 +4,40 @@
   padding: 0 16px 28px;
 }
 
-.profile-heading {
-  margin-bottom: 0;
-}
-
+/* Subsection navigation is now the sticky mobile header (app-page-header);
+   the per-page title lives only as a visually-hidden <h1> (ProfileShell),
+   since the active tab already labels the current subsection. */
 .profile-tabs {
-  display: flex;
-  gap: 4px;
+  justify-content: flex-start;
+  gap: 2px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
-  padding-block: 14px 10px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 18px;
+  padding-block: 10px;
+  margin-bottom: 14px;
 }
 
 .profile-tabs::-webkit-scrollbar {
   display: none;
 }
 
+@media (min-width: 1024px) {
+  /* app-page-header's card surface is for mobile legibility while content
+     scrolls underneath it; at the static desktop position it would just be
+     an unexplained contrasting strip, so it's dropped (the border stays as
+     a normal tab-bar underline). */
+  .profile-tabs {
+    background: transparent;
+  }
+}
+
 .profile-tab {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
+  gap: 5px;
+  padding: 8px 12px;
+  min-height: 40px;
   border-radius: 999px;
   color: var(--muted-foreground);
   font-size: 0.8125rem;
@@ -46,9 +55,21 @@
   color: var(--foreground);
 }
 
+/* Keep the active tab visually persistent -- hovering it must not make it
+   look momentarily unselected by falling back to the plain hover color. */
+.profile-tab-active:hover {
+  background: var(--accent);
+}
+
 .profile-tab:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+.profile-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 18px;
 }
 
 .profile-identity {
@@ -104,10 +125,4 @@
 .profile-main-narrow {
   max-width: 40rem;
   margin-inline: auto;
-}
-
-.profile-admin-link {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
