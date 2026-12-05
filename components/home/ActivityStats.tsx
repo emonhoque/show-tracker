@@ -9,7 +9,7 @@ type Period = 'year' | 'all'
 export interface ActivityValues {
   pastShows: number
   uniqueArtists: number
-  badgesEarned: number
+  badgesUnlocked: number
 }
 
 export function ActivityStats({ year, thisYear, allTime }: { year: number; thisYear: ActivityValues; allTime: ActivityValues }) {
@@ -18,7 +18,7 @@ export function ActivityStats({ year, thisYear, allTime }: { year: number; thisY
   const items = [
     { label: 'Past shows', value: values.pastShows },
     { label: 'Unique artists', value: values.uniqueArtists },
-    { label: 'Badges earned', value: values.badgesEarned },
+    { label: 'Badges unlocked', value: values.badgesUnlocked },
   ]
 
   return (
@@ -43,7 +43,7 @@ export function ActivityStats({ year, thisYear, allTime }: { year: number; thisY
         ))}
       </dl>
       <p className="home-quiet home-stats-note">
-        {period === 'year' ? `Since January ${year}. ` : ''}Past shows are the ones you marked Going.
+        {period === 'year' ? `Since January ${year}. ` : ''}Past shows are the ones you marked Going. Badges count by unlock date.
       </p>
     </section>
   )

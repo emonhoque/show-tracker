@@ -9,7 +9,9 @@ const { selectUpcomingShows, selectRecentBadges } = await import('../lib/dashboa
 const { calendarDaysUntil, countdownFor, firstName, formatClock, validTicketUrl } = await import('../lib/dashboard/format.ts')
 const queries = await import('../lib/dashboard/queries.ts')
 
-const show = (id, date, status, time = '20:00') => ({ id, title: id, date, time, venue: 'V', city: 'C', status, artworkUrl: null, ticketUrl: null })
+// `startsAt` defaults to the stored instant that agrees with the date and time (December: UTC-5).
+const show = (id, date, status, time = '20:00', startsAt = `${date}T${time}:00-05:00`) =>
+  ({ id, title: id, startsAt, date, time, venue: 'V', city: 'C', status, artworkUrl: null, ticketUrl: null })
 const today = '2026-12-04'
 
 test('featured show is the earliest Going, even when an earlier Maybe exists', () => {
@@ -59,10 +61,108 @@ test('clock and ticket helpers reject unusable input', () => {
   for (const bad of [null, '', 'javascript:alert(1)', 'not a url', 'ftp://example.com']) assert.equal(validTicketUrl(bad), null, String(bad))
 })
 
-test('recent badges: newest three earned, nothing without an earned date', () => {
-  const badge = (key, earnedAt) => ({ key, name: key, category: 'attendance', earnedAt, imageUrl: null, secret: false })
-  const picked = selectRecentBadges([badge('a', '2026-01-01'), badge('b', '2026-11-01'), badge('c', ''), badge('d', '2026-06-01'), badge('e', '2026-12-01')])
+const badge = (key, unlockedAt) => ({ key, name: key, category: 'attendance', unlockedAt, earnedAt: unlockedAt.slice(0, 10), imageUrl: null })
+
+test('recent badges: newest three unlocked, nothing without a valid timestamp', () => {
+  const picked = selectRecentBadges([
+    badge('a', '2026-01-01T12:00:00Z'), badge('b', '2026-11-01T12:00:00Z'), badge('c', ''),
+    badge('d', '2026-06-01T12:00:00Z'), badge('e', '2026-12-01T12:00:00Z'),
+  ])
   assert.deepEqual(picked.map((b) => b.key), ['e', 'b', 'd'])
+})
+
+// ---- B-19: chronology is the stored instant, never the displayed time ----
+
+test('B-19: a stored display time that disagrees with the instant cannot reverse two shows', () => {
+  // Same Boston day. `early` starts at 6 PM but was stored with time_local 21:00; `late` starts at 8 PM
+  // with time_local 20:00. Sorting by (date, time_local) put `late` first; the instant puts `early` first.
+  const early = show('early', '2026-12-09', 'going', '21:00', '2026-12-09T23:00:00Z')
+  const late = show('late', '2026-12-09', 'going', '20:00', '2026-12-10T01:00:00Z')
+  for (const input of [[early, late], [late, early]]) {
+    const { featured, comingUp } = selectUpcomingShows(input, today)
+    assert.equal(featured.id, 'early', 'the earliest upcoming Going show is featured')
+    assert.deepEqual(comingUp.map((s) => s.id), ['late'])
+  }
+})
+
+test('B-19: Maybe features only without a Going show; Coming up excludes the featured show and holds four', () => {
+  // Display times are deliberately in reverse chronological order.
+  const shows = [1, 2, 3, 4, 5, 6].map((n) => show('m' + n, '2026-12-12', 'maybe', `0${7 - n}:00`, `2026-12-12T1${n}:00:00Z`))
+  const maybeOnly = selectUpcomingShows(shows, today)
+  assert.equal(maybeOnly.featured.id, 'm1')
+  assert.deepEqual(maybeOnly.comingUp.map((s) => s.id), ['m2', 'm3', 'm4', 'm5'])
+  const going = show('g', '2026-12-30', 'going', '09:00', '2026-12-30T14:00:00Z')
+  const withGoing = selectUpcomingShows([...shows, going], today)
+  assert.equal(withGoing.featured.id, 'g', 'a later Going show still beats earlier Maybes')
+  assert.deepEqual(withGoing.comingUp.map((s) => s.id), ['m1', 'm2', 'm3', 'm4'])
+  assert.ok(!withGoing.comingUp.some((s) => s.id === 'g'))
+})
+
+test('B-19: equal start instants order by id, whatever the arrival order', () => {
+  const same = '2026-12-09T01:00:00Z'
+  const a = show('a', '2026-12-08', 'going', '20:00', same)
+  const b = show('b', '2026-12-08', 'maybe', '20:00', same)
+  const c = show('c', '2026-12-08', 'maybe', '20:00', '2026-12-09T01:00:00+00:00') // same instant, different text
+  for (const input of [[a, b, c], [c, b, a], [b, a, c]]) {
+    const { featured, comingUp } = selectUpcomingShows(input, today)
+    assert.equal(featured.id, 'a')
+    assert.deepEqual(comingUp.map((s) => s.id), ['b', 'c'])
+  }
+})
+
+test('B-19: the repeated hour when daylight saving ends keeps the real order', () => {
+  // 2026-11-01 01:30 happens twice in Boston: 05:30Z (EDT) and 06:30Z (EST). Date and time_local are
+  // identical, so only the instant separates them; the later one has the smaller id on purpose.
+  const first = show('b-first', '2026-11-01', 'maybe', '01:30', '2026-11-01T05:30:00Z')
+  const repeat = show('a-repeat', '2026-11-01', 'maybe', '01:30', '2026-11-01T06:30:00Z')
+  const after = show('c-after', '2026-11-01', 'maybe', '02:00', '2026-11-01T07:00:00Z')
+  for (const input of [[first, repeat, after], [after, repeat, first]]) {
+    const { featured, comingUp } = selectUpcomingShows(input, '2026-10-31')
+    assert.equal(featured.id, 'b-first')
+    assert.deepEqual(comingUp.map((s) => s.id), ['a-repeat', 'c-after'])
+  }
+})
+
+// ---- B-20: recent badges are deterministic when timestamps are equal ----
+
+test('B-20: equal unlock timestamps resolve by badge identity; reversing the input changes nothing', () => {
+  const stamp = '2026-12-01T12:00:00Z'
+  const tied = ['k5', 'k3', 'k1', 'k4', 'k2'].map((key) => badge(key, stamp))
+  const forward = selectRecentBadges(tied).map((b) => b.key)
+  assert.deepEqual(forward, ['k1', 'k2', 'k3'])
+  assert.deepEqual(selectRecentBadges([...tied].reverse()).map((b) => b.key), forward)
+  // A newer badge still leads; the tie only decides the remaining places.
+  const mixed = [...tied, badge('older', '2026-11-30T12:00:00Z'), badge('newest', '2026-12-02T08:00:00Z')]
+  assert.deepEqual(selectRecentBadges(mixed).map((b) => b.key), ['newest', 'k1', 'k2'])
+  assert.deepEqual(selectRecentBadges([...mixed].reverse()).map((b) => b.key), ['newest', 'k1', 'k2'])
+})
+
+test('B-20: the full timestamp orders badges that fall on the same Boston day', () => {
+  const morning = badge('morning', '2026-12-01T15:00:00Z')
+  const evening = badge('evening', '2026-12-01T23:00:00Z')
+  assert.equal(morning.earnedAt, evening.earnedAt, 'same calendar date')
+  for (const input of [[morning, evening], [evening, morning]]) {
+    assert.deepEqual(selectRecentBadges(input).map((b) => b.key), ['evening', 'morning'])
+  }
+})
+
+test('B-20: recentBadgesFrom keeps secret filtering and breaks ties by badge key and scope year', () => {
+  const stamp = '2026-12-01T12:00:00.000+00:00'
+  const rows = [
+    { badge_key: 'yearly_warrior', scope_year: 2026, unlocked_at: stamp },
+    { badge_key: 'secret_hidden', scope_year: null, unlocked_at: stamp },
+    { badge_key: 'yearly_warrior', scope_year: 2025, unlocked_at: stamp },
+    { badge_key: 'shows_5', scope_year: null, unlocked_at: stamp },
+    { badge_key: 'first_show', scope_year: null, unlocked_at: stamp },
+    { badge_key: 'shows_10', scope_year: null, unlocked_at: stamp },
+  ]
+  const forward = queries.recentBadgesFrom(rows)
+  assert.deepEqual(forward.map((b) => b.key), ['first_show|', 'shows_10|', 'shows_5|'])
+  assert.deepEqual(queries.recentBadgesFrom([...rows].reverse()).map((b) => b.key), forward.map((b) => b.key))
+  // Year-scoped rows of one badge separate by scope year (older year first for equal timestamps).
+  const scoped = rows.filter((row) => row.badge_key === 'yearly_warrior')
+  assert.deepEqual(queries.recentBadgesFrom(scoped).map((b) => b.key), ['yearly_warrior|2025', 'yearly_warrior|2026'])
+  assert.ok(forward.every((b) => b.unlockedAt === stamp), 'the full timestamp is preserved')
 })
 
 
@@ -113,6 +213,24 @@ test('plans: every read is the signed-in member, upcoming only, and bounded', as
   assert.equal(featured.date, '2026-12-27')
   assert.equal(featured.ticketUrl, null, 'an unusable ticket link is dropped')
   assert.deepEqual(comingUp.map((s) => s.id), ['m1', 'm2', 'm3', 'm4'])
+})
+
+test('B-19: plans keep the database order (date_time, id) even when time_local disagrees', async () => {
+  // The database returned these in chronological order; time_local text is in the opposite order.
+  const rows = [
+    { ...planRow('earlier', '2026-12-09T23:00:00Z'), time_local: '21:00' },
+    { ...planRow('later', '2026-12-10T01:00:00Z'), time_local: '20:00' },
+  ]
+  const { db } = mockDb((call) => ({ data: has(call, 'limit', 1) ? [rows[0]] : rows, error: null }))
+  const { featured, comingUp } = await queries.fetchPlans(db, USER, NOW)
+  assert.equal(featured.id, 'earlier')
+  assert.equal(featured.time, '21:00', 'the stored local time is still what is displayed')
+  assert.deepEqual(comingUp.map((s) => s.id), ['later'])
+  const recorder = mockDb(() => ({ data: [], error: null }))
+  await queries.fetchPlans(recorder.db, USER, NOW)
+  for (const call of recorder.calls) {
+    assert.deepEqual(call.ops.filter((o) => o[0] === 'order').map((o) => o[1]), ['date_time', 'id'], 'ordered by instant, then id')
+  }
 })
 
 test('plans: only Maybe shows features the earliest Maybe; nothing planned is a real empty result', async () => {
@@ -176,6 +294,29 @@ test('badges: own rows only; counts by unlock year; recent list names only publi
   const recent = queries.recentBadgesFrom(earned)
   assert.deepEqual(recent.map((b) => b.earnedAt), ['2026-11-20', '2025-05-01'])
   assert.ok(recent.every((b) => b.name && b.category), 'secret and unknown keys are not listed')
+})
+
+test('B-17: badges unlocked count by unlock date, lifetime and year-scoped records alike', () => {
+  const rows = [
+    { badge_key: 'first_show', scope_year: null, unlocked_at: '2026-03-01T12:00:00Z' },
+    { badge_key: 'yearly_warrior', scope_year: 2024, unlocked_at: '2026-12-01T12:00:00Z' }, // old year, evaluated this year
+    { badge_key: 'yearly_warrior', scope_year: 2026, unlocked_at: '2025-12-31T12:00:00Z' }, // scope_year is not the basis
+    { badge_key: 'yearly_warrior', scope_year: 2025, unlocked_at: '2026-01-01T03:00:00Z' }, // still Dec 31, 2025 in Boston
+    { badge_key: 'secret_hidden', scope_year: null, unlocked_at: '2026-06-01T12:00:00Z' },
+  ]
+  assert.deepEqual(queries.countBadges(rows, NOW), { allTime: 5, thisYear: 3 })
+  const source = readFileSync(new URL('../components/home/ActivityStats.tsx', import.meta.url), 'utf8')
+  assert.match(source, /Badges unlocked/)
+  assert.doesNotMatch(source, /Badges earned/)
+})
+
+test('B-18: the grid follows the visual order where supported, from one DOM, with no focus scripting', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const css = read('../components/home/home.css')
+  assert.match(css, /\.home-grid \{[^}]*reading-flow: grid-order;/)
+  for (const source of ['HomeDashboard', 'HomeShortcuts', 'HomeHeader', 'FeaturedShow', 'ComingUp', 'RecentBadges'].map((name) => read(`../components/home/${name}.tsx`))) {
+    assert.doesNotMatch(source, /tabIndex=\{?["']?[1-9]|\.focus\(/, 'no positive tabindex and no scripted focus')
+  }
 })
 
 test('releases: six newest from the community catalog inside the Music page window', async () => {
