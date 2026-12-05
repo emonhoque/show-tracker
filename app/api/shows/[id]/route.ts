@@ -4,6 +4,8 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { bostonToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/tickets'
+import { readShow } from '@/lib/show-read'
+import { showSeriesIdSchema } from '@/lib/series'
 import { discordService, type ShowData } from '@/lib/discord'
 import {
   validateTitle,
@@ -14,6 +16,32 @@ import {
   validateDate,
   validateTime
 } from '@/lib/validation'
+
+/** One show with the member's own RSVP, the community attendance and the member's private ticket record. */
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    const parsedId = uuidParam.safeParse((await params).id)
+    if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
+
+    const result = await readShow(supabase, user.id, parsedId.data)
+    if (result.status === 'missing') return NextResponse.json({ error: 'Show not found' }, { status: 404 })
+    if (result.status === 'error') return NextResponse.json({ error: 'Failed to fetch show' }, { status: 500 })
+
+    // Carries the caller's own RSVP and private ticket record.
+    return NextResponse.json(result.show, { headers: { 'Cache-Control': 'private, no-store' } })
+  } catch (error) {
+    console.error('API error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
 
 export async function DELETE(
   request: NextRequest,
@@ -85,7 +113,13 @@ export async function PUT(
     const parsedId = uuidParam.safeParse((await params).id)
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const id = parsedId.data
-    const { title, date_local, time_local, city, venue, ticket_url, ticket_provider, google_photos_url, poster_url, notes, show_artists } = await request.json()
+    const body = await request.json()
+    const { title, date_local, time_local, city, venue, ticket_url, ticket_provider, google_photos_url, poster_url, notes, show_artists } = body
+
+    // The series is changed only when the request names it (Edit Show always does). A request without the key leaves
+    // the show's series exactly as it is, so no other caller can detach a show by omission.
+    const seriesValidation = showSeriesIdSchema.safeParse(body.series_id ?? null)
+    if (!seriesValidation.success) return NextResponse.json({ error: 'Invalid series' }, { status: 400 })
 
 
     // Validate and sanitize all inputs
@@ -158,12 +192,14 @@ export async function PUT(
         google_photos_url: googlePhotosUrlValidation.sanitizedValue || null,
         poster_url: posterUrlValidation.sanitizedValue || null,
         notes: notesValidation.sanitizedValue || null,
-        show_artists: show_artists || []
+        show_artists: show_artists || [],
+        ...(Object.hasOwn(body, 'series_id') ? { series_id: seriesValidation.data || null } : {})
       })
       .eq('id', id)
       .select()
       .single()
 
+    if (error?.code === '23503') return NextResponse.json({ error: 'That series no longer exists' }, { status: 400 })
     if (error) {
       console.error('Database error:', error)
       return NextResponse.json(

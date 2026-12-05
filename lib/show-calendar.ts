@@ -35,3 +35,71 @@ export function showYearBounds(year: number): { start: Date; end: Date } {
     end: fromZonedTime(`${year + 1}-01-01T00:00:00`, SHOW_TIME_ZONE),
   }
 }
+
+// ---- Month view (Phase 5B, DEC-130) ---------------------------------------------------------------------
+// Everything below works on show-time-zone calendar dates written `yyyy-MM-dd` (and months `yyyy-MM`). Date
+// arithmetic on those strings uses UTC only to count days, so it never depends on the server or browser zone.
+
+/** `yyyy-MM`, years 2000 to 2100: the range the month view and its API accept. */
+export function parseMonth(value: string | null | undefined): { year: number; month: number } | null {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value ?? '')
+  if (!match) return null
+  const year = Number(match[1])
+  return year >= 2000 && year <= 2100 ? { year, month: Number(match[2]) } : null
+}
+
+/** A real calendar day, `yyyy-MM-dd`. */
+export function isCalendarDay(value: string | null | undefined): value is string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '')
+  if (!match || !parseMonth(`${match[1]}-${match[2]}`)) return false
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  return date.toISOString().slice(0, 10) === value
+}
+
+/** The show-time-zone month an instant falls in, `yyyy-MM`. */
+export const showMonthOf = (value: Date | string) => showDay(value).slice(0, 7)
+
+/** The month `delta` months from `month`. */
+export function shiftMonth(month: string, delta: number): string {
+  const parsed = parseMonth(month)
+  if (!parsed) throw new RangeError('Invalid month')
+  const index = parsed.year * 12 + (parsed.month - 1) + delta
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
+}
+
+/** Midnight at the start of `month` and of the next month (exclusive), as instants, in the show time zone. */
+export function monthBounds(month: string): { start: Date; end: Date } {
+  const parsed = parseMonth(month)
+  if (!parsed) throw new RangeError('Invalid month')
+  return {
+    start: fromZonedTime(`${month}-01T00:00:00`, SHOW_TIME_ZONE),
+    end: fromZonedTime(`${shiftMonth(month, 1)}-01T00:00:00`, SHOW_TIME_ZONE),
+  }
+}
+
+/** The days of `month` as Sunday-first weeks; `null` pads the days of neighbouring months. */
+export function monthGrid(month: string): Array<Array<string | null>> {
+  const parsed = parseMonth(month)
+  if (!parsed) throw new RangeError('Invalid month')
+  const days = new Date(Date.UTC(parsed.year, parsed.month, 0)).getUTCDate()
+  const lead = new Date(Date.UTC(parsed.year, parsed.month - 1, 1)).getUTCDay()
+  const cells: Array<string | null> = [
+    ...Array<null>(lead).fill(null),
+    ...Array.from({ length: days }, (_, index) => `${month}-${String(index + 1).padStart(2, '0')}`),
+  ]
+  while (cells.length % 7 !== 0) cells.push(null)
+  return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7))
+}
+
+/** Shows by show-time-zone day, each day in start order (then id). Each performance appears on its own day. */
+export function groupShowsByDay<T extends { id: string; date_time: string }>(shows: readonly T[]): Map<string, T[]> {
+  const byDay = new Map<string, T[]>()
+  for (const show of shows) {
+    const day = showDay(show.date_time)
+    byDay.set(day, [...(byDay.get(day) ?? []), show])
+  }
+  for (const list of byDay.values()) {
+    list.sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
+  }
+  return byDay
+}

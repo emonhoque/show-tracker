@@ -608,7 +608,7 @@ export function UiKit() {
         <ResponsiveFrame
           name="shows-toolbar"
           title="Shows toolbar"
-          description="Under 760px, full-width tabs and search sit above the layout switch and Filters. Expand Filters to see RSVP, sort and Group RSVP below them."
+          description="Under 760px, full-width tabs and search sit above the layout switch and Filters. Expand Filters to see RSVP and sort below them. The Filters panel also holds Group RSVP (Upcoming only) and Display options, with the device-local Group related shows switch."
           height={460}
           defaultViewport="820"
         />
@@ -643,6 +643,19 @@ export function UiKit() {
           description="Compact collapsed and expanded, and Detailed. Photos, initials fallbacks, long and duplicate names, large groups, unclaimed legacy identities and empty states. Use the layout switch inside the frame and the viewport switch above it."
           height={900}
           defaultViewport="1180"
+        />
+        <ResponsiveFrame
+          name="series-card"
+          title="Series card"
+          description="Shows of one series become one collapsed card with artwork (its own, or a poster from one of the dates), a link to the series page, the number of matching dates, their span and place, and your own attendance. The chevron expands it to the real show cards. A long name wraps."
+          height={620}
+        />
+        <ResponsiveFrame
+          name="show-calendar"
+          title="Calendar tab"
+          description="Month grid in Eastern dates: filled dots are upcoming, outlined dots are past, today is marked. Choose a day to list its shows below; each links to its show page. Check the grid at the phone width."
+          height={760}
+          defaultViewport="820"
         />
         <ResponsiveFrame
           name="dialog-form"

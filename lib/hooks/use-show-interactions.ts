@@ -1,0 +1,161 @@
+'use client'
+
+// The member's own interactions with one show (RSVP, the Phase 4A ticket question and editor, copy and duplicate),
+// shared by every surface that presents a show: the Shows list card, the dedicated show page and the series
+// page. The behaviour was moved out of components/ShowCard.tsx unchanged (Phase 5 extraction, DEC-130); nothing
+// here is specific to one layout. Identity always comes from the session on the server; this hook only calls the
+// existing routes.
+
+import { useRef, useState } from 'react'
+import { useToast } from '@/components/ui/toast'
+import { formatShowAsText, showUrl } from '@/lib/show-share'
+import { noTicket, type MyTicket } from '@/lib/tickets'
+import type { Show } from '@/lib/types'
+import type { TicketAnswer } from '@/components/TicketQuestion'
+
+type RsvpChoice = 'going' | 'maybe' | 'not_going' | null
+
+export interface ShowInteractionOptions {
+  show: Show
+  isPast: boolean
+  onRSVPUpdate?: (status: NonNullable<Show['myStatus']> | null) => void | Promise<void>
+  /** Called with the member's stored ticket record after the question or the editor saves it. */
+  onTicketUpdate?: (ticket: MyTicket) => void | Promise<void>
+  onDuplicate?: (show: Show) => void
+}
+
+export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onDuplicate }: ShowInteractionOptions) {
+  const [loading, setLoading] = useState(false)
+  // Opened only by selecting Going in this session (never because a Going RSVP already exists) and only while
+  // the member's question is still unresolved. Resolution is stored by the server, not here.
+  const [questionOpen, setQuestionOpen] = useState(false)
+  const [ticketEditorOpen, setTicketEditorOpen] = useState(false)
+  const ticketOpener = useRef<'line' | 'menu'>('menu')
+  // The element that holds the RSVP controls: focus returns to its Going button after an answer.
+  const communityRef = useRef<HTMLDivElement>(null)
+  const { showToast } = useToast()
+
+  const userStatus = show.myStatus ?? null
+  const ticket = show.myTicket ?? noTicket
+  const showQuestion = questionOpen && !ticket.questionResolved && userStatus === 'going' && !isPast
+
+  const handleCopyShowInfo = async () => {
+    try {
+      await navigator.clipboard.writeText(formatShowAsText(show, window.location.origin))
+      showToast({ title: 'Show info copied', type: 'success' })
+    } catch (error) {
+      console.error('Failed to copy text:', error)
+      showToast({ title: 'Copy Failed', description: 'Failed to copy show info', type: 'error', duration: 3000 })
+    }
+  }
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(showUrl(window.location.origin, show.id))
+      showToast({ title: 'Link Copied', description: 'Show link copied to clipboard', type: 'success', duration: 3000 })
+    } catch (error) {
+      console.error('Failed to copy link:', error)
+      showToast({ title: 'Copy Failed', description: 'Failed to copy show link', type: 'error', duration: 3000 })
+    }
+  }
+
+  const handleDuplicate = async () => {
+    if (!onDuplicate) return
+    setLoading(true)
+    try {
+      const response = await fetch(`/api/shows/${show.id}/duplicate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      })
+      if (!response.ok) {
+        const error = await response.json()
+        showToast({ title: 'Duplicate Failed', description: error.error || 'Failed to duplicate show', type: 'error', duration: 4000 })
+        return
+      }
+      onDuplicate(await response.json())
+    } catch (error) {
+      console.error('Error duplicating show:', error)
+      showToast({ title: 'Duplicate Failed', description: 'Failed to duplicate show', type: 'error', duration: 4000 })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleRSVP = async (status: RsvpChoice) => {
+    if (loading) return
+    setLoading(true)
+    try {
+      if (status) {
+        // Add or update RSVP: identity comes from the session server-side
+        const response = await fetch('/api/rsvp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ show_id: show.id, status }),
+        })
+        if (!response.ok) {
+          const error = await response.json()
+          showToast({ title: 'RSVP Failed', description: error.error || 'Failed to save RSVP', type: 'error', duration: 4000 })
+          return
+        }
+      } else {
+        // Remove RSVP completely
+        const response = await fetch('/api/rsvp/remove', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ show_id: show.id }),
+        })
+        if (!response.ok) {
+          const error = await response.json()
+          showToast({ title: 'RSVP Failed', description: error.error || 'Failed to remove RSVP', type: 'error', duration: 4000 })
+          return
+        }
+      }
+
+      // The RSVP is saved. The ticket question is a separate, optional step that never blocks or undoes it.
+      setQuestionOpen(status === 'going' && !isPast && !ticket.questionResolved)
+
+      // Update RSVPs after successful API call
+      await onRSVPUpdate?.(status)
+    } catch (error) {
+      console.error('Error saving RSVP:', error)
+      showToast({ title: 'RSVP Failed', description: 'Failed to save RSVP', type: 'error', duration: 4000 })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Stores the answer. Throws on failure so the question stays open and offers a retry; the RSVP is unaffected.
+  const answerTicketQuestion = async (answer: TicketAnswer) => {
+    const response = await fetch(`/api/shows/${show.id}/ticket`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answer }),
+    })
+    if (!response.ok) throw new Error('ticket answer failed')
+    const data = await response.json() as { ticket: MyTicket }
+    await onTicketUpdate?.(data.ticket)
+    setQuestionOpen(false)
+    // The pressed button is gone; put keyboard focus back on the Going control.
+    requestAnimationFrame(() => communityRef.current?.querySelector<HTMLElement>('[data-status="going"]')?.focus())
+  }
+
+  const openTicketEditor = (opener: 'line' | 'menu') => {
+    ticketOpener.current = opener
+    setTicketEditorOpen(true)
+  }
+
+  // The opener is the status line or an item of the actions menu (closed, so not focusable): return to the
+  // status line while it exists, otherwise to the menu button that opened the item.
+  const restoreTicketFocus = () => {
+    const scope = communityRef.current?.closest('article') ?? communityRef.current?.closest('main')
+    const line = ticketOpener.current === 'line' ? scope?.querySelector<HTMLElement>('.show-ticket-status') : null
+    return line ?? scope?.querySelector<HTMLElement>('button[aria-label^="More options for"]') ?? null
+  }
+
+  return {
+    loading, userStatus, ticket, showQuestion,
+    communityRef,
+    handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLink, handleDuplicate,
+    ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
+  }
+}

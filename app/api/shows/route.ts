@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { bostonToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/tickets'
+import { showSeriesIdSchema } from '@/lib/series'
 import { discordService, ShowData } from '@/lib/discord'
 import {
   validateTitle,
@@ -22,6 +23,10 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json()
     const { title, date_local, time_local, city, venue, ticket_url, ticket_provider, google_photos_url, poster_url, notes, show_artists } = body
+
+    // Optional series (Phase 5C): assigned only when the member chose one; never inferred.
+    const seriesValidation = showSeriesIdSchema.safeParse(body.series_id ?? null)
+    if (!seriesValidation.success) return NextResponse.json({ error: 'Invalid series' }, { status: 400 })
 
     // Validate and sanitize all inputs
     const titleValidation = validateTitle(title)
@@ -94,12 +99,14 @@ export async function POST(request: NextRequest) {
           google_photos_url: googlePhotosUrlValidation.sanitizedValue || null,
           poster_url: posterUrlValidation.sanitizedValue || null,
           notes: notesValidation.sanitizedValue || null,
-          show_artists: show_artists || []
+          show_artists: show_artists || [],
+          series_id: seriesValidation.data || null
         }
       ])
       .select()
       .single()
 
+    if (error?.code === '23503') return NextResponse.json({ error: 'That series no longer exists' }, { status: 400 })
     if (error) {
       console.error('Database error:', error)
       return NextResponse.json(

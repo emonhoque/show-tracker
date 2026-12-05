@@ -55,7 +55,7 @@ export function HomeDashboard({ displayName, avatarUrl, today, plans, attendance
         </div>
 
         <section aria-labelledby="home-coming-up-title" className="home-area-coming">
-          <SectionHeader id="home-coming-up-title" title="Coming up" href="/shows" linkLabel="All shows" />
+          <SectionHeader id="home-coming-up-title" title="Coming up" href="/shows" linkLabel="All shows" secondaryHref="/shows?view=calendar" secondaryLabel="Calendar" />
           <Suspense fallback={<RowsSkeleton label="Loading upcoming shows" rows={3} rowHeight={80} />}>
             <ComingUpBody plans={plans} today={today} />
           </Suspense>

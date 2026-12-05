@@ -8,6 +8,14 @@ export interface ShowArtist {
   spotify_url: string
 }
 
+/** The shared information of a series (Phase 5C). A series is a display and navigation container only. */
+export interface SeriesRef {
+  id: string
+  name: string
+  description?: string | null
+  artwork_url?: string | null
+}
+
 export interface Show {
   id: string
   title: string
@@ -24,6 +32,10 @@ export interface Show {
   poster_url?: string | null
   notes?: string | null
   show_artists?: ShowArtist[]
+  /** The one series this show belongs to (assigned manually), or null. */
+  series_id?: string | null
+  /** The series' shared information, embedded by the list and show reads. */
+  series?: SeriesRef | null
   created_at: string
   // Set by /api/shows/upcoming and /api/shows/past from the session user's
   // own RSVP row; never trust a client-supplied name for this (P1-25).

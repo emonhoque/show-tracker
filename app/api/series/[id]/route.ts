@@ -1,0 +1,105 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { uuidParam } from '@/lib/api-schemas'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { SERIES_COLUMNS, seriesPatchSchema } from '@/lib/series'
+import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+const PRIVATE = { 'Cache-Control': 'private, no-store' }
+type Ctx = { params: Promise<{ id: string }> }
+
+async function seriesExists(supabase: SupabaseClient, id: string) {
+  const { data } = await supabase.from('show_series').select('id').eq('id', id).maybeSingle()
+  return Boolean(data)
+}
+
+/** A series with all of its dates in chronological order, each with the member's own RSVP and ticket data. */
+export async function GET(_request: NextRequest, { params }: Ctx) {
+  try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const id = uuidParam.safeParse((await params).id)
+    if (!id.success) return NextResponse.json({ error: 'Invalid series ID' }, { status: 400 })
+
+    const { data: series, error } = await supabase.from('show_series').select(SERIES_COLUMNS).eq('id', id.data).maybeSingle()
+    if (error) {
+      console.error('Database error:', error)
+      return NextResponse.json({ error: 'Failed to fetch series' }, { status: 500 })
+    }
+    if (!series) return NextResponse.json({ error: 'Series not found' }, { status: 404 })
+
+    const { data: rows, error: showsError } = await supabase
+      .from('shows')
+      .select(SHOW_WITH_MEMBER_DATA)
+      .eq('show_ticket_private.user_id', user.id)
+      .eq('series_id', id.data)
+      .order('date_time', { ascending: true })
+      .order('id', { ascending: true })
+    if (showsError) {
+      console.error('Database error:', showsError)
+      return NextResponse.json({ error: 'Failed to fetch series shows' }, { status: 500 })
+    }
+    const shows = await shapeShows(supabase, (rows ?? []) as unknown as Parameters<typeof shapeShows>[1], user.id)
+    return NextResponse.json({ series, shows }, { headers: PRIVATE })
+  } catch (error) {
+    console.error('API error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
+
+export async function PATCH(request: NextRequest, { params }: Ctx) {
+  try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const id = uuidParam.safeParse((await params).id)
+    if (!id.success) return NextResponse.json({ error: 'Invalid series ID' }, { status: 400 })
+
+    let body: unknown
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
+    }
+    const parsed = seriesPatchSchema.safeParse(body)
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid series' }, { status: 400 })
+
+    const { data, error } = await supabase.from('show_series').update(parsed.data).eq('id', id.data).select(SERIES_COLUMNS).maybeSingle()
+    if (error) {
+      console.error('Database error:', error)
+      return NextResponse.json({ error: 'Failed to update series' }, { status: 500 })
+    }
+    if (!data) return NextResponse.json({ error: 'Series not found' }, { status: 404 })
+    return NextResponse.json({ series: data }, { headers: PRIVATE })
+  } catch (error) {
+    console.error('API error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
+
+/**
+ * Admin-only, decided by the database (RLS), not by this route and not through the service role. The shows stay;
+ * the foreign key sets their series to none, so attendance, expenses, badges and show counts are untouched.
+ */
+export async function DELETE(_request: NextRequest, { params }: Ctx) {
+  try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    const id = uuidParam.safeParse((await params).id)
+    if (!id.success) return NextResponse.json({ error: 'Invalid series ID' }, { status: 400 })
+
+    const { data, error } = await supabase.from('show_series').delete().eq('id', id.data).select('id')
+    if (error) {
+      console.error('Database error:', error)
+      return NextResponse.json({ error: 'Failed to delete series' }, { status: 500 })
+    }
+    if ((data?.length ?? 0) === 0) {
+      // Nothing deleted: it is gone already, or RLS withheld the delete from a non-admin.
+      if (await seriesExists(supabase, id.data)) return NextResponse.json({ error: 'Only admins can delete a series' }, { status: 403 })
+      return NextResponse.json({ error: 'Series not found' }, { status: 404 })
+    }
+    return NextResponse.json({ success: true }, { headers: PRIVATE })
+  } catch (error) {
+    console.error('API error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}

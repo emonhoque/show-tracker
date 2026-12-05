@@ -16,34 +16,43 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { NativeSelect } from '@/components/ui/select'
 import { Field, FieldError } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
-import { ShowArtist } from '@/lib/types'
+import type { SeriesRef, Show, ShowArtist } from '@/lib/types'
 import { ShowArtistsManager } from '@/components/ShowArtistsManager'
 import { TicketProviderField } from '@/components/TicketProviderField'
+import { SeriesField } from '@/components/SeriesField'
 
 interface AddShowModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   onShowAdded: () => void
+  /**
+   * "Add date" from a series: starts from this show's details (never its date or time, which stay blank) and puts
+   * the new show in `seriesId`. The caller remounts the modal (a new `key`) each time it opens with a different start.
+   */
+  startFrom?: Show | null
+  seriesId?: string
 }
 
-export function AddShowModal({ open, onOpenChange, onShowAdded }: AddShowModalProps) {
+export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, seriesId }: AddShowModalProps) {
   const [formData, setFormData] = useState({
-    title: '',
+    title: startFrom?.title ?? '',
     date_local: '',
     time_local: '',
-    city: 'Boston',
-    venue: '',
-    ticket_url: '',
-    ticket_provider: '',
-    poster_url: '',
-    notes: ''
+    city: startFrom?.city ?? 'Boston',
+    venue: startFrom?.venue ?? '',
+    ticket_url: startFrom?.ticket_url ?? '',
+    ticket_provider: startFrom?.ticket_provider ?? '',
+    poster_url: startFrom?.poster_url ?? '',
+    notes: startFrom?.notes ?? '',
+    series_id: seriesId ?? ''
   })
-  const [showArtists, setShowArtists] = useState<ShowArtist[]>([])
+  const [createdSeries, setCreatedSeries] = useState<SeriesRef | null>(null)
+  const [showArtists, setShowArtists] = useState<ShowArtist[]>(startFrom?.show_artists ?? [])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [uploading, setUploading] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(startFrom?.poster_url ?? null)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -137,7 +146,8 @@ export function AddShowModal({ open, onOpenChange, onShowAdded }: AddShowModalPr
         ticket_url: '',
         ticket_provider: '',
         poster_url: '',
-        notes: ''
+        notes: '',
+        series_id: seriesId ?? ''
       })
       setShowArtists([])
       setSelectedFile(null)
@@ -146,7 +156,11 @@ export function AddShowModal({ open, onOpenChange, onShowAdded }: AddShowModalPr
       onShowAdded()
     } catch (error) {
       console.error('Error creating show:', error)
-      setError(error instanceof Error ? error.message : 'Failed to create show')
+      const message = error instanceof Error ? error.message : 'Failed to create show'
+      // A series made from this form already exists even though the show did not save: say so, and keep it selected.
+      setError(createdSeries && createdSeries.id === formData.series_id
+        ? `${message} The series “${createdSeries.name}” was created and is still selected, so saving again adds this show to it.`
+        : message)
     } finally {
       setSaving(false)
     }
@@ -303,6 +317,9 @@ export function AddShowModal({ open, onOpenChange, onShowAdded }: AddShowModalPr
                   required
               />
               </Field>
+
+            <SeriesField value={formData.series_id} onChange={(next) => handleChange('series_id', next)}
+              onCreated={setCreatedSeries} disabled={saving} />
 
             {/* Show Artists Management */}
             <ShowArtistsManager

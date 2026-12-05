@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Music, Plus } from 'lucide-react'
 import { PrivacyToggle, FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { MerchFilters } from '@/components/MerchFilters'
@@ -26,6 +26,9 @@ import { NativeSelect } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Tabs } from '@/components/ui/tabs'
 import { MerchCard } from '@/components/MerchCard'
+import { SeriesCard } from '@/components/SeriesCard'
+import { ShowCalendar } from '@/components/ShowCalendar'
+import { showMonthOf } from '@/lib/show-calendar'
 import { matchesSearch } from '@/lib/search'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { afterRsvp, noTicket, type MyTicket } from '@/lib/tickets'
@@ -81,6 +84,7 @@ function ShowsToolbarFrame() {
   const [sort, setSort] = useState<ShowSort>('soonest')
   const [open, setOpen] = useState(false)
   const [compact, setCompact] = useState(false)
+  const [grouped, setGrouped] = useState(true)
   const [status, setStatus] = useState(new Set(['all']))
   const [people, setPeople] = useState<Set<string>>(new Set())
   const toggle = (setter: typeof setStatus) => (value: string) =>
@@ -116,6 +120,8 @@ function ShowsToolbarFrame() {
           hasGroupFilters={hasGroup}
           isCompact={compact}
           onCompactChange={setCompact}
+          grouped={grouped}
+          onGroupedChange={setGrouped}
           selectedStatusFilters={status}
           selectedPeopleFilters={people}
           availableAttendees={syntheticAttendees}
@@ -334,6 +340,57 @@ function ShowCardsFrame() {
   )
 }
 
+const kitSeries = { id: 'kit-series', name: 'Sample Festival Weekend', description: null, artwork_url: null }
+const kitLongSeries = { id: 'kit-series-long', name: 'An Exceptionally Long Series Name That Must Wrap Instead Of Overflowing Its Card On A Narrow Phone', description: null, artwork_url: null }
+
+/** The series card of the Shows list: collapsed by default, expanding to the real show cards (here the kit card). */
+function SeriesCardFrame() {
+  const [open, setOpen] = useState<Record<string, boolean>>({ 'kit-series-long': false, 'kit-series': false })
+  const dates = (prefix: string, series: typeof kitSeries): Show[] => [12, 13].map((day) => ({
+    ...syntheticShow, id: `${prefix}-${day}`, title: `${syntheticShow.title} · night ${day - 11}`,
+    date_time: `2027-06-${day}T23:00:00Z`, series_id: series.id, series,
+  }))
+  return (
+    <main className="show-page grid gap-4 py-4">
+      <p className="text-sm text-muted-foreground">A series with two or more matching dates is one card, collapsed by default. Expand it to reach each date&apos;s own card.</p>
+      <div className="show-list">
+        {[kitSeries, kitLongSeries].map((series) => (
+          <SeriesCard key={series.id} series={series} shows={dates(series.id, series)} isPast={false}
+            expanded={open[series.id] ?? false} onExpandedChange={(expanded) => setOpen((current) => ({ ...current, [series.id]: expanded }))}
+            renderShow={(show) => <KitShowCard show={show} rsvps={syntheticRsvps} compact />} />
+        ))}
+      </div>
+    </main>
+  )
+}
+
+/** The Calendar tab: the real ShowCalendar with a synthetic month, served to it by a stand-in for /api/shows/month. */
+function ShowCalendarFrame() {
+  const [month, setMonth] = useState(() => showMonthOf(new Date()))
+  const [day, setDay] = useState<string | null>(null)
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const original = window.fetch
+    window.fetch = async (input, init) => {
+      const url = new URL(String(input), window.location.href)
+      if (url.pathname !== '/api/shows/month') return original(input, init)
+      const requested = url.searchParams.get('month') ?? month
+      const at = (dayOfMonth: string, hour: string, id: string): Show => ({
+        ...syntheticShow, id: `kit-${id}-${requested}`, title: `Sample Night ${id}`, date_time: `${requested}-${dayOfMonth}T${hour}:00:00Z`,
+      })
+      return Response.json({ month: requested, shows: [at('05', '23', 'A'), at('05', '23', 'B'), at('12', '23', 'C'), at('21', '01', 'D'), at('28', '23', 'E')] })
+    }
+    queueMicrotask(() => setReady(true))
+    return () => { window.fetch = original }
+  }, [month])
+  if (!ready) return null
+  return (
+    <main className="show-page grid gap-4 py-4">
+      <ShowCalendar month={month} day={day} onMonthChange={(next) => { setMonth(next); setDay(null) }} onDayChange={setDay} />
+    </main>
+  )
+}
+
 function DialogFormFrame() {
   const [open, setOpen] = useState(false)
   const [provider, setProvider] = useState('')
@@ -388,6 +445,8 @@ const frames: Record<FrameName, () => ReactNode> = {
   'merch-toolbar': MerchToolbarFrame,
   'card-actions': CardActionsFrame,
   'show-cards': ShowCardsFrame,
+  'series-card': SeriesCardFrame,
+  'show-calendar': ShowCalendarFrame,
   'dialog-form': DialogFormFrame,
   'dialog-confirm': DialogConfirmFrame,
 }

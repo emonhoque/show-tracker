@@ -6,6 +6,7 @@ import { ActionButton } from '@/components/ui/button'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { NativeSelect } from '@/components/ui/select'
+import { Switch } from '@/components/ui/form'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RSVPFilter } from '@/components/RSVPFilter'
 import type { MemberIdentity } from '@/lib/types'
@@ -13,8 +14,10 @@ import type { MemberIdentity } from '@/lib/types'
 export type ShowSort = 'soonest' | 'latest'
 
 interface ShowsToolbarProps {
-  /** Past shows are listed (changes the sort wording and hides Group RSVP). */
+  /** Past shows are listed (changes the sort wording and limits Group RSVP to Upcoming). */
   viewingPast: boolean
+  /** The Calendar tab is selected: only the view tabs apply to it (search, filters and layout belong to the lists). */
+  viewingCalendar?: boolean
   searchQuery: string
   onSearchChange: (value: string) => void
   myRsvpFilter: string
@@ -28,6 +31,9 @@ interface ShowsToolbarProps {
   hasGroupFilters: boolean
   isCompact: boolean
   onCompactChange: (compact: boolean) => void
+  /** Device-local "Group related shows" display option (Filters > Display options). Not a filter. */
+  grouped: boolean
+  onGroupedChange: (grouped: boolean) => void
   selectedStatusFilters: Set<string>
   selectedPeopleFilters: Set<string>
   availableAttendees: MemberIdentity[]
@@ -45,6 +51,7 @@ interface ShowsToolbarProps {
  */
 export function ShowsToolbar({
   viewingPast,
+  viewingCalendar = false,
   searchQuery,
   onSearchChange,
   myRsvpFilter,
@@ -57,6 +64,8 @@ export function ShowsToolbar({
   hasGroupFilters,
   isCompact,
   onCompactChange,
+  grouped,
+  onGroupedChange,
   selectedStatusFilters,
   selectedPeopleFilters,
   availableAttendees,
@@ -66,6 +75,7 @@ export function ShowsToolbar({
 }: ShowsToolbarProps) {
   const filtersId = useId()
   const groupId = useId()
+  const groupedLabelId = useId()
   // Each breakpoint keeps its layout switch in keyboard order. Both instances share the same value.
   const densityControl = (className: string) => (
     <SegmentedControl label="Show layout" value={isCompact ? 'compact' : 'detailed'}
@@ -76,10 +86,12 @@ export function ShowsToolbar({
 
   return (
     <div className="show-toolbar">
-      <TabsList aria-label="Upcoming or past shows">
+      <TabsList aria-label="Show views">
         <TabsTrigger value="upcoming">Upcoming</TabsTrigger>
         <TabsTrigger value="past">Past</TabsTrigger>
+        <TabsTrigger value="calendar">Calendar</TabsTrigger>
       </TabsList>
+      {!viewingCalendar && <>
       <SearchField
         value={searchQuery}
         onValueChange={onSearchChange}
@@ -111,29 +123,38 @@ export function ShowsToolbar({
           <option value="soonest">Date: {viewingPast ? 'earliest' : 'soonest'} first</option>
           <option value="latest">Date: latest first</option>
         </NativeSelect>
-        {!viewingPast && (
-          <ActionButton type="button" className="show-filter-trigger show-filter-trigger-desktop"
-            aria-expanded={filtersOpen} aria-controls={groupId} onClick={() => onFiltersOpenChange(!filtersOpen)}
-            aria-label={hasGroupFilters ? 'Group RSVP, active group filters' : undefined}>
-            <ListFilter aria-hidden="true" />
-            Group RSVP
-            {hasGroupFilters && <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />}
-          </ActionButton>
-        )}
+        <ActionButton type="button" className="show-filter-trigger show-filter-trigger-desktop"
+          aria-expanded={filtersOpen} aria-controls={groupId} onClick={() => onFiltersOpenChange(!filtersOpen)}
+          aria-label={hasGroupFilters ? 'Filters, active group filters' : undefined}>
+          <ListFilter aria-hidden="true" />
+          Filters
+          {hasGroupFilters && <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />}
+        </ActionButton>
         {densityControl('show-density-desktop')}
-        {!viewingPast && (
-            <div className="shows-group-panel" id={groupId} hidden={!filtersOpen}>
-              <RSVPFilter
-                selectedStatusFilters={selectedStatusFilters}
-                selectedPeopleFilters={selectedPeopleFilters}
-                availableAttendees={availableAttendees}
-                onStatusFilterToggle={onStatusFilterToggle}
-                onPeopleFilterToggle={onPeopleFilterToggle}
-                onClearAllFilters={onClearAllFilters}
-              />
+        <div className="shows-group-panel" id={groupId} hidden={!filtersOpen}>
+          {!viewingPast && (
+            <RSVPFilter
+              selectedStatusFilters={selectedStatusFilters}
+              selectedPeopleFilters={selectedPeopleFilters}
+              availableAttendees={availableAttendees}
+              onStatusFilterToggle={onStatusFilterToggle}
+              onPeopleFilterToggle={onPeopleFilterToggle}
+              onClearAllFilters={onClearAllFilters}
+            />
+          )}
+          <div className="shows-display-options" role="group" aria-labelledby={`${groupedLabelId}-heading`}>
+            <h3 id={`${groupedLabelId}-heading`} className="shows-display-heading">Display options</h3>
+            <div className="shows-display-row">
+              <span id={groupedLabelId}>
+                Group related shows
+                <span className="shows-display-hint">Shows in the same series appear as one card. Saved on this device.</span>
+              </span>
+              <Switch checked={grouped} onCheckedChange={onGroupedChange} aria-labelledby={groupedLabelId} />
             </div>
-        )}
+          </div>
+        </div>
       </div>
+      </>}
     </div>
   )
 }

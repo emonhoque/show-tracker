@@ -57,6 +57,9 @@ const stubs = {
   'server-only': '',
   'next/navigation': 'export function redirect(path) { throw new Error(path) }',
   'next/headers': 'export const cookies = async () => ({ get() {}, set(...a) { (globalThis.routeTestCookieOps ??= []).push(["set", ...a]) }, delete(...a) { (globalThis.routeTestCookieOps ??= []).push(["delete", ...a]) } }); export const headers = async () => new Headers({ origin: "http://localhost" })',
+  // Link renders a plain anchor: the real component needs the App Router context.
+  'next/link': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
+    export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
     export default imageModule.default`,
   './oauth-provider-button.css': '',

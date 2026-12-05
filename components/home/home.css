@@ -143,6 +143,8 @@
 
 .home-section-link { margin-inline-end: -8px; color: var(--muted-foreground); }
 .home-section-link:hover { color: var(--foreground); }
+/* Two links in one header (Coming up: All shows, Calendar): only the last one hangs into the margin. */
+.home-section-link:has(+ .home-section-link) { margin-inline-end: 0; }
 
 .home-quiet {
   color: var(--muted-foreground);
