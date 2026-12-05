@@ -5,6 +5,7 @@
    The markup is in desktop reading order so keyboard focus matches what a desktop
    viewer sees. Under 1024px the cells are reordered with `order` (no positive
    tabindex): featured, Coming up, activity, New music, Recent badges.
+   `reading-flow: grid-order` on `.home-grid` makes focus follow that order where supported.
 
    `.home-page` is a plain block so the mobile header (E2) can be sticky: a sticky
    element cannot move inside a grid track, so the header is a sibling of the grid
@@ -23,6 +24,11 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   padding-top: 6px;
+  /* Progressive enhancement (B-18): where supported (Chromium 137+), keyboard focus follows the
+     `order`-adjusted visual order below 1024px. Browsers without it ignore the line and keep DOM
+     order, which is the desktop reading order and still reaches every control. From 1024px every
+     cell has order 0, so this changes nothing on desktop. */
+  reading-flow: grid-order;
 }
 
 .home-grid > * { min-width: 0; }

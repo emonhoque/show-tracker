@@ -82,6 +82,7 @@ function toDashboardShow(row: PlanRow): DashboardShow | null {
   return {
     id: row.id,
     title: row.title,
+    startsAt: row.date_time,
     date: showDay(row.date_time),
     time: row.time_local,
     venue: row.venue,
@@ -172,7 +173,11 @@ export async function fetchEarnedBadges(db: Db, userId: string): Promise<EarnedB
   return rows
 }
 
-/** Earned badges in the current calendar year (by unlock date) and in total. Secret artist badges count. */
+/**
+ * Badges unlocked in the current calendar year and in total, by the recorded `unlocked_at` (not the
+ * qualification year in `scope_year`). Every owned unlock record counts, lifetime and year-scoped,
+ * secret artist badges included. Historical timestamps are used as stored.
+ */
 export function countBadges(rows: readonly EarnedBadgeRow[], now: Date): BadgeCounts {
   const year = showDay(now).slice(0, 4)
   return { allTime: rows.length, thisYear: rows.filter((row) => showDay(row.unlocked_at).startsWith(year)).length }
@@ -190,6 +195,7 @@ export function recentBadgesFrom(rows: readonly EarnedBadgeRow[]): DashboardBadg
       key: `${row.badge_key}|${row.scope_year ?? ''}`,
       name: row.scope_year ? `${definition.name} (${row.scope_year})` : definition.name,
       category: definition.category,
+      unlockedAt: row.unlocked_at,
       earnedAt: showDay(row.unlocked_at),
       imageUrl: getBadgeImageUrl(row.badge_key),
     }]

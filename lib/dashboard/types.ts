@@ -11,9 +11,11 @@ export type DashboardRsvp = 'going' | 'maybe'
 export interface DashboardShow {
   id: string
   title: string
-  /** Calendar date of the show in the app's show time zone (Boston), `YYYY-MM-DD`. */
+  /** The authoritative start instant (`shows.date_time`, as stored). The only key used to order shows. */
+  startsAt: string
+  /** Calendar date of the show in the app's show time zone (Boston), `YYYY-MM-DD`. Presentation only. */
   date: string
-  /** 24-hour `HH:MM` as entered for the show, or null when missing or unreadable. */
+  /** 24-hour `HH:MM` as entered for the show, or null when missing or unreadable. Presentation only, never ordering. */
   time: string | null
   venue: string
   city: string
@@ -52,7 +54,9 @@ export interface DashboardBadge {
   key: string
   name: string
   category: BadgeCategory
-  /** Calendar date earned in the show time zone, `YYYY-MM-DD`. */
+  /** The full `unlocked_at` timestamp, as stored. Orders badges; `key` breaks ties. */
+  unlockedAt: string
+  /** Calendar date unlocked in the show time zone, `YYYY-MM-DD`. Presentation only. */
   earnedAt: string
   imageUrl: string | null
 }

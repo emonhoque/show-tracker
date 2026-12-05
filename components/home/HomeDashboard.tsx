@@ -108,8 +108,8 @@ async function ActivityBody({ attendance, earnedBadges }: Pick<HomeDashboardProp
   return (
     <ActivityStats
       year={year}
-      thisYear={{ ...thisYear, badgesEarned: counts.thisYear }}
-      allTime={{ ...allTime, badgesEarned: counts.allTime }}
+      thisYear={{ ...thisYear, badgesUnlocked: counts.thisYear }}
+      allTime={{ ...allTime, badgesUnlocked: counts.allTime }}
     />
   )
 }
