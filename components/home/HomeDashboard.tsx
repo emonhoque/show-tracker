@@ -1,0 +1,127 @@
+import { Suspense } from 'react'
+import type {
+  AttendanceStats, BadgeCounts, DashboardBadge, DashboardPlans, Loaded,
+} from '@/lib/dashboard/types'
+import { firstName } from '@/lib/dashboard/format'
+import type { Release } from '@/lib/types'
+import { ActivityStats } from './ActivityStats'
+import { ComingUp } from './ComingUp'
+import { FeaturedShow } from './FeaturedShow'
+import { FeaturedSkeleton, ReleasesSkeleton, RowsSkeleton, StatsSkeleton } from './HomeSkeletons'
+import { HomeHeader } from './HomeHeader'
+import { HomeShortcuts } from './HomeShortcuts'
+import { NewMusic } from './NewMusic'
+import { RecentBadges } from './RecentBadges'
+import { SectionError } from './SectionError'
+import { SectionHeader } from './SectionHeader'
+import './home.css'
+
+interface HomeDashboardProps {
+  displayName: string | null
+  avatarUrl: string | null
+  today: string
+  /** Each read starts before render and never rejects: a failure arrives as `{ ok: false }`. */
+  plans: Promise<Loaded<DashboardPlans>>
+  attendance: Promise<Loaded<AttendanceStats>>
+  earnedBadges: Promise<Loaded<{ counts: BadgeCounts; recent: DashboardBadge[] }>>
+  releases: Promise<Loaded<Release[]>>
+}
+
+/**
+ * Personalized Home (Concept B, Editorial). The markup is in desktop reading order (greeting,
+ * featured show, activity, Coming up, Recent badges, New music) so keyboard focus follows what a
+ * desktop viewer sees; below 1024px home.css reorders the cells to the mobile order.
+ * Below 1024px only, a sticky branded header (E2) leads the page and a shortcut row follows the
+ * greeting; both are display:none from 1024px, so desktop markup, order and focus are unchanged.
+ * Headings render at once and each body streams in behind its own skeleton.
+ */
+export function HomeDashboard({ displayName, avatarUrl, today, plans, attendance, earnedBadges, releases }: HomeDashboardProps) {
+  const greetingName = firstName(displayName)
+  return (
+    <main id="main-content" tabIndex={-1} className="home-page">
+      <HomeHeader displayName={displayName} avatarUrl={avatarUrl} />
+      <div className="home-grid">
+        <div className="home-intro">
+          <h1 className="home-greeting">{greetingName ? `Welcome back, ${greetingName}.` : 'Welcome back.'}</h1>
+          <HomeShortcuts />
+        </div>
+
+        <div className="home-area-featured">
+          <Suspense fallback={<FeaturedSkeleton />}><FeaturedBody plans={plans} today={today} /></Suspense>
+        </div>
+
+        <div className="home-area-stats">
+          <Suspense fallback={<StatsSkeleton />}><ActivityBody attendance={attendance} earnedBadges={earnedBadges} /></Suspense>
+        </div>
+
+        <section aria-labelledby="home-coming-up-title" className="home-area-coming">
+          <SectionHeader id="home-coming-up-title" title="Coming up" href="/shows" linkLabel="All shows" />
+          <Suspense fallback={<RowsSkeleton label="Loading upcoming shows" rows={3} rowHeight={80} />}>
+            <ComingUpBody plans={plans} today={today} />
+          </Suspense>
+        </section>
+
+        <section aria-labelledby="home-badges-title" className="home-area-badges">
+          <SectionHeader id="home-badges-title" title="Recent badges" href="/my-profile/badges" linkLabel="All badges" />
+          <Suspense fallback={<RowsSkeleton label="Loading recent badges" rows={3} rowHeight={68} />}>
+            <BadgesBody earnedBadges={earnedBadges} />
+          </Suspense>
+        </section>
+
+        <section aria-labelledby="home-music-title" className="home-area-music">
+          <SectionHeader id="home-music-title" title="New music" href="/music" linkLabel="All releases" />
+          <Suspense fallback={<ReleasesSkeleton />}><MusicBody releases={releases} /></Suspense>
+        </section>
+      </div>
+    </main>
+  )
+}
+
+async function FeaturedBody({ plans, today }: Pick<HomeDashboardProps, 'plans' | 'today'>) {
+  const result = await plans
+  if (!result.ok) {
+    return <SectionError title="Couldn’t load your next show" description="Your plans could not be loaded. Check your connection and try again." />
+  }
+  return <FeaturedShow show={result.value.featured} today={today} />
+}
+
+async function ComingUpBody({ plans, today }: Pick<HomeDashboardProps, 'plans' | 'today'>) {
+  const result = await plans
+  if (!result.ok) {
+    return <SectionError title="Couldn’t load upcoming shows" description="Your upcoming shows could not be loaded." />
+  }
+  return <ComingUp shows={result.value.comingUp} today={today} />
+}
+
+async function ActivityBody({ attendance, earnedBadges }: Pick<HomeDashboardProps, 'attendance' | 'earnedBadges'>) {
+  const [shows, badges] = await Promise.all([attendance, earnedBadges])
+  if (!shows.ok || !badges.ok) {
+    return (
+      <section aria-labelledby="home-activity-title">
+        <SectionHeader id="home-activity-title" title="Your activity" />
+        <SectionError title="Couldn’t load your activity" description="Your statistics could not be loaded, so none are shown rather than partial figures." />
+      </section>
+    )
+  }
+  const { year, thisYear, allTime } = shows.value
+  const { counts } = badges.value
+  return (
+    <ActivityStats
+      year={year}
+      thisYear={{ ...thisYear, badgesEarned: counts.thisYear }}
+      allTime={{ ...allTime, badgesEarned: counts.allTime }}
+    />
+  )
+}
+
+async function BadgesBody({ earnedBadges }: Pick<HomeDashboardProps, 'earnedBadges'>) {
+  const result = await earnedBadges
+  if (!result.ok) return <SectionError title="Couldn’t load your badges" description="Your recent badges could not be loaded." />
+  return <RecentBadges badges={result.value.recent} />
+}
+
+async function MusicBody({ releases }: Pick<HomeDashboardProps, 'releases'>) {
+  const result = await releases
+  if (!result.ok) return <SectionError title="Couldn’t load new music" description="Recent releases could not be loaded." />
+  return <NewMusic releases={result.value} />
+}

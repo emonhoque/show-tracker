@@ -1,0 +1,475 @@
+/* Home dashboard, Concept B (Editorial), compact. Flat surfaces, semantic tokens
+   only, the shared 14px card radius and the shared 1280px content width. Mobile
+   first; the desktop arrangement starts at the 1024px navigation breakpoint.
+
+   The markup is in desktop reading order so keyboard focus matches what a desktop
+   viewer sees. Under 1024px the cells are reordered with `order` (no positive
+   tabindex): featured, Coming up, activity, New music, Recent badges.
+
+   `.home-page` is a plain block so the mobile header (E2) can be sticky: a sticky
+   element cannot move inside a grid track, so the header is a sibling of the grid
+   (`.home-grid`), not a cell of it. */
+
+.home-page {
+  max-width: var(--app-content-width);
+  margin-inline: auto;
+  /* 16px like Shows and Profile: the shared header's -16px bleed then meets the screen edge exactly.
+     The header carries its own safe-area insets. */
+  padding: 0 16px 28px;
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  padding-top: 6px;
+}
+
+.home-grid > * { min-width: 0; }
+
+/* ---- Mobile header (E2) and shortcuts: below 1024px only ---- */
+
+.home-brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-height);
+  color: var(--foreground);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: var(--tracking-headline);
+  white-space: nowrap;
+}
+
+.home-account {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--control-height);
+  height: var(--control-height);
+  margin-inline-end: -6px;
+  border-radius: 50%;
+}
+
+.home-account-fallback {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.home-account-fallback svg { width: 1rem; height: 1rem; }
+
+.home-brand:focus-visible,
+.home-account:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.home-intro { order: 0; display: grid; gap: 12px; }
+
+.home-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.home-shortcut {
+  min-width: 0;
+  padding-inline: 4px;
+  gap: 4px;
+}
+
+.home-shortcut svg { color: var(--primary); }
+.home-shortcut span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+@media (min-width: 360px) {
+  .home-shortcut { padding-inline: 10px; gap: 8px; }
+}
+
+.home-greeting {
+  font-size: 1.5rem;
+  font-weight: var(--font-weight-headline);
+  letter-spacing: var(--tracking-headline);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.home-area-featured { order: 1; }
+.home-area-coming { order: 2; }
+.home-area-stats { order: 3; }
+.home-area-music { order: 4; }
+.home-area-badges { order: 5; }
+
+@media (min-width: 1024px) {
+  .home-header,
+  .home-shortcuts { display: none; }
+
+  .home-page { padding: 24px 16px 40px; }
+  .home-grid {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-areas:
+      "greeting greeting"
+      "featured featured"
+      "stats    stats"
+      "coming   badges"
+      "music    music";
+    gap: 24px 28px;
+    padding-top: 0;
+  }
+  .home-grid > * { order: 0; }
+  .home-intro { grid-area: greeting; }
+  .home-greeting { font-size: 1.75rem; }
+  .home-area-featured { grid-area: featured; }
+  .home-area-stats { grid-area: stats; }
+  .home-area-coming { grid-area: coming; }
+  .home-area-badges { grid-area: badges; }
+  .home-area-music { grid-area: music; }
+}
+
+/* ---- Section headers ---- */
+
+.home-section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  margin-bottom: 8px;
+}
+
+.home-section-title {
+  margin-inline-end: auto;
+  font-size: 1.0625rem;
+  font-weight: var(--font-weight-headline);
+  letter-spacing: var(--tracking-headline);
+  line-height: var(--leading-headline);
+}
+
+.home-section-link { margin-inline-end: -8px; color: var(--muted-foreground); }
+.home-section-link:hover { color: var(--foreground); }
+
+.home-quiet {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.home-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- Event artwork ---- */
+
+.home-art {
+  --art-ratio: 0.75;
+  --art-max-w: 96px;
+  --art-max-h: 128px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: min(var(--art-max-w), calc(var(--art-max-h) * var(--art-ratio)));
+  max-width: 100%;
+  aspect-ratio: var(--art-ratio);
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--muted);
+}
+
+.home-art-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--muted-foreground);
+}
+
+.home-art[data-size="row"] {
+  --art-max-w: 48px;
+  --art-max-h: 64px;
+  border-radius: var(--radius-chip);
+}
+
+.home-art[data-size="row"] .home-art-icon { width: 1.125rem; height: 1.125rem; }
+
+/* ---- Featured next show ----
+   Mobile: artwork beside the details, countdown and actions below.
+   From 760px: artwork | details and actions | countdown. The actions sit directly under the
+   details (one 12px gap); any spare height falls below them, not between. */
+
+.home-featured {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "art     main"
+    "count   count"
+    "actions actions";
+  gap: 12px 14px;
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+/* A tentative plan reads differently at a glance: dashed edge, plus the Maybe label and note. */
+.home-featured[data-status="maybe"] { border-style: dashed; }
+
+.home-featured > .home-art { grid-area: art; align-self: start; }
+.home-featured-main { grid-area: main; display: grid; gap: 6px; align-content: start; min-width: 0; }
+
+.home-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: var(--font-weight-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
+
+.home-featured-title {
+  font-size: 1.25rem;
+  font-weight: var(--font-weight-headline);
+  letter-spacing: var(--tracking-headline);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.home-featured-meta { display: grid; gap: 2px; }
+
+.home-featured-meta p {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: var(--tracking-date);
+  overflow-wrap: anywhere;
+}
+
+.home-featured-meta p:last-child { color: var(--muted-foreground); }
+
+.home-featured-meta svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.2em;
+  color: var(--muted-foreground);
+}
+
+.home-countdown {
+  grid-area: count;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.home-countdown-figure {
+  /* Mobile: slightly smaller than Draft 2 (2rem), in the theme's semantic accent. */
+  color: var(--primary);
+  font-size: 1.75rem;
+  font-weight: var(--font-weight-headline);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-countdown-unit {
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.home-countdown-note {
+  margin-inline-start: auto;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.home-featured-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.home-featured-actions > * { flex: 1 1 8rem; }
+
+@media (min-width: 760px) {
+  .home-featured {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "art main    count"
+      "art actions count"
+      "art .       count";
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+    gap: 12px 24px;
+    padding: 20px;
+  }
+  .home-featured > .home-art { grid-row: 1 / -1; --art-max-w: 200px; --art-max-h: 220px; }
+  .home-art-icon { width: 2rem; height: 2rem; }
+  .home-featured-title { font-size: 1.5rem; }
+  .home-featured-main { gap: 8px; }
+  .home-featured-meta p { font-size: 1rem; }
+  .home-featured-actions > * { flex: 0 0 auto; }
+  .home-countdown {
+    grid-row: 1 / -1;
+    flex-direction: column;
+    align-items: flex-start;
+    align-self: stretch;
+    justify-content: center;
+    gap: 2px;
+    min-width: 8.5rem;
+    padding: 0 0 0 24px;
+    border-top: 0;
+    border-inline-start: 1px solid var(--border);
+  }
+  .home-countdown-figure { color: var(--foreground); font-size: 2.375rem; }
+  .home-countdown-note { margin: 4px 0 0; }
+}
+
+@media (min-width: 1024px) {
+  .home-featured { padding: 24px; gap: 12px 28px; }
+  .home-featured-title { font-size: 1.625rem; }
+}
+
+/* ---- Coming up and Recent badges rows ---- */
+
+.home-row,
+.home-badge-row {
+  display: grid;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  color: inherit;
+}
+
+.home-row {
+  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-areas:
+    "art status"
+    "art body";
+  min-height: 80px;
+  text-decoration: none;
+}
+
+.home-row[data-status="maybe"] { border-style: dashed; }
+.home-row .home-art { grid-area: art; justify-self: center; }
+.home-row-status { grid-area: status; align-self: end; }
+.home-row > .home-row-body { grid-area: body; align-self: start; }
+
+.home-row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .home-row:hover { border-color: color-mix(in srgb, var(--border), var(--foreground) 18%); }
+}
+
+@media (min-width: 560px) {
+  .home-row {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    grid-template-areas: "art body status";
+    gap: 14px;
+  }
+  .home-row-status { align-self: center; }
+  .home-row > .home-row-body { align-self: center; }
+}
+
+.home-badge-row {
+  grid-template-columns: 48px minmax(0, 1fr);
+  min-height: 64px;
+}
+
+.home-row-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.home-row-title {
+  font-size: 0.9375rem;
+  font-weight: 750;
+  letter-spacing: -0.012em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.home-row-date {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: var(--tracking-date);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-badge-row .home-row-date,
+.home-row-venue {
+  color: var(--muted-foreground);
+}
+
+.home-row-venue {
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Your activity ---- */
+
+.home-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.home-stat {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px;
+}
+
+.home-stat + .home-stat { border-inline-start: 1px solid var(--border); }
+
+.home-stat dt {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.home-stat dd {
+  margin: 0;
+  font-size: 1.625rem;
+  font-weight: var(--font-weight-headline);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-stats-note { margin-top: 8px; font-size: 0.8125rem; }
+
+@media (min-width: 640px) {
+  .home-stat { padding: 14px 20px; }
+  .home-stat dd { font-size: 1.875rem; }
+}
