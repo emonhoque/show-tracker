@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { JSDOM } from 'jsdom'
 import ts from 'typescript'
+import './helpers/load-app-typescript.mjs'
 
 // Run the actual route handlers and PostgREST client, with a local HTTP double.
 // Stub session lookup and integrations unrelated to the assertions.

@@ -3,6 +3,7 @@
 // Run: npm run test:kit   (Node 24 built-in test runner + type stripping)
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import './helpers/load-app-typescript.mjs'
 
 const { isPublicPath } = await import('../lib/supabase/public-paths.ts')
 const { frameNames } = await import('../app/dev/ui-kit/frame-names.ts')

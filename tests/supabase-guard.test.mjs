@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import './helpers/load-app-typescript.mjs'
 
 const guard = await import('../lib/supabase/project-guard.ts')
 const envModule = await import('../lib/supabase/env.ts')

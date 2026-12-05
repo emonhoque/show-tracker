@@ -58,8 +58,8 @@ const sha = (v) => crypto.createHash('sha256').update(v).digest('hex')
 const rand = (n = 5) => crypto.randomBytes(n).toString('hex')
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 
-function psql(sql) {
-  const r = spawnSync('docker', ['exec', '-i', DB, 'psql', '-U', 'postgres', '-d', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1'], { input: sql, encoding: 'utf8' })
+function psql(sql, flags = []) {
+  const r = spawnSync('docker', ['exec', '-i', DB, 'psql', '-U', 'postgres', '-d', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1', ...flags], { input: sql, encoding: 'utf8' })
   if (r.status !== 0) throw new Error('sql failed: ' + r.stderr.slice(0, 300))
   return r.stdout.trim()
 }
@@ -69,6 +69,107 @@ const psqlAsync = (sql) => new Promise((resolve, reject) => {
 })
 const rows = (q) => JSON.parse(psql(`select coalesce(json_agg(t), '[]'::json) from (${q}) t`))
 const one = (q) => rows(q)[0]
+
+// --- ACL guard (default-deny) -------------------------------------------------
+// Why here: this stack keeps Supabase's broad local default privileges (API roles get everything on new objects in
+// `public`), the worst case, while hosted V2 is narrower. A migration that is correct here is correct everywhere.
+// Rules: every non-owner privilege on a table, column, sequence, routine and the private schema must be on ALLOW below
+// (so a NEW object with default privileges is flagged, not just known ones), and the hard rules hold whatever ALLOW says.
+// A new object that is correctly locked down (nothing granted to anyone but its owner) needs no entry. One that the
+// application uses needs an entry here in the same change as its migration, which is the point: the grant is deliberate.
+const API_ROLES = ['PUBLIC', 'anon', 'authenticated', 'service_role']
+const PRIV = { SELECT: 'r', INSERT: 'a', UPDATE: 'w', DELETE: 'd', TRUNCATE: 'D', REFERENCES: 'x', TRIGGER: 't', MAINTAIN: 'm', USAGE: 'U', EXECUTE: 'X', CREATE: 'C' }
+const ACL_SQL = `
+with ns as (select oid, nspname from pg_namespace where nspname in ('public', 'private')),
+own_rel as (select c.oid, n.nspname || '.' || c.relname as name, c.relkind, c.relowner, c.relacl, c.relrowsecurity, c.reloptions
+  from pg_class c join ns n on n.oid = c.relnamespace
+  where c.relkind in ('r', 'p', 'v', 'm', 'S', 'f') and not exists (select 1 from pg_depend d where d.objid = c.oid and d.deptype = 'e')),
+own_fn as (select p.oid, n.nspname || '.' || p.proname || '(' || oidvectortypes(p.proargtypes) || ')' as name, p.proowner, p.proacl, p.prosecdef, p.proconfig
+  from pg_proc p join ns n on n.oid = p.pronamespace
+  where p.prokind in ('f', 'p') and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')),
+acl as (
+  select 'rel' k, r.name o, case e.grantee when 0 then 'PUBLIC' else pg_get_userbyid(e.grantee) end g, e.privilege_type p, e.is_grantable gr
+    from own_rel r, aclexplode(coalesce(r.relacl, acldefault((case when r.relkind = 'S' then 's' else 'r' end)::"char", r.relowner))) e where e.grantee <> r.relowner
+  union all
+  select 'col', r.name || '.' || a.attname, case e.grantee when 0 then 'PUBLIC' else pg_get_userbyid(e.grantee) end, e.privilege_type, e.is_grantable
+    from own_rel r join pg_attribute a on a.attrelid = r.oid and a.attacl is not null and not a.attisdropped, aclexplode(a.attacl) e where e.grantee <> r.relowner
+  union all
+  select 'fn', f.name, case e.grantee when 0 then 'PUBLIC' else pg_get_userbyid(e.grantee) end, e.privilege_type, e.is_grantable
+    from own_fn f, aclexplode(coalesce(f.proacl, acldefault('f', f.proowner))) e where e.grantee <> f.proowner
+  union all
+  select 'nsp', n.nspname, case e.grantee when 0 then 'PUBLIC' else pg_get_userbyid(e.grantee) end, e.privilege_type, e.is_grantable
+    from pg_namespace n, aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) e where n.nspname = 'private' and e.grantee <> n.nspowner)
+select json_build_object(
+  'acl', (select coalesce(json_agg(json_build_object('k', k, 'o', o, 'g', g, 'p', p, 'gr', gr)), '[]'::json) from acl),
+  'rels', (select coalesce(json_agg(json_build_object('name', name, 'kind', relkind::text, 'rls', relrowsecurity, 'opts', coalesce(reloptions, '{}'))), '[]'::json) from own_rel),
+  'fns', (select coalesce(json_agg(json_build_object('name', name, 'definer', prosecdef, 'cfg', coalesce(proconfig, '{}'))), '[]'::json) from own_fn))`
+/** Reads the ACL state. `setup` SQL runs first inside a transaction that is always rolled back (nothing persists). */
+const collectAcl = (setup = '') => JSON.parse(psql(`begin;\n${setup};\n${ACL_SQL};\nrollback;`, ['-q']))
+
+const ALLOW = new Set()
+const allow = (k, o, g, privs, into = ALLOW) => into.add(`${k} ${o} ${g} ${[...privs].sort().join('')}`)
+const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follows', 'discord_release_posts', 'discord_rsvps', 'discord_user_mapping', 'merch_item_images', 'merch_items',
+  'presale_guild_settings', 'presale_reminder_subscribers', 'presale_reminders', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
+  'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
+for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', 'arwd') // trusted server operations; the private tables get nothing
+for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd' })) allow('rel', 'public.' + t, 'authenticated', p)
+const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
+const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'show_artists']
+// Column grants (authenticated): [insert columns, update columns]
+for (const [t, [ins, upd]] of Object.entries({
+  profiles: [[], ['display_name', 'avatar_url', 'theme_id', 'appearance_mode']],
+  shows: [SHOW, SHOW],
+  rsvps: [['show_id', 'user_id', 'status', 'updated_at'], ['status', 'updated_at']],
+  show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
+  merch_items: [['user_id', ...MERCH], MERCH],
+  merch_item_images: [['merch_item_id', 'image_url', 'display_order'], ['image_url', 'display_order']],
+  user_artists: [['user_id', 'artist_id'], []],
+})) {
+  for (const c of new Set([...ins, ...upd])) allow('col', `public.${t}.${c}`, 'authenticated', (ins.includes(c) ? 'a' : '') + (upd.includes(c) ? 'w' : ''))
+}
+// Routine execution. Intentional exceptions: anon runs only the pre-authentication registration-mode lookup; Auth runs only the hook.
+const ROUTINES = {
+  anon: ['public.get_registration_mode()'],
+  authenticated: ['public.get_registration_mode()', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
+    'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)'],
+  service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()'],
+  supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
+}
+for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
+for (const role of ['authenticated', 'service_role']) allow('nsp', 'private', role, 'U') // the private schema is not exposed; no table in it is granted to anyone
+
+function aclFacts(snap) {
+  const m = new Map()
+  for (const a of snap.acl) {
+    const key = `${a.k} ${a.o} ${a.g}`
+    const e = m.get(key) ?? { k: a.k, o: a.o, g: a.g, privs: new Set(), grantable: false }
+    e.privs.add(PRIV[a.p] ?? a.p); e.grantable ||= a.gr; m.set(key, e)
+  }
+  return [...m].map(([key, e]) => ({ k: e.k, o: e.o, g: e.g, privs: [...e.privs].sort().join(''), grantable: e.grantable, text: `${key} ${[...e.privs].sort().join('')}` }))
+}
+/** Every violation, as "[category] detail". Empty means the state is exactly the allowlist and every hard rule holds. */
+function aclViolations(snap, allowed = ALLOW) {
+  const out = [], v = (cat, msg) => out.push(`[${cat}] ${msg}`), facts = aclFacts(snap)
+  const present = new Set(facts.map((f) => f.text))
+  for (const f of facts) if (!allowed.has(f.text) || f.grantable) v('unexpected-privilege', f.text + (f.grantable ? ' WITH GRANT OPTION' : ''))
+  for (const a of allowed) if (!present.has(a)) v('missing-privilege', a + ' (allowlisted but not granted)')
+  for (const f of facts) {
+    const { k, o, g } = f
+    if (['rel', 'col'].includes(k) && API_ROLES.includes(g) && /[Dxtm]/.test(f.privs)) v('forbidden-privilege', `${f.text}: TRUNCATE, REFERENCES, TRIGGER and MAINTAIN are never granted to API roles`)
+    if (k === 'fn' && g === 'PUBLIC') v('public-execute', `${o} is executable by PUBLIC`)
+    if (k === 'fn' && g === 'anon' && !ROUTINES.anon.includes(o)) v('anon-execute', `${o} is executable by anon`)
+    if (['rel', 'col'].includes(k) && g === 'anon') v('anon-relation-access', f.text)
+    if (['rel', 'col'].includes(k) && g === 'PUBLIC') v('public-relation-access', f.text)
+    if ((g === 'PUBLIC' || g === 'anon') && (o.startsWith('private.') || k === 'nsp')) v('private-access', f.text)
+  }
+  for (const r of snap.rels) {
+    if (['r', 'p'].includes(r.kind) && !r.rls) v('rls-disabled', `${r.name} has row level security off`)
+    if (r.kind === 'v' && !r.opts.some((o) => /^security_invoker=(true|on)$/.test(o))) v('view-not-invoker', `${r.name} is a view without security_invoker`)
+    if (r.kind === 'm' && r.name.startsWith('public.')) v('materialized-view', `${r.name}: no materialized views in API-reachable schemas without approval`)
+  }
+  for (const f of snap.fns) if (f.definer && !f.cfg.some((c) => c.startsWith('search_path='))) v('definer-search-path', `${f.name} is SECURITY DEFINER without a fixed search_path`)
+  return out
+}
 
 async function http(base, path, { method = 'GET', body, token, key = PUB, headers = {} } = {}) {
   const r = await fetch(base + path, {
@@ -155,8 +256,89 @@ rec('LR-00b', 'the fresh database has the trusted-avatar constraint (the only av
   avatarConstraints.length === 1 && avatarConstraints[0].conname === 'profiles_avatar_url_trusted' && avatarConstraints[0].convalidated === true &&
   psql(`select pg_get_functiondef('private.set_registration_mode'::regproc) like '%PT409%'`) === 't')
 
+// ---------------------------------------------------------------- ACL guard (see the definitions above)
+// Every probe below runs inside a transaction that is rolled back, so nothing it creates survives.
+const viol = (setup = '', allowed = ALLOW) => aclViolations(collectAcl(setup), allowed)
+const hit = (list, cat, needle = '') => list.some((x) => x.startsWith(`[${cat}]`) && x.includes(needle))
+const aclBase = collectAcl()
+const aclBaseViolations = aclViolations(aclBase)
+rec('LR-50', 'ACL guard: every privilege on every table, column, sequence, routine and the private schema of the fresh database is on the allowlist, and every hard rule holds (RLS on, views invoker-only, no materialized views, no TRUNCATE/REFERENCES/TRIGGER/MAINTAIN, no PUBLIC routine execution, fixed search_path on SECURITY DEFINER)',
+  aclBaseViolations.length === 0, aclBaseViolations.length ? aclBaseViolations.slice(0, 3).join(' | ') : `${aclFacts(aclBase).length} privilege entries over ${aclBase.rels.length} relations and ${aclBase.fns.length} routines`)
+const aclFactsBase = aclFacts(aclBase)
+rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pre-authentication registration-mode lookup, Auth runs only the hook, and the private tables are granted to no role',
+  JSON.stringify(aclFactsBase.filter((f) => f.g === 'anon').map((f) => f.text)) === JSON.stringify(['fn public.get_registration_mode() anon X']) &&
+  JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
+  !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) && aclBase.rels.filter((r) => r.name.startsWith('private.')).length === 2)
+
+// The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
+const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
+console.log(`      (local default privileges for new public objects: ${broadDefaults ? 'broad, the worst case' : 'narrow; default-dependent probes are skipped'})`)
+
+// A new table, with nothing revoked (a migration that forgot the privilege step).
+const newTable = 'create table public.zz_guard_t (id uuid primary key default gen_random_uuid(), v text)'
+const vTable = viol(newTable)
+rec('LR-51', 'ACL guard, negative: a new table with default privileges and no RLS is detected (unlisted privileges, forbidden TRUNCATE/REFERENCES/TRIGGER/MAINTAIN, RLS off)',
+  hit(vTable, 'unexpected-privilege', 'public.zz_guard_t') && hit(vTable, 'forbidden-privilege', 'public.zz_guard_t') && hit(vTable, 'rls-disabled', 'public.zz_guard_t') &&
+  (!broadDefaults || (hit(vTable, 'unexpected-privilege', 'zz_guard_t anon') && hit(vTable, 'unexpected-privilege', 'zz_guard_t service_role'))), `${vTable.length} violations`)
+
+// New routines: untouched, and the incomplete rule "revoke from public" only.
+const vFn = viol(`create function public.zz_guard_f() returns int language sql as 'select 1';
+  create function public.zz_guard_g() returns int language sql as 'select 1'; revoke execute on function public.zz_guard_g() from public;`)
+rec('LR-52', 'ACL guard, negative: a new routine is executable by PUBLIC (detected), and revoking from PUBLIC alone is not enough while API roles keep their default grants (detected)',
+  hit(vFn, 'public-execute', 'zz_guard_f') && !hit(vFn, 'public-execute', 'zz_guard_g') && (!broadDefaults || (hit(vFn, 'anon-execute', 'zz_guard_g') && hit(vFn, 'unexpected-privilege', 'zz_guard_g() authenticated'))))
+
+// Sequences, views, materialized views, SECURITY DEFINER.
+const vObj = viol(`create sequence public.zz_guard_s; create view public.zz_guard_v as select 1 as x; create materialized view public.zz_guard_m as select 1 as x;
+  create function public.zz_guard_d() returns int language sql security definer as 'select 1';
+  revoke all on function public.zz_guard_d() from public, anon, authenticated, service_role`)
+rec('LR-53', 'ACL guard, negative: a view without security_invoker, a materialized view in public and a SECURITY DEFINER routine without a fixed search_path are detected, and so are sequence privileges that were never revoked',
+  hit(vObj, 'view-not-invoker', 'zz_guard_v') && hit(vObj, 'materialized-view', 'zz_guard_m') && hit(vObj, 'definer-search-path', 'zz_guard_d') &&
+  !hit(vObj, 'unexpected-privilege', 'zz_guard_d') && (!broadDefaults || hit(vObj, 'unexpected-privilege', 'rel public.zz_guard_s')))
+
+// Registering the new table's intent on the allowlist does not hide the defaults it was left with; a correct migration passes.
+const registered = new Set(ALLOW); allow('rel', 'public.zz_guard_t', 'authenticated', 'r', registered)
+const vReg = viol(newTable, registered)
+const correct = `create table public.zz_ok (id uuid primary key default gen_random_uuid(), v text);
+  alter table public.zz_ok enable row level security;
+  revoke all on table public.zz_ok from public, anon, authenticated, service_role;
+  grant select on public.zz_ok to authenticated;
+  create view public.zz_ok_v with (security_invoker = true) as select id from public.zz_ok;
+  revoke all on table public.zz_ok_v from public, anon, authenticated, service_role;
+  grant select on public.zz_ok_v to authenticated;
+  create function public.zz_ok_f() returns int language sql security invoker set search_path = '' as 'select 1';
+  revoke all on function public.zz_ok_f() from public, anon, authenticated, service_role;
+  grant execute on function public.zz_ok_f() to authenticated`
+const okAllow = new Set(ALLOW)
+allow('rel', 'public.zz_ok', 'authenticated', 'r', okAllow); allow('rel', 'public.zz_ok_v', 'authenticated', 'r', okAllow); allow('fn', 'public.zz_ok_f()', 'authenticated', 'X', okAllow)
+const okSnap = collectAcl(correct)
+const vOkRegistered = aclViolations(okSnap, okAllow), vOkUnregistered = aclViolations(okSnap)
+rec('LR-54a', 'ACL guard, negative: registering a new table on the allowlist does not hide default privileges it was left with (TRUNCATE etc., other roles, RLS off still detected)',
+  hit(vReg, 'forbidden-privilege', 'zz_guard_t') && hit(vReg, 'rls-disabled', 'zz_guard_t') && hit(vReg, 'unexpected-privilege', 'zz_guard_t service_role'))
+rec('LR-54b', 'ACL guard, positive control: a correctly written migration (RLS, revoke from PUBLIC and all API roles, minimal grants, invoker view, fixed search_path) passes once registered, and is flagged as unlisted until it is',
+  vOkRegistered.length === 0 && vOkUnregistered.length === 3 && vOkUnregistered.every((x) => x.startsWith('[unexpected-privilege]') && x.includes('authenticated')), `${vOkRegistered.length} violations registered, ${vOkUnregistered.length} unregistered`)
+
+// Tampering with the existing, correct objects: each statement must be caught under its own category.
+const tamper = [
+  ['grant truncate on public.shows to authenticated', 'forbidden-privilege'],
+  ['grant update (user_id) on public.rsvps to authenticated', 'unexpected-privilege'],
+  ['grant select on public.app_admins to anon', 'anon-relation-access'],
+  ['grant select on public.profiles to authenticated with grant option', 'unexpected-privilege'],
+  ['grant select on private.registration_policy to authenticated', 'unexpected-privilege'],
+  ['grant usage on schema private to anon', 'private-access'],
+  ['grant execute on function public.admin_seed_legacy_identities() to authenticated', 'unexpected-privilege'],
+  ['grant execute on function public.admin_seed_legacy_identities() to anon', 'anon-execute'],
+  ['grant execute on function private.seed_legacy_identities() to public', 'public-execute'],
+  ['alter table public.shows disable row level security', 'rls-disabled'],
+  ['alter function public.claim_my_legacy_identities() reset search_path', 'definer-search-path'],
+]
+const missed = tamper.filter(([sql, cat]) => !hit(viol(sql), cat)).map(([sql]) => sql)
+rec('LR-55', 'ACL guard, negative: unauthorized table, column and routine grants, anon and PUBLIC access, the private schema, disabled RLS and a lost search_path are each detected on the existing objects',
+  missed.length === 0, missed.length ? 'missed: ' + missed.join('; ') : `${tamper.length} of ${tamper.length} detected`)
+rec('LR-56', 'ACL guard leaves nothing behind: the probe objects are gone and the fresh database still passes',
+  rows(`select 1 from pg_class where relname like 'zz\\_%'`).length === 0 && aclViolations(collectAcl()).length === 0)
+
 // ---------------------------------------------------------------- Invite only
-const pub = await rpc('get_registration_mode', {})
+const pub =await rpc('get_registration_mode', {})
 rec('LR-01', 'the signed-out auth pages can read the mode (anon RPC) and it is Invite only', pub.status === 200 && JSON.stringify(pub.json).includes('invite_only'), JSON.stringify(pub.json))
 
 const before = userCount()

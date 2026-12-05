@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
+import './helpers/load-app-typescript.mjs'
+
+const {
   TRUSTED_BLOB_STORE_IDS,
   assertBlobConfigConsistent,
   isTrustedBlobHost,
   resolveBlobWriteTarget,
   storeIdFromToken,
   trustedBlobHosts,
-} from '../lib/blob-store.ts'
-import { allowedUploadTypes, imageExtensionFor, matchesImageSignature } from '../lib/image-upload.ts'
+} = await import('../lib/blob-store.ts')
+const { allowedUploadTypes, imageExtensionFor, matchesImageSignature } = await import('../lib/image-upload.ts')
 
 const trusted = TRUSTED_BLOB_STORE_IDS[0]
 const trustedToken = `vercel_blob_rw_${trusted.toUpperCase()}_abcDEF123456`

@@ -5,7 +5,6 @@ import {
   getMonthlyAvgCopy,
   getBusiestMonthCopy,
   getTopVenueCopy,
-  getRankingCopy,
   getMonthlyChartCopy,
   getTopArtistsCopy,
   getArtistBadge,
