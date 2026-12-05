@@ -141,7 +141,7 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
       <p className="appearance-status" role="status">
         {description ?? (accountStatus === 'loading' ? 'Loading your appearance preferences…'
           : accountStatus === 'ready' ? 'Your preferences follow your account across devices.'
-          : 'Sync is unavailable. Changes stay in this browser.')}
+          : 'Sync is unavailable. Changes apply until you reload.')}
       </p>
       {variant === 'compact' ? <>{appearanceMode}{colorThemes}</> : <>{colorThemes}{appearanceMode}</>}
       {saveFailed && <FieldError>Could not save your preference. Please try again.</FieldError>}

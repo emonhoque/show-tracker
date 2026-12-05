@@ -35,6 +35,8 @@
   .settings-admin { grid-area: admin; }
 }
 
+.settings-appearance { scroll-margin-top: calc(var(--app-sticky-header-offset, 0px) + 12px); }
+
 .settings-heading {
   color: var(--foreground);
   font-size: 1.125rem;

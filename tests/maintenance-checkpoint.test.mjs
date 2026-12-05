@@ -1,0 +1,232 @@
+// Pre-Phase 4 maintenance checkpoint: MAINT-02 appearance initialization (theme styles, account-keyed cookie, proxy
+// synchronization), MAINT-04 Eastern administrative timestamps, MAINT-05 account menu wiring. MAINT-03 (Shows
+// density) is covered with the route tests in route-states.test.mjs. No network, no Supabase.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import test from 'node:test'
+import './helpers/load-app-typescript.mjs'
+
+process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost:54321'
+process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_fixturefixturefixture'
+process.env.SUPABASE_URL = 'http://localhost:54321'
+process.env.SUPABASE_SECRET_KEY = 'sb_secret_fixturefixturefixturefixture'
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === '@supabase/ssr') {
+      return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent('export const createServerClient = (...args) => globalThis.proxyTest.createClient(...args)') }
+    }
+    return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
+  },
+})
+
+const registry = await import('../lib/theme-registry.ts')
+const { formatAdminTimestamp } = await import('../lib/admin-time.ts')
+const { updateSession } = await import('../lib/supabase/proxy.ts')
+const { NextRequest } = await import('next/server')
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+const alice = '30000000-0000-4000-8000-0000000000a1'
+const bob = '30000000-0000-4000-8000-0000000000b2'
+const cookieName = registry.appearanceCookieName
+
+// --- MAINT-02: theme styles ---------------------------------------------------------------------------------
+
+test('every theme is styled by server-rendered attributes: light base, explicit dark, system through a media query', () => {
+  const css = registry.themeStyleSheet()
+  const ids = Object.keys(registry.themeRegistry)
+  assert.deepEqual(ids.sort(), ['afterglow', 'blacklight', 'marquee', 'monochrome'])
+  for (const id of ids) {
+    const base = `html[data-color-theme="${id}"]`
+    const palette = registry.themeRegistry[id]
+    assert.ok(css.includes(`${base}{color-scheme:light;--palette-background:${palette.light.background}`), `${id} light`)
+    assert.ok(css.includes(`${base}[data-appearance="dark"]{color-scheme:dark;--palette-background:${palette.dark.background}`), `${id} dark`)
+    assert.ok(css.includes(`@media (prefers-color-scheme:dark){${base}[data-appearance="system"]{color-scheme:dark;--palette-background:${palette.dark.background}`), `${id} system`)
+  }
+  assert.doesNotMatch(css, /\.dark|\.light/, 'no class-based rules that need a script')
+})
+
+test('appearance initialization has no bootstrap script, hidden body or suppressed hydration warning', () => {
+  const layout = read('../app/layout.tsx')
+  assert.doesNotMatch(layout, /visibility|beforeInteractive|suppressHydrationWarning|<Script|themeBootstrapScript|initial-theme/)
+  assert.match(layout, /data-color-theme=\{theme_id \?\? defaultThemeId\} data-appearance=\{appearance_mode\}/)
+  assert.equal(registry.themeBootstrapScript, undefined)
+  const provider = read('../components/ThemeProvider.tsx')
+  assert.doesNotMatch(provider, /classList|suppressHydrationWarning/)
+  for (const file of ['../app/globals.css', '../components/ui/oauth-provider-button.css']) {
+    assert.doesNotMatch(read(file), /(^|[\s,{])\.dark[\s{.:,]/m, `${file} still keys on the .dark class`)
+  }
+})
+
+test('the appearance cookie keeps an unset theme distinct from an explicit Afterglow and rejects anything malformed', () => {
+  const round = (preferences) => registry.parseAppearanceCookie(registry.serializeAppearanceCookie(alice, preferences))
+  assert.deepEqual(round({ theme_id: null, appearance_mode: 'system' }), { userId: alice, preferences: { theme_id: null, appearance_mode: 'system' } })
+  assert.deepEqual(round({ theme_id: 'afterglow', appearance_mode: 'system' }).preferences, { theme_id: 'afterglow', appearance_mode: 'system' })
+  for (const theme of Object.keys(registry.themeRegistry)) {
+    for (const mode of registry.appearanceModes) assert.deepEqual(round({ theme_id: theme, appearance_mode: mode }).preferences, { theme_id: theme, appearance_mode: mode })
+  }
+  for (const bad of [undefined, null, '', 'v1', 'v2:' + alice + ':-:dark', `v1:not-a-uuid:-:dark`, `v1:${alice}:sepia:dark`, `v1:${alice}:-:auto`,
+    `v1:${alice}:-:dark:extra`, `v1:${alice.toUpperCase()}:-:dark`, `v1:${alice}::dark`, `v1:${alice}:constructor:dark`, `v1:${alice}:__proto__:dark`]) {
+    assert.equal(registry.parseAppearanceCookie(bad), null, String(bad))
+  }
+  const cookie = registry.appearanceCookie(alice, { theme_id: null, appearance_mode: 'dark' })
+  assert.deepEqual([cookie.name, cookie.options.httpOnly, cookie.options.sameSite, cookie.options.path], [cookieName, true, 'lax', '/'])
+})
+
+// --- MAINT-02 / SEC-022: the proxy keeps the cookie consistent with the session -----------------------------
+
+/** Runs the real `updateSession` with a fake Supabase client. */
+async function proxy({ path = '/shows', userId = null, cookie = null, profile = { theme_id: 'marquee', appearance_mode: 'dark' }, profileError = null, refresh = false, sessionCookie = false }) {
+  const queries = []
+  globalThis.proxyTest = {
+    createClient: (_url, _key, options) => ({
+      auth: {
+        getClaims: async () => {
+          if (refresh) options.cookies.setAll([{ name: 'sb-refreshed', value: 'token', options: { path: '/' } }], { 'Cache-Control': 'private, no-store' })
+          return { data: userId ? { claims: { sub: userId } } : null }
+        },
+      },
+      from: (table) => ({ select: (columns) => ({ eq: (column, value) => {
+        queries.push([table, columns, column, value])
+        return { maybeSingle: async () => ({ data: profileError ? null : profile, error: profileError }) }
+      } }) }),
+    }),
+  }
+  const headers = new Headers()
+  if (cookie) headers.set('cookie', `${cookieName}=${encodeURIComponent(cookie)}`)
+  if (sessionCookie) headers.append('cookie', 'sb-session=abc')
+  const response = await updateSession(new NextRequest('http://localhost' + path, { headers }))
+  const set = response.headers.getSetCookie().map((c) => decodeURIComponent(c))
+  return {
+    response, queries,
+    appearanceSet: set.find((c) => c.startsWith(cookieName + '=')),
+    forwarded: decodeURIComponent(response.headers.get('x-middleware-request-cookie') ?? ''),
+    set,
+  }
+}
+const aliceMarquee = `v1:${alice}:marquee:dark`
+
+test('proxy: a signed-in request with no cookie reads the member\'s own preferences once and renders with them', async () => {
+  const { appearanceSet, forwarded, queries } = await proxy({ userId: alice })
+  assert.deepEqual(queries, [['profiles', 'theme_id, appearance_mode', 'id', alice]])
+  assert.match(appearanceSet, new RegExp(`^${cookieName}=${aliceMarquee};`))
+  assert.match(appearanceSet, /HttpOnly/i)
+  assert.ok(forwarded.includes(`${cookieName}=${aliceMarquee}`), 'the layout rendering this response already sees it')
+})
+
+test('proxy: a cookie that already belongs to the session member costs no query and is left alone', async () => {
+  const { appearanceSet, queries } = await proxy({ userId: alice, cookie: aliceMarquee })
+  assert.deepEqual(queries, [])
+  assert.equal(appearanceSet, undefined)
+})
+
+test('proxy: switching accounts replaces another member\'s cookie with the new member\'s own preferences', async () => {
+  const { appearanceSet, forwarded, queries } = await proxy({ userId: bob, cookie: aliceMarquee, profile: { theme_id: null, appearance_mode: 'light' } })
+  assert.deepEqual(queries, [['profiles', 'theme_id, appearance_mode', 'id', bob]])
+  assert.match(appearanceSet, new RegExp(`^${cookieName}=v1:${bob}:-:light;`))
+  assert.ok(!forwarded.includes(alice), 'the previous member\'s preferences never reach the render')
+})
+
+test('proxy: a malformed cookie is treated as missing; a failed or empty read removes it instead of guessing', async () => {
+  const bad = await proxy({ userId: alice, cookie: 'garbage' })
+  assert.match(bad.appearanceSet, new RegExp(`^${cookieName}=${aliceMarquee};`))
+  for (const failure of [{ profileError: { message: 'outage' } }, { profile: null }]) {
+    const result = await proxy({ userId: alice, cookie: `v1:${bob}:-:dark`, ...failure })
+    assert.match(result.appearanceSet, new RegExp(`^${cookieName}=;`), 'deleted')
+    assert.ok(!result.forwarded.includes(cookieName + '=v1'), 'not forwarded to the render')
+  }
+  const none = await proxy({ userId: alice, profileError: { message: 'outage' } })
+  assert.equal(none.appearanceSet, undefined, 'nothing to delete and nothing to set')
+})
+
+test('proxy: no session means no cookie, on public pages and on the sign-in redirect', async () => {
+  const publicPage = await proxy({ path: '/auth/login', cookie: aliceMarquee })
+  assert.deepEqual(publicPage.queries, [])
+  assert.match(publicPage.appearanceSet, new RegExp(`^${cookieName}=;`))
+  assert.ok(!publicPage.forwarded.includes(alice))
+  const redirected = await proxy({ path: '/shows', cookie: aliceMarquee })
+  assert.equal(redirected.response.status, 307)
+  assert.match(redirected.appearanceSet, new RegExp(`^${cookieName}=;`))
+  const clean = await proxy({ path: '/auth/login' })
+  assert.equal(clean.appearanceSet, undefined)
+})
+
+test('proxy: API requests are not touched and session refresh cookies survive the appearance sync', async () => {
+  const api = await proxy({ path: '/api/shows/upcoming', userId: alice })
+  assert.deepEqual(api.queries, [])
+  assert.equal(api.appearanceSet, undefined)
+  const refreshed = await proxy({ userId: alice, refresh: true, sessionCookie: true })
+  assert.ok(refreshed.set.some((c) => c.startsWith('sb-refreshed=token')), 'the refreshed session cookie is still sent')
+  assert.match(refreshed.appearanceSet, new RegExp(`^${cookieName}=${aliceMarquee};`))
+  assert.match(refreshed.response.headers.get('cache-control') ?? '', /no-store/)
+})
+
+// --- MAINT-04: Eastern administrative timestamps ------------------------------------------------------------
+
+const eastern = (value, fallback) => formatAdminTimestamp(value, fallback).replace(/ /g, ' ')
+
+test('administrative timestamps show America/New_York with EST in winter and EDT in summer', () => {
+  assert.equal(eastern('2026-01-15T14:30:00Z'), 'Jan 15, 2026, 9:30 AM EST')
+  assert.equal(eastern('2026-07-15T14:30:00Z'), 'Jul 15, 2026, 10:30 AM EDT')
+  assert.equal(eastern(new Date('2026-07-15T14:30:00Z')), 'Jul 15, 2026, 10:30 AM EDT')
+})
+
+test('a UTC instant on the next UTC day shows its Eastern calendar date', () => {
+  assert.equal(eastern('2026-07-04T01:15:00Z'), 'Jul 3, 2026, 9:15 PM EDT')
+  assert.equal(eastern('2026-01-01T03:00:00Z'), 'Dec 31, 2025, 10:00 PM EST')
+})
+
+test('daylight-saving transitions switch the label at the right instant and repeat the fall-back hour', () => {
+  assert.equal(eastern('2026-03-08T06:59:00Z'), 'Mar 8, 2026, 1:59 AM EST')
+  assert.equal(eastern('2026-03-08T07:00:00Z'), 'Mar 8, 2026, 3:00 AM EDT')
+  assert.equal(eastern('2026-11-01T05:30:00Z'), 'Nov 1, 2026, 1:30 AM EDT')
+  assert.equal(eastern('2026-11-01T06:30:00Z'), 'Nov 1, 2026, 1:30 AM EST')
+})
+
+test('missing or invalid timestamps return the fallback instead of throwing', () => {
+  for (const value of [null, undefined, '', 'not a date', new Date('x')]) assert.equal(formatAdminTimestamp(value), 'Unknown')
+  assert.equal(formatAdminTimestamp(null, '—'), '—')
+})
+
+test('every administrative timestamp uses the shared helper; stored values and date-only conventions are untouched', () => {
+  for (const file of ['../app/my-profile/settings/registration/RegistrationForm.tsx', '../app/my-profile/settings/registration/RegistrationMembers.tsx',
+    '../app/my-profile/invitations/admin/page.tsx']) {
+    const source = read(file)
+    assert.match(source, /formatAdminTimestamp/, file)
+    assert.doesNotMatch(source, /timeZone: 'UTC'|Intl\.DateTimeFormat|toLocale(Date|Time)?String/, file)
+    assert.match(source, /<time dateTime=\{/, `${file} keeps the machine-readable instant`)
+  }
+  assert.match(read('../lib/admin-time.ts'), /timeZone: ADMIN_TIME_ZONE/, 'the helper converts for display only')
+  assert.match(read('../lib/time.ts'), /America\/New_York/, 'event time conventions are unchanged')
+})
+
+// --- MAINT-05: shared account menu --------------------------------------------------------------------------
+
+test('the account menu replaces the direct Settings link in the desktop navigation and the mobile Home header only', () => {
+  const menu = read('../components/AccountMenu.tsx')
+  assert.deepEqual([...menu.matchAll(/<(?:User|Settings|Palette|LogOut) aria-hidden="true" \/>([A-Za-z ]+?)(?:<|\{)/g)].map((m) => m[1].trim()).sort(), ['Appearance', 'My profile', 'Settings'])
+  assert.match(menu, /href="\/my-profile"/)
+  assert.match(menu, /href=\{`\/my-profile\/settings\$\{appearanceSectionHash\}`\}/)
+  assert.match(menu, /useActionState\(signOut/)
+  assert.doesNotMatch(menu, /DropdownMenuSub|SegmentedControl|AppearancePicker|is_admin|Light|Dark/)
+  for (const file of ['../components/AppNavigation.tsx', '../components/home/HomeHeader.tsx']) {
+    const source = read(file)
+    assert.match(source, /<AccountMenu/, file)
+    assert.doesNotMatch(source, /Profile settings/, `${file} no longer links straight to Settings`)
+  }
+  for (const file of ['../app/shows/page.tsx', '../app/music/page.tsx', '../components/PageHeader.tsx', '../components/ui/page-title-bar.tsx', '../components/ProfileTabs.tsx']) {
+    assert.doesNotMatch(read(file), /AccountMenu/, `${file}: no account menu on other mobile headers`)
+  }
+  assert.match(read('../app/my-profile/settings/page.tsx'), /<section id="appearance" aria-labelledby="appearance-heading"/)
+})
+
+test('the account menu is non-modal so opening it keeps the document scrollbar and does not shift the layout', () => {
+  assert.match(read('../components/AccountMenu.tsx'), /<DropdownMenu modal=\{false\}>/)
+  // Scoped to this instance: the shared wrapper and the other menus keep Radix's default behaviour, and no
+  // scrollbar-compensation CSS is involved.
+  assert.doesNotMatch(read('../components/ui/dropdown-menu.tsx'), /modal/)
+  for (const file of ['../components/ShowActions.tsx', '../components/MerchCard.tsx']) {
+    assert.doesNotMatch(read(file), /modal=\{false\}/, file)
+  }
+  assert.doesNotMatch(read('../app/globals.css'), /scrollbar-gutter|data-scroll-locked/)
+})

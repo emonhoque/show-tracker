@@ -2,47 +2,61 @@
 
 import { createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
-import { useIsClient, useMediaQuery } from '@/lib/hooks/browser-state'
+import { useMediaQuery } from '@/lib/hooks/browser-state'
 import { isUiKitPath } from '@/lib/supabase/public-paths'
-import { appearanceStorageKey, defaultThemeId, normalizeThemePreferences, themeStorageKey, uiKitPreferenceSuffix, type ThemePreferences } from '@/lib/theme-registry'
+import {
+  appearanceStorageKey,
+  defaultThemeId,
+  defaultThemePreferences,
+  normalizeThemePreferences,
+  themeStorageKey,
+  uiKitPreferenceSuffix,
+  type ThemePreferences,
+} from '@/lib/theme-registry'
+
+// The document is rendered with the right appearance by the server (app/layout.tsx, from the account-keyed
+// cookie that the proxy maintains). This provider owns the live state after that: it confirms the account's
+// preferences, saves changes, keeps <html> in step with client-side changes, and resolves "system" for
+// components that need a concrete light or dark value.
 
 const preferencesPath = '/api/profile/preferences'
-const listeners = new Set<() => void>()
-const sessionPreferences = new Map<string, string>()
 
-function subscribe(onChange: () => void) {
-  listeners.add(onChange)
+// The dev-only UI Kit has no account. Its preview keeps a device-local choice that its frames share.
+const previewListeners = new Set<() => void>()
+const previewSession = new Map<string, string>()
+
+function subscribePreview(onChange: () => void) {
+  previewListeners.add(onChange)
   window.addEventListener('storage', onChange)
   return () => {
-    listeners.delete(onChange)
+    previewListeners.delete(onChange)
     window.removeEventListener('storage', onChange)
   }
 }
 
-function readPreference(key: string) {
-  const sessionValue = sessionPreferences.get(key)
+function readPreview(key: string) {
+  const sessionValue = previewSession.get(key)
   if (sessionValue !== undefined) return sessionValue
   try {
-    return window.localStorage.getItem(key) ?? ''
+    return window.localStorage.getItem(key + uiKitPreferenceSuffix) ?? ''
   } catch {
     return ''
   }
 }
 
-function cachePreferences(preferences: Partial<ThemePreferences>, suffix = '') {
+function writePreview(preferences: ThemePreferences) {
   for (const [key, value] of [
-    [themeStorageKey, preferences.theme_id === null ? '' : preferences.theme_id],
+    [themeStorageKey, preferences.theme_id ?? ''],
     [appearanceStorageKey, preferences.appearance_mode],
   ] as const) {
-    if (value === undefined) continue
     try {
-      window.localStorage.setItem(key + suffix, value)
-      sessionPreferences.delete(key + suffix)
+      window.localStorage.setItem(key + uiKitPreferenceSuffix, value)
+      previewSession.delete(key)
     } catch {
-      sessionPreferences.set(key + suffix, value)
+      previewSession.set(key, value)
     }
   }
-  listeners.forEach((listener) => listener())
+  previewListeners.forEach((listener) => listener())
 }
 
 type AccountStatus = 'loading' | 'ready' | 'unavailable'
@@ -55,37 +69,58 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue>({
   theme: 'light',
-  preferences: { theme_id: null, appearance_mode: 'system' },
+  preferences: defaultThemePreferences,
   accountStatus: 'unavailable',
   savePreferences: async () => false,
 })
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
+export function ThemeProvider({ children, initialPreferences }: {
+  children: React.ReactNode
+  /** The signed-in member's preferences as rendered by the server, or null when there is no account cache. */
+  initialPreferences: ThemePreferences | null
+}) {
   const path = usePathname()
   const preview = isUiKitPath(path)
   // Every /auth/* route is a pre-authentication page except setup-profile, which only an
   // already-signed-in member reaches and which offers its own appearance selection (P2-15).
   const accountPage = path === '/auth/setup-profile' || (path !== '/auth' && !path.startsWith('/auth/') && !path.startsWith('/dev/'))
   return (
-    <PreferencesProvider key={preview ? 'preview' : accountPage ? 'account' : 'auth'} accountPage={accountPage} preview={preview}>
+    <PreferencesProvider key={preview ? 'preview' : accountPage ? 'account' : 'auth'} accountPage={accountPage} preview={preview} initialPreferences={initialPreferences}>
       {children}
     </PreferencesProvider>
   )
 }
 
-function PreferencesProvider({ children, accountPage, preview }: { children: React.ReactNode; accountPage: boolean; preview: boolean }) {
-  const isClient = useIsClient()
-  const suffix = preview ? uiKitPreferenceSuffix : ''
-  const storedAppearance = useSyncExternalStore(subscribe, () => readPreference(appearanceStorageKey + suffix), () => '')
-  const storedColorTheme = useSyncExternalStore(subscribe, () => readPreference(themeStorageKey + suffix), () => '')
-  const [account, setAccount] = useState<ThemePreferences | null>(null)
+function PreferencesProvider({ children, accountPage, preview, initialPreferences }: {
+  children: React.ReactNode
+  accountPage: boolean
+  preview: boolean
+  initialPreferences: ThemePreferences | null
+}) {
+  const storedAppearance = useSyncExternalStore(subscribePreview, () => readPreview(appearanceStorageKey), () => '')
+  const storedColorTheme = useSyncExternalStore(subscribePreview, () => readPreview(themeStorageKey), () => '')
+  const [account, setAccount] = useState<ThemePreferences | null>(initialPreferences)
+  // Session-only choice while the account's preferences are unavailable (not saved anywhere).
+  const [unsynced, setUnsynced] = useState<ThemePreferences | null>(null)
   const [accountStatus, setAccountStatus] = useState<AccountStatus>(accountPage ? 'loading' : 'unavailable')
   const prefersDark = useMediaQuery('(prefers-color-scheme: dark)')
 
-  const preferences = account ?? normalizeThemePreferences({ theme_id: storedColorTheme, appearance_mode: storedAppearance })
+  // The server re-rendered with different preferences (sign-in or account switch): follow it.
+  const initialKey = initialPreferences ? `${initialPreferences.theme_id ?? ''}|${initialPreferences.appearance_mode}` : ''
+  const [seenInitialKey, setSeenInitialKey] = useState(initialKey)
+  if (seenInitialKey !== initialKey) {
+    setSeenInitialKey(initialKey)
+    setAccount(initialPreferences)
+    setUnsynced(null)
+  }
+
+  const preferences = account
+    ?? unsynced
+    ?? (preview ? normalizeThemePreferences({ theme_id: storedColorTheme, appearance_mode: storedAppearance }) : defaultThemePreferences)
   const theme = preferences.appearance_mode === 'system' ? (prefersDark ? 'dark' : 'light') : preferences.appearance_mode
   const colorTheme = preferences.theme_id ?? defaultThemeId
 
+  // Confirm with the account (other devices may have changed it). The response also refreshes the cookie.
   useEffect(() => {
     if (!accountPage) return
     const abort = new AbortController()
@@ -96,7 +131,6 @@ function PreferencesProvider({ children, accountPage, preview }: { children: Rea
         if (abort.signal.aborted) return
         setAccount(value)
         setAccountStatus('ready')
-        cachePreferences(value)
       })
       .catch(() => {
         if (!abort.signal.aborted) setAccountStatus('unavailable')
@@ -104,18 +138,19 @@ function PreferencesProvider({ children, accountPage, preview }: { children: Rea
     return () => abort.abort()
   }, [accountPage])
 
+  // Server-rendered values already match on first render; this only applies later, client-side changes.
   useLayoutEffect(() => {
-    if (!isClient) return
     const root = document.documentElement
     root.dataset.colorTheme = colorTheme
-    root.classList.toggle('dark', theme === 'dark')
-    root.classList.toggle('light', theme === 'light')
-  }, [colorTheme, isClient, theme])
+    root.dataset.appearance = preferences.appearance_mode
+  }, [colorTheme, preferences.appearance_mode])
 
   async function savePreferences(patch: Partial<ThemePreferences>) {
     if (accountStatus === 'loading') return false
     if (!account) {
-      cachePreferences(patch, suffix)
+      const next = { ...preferences, ...patch }
+      if (preview) writePreview(next)
+      else setUnsynced(next)
       return true
     }
     setAccount({ ...account, ...patch })
@@ -126,9 +161,7 @@ function PreferencesProvider({ children, accountPage, preview }: { children: Rea
         body: JSON.stringify(patch),
       })
       if (!response.ok) throw new Error('Account preferences could not be saved')
-      const saved = normalizeThemePreferences(await response.json())
-      setAccount(saved)
-      cachePreferences(saved)
+      setAccount(normalizeThemePreferences(await response.json()))
       return true
     } catch {
       setAccount(account)

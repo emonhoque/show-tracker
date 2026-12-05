@@ -11,7 +11,7 @@ import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { matchesSearch } from '@/lib/search'
 import type { MemberPage } from './members.server'
 import { loadMembersForSearch } from './actions'
-import { changeTime } from './format-time'
+import { formatAdminTimestamp } from '@/lib/admin-time'
 
 const providerLabels = { email: 'Email', google: 'Google', discord: 'Discord' }
 
@@ -71,11 +71,11 @@ export function RegistrationMembers({ list, page, pageSize }: {
                     <h3 className="font-semibold wrap-anywhere">{member.display_name}</h3>
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
                       <div><dt className="text-muted-foreground">Role</dt><dd>{member.is_admin ? 'Administrator' : 'Member'}</dd></div>
-                      <div><dt className="text-muted-foreground">Joined</dt><dd><time dateTime={member.joined_at}>{changeTime.format(new Date(member.joined_at))}</time></dd></div>
+                      <div><dt className="text-muted-foreground">Joined</dt><dd><time dateTime={member.joined_at}>{formatAdminTimestamp(member.joined_at)}</time></dd></div>
                       <div>
                         <dt className="text-muted-foreground">Last sign-in</dt>
                         <dd>{member.last_sign_in_at
-                          ? <time dateTime={member.last_sign_in_at}>{changeTime.format(new Date(member.last_sign_in_at))}</time>
+                          ? <time dateTime={member.last_sign_in_at}>{formatAdminTimestamp(member.last_sign_in_at)}</time>
                           : 'No sign-in recorded'}</dd>
                       </div>
                       <div><dt className="text-muted-foreground">Sign-in methods</dt><dd>{member.providers.map((provider) => providerLabels[provider]).join(', ') || 'None recorded'}</dd></div>

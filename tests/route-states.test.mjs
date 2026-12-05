@@ -64,10 +64,11 @@ const profile = { id: 'fixture-member', display_name: 'Fixture Member', avatar_u
 const json = (body, status = 200) => Response.json(body, { status })
 const pending = () => new Promise(() => {})
 
-/** Mounts a page in jsdom; `routes` maps a pathname to a handler returning a Response (or a pending promise). */
-async function mount(t, loadPage, routes, run) {
+/** Mounts a page in jsdom; `routes` maps a pathname to a handler returning a Response (or a pending promise); `storage` seeds localStorage before the first render. */
+async function mount(t, loadPage, routes, run, storage = {}) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
   const { window } = dom
+  for (const [key, value] of Object.entries(storage)) window.localStorage.setItem(key, value)
   class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return [] } }
   const globals = {
     window, document: window.document, Element: window.Element, HTMLElement: window.HTMLElement, Node: window.Node,
@@ -404,4 +405,79 @@ test('the Skip to content link is the first stop in the app shell and every shel
     assert.equal(source.match(/<main\b/g)?.length, 1, `${file} has one main landmark`)
     assert.match(source, /<main id="main-content" tabIndex=\{-1\}/, `${file} main is the skip-link target`)
   }
+})
+
+// --- MAINT-03: device-local Detailed/Compact (DEC-106) ---------------------------------------------------------
+
+const densityKey = 'show-tracker-show-density'
+const densityRoutes = { '/api/shows/upcoming': pending, '/api/shows/past': pending }
+const checkedLayouts = (view) => [...view.container.querySelectorAll('[aria-label="Show layout"] input:checked')].map((input) => input.value)
+const skeletonLayouts = (view) => [...view.container.querySelectorAll('.show-row[aria-hidden]')].map((row) => row.hasAttribute('data-collapsed') ? 'compact' : 'detailed')
+async function chooseLayout(view, value) {
+  const input = view.container.querySelector(`[aria-label="Show layout"] input[value="${value}"]`)
+  await act(async () => { input.click() })
+}
+
+test('Shows: a saved Compact or Detailed choice is used from the first render, with no Detailed pass first', async (t) => {
+  await mount(t, page('app/shows/page.tsx'), densityRoutes, async (view) => {
+    assert.deepEqual(checkedLayouts(view), ['compact', 'compact'], 'both toolbar controls (desktop and mobile instances)')
+    assert.deepEqual(skeletonLayouts(view), ['compact', 'compact', 'compact'], 'loading skeletons already match')
+  }, { [densityKey]: 'compact' })
+  await mount(t, page('app/shows/page.tsx'), densityRoutes, async (view) => {
+    assert.deepEqual(checkedLayouts(view), ['detailed', 'detailed'])
+    assert.deepEqual(skeletonLayouts(view), ['detailed', 'detailed', 'detailed'])
+  }, { [densityKey]: 'detailed' })
+})
+
+test('Shows: missing or malformed saved values keep the Detailed default', async (t) => {
+  for (const storage of [{}, { [densityKey]: '' }, { [densityKey]: 'COMPACT' }, { [densityKey]: 'true' }, { [densityKey]: '{"compact":true}' }]) {
+    await mount(t, page('app/shows/page.tsx'), densityRoutes, async (view) => {
+      assert.deepEqual(checkedLayouts(view), ['detailed', 'detailed'], JSON.stringify(storage))
+    }, storage)
+  }
+})
+
+test('Shows: choosing a layout saves it on this device only, and search terms stay temporary', async (t) => {
+  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
+    assert.deepEqual(checkedLayouts(view), ['detailed', 'detailed'])
+    await chooseLayout(view, 'compact')
+    assert.deepEqual(checkedLayouts(view), ['compact', 'compact'])
+    assert.equal(globalThis.localStorage.getItem(densityKey), 'compact')
+    await chooseLayout(view, 'detailed')
+    assert.equal(globalThis.localStorage.getItem(densityKey), 'detailed')
+    const keys = Object.keys(globalThis.localStorage)
+    assert.deepEqual(keys, [densityKey], 'the layout is the only thing stored; search and filters are not')
+    assert.ok(view.requests.every((path) => path === '/api/profile' || path.startsWith('/api/shows/')), 'nothing is sent to the server: ' + view.requests.join())
+  })
+})
+
+test('Shows: blocked storage still switches layouts for the session and fails without an error', async (t) => {
+  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
+    const original = Object.getPrototypeOf(globalThis.localStorage).setItem
+    Object.getPrototypeOf(globalThis.localStorage).setItem = () => { throw new Error('QuotaExceededError') }
+    try {
+      await chooseLayout(view, 'compact')
+      assert.deepEqual(checkedLayouts(view), ['compact', 'compact'])
+      assert.ok(!view.has('[role="alert"]'))
+    } finally {
+      Object.getPrototypeOf(globalThis.localStorage).setItem = original
+    }
+    await chooseLayout(view, 'detailed') // a working write clears the session fallback
+    assert.deepEqual(checkedLayouts(view), ['detailed', 'detailed'])
+    assert.equal(globalThis.localStorage.getItem(densityKey), 'detailed')
+  })
+})
+
+test('the density hook returns the saved value on its very first render (no Detailed pass before Compact)', async (t) => {
+  const { useShowDensity } = await import(new URL('lib/hooks/use-show-density.ts', root).href)
+  const renders = []
+  const Probe = () => { renders.push(useShowDensity()[0]); return null }
+  await mount(t, async () => ({ default: Probe }), {}, async () => {
+    assert.equal(renders[0], true, 'first render already Compact')
+    assert.ok(renders.every((value) => value === true), 'and it never flips: ' + renders.join())
+  }, { [densityKey]: 'compact' })
+  renders.length = 0
+  await mount(t, async () => ({ default: Probe }), {}, async () => {
+    assert.deepEqual([...new Set(renders)], [false])
+  }, { [densityKey]: 'nonsense' })
 })

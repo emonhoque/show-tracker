@@ -1,7 +1,13 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+/* Dark is the server-rendered <html data-appearance>: "dark", or "system" while the device prefers dark. */
+@custom-variant dark {
+  &:where([data-appearance="dark"], [data-appearance="dark"] *) { @slot; }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-appearance="system"], [data-appearance="system"] *) { @slot; }
+  }
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -73,7 +79,6 @@
   --control-height: var(--action-control-size);
   --control-height-compact: 2.25rem;
   --chip-height: 2.25rem;
-  color-scheme: light;
   --radius: 0.625rem;
   --background: var(--palette-background);
   --foreground: var(--palette-foreground);
@@ -108,8 +113,7 @@
   --sidebar-ring: var(--palette-primary);
 }
 
-.dark {
-  color-scheme: dark;
+html[data-appearance="dark"] {
   --destructive: oklch(0.704 0.191 22.216);
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
@@ -118,9 +122,24 @@
   --chart-5: oklch(0.645 0.246 16.439);
 }
 
+@media (prefers-color-scheme: dark) {
+  html[data-appearance="system"] {
+    --destructive: oklch(0.704 0.191 22.216);
+    --chart-1: oklch(0.488 0.243 264.376);
+    --chart-2: oklch(0.696 0.17 162.48);
+    --chart-3: oklch(0.769 0.188 70.08);
+    --chart-4: oklch(0.627 0.265 303.9);
+    --chart-5: oklch(0.645 0.246 16.439);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
+  }
+  /* The canvas takes the theme colour from the first frame, even before <body> exists or while it scrolls past its end. */
+  html {
+    background-color: var(--background);
   }
   body {
     @apply bg-background text-foreground leading-body;
@@ -204,21 +223,30 @@
   }
   
   /* Fix calendar icon color - only invert in dark mode */
-  .dark input[type="date"]::-webkit-calendar-picker-indicator {
+  html[data-appearance="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
     filter: invert(1);
     cursor: pointer;
   }
   
   /* For Firefox - only invert in dark mode */
-  .dark input[type="date"]::-moz-calendar-picker-indicator {
+  html[data-appearance="dark"] input[type="date"]::-moz-calendar-picker-indicator {
     filter: invert(1);
     cursor: pointer;
   }
   
   /* For other browsers - only invert in dark mode */
-  .dark input[type="date"]::-ms-calendar-picker-indicator {
+  html[data-appearance="dark"] input[type="date"]::-ms-calendar-picker-indicator {
     filter: invert(1);
     cursor: pointer;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    html[data-appearance="system"] input[type="date"]::-webkit-calendar-picker-indicator,
+    html[data-appearance="system"] input[type="date"]::-moz-calendar-picker-indicator,
+    html[data-appearance="system"] input[type="date"]::-ms-calendar-picker-indicator {
+      filter: invert(1);
+      cursor: pointer;
+    }
   }
   
   /* Ensure calendar icon is visible in light mode */
@@ -283,12 +311,22 @@
   background: transparent !important;
 }
 
-.dark .scrollbar-thin::-webkit-scrollbar-thumb {
+html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb {
   background-color: rgb(75 85 99) !important; /* gray-600 */
 }
 
-.dark .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   background-color: rgb(107 114 128) !important; /* gray-500 */
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-appearance="system"] .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: rgb(75 85 99) !important; /* gray-600 */
+  }
+
+  html[data-appearance="system"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(107 114 128) !important; /* gray-500 */
+  }
 }
 
 /* Custom grid for heatmap */

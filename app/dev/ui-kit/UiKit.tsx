@@ -11,6 +11,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
+import { AccountMenu } from '@/components/AccountMenu'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { EditProfileDialog } from '@/components/EditProfileDialog'
 import { CostCategoryIcon, MerchCategoryIcon, PurchaseSourceIcon } from '@/components/CategoryIcon'
@@ -440,6 +441,14 @@ export function UiKit() {
               <DropdownMenuItem variant="destructive"><Trash2 />Delete</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+        </Specimen>
+        <Specimen label="Account menu (desktop 30px trigger · mobile Home header 32px avatar in a 44px target · no profile)" className="flex flex-wrap items-center gap-6">
+          <AccountMenu displayName="Sample Member" avatarUrl={null} avatarSize={30} triggerClassName="size-[30px]" />
+          <AccountMenu displayName="Sample Member" avatarUrl={null} avatarSize={32} triggerClassName="grid size-11 place-items-center" />
+          <AccountMenu displayName={null} avatarUrl={null} avatarSize={30} triggerClassName="size-[30px]" />
+          <p className="max-w-md text-sm text-muted-foreground">
+            Links are live and Sign out calls the real action (it only redirects here, without a session).
+          </p>
         </Specimen>
         <ConfirmDialog
           open={confirmOpen}
