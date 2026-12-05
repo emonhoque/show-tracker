@@ -95,20 +95,6 @@ export interface Release {
   created_at: string
 }
 
-export interface UserArtist {
-  user_id: string
-  artist_id: string
-  added_at: string
-}
-
-export interface UserBadge {
-  user_id: string
-  badge_key: string
-  scope_year: number | null
-  unlocked_at: string
-  metadata: Record<string, unknown> | null
-}
-
 export interface SpotifyArtist {
   id: string
   name: string

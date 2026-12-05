@@ -54,40 +54,6 @@ const nextConfig: NextConfig = {
     ],
   },
   
-  // Better chunking strategy for mobile
-  webpack: (config, { isServer }) => {
-    if (!isServer) {
-      // Optimize chunk loading for mobile
-      config.optimization.splitChunks = {
-        chunks: 'all',
-        cacheGroups: {
-          default: {
-            minChunks: 2,
-            priority: -20,
-            reuseExistingChunk: true,
-          },
-          vendor: {
-            test: /[\\/]node_modules[\\/]/,
-            name: 'vendors',
-            priority: -10,
-            chunks: 'all',
-          },
-          // Keep Radix UI components together to avoid splitting issues
-          radix: {
-            test: /[\\/]node_modules[\\/]@radix-ui[\\/]/,
-            name: 'radix',
-            priority: 10,
-            chunks: 'all',
-          },
-        },
-      };
-      
-      // Disable concatenateModules to avoid issues with Radix UI
-      config.optimization.concatenateModules = false;
-    }
-    return config;
-  },
-
   // Add headers for better caching and security (P1-APP-13)
   async headers() {
     return [

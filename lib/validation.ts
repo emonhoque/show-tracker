@@ -6,17 +6,6 @@ export interface ValidationResult {
   sanitizedValue?: string
 }
 
-// Sanitize HTML to prevent XSS
-export function sanitizeHtml(input: string): string {
-  return input
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#x27;')
-    .replace(/\//g, '&#x2F;')
-}
-
 // Sanitize text input (remove dangerous characters)
 export function sanitizeText(input: string): string {
   return input
@@ -126,33 +115,6 @@ export function validateNotes(notes: string): ValidationResult {
   }
   
   return { isValid: true, sanitizedValue: sanitized }
-}
-
-// Validate and sanitize user name
-export function validateUserName(name: string): ValidationResult {
-  const sanitized = sanitizeText(name)
-  
-  if (!sanitized) {
-    return { isValid: false, error: 'Full name is required' }
-  }
-  
-  if (sanitized.length > 50) {
-    return { isValid: false, error: 'Full name must be 50 characters or less' }
-  }
-  
-  if (sanitized.length < 2) {
-    return { isValid: false, error: 'Full name must be at least 2 characters' }
-  }
-  
-  // Only allow letters, numbers, spaces, hyphens, and apostrophes
-  if (!/^[a-zA-Z0-9\s\-']+$/.test(sanitized)) {
-    return { isValid: false, error: 'Full name can only contain letters, numbers, spaces, hyphens, and apostrophes' }
-  }
-  
-  // Normalize to lowercase for consistent storage and comparison
-  const normalized = sanitized.toLowerCase()
-  
-  return { isValid: true, sanitizedValue: normalized }
 }
 
 // Validate date format
