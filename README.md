@@ -4,14 +4,14 @@
 
 **A modern Progressive Web App for groups to track concerts and manage RSVPs**
 
-[![Version](https://img.shields.io/badge/version-1.10.3-blue)](https://github.com/emonhoque/show-tracker/releases)
-[![Next.js](https://img.shields.io/badge/Next.js-16.1.0-black)](https://nextjs.org)
-[![React](https://img.shields.io/badge/React-19.2.3-blue)](https://react.dev)
+[![Version](https://img.shields.io/badge/version-2.0.0--dev-blue)](https://github.com/emonhoque/show-tracker/releases)
+[![Next.js](https://img.shields.io/badge/Next.js-16-black)](https://nextjs.org)
+[![React](https://img.shields.io/badge/React-19-blue)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue)](https://www.typescriptlang.org)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 
-Built with Next.js 16.1.0 and Supabase, featuring offline capabilities and native app-like experience.
+Built with Next.js 16 and Supabase, featuring offline capabilities and native app-like experience.
 
 </div>
 
@@ -27,6 +27,7 @@ Built with Next.js 16.1.0 and Supabase, featuring offline capabilities and nativ
 - [Configuration](#-configuration)
 - [Usage](#-usage)
 - [Deployment](#-deployment)
+- [Automated Release Checks (GitHub Actions)](#-automated-release-checks-github-actions)
 - [API Reference](#-api-reference)
 - [Tech Stack](#-tech-stack)
 - [Performance](#-performance)
@@ -106,7 +107,6 @@ Built for music lovers who attend lots of shows and want to stay coordinated.
 - ⚡ **Instant updates** - Optimistic UI updates for immediate feedback
 - 🚀 **High-performance** - Optimized queries, indexes, and caching (80% fewer database calls)
 - 📄 **Infinite scroll** - Efficient loading of past shows (20 per page)
-- 🔄 **Auto-recovery** - Automatic chunk loading error recovery with cache clearing
 - 🎨 **Dark/light theme** - System preference detection with manual toggle
 - 🕐 **Smart time picker** - Realistic show times (3 PM to 2 AM)
 - 📊 **Intelligent sorting** - Next show first (upcoming), newest first (past)
@@ -125,7 +125,7 @@ Built for music lovers who attend lots of shows and want to stay coordinated.
 ## ✅ Prerequisites
 
 Before you begin, ensure you have:
-- ✅ **Node.js 18+** installed ([Download](https://nodejs.org))
+- ✅ **Node.js 24** installed ([Download](https://nodejs.org))
 - ✅ **A Supabase account** ([Sign up free](https://supabase.com))
 - ✅ **A Spotify Developer account** for Release Radar ([Register](https://developer.spotify.com))
 - ⚠️ *Optional:* Vercel account for deployment
@@ -133,7 +133,7 @@ Before you begin, ensure you have:
 
 **Check your Node.js version:**
 ```bash
-node --version  # Should be 18.x or higher
+node --version  # Should be 24.x (see "engines" in package.json)
 ```
 
 ## 📦 Installation
@@ -213,7 +213,7 @@ Create a `.env.local` file in the root directory with the following variables:
 4. For local development, use `blob` as placeholder
 
 ### GitHub Actions (Automated Release Checks)
-See [GITHUB_ACTIONS_SETUP.md](GITHUB_ACTIONS_SETUP.md) for detailed instructions.
+See [Automated Release Checks](#-automated-release-checks-github-actions) below.
 
 </details>
 
@@ -222,8 +222,9 @@ See [GITHUB_ACTIONS_SETUP.md](GITHUB_ACTIONS_SETUP.md) for detailed instructions
    npm run dev
    ```
 
-   **Tests.** `npm test` runs the environment guards, the UI Kit access test, the database test (the baseline migration built in PGlite,
-   with security, RLS and registration-policy checks) and the route tests. Real-Auth registration checks need Docker and the
+   **Tests.** `npm test` runs the environment guards, the UI Kit access test, the database test (every migration built in PGlite,
+   with security, RLS and registration-policy checks), the migration integrity manifest (SHA-256 of each applied migration) and the route and component tests.
+   `npm run typecheck` and `npm run lint` run separately. Real-Auth registration checks need Docker and the
    Supabase CLI and are separate: `npm run test:auth` starts and removes its own throwaway local stack (see
    `tests/local-auth/README.md`). They use synthetic data and never touch a hosted project.
 
@@ -415,11 +416,60 @@ This app can be deployed to any platform that supports Next.js 16:
 
 > **Important:** For platforms other than Vercel, you'll need to configure alternative file storage for poster uploads (currently uses Vercel Blob).
 
+## ⏰ Automated Release Checks (GitHub Actions)
+
+The workflow `.github/workflows/check-releases.yml` calls `/api/cron/check-releases` four times a day (`1 5,11,17,23 * * *`, UTC) and can also be started by hand from the Actions tab. It only runs from the `main` branch, so a manual run on any other branch can never trigger production operations.
+
+### Setup
+
+1. **Create the GitHub secrets.** Repository → Settings → Secrets and variables → Actions → New repository secret:
+
+   | Secret | Description | Example |
+   |--------|-------------|---------|
+   | `VERCEL_URL` | Your deployed app URL | `https://your-app.vercel.app` |
+   | `CRON_SECRET` | The same long random string as the `CRON_SECRET` environment variable on Vercel | |
+
+2. **Set `CRON_SECRET` on Vercel** (Environment Variables) to the identical value. The route compares the `Authorization: Bearer <CRON_SECRET>` header in constant time and returns 401 on a mismatch. It also returns 401 when `CRON_SECRET` is not configured.
+3. **Push to GitHub and deploy to Vercel.** The workflow file is already in the repository.
+
+### Changing the schedule
+
+Edit the `cron` line in `.github/workflows/check-releases.yml`. Examples:
+
+- `'0 9 * * *'` - daily at 9:00 UTC
+- `'0 9,21 * * *'` - twice daily at 9:00 and 21:00 UTC
+- `'0 */6 * * *'` - every 6 hours
+- `'0 9 * * 1'` - every Monday at 9:00 UTC
+- `'0 9 1 * *'` - the first day of every month at 9:00 UTC
+
+### Testing
+
+```bash
+curl -X GET "https://your-app.vercel.app/api/cron/check-releases"   -H "Authorization: Bearer your-cron-secret"
+```
+
+To run the workflow by hand: repository → Actions tab → "Check Release Radar" → Run workflow (on `main`).
+
+### Monitoring
+
+Actions tab → "Check Release Radar" shows the run history and logs. Each run reports the HTTP status, the number of artists checked and the number of new releases found, and writes a summary with the status and those counts.
+
+### Troubleshooting
+
+1. **401 Unauthorized** - `CRON_SECRET` differs between the GitHub secret and the Vercel environment variable, is missing on Vercel, or the `Authorization` header format is wrong.
+2. **404 Not Found** - The app is not deployed, or `VERCEL_URL` is wrong.
+3. **500 Internal Server Error** - Check the Vercel function logs for `/api/cron/check-releases` (Vercel dashboard → Functions), confirm every environment variable is set in Vercel, and check the Spotify credentials. Run the `curl` command above with `-v` for detail.
+4. **Workflow not running** - Actions may be disabled (Settings → Actions → General), the workflow file must be in `.github/workflows/`, and scheduled and manual runs only run from `main`. For a failed run, open it in the Actions tab and expand the "Check for new releases" step.
+
+### Security
+
+Use a long, random `CRON_SECRET`, never commit it, keep it in GitHub's secret store and Vercel's environment settings, and rotate it periodically (change both places together). The usage is well inside GitHub's free allowance: a run takes about 10 to 30 seconds.
+
 ## 🛠️ Tech Stack
 
 ### Core Framework
-- **[Next.js](https://nextjs.org)** 16.1.0 - React framework with App Router
-- **[React](https://react.dev)** 19.2.3 - UI library
+- **[Next.js](https://nextjs.org)** 16 - React framework with App Router
+- **[React](https://react.dev)** 19 - UI library
 - **[TypeScript](https://www.typescriptlang.org)** 5.x - Type safety
 
 ### Styling & UI
@@ -445,22 +495,21 @@ This app can be deployed to any platform that supports Next.js 16:
 
 ### Development
 - **[ESLint](https://eslint.org)** - Code linting
-- **[React Testing Library](https://testing-library.com)** - Component testing
+- **Node test runner, JSDOM and PGlite** - Unit, component and database tests
 - **GitHub Actions** - Automated release checking
 
 ## 🗄️ Database Setup
 
-The database is defined by one baseline migration ([supabase/migrations/20261205000000_v2_baseline.sql](supabase/migrations/20261205000000_v2_baseline.sql)) plus the roll-forward migrations after it. The baseline includes:
+The database is defined by a baseline migration ([supabase/migrations/20261205000000_v2_baseline.sql](supabase/migrations/20261205000000_v2_baseline.sql)) plus the roll-forward migrations after it. Together they create the following:
 
 ### Tables
-- **`shows`** - Show information with JSONB artist data
-- **`rsvps`** - RSVP tracking with composite primary key
-- **`artists`** - Spotify artist data for release tracking
-- **`releases`** - Music releases from tracked artists
-- **`user_artists`** - Many-to-many relationship for community tracking
-- **`user_badges`** - Unlocked badges per user with `scope_year` for yearly variants; unique index on (user, badge, scope)
-- **`show_costs`** - Per-show cost entries by category per user
-- **`secret_badge_definitions`** - Admin-managed secret badge definitions tied to Spotify artist IDs
+- **`shows`**, **`rsvps`**, **`show_series`** - Shows (with JSONB artist data), RSVPs and show series
+- **`show_costs`**, **`show_ticket_status`**, **`show_ticket_private`** - Per-member spending, shared ticket status and private ticket details
+- **`merch_items`**, **`merch_item_images`** - The merchandise collection
+- **`artists`**, **`releases`**, **`user_artists`** - Community artist pool, releases and per-member tracking
+- **`user_badges`**, **`secret_badge_definitions`** - Unlocked badges (with `scope_year` for yearly variants) and admin-managed secret badges
+- **`profiles`**, **`app_admins`**, **`invitations`**, **`legacy_identities`**, **`invitation_legacy_identities`** - Accounts, administrators, invitations and V1 identity linking
+- **`discord_*`**, **`presale_*`** - Discord integration state
 
 ### Key Features
 - **Optimized indexes** - For upcoming/past shows and RSVP joins
@@ -488,7 +537,6 @@ This app is a fully functional Progressive Web App with:
 - **Theme support**: Dark and light mode with system preference detection
 - **Responsive design**: Optimized for all screen sizes
 - **Pull-to-refresh**: Native gesture support for refreshing content
-- **Chunk error recovery**: Automatic recovery from JavaScript chunk loading failures
 
 ## ⚡ Performance
 
@@ -513,7 +561,6 @@ Show Tracker is optimized for speed and efficiency:
 - ✅ **Skeleton loading** - Smooth loading states, no layout shifts
 - ✅ **Smart caching** - Service worker for static assets
 - ✅ **Code splitting** - Route-based and component lazy loading
-- ✅ **Error recovery** - Automatic chunk load error handling
 
 ### PWA Performance
 - ✅ **Offline-first** - Critical data cached for offline access
@@ -523,13 +570,13 @@ Show Tracker is optimized for speed and efficiency:
 
 ## 🔒 Security
 
-- ✅ **Input validation** - All user inputs validated and sanitized
+- ✅ **Input validation** - Server-side validation of request input
 - ✅ **Row Level Security** - Supabase RLS policies protect data
 - ✅ **File upload security** - Type and size validation (JPEG, PNG, WebP, max 10MB)
-- ✅ **XSS protection** - HTML sanitization prevents script injection
+- ✅ **XSS protection** - React escapes rendered text; user content is never inserted as raw HTML
 - ✅ **Environment variables** - Sensitive data in `.env.local` (never committed)
 - ✅ **HTTPS only** - Secure connections in production
-- ✅ **CRON_SECRET** - Optional secret for securing automated endpoints
+- ✅ **CRON_SECRET** - Required secret for the automated endpoints; they reject every request when it is not configured
 
 ---
 
@@ -547,7 +594,7 @@ Show Tracker is optimized for speed and efficiency:
 - Verify variable names match exactly (case-sensitive)
 
 ### Database Connection Issues
-- Verify Supabase URL and service role key in `.env.local`
+- Verify the Supabase URL and secret key in `.env.local` (`npm run verify:supabase-env`)
 - Check the baseline migration was applied (RLS policies and grants come from it)
 - Ensure Supabase project is active (not paused)
 - Check network connectivity and firewall settings
@@ -561,7 +608,7 @@ Show Tracker is optimized for speed and efficiency:
 ### Build/Deployment Failures
 - Clear Next.js cache: `rm -rf .next`
 - Delete `node_modules` and reinstall: `rm -rf node_modules && npm install`
-- Check Node.js version: `node --version` (should be 18+)
+- Check Node.js version: `node --version` (should be 24.x)
 - Review build logs for specific errors
 
 ### Poster Upload Issues
@@ -584,7 +631,7 @@ A: No, the free tier is sufficient for small to medium groups (up to 500MB datab
 A: Supabase Auth. An administrator sets the registration policy (Invite only, Open or Closed) and manages invitations; every table is protected by row-level security.
 
 **Q: How do I update artist release data?**
-A: Set up the GitHub Action (see [GITHUB_ACTIONS_SETUP.md](GITHUB_ACTIONS_SETUP.md)) or manually call `/api/cron/check-releases`.
+A: Set up the GitHub Action (see [Automated Release Checks](#-automated-release-checks-github-actions)) or manually call `/api/cron/check-releases` with the `CRON_SECRET` bearer token.
 
 **Q: Can I deploy to platforms other than Vercel?**
 A: Yes, but you'll need to configure alternative file storage (currently uses Vercel Blob). Consider AWS S3, Cloudinary, or Supabase Storage.
@@ -607,6 +654,8 @@ A: Use Supabase's built-in backup features or export data via their dashboard (P
 
 <details>
 <summary><strong>View API Endpoints</strong></summary>
+
+> Every endpoint requires an authenticated session, except the cron and backfill endpoints, which require the `CRON_SECRET` bearer token. Identity always comes from the session, never from the request body.
 
 ### Shows API
 
@@ -651,7 +700,6 @@ Content-Type: application/json
 
 {
   "show_id": "uuid",
-  "name": "User Name",
   "status": "going" | "maybe" | "not_going"
 }
 ```
@@ -674,13 +722,14 @@ Gets recent releases from tracked artists.
 
 #### Get & Evaluate Badges
 ```http
-GET /api/badges?user=name
+GET /api/badges
 ```
-Fetches all badges for a user and evaluates/unlocks any newly earned badges. Returns lifetime badges, year-grouped badges, secret artist badges, and a summary with unlock counts.
+Fetches all badges for the signed-in member and evaluates/unlocks any newly earned badges. Returns lifetime badges, year-grouped badges, secret artist badges, and a summary with unlock counts.
 
 #### Backfill Badges
 ```http
 POST /api/badges/backfill
+Authorization: Bearer <CRON_SECRET>
 ```
 Evaluates and unlocks badges for all existing users retroactively.
 
