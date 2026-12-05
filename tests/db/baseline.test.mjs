@@ -36,7 +36,7 @@ const STORE = 'dorosdstv5ifoevu'
 const blob = (path) => `https://${STORE}.public.blob.vercel-storage.com/${path}`
 
 // --- Supabase stubs --------------------------------------------------------
-await db.exec(`
+const STUBS = `
   create role anon nologin; create role authenticated nologin;
   create role service_role nologin bypassrls; create role supabase_auth_admin nologin;
   create schema extensions; create schema auth;
@@ -55,7 +55,8 @@ await db.exec(`
     $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
   grant usage on schema auth, extensions, public to anon, authenticated, service_role, supabase_auth_admin;
   grant execute on function auth.uid(), auth.jwt() to anon, authenticated, service_role;
-`)
+`
+await db.exec(STUBS)
 
 // --- 1. Canonical initialization ---------------------------------------------
 console.log('Canonical initialization')
@@ -88,7 +89,7 @@ await db.exec(`
 ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 23)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 25)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -588,6 +589,217 @@ ok('a Discord sign-up carrying a Discord photo creates the profile without an av
 await as('authenticated', DISCORD, async () => {
   await expectError('a Discord photo URL cannot be written directly either', `update public.profiles set avatar_url = '${discordPhoto}' where id = '${DISCORD}'`, /profiles_avatar_url_trusted/)
 })
+
+// --- 5. Ticket management (Phase 4A: MIG-021, MIG-022) -----------------------------
+console.log('Ticket management (Phase 4A)')
+const T1 = '10000000-0000-0000-0000-0000000000f1' // upcoming show used by the ticket checks
+const T2 = '10000000-0000-0000-0000-0000000000f2' // a show that is deleted and one that carries a provider
+await db.exec(`insert into public.shows (id, title, date_time, venue, time_local) values
+  ('${T1}', 'Ticket Show', now() + interval '40 days', 'Venue T', '20:00'),
+  ('${T2}', 'Doomed Show', now() + interval '41 days', 'Venue U', '20:00')`)
+const fails = async (name, sql, params, re) => {
+  try { await db.query(sql, params); ok(name, false, '(no error)') }
+  catch (e) { ok(name, re ? re.test(e.message) || re.test(e.code ?? '') : true, e.message) }
+}
+const save = (show, status, provider = null, access = null) =>
+  q('select public.save_my_ticket($1, $2, $3, $4)', [show, status, provider, access])
+const tcount = async (table, where = 'true') => (await q(`select count(*)::int c from public.${table} where ${where}`))[0].c
+
+// -- Show provider (MIG-021)
+ok('existing shows have no provider and keep their ticket URL column untouched',
+  (await q('select count(*)::int c from public.shows where ticket_provider is not null'))[0].c === 0)
+for (const [label, value, good] of [['null', null, true], ['a registry-shaped key', 'ticketmaster', true], ['a key with a digit and underscore', 'see_tickets2', true],
+  ['upper case', 'Ticketmaster', false], ['a hyphen', 'ticket-master', false], ['an empty string', '', false], ['a leading digit', '1axs', false], ['over 32 characters', 'a'.repeat(33), false], ['a space', 'ticket master', false]]) {
+  await as('authenticated', ALEX, async () => {
+    let refused = null
+    try { await db.query('update public.shows set ticket_provider = $1 where id = $2', [value, T1]) } catch (e) { refused = /shows_ticket_provider_format/.test(e.message) }
+    ok(`provider key shape: ${label} is ${good ? 'accepted' : 'refused'}`, good ? refused === null : refused === true, String(refused))
+  })
+}
+await as('authenticated', ALEX, async () => {
+  await db.query('update public.shows set ticket_provider = $1 where id = $2', ['ticketmaster', T1])
+  ok('a member can set the provider with no purchase URL, and read it back', (await q('select ticket_provider, ticket_url from public.shows where id = $1', [T1]))[0].ticket_provider === 'ticketmaster')
+  await db.query('update public.shows set ticket_provider = null where id = $1', [T1])
+  ok('a member can clear the provider', (await q('select ticket_provider from public.shows where id = $1', [T1]))[0].ticket_provider === null)
+  await db.query('update public.shows set ticket_url = $1 where id = $2', ['https://example.test/tickets', T1])
+  ok('a purchase URL works with no provider', (await q('select ticket_provider, ticket_url from public.shows where id = $1', [T1]))[0].ticket_url === 'https://example.test/tickets')
+  await db.query('update public.shows set ticket_url = null where id = $1', [T1])
+})
+await as('authenticated', ALEX, async () => {
+  ok('the provider is part of a member insert (Add Show) and the show appears with it', (await db.query(`insert into public.shows (title, date_time, venue, time_local, ticket_provider) values ('With provider', now() + interval '5 days', 'V', '20:00', 'dice') returning ticket_provider`)).rows[0].ticket_provider === 'dice')
+})
+await db.exec(`delete from public.shows where title = 'With provider'`)
+await as('anon', null, async () => { await expectError('anon cannot write the provider', `update public.shows set ticket_provider = 'axs'`, /permission denied/) })
+
+// -- Privileges and catalog (MIG-022)
+ok('both ticket tables have RLS on', (await q(`select count(*)::int c from pg_class where oid in ('public.show_ticket_status'::regclass, 'public.show_ticket_private'::regclass) and relrowsecurity`))[0].c === 2)
+const grants = async (table) => JSON.stringify(await q(`select grantee, privilege_type from information_schema.role_table_grants where table_schema = 'public' and table_name = $1 and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role') order by 1, 2`, [table]))
+ok('status: members select and delete at table level; nobody else holds anything', await grants('show_ticket_status') === JSON.stringify([{ grantee: 'authenticated', privilege_type: 'DELETE' }, { grantee: 'authenticated', privilege_type: 'SELECT' }]))
+ok('private: members select at table level and nothing else (no delete, so a member cannot reopen the question)', await grants('show_ticket_private') === JSON.stringify([{ grantee: 'authenticated', privilege_type: 'SELECT' }]))
+ok('column grants are the minimum: status insert (4) and update (2); private insert (5) and update (3)',
+  JSON.stringify(await q(`select table_name, privilege_type, count(*)::int n from information_schema.column_privileges where table_schema = 'public' and table_name in ('show_ticket_status','show_ticket_private') and grantee = 'authenticated' and privilege_type in ('INSERT','UPDATE') group by 1, 2 order by 1, 2`)) ===
+  JSON.stringify([{ table_name: 'show_ticket_private', privilege_type: 'INSERT', n: 5 }, { table_name: 'show_ticket_private', privilege_type: 'UPDATE', n: 3 },
+    { table_name: 'show_ticket_status', privilege_type: 'INSERT', n: 4 }, { table_name: 'show_ticket_status', privilege_type: 'UPDATE', n: 2 }]))
+ok('save_my_ticket is SECURITY INVOKER with an empty search_path, executable by members only',
+  JSON.stringify(await q(`select prosecdef, proconfig from pg_proc where oid = 'public.save_my_ticket(uuid,text,text,text)'::regprocedure`)) === JSON.stringify([{ prosecdef: false, proconfig: ['search_path=""'] }]) &&
+  (await q(`select has_function_privilege('authenticated','public.save_my_ticket(uuid,text,text,text)','execute') m, has_function_privilege('anon','public.save_my_ticket(uuid,text,text,text)','execute') a,
+    has_function_privilege('service_role','public.save_my_ticket(uuid,text,text,text)','execute') s, has_function_privilege('public','public.save_my_ticket(uuid,text,text,text)','execute') p`))
+    .every((r) => r.m === true && r.a === false && r.s === false && r.p === false))
+ok('neither ticket table references rsvps or show_costs (independence by construction)',
+  (await q(`select count(*)::int c from pg_constraint where contype = 'f' and conrelid in ('public.show_ticket_status'::regclass, 'public.show_ticket_private'::regclass) and confrelid in ('public.rsvps'::regclass, 'public.show_costs'::regclass)`))[0].c === 0)
+ok('the shared table holds only the approved columns', JSON.stringify(await q(`select column_name from information_schema.columns where table_schema = 'public' and table_name = 'show_ticket_status' order by ordinal_position`)) ===
+  JSON.stringify([{ column_name: 'show_id' }, { column_name: 'user_id' }, { column_name: 'status' }, { column_name: 'updated_at' }]))
+ok('no view exposes ticket tables', (await q(`select count(*)::int c from pg_views where schemaname = 'public' and definition ilike '%show_ticket%'`))[0].c === 0)
+ok('the legacy claim function never touches ticket tables', !(await q(`select pg_get_functiondef('private.apply_legacy_claims(uuid)'::regprocedure) d`))[0].d.includes('show_ticket'))
+
+// -- Anonymous, non-member and service-role denial
+await as('anon', null, async () => {
+  await expectError('anon cannot read ticket status', 'select * from public.show_ticket_status', /permission denied/)
+  await expectError('anon cannot read private ticket details', 'select * from public.show_ticket_private', /permission denied/)
+  await expectError('anon cannot call save_my_ticket', `select public.save_my_ticket('${T1}', 'secured', null, null)`, /permission denied/)
+})
+await as('service_role', null, async () => {
+  await expectError('the service role holds no ticket privilege (no bypass for ordinary operations)', 'select * from public.show_ticket_status', /permission denied/)
+  await expectError('the service role cannot read private details either', 'select * from public.show_ticket_private', /permission denied/)
+})
+await as('authenticated', MAL, async () => {
+  ok('a non-member (account without a profile) reads no ticket status', (await tcount('show_ticket_status')) === 0)
+  await fails('a non-member cannot save a ticket (row-level security)', 'select public.save_my_ticket($1, $2, null, null)', [T1, 'secured'], /row-level security|42501/)
+})
+
+// -- Owner writes; atomic save; private details
+await as('authenticated', ALEX, async () => {
+  await save(T1, 'secured', 'axs')
+  ok('Alex saves Secured with a private provider: one shared row and one private row (question answered)',
+    JSON.stringify(await q('select status from public.show_ticket_status where user_id = auth.uid()')) === '[{"status":"secured"}]' &&
+    JSON.stringify(await q('select question_state, provider_override, access_method from public.show_ticket_private where user_id = auth.uid()')) === '[{"question_state":"answered","provider_override":"axs","access_method":null}]')
+  await save(T1, 'secured', 'axs')
+  ok('saving again creates no duplicate row', (await tcount('show_ticket_status')) === 1 && (await tcount('show_ticket_private')) === 1)
+  await fails('a duplicate status row is refused by the key', `insert into public.show_ticket_status (show_id, user_id, status) values ($1, auth.uid(), 'not_yet')`, [T1], /duplicate key|23505/)
+  await fails('an invalid status is refused', `insert into public.show_ticket_status (show_id, user_id, status) values ($1, auth.uid(), 'bought')`, [T2], /show_ticket_status_status_check|check constraint/)
+  await fails('an invalid access method is refused', 'select public.save_my_ticket($1, $2, null, $3)', [T2, 'secured', 'carrier_pigeon'], /show_ticket_private_access_check|check constraint/)
+  await fails('a provider and an access method together are refused', 'select public.save_my_ticket($1, $2, $3, $4)', [T2, 'secured', 'axs', 'email'], /show_ticket_private_one_source|check constraint/)
+  await fails('a malformed provider key is refused', 'select public.save_my_ticket($1, $2, $3, null)', [T2, 'secured', 'Not A Key'], /show_ticket_private_provider_format|check constraint/)
+})
+ok('partial failure is safe: a refused save leaves neither a status nor a private row behind (one transaction)',
+  (await tcount('show_ticket_private', `show_id = '${T2}'`)) === 0 && (await tcount('show_ticket_status', `show_id = '${T2}'`)) === 0)
+await as('authenticated', ALEX, async () => {
+  await fails('a save for a show that does not exist is refused and writes nothing', 'select public.save_my_ticket($1, $2, null, null)', ['10000000-0000-0000-0000-0000000000ee', 'secured'], /foreign key|23503/)
+  await fails('a status row cannot be written for another member (ownership comes from the session)', `insert into public.show_ticket_status (show_id, user_id, status) values ($1, $2, 'secured')`, [T2, BOB], /row-level security|42501/)
+  await fails('a private row cannot be written for another member', `insert into public.show_ticket_private (show_id, user_id, question_state) values ($1, $2, 'dismissed')`, [T2, BOB], /row-level security|42501/)
+})
+ok('nothing was written for the refused attempts', (await tcount('show_ticket_status', `show_id = '${T2}'`)) === 0 && (await tcount('show_ticket_private', `show_id = '${T2}'`)) === 0)
+
+// -- Community status is readable; private details and other members' rows are not writable or readable
+await as('authenticated', BOB, async () => {
+  const seen = await q(`select user_id, status from public.show_ticket_status where show_id = $1`, [T1])
+  ok('Bob reads Alex\'s status through the shared relation', seen.length === 1 && seen[0].user_id === ALEX && seen[0].status === 'secured')
+  ok('Bob reads none of Alex\'s private details (provider override, access method, question state)', (await tcount('show_ticket_private')) === 0 &&
+    (await tcount('show_ticket_private', `user_id = '${ALEX}'`)) === 0)
+  ok('Bob cannot see a private column by naming it', (await q(`select provider_override from public.show_ticket_private where provider_override is not null`)).length === 0)
+})
+await as('authenticated', BOB, async () => {
+  ok('Bob cannot update Alex\'s status (0 rows)', (await db.query(`update public.show_ticket_status set status = 'not_yet' where user_id = $1`, [ALEX])).affectedRows === 0)
+  ok('Bob cannot delete Alex\'s status (0 rows)', (await db.query(`delete from public.show_ticket_status where user_id = $1`, [ALEX])).affectedRows === 0)
+  ok('Bob cannot update Alex\'s private details (0 rows)', (await db.query(`update public.show_ticket_private set provider_override = null where user_id = $1`, [ALEX])).affectedRows === 0)
+  await save(T1, 'not_yet', null, 'email')
+  ok('Bob saves his own record; Alex\'s record is unchanged', (await tcount('show_ticket_status', `user_id = '${BOB}' and status = 'not_yet'`)) === 1)
+})
+await as('authenticated', ALEX, async () => {
+  ok('Alex\'s own record is intact and Bob\'s private details are invisible to Alex', JSON.stringify(await q('select status from public.show_ticket_status where user_id = $1', [ALEX])) === '[{"status":"secured"}]' &&
+    (await tcount('show_ticket_private', `user_id = '${BOB}'`)) === 0 && (await tcount('show_ticket_private')) === 1)
+})
+await as('authenticated', ADMIN, async () => {
+  ok('an administrator has no automatic access to personal ticket details', (await tcount('show_ticket_private')) === 0)
+  ok('an administrator cannot change another member\'s status', (await db.query(`update public.show_ticket_status set status = 'not_yet' where user_id = $1`, [ALEX])).affectedRows === 0)
+})
+ok('the stored values are exactly what each member saved', JSON.stringify(await q(`select user_id = '${ALEX}' as alex, status from public.show_ticket_status where show_id = '${T1}' order by 1 desc`)) === '[{"alex":true,"status":"secured"},{"alex":false,"status":"not_yet"}]')
+
+// -- Clearing, dismissal and the persistent question state
+await as('authenticated', ALEX, async () => {
+  await save(T1, null)
+  ok('clearing the status deletes only the shared row; the private row, and the answered question, stay',
+    (await tcount('show_ticket_status', `user_id = '${ALEX}'`)) === 0 && JSON.stringify(await q('select question_state, provider_override from public.show_ticket_private')) === '[{"question_state":"answered","provider_override":null}]')
+  await save(T1, 'not_yet', null, 'physical')
+  ok('Alex can switch from a provider to a non-provider access method', JSON.stringify(await q('select provider_override, access_method from public.show_ticket_private')) === '[{"provider_override":null,"access_method":"physical"}]')
+  await save(T1, 'secured')
+  ok('returning to the inherited provider clears both private choices', JSON.stringify(await q('select provider_override, access_method from public.show_ticket_private')) === '[{"provider_override":null,"access_method":null}]')
+  await fails('the owner cannot delete the private row, so the question cannot be reopened', 'delete from public.show_ticket_private', [], /permission denied/)
+})
+await as('authenticated', BOB, async () => { await db.query('select public.save_my_ticket($1, null, null, null)', [T1]) })
+const dismissed = '10000000-0000-0000-0000-0000000000f3'
+await db.exec(`insert into public.shows (id, title, date_time, venue, time_local) values ('${dismissed}', 'Dismiss Show', now() + interval '42 days', 'V', '20:00')`)
+await as('authenticated', ALEX, async () => {
+  await db.query(`insert into public.show_ticket_private (show_id, user_id, question_state) values ($1, auth.uid(), 'dismissed') on conflict (show_id, user_id) do nothing`, [dismissed])
+  ok('dismissing records the state and creates no ticket status', (await tcount('show_ticket_status', `show_id = '${dismissed}'`)) === 0 && (await tcount('show_ticket_private', `show_id = '${dismissed}' and question_state = 'dismissed'`)) === 1)
+  await db.query(`insert into public.show_ticket_private (show_id, user_id, question_state) values ($1, auth.uid(), 'dismissed') on conflict (show_id, user_id) do nothing`, [dismissed])
+  ok('dismissing twice is harmless', (await tcount('show_ticket_private', `show_id = '${dismissed}'`)) === 1)
+  await save(dismissed, 'secured')
+  ok('a later manual save never changes a dismissed question to answered, and the status is stored',
+    (await tcount('show_ticket_private', `show_id = '${dismissed}' and question_state = 'dismissed'`)) === 1 && (await tcount('show_ticket_status', `show_id = '${dismissed}' and status = 'secured'`)) === 1)
+  await fails('a member cannot rewrite the question state', `update public.show_ticket_private set question_state = 'answered' where show_id = $1`, [dismissed], /permission denied/)
+  await fails('a member cannot rewrite ownership', `update public.show_ticket_private set user_id = $1 where show_id = $2`, [BOB, dismissed], /permission denied/)
+})
+
+// -- Independence from RSVPs, expenses and attendance
+await db.exec(`insert into public.rsvps (show_id, user_id, status) values ('${T1}', '${ALEX}', 'going')`)
+const ticketSnapshot = async () => JSON.stringify([await q(`select * from public.show_ticket_status where show_id = '${T1}' order by user_id`), await q(`select * from public.show_ticket_private where show_id = '${T1}' order by user_id`)])
+const before = await as('authenticated', ALEX, ticketSnapshot)
+await as('authenticated', ALEX, async () => {
+  await db.query(`update public.rsvps set status = 'maybe' where show_id = $1 and user_id = auth.uid()`, [T1])
+  await db.query(`delete from public.rsvps where show_id = $1 and user_id = auth.uid()`, [T1])
+  ok('changing and then removing an RSVP leaves status, details and question state exactly as they were', await ticketSnapshot() === before)
+  await db.query(`insert into public.rsvps (show_id, user_id, status) values ($1, auth.uid(), 'going')`, [T1])
+  ok('restoring the RSVP brings back the same ticket record, with the question still resolved', await ticketSnapshot() === before)
+  const costs = await tcount('show_costs')
+  await db.query(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ($1, auth.uid(), 'ticket', 7000)`, [T1])
+  await save(T1, null)
+  ok('changing ticket status never creates, changes or deletes an expense', (await tcount('show_costs')) === costs + 1)
+  await db.query(`delete from public.show_costs where show_id = $1 and user_id = auth.uid()`, [T1])
+  await save(T1, 'secured')
+  ok('deleting an expense never touches ticket status (a secured ticket may have no expense)', (await tcount('show_ticket_status', `user_id = '${ALEX}' and show_id = '${T1}'`)) === 1 && (await tcount('show_costs', `show_id = '${T1}'`)) === 0)
+  ok('ticket status does not alter attendance or the RSVP', (await tcount('rsvps', `show_id = '${T1}' and user_id = '${ALEX}' and status = 'going'`)) === 1)
+})
+ok('B-22 stays in force: another member still reads none of Alex\'s earned badges', await as('authenticated', BOB, async () => (await tcount('user_badges', `user_id = '${ALEX}'`)) === 0))
+
+// -- Show and account deletion; show duplication shape
+await as('authenticated', ALEX, async () => { await save(T2, 'secured') })
+await as('authenticated', BOB, async () => { await save(T2, 'not_yet', 'dice') })
+await as('authenticated', ALEX, async () => {
+  ok('a member cannot delete a show', (await db.query(`delete from public.shows where id = $1`, [T2])).affectedRows === 0)
+})
+await as('authenticated', ADMIN, async () => { await db.query('delete from public.shows where id = $1', [T2]) })
+ok('deleting a show removes every member\'s status and private rows for that show only',
+  (await tcount('show_ticket_status', `show_id = '${T2}'`)) === 0 && (await tcount('show_ticket_private', `show_id = '${T2}'`)) === 0 && (await tcount('show_ticket_status', `show_id = '${T1}'`)) === 1)
+ok('account removal is deliberate: both ticket tables restrict deleting an auth user, as rsvps and show_costs do, and cascade only from the show',
+  JSON.stringify(await q(`select conrelid::regclass::text t, confrelid::regclass::text r, confdeltype d from pg_constraint where contype = 'f' and conrelid in ('public.show_ticket_status'::regclass, 'public.show_ticket_private'::regclass) order by 1, 2`)) ===
+  JSON.stringify([{ t: 'show_ticket_private', r: 'auth.users', d: 'r' }, { t: 'show_ticket_private', r: 'shows', d: 'c' }, { t: 'show_ticket_status', r: 'auth.users', d: 'r' }, { t: 'show_ticket_status', r: 'shows', d: 'c' }]))
+await db.exec(`insert into public.shows (id, title, date_time, venue, time_local, ticket_provider) select gen_random_uuid(), title || ' copy', date_time, venue, time_local, ticket_provider from public.shows where id = '${T1}'`)
+ok('a duplicated show starts with no ticket rows of any member', (await tcount('show_ticket_status', `show_id in (select id from public.shows where title = 'Ticket Show copy')`)) === 0 &&
+  (await tcount('show_ticket_private', `show_id in (select id from public.shows where title = 'Ticket Show copy')`)) === 0)
+
+// -- Upgrade path: the two migrations applied to a database that already holds data (compatibility, recovery)
+const db2 = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
+await db2.exec(STUBS)
+for (const file of files.filter((f) => f <= '20261205120000_user_badges_own_rows.sql')) await db2.exec(readFileSync(join(dir, file), 'utf8'))
+await db2.exec(`insert into public.shows (id, title, date_time, venue, time_local, ticket_url) values ('${S1}', 'Legacy', now() - interval '3 days', 'V', '20:00', 'https://example.test/t');
+  insert into public.rsvps (show_id, name, status) values ('${S1}', 'Legacy Name', 'going')`)
+const digest = async () => sha(JSON.stringify([(await db2.query('select * from public.shows order by id')).rows, (await db2.query('select * from public.rsvps order by id')).rows]).replace(/,?"ticket_provider":null/g, ''))
+const legacyBefore = await digest()
+for (const file of files.filter((f) => f > '20261205120000_user_badges_own_rows.sql')) {
+  try { await db2.exec(readFileSync(join(dir, file), 'utf8')); ok(`apply ${file} to a migrated database that already holds data`, true) } catch (e) { ok(`apply ${file} to a migrated database that already holds data`, false, e.message) }
+}
+ok('existing shows, ticket URLs and RSVPs are unchanged and every show starts with no provider', await digest() === legacyBefore &&
+  (await db2.query('select count(*)::int c from public.shows where ticket_provider is null')).rows[0].c === 1)
+ok('no ticket row exists after the upgrade: nothing is inferred from RSVPs or expenses',
+  (await db2.query('select (select count(*) from public.show_ticket_status) + (select count(*) from public.show_ticket_private) n')).rows[0].n === 0)
+await db2.exec(`begin;
+  drop function public.save_my_ticket(uuid, text, text, text); drop table public.show_ticket_private; drop table public.show_ticket_status;
+  revoke insert (ticket_provider), update (ticket_provider) on public.shows from authenticated;
+  alter table public.shows drop column ticket_provider;
+  rollback;`)
+ok('the documented recovery statements run cleanly (tested inside a rolled-back transaction)', true)
+await db2.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

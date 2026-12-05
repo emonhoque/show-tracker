@@ -7,6 +7,9 @@ import { MerchFilters } from '@/components/MerchFilters'
 import { MusicToolbar } from '@/components/MusicToolbar'
 import { ProfileTabs } from '@/components/ProfileTabs'
 import { ShowActions } from '@/components/ShowActions'
+import { TicketEditorDialog } from '@/components/TicketEditorDialog'
+import { TicketQuestion } from '@/components/TicketQuestion'
+import { TicketStatusLine } from '@/components/TicketStatusLine'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp, type RsvpStatus } from '@/components/ShowRsvp'
@@ -24,6 +27,7 @@ import { Tabs } from '@/components/ui/tabs'
 import { MerchCard } from '@/components/MerchCard'
 import { matchesSearch } from '@/lib/search'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
+import { noTicket, type MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
 import { syntheticAttendanceScenarios, syntheticAttendees, syntheticMerch, syntheticRsvps, syntheticShow } from './kit-data'
 import type { FrameName } from './frame-names'
@@ -244,6 +248,12 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
 }) {
   const [status, setStatus] = useState<RsvpStatus | null>(null)
   const [expanded, setExpanded] = useState(false)
+  // Local stand-ins for the saved ticket record: the real card persists these through /api/shows/[id]/ticket.
+  const [ticket, setTicket] = useState<MyTicket>(noTicket)
+  const [questionOpen, setQuestionOpen] = useState(false)
+  const [editorOpen, setEditorOpen] = useState(false)
+  const showQuestion = questionOpen && !ticket.questionResolved && status === 'going' && !isPast
+  const cardShow = { ...show, myTicket: ticket }
   const collapsed = compact && !expanded
   const toggleExpanded = () => setExpanded(value => !value)
   return (
@@ -261,15 +271,33 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
         </div>
         <div className="show-community">
           <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? 'compact' : 'detailed'} />
-          <ShowRsvp isPast={isPast} status={status} onChange={setStatus} expand={compact ? {
+          <ShowRsvp isPast={isPast} status={status}
+            onChange={(next) => { setStatus(next); setQuestionOpen(next === 'going' && !isPast && !ticket.questionResolved) }}
+            expand={compact ? {
             collapsed,
             label: `${collapsed ? 'Expand' : 'Collapse'} ${show.title}`,
             onToggle: toggleExpanded,
-          } : undefined} />
+          } : undefined}>
+            {!isPast && (
+              <div className="show-ticket" aria-live="polite">
+                {showQuestion && (
+                  <TicketQuestion onAnswer={async (answer) => {
+                    setTicket((current) => ({ ...current, status: answer === 'yes' ? 'secured' : answer === 'not_yet' ? 'not_yet' : current.status, questionResolved: true }))
+                  }} />
+                )}
+                {!collapsed && !showQuestion && <TicketStatusLine show={cardShow} ticket={ticket} onEdit={() => setEditorOpen(true)} />}
+              </div>
+            )}
+          </ShowRsvp>
         </div>
         {!collapsed && (
-          <ShowActions show={show} rsvps={rsvps} isPast={isPast} isAdmin={false} hasLineup={false} loading={false}
-            onCopyInfo={() => {}} onCopyLink={() => {}} />
+          <ShowActions show={cardShow} rsvps={rsvps} isPast={isPast} isAdmin={false} hasLineup={false} loading={false}
+            onCopyInfo={() => {}} onCopyLink={() => {}} onEditTicket={() => setEditorOpen(true)} />
+        )}
+        {!isPast && (
+          <TicketEditorDialog open={editorOpen} onOpenChange={setEditorOpen} show={cardShow} ticket={ticket}
+            save={async (edit) => ({ status: edit.status, providerOverride: edit.providerOverride, accessMethod: edit.accessMethod, questionResolved: true })}
+            onSaved={setTicket} />
         )}
       </div>
     </article>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Show, RSVPSummary } from '@/lib/types'
 import { formatUserTime, formatDaysUntilShow } from '@/lib/time'
 import { ShowPoster } from '@/components/ShowPoster'
@@ -11,6 +11,10 @@ import { ShowRsvp } from '@/components/ShowRsvp'
 import { ShowActions } from '@/components/ShowActions'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
+import { TicketEditorDialog } from '@/components/TicketEditorDialog'
+import { TicketQuestion, type TicketAnswer } from '@/components/TicketQuestion'
+import { TicketStatusLine } from '@/components/TicketStatusLine'
+import { noTicket, type MyTicket } from '@/lib/tickets'
 
 interface ShowCardProps {
   show: Show
@@ -22,11 +26,19 @@ interface ShowCardProps {
   onRSVPUpdate?: (status: NonNullable<Show['myStatus']> | null) => void | Promise<void>
   onDuplicate?: (show: Show) => void
   onAddMerch?: (show: Show) => void
+  /** Called with the member's stored ticket record after the question or the editor saves it. */
+  onTicketUpdate?: (ticket: MyTicket) => void | Promise<void>
   compact?: boolean
 }
 
-export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, compact }: ShowCardProps) {
+export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact }: ShowCardProps) {
   const [loading, setLoading] = useState(false)
+  // Opened only by selecting Going in this session (never because a Going RSVP already exists) and only while
+  // the member's question is still unresolved. Resolution is stored by the server, not here.
+  const [questionOpen, setQuestionOpen] = useState(false)
+  const [ticketEditorOpen, setTicketEditorOpen] = useState(false)
+  const ticketOpener = useRef<'line' | 'menu'>('menu')
+  const communityRef = useRef<HTMLDivElement>(null)
   const [isHighlighted, setIsHighlighted] = useState(false)
   const [inlineExpanded, setInlineExpanded] = useState(false)
   const { showToast } = useToast()
@@ -234,6 +246,9 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         }
       }
 
+      // The RSVP is saved. The ticket question is a separate, optional step that never blocks or undoes it.
+      setQuestionOpen(status === 'going' && !isPast && !ticket.questionResolved)
+
       // Update RSVPs after successful API call
       await onRSVPUpdate?.(status)
     } catch (error) {
@@ -250,6 +265,23 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
   }
 
   const userStatus = show.myStatus ?? null
+  const ticket = show.myTicket ?? noTicket
+  const showQuestion = questionOpen && !ticket.questionResolved && userStatus === 'going' && !isPast
+
+  // Stores the answer. Throws on failure so the question stays open and offers a retry; the RSVP is unaffected.
+  const answerTicketQuestion = async (answer: TicketAnswer) => {
+    const response = await fetch(`/api/shows/${show.id}/ticket`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answer }),
+    })
+    if (!response.ok) throw new Error('ticket answer failed')
+    const data = await response.json() as { ticket: MyTicket }
+    await onTicketUpdate?.(data.ticket)
+    setQuestionOpen(false)
+    // The pressed button is gone; put keyboard focus back on the Going control.
+    requestAnimationFrame(() => communityRef.current?.querySelector<HTMLElement>('[data-status="going"]')?.focus())
+  }
   const collapsed = compact && !inlineExpanded
   const toggleExpanded = () => setInlineExpanded(expanded => !expanded)
   const dateLabel = formatUserTime(show.date_time, '')
@@ -294,7 +326,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
           )}
         </div>
 
-        <div className="show-community">
+        <div className="show-community" ref={communityRef}>
           <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? 'compact' : 'detailed'} />
           <ShowRsvp
             isPast={isPast}
@@ -306,7 +338,14 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
               label: (collapsed ? 'Expand ' : 'Collapse ') + show.title,
               onToggle: toggleExpanded,
             } : undefined}
-          />
+          >
+            {!isPast && (
+              <div className="show-ticket" aria-live="polite">
+                {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
+                {!collapsed && !showQuestion && <TicketStatusLine show={show} ticket={ticket} onEdit={() => { ticketOpener.current = 'line'; setTicketEditorOpen(true) }} />}
+              </div>
+            )}
+          </ShowRsvp>
         </div>
 
         {!collapsed && (
@@ -323,9 +362,21 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             onDuplicate={onDuplicate ? handleDuplicate : undefined}
             onAddMerch={onAddMerch}
             onDelete={onDelete}
+            onEditTicket={() => { ticketOpener.current = 'menu'; setTicketEditorOpen(true) }}
           />
         )}
       </div>
+      {!isPast && (
+        <TicketEditorDialog open={ticketEditorOpen} onOpenChange={setTicketEditorOpen} show={show} ticket={ticket}
+          restoreFocus={() => {
+            // The opener is the status line or an item of the actions menu (closed, so not focusable): return to the
+            // status line while it exists, otherwise to the menu button that opened the item.
+            const card = communityRef.current?.closest('article')
+            const line = ticketOpener.current === 'line' ? card?.querySelector<HTMLElement>('.show-ticket-status') : null
+            return line ?? card?.querySelector<HTMLElement>('button[aria-label^="More options for"]') ?? null
+          }}
+          onSaved={async (saved) => { await onTicketUpdate?.(saved) }} />
+      )}
     </article>
   )
 }

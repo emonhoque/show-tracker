@@ -4,6 +4,7 @@ import { ActionButton, Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { StatePanel } from '@/components/ui/state-panel'
 import { countdownFor, formatClock, formatFullDate } from '@/lib/dashboard/format'
+import { ticketAction } from '@/lib/tickets'
 import type { DashboardShow } from '@/lib/dashboard/types'
 import { HomeArtwork } from './HomeArtwork'
 
@@ -22,6 +23,9 @@ export function FeaturedShow({ show, today }: { show: DashboardShow | null; toda
   const tentative = show.status === 'maybe'
   const countdown = countdownFor(show.date, today)
   const time = formatClock(show.time)
+  // The same context-sensitive action as the Shows page (purchase link before a ticket is secured, the
+  // member's provider after). The layout is unchanged: this is still the one existing Tickets action.
+  const tickets = ticketAction({ ticket_url: show.ticketUrl, ticket_provider: show.ticketProvider }, show.myTicket)
 
   return (
     <section aria-labelledby="home-featured-title" className="home-featured" data-status={show.status}>
@@ -49,9 +53,9 @@ export function FeaturedShow({ show, today }: { show: DashboardShow | null; toda
         <Button asChild>
           <Link href={`/shows#show-${show.id}`}>View show</Link>
         </Button>
-        {show.ticketUrl && (
+        {tickets && (
           <ActionButton asChild>
-            <a href={show.ticketUrl} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Tickets</a>
+            <a href={tickets.href} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />{tickets.label}</a>
           </ActionButton>
         )}
       </div>

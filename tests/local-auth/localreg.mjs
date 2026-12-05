@@ -112,9 +112,9 @@ const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follo
   'presale_guild_settings', 'presale_reminder_subscribers', 'presale_reminders', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
 for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', 'arwd') // trusted server operations; the private tables get nothing
-for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd' })) allow('rel', 'public.' + t, 'authenticated', p)
+for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
-const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'show_artists']
+const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'show_artists', 'ticket_provider']
 // Column grants (authenticated): [insert columns, update columns]
 for (const [t, [ins, upd]] of Object.entries({
   profiles: [[], ['display_name', 'avatar_url', 'theme_id', 'appearance_mode']],
@@ -124,6 +124,8 @@ for (const [t, [ins, upd]] of Object.entries({
   merch_items: [['user_id', ...MERCH], MERCH],
   merch_item_images: [['merch_item_id', 'image_url', 'display_order'], ['image_url', 'display_order']],
   user_artists: [['user_id', 'artist_id'], []],
+  show_ticket_status: [['show_id', 'user_id', 'status', 'updated_at'], ['status', 'updated_at']],
+  show_ticket_private: [['show_id', 'user_id', 'question_state', 'provider_override', 'access_method'], ['provider_override', 'access_method', 'updated_at']],
 })) {
   for (const c of new Set([...ins, ...upd])) allow('col', `public.${t}.${c}`, 'authenticated', (ins.includes(c) ? 'a' : '') + (upd.includes(c) ? 'w' : ''))
 }
@@ -131,7 +133,7 @@ for (const [t, [ins, upd]] of Object.entries({
 const ROUTINES = {
   anon: ['public.get_registration_mode()'],
   authenticated: ['public.get_registration_mode()', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
-    'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)'],
+    'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
@@ -414,6 +416,57 @@ rec('LR-11b', 'a member reads only their own badge rows through the Data API (ot
   Number(psql('select count(*) from public.user_badges')) === 4,
   `A sees ${badgesA.json?.length}, M sees ${badgesM.json?.length}, A reading M's rows ${badgesOther.json?.length}, write ${badgeWrite.status}`)
 psql('delete from public.user_badges')
+
+// Phase 4A: ticket status through the real Data API as two real members (privacy is enforced by the database).
+const TS = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Ticket Fixture', now() + interval '20 days', 'V', '20:00') returning id`).split('\n')[0]
+const TS2 = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Ticket Fixture 2', now() + interval '21 days', 'V', '20:00') returning id`).split('\n')[0]
+const saveTicket = (token, show, status, provider = null, access = null) => rpc('save_my_ticket', { p_show_id: show, p_status: status, p_provider: provider, p_access: access }, token)
+const sA = await saveTicket(siA.token, TS, 'secured', 'axs')
+const sM = await saveTicket(uM.token, TS, 'not_yet', null, 'email')
+const statusAsM = await rest(`/show_ticket_status?select=*&show_id=eq.${TS}`, { token: uM.token })
+const privAsM = await rest(`/show_ticket_private?select=*&show_id=eq.${TS}`, { token: uM.token })
+const privAsA = await rest(`/show_ticket_private?select=*&show_id=eq.${TS}`, { token: siA.token })
+const embedAsM = await rest(`/shows?select=id,show_ticket_status(user_id,status),show_ticket_private(question_state,provider_override,access_method)&id=eq.${TS}`, { token: uM.token })
+const embedAsA = await rest(`/shows?select=id,show_ticket_status(user_id,status),show_ticket_private(question_state,provider_override,access_method)&id=eq.${TS}`, { token: siA.token })
+rec('LR-11c', 'ticket status through the Data API: another member reads the status of both members but only the shared columns, and none of the private details, directly or through the embed the app uses',
+  sA.status < 300 && sM.status < 300 &&
+  statusAsM.status === 200 && statusAsM.json.length === 2 && statusAsM.json.every((r) => Object.keys(r).sort().join() === 'show_id,status,updated_at,user_id') &&
+  privAsM.status === 200 && privAsM.json.length === 1 && privAsM.json[0].access_method === 'email' && privAsA.json.length === 1 && privAsA.json[0].provider_override === 'axs' &&
+  embedAsM.json[0].show_ticket_status.length === 2 && embedAsM.json[0].show_ticket_private.length === 1 && embedAsM.json[0].show_ticket_private[0].access_method === 'email' &&
+  embedAsA.json[0].show_ticket_private.length === 1 && embedAsA.json[0].show_ticket_private[0].provider_override === 'axs',
+  `M sees ${statusAsM.json?.length} status rows, ${privAsM.json?.length} private (own); embed private rows M ${embedAsM.json?.[0]?.show_ticket_private?.length} A ${embedAsA.json?.[0]?.show_ticket_private?.length}`)
+const patchOther = await rest(`/show_ticket_status?user_id=eq.${siA.id}&show_id=eq.${TS}`, { method: 'PATCH', body: { status: 'not_yet' }, token: uM.token, headers: { Prefer: 'return=representation' } })
+const deleteOther = await rest(`/show_ticket_status?user_id=eq.${siA.id}&show_id=eq.${TS}`, { method: 'DELETE', token: uM.token, headers: { Prefer: 'return=representation' } })
+const forgeStatus = await rest('/show_ticket_status', { method: 'POST', body: { show_id: TS2, user_id: siA.id, status: 'secured' }, token: uM.token })
+const forgePrivate = await rest('/show_ticket_private', { method: 'POST', body: { show_id: TS2, user_id: siA.id, question_state: 'dismissed' }, token: uM.token })
+const patchPrivate = await rest(`/show_ticket_private?user_id=eq.${siA.id}`, { method: 'PATCH', body: { provider_override: null }, token: uM.token, headers: { Prefer: 'return=representation' } })
+const readPrivateColumnOnStatus = await rest(`/show_ticket_status?select=provider_override&show_id=eq.${TS}`, { token: uM.token })
+const reopen = await rest(`/show_ticket_private?show_id=eq.${TS}`, { method: 'DELETE', token: siA.token, headers: { Prefer: 'return=representation' } })
+rec('LR-11d', 'ticket status through the Data API: another member cannot change, delete or forge a record (status or private), cannot reach private columns through the shared relation, and an owner cannot delete the private row',
+  Array.isArray(patchOther.json) && patchOther.json.length === 0 && Array.isArray(deleteOther.json) && deleteOther.json.length === 0 &&
+  forgeStatus.status >= 400 && forgePrivate.status >= 400 && Array.isArray(patchPrivate.json) && patchPrivate.json.length === 0 &&
+  readPrivateColumnOnStatus.status >= 400 && reopen.status >= 400 &&
+  one(`select status from public.show_ticket_status where user_id = '${siA.id}' and show_id = '${TS}'`).status === 'secured' &&
+  Number(psql(`select count(*) from public.show_ticket_status where show_id = '${TS2}'`)) === 0 && Number(psql(`select count(*) from public.show_ticket_private where show_id = '${TS2}'`)) === 0,
+  `patch ${patchOther.json?.length}, delete ${deleteOther.json?.length}, forge ${forgeStatus.status}/${forgePrivate.status}, column ${readPrivateColumnOnStatus.status}, reopen ${reopen.status}`)
+const anonStatus = await rest('/show_ticket_status?select=*')
+const anonPrivate = await rest('/show_ticket_private?select=*')
+const anonRpc = await saveTicket(undefined, TS, 'secured')
+rec('LR-11e', 'ticket status through the Data API: an anonymous caller can neither read either relation nor call the save function', anonStatus.status >= 400 && anonPrivate.status >= 400 && anonRpc.status >= 400,
+  `${anonStatus.status} ${anonPrivate.status} ${anonRpc.status}`)
+const dismissA = await rest('/show_ticket_private?on_conflict=show_id,user_id', { method: 'POST', body: { show_id: TS2, user_id: siA.id, question_state: 'dismissed' }, token: siA.token, headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' } })
+const dismissAgain = await rest('/show_ticket_private?on_conflict=show_id,user_id', { method: 'POST', body: { show_id: TS2, user_id: siA.id, question_state: 'dismissed' }, token: siA.token, headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' } })
+const afterDismiss = await saveTicket(siA.token, TS2, 'secured')
+const badStatus = await saveTicket(siA.token, TS, 'bogus')
+const badShow = await saveTicket(siA.token, '00000000-0000-4000-8000-000000000000', 'secured')
+rec('LR-11f', 'ticket question through the Data API: dismissal is stored once without creating a status, a later manual save keeps it dismissed, and a refused or partial save leaves nothing behind (atomic RPC)',
+  dismissA.status < 300 && dismissAgain.status < 300 && afterDismiss.status < 300 &&
+  one(`select question_state from public.show_ticket_private where user_id = '${siA.id}' and show_id = '${TS2}'`).question_state === 'dismissed' &&
+  one(`select status from public.show_ticket_status where user_id = '${siA.id}' and show_id = '${TS2}'`).status === 'secured' &&
+  badStatus.status >= 400 && badShow.status >= 400 && one(`select status from public.show_ticket_status where user_id = '${siA.id}' and show_id = '${TS}'`).status === 'secured' &&
+  Number(psql(`select count(*) from public.show_ticket_private where show_id = '00000000-0000-4000-8000-000000000000'`)) === 0,
+  `dismiss ${dismissA.status}/${dismissAgain.status}, save ${afterDismiss.status}, bad status ${badStatus.status}, bad show ${badShow.status}`)
+psql('delete from public.show_ticket_status; delete from public.show_ticket_private; delete from public.shows')
 
 // legacy isolation inside Invite only
 const lgA = psql(`insert into public.legacy_identities (legacy_name) values ('Legacy Fixture Invited') returning id`).split('\n')[0]

@@ -259,7 +259,7 @@ function MyShowsContent() {
             <EmptyState
               icon={CalendarDays}
               title="No Shows Yet"
-              description="RSVP on Shows, or record an expense, to see a show here."
+              description="Shows you are going to, or have recorded an expense for, appear here."
               actionLabel="Go to Shows"
               onAction={() => router.push('/shows')}
             />

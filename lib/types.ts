@@ -1,3 +1,5 @@
+import type { MyTicket, TicketStatus } from '@/lib/tickets'
+
 export interface ShowArtist {
   artist: string
   position: 'Headliner' | 'Support' | 'Local'
@@ -14,6 +16,8 @@ export interface Show {
   city: string
   venue: string
   ticket_url?: string | null
+  /** Registry key of the official ticketing provider (lib/ticket-providers.ts); null is unspecified. */
+  ticket_provider?: string | null
   spotify_url?: string | null
   apple_music_url?: string | null
   google_photos_url?: string | null
@@ -24,6 +28,8 @@ export interface Show {
   // Set by /api/shows/upcoming and /api/shows/past from the session user's
   // own RSVP row; never trust a client-supplied name for this (P1-25).
   myStatus?: 'going' | 'maybe' | 'not_going' | null
+  /** The session member's own private ticket record (Phase 4A); set by /api/shows/upcoming only. */
+  myTicket?: MyTicket
 }
 
 export interface RSVP {
@@ -38,6 +44,8 @@ export interface MemberIdentity {
   userId: string | null
   displayName: string
   avatarUrl: string | null
+  /** Community-visible ticket status (Phase 4A); absent means unspecified. Set for Going and Maybe only. */
+  ticketStatus?: TicketStatus
 }
 
 export type RSVPSummary = Record<RSVP['status'], MemberIdentity[]>

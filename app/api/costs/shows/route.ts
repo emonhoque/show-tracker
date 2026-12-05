@@ -18,8 +18,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
     }
 
-    // The member's shows for the Eastern year: any RSVP of theirs or any recorded expense (B-43), so a
-    // show stays listed, with its expenses editable, after attendance or the RSVP is removed.
+    // The member's shows for the Eastern year: a Going RSVP or any recorded expense of theirs (B-43), so a
+    // show with expenses stays listed, editable, after attendance or the RSVP is removed. Maybe, Not Going
+    // or no RSVP without an expense is not listed.
     const data = await fetchMemberYear(supabase, user.id, year)
     if (!data.ok) {
       return NextResponse.json({ error: data.message }, { status: 500 })

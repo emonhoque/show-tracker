@@ -47,6 +47,9 @@ export async function POST(
       city: originalShow.city,
       venue: originalShow.venue,
       ticket_url: originalShow.ticket_url,
+      // The official provider is show data and is copied. Personal ticket records never are: they belong to
+      // members and key on the show id, so the duplicate starts with no status and no resolved question.
+      ticket_provider: originalShow.ticket_provider ?? null,
       google_photos_url: originalShow.google_photos_url,
       poster_url: originalShow.poster_url,
       notes: originalShow.notes,

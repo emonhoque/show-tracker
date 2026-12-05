@@ -606,21 +606,73 @@ test('B-43: removing attendance keeps every expense visible, listed and counted 
   })
 })
 
-test('B-43: My Shows lists a show by any RSVP or any expense, and labels what each one is', async () => {
+test('B-43: My Shows lists a show by a Going RSVP or any expense only, and labels what each one is', async () => {
   resetStore()
   const { a, b, c, d } = seedFixture()
-  const maybe = addShow(5, '2026-05-20T00:00:00Z'); rsvp(maybe, A, 'maybe')
-  const bystander = addShow(6, '2026-05-21T00:00:00Z') // no RSVP, no expense: not listed
-  const other = addShow(7, '2026-05-22T00:00:00Z'); rsvp(other, B, 'going'); cost(7, other, 999, B) // someone else's
+  // Not listed without an expense: past and upcoming Maybe, Not Going, and no RSVP.
+  const pastMaybe = addShow(5, '2026-05-20T00:00:00Z'); rsvp(pastMaybe, A, 'maybe')
+  const pastNotGoing = addShow(6, '2026-05-21T00:00:00Z'); rsvp(pastNotGoing, A, 'not_going')
+  const pastNone = addShow(7, '2026-05-22T00:00:00Z')
+  const upMaybe = addShow(8, '2026-09-20T00:00:00Z'); rsvp(upMaybe, A, 'maybe')
+  const upNotGoing = addShow(9, '2026-09-21T00:00:00Z'); rsvp(upNotGoing, A, 'not_going')
+  const upNone = addShow(10, '2026-09-22T00:00:00Z')
+  // Listed because of an expense, whatever the RSVP, and labelled by the RSVP they have.
+  const pastMaybeCost = addShow(11, '2026-05-23T00:00:00Z'); rsvp(pastMaybeCost, A, 'maybe'); cost(11, pastMaybeCost, 700)
+  const upNotGoingCost = addShow(12, '2026-09-23T00:00:00Z'); rsvp(upNotGoingCost, A, 'not_going'); cost(12, upNotGoingCost, 800)
+  const upMaybeCost = addShow(13, '2026-09-24T00:00:00Z'); rsvp(upMaybeCost, A, 'maybe'); cost(13, upMaybeCost, 900)
+  const upGoingNoCost = addShow(14, '2026-09-25T00:00:00Z'); rsvp(upGoingNoCost, A, 'going') // Going: listed without an expense
+  const pastGoingNoCost = addShow(15, '2026-05-24T00:00:00Z'); rsvp(pastGoingNoCost, A, 'going') // attended: listed
+  const other = addShow(16, '2026-05-25T00:00:00Z'); rsvp(other, B, 'going'); cost(16, other, 999, B) // someone else's
   await withNow(NOW, async () => {
     const list = await myShows()
-    assert.deepEqual(ids(list.past).sort(), [a, b, c, maybe].sort())
-    assert.deepEqual(ids(list.upcoming), [d])
-    assert.ok(!JSON.stringify(list).includes(bystander) && !JSON.stringify(list).includes(other))
+    assert.deepEqual(ids(list.past).sort(), [a, b, c, pastMaybeCost, pastGoingNoCost].sort())
+    assert.deepEqual(ids(list.upcoming).sort(), [d, upNotGoingCost, upMaybeCost, upGoingNoCost].sort())
+    const listed = JSON.stringify(list)
+    for (const hidden of [pastMaybe, pastNotGoing, pastNone, upMaybe, upNotGoing, upNone, other]) {
+      assert.ok(!listed.includes(hidden), 'a show without a Going RSVP or an expense of the member is not listed')
+    }
+    // Labels come from the member's real RSVP status, even for a status that does not list a show on its own.
+    const labelled = (shows, id) => shows.find((s) => s.id === id).my_status
+    assert.equal(labelled(list.past, pastMaybeCost), 'maybe')
+    assert.equal(labelled(list.upcoming, upNotGoingCost), 'not_going')
+    assert.equal(labelled(list.past, c), null)
     assert.deepEqual(
       [[true, 'going'], [true, 'maybe'], [true, null], [false, 'going'], [false, 'maybe'], [false, 'not_going'], [false, null]].map(([past, st]) => showStatusLabel(past, st)),
       [null, 'Not attended', 'Not attended', null, 'Maybe', 'Not going', 'No RSVP'],
     )
+  })
+})
+
+test('B-43: removing the last expense of a show that is not Going removes it from My Shows, in both sections', async () => {
+  for (const status of [null, 'maybe', 'not_going']) {
+    resetStore()
+    const past = addShow(1, '2026-05-10T00:00:00Z'); const upcoming = addShow(2, '2026-09-10T00:00:00Z')
+    for (const id of [past, upcoming]) if (status) rsvp(id, A, status)
+    cost(1, past, 3000); cost(2, past, 2000); cost(3, upcoming, 1000)
+    await withNow(NOW, async () => {
+      const ctx = (n) => ({ params: Promise.resolve({ costId: cid(n) }) })
+      const remove = async (n) => assert.equal((await deleteCost(req(`/api/costs/${cid(n)}`, 'DELETE'), ctx(n))).status, 200)
+      let list = await myShows()
+      assert.deepEqual([ids(list.past), ids(list.upcoming)], [[past], [upcoming]], `listed with expenses (${status})`)
+      await remove(1)
+      list = await myShows()
+      assert.deepEqual(ids(list.past), [past], `still listed with one expense left (${status})`)
+      assert.equal(list.past[0].total_cents, 2000)
+      await remove(2); await remove(3)
+      list = await myShows()
+      assert.deepEqual([list.past, list.upcoming], [[], []], `last expense removed, no longer listed (${status})`)
+      assert.equal((await summary()).total_spend, 0)
+      if (status) assert.equal(store.rsvps.filter((r) => r.user_id === A).length, 2, 'the RSVP itself is untouched')
+    })
+  }
+  // A Going show stays listed after its last expense is removed.
+  resetStore()
+  const going = addShow(1, '2026-05-10T00:00:00Z'); rsvp(going, A, 'going'); cost(1, going, 3000)
+  await withNow(NOW, async () => {
+    assert.equal((await deleteCost(req(`/api/costs/${cid(1)}`, 'DELETE'), { params: Promise.resolve({ costId: cid(1) }) })).status, 200)
+    const list = await myShows()
+    assert.deepEqual(ids(list.past), [going])
+    assert.equal(list.past[0].costs.length, 0)
   })
 })
 

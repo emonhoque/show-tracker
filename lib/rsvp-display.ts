@@ -2,6 +2,7 @@ import 'server-only'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { formatNameForDisplay } from '@/lib/validation'
 import type { MemberIdentity, RSVPSummary } from '@/lib/types'
+import type { TicketStatus } from '@/lib/tickets'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export interface RawRsvpRow {
@@ -50,6 +51,7 @@ export function summarizeRsvps(
   rows: RawRsvpRow[],
   profiles: Awaited<ReturnType<typeof fetchRsvpMemberIdentities>>,
   viewerId: string,
+  ticketStatuses?: ReadonlyMap<string, TicketStatus>,
 ) {
   const rsvps: RSVPSummary = { going: [], maybe: [], not_going: [] }
   let myStatus: RawRsvpRow['status'] | null = null
@@ -62,6 +64,9 @@ export function summarizeRsvps(
       // Members can write their own row directly, so untrusted hosts never reach other members (L-01).
       avatarUrl: trustedAvatarUrl(profile?.avatar_url),
     }
+    // Ticket status is community-visible for Going and Maybe only; it belongs to the member, not the RSVP row.
+    const ticketStatus = row.user_id && row.status !== 'not_going' ? ticketStatuses?.get(row.user_id) : undefined
+    if (ticketStatus) identity.ticketStatus = ticketStatus
     if (Object.hasOwn(rsvps, row.status)) rsvps[row.status].push(identity)
     if (row.user_id === viewerId) myStatus = row.status
   }

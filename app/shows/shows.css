@@ -419,3 +419,43 @@
   .show-rsvp-options { flex: 1; }
   .show-row .show-actions { margin-block-start: 4px; }
 }
+
+/* Ticket management (Phase 4A). The question and the personal status line sit beneath the RSVP buttons and
+   are absent from a card with nothing to say, so the card keeps its approved height. */
+.show-ticket { flex: 1 0 100%; min-width: 0; }
+.show-ticket:empty { display: none; }
+
+.show-ticket-question {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--muted);
+}
+
+.show-ticket-question-label { font-size: 0.8125rem; font-weight: 650; color: var(--foreground); }
+.show-ticket-question-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.show-ticket-question-error { font-size: 0.75rem; font-weight: 500; color: var(--danger); }
+
+.show-ticket-status {
+  max-width: 100%;
+  justify-content: flex-start;
+  padding-inline: 8px;
+  margin-inline-start: -8px;
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.show-ticket-status[data-status="secured"] > svg:first-child { color: var(--color-rsvp-going); }
+.show-ticket-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.show-ticket-status-edit { opacity: 0.6; }
+
+/* Community mark beside a member's name: the status only. */
+.ticket-indicator { display: inline-flex; flex: none; align-items: center; color: var(--muted-foreground); }
+.ticket-indicator svg { width: 14px; height: 14px; }
+.ticket-indicator[data-status="secured"] { color: var(--color-rsvp-going); }
+
+@media (min-width: 760px) {
+  /* Compact (collapsed) rows keep the third column's width; the question wraps inside it. */
+  .show-row[data-collapsed] .show-ticket { flex-basis: 100%; }
+}

@@ -49,6 +49,7 @@ const stubs = {
   '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
   '@/components/ShowPoster': 'export const ShowPoster = () => globalThis.routeTestCardControls.poster',
   '@/components/ShowActions': 'export const ShowActions = () => globalThis.routeTestCardControls.actions',
+  '@/components/TicketEditorDialog': 'export const TicketEditorDialog = () => null',
   '@vercel/blob': `
     export const put = (...args) => globalThis.routeTestBlob.put(...args)
     export const del = (...args) => globalThis.routeTestBlob.del(...args)
@@ -66,6 +67,9 @@ const tsxModules = [
   'components/ShowRsvp.tsx',
   'components/ShowAttendance.tsx',
   'components/MemberIdentity.tsx',
+  'components/TicketIndicator.tsx',
+  'components/TicketQuestion.tsx',
+  'components/TicketStatusLine.tsx',
   'components/ui/avatar.tsx',
   'components/ui/button.tsx',
   'components/ui/dialog.tsx',
