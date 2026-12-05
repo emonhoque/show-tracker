@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useCallback, useId, useRef } from 'react'
 import Image from 'next/image'
-import { useRouter } from 'next/navigation'
+import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
 import { Lock, Sparkles, Ticket, Flame, MapPin, Mic, Users, Music, Building2, Handshake, ShoppingBag, ChevronDown, Check, HelpCircle } from 'lucide-react'
 import type { BadgeCategory } from '@/lib/badges'
@@ -142,7 +143,7 @@ interface TabDef {
 
 export default function BadgesPage() {
   const mounted = useIsClient()
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const [data, setData] = useState<BadgesPayload | null>(null)
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
@@ -150,30 +151,10 @@ export default function BadgesPage() {
   const activeNavRef = useRef<HTMLButtonElement>(null)
   const focusScope = useRef(false)
 
-  const router = useRouter()
 
   // Load the signed-in member's own profile (replaces the old localStorage
   // identity gate, P1-APP-10). is_admin comes from the verified app_admins
   // check in /api/profile, never a client-side name comparison.
-  useEffect(() => {
-    let cancelled = false
-    fetch('/api/profile')
-      .then((res) => {
-        if (res.status === 401) {
-          router.push('/auth/login')
-          return null
-        }
-        return res.ok ? res.json() : null
-      })
-      .then((data) => {
-        if (!cancelled && data) setProfile(data)
-      })
-      .catch((err) => console.error('Failed to load profile:', err))
-    return () => {
-      cancelled = true
-    }
-  }, [router])
-
   const fetchBadges = useCallback(async () => {
     if (!profile) return
     setLoading(true)
@@ -213,6 +194,8 @@ export default function BadgesPage() {
   }
 
   // ---- Guards ----
+
+  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
   if (!mounted || !profile) {
     return (

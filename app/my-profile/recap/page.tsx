@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useMemo, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
+import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { ProfileLoadError } from '@/components/ProfileLoadError'
 import Image from 'next/image'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
@@ -14,7 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { Spinner } from '@/components/ui/spinner'
 import { YearSelector } from '@/components/ui/year-selector'
-import { EmptyState } from '@/components/ui/state-panel'
+import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import './recap.css'
 
 interface Profile {
@@ -140,10 +142,11 @@ function ArtistTabs({
 
 export default function RecapPage() {
   const mounted = useIsClient()
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
   const [recapData, setRecapData] = useState<RecapData | null>(null)
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [copySuccess, setCopySuccess] = useState(false)
   const [showStoryPlayer, setShowStoryPlayer] = useState(false)
 
@@ -151,16 +154,16 @@ export default function RecapPage() {
 
   const fetchRecapData = useCallback(async () => {
     setLoading(true)
+    setLoadError(false)
     try {
       const response = await fetch(`/api/recap?year=${selectedYear}`)
-      if (response.ok) {
-        const data = await response.json()
-        setRecapData(data)
-      } else {
-        console.error('Failed to fetch recap data')
-      }
+      if (!response.ok) throw new Error('Failed to fetch recap data')
+      setRecapData(await response.json())
     } catch (error) {
+      // Never leave the previous year's numbers under the new year's heading.
       console.error('Error fetching recap data:', error)
+      setRecapData(null)
+      setLoadError(true)
     } finally {
       setLoading(false)
     }
@@ -168,25 +171,6 @@ export default function RecapPage() {
 
   // Load the signed-in member's own profile (replaces the old localStorage
   // identity gate, P1-APP-10).
-  useEffect(() => {
-    let cancelled = false
-    fetch('/api/profile')
-      .then((res) => {
-        if (res.status === 401) {
-          router.push('/auth/login')
-          return null
-        }
-        return res.ok ? res.json() : null
-      })
-      .then((data) => {
-        if (!cancelled && data) setProfile(data)
-      })
-      .catch((err) => console.error('Failed to load profile:', err))
-    return () => {
-      cancelled = true
-    }
-  }, [router])
-
   // Fetch recap data when year changes
   useEffect(() => {
     if (profile) {
@@ -277,6 +261,8 @@ export default function RecapPage() {
   }, [recapData, profile, selectedYear])
 
   // Show loading state until component is mounted and the profile has loaded
+  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
+
   if (!mounted || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
@@ -308,6 +294,8 @@ export default function RecapPage() {
               <Skeleton className="h-40 rounded-card" />
               <Skeleton className="h-64 rounded-card" />
             </div>
+          ) : loadError ? (
+            <ErrorState title="Your recap could not be loaded" description="Check your connection and try again." onRetry={() => void fetchRecapData()} />
           ) : recapData ? (
             <>
               {/* Personal summary */}

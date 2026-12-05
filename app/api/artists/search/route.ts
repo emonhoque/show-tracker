@@ -14,9 +14,8 @@ export async function GET(request: NextRequest) {
 
     // Check if Spotify is configured
     if (!isSpotifyConfigured) {
-      return NextResponse.json({ 
-        error: 'Spotify API not configured. Please add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to your environment variables.' 
-      }, { status: 500 })
+      console.error('Artist search unavailable: Spotify credentials are not configured')
+      return NextResponse.json({ error: 'Artist search is unavailable right now' }, { status: 503 })
     }
 
     // Search for artists using the existing function
@@ -27,8 +26,7 @@ export async function GET(request: NextRequest) {
     })
   } catch (error) {
     console.error('Search error:', error)
-    return NextResponse.json({ 
-      error: error instanceof Error ? error.message : 'Internal server error' 
-    }, { status: 500 })
+    // Upstream error text can name services or configuration, so it stays in the server log.
+    return NextResponse.json({ error: 'Artist search failed' }, { status: 500 })
   }
 }

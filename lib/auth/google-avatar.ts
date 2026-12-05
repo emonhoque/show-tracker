@@ -1,15 +1,13 @@
 import type { User } from '@supabase/supabase-js'
-import { z } from 'zod'
+import { isGooglePhotoUrl } from '@/lib/avatar-url'
 
-const googlePhoto = z.url({
-  protocol: /^https$/,
-  hostname: /^(?:[a-z0-9-]+\.)+googleusercontent\.com$/,
-}).max(2048)
-
+/**
+ * The Google profile photo offered at onboarding, or null. Only a URL that also satisfies
+ * the database avatar CHECK (MIG-017) is returned, so saving it cannot fail the profile
+ * update. A Discord (or any other provider) photo is never offered or stored.
+ */
 export function getGoogleAvatar(user: User): string | null {
   const identity = user.identities?.find((item) => item.provider === 'google')
-  const photo = googlePhoto.safeParse(identity?.identity_data?.picture ?? identity?.identity_data?.avatar_url)
-  if (!photo.success) return null
-  const url = new URL(photo.data)
-  return url.username || url.password || url.port ? null : photo.data
+  const photo = identity?.identity_data?.picture ?? identity?.identity_data?.avatar_url
+  return typeof photo === 'string' && isGooglePhotoUrl(photo) ? photo : null
 }

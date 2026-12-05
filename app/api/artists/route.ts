@@ -37,10 +37,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (!isSpotifyConfigured) {
-      return NextResponse.json({
-        error: 'Spotify API not configured',
-        message: 'Please add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to your environment variables to use this feature.'
-      }, { status: 503 })
+      console.error('Artist add unavailable: Spotify credentials are not configured')
+      return NextResponse.json({ error: 'Adding artists is unavailable right now' }, { status: 503 })
     }
 
     const body = await request.json()

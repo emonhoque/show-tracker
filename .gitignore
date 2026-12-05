@@ -10,6 +10,9 @@
 /coverage
 /docs
 
+# local-only tooling output (preview logs and pid file, see scripts/preview.mjs)
+/.local/
+
 # next.js
 /.next/
 /out/

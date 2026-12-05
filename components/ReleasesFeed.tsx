@@ -112,13 +112,34 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
           : 'Failed to fetch releases from Spotify'
         throw new Error(message)
       }
+      // A 200 can still carry per-artist failures (the route checks artists one by one), so read the
+      // summary instead of announcing success for a refresh in which Spotify rejected some or all of them.
+      const summary = await response.json().catch(() => null) as { totalArtists?: number; results?: { status?: string }[] } | null
+      const failed = summary?.results?.filter(result => result.status === 'error').length ?? 0
+      const checked = summary?.totalArtists ?? 0
       if (announce) {
-        showToast({
-          title: 'Refresh Complete',
-          description: 'New releases have been fetched from Spotify',
-          type: 'success',
-          duration: 3000,
-        })
+        if (failed > 0 && failed >= checked) {
+          showToast({
+            title: 'Refresh Failed',
+            description: 'Spotify could not be checked for any artist. The releases shown are from the last successful refresh.',
+            type: 'error',
+            duration: 4000,
+          })
+        } else if (failed > 0) {
+          showToast({
+            title: 'Refresh Partly Complete',
+            description: `${failed} of ${checked} artists could not be checked. The rest were refreshed.`,
+            type: 'info',
+            duration: 4000,
+          })
+        } else {
+          showToast({
+            title: 'Refresh Complete',
+            description: 'New releases have been fetched from Spotify',
+            type: 'success',
+            duration: 3000,
+          })
+        }
       }
     } catch (cause) {
       console.error('Error refreshing releases from Spotify:', cause)

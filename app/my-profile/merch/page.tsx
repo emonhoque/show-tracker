@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
-import { useRouter } from 'next/navigation'
+import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
 import { MerchCard } from '@/components/MerchCard'
 import { MerchCardSkeleton } from '@/components/MerchCardSkeleton'
@@ -38,7 +39,7 @@ export default function MerchPage() {
 
 function MerchContent() {
   const mounted = useIsClient()
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const [allItems, setAllItems] = useState<MerchItem[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -62,27 +63,7 @@ function MerchContent() {
   const [deletingItemName, setDeletingItemName] = useState('')
   const [deleting, setDeleting] = useState(false)
 
-  const router = useRouter()
   const { showToast } = useToast()
-
-  useEffect(() => {
-    let cancelled = false
-    fetch('/api/profile')
-      .then((res) => {
-        if (res.status === 401) {
-          router.push('/auth/login')
-          return null
-        }
-        return res.ok ? res.json() : null
-      })
-      .then((data) => {
-        if (!cancelled && data) setProfile(data)
-      })
-      .catch((err) => console.error('Failed to load profile:', err))
-    return () => {
-      cancelled = true
-    }
-  }, [router])
 
   const fetchMerch = useCallback(async () => {
     if (!profile) return
@@ -209,6 +190,8 @@ function MerchContent() {
     setCustomOnly(false)
     setShowLinkedOnly(false)
   }
+
+  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
   if (!mounted || !profile) return null
 

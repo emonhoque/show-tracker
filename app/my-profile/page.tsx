@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
+import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
-import { useToast } from '@/components/ui/toast'
 import { DollarSign, ChevronDown, CalendarDays, History } from 'lucide-react'
 import {
   type CostsSummary,
@@ -19,7 +20,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { YearSelector } from '@/components/ui/year-selector'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
-import { EmptyState } from '@/components/ui/state-panel'
+import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { Spinner } from '@/components/ui/spinner'
 import './my-shows.css'
@@ -45,63 +46,41 @@ export default function MyShowsPage() {
 
 function MyShowsContent() {
   const mounted = useIsClient()
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
   const [summary, setSummary] = useState<CostsSummary | null>(null)
   const [upcoming, setUpcoming] = useState<ShowWithCosts[]>([])
   const [past, setPast] = useState<ShowWithCosts[]>([])
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [spendingOpen, setSpendingOpen] = useState(false)
 
   const router = useRouter()
-  const { showToast } = useToast()
 
   // Load the signed-in member's own profile (replaces the old localStorage
   // identity gate, P1-APP-10).
-  useEffect(() => {
-    let cancelled = false
-    fetch('/api/profile')
-      .then((res) => {
-        if (res.status === 401) {
-          router.push('/auth/login')
-          return null
-        }
-        return res.ok ? res.json() : null
-      })
-      .then((data) => {
-        if (!cancelled && data) setProfile(data)
-      })
-      .catch((err) => console.error('Failed to load profile:', err))
-    return () => {
-      cancelled = true
-    }
-  }, [router])
-
   const fetchData = useCallback(async () => {
     setLoading(true)
+    setLoadError(false)
     try {
       const [summaryRes, showsRes] = await Promise.all([
         fetch(`/api/costs/summary?year=${selectedYear}`),
         fetch(`/api/costs/shows?year=${selectedYear}`),
       ])
+      // A failed load is an error, never an empty history.
+      if (!summaryRes.ok || !showsRes.ok) throw new Error('Could not load your shows')
 
-      if (summaryRes.ok) {
-        const summaryData = await summaryRes.json()
-        setSummary(summaryData)
-      }
-
-      if (showsRes.ok) {
-        const data = await showsRes.json()
-        setUpcoming(data.upcoming || [])
-        setPast(data.past || [])
-      }
+      setSummary(await summaryRes.json())
+      const data = await showsRes.json()
+      setUpcoming(data.upcoming || [])
+      setPast(data.past || [])
     } catch (error) {
       console.error('Error fetching data:', error)
-      showToast({ title: 'Error', description: 'Failed to load data', type: 'error' })
+      setLoadError(true)
     } finally {
       setLoading(false)
     }
-  }, [selectedYear, showToast])
+  }, [selectedYear])
 
   useEffect(() => {
     if (profile) {
@@ -117,6 +96,8 @@ function MyShowsContent() {
     }
     return years
   }
+
+  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
   if (!mounted || !profile) {
     return (
@@ -270,6 +251,8 @@ function MyShowsContent() {
               <Skeleton className="h-20 rounded-card" />
               <Skeleton className="h-20 rounded-card" />
             </div>
+          ) : loadError ? (
+            <ErrorState title="Your shows could not be loaded" description="Check your connection and try again." onRetry={() => void fetchData()} />
           ) : upcoming.length === 0 && past.length === 0 ? (
             <EmptyState
               icon={CalendarDays}

@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState, useActionState } from 'react'
+import { useState, useActionState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { signOut } from '@/app/auth/actions'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { EditProfileDialog, type EditableProfile } from '@/components/EditProfileDialog'
@@ -10,6 +10,7 @@ import { ProfileAvatarPreview } from '@/components/ProfileAvatar'
 import { ProfileShell } from '@/components/ProfileShell'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ErrorState } from '@/components/ui/state-panel'
 import { Mail, Shield, ChevronRight, LogOut, UserRoundPlus } from 'lucide-react'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import './settings.css'
@@ -44,29 +45,9 @@ const ADMIN_LINKS = [
 
 export default function ProfileSettingsPage() {
   const mounted = useIsClient()
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const { profile, setProfile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const [profileStatus, setProfileStatus] = useState('')
   const [signOutError, signOutAction, signingOut] = useActionState(signOut, '')
-  const router = useRouter()
-
-  useEffect(() => {
-    let cancelled = false
-    fetch('/api/profile')
-      .then((res) => {
-        if (res.status === 401) {
-          router.push('/auth/login')
-          return null
-        }
-        return res.ok ? res.json() : null
-      })
-      .then((data) => {
-        if (!cancelled && data) setProfile(data)
-      })
-      .catch((err) => console.error('Failed to load profile:', err))
-    return () => {
-      cancelled = true
-    }
-  }, [router])
 
   const ready = mounted && profile
 
@@ -104,6 +85,8 @@ export default function ProfileSettingsPage() {
               {signOutError && <p role="alert" className="settings-error">{signOutError}</p>}
             </form>
           </>
+        ) : profileFailed ? (
+          <ErrorState title="Your profile could not be loaded" description="Check your connection and try again." onRetry={retryProfile} />
         ) : (
           <div className="settings-skeleton" aria-hidden="true">
             <Skeleton className="h-14 rounded-card" />

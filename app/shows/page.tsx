@@ -17,7 +17,8 @@ import { matchesAttendance, memberIdentityKey } from '@/lib/rsvp-attendance'
 import type { MemberIdentity, Show, RSVPSummary } from '@/lib/types'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 import { useToast } from '@/components/ui/toast'
-import { useRouter } from 'next/navigation'
+import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { useIsClient, useIsOnline } from '@/lib/hooks/browser-state'
 import { Spinner } from '@/components/ui/spinner'
 import './shows.css'
@@ -32,9 +33,8 @@ interface Profile {
 }
 
 export default function ShowsPage() {
-  const router = useRouter()
   const mounted = useIsClient()
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>({ noCache: true })
   const [upcomingShows, setUpcomingShows] = useState<Show[]>([])
   const [pastShows, setPastShows] = useState<Show[]>([])
   const [rsvpsData, setRsvpsData] = useState<Record<string, RSVPSummary>>({})
@@ -89,24 +89,6 @@ export default function ShowsPage() {
   // (P1-APP-10). proxy.ts already redirects an unauthenticated request to
   // /auth/login before this page is served; this fetch also covers a
   // session that expires after the page has loaded.
-  useEffect(() => {
-    let cancelled = false
-    fetch('/api/profile', { headers: { 'Cache-Control': 'no-cache' } })
-      .then(async (response) => {
-        if (cancelled) return
-        if (response.status === 401) {
-          router.push('/auth/login')
-          return
-        }
-        if (response.ok) {
-          setProfile(await response.json())
-        }
-      })
-      .catch((error) => console.error('Error loading profile:', error))
-    return () => {
-      cancelled = true
-    }
-  }, [router])
 
   const { showToast } = useToast()
 
@@ -446,6 +428,8 @@ export default function ShowsPage() {
   // Show loading state until component is mounted and the session's
   // profile has loaded (proxy.ts already gates unauthenticated requests
   // to this route before it's served)
+  if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
+
   if (!mounted || !profile) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
@@ -472,7 +456,7 @@ export default function ShowsPage() {
   const filtersActive = myRsvpFilter !== 'all' || (!viewingPast && hasGroupFilters)
 
   return (
-    <main className="show-page">
+    <main id="main-content" tabIndex={-1} className="show-page">
       <PageTitleBar
         title="Shows"
         actions={<Button type="button" onClick={() => setShowAddModal(true)}><Plus aria-hidden="true" />Add Show</Button>}
