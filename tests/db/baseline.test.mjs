@@ -1098,6 +1098,55 @@ ok('deleting the series detached its shows and deleted nothing else: all three s
   (await q(`select count(*)::int c from public.shows where id in ('${SA}', '${SB}', '${SC}') and series_id is null`))[0].c === 3)
 ok('deleting the series changed no RSVP, attendance, expense, badge, ticket record or show detail, so every count is the same', await seriesRecords() === seriesBefore)
 
+// -- Artwork trust: the application rule (lib/blob-store.ts isTrustedBlobUrl) and the MIG-028 CHECK against one matrix.
+// The CHECK is the backstop for writes that bypass the route. Invariant: whatever EITHER side accepts, the WHATWG URL parser
+// must read as https, no credentials, no port, and exactly the trusted host. The sides may differ only where listed:
+// MIG-028 is applied on hosted V2 and is not edited, and its CHECK has no case-sensitive scheme test (unlike
+// profiles_avatar_url_trusted), so it also accepts an upper-case scheme that the application refuses. That difference is
+// one-directional (the application is stricter) and still names the trusted host. The same holds for non-ASCII whitespace
+// in the path (a no-break space): JavaScript S refuses it, the database [[:space:]] class is locale dependent.
+const { isTrustedBlobUrl } = await import('../../lib/blob-store.ts')
+const H = `${STORE}.public.blob.vercel-storage.com`
+const artworkMatrix = [
+  `https://${H}/a.png`, `https://${H}/`, `https://${H}/series/a%20b.png?x=1#y`, `https://${H.toUpperCase()}/a.png`, `https://${H}/@evil.test/a.png`, `https://${H}/\\evil.test`,
+  `https://${H}/${'a'.repeat(2048 - `https://${H}/`.length)}`, `https://${H}/${'a'.repeat(2049 - `https://${H}/`.length)}`,
+  `https://otherstore123.public.blob.vercel-storage.com/a.png`, `https://public.blob.vercel-storage.com/a.png`, 'https://example.com/a.png', 'https://example.com/https://' + H + '/a.png',
+  `https://${H}.evil.test/a.png`, `https://x${H}/a.png`, `https://evil-${H}/a.png`, `https://${H.replace('dorosdstv5', 'dorosdstv5x')}/a.png`, `https://${H}./a.png`,
+  `https://evil.test@${H}/a.png`, `https://user:pass@${H}/a.png`, `https://${H}@evil.test/a.png`, `https://${H}:evil@evil.test/a.png`, `https://${H}%2eevil.test/a.png`,
+  `https://${H}:443/a.png`, `https://${H}:8443/a.png`, `https://${H}`, `https://${H}\\@evil.test/a.png`, `https:\\\\${H}/a.png`, `https:/${H}/a.png`, `https:${H}/a.png`, `//${H}/a.png`,
+  `http://${H}/a.png`, `ftp://${H}/a.png`, `file://${H}/a.png`, `javascript:alert(1)//${H}/`, `data:image/png;base64,AAAA`, `blob:https://${H}/x`, `wss://${H}/a`, 'https://',
+  `HTTPS://${H}/a.png`, `Https://${H}/a.png`, ` https://${H}/a.png`, `https://${H}/a.png `, `https://${H}/a b.png`, `https://${H}/a\tb.png`, `https://${H}/a\nb.png`, `https://${H}/a.png\n`, `\thttps://${H}/a.png`,
+  `https://${H.replace('o', 'о')}/a.png`, `https://${H}/a b.png`, 'not a url', '', 'dorosdstv5ifoevu.public.blob.vercel-storage.com/a.png',
+]
+const knownAppStricter = new Set([`HTTPS://${H}/a.png`, `Https://${H}/a.png`, `https://${H}/a b.png`])
+const asUrl = (value) => { try { return new URL(value) } catch { return null } }
+const trustedByParser = (value) => { const u = asUrl(value); return Boolean(u) && u.protocol === 'https:' && !u.username && !u.password && !u.port && u.hostname === H }
+const artworkRows = []
+for (const url of artworkMatrix) {
+  let dbAccepts
+  try {
+    const id = (await db.query('insert into public.show_series (name, artwork_url) values ($1, $2) returning id', ['Matrix', url])).rows[0].id
+    await db.query('delete from public.show_series where id = $1', [id])
+    dbAccepts = true
+  } catch (e) { dbAccepts = false; if (!/show_series_artwork_trusted/.test(e.message)) throw e }
+  artworkRows.push({ url, app: isTrustedBlobUrl(url), db: dbAccepts })
+}
+const label = (value) => JSON.stringify(value.length > 90 ? value.slice(0, 60) + `...(${value.length})` : value)
+ok(`every URL either side accepts is https on exactly the trusted host with no credentials or port (${artworkRows.length} URLs)`,
+  artworkRows.filter((r) => (r.app || r.db) && !trustedByParser(r.url)).length === 0,
+  JSON.stringify(artworkRows.filter((r) => (r.app || r.db) && !trustedByParser(r.url)).map((r) => label(r.url))))
+ok('the application never accepts a URL the database would refuse', artworkRows.filter((r) => r.app && !r.db).length === 0, JSON.stringify(artworkRows.filter((r) => r.app && !r.db).map((r) => label(r.url))))
+const differing = artworkRows.filter((r) => r.app !== r.db)
+ok('the only URLs the sides treat differently are the known upper-case scheme and non-ASCII whitespace forms (database looser, application stricter)',
+  differing.every((r) => !r.app && r.db && knownAppStricter.has(r.url)) && differing.length === knownAppStricter.size, JSON.stringify(differing.map((r) => label(r.url))))
+const mustReject = [`https://${H}.evil.test/a.png`, `https://x${H}/a.png`, `https://evil.test@${H}/a.png`, `https://user:pass@${H}/a.png`, `https://${H}@evil.test/a.png`, `https://${H}%2eevil.test/a.png`, `https://${H}:443/a.png`,
+  `http://${H}/a.png`, `javascript:alert(1)//${H}/`, 'https://example.com/a.png', `https://otherstore123.public.blob.vercel-storage.com/a.png`, 'not a url', '']
+ok('look-alike hosts, suffix and prefix tricks, embedded credentials, ports, other schemes, other stores and malformed input are refused by BOTH sides',
+  artworkRows.filter((r) => mustReject.includes(r.url)).every((r) => !r.app && !r.db) && mustReject.every((u) => artworkRows.some((r) => r.url === u)))
+ok('valid trusted URLs are accepted by BOTH sides, including the 2048-character limit and a refused 2049',
+  [artworkMatrix[0], artworkMatrix[1], artworkMatrix[2], artworkMatrix[3], artworkMatrix[6]].every((u) => artworkRows.find((r) => r.url === u && r.app && r.db)) &&
+  artworkRows.find((r) => r.url === artworkMatrix[7] && !r.app && !r.db) !== undefined)
+
 // -- Upgrade path: the two migrations applied to a database that already holds data (compatibility, recovery)
 const db2 = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
 await db2.exec(STUBS)
