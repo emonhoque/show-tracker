@@ -636,9 +636,9 @@ ok('both ticket tables have RLS on', (await q(`select count(*)::int c from pg_cl
 const grants = async (table) => JSON.stringify(await q(`select grantee, privilege_type from information_schema.role_table_grants where table_schema = 'public' and table_name = $1 and grantee in ('PUBLIC', 'anon', 'authenticated', 'service_role') order by 1, 2`, [table]))
 ok('status: members select and delete at table level; nobody else holds anything', await grants('show_ticket_status') === JSON.stringify([{ grantee: 'authenticated', privilege_type: 'DELETE' }, { grantee: 'authenticated', privilege_type: 'SELECT' }]))
 ok('private: members select at table level and nothing else (no delete, so a member cannot reopen the question)', await grants('show_ticket_private') === JSON.stringify([{ grantee: 'authenticated', privilege_type: 'SELECT' }]))
-ok('column grants are the minimum: status insert (3) and update (1); private insert (5) and update (3)',
+ok('column grants are the minimum: status insert (3) and update (1); private insert (5) and update (4: question state, provider, access method, timestamp)',
   JSON.stringify(await q(`select table_name, privilege_type, count(*)::int n from information_schema.column_privileges where table_schema = 'public' and table_name in ('show_ticket_status','show_ticket_private') and grantee = 'authenticated' and privilege_type in ('INSERT','UPDATE') group by 1, 2 order by 1, 2`)) ===
-  JSON.stringify([{ table_name: 'show_ticket_private', privilege_type: 'INSERT', n: 5 }, { table_name: 'show_ticket_private', privilege_type: 'UPDATE', n: 3 },
+  JSON.stringify([{ table_name: 'show_ticket_private', privilege_type: 'INSERT', n: 5 }, { table_name: 'show_ticket_private', privilege_type: 'UPDATE', n: 4 },
     { table_name: 'show_ticket_status', privilege_type: 'INSERT', n: 3 }, { table_name: 'show_ticket_status', privilege_type: 'UPDATE', n: 1 }]))
 ok('the exact community-visible columns: members may select show_id, user_id and status of the shared table, and nothing else',
   JSON.stringify(await q(`select column_name, privilege_type from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_ticket_status' and grantee = 'authenticated' and privilege_type = 'SELECT' order by column_name`)) ===
@@ -745,7 +745,8 @@ await as('authenticated', ALEX, async () => {
   await save(dismissed, 'secured')
   ok('a later manual save never changes a dismissed question to answered, and the status is stored',
     (await tcount('show_ticket_private', `show_id = '${dismissed}' and question_state = 'dismissed'`)) === 1 && (await tcount('show_ticket_status', `show_id = '${dismissed}' and status = 'secured'`)) === 1)
-  await fails('a member cannot rewrite the question state', `update public.show_ticket_private set question_state = 'answered' where show_id = $1`, [dismissed], /permission denied/)
+  // MIG-025: the question state is a granted column (the invoker functions and a reopened dismissal write it), limited to the caller's own row and to the allowed values.
+  await fails('the question state accepts only the three defined values', `update public.show_ticket_private set question_state = 'bogus' where show_id = $1`, [dismissed], /check constraint|question_check/)
   await fails('a member cannot rewrite ownership', `update public.show_ticket_private set user_id = $1 where show_id = $2`, [BOB, dismissed], /permission denied/)
 })
 
@@ -803,20 +804,20 @@ await as('authenticated', ALEX, async () => {
   const costsBefore = JSON.stringify(await q(`select id, amount_minor, category from public.show_costs where show_id = '${NG}' and user_id = '${ALEX}' order by id`))
   await rsvp(NG, 'not_going')
   ok('Maybe to Not Going resets the ticket status to Unspecified (the shared row is gone)', await myStatus(NG) === '[]' && await myRsvp(NG) === '[{"status":"not_going"}]')
-  ok('Not Going keeps the private provider override and the resolved question exactly as they were', await myPrivate(NG) === snapshot && snapshot === '[{"question_state":"answered","provider_override":"axs","access_method":null}]')
+  ok('Not Going keeps the private provider override and reopens the question (DEC-129)', snapshot === '[{"question_state":"answered","provider_override":"axs","access_method":null}]' && await myPrivate(NG) === '[{"question_state":"reopened","provider_override":"axs","access_method":null}]')
   ok('Not Going leaves every expense unchanged', JSON.stringify(await q(`select id, amount_minor, category from public.show_costs where show_id = '${NG}' and user_id = '${ALEX}' order by id`)) === costsBefore)
   ok('the community no longer shows a ticket indicator for Alex on this show', (await tcount('show_ticket_status', `show_id = '${NG}' and user_id = '${ALEX}'`)) === 0)
   await rsvp(NG, 'going')
-  ok('Not Going to Going does not restore the previous status and keeps the question resolved', await myStatus(NG) === '[]' && await myPrivate(NG) === snapshot)
+  ok('Not Going to Going does not restore the previous status; the question stays reopened so it is asked again, with the private provider kept', await myStatus(NG) === '[]' && await myPrivate(NG) === '[{"question_state":"reopened","provider_override":"axs","access_method":null}]')
   await save(NG, 'not_yet', null, 'guest_list')
   await rsvp(NG, 'not_going')
-  ok('Going with a manually set status, then Not Going, resets it again and keeps the private access method', await myStatus(NG) === '[]' && await myPrivate(NG) === '[{"question_state":"answered","provider_override":null,"access_method":"guest_list"}]')
+  ok('Going with a manually set status (which resolves the reopened question), then Not Going, resets both again and keeps the private access method', await myStatus(NG) === '[]' && await myPrivate(NG) === '[{"question_state":"reopened","provider_override":null,"access_method":"guest_list"}]')
   await rsvp(NG, 'going')
   await save(NG, 'secured', null, 'guest_list')
   await db.query(`delete from public.rsvps where show_id = $1 and user_id = auth.uid()`, [NG])
-  ok('clearing an RSVP (a delete, not a Not Going) preserves the ticket status', await myStatus(NG) === '[{"status":"secured"}]' && await myRsvp(NG) === '[]')
+  ok('clearing an RSVP (a delete, not a Not Going) preserves the ticket status and the resolved question', await myStatus(NG) === '[{"status":"secured"}]' && await myRsvp(NG) === '[]' && (await myPrivate(NG)).includes('"answered"'))
   await rsvp(NG, 'not_going')
-  ok('No RSVP to Not Going resets the ticket status', await myStatus(NG) === '[]' && await myRsvp(NG) === '[{"status":"not_going"}]')
+  ok('No RSVP to Not Going resets the ticket status and reopens the question', await myStatus(NG) === '[]' && await myRsvp(NG) === '[{"status":"not_going"}]' && (await myPrivate(NG)).includes('"reopened"'))
   await rsvp(NG, 'not_going')
   ok('an unspecified status followed by Not Going is a harmless no-op for the ticket record', await myStatus(NG) === '[]' && (await tcount('rsvps', `show_id = '${NG}' and user_id = '${ALEX}'`)) === 1)
   await fails('an invalid RSVP status is refused', 'select public.set_my_rsvp($1, $2)', [NG, 'bogus'], /Invalid RSVP status|22023/)
@@ -855,6 +856,88 @@ await as('authenticated', ADMIN, async () => {
   ok('an administrator\'s Not Going is just their own: no other member\'s status changes', (await tcount('show_ticket_status')) === adminBefore)
 })
 
+// -- The one-time question reopens on Not Going (MIG-025, DEC-129): private details survive, atomically, ownership intact
+console.log('Question reopens on Not Going (MIG-025)')
+const Q1 = '10000000-0000-0000-0000-0000000000fa'
+const Q2 = '10000000-0000-0000-0000-0000000000fb'
+const Q3 = '10000000-0000-0000-0000-0000000000fc'
+await db.exec(`insert into public.shows (id, title, date_time, venue, time_local) values
+  ('${Q1}', 'Question One', now() + interval '60 days', 'V', '20:00'), ('${Q2}', 'Question Two', now() + interval '61 days', 'V', '20:00'),
+  ('${Q3}', 'Question Three', now() + interval '62 days', 'V', '20:00')`)
+const qstate = async (show) => (await q('select question_state from public.show_ticket_private where show_id = $1 and user_id = auth.uid()', [show]))[0]?.question_state ?? null
+const dismiss = (show) => db.query(`insert into public.show_ticket_private (show_id, user_id, question_state) values ($1, auth.uid(), 'dismissed') on conflict (show_id, user_id) do nothing`, [show])
+const costRows = (show) => q('select id, amount_minor, category from public.show_costs where show_id = $1 and user_id = auth.uid() order by id', [show]).then(JSON.stringify)
+await as('authenticated', ALEX, async () => {
+  // Going, Yes, Not Going, Going: the question is unresolved again; the provider and expense survive.
+  await db.query(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ($1, auth.uid(), 'ticket', 6100)`, [Q1])
+  const costs = await costRows(Q1)
+  await rsvp(Q1, 'going'); await save(Q1, 'secured', 'dice')
+  ok('Going then Yes: secured and the question is answered', await myStatus(Q1) === '[{"status":"secured"}]' && await qstate(Q1) === 'answered')
+  await rsvp(Q1, 'maybe')
+  ok('Going to Maybe preserves the status and the resolved question', await myStatus(Q1) === '[{"status":"secured"}]' && await qstate(Q1) === 'answered')
+  await rsvp(Q1, 'going')
+  ok('Maybe back to Going keeps the status and the resolved question (no question is due)', await myStatus(Q1) === '[{"status":"secured"}]' && await qstate(Q1) === 'answered')
+  const updatedBefore = (await q('select updated_at from public.show_ticket_private where show_id = $1 and user_id = auth.uid()', [Q1]))[0].updated_at
+  await rsvp(Q1, 'not_going')
+  ok('Going to Not Going resets the status and reopens the question, keeping the private provider', await myStatus(Q1) === '[]' && await myPrivate(Q1) === '[{"question_state":"reopened","provider_override":"dice","access_method":null}]')
+  ok('the reset advances only the private timestamp, and expenses are unchanged', (await q('select updated_at > $2::timestamptz as moved, created_at < updated_at as aged from public.show_ticket_private where show_id = $1 and user_id = auth.uid()', [Q1, updatedBefore]))[0].moved === true && await costRows(Q1) === costs)
+  const reopenedStamp = (await q('select updated_at from public.show_ticket_private where show_id = $1 and user_id = auth.uid()', [Q1]))[0].updated_at
+  await rsvp(Q1, 'not_going')
+  ok('a repeated Not Going on a reopened question changes nothing (no timestamp churn)', (await q('select updated_at = $2::timestamptz as same from public.show_ticket_private where show_id = $1 and user_id = auth.uid()', [Q1, reopenedStamp]))[0].same === true)
+  await rsvp(Q1, 'going')
+  ok('Not Going back to Going: still no status and the question is still reopened (the application asks it)', await myStatus(Q1) === '[]' && await qstate(Q1) === 'reopened')
+  await save(Q1, 'secured', 'dice')
+  ok('answering Yes again restores the secured status, resolves the question as answered and keeps the same provider', await myStatus(Q1) === '[{"status":"secured"}]' && await myPrivate(Q1) === '[{"question_state":"answered","provider_override":"dice","access_method":null}]')
+  await db.query(`delete from public.rsvps where show_id = $1 and user_id = auth.uid()`, [Q1])
+  await rsvp(Q1, 'going')
+  ok('clearing the RSVP and choosing Going again keeps the status and the answered question', await myStatus(Q1) === '[{"status":"secured"}]' && await qstate(Q1) === 'answered')
+
+  // Not yet, then Not Going: the status is gone, the question reopens, the access method is kept; Not yet answer again.
+  await rsvp(Q2, 'going'); await save(Q2, 'not_yet', null, 'email')
+  await rsvp(Q2, 'not_going')
+  ok('Not yet then Not Going reopens the question and keeps the access method', await myStatus(Q2) === '[]' && await myPrivate(Q2) === '[{"question_state":"reopened","provider_override":null,"access_method":"email"}]')
+  await rsvp(Q2, 'going'); await save(Q2, 'not_yet', null, 'email')
+  ok('answering Not yet again records the status and resolves the question, keeping the access method', await myStatus(Q2) === '[{"status":"not_yet"}]' && await myPrivate(Q2) === '[{"question_state":"answered","provider_override":null,"access_method":"email"}]')
+
+  // Dismiss, then Not Going: a dismissed question also reopens; dismissing again resolves it without creating a status.
+  await rsvp(Q3, 'going'); await dismiss(Q3)
+  ok('a dismissed question stays dismissed through Maybe', (await rsvp(Q3, 'maybe'), await qstate(Q3)) === 'dismissed')
+  await rsvp(Q3, 'not_going')
+  ok('Dismiss then Not Going reopens the question', await qstate(Q3) === 'reopened' && await myStatus(Q3) === '[]')
+  await db.query(`update public.show_ticket_private set question_state = 'dismissed', updated_at = now() where show_id = $1 and user_id = auth.uid() and question_state = 'reopened'`, [Q3])
+  ok('dismissing the reopened question moves it to dismissed without creating a status', await qstate(Q3) === 'dismissed' && await myStatus(Q3) === '[]')
+  await rsvp(Q3, 'not_going')
+  ok('and a later Not Going reopens a dismissed question again', await qstate(Q3) === 'reopened')
+  await save(Q3, null, null, null)
+  ok('a manual edit resolves a reopened question (as answered) without inventing a status', await qstate(Q3) === 'answered' && await myStatus(Q3) === '[]')
+  ok('a never-asked member has no private row after Not Going, so the first Going still asks', (await rsvp(NG2, 'not_going'), await qstate(NG2)) === null)
+})
+await as('authenticated', BOB, async () => {
+  ok('Bob cannot change or reopen Alex\'s question state (0 rows), and sees none of her rows', (await db.query(`update public.show_ticket_private set question_state = 'reopened' where user_id = $1`, [ALEX])).affectedRows === 0 && (await tcount('show_ticket_private', `user_id = '${ALEX}'`)) === 0)
+  await fails('Bob cannot forge a private row for Alex', `insert into public.show_ticket_private (show_id, user_id, question_state) values ('${Q1}', '${ALEX}', 'reopened')`, [], /row-level/)
+  await rsvp(Q1, 'going'); await save(Q1, 'secured', 'axs')
+})
+await as('authenticated', ALEX, async () => {
+  await rsvp(Q1, 'not_going')
+})
+await as('authenticated', BOB, async () => {
+  ok('Alex\'s Not Going left Bob\'s status, question state, provider and RSVP exactly as they were', await myStatus(Q1) === '[{"status":"secured"}]' && await myPrivate(Q1) === '[{"question_state":"answered","provider_override":"axs","access_method":null}]' && await myRsvp(Q1) === '[{"status":"going"}]')
+})
+// Atomicity: if the question reset cannot run, the RSVP and the status delete roll back with it.
+await as('authenticated', ALEX, async () => { await rsvp(Q2, 'going'); await save(Q2, 'secured', null, 'email') })
+let reopenRefused = false
+await db.exec('revoke update (question_state) on public.show_ticket_private from authenticated')
+try { await as('authenticated', ALEX, async () => { await db.query('select public.set_my_rsvp($1, $2)', [Q2, 'not_going']) }) } catch (e) { reopenRefused = /permission denied/.test(e.message) }
+finally { await db.exec('grant update (question_state) on public.show_ticket_private to authenticated') }
+await as('authenticated', ALEX, async () => {
+  ok('a failed question reset aborts the whole call: the RSVP is still Going, the status row (deleted earlier in the same call) is back, and the question state is unchanged',
+    reopenRefused && await myRsvp(Q2) === '[{"status":"going"}]' && await myStatus(Q2) === '[{"status":"secured"}]' && await qstate(Q2) === 'answered')
+})
+ok('the invoker functions still carry a fixed search_path and no execute grant for anon, service_role or PUBLIC after MIG-025',
+  (await q(`select count(*)::int c from pg_proc where pronamespace = 'public'::regnamespace and proname in ('save_my_ticket','set_my_rsvp') and not prosecdef and proconfig = array['search_path=""']`))[0].c === 2 &&
+  (await q(`select bool_and(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute') and not has_function_privilege('service_role', f, 'execute') and not has_function_privilege('public', f, 'execute')) ok
+    from unnest(array['public.save_my_ticket(uuid,text,text,text)','public.set_my_rsvp(uuid,text)']) f`))[0].ok === true)
+
 // -- Past-show validation inside the function (MIG-023): same rule as the RSVP API, enforced by the database
 console.log('Past-show RSVP validation (MIG-023)')
 const PAST = '10000000-0000-0000-0000-0000000000f6'
@@ -888,7 +971,7 @@ await as('authenticated', ALEX, async () => {
   ok('a show starting in two minutes is upcoming: Going and Maybe are accepted and keep the ticket status', await myRsvp(SOON) === '[{"status":"maybe"}]' && await myStatus(SOON) === '[{"status":"secured"}]')
   await rsvp(SOON, 'not_going')
   ok('upcoming Not Going stores the RSVP and atomically resets the ticket status, keeping private details', await myRsvp(SOON) === '[{"status":"not_going"}]' && await myStatus(SOON) === '[]' &&
-    await myPrivate(SOON) === '[{"question_state":"answered","provider_override":null,"access_method":"email"}]')
+    await myPrivate(SOON) === '[{"question_state":"reopened","provider_override":null,"access_method":"email"}]')
 })
 // The result must not depend on the session time zone: only absolute instants are compared.
 const zoneResults = []
@@ -969,7 +1052,8 @@ await db2.close()
 console.log('MIG-024 upgrade of a database holding the original MIG-021 to MIG-023')
 const MIG24 = '20261205160000_ticket_status_minimize_rsvp_validation.sql'
 const ORIGINAL_END = '20261205150000_rsvp_not_going_resets_ticket.sql'
-ok('MIG-024 is the last file and follows the original MIG-023', files.at(-1) === MIG24 && files.at(-2) === ORIGINAL_END, files.slice(-3).join())
+const MIG25 = '20261205170000_ticket_question_reopens_on_not_going.sql'
+ok('MIG-024 follows the original MIG-023 and MIG-025 is the last file', files.at(-1) === MIG25 && files.at(-2) === MIG24 && files.at(-3) === ORIGINAL_END, files.slice(-3).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
 // `contype <> 'n'` filter only hides NOT NULL constraints, which PGlite lists in pg_constraint and the hosted Postgres does not.
@@ -1156,6 +1240,60 @@ let reran = false
 try { await U.exec(sql24) } catch (e) { reran = /updated_at/.test(e.message) }
 await U.exec('rollback').catch(() => {})
 ok('applying MIG-024 a second time fails and leaves the schema exactly as it was', reran && await fingerprint(U) === afterFingerprint)
+
+// -- Upgrade to MIG-025 (DEC-129): the database as it stands after MIG-024 (hosted V2 today), holding resolved question states.
+console.log('MIG-025 upgrade of a database holding MIG-021 to MIG-024')
+const sql25 = readFileSync(join(dir, MIG25), 'utf8')
+const preMig25 = await records(U)
+const preMig25Fingerprint = await fingerprint(U)
+ok('MIG-025 runs inside one explicit transaction and only after the check, grant and both functions are prepared', /^begin;$/m.test(sql25) && /^commit;$/m.test(sql25) && sql25.indexOf('begin;') < sql25.indexOf('drop constraint') && sql25.lastIndexOf('commit;') > sql25.lastIndexOf('grant execute'))
+ok('before MIG-025 a member cannot write the question state and the check rejects reopened',
+  await asOn(U, 'authenticated', ALEX, async () => { try { await U.query(`update public.show_ticket_private set question_state = 'answered' where show_id = $1`, [UP2]); return false } catch (e) { return /permission denied/.test(e.message) } }))
+let aborted25 = false
+try { await U.exec(sql25.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted25 = /division by zero/.test(e.message) }
+await U.exec('rollback').catch(() => {})
+ok('a failure after the check, grant and both function replacements rolls the whole file back (schema fingerprint and every record unchanged)',
+  aborted25 && await fingerprint(U) === preMig25Fingerprint && JSON.stringify(await records(U)) === JSON.stringify(preMig25))
+try { await U.exec(sql25); ok(`apply ${MIG25} to the upgraded database`, true) } catch (e) { ok(`apply ${MIG25} to the upgraded database`, false, e.message); throw e }
+const postMig25 = await records(U)
+ok('the migration rewrites no data: every shared status, private ticket record (answered and dismissed history, providers, access methods, timestamps), RSVP, expense and show is byte for byte unchanged',
+  JSON.stringify(postMig25) === JSON.stringify(preMig25) && postMig25.private.length === 6 && postMig25.private.some((r) => r.question_state === 'dismissed') && postMig25.private.every((r) => r.question_state === 'answered' || r.question_state === 'dismissed'))
+ok('the question check now allows exactly answered, dismissed and reopened',
+  /answered.*dismissed.*reopened/.test((await U.query(`select pg_get_constraintdef(oid) d from pg_constraint where conname = 'show_ticket_private_question_check'`)).rows[0].d))
+ok('private update grants are the four expected columns, the shared relation is unchanged, and nobody else holds update on the private relation',
+  JSON.stringify((await U.query(`select column_name from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_ticket_private' and grantee = 'authenticated' and privilege_type = 'UPDATE' order by 1`)).rows.map((r) => r.column_name)) === '["access_method","provider_override","question_state","updated_at"]' &&
+  (await U.query(`select count(*)::int c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_ticket_private' and grantee in ('PUBLIC', 'anon', 'service_role')`)).rows[0].c === 0 &&
+  (await U.query(`select count(*)::int c from pg_policies where schemaname = 'public' and tablename in ('show_ticket_status', 'show_ticket_private')`)).rows[0].c === 7)
+await asOn(U, 'authenticated', ALEX, async () => {
+  const keep = JSON.stringify((await U.query('select provider_override, access_method, created_at from public.show_ticket_private where show_id = $1 and user_id = auth.uid()', [UP1])).rows)
+  await U.query('select public.set_my_rsvp($1, $2)', [UP1, 'going'])
+  ok('an existing answered record keeps its state through Going (no reopening without Not Going)', JSON.stringify((await U.query('select question_state from public.show_ticket_private where show_id = $1 and user_id = auth.uid()', [UP1])).rows) === '[{"question_state":"answered"}]')
+  await U.query('select public.save_my_ticket($1, $2, $3, null)', [UP1, 'secured', 'axs'])
+  await U.query('select public.set_my_rsvp($1, $2)', [UP1, 'not_going'])
+  ok('after the upgrade, Not Going on an existing answered record resets the status, reopens the question and preserves provider, access method and creation time',
+    (await U.query('select count(*)::int c from public.show_ticket_status where show_id = $1 and user_id = auth.uid()', [UP1])).rows[0].c === 0 &&
+    JSON.stringify((await U.query('select question_state from public.show_ticket_private where show_id = $1 and user_id = auth.uid()', [UP1])).rows) === '[{"question_state":"reopened"}]' &&
+    JSON.stringify((await U.query('select provider_override, access_method, created_at from public.show_ticket_private where show_id = $1 and user_id = auth.uid()', [UP1])).rows) === keep)
+  await U.query('select public.set_my_rsvp($1, $2)', [UP2, 'going'])
+  await U.query('select public.set_my_rsvp($1, $2)', [UP2, 'not_going'])
+  ok('a dismissed record reopens on Not Going as well and keeps its (empty) details', JSON.stringify((await U.query('select question_state, provider_override, access_method from public.show_ticket_private where show_id = $1 and user_id = auth.uid()', [UP2])).rows) === '[{"question_state":"reopened","provider_override":null,"access_method":null}]')
+  await U.query('select public.save_my_ticket($1, $2, $3, null)', [UP1, 'secured', 'axs'])
+  ok('answering again resolves the question and keeps the same provider', JSON.stringify((await U.query('select question_state, provider_override from public.show_ticket_private where show_id = $1 and user_id = auth.uid()', [UP1])).rows) === '[{"question_state":"answered","provider_override":"axs"}]')
+  ok('Alex expenses are unchanged by every call above', JSON.stringify((await U.query('select * from public.show_costs order by show_id, user_id, category')).rows) === JSON.stringify(preMig25.costs.filter((c) => c.user_id === ALEX)))
+})
+await asOn(U, 'authenticated', BOB, async () => {
+  ok('Bob\'s records are untouched by Alex\'s Not Going calls', JSON.stringify((await U.query('select * from public.show_ticket_private where user_id = auth.uid() order by show_id')).rows) === JSON.stringify(preMig25.private.filter((r) => r.user_id === BOB)))
+  ok('Bob cannot change Alex\'s question state', (await U.query(`update public.show_ticket_private set question_state = 'reopened' where user_id = $1`, [ALEX])).affectedRows === 0)
+})
+await asOn(U, 'authenticated', MAL, async () => {
+  ok('a non-member is refused by row-level security and the show check', await refuses(UP1, 'not_going', /P0002|Show not found/))
+})
+await U.exec('rollback').catch(() => {})
+const afterFingerprint25 = await fingerprint(U)
+let reran25 = false
+try { await U.exec(sql25) ; reran25 = true } catch { reran25 = false }
+await U.exec('rollback').catch(() => {})
+ok('re-applying MIG-025 is safe: the file is idempotent in effect on the schema', reran25 && await fingerprint(U) === afterFingerprint25)
 
 // Equivalence of the two paths: the upgraded database equals a fresh install of the whole chain.
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp } })

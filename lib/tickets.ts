@@ -27,7 +27,10 @@ export interface MyTicket {
   /** A personal provider registry key that overrides the show's official provider. */
   providerOverride: string | null
   accessMethod: AccessMethod | null
-  /** True once the one-time question was answered, dismissed or settled by a manual edit. */
+  /**
+   * True once the one-time question was answered, dismissed or settled by a manual edit, and until an explicit
+   * Not Going reopens it (DEC-129). Private details can exist while this is false.
+   */
   questionResolved: boolean
 }
 
@@ -55,22 +58,24 @@ export function myTicketFrom(
     status: isStatus(status) ? status : null,
     providerOverride: details?.provider_override ?? null,
     accessMethod: isAccess(access) ? access : null,
-    questionResolved: Boolean(details),
+    // A private row can exist with the question unresolved ('reopened' by Not Going). Only these two states resolve it.
+    questionResolved: details?.question_state === 'answered' || details?.question_state === 'dismissed',
   }
 }
 
 /**
  * The member's own show state after an RSVP is saved. Explicitly selecting Not Going resets the shared ticket status
  * to Unspecified (DEC-126): the server does the same in the RSVP's own transaction, so this only mirrors a committed
- * result and must run after a successful save. Every other change, including clearing the RSVP, keeps the status.
- * Private provider, access method and the resolved question are never touched.
+ * result and must run after a successful save. DEC-129 extends the same reset to the one-time question, so the next
+ * Going asks again. Every other change, including clearing the RSVP, keeps the status and the question state.
+ * Private provider and access method are never touched.
  */
 export function afterRsvp<T extends { myStatus?: 'going' | 'maybe' | 'not_going' | null; myTicket?: MyTicket }>(
   show: T,
   status: 'going' | 'maybe' | 'not_going' | null,
 ): T {
-  const resets = status === 'not_going' && show.myTicket && show.myTicket.status !== null
-  return { ...show, myStatus: status, ...(resets ? { myTicket: { ...show.myTicket, status: null } } : {}) }
+  const resets = status === 'not_going' && show.myTicket && (show.myTicket.status !== null || show.myTicket.questionResolved)
+  return { ...show, myStatus: status, ...(resets ? { myTicket: { ...show.myTicket, status: null, questionResolved: false } } : {}) }
 }
 
 /** Community-visible status by member id, from an embedded read. Only the approved status is carried. */

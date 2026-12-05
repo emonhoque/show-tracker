@@ -82,14 +82,24 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { answer } = parsed.data
 
     if (answer === 'dismiss') {
-      // Records the dismissal only. An existing row (answered or dismissed) is left exactly as it is, and no
-      // ticket status is created.
+      // Records the dismissal only; no ticket status is created. A new member gets a 'dismissed' row; an existing
+      // 'answered' or 'dismissed' row is left exactly as it is. A row that an explicit Not Going reopened (DEC-129)
+      // is still unresolved after the insert, so it alone moves to 'dismissed', keeping its private details.
       const { error } = await ctx.supabase.from('show_ticket_private')
         .upsert({ show_id: ctx.showId, user_id: ctx.user.id, question_state: 'dismissed' },
           { onConflict: 'show_id,user_id', ignoreDuplicates: true })
       if (error) {
         console.error('Ticket dismissal failed:', error.code)
         return failure(error)
+      }
+      if (!(await currentTicket(ctx.supabase, ctx.showId, ctx.user.id)).questionResolved) {
+        const reopened = await ctx.supabase.from('show_ticket_private')
+          .update({ question_state: 'dismissed', updated_at: new Date().toISOString() })
+          .eq('show_id', ctx.showId).eq('user_id', ctx.user.id).eq('question_state', 'reopened')
+        if (reopened.error) {
+          console.error('Ticket dismissal failed:', reopened.error.code)
+          return failure(reopened.error)
+        }
       }
     } else {
       // Keeps any private provider or access method the member already set (a late answer from another

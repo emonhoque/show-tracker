@@ -276,7 +276,7 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
             onChange={(next) => {
               setStatus(next)
               setQuestionOpen(next === 'going' && !isPast && !ticket.questionResolved)
-              // Mirrors the server: an explicit Not Going resets the shared status; private details stay (DEC-126).
+              // Mirrors the server: an explicit Not Going resets the shared status and reopens the question; private details stay (DEC-126, DEC-129).
               setTicket((current) => afterRsvp({ myTicket: current }, next).myTicket)
             }}
             expand={compact ? {
