@@ -9,7 +9,7 @@ import { act, Children, createElement, isValidElement, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { JSDOM } from 'jsdom'
-import ts from 'typescript'
+import { transpileTsx, stubResolution } from './helpers/tsx-loader.mjs'
 import './helpers/load-app-typescript.mjs'
 
 // Run the actual route handlers and PostgREST client, with a local HTTP double.
@@ -80,9 +80,8 @@ const tsxModules = [
 ].map(path => new URL(path, root).href)
 registerHooks({
   resolve(specifier, context, next) {
-    if (Object.hasOwn(stubs, specifier)) {
-      return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(stubs[specifier]) }
-    }
+    const stubbed = stubResolution(stubs, specifier)
+    if (stubbed) return stubbed
     if (specifier.startsWith('@/')) {
       const path = new URL(specifier.slice(2), root).href
       return next(tsxModules.includes(path + '.tsx') ? path + '.tsx' : path + '.ts', context)
@@ -91,10 +90,7 @@ registerHooks({
   },
   load(url, context, next) {
     if (!tsxModules.includes(url)) return next(url, context)
-    const { outputText } = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
-      compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext },
-    })
-    return { shortCircuit: true, format: 'module', source: outputText }
+    return transpileTsx(url)
   },
 })
 const { POST } = await import('../app/api/rsvp/route.ts')
