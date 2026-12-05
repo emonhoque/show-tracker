@@ -6,8 +6,8 @@ Thank you for your interest in contributing to Show Tracker! This document provi
 
 ### Prerequisites
 
-- Node.js 18 or higher
-- npm or yarn package manager
+- Node.js 24 (see `engines` in package.json)
+- npm
 - A Supabase account (for database setup)
 - Git
 
@@ -26,7 +26,7 @@ Thank you for your interest in contributing to Show Tracker! This document provi
 
 3. **Set up the database**
    - Create a new project in Supabase
-   - Apply `supabase/migrations/20261205000000_v2_baseline.sql` to the empty project (SQL Editor, or `supabase db push`)
+   - Apply every file in `supabase/migrations/` to the empty project in filename order: the baseline `20261205000000_v2_baseline.sql`, then the roll-forward files after it (SQL Editor, or `supabase db push`)
    - This sets up all tables, indexes, RLS policies and grants
 
 4. **Configure environment variables**
@@ -42,6 +42,7 @@ Thank you for your interest in contributing to Show Tracker! This document provi
    CRON_SECRET=a_long_random_string
    BLOB_READ_WRITE_TOKEN=your_blob_token
    ```
+   `env.example` is the authoritative list; `npm run verify:supabase-env` checks a filled-in file.
 
 5. **Start the development server**
    ```bash
@@ -69,7 +70,7 @@ Thank you for your interest in contributing to Show Tracker! This document provi
 
 ### Database Changes
 
-- Database changes are new roll-forward migrations in `supabase/migrations/` (never edit the baseline once it is applied anywhere)
+- Database changes are new roll-forward migrations in `supabase/migrations/`. Never edit a migration once it is applied anywhere: `tests/migration-integrity.test.mjs` pins the SHA-256 of every applied migration, and a new migration is added to its manifest
 - Test changes thoroughly before submitting
 - Consider backward compatibility
 - Update indexes if adding new query patterns
@@ -99,7 +100,9 @@ Thank you for your interest in contributing to Show Tracker! This document provi
 
 3. **Check code quality**
    ```bash
+   npm run typecheck
    npm run lint
+   npm test
    npm run build
    ```
 
@@ -115,10 +118,9 @@ Thank you for your interest in contributing to Show Tracker! This document provi
    - Keep changes as small as possible
    - Avoid mixing unrelated changes
 
-3. **Follow the PR template**
-   - Use the provided PR template
-   - Check all relevant boxes
-   - Provide clear testing instructions
+3. **Describe how you tested**
+   - List the commands you ran (typecheck, lint, tests, build)
+   - Provide clear manual testing instructions
 
 ## Types of Contributions
 
@@ -167,7 +169,10 @@ Before submitting a PR, please test:
 npm run lint
 
 # Run type checking
-npm run type-check
+npm run typecheck
+
+# Run the test suite (database, route, component and guard tests)
+npm test
 
 # Build the project
 npm run build
