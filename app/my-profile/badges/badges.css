@@ -481,64 +481,6 @@
   color: var(--palette-success);
 }
 
-/* Medallion */
-.badge-medal {
-  --medal: 64px;
-  display: grid;
-  flex: none;
-  inline-size: var(--medal);
-  block-size: var(--medal);
-  border-radius: 50%;
-}
-
-.badge-medal-compact {
-  --medal: 48px;
-}
-
-.badge-medal-face {
-  display: grid;
-  place-items: center;
-  min-inline-size: 0;
-  min-block-size: 0;
-  overflow: hidden;
-  border-radius: inherit;
-}
-
-.badge-medal-face img {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-}
-
-.badge-medal-unlocked {
-  background: var(--muted);
-  box-shadow: 0 0 0 1px var(--border);
-  color: var(--primary);
-}
-
-.badge-medal-locked {
-  background: var(--muted);
-  box-shadow: 0 0 0 1px var(--border);
-  color: var(--muted-foreground);
-}
-
-/* Secret badges get a second, offset ring in the theme's warning tone */
-.badge-medal-secret {
-  box-shadow:
-    0 0 0 2px var(--card),
-    0 0 0 4px color-mix(in srgb, var(--palette-warning) 75%, transparent);
-}
-
-/* Undiscovered secrets: hatched, like a covered answer */
-.badge-medal-hidden {
-  background-image: repeating-linear-gradient(
-    135deg,
-    transparent 0 5px,
-    color-mix(in srgb, var(--foreground) 9%, transparent) 5px 7px
-  );
-}
-
 .badges-empty {
   display: grid;
   justify-items: center;

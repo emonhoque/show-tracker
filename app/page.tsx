@@ -1,30 +1,42 @@
-'use client'
-
-import { useEffect } from 'react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { Button } from '@/components/ui/button'
-import { PageHeader } from '@/components/PageHeader'
+import { redirect } from 'next/navigation'
+import { HomeDashboard } from '@/components/home/HomeDashboard'
+import { HomeFragmentRedirect } from '@/components/home/HomeFragmentRedirect'
 import { PWAFeatures } from '@/components/PWAFeatures'
+import {
+  countBadges, fetchAttendance, fetchEarnedBadges, fetchPlans, fetchProfile, fetchRecentReleases,
+  recentBadgesFrom, settle, showDay,
+} from '@/lib/dashboard/queries'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 
-export default function HomePage() {
-  const router = useRouter()
-  useEffect(() => {
-    const fragment = window.location.hash
-    if (/^#show-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(fragment)) {
-      router.replace(`/shows${fragment}`)
-    }
-  }, [router])
+export default async function HomePage() {
+  // The proxy already requires a session for `/`; this resolves the verified identity every read below is scoped to.
+  const { supabase, user } = await getAuthenticatedUser()
+  if (!user) redirect('/auth/login')
 
+  const now = new Date()
+  // Start every read now so they run in parallel; each section streams in as its own read finishes.
+  const profile = settle('profile', fetchProfile(supabase, user.id))
+  const plans = settle('plans', fetchPlans(supabase, user.id, now))
+  const attendance = settle('attendance', fetchAttendance(supabase, user.id, now))
+  const earnedBadges = settle('badges', fetchEarnedBadges(supabase, user.id).then((rows) => ({
+    counts: countBadges(rows, now),
+    recent: recentBadgesFrom(rows),
+  })))
+  const releases = settle('releases', fetchRecentReleases(supabase, now))
+
+  const member = await profile
   return (
     <>
-      <PageHeader title="Home" />
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 py-6">
-        <p className="text-muted-foreground">Your dashboard is coming in a future update.</p>
-        <Button asChild className="mt-4">
-          <Link href="/shows">Browse shows</Link>
-        </Button>
-      </main>
+      <HomeFragmentRedirect />
+      <HomeDashboard
+        displayName={member.ok ? member.value.displayName : null}
+        avatarUrl={member.ok ? member.value.avatarUrl : null}
+        today={showDay(now)}
+        plans={plans}
+        attendance={attendance}
+        earnedBadges={earnedBadges}
+        releases={releases}
+      />
       <PWAFeatures />
     </>
   )

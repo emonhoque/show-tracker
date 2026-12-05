@@ -1,10 +1,10 @@
 'use client'
 
 import { useState, useEffect, useCallback, useId, useRef } from 'react'
-import Image from 'next/image'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
+import { BadgeMedal } from '@/components/BadgeMedal'
 import { Lock, Sparkles, Ticket, Flame, MapPin, Mic, Users, Music, Building2, Handshake, ShoppingBag, ChevronDown, Check, HelpCircle } from 'lucide-react'
 import type { BadgeCategory } from '@/lib/badges'
 import type { ReactNode } from 'react'
@@ -388,7 +388,7 @@ export default function BadgesPage() {
                             key={`${badge.key}-${('scope_year' in badge ? badge.scope_year : undefined) ?? 'secret'}`}
                             className="badges-showcase-item"
                           >
-                            <Medal
+                            <BadgeMedal
                               state="unlocked"
                               secret={badge._isSecret}
                               compact
@@ -542,37 +542,6 @@ function ProgressRing({ percent }: { percent: number }) {
       </svg>
       <span>{percent}%</span>
     </div>
-  )
-}
-
-/** Round badge artwork (or a category placeholder) in unlocked / locked / secret states. */
-function Medal({
-  state,
-  secret = false,
-  compact = false,
-  imageUrl,
-  proxy = false,
-  fallback,
-}: {
-  state: 'unlocked' | 'locked'
-  secret?: boolean
-  compact?: boolean
-  imageUrl?: string | null
-  proxy?: boolean
-  fallback: ReactNode
-}) {
-  const src = imageUrl ? (proxy ? `/api/image-proxy?url=${encodeURIComponent(imageUrl)}` : imageUrl) : null
-  const [failedSrc, setFailedSrc] = useState<string | null>(null)
-  const size = compact ? 48 : 64
-  return (
-    <span aria-hidden="true"
-      className={`badge-medal badge-medal-${state}${secret ? ' badge-medal-secret' : ''}${compact ? ' badge-medal-compact' : ''}`}>
-      <span className="badge-medal-face">
-        {state === 'unlocked' && src && failedSrc !== src
-          ? <Image unoptimized src={src} width={size} height={size} alt="" onError={() => setFailedSrc(src)} />
-          : fallback}
-      </span>
-    </span>
   )
 }
 
@@ -760,7 +729,7 @@ function BadgeCard({ badge }: { badge: BadgeResponse }) {
 
   return (
     <article className={`badge-card badge-card-${state}`}>
-      <Medal
+      <BadgeMedal
         state={state}
         imageUrl={badge.image_url}
         fallback={badge.unlocked ? placeholder : <Lock className="w-6 h-6" />}
@@ -898,7 +867,7 @@ function LockedPlaceholderCard() {
 function SecretArtistCard({ badge }: { badge: SecretArtistBadge }) {
   return (
     <article className="badge-card badge-card-unlocked badge-card-secret">
-      <Medal
+      <BadgeMedal
         state="unlocked"
         secret
         imageUrl={badge.image_url}

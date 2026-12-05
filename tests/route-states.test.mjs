@@ -399,7 +399,7 @@ test('the Skip to content link is the first stop in the app shell and every shel
     assert.ok(view.container.querySelector('nav[aria-label="Primary"]'), 'the navigation still follows it')
   })
   // Each page rendered inside the shell names its own <main>, so each must carry the anchor target.
-  for (const file of ['app/page.tsx', 'app/music/page.tsx', 'app/shows/page.tsx', 'components/ProfileShell.tsx', 'components/AdminWorkspace.tsx']) {
+  for (const file of ['components/home/HomeDashboard.tsx', 'app/music/page.tsx', 'app/shows/page.tsx', 'components/ProfileShell.tsx', 'components/AdminWorkspace.tsx']) {
     const source = readFileSync(new URL(file, root), 'utf8')
     assert.equal(source.match(/<main\b/g)?.length, 1, `${file} has one main landmark`)
     assert.match(source, /<main id="main-content" tabIndex=\{-1\}/, `${file} main is the skip-link target`)

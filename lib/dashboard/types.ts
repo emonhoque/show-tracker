@@ -1,0 +1,66 @@
+import type { BadgeCategory } from '@/lib/badge-definitions'
+
+/**
+ * View models for the Home dashboard. Presentation components consume only these
+ * shapes; lib/dashboard/queries.ts produces them from session-scoped reads.
+ */
+
+/** The only RSVP intents that make a show part of the member's plans. */
+export type DashboardRsvp = 'going' | 'maybe'
+
+export interface DashboardShow {
+  id: string
+  title: string
+  /** Calendar date of the show in the app's show time zone (Boston), `YYYY-MM-DD`. */
+  date: string
+  /** 24-hour `HH:MM` as entered for the show, or null when missing or unreadable. */
+  time: string | null
+  venue: string
+  city: string
+  status: DashboardRsvp
+  artworkUrl: string | null
+  /** Only a valid destination is rendered as a Tickets action. */
+  ticketUrl: string | null
+}
+
+export interface DashboardPlans {
+  featured: DashboardShow | null
+  comingUp: DashboardShow[]
+}
+
+export interface ShowStats {
+  /** Past shows the member RSVP'd Going to. Not independently confirmed attendance (Phase 4). */
+  pastShows: number
+  /** Distinct artist names (case-insensitive) across those shows, as the badge rules count them. */
+  uniqueArtists: number
+}
+
+export interface AttendanceStats {
+  /** The current calendar year in the show time zone. */
+  year: number
+  thisYear: ShowStats
+  allTime: ShowStats
+}
+
+export interface EarnedBadgeRow {
+  badge_key: string
+  scope_year: number | null
+  unlocked_at: string
+}
+
+export interface DashboardBadge {
+  key: string
+  name: string
+  category: BadgeCategory
+  /** Calendar date earned in the show time zone, `YYYY-MM-DD`. */
+  earnedAt: string
+  imageUrl: string | null
+}
+
+export interface BadgeCounts {
+  thisYear: number
+  allTime: number
+}
+
+/** A section's data, or the fact that it could not be loaded. A failure is never an empty result. */
+export type Loaded<T> = { ok: true; value: T } | { ok: false }
