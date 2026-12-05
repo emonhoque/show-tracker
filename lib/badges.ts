@@ -7,9 +7,18 @@
 // Badges have a "scope": either "lifetime" (computed across all time)
 // or "year" (computed per calendar year). Year-scoped badges can be
 // unlocked once per year; lifetime badges once ever.
+//
+// Calendar rules (B-42): every attendance year, month and weekday is read in
+// America/New_York (lib/show-calendar.ts), never in UTC or the server's time
+// zone. Attendance is a past show with a Going RSVP (lib/attendance.ts).
+//
+// Permanence (B-47): evaluation only inserts. Nothing here or elsewhere deletes
+// or rewrites an earned row, so removing attendance, correcting a calendar rule
+// or toggling repeatedly never revokes, moves or duplicates a badge.
 // ---------------------------------------------------------------------------
 
 import { supabase } from '@/lib/db'
+import { showMonth, showWeekday, showYear } from '@/lib/show-calendar'
 
 export * from '@/lib/badge-definitions'
 import {
@@ -43,9 +52,9 @@ interface CoAttendance {
 }
 
 /**
- * Fetch all past shows that the user RSVP'd "going" to.
+ * Fetch all attended shows: past (stored start before `now`) with the user's Going RSVP.
  */
-async function fetchAttendedShows(userId: string): Promise<AttendedShow[]> {
+async function fetchAttendedShows(userId: string, now: Date = new Date()): Promise<AttendedShow[]> {
   const { data: rsvpData, error: rsvpError } = await supabase
     .from('rsvps')
     .select('show_id')
@@ -60,7 +69,7 @@ async function fetchAttendedShows(userId: string): Promise<AttendedShow[]> {
   const { data: shows, error: showsError } = await supabase
     .from('shows')
     .select('id, date_time, time_local, venue, city, show_artists')
-    .lt('date_time', new Date().toISOString())
+    .lt('date_time', now.toISOString())
     .in('id', showIds)
     .order('date_time', { ascending: true })
 
@@ -222,10 +231,10 @@ export async function fetchSecretArtistBadges(): Promise<SecretArtistBadge[]> {
 }
 
 /**
- * Filter shows to a specific year by date_time.
+ * Filter shows to a specific Eastern calendar year by date_time.
  */
 function showsForYear(shows: AttendedShow[], year: number): AttendedShow[] {
-  return shows.filter((s) => new Date(s.date_time).getUTCFullYear() === year)
+  return shows.filter((s) => showYear(s.date_time) === year)
 }
 
 /**
@@ -358,9 +367,9 @@ function computeYearBadges(ctx: EvalContext, year: number): BadgeGrant[] {
     }
   }
 
-  // Weekend warrior
+  // Weekend warrior (Friday, Saturday or Sunday in Eastern time)
   const weekendCount = dates.filter((d) => {
-    const day = d.getUTCDay()
+    const day = showWeekday(d)
     return day === 0 || day === 5 || day === 6
   }).length
   if (weekendCount >= 5) grant('weekend_warrior')
@@ -369,7 +378,7 @@ function computeYearBadges(ctx: EvalContext, year: number): BadgeGrant[] {
   if (count >= 3) {
     const monthSet = new Set<number>()
     for (const d of dates) {
-      monthSet.add(d.getUTCMonth())
+      monthSet.add(showMonth(d))
     }
     const monthArr = Array.from(monthSet).sort((a, b) => a - b)
     let streak = 1
@@ -544,7 +553,8 @@ function computeYearMerchBadges(ctx: EvalContext, year: number): BadgeGrant[] {
     }
   }
 
-  // Filter merch items by purchase_date in the target year
+  // Filter merch items by purchase_date in the target year. purchase_date is a date-only column
+  // ('YYYY-MM-DD', no instant), so its year is the same in every time zone.
   const yearItems = ctx.merchItems.filter(i => {
     if (!i.purchase_date) return false
     return new Date(i.purchase_date).getUTCFullYear() === year
@@ -581,7 +591,7 @@ function computeSecretArtistBadges(
   const seenByYear = new Map<number, Map<string, { artist_name: string; image_url?: string }>>()
 
   for (const s of ctx.allShows) {
-    const year = new Date(s.date_time).getUTCFullYear()
+    const year = showYear(s.date_time)
     if (!seenByYear.has(year)) seenByYear.set(year, new Map())
     const yearMap = seenByYear.get(year)!
     for (const a of s.show_artists) {
@@ -707,18 +717,21 @@ async function persistBadges(
 /**
  * Evaluate and persist badges for a single user.
  * @param userId  - the user's `auth.users.id` (uuid)
- * @param years   - optional: only evaluate these year-scoped years.
- *                  If omitted, evaluates all years the user has shows in.
+ * @param years   - optional: only evaluate these year-scoped years (Eastern calendar
+ *                  years, lib/show-calendar.ts). If omitted, evaluates all years the
+ *                  user has attended shows in.
+ * @param now     - the current time; attendance counts only shows that started before it.
  * Returns the list of newly unlocked badge identifiers.
  */
 export async function evaluateAndUnlockBadges(
   userId: string,
   years?: number[],
+  now: Date = new Date(),
 ): Promise<string[]> {
   try {
     const [allShows, alreadyUnlocked, secretDefs, merchItems] =
       await Promise.all([
-        fetchAttendedShows(userId),
+        fetchAttendedShows(userId, now),
         fetchUnlockedBadges(userId),
         fetchSecretArtistBadges(),
         fetchMerchItems(userId),
@@ -744,7 +757,7 @@ export async function evaluateAndUnlockBadges(
     // Determine which years to evaluate
     const allYears = new Set<number>()
     for (const s of allShows) {
-      allYears.add(new Date(s.date_time).getUTCFullYear())
+      allYears.add(showYear(s.date_time))
     }
     // Also include years from merch purchase dates
     for (const m of merchItems) {
@@ -842,7 +855,7 @@ export async function getUserBadgesGrouped(userId: string): Promise<{
   // Determine all relevant years
   const attendedYears = new Set<number>()
   for (const s of allShows) {
-    attendedYears.add(new Date(s.date_time).getUTCFullYear())
+    attendedYears.add(showYear(s.date_time))
   }
   // Also include years from unlocked year-scoped badges
   for (const row of unlockedData) {

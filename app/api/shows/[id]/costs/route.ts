@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { COST_CATEGORIES } from '@/lib/costs'
 
+// Expenses are independent of RSVP and attendance (B-43): a member can record, read, edit and delete
+// their own expenses for any show, with any RSVP or none. `user_id` is always the session user.
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -71,20 +74,6 @@ export async function POST(
 
     if (showError || !show) {
       return NextResponse.json({ error: 'Show not found' }, { status: 404 })
-    }
-
-    const { data: rsvp, error: rsvpError } = await supabase
-      .from('rsvps')
-      .select('status')
-      .eq('show_id', showId)
-      .eq('user_id', user.id)
-      .single()
-
-    if (rsvpError || !rsvp || rsvp.status !== 'going') {
-      return NextResponse.json(
-        { error: 'You must RSVP as "going" to add costs for this show' },
-        { status: 403 }
-      )
     }
 
     const sanitizedNote = note ? String(note).trim().slice(0, 200) : null

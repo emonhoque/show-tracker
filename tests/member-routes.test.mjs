@@ -1363,8 +1363,8 @@ test('costs summary keeps its response contract, including spend_by_category emo
   assert.equal(response.status, 200)
   const summary = await response.json()
   assert.deepEqual(Object.keys(summary).sort(), [
-    'average_per_show', 'cheapest_show', 'cost_per_artist', 'most_expensive_show', 'spend_by_category',
-    'total_attended_shows', 'total_shows_with_costs', 'total_spend', 'year',
+    'attended_shows_with_costs', 'attended_spend', 'average_per_show', 'cheapest_show', 'cost_per_artist',
+    'most_expensive_show', 'spend_by_category', 'total_attended_shows', 'total_shows_with_costs', 'total_spend', 'year',
   ])
   // The application UI renders icons, not this field, but API consumers still receive it.
   assert.deepEqual(summary.spend_by_category, [

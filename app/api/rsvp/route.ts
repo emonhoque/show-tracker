@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { isShowPast } from '@/lib/time'
+import { showYear } from '@/lib/show-calendar'
 import { validateRsvpStatus } from '@/lib/validation'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
 import { uuidParam } from '@/lib/api-schemas'
@@ -79,9 +80,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'RSVP was removed concurrently. Please retry.' }, { status: 409 })
     }
 
-    // Fire-and-forget badge evaluation so it does not delay the response.
-    const showYear = new Date(show.date_time).getUTCFullYear()
-    evaluateAndUnlockBadges(user.id, [showYear]).catch(
+    // Fire-and-forget badge evaluation so it does not delay the response. The qualification year is
+    // the show's Eastern calendar year (B-42), not its UTC year.
+    evaluateAndUnlockBadges(user.id, [showYear(show.date_time)]).catch(
       (err) => console.error('[badges] async eval failed:', err),
     )
 

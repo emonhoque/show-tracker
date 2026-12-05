@@ -1,6 +1,6 @@
-import { formatInTimeZone } from 'date-fns-tz'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { BADGE_MAP, getBadgeImageUrl } from '@/lib/badge-definitions'
+import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
 import type { Release } from '@/lib/types'
 import { validTicketUrl } from './format'
 import { selectRecentBadges, selectUpcomingShows } from './selection'
@@ -15,22 +15,20 @@ import type {
  * badges, so each query also filters by that id explicitly. Every query is bounded
  * and runs once per request; nothing here writes or contacts Spotify.
  *
- * Definitions are the ones the app already uses: a past show is one with
- * date_time before now (Shows page, badges, costs); "attended" is a past show
- * with the member's own Going RSVP (badges, costs); unique artists are
- * lower-cased, trimmed show_artists names (badges); calendar dates and years are
- * in the show time zone, America/New_York (lib/time.ts, recap).
+ * Definitions are the shared ones (lib/attendance.ts, lib/show-calendar.ts): a past
+ * show is one with date_time before now; "attended" is a past show with the member's
+ * own Going RSVP (My Shows, Recap, badges); unique artists are lower-cased, trimmed
+ * show_artists names (badges); calendar dates and years are in the show time zone,
+ * America/New_York.
  */
 
-export const SHOW_TIME_ZONE = 'America/New_York'
+export { SHOW_TIME_ZONE, showDay }
 export const NEW_MUSIC_COUNT = 6
 export const NEW_MUSIC_WINDOW_WEEKS = 13
 /** PostgREST returns at most 1000 rows; a member above this is reported as an error, never truncated silently. */
 const ROW_CAP = 1000
 
 type Db = SupabaseClient
-
-export const showDay = (value: Date | string) => formatInTimeZone(value, SHOW_TIME_ZONE, 'yyyy-MM-dd')
 
 /** Runs one section's read. A failure is logged without payload and returned as `ok: false`. */
 export async function settle<T>(label: string, work: Promise<T>): Promise<Loaded<T>> {
@@ -148,14 +146,14 @@ export async function fetchAttendance(db: Db, userId: string, now: Date): Promis
   const rows = must(result)
   if ((result.count ?? rows.length) > rows.length) throw new Error('Attendance history exceeds the dashboard row cap')
 
-  const year = Number(showDay(now).slice(0, 4))
+  const year = showYear(now)
   const tally = (shows: AttendedRow[]) => ({
     pastShows: shows.length,
     uniqueArtists: new Set(shows.flatMap((show) => artistNames(show.show_artists))).size,
   })
   return {
     year,
-    thisYear: tally(rows.filter((row) => Number(showDay(row.date_time).slice(0, 4)) === year)),
+    thisYear: tally(rows.filter((row) => showYear(row.date_time) === year)),
     allTime: tally(rows),
   }
 }

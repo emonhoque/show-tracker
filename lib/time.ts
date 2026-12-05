@@ -1,5 +1,6 @@
 import { format } from 'date-fns'
 import { toZonedTime, fromZonedTime } from 'date-fns-tz'
+import { hasShowStarted } from '@/lib/attendance'
 
 const BOSTON_TZ = 'America/New_York'
 
@@ -86,13 +87,11 @@ export function bostonToUTC(dateLocal: string, timeLocal: string): Date {
 }
 
 /**
- * Check if a show is in the past based on Boston time
+ * A show is past once its stored start instant is before now (DEC-117, B-48). This is the shared
+ * definition in lib/attendance.ts: an instant comparison, not a comparison of shifted wall clocks.
  */
 export function isShowPast(showDateTime: string | Date): boolean {
-  const showDate = new Date(showDateTime)
-  const nowInBoston = toZonedTime(new Date(), BOSTON_TZ)
-  const showInBoston = toZonedTime(showDate, BOSTON_TZ)
-  return showInBoston < nowInBoston
+  return hasShowStarted(showDateTime)
 }
 
 /**
