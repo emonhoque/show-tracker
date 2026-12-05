@@ -151,8 +151,9 @@ node --version  # Should be 18.x or higher
 
 3. **Set up the database**
    - Create a new project in Supabase
-   - Apply the single baseline migration, `supabase/migrations/20261205000000_v2_baseline.sql`, to the empty project
-     (paste it into the SQL Editor, or run `supabase db push` against an empty project, or `supabase start` locally)
+   - Apply the migrations in `supabase/migrations/` in filename order to the empty project: the baseline,
+     `20261205000000_v2_baseline.sql`, then the roll-forward files after it
+     (paste each into the SQL Editor, or run `supabase db push` against an empty project, or `supabase start` locally)
    - It builds the whole schema: tables, indexes, RLS, least-privilege grants, registration policy and auth hooks
    - Never apply it to a project that already has the schema; future changes are added as new roll-forward migrations
 
@@ -449,7 +450,7 @@ This app can be deployed to any platform that supports Next.js 16:
 
 ## 🗄️ Database Setup
 
-The database is defined by one baseline migration ([supabase/migrations/20261205000000_v2_baseline.sql](supabase/migrations/20261205000000_v2_baseline.sql)) that includes:
+The database is defined by one baseline migration ([supabase/migrations/20261205000000_v2_baseline.sql](supabase/migrations/20261205000000_v2_baseline.sql)) plus the roll-forward migrations after it. The baseline includes:
 
 ### Tables
 - **`shows`** - Show information with JSONB artist data

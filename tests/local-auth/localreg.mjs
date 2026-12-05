@@ -397,6 +397,24 @@ rec('LR-11', 'ordinary provisioning: a verified member is not an administrator, 
   adminCheck.length === 0 && profA.status === 200 && profA.json.length >= 1 && (adminTable.status >= 400 || (Array.isArray(adminTable.json) && adminTable.json.length === 0)) && Array.isArray(hijack.json) && hijack.json.length === 0,
   `profiles ${profA.json?.length}, admin table ${adminTable.status}`)
 
+// B-22: a member reads only their own earned badges through the real Data API (secret metadata included).
+const uM = mixed.signIn
+psql(`insert into public.user_badges (user_id, badge_key, metadata) values
+  ('${uA.id}', 'first_show', null), ('${uA.id}', 'secret_fixture', '{"artist_name":"Fixture A"}'),
+  ('${uM.id}', 'secret_fixture', '{"artist_name":"Fixture M"}');
+  insert into public.user_badges (legacy_user_name, badge_key) values ('Unclaimed Fixture', 'shows_5')`)
+const badgesA = await rest('/user_badges?select=user_id,badge_key,metadata', { token: siA.token })
+const badgesM = await rest('/user_badges?select=user_id,badge_key,metadata', { token: uM.token })
+const badgesOther = await rest(`/user_badges?select=badge_key,metadata&user_id=eq.${uM.id}`, { token: siA.token })
+const badgeWrite = await rest('/user_badges', { method: 'POST', body: { user_id: uA.id, badge_key: 'shows_10' }, token: siA.token })
+rec('LR-11b', 'a member reads only their own badge rows through the Data API (other members secret keys and metadata, and unclaimed rows, are invisible) and cannot write badges',
+  badgesA.status === 200 && badgesA.json.length === 2 && badgesA.json.every((b) => b.user_id === uA.id) &&
+  badgesM.status === 200 && badgesM.json.length === 1 && badgesM.json[0].user_id === uM.id &&
+  badgesOther.status === 200 && badgesOther.json.length === 0 && badgeWrite.status >= 400 &&
+  Number(psql('select count(*) from public.user_badges')) === 4,
+  `A sees ${badgesA.json?.length}, M sees ${badgesM.json?.length}, A reading M's rows ${badgesOther.json?.length}, write ${badgeWrite.status}`)
+psql('delete from public.user_badges')
+
 // legacy isolation inside Invite only
 const lgA = psql(`insert into public.legacy_identities (legacy_name) values ('Legacy Fixture Invited') returning id`).split('\n')[0]
 const emL = `legacy-${rand()}@example.test`, tokL = 'tok-' + rand(12)

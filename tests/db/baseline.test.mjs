@@ -1,4 +1,4 @@
-// Canonical database test. Builds the V2 database from supabase/migrations (exactly one baseline file) in PGlite
+// Canonical database test. Builds the V2 database from supabase/migrations (the single baseline, then any roll-forward files in order) in PGlite
 // (Postgres 17 in WASM) with stubbed Supabase roles and auth schema, then exercises the access model, the
 // registration policy and the auth triggers as the real API roles. Synthetic data only.
 // A LOCAL SIMULATION: real GoTrue and PostgREST behaviour is covered by `npm run test:auth`, and neither
@@ -60,9 +60,12 @@ await db.exec(`
 // --- 1. Canonical initialization ---------------------------------------------
 console.log('Canonical initialization')
 const files = readdirSync(dir).filter(f => f.endsWith('.sql')).sort()
-ok('exactly one migration: the V2 baseline', files.length === 1 && /^\d{14}_v2_baseline\.sql$/.test(files[0]), files.join())
-try { await db.exec(readFileSync(join(dir, files[0]), 'utf8')); ok(`apply ${files[0]} to an empty database`, true) }
-catch (e) { ok(`apply ${files[0]} to an empty database`, false, e.message); throw e }
+ok('the V2 baseline is the first migration, followed only by timestamped roll-forward files',
+  /^20261205000000_v2_baseline\.sql$/.test(files[0]) && files.slice(1).every(f => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > files[0]), files.join())
+for (const file of files) {
+  try { await db.exec(readFileSync(join(dir, file), 'utf8')); ok(`apply ${file} to ${file === files[0] ? 'an empty' : 'the'} database`, true) }
+  catch (e) { ok(`apply ${file} to ${file === files[0] ? 'an empty' : 'the'} database`, false, e.message); throw e }
+}
 
 // Rows as a V1 import leaves them: identity is a display-name string, user_id is still NULL.
 await db.exec(`
@@ -191,6 +194,9 @@ await as('anon', null, async () => {
   await expectError('anon cannot call claim', 'select public.claim_my_legacy_identities()', /permission denied/)
   await expectError('anon cannot call hook', `select public.hook_before_user_created('{}'::jsonb)`, /permission denied/)
 })
+// B-22: a member's earned secret badge, with the metadata the evaluator stores for it.
+await db.exec(`insert into public.user_badges (user_id, badge_key, metadata) values
+  ('${BOB}', 'secret_fixture', '{"artist_name":"Fixture Artist","spotify_id":"sp-secret"}'::jsonb)`)
 console.log('RLS / grants: member (Alex)')
 await as('authenticated', ALEX, async () => {
   ok('member reads shows', (await q('select count(*)::int c from shows'))[0].c === 2)
@@ -198,7 +204,10 @@ await as('authenticated', ALEX, async () => {
   ok('member sees only own expenses', (await q('select count(*)::int c from show_costs'))[0].c === 1)
   ok('member sees only own merch', (await q('select count(*)::int c from merch_items'))[0].c === 1)
   ok('member reads profiles', (await q('select count(*)::int c from profiles'))[0].c === 3)
-  ok('member reads badges (community)', (await q('select count(*)::int c from user_badges'))[0].c === 3)
+  ok('member reads only their own badge rows (B-22)', JSON.stringify(await q('select user_id, badge_key from user_badges')) === `[{"user_id":"${ALEX}","badge_key":"first_show"}]`)
+  ok("member cannot read another member's secret badge key or metadata (B-22)", (await q(`select count(*)::int c from user_badges where user_id = '${BOB}' or badge_key like 'secret%' or metadata is not null`))[0].c === 0)
+  ok('member cannot read unclaimed legacy badge rows (B-22)', (await q('select count(*)::int c from user_badges where user_id is null'))[0].c === 0)
+  await expectError('member cannot write badges', `insert into user_badges (user_id, badge_key) values ('${ALEX}', 'shows_5')`, /permission denied/)
   await expectError('secret badge definitions hidden', 'select * from public.secret_badge_definitions', /permission denied/)
   await expectError('invitations hidden', 'select * from public.invitations', /permission denied/)
   await expectError('legacy identities hidden', 'select * from public.legacy_identities', /permission denied/)
@@ -226,12 +235,18 @@ await as('authenticated', ADMIN, async () => {
   await db.exec(`delete from shows where title = 'New'`)
   ok('admin can delete show', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 0)
 })
+await as('authenticated', BOB, async () => {
+  ok('each member reads only their own badge rows, secret metadata included (B-22)',
+    JSON.stringify(await q('select user_id, badge_key from user_badges order by badge_key')) === `[{"user_id":"${BOB}","badge_key":"first_show"},{"user_id":"${BOB}","badge_key":"secret_fixture"}]`)
+})
 await as('authenticated', MAL, async () => {
+  ok('profile-less account sees no badges (B-22)', (await q('select count(*)::int c from user_badges'))[0].c === 0)
   ok('profile-less account sees no shows', (await q('select count(*)::int c from shows'))[0].c === 0)
   ok('profile-less account sees no RSVPs', (await q('select count(*)::int c from rsvps'))[0].c === 0)
   await expectError('profile-less account cannot insert show', `insert into shows (title, date_time, venue, time_local) values ('X', now(), 'V', '19:00')`, /row-level security/)
 })
 await as('service_role', null, async () => {
+  ok('service_role still reads every badge row (B-22)', (await q('select count(*)::int c from user_badges'))[0].c === 4)
   ok('service_role reads secret badges', (await q('select count(*)::int c from secret_badge_definitions'))[0].c === 1)
   await q("insert into artists (artist_name, spotify_id) values ('Guard Test Artist', 'guardtest000000000000x')")
   const f = await q("select guild_id, channel_id from discord_artist_follows df join artists a on a.id = df.artist_id where a.spotify_id = 'guardtest000000000000x'")

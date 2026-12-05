@@ -12,8 +12,8 @@ npm run test:auth -- --keep   # leaves the stack running afterwards
 
 **What it covers.** Invite only, Open and Closed; email verification and recovery through the local inbox; member
 provisioning; invitation preservation; legacy-identity isolation; existing-member recovery while Closed; concurrent policy
-changes and in-flight registration; the stale-revision `409` answer; and that the fresh database was built from exactly
-one baseline migration.
+changes and in-flight registration; the stale-revision `409` answer; a member reading only their own badges through the real Data API (LR-11b, B-22); and that the fresh database was built from
+exactly the repository migrations (the baseline and its roll-forward files).
 **ACL guard (LR-50 to LR-56).** Also checks privileges, on this stack because it keeps Supabase's broad local default
 privileges (the worst case; hosted is narrower). Every non-owner privilege on a table, column, sequence, routine and the
 `private` schema must be on the allowlist at the top of `localreg.mjs`, so a *new* object with default privileges is
