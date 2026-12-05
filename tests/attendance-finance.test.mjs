@@ -10,8 +10,8 @@ import test, { mock } from 'node:test'
 import { createClient } from '@supabase/supabase-js'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { JSDOM } from 'jsdom'
-import ts from 'typescript'
+import { transpileTsx, stubResolution } from './helpers/tsx-loader.mjs'
+import { installDom } from './helpers/jsdom-env.mjs'
 import './helpers/load-app-typescript.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -151,7 +151,8 @@ const stubs = {
 }
 registerHooks({
   resolve(specifier, context, next) {
-    if (Object.hasOwn(stubs, specifier)) return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(stubs[specifier]) }
+    const stubbed = stubResolution(stubs, specifier)
+    if (stubbed) return stubbed
     if (specifier.endsWith('.css')) return { shortCircuit: true, url: 'data:text/javascript,' }
     if (specifier.startsWith('@/')) {
       const base = fileURLToPath(new URL(specifier.slice(2), root))
@@ -161,10 +162,7 @@ registerHooks({
   },
   load(url, context, next) {
     if (!url.endsWith('.tsx') || !url.startsWith(root.href)) return next(url, context)
-    const { outputText } = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
-      compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext },
-    })
-    return { shortCircuit: true, format: 'module', source: outputText }
+    return transpileTsx(url)
   },
 })
 
@@ -794,15 +792,7 @@ test('financial privacy: amounts are concealed by default, including on a show c
 })
 
 test('financial privacy: Reveal shows amounts, Hide conceals them again, on every visit starts concealed', async () => {
-  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
-  const { window } = dom
-  const globals = {
-    window, document: window.document, Element: window.Element, HTMLElement: window.HTMLElement, Node: window.Node,
-    MutationObserver: window.MutationObserver, Event: window.Event, KeyboardEvent: window.KeyboardEvent, IS_REACT_ACT_ENVIRONMENT: true,
-    getComputedStyle: window.getComputedStyle.bind(window),
-  }
-  const saved = Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)])
-  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true })
+  const { window, restore } = installDom()
   const { act } = await import('react')
   const { createRoot } = await import('react-dom/client')
   const page = () => createElement(FinancialPrivacyProvider, null, createElement(PrivacyToggle, { subject: 'spending amounts' }), createElement(PrivateValue, null, '$230.00'))
@@ -825,11 +815,7 @@ test('financial privacy: Reveal shows amounts, Hide conceals them again, on ever
     assert.ok(!text().includes('230.00'))
     await act(() => fresh.unmount())
   } finally {
-    for (const [key, descriptor] of saved) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
-      else delete globalThis[key]
-    }
-    window.close()
+    restore()
   }
 })
 

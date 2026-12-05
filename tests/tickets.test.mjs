@@ -10,8 +10,8 @@ import test from 'node:test'
 import { createClient } from '@supabase/supabase-js'
 import { createElement, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { JSDOM } from 'jsdom'
-import ts from 'typescript'
+import { transpileTsx, stubResolution } from './helpers/tsx-loader.mjs'
+import { installDom } from './helpers/jsdom-env.mjs'
 import './helpers/load-app-typescript.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -121,7 +121,8 @@ const stubs = {
 }
 registerHooks({
   resolve(specifier, context, next) {
-    if (Object.hasOwn(stubs, specifier)) return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(stubs[specifier]) }
+    const stubbed = stubResolution(stubs, specifier)
+    if (stubbed) return stubbed
     if (specifier.endsWith('.css')) return { shortCircuit: true, url: 'data:text/javascript,' }
     if (specifier.startsWith('@/')) {
       const base = fileURLToPath(new URL(specifier.slice(2), root))
@@ -131,10 +132,7 @@ registerHooks({
   },
   load(url, context, next) {
     if (!url.endsWith('.tsx') || !url.startsWith(root.href)) return next(url, context)
-    const { outputText } = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
-      compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext },
-    })
-    return { shortCircuit: true, format: 'module', source: outputText }
+    return transpileTsx(url)
   },
 })
 
@@ -654,15 +652,7 @@ test('question: it is labelled, offers Yes, Not yet and Dismiss, and a failed sa
   for (const label of ['Yes', 'Not yet', 'Dismiss']) assert.match(markup, new RegExp(`>${label}<`))
   assert.ok(!markup.includes('role="alert"'))
 
-  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
-  const { window } = dom
-  const globals = {
-    window, document: window.document, Element: window.Element, HTMLElement: window.HTMLElement, Node: window.Node,
-    MutationObserver: window.MutationObserver, Event: window.Event, KeyboardEvent: window.KeyboardEvent, IS_REACT_ACT_ENVIRONMENT: true,
-    getComputedStyle: window.getComputedStyle.bind(window),
-  }
-  const saved = Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)])
-  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true })
+  const { window, restore } = installDom()
   const { act } = await import('react')
   const { createRoot } = await import('react-dom/client')
   const answers = []
@@ -684,11 +674,7 @@ test('question: it is labelled, offers Yes, Not yet and Dismiss, and a failed sa
     assert.ok(!window.document.querySelector('[role="alert"]'), 'a retry clears the error')
     await act(() => rootElement.unmount())
   } finally {
-    for (const [key, descriptor] of saved) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
-      else delete globalThis[key]
-    }
-    window.close()
+    restore()
   }
 })
 
@@ -698,15 +684,7 @@ for (const compact of [false, true]) {
   test(`card (${compact ? 'Compact' : 'Detailed'}): Not Going clears status and closes the question; Going asks again; Yes restores the status`, async (t) => {
     t.mock.method(console, 'error', () => {})
     reset(); signInAs(A); withShow()
-    const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
-    const { window } = dom
-    const globals = {
-      window, document: window.document, Element: window.Element, HTMLElement: window.HTMLElement, Node: window.Node,
-      MutationObserver: window.MutationObserver, Event: window.Event, KeyboardEvent: window.KeyboardEvent, IS_REACT_ACT_ENVIRONMENT: true,
-      getComputedStyle: window.getComputedStyle.bind(window), requestAnimationFrame: (fn) => setTimeout(fn, 0),
-    }
-    const saved = Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)])
-    for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true })
+    const { window, restore } = installDom({ extraGlobals: { requestAnimationFrame: (fn) => setTimeout(fn, 0) } })
     const savedFetch = globalThis.fetch
     globalThis.fetch = async (url, init) => {
       const request = new NextRequest(new URL(url, 'http://localhost'), init)
@@ -770,11 +748,7 @@ for (const compact of [false, true]) {
       await act(() => rootElement.unmount())
     } finally {
       globalThis.fetch = savedFetch
-      for (const [key, descriptor] of saved) {
-        if (descriptor) Object.defineProperty(globalThis, key, descriptor)
-        else delete globalThis[key]
-      }
-      window.close()
+      restore()
     }
   })
 }

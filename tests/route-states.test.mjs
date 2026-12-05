@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { act, createElement } from 'react'
 import { JSDOM } from 'jsdom'
-import ts from 'typescript'
+import { transpileTsx, stubResolution } from './helpers/tsx-loader.mjs'
 
 const root = new URL('../', import.meta.url)
 const reactUrl = JSON.stringify(import.meta.resolve('react')) // data: stubs cannot resolve bare specifiers
@@ -43,7 +43,8 @@ const withExtension = (url) => {
 }
 registerHooks({
   resolve(specifier, context, next) {
-    if (Object.hasOwn(stubs, specifier)) return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(stubs[specifier]) }
+    const stubbed = stubResolution(stubs, specifier)
+    if (stubbed) return stubbed
     if (specifier.endsWith('.css')) return { shortCircuit: true, url: 'data:text/javascript,' }
     if (specifier.startsWith('@/')) return next(withExtension(new URL(specifier.slice(2), root).href), context)
     if (specifier.startsWith('.') && context.parentURL && inRepo(context.parentURL) && !/[.](?:[mc]?[jt]sx?)$/.test(specifier)) {
@@ -53,10 +54,7 @@ registerHooks({
   },
   load(url, context, next) {
     if (!inRepo(url) || !/[.]tsx?$/.test(url)) return next(url, context)
-    const { outputText } = ts.transpileModule(readFileSync(new URL(url), 'utf8'), {
-      compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-    })
-    return { shortCircuit: true, format: 'module', source: outputText }
+    return transpileTsx(url, { es2022: true })
   },
 })
 

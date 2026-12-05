@@ -1,0 +1,44 @@
+// Applied migrations are never edited (AGENTS.md section 8, docs/v2/DATABASE.md section 2).
+//
+// All eight files below are applied to hosted V2 and registered in its migration history. This manifest pins the
+// SHA-256 of each file's content (line endings normalised to LF, as in tests/tickets.test.mjs) so an accidental edit,
+// rename, deletion or re-numbering fails here before it can reach a database. It complements, and does not replace,
+// the database test (tests/db/baseline.test.mjs) and the real-Auth script (npm run test:auth), which check behaviour.
+//
+// Adding a migration: append a NEW file after the last one. It is not pinned here until it is applied to hosted V2;
+// then add its line to this manifest in the same change that records it as applied. Never change an existing line.
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import test from 'node:test'
+
+const directory = new URL('../supabase/migrations/', import.meta.url)
+
+const applied = {
+  '20261205000000_v2_baseline.sql': 'f72125f805cbceccba09a239c92941db0e2497aaebf0e8c08b42e06b1af5079b',
+  '20261205120000_user_badges_own_rows.sql': 'fe5ea26a5e3864f1e8c533fb0242d405070f21d0cbb19207555f8648e6938c55',
+  '20261205130000_show_ticket_provider.sql': '156cd82bd67daa9c4b7a99d0bbb57d39a8b6fefe534a49331c36dfe028ce17a0',
+  '20261205140000_member_ticket_status.sql': '8058d1290d4eba52de9611ff287efd2be43086cedb2fe90049e9fe549e2e3be2',
+  '20261205150000_rsvp_not_going_resets_ticket.sql': '2b7688aede731ef114aa614757c68973ee47137fff4c310ab4c72d87fad62a38',
+  '20261205160000_ticket_status_minimize_rsvp_validation.sql': '519b694871844c9497416929d89b2d7e7369512c2594daac788f5fec1d32eb7a',
+  '20261205170000_ticket_question_reopens_on_not_going.sql': 'b6326e248a7a072379ddd97f0092c7b16c20852ce7335006b18e35c56c6470f3',
+  '20261205180000_show_series.sql': '8bfe8f882f227b53677df80c94d7c1c215726bf5a01933f3de92304e71f05d46',
+}
+
+const digest = (name) => createHash('sha256')
+  .update(readFileSync(new URL(name, directory), 'utf8').replace(/\r\n/g, '\n'))
+  .digest('hex')
+
+test('migrations: every applied migration file is byte-for-byte as applied to hosted V2', () => {
+  for (const [name, expected] of Object.entries(applied)) {
+    assert.equal(digest(name), expected, `${name} changed: an applied migration is never edited, add a roll-forward file instead`)
+  }
+})
+
+test('migrations: nothing is missing, renamed or inserted among the applied versions; new files only come after them', () => {
+  const files = readdirSync(directory).filter((name) => name.endsWith('.sql')).sort()
+  for (const name of files) assert.match(name, /^\d{14}_[a-z0-9_]+\.sql$/, `${name} is not named YYYYMMDDHHMMSS_description.sql`)
+  const pinned = Object.keys(applied).sort()
+  const last = pinned[pinned.length - 1]
+  assert.deepEqual(files.filter((name) => name <= last), pinned, 'the applied migrations are exactly the pinned files, in order')
+})
