@@ -1,5 +1,3 @@
-import { UI_KIT_ROOT } from '@/lib/supabase/public-paths'
-
 export const appearanceModes = ['light', 'dark', 'system'] as const
 export const appearanceStorageKey = 'show-tracker-theme'
 export const themeStorageKey = 'show-tracker-color-theme'
@@ -184,42 +182,65 @@ export function normalizeThemePreferences(value: { theme_id?: unknown; appearanc
   }
 }
 
+/**
+ * Palettes keyed on two attributes of <html>, `data-color-theme` and `data-appearance`, both rendered by the
+ * server (app/layout.tsx), so the first paint already has the right colours. Light is the base rule. Dark is an
+ * explicit attribute value or, for "system", a `prefers-color-scheme` media query that the browser resolves
+ * before it paints (no script, no hidden body). `color-scheme` follows so the canvas, form controls and
+ * scrollbars match.
+ */
 export function themeStyleSheet() {
-  return Object.entries(themeRegistry).flatMap(([id, theme]) =>
-    (['light', 'dark'] as const).map((appearance) => {
-      const selector = `html[data-color-theme="${id}"]${appearance === 'dark' ? '.dark' : ':not(.dark)'}`
-      return `${selector}{${paletteDeclarations(theme[appearance])}}`
-    }),
-  ).join('\n')
+  return Object.entries(themeRegistry).flatMap(([id, theme]) => {
+    const base = `html[data-color-theme="${id}"]`
+    const rule = (selector: string, appearance: Appearance) =>
+      `${selector}{color-scheme:${appearance};${paletteDeclarations(theme[appearance])}}`
+    return [
+      rule(base, 'light'),
+      rule(`${base}[data-appearance="dark"]`, 'dark'),
+      `@media (prefers-color-scheme:dark){${rule(`${base}[data-appearance="system"]`, 'dark')}}`,
+    ]
+  }).join('\n')
 }
 
 function paletteDeclarations(palette: Palette) {
   return Object.entries(palette).map(([name, color]) => `--palette-${name}:${color}`).join(';')
 }
 
-export function themeBootstrapScript() {
-  const palettes = Object.fromEntries(Object.entries(themeRegistry).map(([id, theme]) =>
-    [id, { light: paletteDeclarations(theme.light), dark: paletteDeclarations(theme.dark) }],
-  ))
+// --- Account appearance cache cookie -------------------------------------------------------------------
+// A first-party, HttpOnly, per-device cookie that lets the server render the signed-in member's appearance.
+// It is keyed by the account's user id: the proxy rewrites it whenever the id differs from the session's and
+// removes it when there is no session, so one member's preferences are never applied to another (SEC-022).
+// The profile row stays the source of truth. Format: v1:<user id>:<theme id, or "-" when unset>:<mode>.
 
-  // Use the stylesheet's CSSOM so React still hydrates the exact server markup.
-  return `(() => {
-    const sheet = document.getElementById("initial-theme-style").sheet;
-    const palettes = ${JSON.stringify(palettes)};
-    let themeId, appearance;
-    try {
-      const kitRoot = ${JSON.stringify(UI_KIT_ROOT)};
-      const pathname = location.pathname;
-      const suffix = pathname === kitRoot || pathname.startsWith(kitRoot + "/") ? ${JSON.stringify(uiKitPreferenceSuffix)} : "";
-      themeId = localStorage.getItem(${JSON.stringify(themeStorageKey)} + suffix);
-      appearance = localStorage.getItem(${JSON.stringify(appearanceStorageKey)} + suffix);
-    } catch {}
-    if (!Object.hasOwn(palettes, themeId)) themeId = ${JSON.stringify(defaultThemeId)};
-    if (appearance !== "light" && appearance !== "dark") {
-      appearance = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    }
-    const palette = palettes[themeId][appearance];
-    sheet.insertRule("html[data-color-theme]:not(.light, .dark) { color-scheme: " + appearance + "; " + palette + " }", sheet.cssRules.length);
-    sheet.insertRule("html:not(.light, .dark) body { visibility: visible }", sheet.cssRules.length);
-  })()`
+export const appearanceCookieName = 'show-tracker-appearance'
+const cookieUserId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+export const defaultThemePreferences: ThemePreferences = { theme_id: null, appearance_mode: 'system' }
+
+export function serializeAppearanceCookie(userId: string, preferences: ThemePreferences) {
+  return `v1:${userId}:${preferences.theme_id ?? '-'}:${preferences.appearance_mode}`
+}
+
+/** Strict parse. Anything malformed, unknown or from another format version is rejected (null). */
+export function parseAppearanceCookie(value: string | undefined | null): { userId: string; preferences: ThemePreferences } | null {
+  const parts = value?.split(':')
+  if (!parts || parts.length !== 4 || parts[0] !== 'v1') return null
+  const [, userId, theme, mode] = parts
+  if (!cookieUserId.test(userId) || !isAppearanceMode(mode)) return null
+  if (theme !== '-' && !isThemeId(theme)) return null
+  return { userId, preferences: { theme_id: theme === '-' ? null : (theme as ThemeId), appearance_mode: mode } }
+}
+
+export function appearanceCookie(userId: string, preferences: ThemePreferences) {
+  return {
+    name: appearanceCookieName,
+    value: serializeAppearanceCookie(userId, preferences),
+    options: {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax' as const,
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 60 * 60 * 24 * 365,
+    },
+  }
 }

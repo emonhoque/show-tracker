@@ -55,7 +55,7 @@ const stubs = {
   `,
   'server-only': '',
   'next/navigation': 'export function redirect(path) { throw new Error(path) }',
-  'next/headers': 'export const cookies = async () => ({ set() {} }); export const headers = async () => new Headers({ origin: "http://localhost" })',
+  'next/headers': 'export const cookies = async () => ({ get() {}, set(...a) { (globalThis.routeTestCookieOps ??= []).push(["set", ...a]) }, delete(...a) { (globalThis.routeTestCookieOps ??= []).push(["delete", ...a]) } }); export const headers = async () => new Headers({ origin: "http://localhost" })',
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
     export default imageModule.default`,
   './oauth-provider-button.css': '',
@@ -1013,11 +1013,14 @@ test('password sign-in, email confirmation and OAuth callback route first-time m
   const session = globalThis.routeTestSession
   const user = { id: member, email: 'member@example.test', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: {} }
   const signedIn = { data: { user }, error: null }
-  session.supabase = { auth: {
-    signInWithPassword: async () => signedIn,
-    verifyOtp: async () => signedIn,
-    exchangeCodeForSession: async () => signedIn,
-  } }
+  session.supabase = {
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
+    auth: {
+      signInWithPassword: async () => signedIn,
+      verifyOtp: async () => signedIn,
+      exchangeCodeForSession: async () => signedIn,
+    },
+  }
   const form = new FormData()
   form.set('email', 'member@example.test')
   form.set('password', 'fixture-password')
@@ -1051,8 +1054,42 @@ test('profile sign-out uses the session-scoped server client', async () => {
   error = { message: 'fixture error' }
   assert.match(await signOut(), /Could not sign out/)
   error = null
+  globalThis.routeTestCookieOps = []
   await assert.rejects(signOut(), { message: '/auth/login' })
   assert.equal(signOutCalls, 2)
+  // SEC-022: the next member to sign in on this device must not inherit these preferences.
+  assert.deepEqual(globalThis.routeTestCookieOps, [['delete', 'show-tracker-appearance']])
+})
+
+test('sign-in replaces the appearance cookie with the signing-in member’s own preferences (MAINT-02, SEC-022)', async () => {
+  const session = globalThis.routeTestSession
+  const user = { id: member, email: 'member@example.test', user_metadata: { profile_setup_complete: true } }
+  const form = new FormData()
+  form.set('email', 'member@example.test')
+  form.set('password', 'fixture-password')
+  const queries = []
+  const signedInAs = (row, error = null) => {
+    session.supabase = {
+      from: (table) => ({ select: (columns) => ({ eq: (column, value) => {
+        queries.push([table, columns, column, value])
+        return { maybeSingle: async () => ({ data: row, error }) }
+      } }) }),
+      auth: { signInWithPassword: async () => ({ data: { user }, error: null }) },
+    }
+  }
+  for (const [row, error, expected] of [
+    [{ theme_id: null, appearance_mode: 'dark' }, null, [['set', 'show-tracker-appearance', `v1:${member}:-:dark`]]], // unset stays unset
+    [{ theme_id: 'afterglow', appearance_mode: 'dark' }, null, [['set', 'show-tracker-appearance', `v1:${member}:afterglow:dark`]]], // explicit Afterglow is kept distinct
+    [{ theme_id: 'not-a-theme', appearance_mode: 'sepia' }, null, [['set', 'show-tracker-appearance', `v1:${member}:-:system`]]], // invalid stored values normalize
+    [null, null, [['delete', 'show-tracker-appearance']]], // no profile row: nothing is guessed
+    [null, { message: 'outage' }, [['delete', 'show-tracker-appearance']]], // failed read: the default renders
+  ]) {
+    globalThis.routeTestCookieOps = []
+    signedInAs(row, error)
+    await assert.rejects(login('', form), { message: '/' })
+    assert.deepEqual(globalThis.routeTestCookieOps.map(([op, name, value]) => [op, name, ...(value === undefined ? [] : [value])]), expected)
+  }
+  assert.ok(queries.every((q) => q.join() === ['profiles', 'theme_id, appearance_mode', 'id', member].join()), 'only the member’s own row is read')
 })
 
 test('email signup follows the current mode and handles a policy change during submit', async () => {
@@ -1115,6 +1152,7 @@ test('password and both OAuth providers keep existing sessions and recovery acro
     let activeProvider
     session.supabase = {
       rpc: () => assert.fail(`Existing sign-in and recovery must not read policy ${mode}`),
+      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
       auth: {
         signInWithPassword: async () => ({ data: { user }, error: null }),
         resetPasswordForEmail: async () => ({ error: null }),
@@ -1277,8 +1315,14 @@ test('theme preferences validate the payload and persist only to the session mem
   assert.deepEqual(await existing.json(), { theme_id: null, appearance_mode: 'system' })
   assert.match(existing.headers.get('cache-control'), /private, no-store/)
   assert.equal(records.get(member).theme_id, 'unavailable-theme')
+  // The server-rendered appearance cache is keyed to the session member (unset theme stays unset).
+  const cookie = (response) => response.headers.getSetCookie().find((c) => c.startsWith('show-tracker-appearance='))
+  assert.match(decodeURIComponent(cookie(existing)), new RegExp(`^show-tracker-appearance=v1:${member}:-:system;`))
+  assert.match(cookie(existing), /HttpOnly/i)
+  assert.match(cookie(existing), /SameSite=lax/i)
   const saved = await preferences.PATCH(request('PATCH', { theme_id: 'monochrome', appearance_mode: 'dark' }))
   assert.equal(saved.status, 200)
+  assert.match(decodeURIComponent(cookie(saved)), new RegExp(`^show-tracker-appearance=v1:${member}:monochrome:dark;`))
   assert.deepEqual(await (await preferences.GET()).json(), { theme_id: 'monochrome', appearance_mode: 'dark' })
   session.user = { id: other }
   assert.deepEqual(await (await preferences.GET()).json(), { theme_id: 'afterglow', appearance_mode: 'light' })

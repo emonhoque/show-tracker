@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import Script from "next/script";
+import { cookies } from "next/headers";
 import { AppNavigation } from "@/components/AppNavigation";
 import { AppSpeedInsights } from "@/components/AppSpeedInsights";
 import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ui/toast";
-import { defaultThemeId, themeBootstrapScript, themeStyleSheet } from "@/lib/theme-registry";
+import { getAccountIdentity } from "@/lib/auth/account";
+import { appearanceCookieName, defaultThemeId, defaultThemePreferences, parseAppearanceCookie, themeStyleSheet } from "@/lib/theme-registry";
 import "./globals.css";
 
 const themeCss = themeStyleSheet();
@@ -72,25 +73,27 @@ export const viewport: Viewport = {
   ]
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // The proxy keeps this cookie consistent with the session (lib/supabase/proxy.ts), so the document is
+  // rendered with the signed-in member's appearance: no script, no hidden body, no theme change after paint.
+  const [cookieStore, member] = await Promise.all([cookies(), getAccountIdentity()])
+  const account = parseAppearanceCookie(cookieStore.get(appearanceCookieName)?.value)
+  const { theme_id, appearance_mode } = account?.preferences ?? defaultThemePreferences
   return (
-    <html lang="en" data-color-theme={defaultThemeId}>
+    <html lang="en" data-color-theme={theme_id ?? defaultThemeId} data-appearance={appearance_mode}>
       <head>
         <style>{themeCss}</style>
-        <style id="initial-theme-style">{'html:not(.light, .dark) body { visibility: hidden }'}</style>
-        <noscript><style>{'body { visibility: visible !important }'}</style></noscript>
       </head>
       <body className={`${satoshi.variable} font-sans antialiased`}>
-        <ThemeProvider>
-          <AppNavigation>
+        <ThemeProvider initialPreferences={account?.preferences ?? null}>
+          <AppNavigation member={member}>
             <ToastProvider>{children}</ToastProvider>
           </AppNavigation>
         </ThemeProvider>
-        <Script id="initial-theme" strategy="beforeInteractive">{themeBootstrapScript()}</Script>
         <ServiceWorkerRegistration />
         <AppSpeedInsights />
       </body>

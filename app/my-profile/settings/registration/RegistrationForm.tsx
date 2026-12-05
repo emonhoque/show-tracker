@@ -10,7 +10,7 @@ import { Field } from '@/components/ui/form'
 import { NativeSelect } from '@/components/ui/select'
 import { registrationModeSchema, registrationModes, type RegistrationSettings } from '@/lib/auth/registration'
 import { saveRegistrationMode } from './actions'
-import { changeTime } from './format-time'
+import { formatAdminTimestamp } from '@/lib/admin-time'
 
 export function RegistrationForm({ initial }: { initial: RegistrationSettings }) {
   const router = useRouter()
@@ -60,7 +60,7 @@ export function RegistrationForm({ initial }: { initial: RegistrationSettings })
       <div className="space-y-1 border-b border-border pb-4">
         <h2 className="font-semibold">Current mode · {registrationModes[current.mode].label}</h2>
         <p className="text-sm text-muted-foreground">
-          Last modified <time dateTime={current.updated_at}>{changeTime.format(new Date(current.updated_at))}</time>
+          Last modified <time dateTime={current.updated_at}>{formatAdminTimestamp(current.updated_at)}</time>
           {' by '}{current.changed_by_name ?? 'the initial configuration'}
         </p>
       </div>

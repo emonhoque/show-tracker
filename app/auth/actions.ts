@@ -4,10 +4,12 @@ import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { createSupabaseServerClient, getAuthenticatedUser } from '@/lib/supabase/server'
+import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
 import { profileSetupDestination } from '@/lib/auth/onboarding'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { getRegistrationMode } from '@/lib/auth/registration.server'
+import { appearanceCookie, appearanceCookieName } from '@/lib/theme-registry'
 import { invitationRequired, oauthProviderSchema, oauthProviders, registrationClosed, registrationUnavailable } from '@/lib/auth/registration'
 
 const emailField = z.string().trim().email().max(254)
@@ -30,6 +32,15 @@ export async function login(_: string, form: FormData) {
     ? 'Confirm your email using the link in your inbox, then sign in.'
     : 'Sign-in failed. Check your email and password and try again.'
   await claimLegacyIdentities(supabase)
+  // Apply this member's preferences before the next page renders, replacing any other member's (MAINT-02, SEC-022).
+  const cookieStore = await cookies()
+  const preferences = await fetchAppearancePreferences(supabase, data.user.id)
+  if (preferences) {
+    const cookie = appearanceCookie(data.user.id, preferences)
+    cookieStore.set(cookie.name, cookie.value, cookie.options)
+  } else {
+    cookieStore.delete(appearanceCookieName)
+  }
   redirect(profileSetupDestination(data.user, nextPath(form)))
 }
 
@@ -39,6 +50,9 @@ export async function signOut() {
     const { error } = await supabase.auth.signOut()
     if (error) return 'Could not sign out. Please try again.'
   }
+  // The next member to sign in on this device must not inherit these preferences (SEC-022).
+  const cookieStore = await cookies()
+  cookieStore.delete(appearanceCookieName)
   redirect('/auth/login')
 }
 

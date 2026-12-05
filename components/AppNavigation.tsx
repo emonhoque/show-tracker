@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CalendarDays, House, Music, User } from 'lucide-react'
+import { AccountMenu } from '@/components/AccountMenu'
+import type { AccountIdentity } from '@/lib/auth/account'
 import { isUiKitPath } from '@/lib/supabase/public-paths'
 import { cn } from '@/lib/utils'
 
@@ -13,7 +15,7 @@ const destinations = [
   { href: '/my-profile', label: 'Profile', icon: User },
 ] as const
 
-export function AppNavigation({ children }: { children: React.ReactNode }) {
+export function AppNavigation({ member, children }: { member: AccountIdentity | null; children: React.ReactNode }) {
   const pathname = usePathname()
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
   if (isUiKitPath(pathname)) return children
@@ -53,9 +55,12 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
               </Link>
             )
           })}
-          <Link href="/my-profile/settings" aria-label="Profile settings" className="ml-3 hidden size-[30px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring lg:inline-flex">
-            <User aria-hidden="true" className="size-4" />
-          </Link>
+          <AccountMenu
+            displayName={member?.displayName ?? null}
+            avatarUrl={member?.avatarUrl ?? null}
+            avatarSize={30}
+            triggerClassName="ml-3 hidden size-[30px] shrink-0 lg:inline-flex"
+          />
         </div>
       </nav>
       {children}

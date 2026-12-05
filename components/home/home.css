@@ -56,18 +56,6 @@
   border-radius: 50%;
 }
 
-.home-account-fallback {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-
-.home-account-fallback svg { width: 1rem; height: 1rem; }
-
 .home-brand:focus-visible,
 .home-account:focus-visible {
   outline: 2px solid var(--ring);

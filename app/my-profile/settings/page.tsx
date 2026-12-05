@@ -2,6 +2,7 @@
 
 import { useState, useActionState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { signOut } from '@/app/auth/actions'
 import { AppearancePicker } from '@/components/AppearancePicker'
@@ -45,6 +46,7 @@ const ADMIN_LINKS = [
 
 export default function ProfileSettingsPage() {
   const mounted = useIsClient()
+  const router = useRouter()
   const { profile, setProfile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const [profileStatus, setProfileStatus] = useState('')
   const [signOutError, signOutAction, signingOut] = useActionState(signOut, '')
@@ -69,6 +71,7 @@ export default function ProfileSettingsPage() {
               <EditProfileDialog profile={profile} onSaved={(updated) => {
                 setProfile({ ...profile, ...updated })
                 setProfileStatus('Profile updated.')
+                router.refresh() // the account menu in the navigation shows the saved name and photo
               }} />
             </div>
             <p role="status" className={profileStatus ? 'text-sm text-muted-foreground' : 'sr-only'}>{profileStatus}</p>
@@ -95,7 +98,7 @@ export default function ProfileSettingsPage() {
         )}
       </section>
 
-      <section className="settings-card settings-appearance">
+      <section id="appearance" aria-labelledby="appearance-heading" className="settings-card settings-appearance">
         <AppearancePicker />
       </section>
 

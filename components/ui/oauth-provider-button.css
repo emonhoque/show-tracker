@@ -22,10 +22,18 @@
   font: 500 0.875rem/1.25rem "Google Sans", var(--font-sans), sans-serif;
 }
 
-.dark .oauth-provider-button {
+html[data-appearance="dark"] .oauth-provider-button {
   --provider-background: #131314;
   --provider-border: #8e918f;
   --provider-text: #e3e3e3;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-appearance="system"] .oauth-provider-button {
+    --provider-background: #131314;
+    --provider-border: #8e918f;
+    --provider-text: #e3e3e3;
+  }
 }
 
 .oauth-provider-button:hover {
@@ -47,5 +55,10 @@
 
 .oauth-google-mark { background: #fff; border-radius: 50%; }
 .oauth-discord-dark,
-.dark .oauth-discord-light { display: none; }
-.dark .oauth-discord-dark { display: block; }
+html[data-appearance="dark"] .oauth-discord-light { display: none; }
+html[data-appearance="dark"] .oauth-discord-dark { display: block; }
+
+@media (prefers-color-scheme: dark) {
+  html[data-appearance="system"] .oauth-discord-light { display: none; }
+  html[data-appearance="system"] .oauth-discord-dark { display: block; }
+}

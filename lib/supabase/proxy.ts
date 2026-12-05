@@ -3,6 +3,8 @@ import { createServerClient } from '@supabase/ssr'
 import { getSupabasePublicEnv } from './env'
 import { assertV2SupabaseEnv } from './project-guard'
 import { isPublicPath, isUiKitPath } from './public-paths'
+import { fetchAppearancePreferences } from '@/lib/auth/appearance'
+import { appearanceCookie, appearanceCookieName, parseAppearanceCookie } from '@/lib/theme-registry'
 
 /**
  * Refreshes the Supabase session cookie and enforces authentication.
@@ -52,7 +54,14 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     loginUrl.pathname = '/auth/login'
     loginUrl.search = ''
     loginUrl.searchParams.set('next', `${pathname}${search}`)
-    return withCookies(NextResponse.redirect(loginUrl), response)
+    const redirect = withCookies(NextResponse.redirect(loginUrl), response)
+    if (request.cookies.has(appearanceCookieName)) redirect.cookies.delete(appearanceCookieName)
+    return redirect
+  }
+
+  // Pages only: API routes neither render the document nor need the appearance cookie.
+  if (!pathname.startsWith('/api/')) {
+    response = await syncAppearanceCookie(request, response, supabase, isAuthenticated ? claims?.sub : undefined)
   }
 
   // Authenticated API responses are user-specific: never cache them.
@@ -61,6 +70,48 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   }
 
   return response
+}
+
+/**
+ * Keeps the appearance cookie consistent with the session before the document renders (MAINT-02, SEC-022).
+ * - No session: remove any cookie, so a signed-out page never shows a previous member's preferences.
+ * - Session user differs from the cookie's user (first login on this device, account switch, stale cookie):
+ *   read that member's own preferences once and replace the cookie. The cookie is applied to the request as
+ *   well, so the layout that renders this response already sees it.
+ * - Otherwise nothing happens (no query). A failed read removes the cookie and the app default renders.
+ * Refreshed session cookies already set on `response` are carried over.
+ */
+async function syncAppearanceCookie(
+  request: NextRequest,
+  response: NextResponse,
+  supabase: Parameters<typeof fetchAppearancePreferences>[0],
+  userId: string | undefined,
+): Promise<NextResponse> {
+  const current = request.cookies.get(appearanceCookieName)?.value
+  const parsed = parseAppearanceCookie(current)
+
+  let next: ReturnType<typeof appearanceCookie> | null
+  if (userId && parsed?.userId === userId) return response
+  if (!userId) {
+    if (current === undefined) return response
+    next = null
+  } else {
+    const preferences = await fetchAppearancePreferences(supabase, userId)
+    next = preferences ? appearanceCookie(userId, preferences) : null
+    if (!next && current === undefined) return response
+  }
+
+  if (next) request.cookies.set(next.name, next.value)
+  else request.cookies.delete(appearanceCookieName)
+  const updated = NextResponse.next({ request })
+  response.cookies.getAll().forEach((cookie) => updated.cookies.set(cookie))
+  response.headers.forEach((value, key) => {
+    // The no-cache headers @supabase/ssr adds when auth cookies change.
+    if (['cache-control', 'expires', 'pragma'].includes(key.toLowerCase())) updated.headers.set(key, value)
+  })
+  if (next) updated.cookies.set(next.name, next.value, next.options)
+  else updated.cookies.delete(appearanceCookieName)
+  return updated
 }
 
 /** Carry refreshed session cookies and cache headers onto a new response. */

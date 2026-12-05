@@ -20,6 +20,7 @@ import { useToast } from '@/components/ui/toast'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { useIsClient, useIsOnline } from '@/lib/hooks/browser-state'
+import { useShowDensity } from '@/lib/hooks/use-show-density'
 import { Spinner } from '@/components/ui/spinner'
 import './shows.css'
 
@@ -68,7 +69,7 @@ export default function ShowsPage() {
   const [myRsvpFilter, setMyRsvpFilter] = useState('all')
   const [upcomingSort, setUpcomingSort] = useState<'soonest' | 'latest'>('soonest')
   const [pastSort, setPastSort] = useState<'soonest' | 'latest'>('latest')
-  const [isCompact, setIsCompact] = useState(false)
+  const [isCompact, changeDensity] = useShowDensity()
 
   // Merch modal state (Add Merch from Show)
   const [showMerchModal, setShowMerchModal] = useState(false)
@@ -76,14 +77,6 @@ export default function ShowsPage() {
   const [merchShowTitle, setMerchShowTitle] = useState<string | null>(null)
   const [merchShowArtist, setMerchShowArtist] = useState<string | null>(null)
   const [merchShowArtistSpotifyId, setMerchShowArtistSpotifyId] = useState<string | null>(null)
-
-  // Hydrate the compact-view preference from its cookie on mount.
-  useEffect(() => {
-    queueMicrotask(() => {
-      const compactMatch = document.cookie.match(/(?:^|;\s*)showCardCompact=([^;]+)/)
-      if (compactMatch) setIsCompact(compactMatch[1] === 'true')
-    })
-  }, [])
 
   // Identity comes from the authenticated session, never localStorage
   // (P1-APP-10). proxy.ts already redirects an unauthenticated request to
@@ -264,11 +257,6 @@ export default function ShowsPage() {
   const handleClearAllFilters = () => {
     setSelectedStatusFilters(new Set(['all']))
     setSelectedPeopleFilters(new Set())
-  }
-
-  const changeDensity = (next: boolean) => {
-    setIsCompact(next)
-    document.cookie = `showCardCompact=${next}; path=/; max-age=${365 * 24 * 3600}`
   }
 
   const filterBySearch = (shows: Show[], query: string): Show[] => {

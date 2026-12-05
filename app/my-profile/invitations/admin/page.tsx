@@ -13,6 +13,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
+import { formatAdminTimestamp } from '@/lib/admin-time'
 import { LegacyMappings } from './LegacyMappings'
 
 const statuses = {
@@ -32,8 +33,6 @@ interface Invitation {
   note: string | null
   status: InvitationStatus
 }
-
-const dateFormatter = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' })
 
 export default function InvitationsAdminPage() {
   return (
@@ -233,8 +232,8 @@ function InvitationWorkspace() {
                         <Badge variant={statuses[invitation.status]} className="capitalize">{invitation.status}</Badge>
                       </div>
                       <p className="mt-1 flex flex-wrap gap-x-3 text-sm tabular-nums text-muted-foreground">
-                        <span>Created <time dateTime={invitation.created_at}>{dateFormatter.format(new Date(invitation.created_at))}</time></span>
-                        <span>Expires <time dateTime={invitation.expires_at}>{dateFormatter.format(new Date(invitation.expires_at))}</time></span>
+                        <span>Created <time dateTime={invitation.created_at}>{formatAdminTimestamp(invitation.created_at)}</time></span>
+                        <span>Expires <time dateTime={invitation.expires_at}>{formatAdminTimestamp(invitation.expires_at)}</time></span>
                       </p>
                       {invitation.note && <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{invitation.note}</p>}
                     </div>
