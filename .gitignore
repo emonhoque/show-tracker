@@ -1,165 +1,88 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# Consolidated in MAINT-06: every rule that was repeated or covered by a broader rule appears once.
+# A pattern here is a protection (public repository, AGENTS.md section 10): keep a rule unless a broader one replaces it.
 
-# dependencies
-/node_modules
+# --- Dependencies ---
+node_modules/
+jspm_packages/
 /.pnp
 .pnp.js
 .yarn/install-state.gz
-
-# testing
-/coverage
-/docs
-
-# local-only tooling output (the throwaway real-Auth stack from npm run test:auth)
-/.local/
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
-.DS_Store
-*.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-
-# local env files
-.env*.local
-.env
-
-# vercel
-.vercel
-
-# typescript
-*.tsbuildinfo
-next-env.d.ts
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# OS
-Thumbs.db
-.DS_Store
-
-# Logs
-logs
-*.log
-
-# Runtime data
-pids
-*.pid
-*.seed
-*.pid.lock
-
-# Coverage directory used by tools like istanbul
-coverage/
-*.lcov
-
-# nyc test coverage
-.nyc_output
-
-# Dependency directories
-node_modules/
-jspm_packages/
-
-# Optional npm cache directory
+.yarn-integrity
 .npm
 
-# Optional eslint cache
-.eslintcache
-
-# Microbundle cache
-.rpt2_cache/
-.rts2_cache_cjs/
-.rts2_cache_es/
-.rts2_cache_umd/
-
-# Optional REPL history
-.node_repl_history
-
-# Output of 'npm pack'
-*.tgz
-
-# Yarn Integrity file
-.yarn-integrity
-
-# dotenv environment variables file
+# --- Environment files and secrets (never commit real values; env.example is the template) ---
 .env
 .env.test
 .env.production
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# parcel-bundler cache (https://parceljs.org/)
-.cache
-.parcel-cache
-
-# Next.js build output
-.next
-out
-
-# Nuxt.js build / generate output
-.nuxt
-dist
-
-# Gatsby files
-.cache/
-
-# Storybook build outputs
-.out
-.storybook-out
-
-# Temporary folders
-tmp/
-temp/
-
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# Database files (if any local databases)
-*.db
-*.sqlite
-*.sqlite3
-
-# Backup files
-*.bak
-*.backup
-*.old
-
-# Security files (never commit these!)
+.env*.local
 *.pem
 *.key
 *.crt
 *.p12
 *.pfx
 
-# Local development files
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+# --- Local-only agent instructions, planning documents and tooling (DEC-025, DEC-030: public repository) ---
+/docs
+.claude/
+CLAUDE.md
+AGENTS.md
+.mcp.json
+.codex/
+.agents/
+.impeccable/
+*.PLAN.md
+*.TODO.md
+/PRODUCT.md
+/DESIGN.md
+.playwright-mcp/
 
-# Supabase
-# supabase/migrations/*.sql IS tracked (sanitized schema only — no data, no
-# production identifiers). Everything below is local CLI state or data.
+# --- Local scratch: the throwaway real-Auth stack (npm run test:auth), logs, build snapshots ---
+/.local/
+tmp/
+temp/
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# --- Build output and caches ---
+.next
+out
+/build
+dist
+.cache
+.parcel-cache
+.nuxt
+.out
+.storybook-out
+.turbo
+.vercel
+.eslintcache
+.rpt2_cache/
+.rts2_cache_cjs/
+.rts2_cache_es/
+.rts2_cache_umd/
+.node_repl_history
+*.tsbuildinfo
+next-env.d.ts
+*.tgz
+
+# --- Tests and coverage ---
+/coverage
+coverage/
+*.lcov
+.nyc_output
+
+# --- Fonts fetched and verified before local dev and production builds (scripts/prepare-satoshi.mjs) ---
+/public/assets/fonts/
+
+# --- Supabase: migrations ARE tracked (sanitized schema only: no data, no production identifiers); the rest is local CLI state or data ---
 .supabase/
 supabase/.temp/
 supabase/.branches/
@@ -171,7 +94,7 @@ supabase/snippets/
 /supabase/.snapshot-import/
 /supabase/parts/
 
-# Database dumps and backups (never commit production data)
+# --- Database dumps and backups (never commit production data) ---
 /*.sql
 *.dump
 *.sql.gz
@@ -180,28 +103,20 @@ supabase/snippets/
 schema*.sql
 data*.sql
 !supabase/migrations/*.sql
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.backup
+*.old
 
-# Vercel
-.vercel
-
-# Turbo
-.turbo
-
-# Local planning docs (never commit to public repo)
-# Agent instructions and files — local-only (DEC-025/030: public repo)
-.claude/
-CLAUDE.md
-AGENTS.md
-.mcp.json
-.codex/
-.agents/
-.impeccable/
-docs/V2-PLAN.md
-*.PLAN.md
-*.TODO.md
-/PRODUCT.md
-/DESIGN.md
-.playwright-mcp/
-
-# Satoshi is fetched and verified before local dev and production builds.
-/public/assets/fonts/
+# --- Editors and operating systems ---
+.vscode/
+.idea/
+*.sw?
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+.DS_Store
+Thumbs.db
