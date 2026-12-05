@@ -31,7 +31,7 @@ const BLOCKED_PROJECT_REF_SHA256 = new Set<string>([
 /**
  * Known V2 projects. A hosted Supabase URL must match one of these.
  * Add the production V2 project's hash at cutover if it is a different
- * project (see docs/v2/DATABASE-MIGRATION.md).
+ * project (see docs/v2/DATABASE.md).
  */
 const ALLOWED_PROJECT_REF_SHA256 = new Set<string>([
   // V2 development project (verified Session 3/4)

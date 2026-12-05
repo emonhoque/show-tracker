@@ -51,7 +51,7 @@ Built for music lovers who attend lots of shows and want to stay coordinated.
 ## ✨ Features
 
 ### Core Functionality
-- 🔐 **Password-protected access** - Simple shared password with show/hide toggle
+- 🔐 **Invitation-based accounts** - Supabase Auth (email and password, Google, Discord) with an administrator-controlled registration policy (Invite only, Open or Closed)
 - 📅 **Show management** - Add, edit, delete, and duplicate shows with intuitive time picker
 - ✅ **Smart RSVP system** - Going/Maybe/Not Going for upcoming shows, I was there!/Clear for past shows
 - 🔍 **Advanced filtering** - Filter by status and people with smart AND logic for complex queries
@@ -151,8 +151,10 @@ node --version  # Should be 18.x or higher
 
 3. **Set up the database**
    - Create a new project in Supabase
-   - Go to SQL Editor and run the contents of `database-complete-setup.sql`
-   - This single file sets up tables, indexes, and optimized RLS policies
+   - Apply the single baseline migration, `supabase/migrations/20261205000000_v2_baseline.sql`, to the empty project
+     (paste it into the SQL Editor, or run `supabase db push` against an empty project, or `supabase start` locally)
+   - It builds the whole schema: tables, indexes, RLS, least-privilege grants, registration policy and auth hooks
+   - Never apply it to a project that already has the schema; future changes are added as new roll-forward migrations
 
 4. **Configure environment variables**
 
@@ -162,7 +164,6 @@ Create a `.env.local` file in the root directory with the following variables:
 
 | Variable | Required | Description | Example |
 |----------|:--------:|-------------|---------|
-| `NEXT_PUBLIC_APP_PASSWORD` | ✅ | Shared access password for the app | `boston-shows-2024` |
 | `NEXT_PUBLIC_SUPABASE_URL` | ✅ | Your Supabase project URL | `https://xxx.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | ✅ | Supabase publishable key | `sb_publishable_...` |
 | `SUPABASE_URL` | ✅ | Your Supabase project URL (server) | `https://xxx.supabase.co` |
@@ -170,13 +171,14 @@ Create a `.env.local` file in the root directory with the following variables:
 | `SPOTIFY_CLIENT_ID` | ✅ | Spotify API client ID | `abc123...` |
 | `SPOTIFY_CLIENT_SECRET` | ✅ | Spotify API client secret | `xyz789...` |
 | `TZ` | ✅ | Your timezone | `America/New_York` |
-| `BLOB_READ_WRITE_TOKEN` | ⚠️ | Vercel Blob read/write token for the store V1 and V2 share (see `docs/v2/BLOB-STORAGE.md`) | `vercel_blob_rw_...` |
-| `DISCORD_BOT_API_URL` | ❌ | Discord webhook URL for notifications | `https://your-bot.com/api` |
-| `CRON_SECRET` | ❌ | Secret for securing cron endpoints | Any random string |
+| `CRON_SECRET` | ✅ | Secures the cron endpoints and the badge backfill; the app refuses to start without it | Any long random string |
+| `BLOB_READ_WRITE_TOKEN` | ✅ | Vercel Blob read/write token (poster, merchandise and avatar uploads) | `vercel_blob_rw_...` |
+| `DISCORD_BOT_API_URL` | ❌ | Discord bot API; used only when `VERCEL_ENV=production` | `https://your-bot.com/api` |
+
+`env.example` is the authoritative list. Check a filled-in file with `npm run verify:supabase-env`.
 
 **Minimal `.env.local` example:**
    ```env
-   NEXT_PUBLIC_APP_PASSWORD="your-chosen-password"
    NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
    SUPABASE_URL=your_supabase_project_url
@@ -184,6 +186,8 @@ Create a `.env.local` file in the root directory with the following variables:
    SPOTIFY_CLIENT_ID=your_spotify_client_id
    SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
    TZ=America/New_York
+   CRON_SECRET=a_long_random_string
+   BLOB_READ_WRITE_TOKEN=your_blob_token
    ```
 
 <details>
@@ -217,15 +221,10 @@ See [GITHUB_ACTIONS_SETUP.md](GITHUB_ACTIONS_SETUP.md) for detailed instructions
    npm run dev
    ```
 
-   To keep the server running in the background with its logs outside `.next` (so `npm run build` never
-   collides with an open log file on Windows), use `npm run preview:start`, `npm run preview:stop` and
-   `npm run preview:status`. Logs go to `.local/preview/` (git-ignored).
-
-   **Tests.** `npm test` runs the guards, the UI Kit access test, the migration regression suite (a fresh database built from
-   `supabase/migrations` in PGlite, including both rollbacks), the MIG-017 verification and the route tests. Real-Auth registration
-   checks need Docker and the Supabase CLI and are separate: `npm run auth-stack:start`, `npm run test:local-auth`,
-   `npm run auth-stack:stop` (see `tests/local-auth/README.md`). They use a throwaway local stack with synthetic data and never touch a
-   hosted project.
+   **Tests.** `npm test` runs the environment guards, the UI Kit access test, the database test (the baseline migration built in PGlite,
+   with security, RLS and registration-policy checks) and the route tests. Real-Auth registration checks need Docker and the
+   Supabase CLI and are separate: `npm run test:auth` starts and removes its own throwaway local stack (see
+   `tests/local-auth/README.md`). They use synthetic data and never touch a hosted project.
 
 6. **Visit** [http://localhost:3000](http://localhost:3000)
 
@@ -234,7 +233,7 @@ See [GITHUB_ACTIONS_SETUP.md](GITHUB_ACTIONS_SETUP.md) for detailed instructions
 ## 📖 Usage
 
 ### Web App
-1. Enter the shared password and your name
+1. Sign in (or register with an invitation)
 2. Add shows with the "Add" button
 3. RSVP to upcoming shows
 4. Past shows are automatically moved to the Past tab
@@ -450,7 +449,7 @@ This app can be deployed to any platform that supports Next.js 16:
 
 ## 🗄️ Database Setup
 
-The app uses a single, comprehensive database setup file ([database-complete-setup.sql](database-complete-setup.sql)) that includes:
+The database is defined by one baseline migration ([supabase/migrations/20261205000000_v2_baseline.sql](supabase/migrations/20261205000000_v2_baseline.sql)) that includes:
 
 ### Tables
 - **`shows`** - Show information with JSONB artist data
@@ -548,7 +547,7 @@ Show Tracker is optimized for speed and efficiency:
 
 ### Database Connection Issues
 - Verify Supabase URL and service role key in `.env.local`
-- Check RLS policies are enabled (run `database-complete-setup.sql`)
+- Check the baseline migration was applied (RLS policies and grants come from it)
 - Ensure Supabase project is active (not paused)
 - Check network connectivity and firewall settings
 
@@ -580,8 +579,8 @@ A: Absolutely! This project is MIT licensed and designed to be easily customizab
 **Q: Do I need a paid Supabase account?**
 A: No, the free tier is sufficient for small to medium groups (up to 500MB database, 50MB file storage).
 
-**Q: Can I customize the password?**
-A: Yes, set `NEXT_PUBLIC_APP_PASSWORD` in your environment variables to any password you choose.
+**Q: How is access controlled?**
+A: Supabase Auth. An administrator sets the registration policy (Invite only, Open or Closed) and manages invitations; every table is protected by row-level security.
 
 **Q: How do I update artist release data?**
 A: Set up the GitHub Action (see [GITHUB_ACTIONS_SETUP.md](GITHUB_ACTIONS_SETUP.md)) or manually call `/api/cron/check-releases`.
@@ -590,10 +589,10 @@ A: Set up the GitHub Action (see [GITHUB_ACTIONS_SETUP.md](GITHUB_ACTIONS_SETUP.
 A: Yes, but you'll need to configure alternative file storage (currently uses Vercel Blob). Consider AWS S3, Cloudinary, or Supabase Storage.
 
 **Q: How do I add more people to my group?**
-A: Just share the password and URL! Anyone with the password can access and add their name.
+A: Invite them from the administrator invitation page (or set the registration policy to Open).
 
 **Q: Can I have multiple groups/instances?**
-A: Yes, deploy separate instances with different Supabase databases and passwords for each group.
+A: Yes, deploy separate instances with different Supabase projects for each group.
 
 **Q: Is there a mobile app?**
 A: The PWA can be installed on mobile devices as an app. Tap "Add to Home Screen" in your browser menu.

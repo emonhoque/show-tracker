@@ -10,7 +10,7 @@
 /coverage
 /docs
 
-# local-only tooling output (preview logs and pid file, see scripts/preview.mjs)
+# local-only tooling output (the throwaway real-Auth stack from npm run test:auth)
 /.local/
 
 # next.js
@@ -179,7 +179,6 @@ supabase/snippets/
 *.backup.sql
 schema*.sql
 data*.sql
-!/database-complete-setup.sql
 !supabase/migrations/*.sql
 
 # Vercel
