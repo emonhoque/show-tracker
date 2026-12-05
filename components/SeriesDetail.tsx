@@ -157,27 +157,22 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     ].filter(Boolean).join(' · ')
 
     const card = (show: LoadedShow) => (
-      <div key={show.id} className="series-date">
-        <ShowCard
-          show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)} compact={isCompact} hideSeries
-          isAdmin={profile?.is_admin ?? false}
-          detailHref={showPath(show.id)}
-          onEdit={management.editShow}
-          onDelete={() => management.requestDelete(show)}
-          onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
-          onRSVPUpdate={async (status) => { patchShow(show.id, current => afterRsvp(current, status ?? null)); await refreshAttendance(show.id) }}
-          onTicketUpdate={async (myTicket: MyTicket) => { patchShow(show.id, current => ({ ...current, myTicket })); await refreshAttendance(show.id) }}
-          onDuplicate={(duplicate) => {
-            showToast({ title: 'Show Duplicated', description: `“${duplicate.title}” has been duplicated successfully!`, type: 'success', duration: 4000 })
-            router.push(showPath(duplicate.id))
-          }}
-        />
-        <div className="series-date-actions">
-          <ActionButton type="button" onClick={() => { setRemoveError(''); setRemoving(show) }}>
-            Remove from series<span className="sr-only">: {show.title}</span>
-          </ActionButton>
-        </div>
-      </div>
+      <ShowCard
+        key={show.id}
+        show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)} compact={isCompact} hideSeries
+        isAdmin={profile?.is_admin ?? false}
+        detailHref={showPath(show.id)}
+        onEdit={management.editShow}
+        onDelete={() => management.requestDelete(show)}
+        onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
+        onRemoveFromSeries={() => { setRemoveError(''); setRemoving(show) }}
+        onRSVPUpdate={async (status) => { patchShow(show.id, current => afterRsvp(current, status ?? null)); await refreshAttendance(show.id) }}
+        onTicketUpdate={async (myTicket: MyTicket) => { patchShow(show.id, current => ({ ...current, myTicket })); await refreshAttendance(show.id) }}
+        onDuplicate={(duplicate) => {
+          showToast({ title: 'Show Duplicated', description: `“${duplicate.title}” has been duplicated successfully!`, type: 'success', duration: 4000 })
+          router.push(showPath(duplicate.id))
+        }}
+      />
     )
 
     content = (

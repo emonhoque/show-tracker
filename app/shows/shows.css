@@ -511,8 +511,6 @@
 .series-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .series-section { display: grid; gap: 10px; }
 .series-section-title { margin: 8px 0 0; font-size: 1rem; font-weight: 600; }
-.series-date { display: grid; gap: 6px; }
-.series-date-actions { display: flex; justify-content: flex-end; }
 @media (max-width: 759.98px) {
   .series-header { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
   .series-header-art { width: 72px; }

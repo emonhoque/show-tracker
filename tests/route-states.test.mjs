@@ -675,7 +675,8 @@ test('Series page: missing and empty states, chronological dates split into Past
     assert.match(view.text(), /2 dates · 1 upcoming, 1 past/)
     assert.match(view.text(), /You attended 1/)
     assert.match(view.text(), /Tickets secured for 1 of 1/)
-    assert.equal(view.container.querySelectorAll('.series-date-actions button').length, 2, 'every date can be removed from the series')
+    assert.ok(!view.has('.series-date, .series-date-actions'), 'no standalone Remove button or spacing wrapper beneath the cards')
+    assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Remove from series/.test(button.textContent)), 'the action lives in each card\'s overflow menu')
     assert.ok(![...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Delete series'), 'delete is for administrators only')
     assert.ok(![...view.container.querySelectorAll('a.show-series-link')].length, 'the page itself already names the series')
   })
@@ -683,4 +684,100 @@ test('Series page: missing and empty states, chronological dates split into Past
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), '/api/profile': adminProfile }, async (view) => {
     assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Delete series'))
   })
+})
+
+test('Series page: Remove from series lives in the card overflow menu (past and upcoming), detaches without deleting, and cancel or failure keeps the show', async (t) => {
+  const seriesUrl = `/api/series/${SERIES_A.id}`
+  const pastId = '10000000-0000-4000-8000-000000000f01', upcomingId = '10000000-0000-4000-8000-000000000f02'
+  const dates = [
+    listShow(pastId, 'Opening Night', '05', { date_time: '2020-01-05T01:00:00Z', myStatus: 'going' }),
+    listShow(upcomingId, 'Closing Night', '20'),
+  ]
+  const detach = (id) => `${seriesUrl}/shows/${id}`
+  const doc = () => globalThis.document
+  const win = () => doc().defaultView
+  const openMenu = async (view, title) => {
+    const trigger = view.container.querySelector(`button[aria-label="More options for ${title}"]`)
+    assert.ok(trigger, `the overflow menu of ${title}`)
+    await act(async () => { trigger.dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    await view.settle()
+    return [...doc().querySelectorAll('[role="menu"] [role="menuitem"]')]
+  }
+  const removeItem = (items) => items.find((item) => item.textContent.trim() === 'Remove from series')
+  const press = async (view, node) => { await act(async () => { node.dispatchEvent(new (win().MouseEvent)('click', { bubbles: true })) }); await view.settle() }
+  const dialogButton = (label) => [...doc().querySelectorAll('[role="dialog"] button')].find((button) => button.textContent.trim() === label)
+
+  // Both a past and an upcoming date offer it, keyboard-operable (Enter on the trigger), distinct from the destructive Delete.
+  const admin = json({ ...profile, is_admin: true })
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), '/api/profile': admin }, async (view) => {
+    for (const title of ['Opening Night', 'Closing Night']) {
+      const items = await openMenu(view, title)
+      const item = removeItem(items)
+      assert.ok(item, `${title}: Remove from series is in the menu`)
+      assert.ok(item.querySelector('svg'), 'with an icon')
+      assert.notEqual(item.getAttribute('data-variant'), 'destructive', 'not styled as Delete')
+      const labels = items.map((entry) => entry.textContent.trim())
+      assert.ok(labels.indexOf('Remove from series') < labels.indexOf('Delete'), 'kept apart from, and before, the destructive Delete')
+      assert.equal(items.find((entry) => entry.textContent.trim() === 'Delete').getAttribute('data-variant'), 'destructive')
+      await act(async () => { doc().dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Escape', bubbles: true })) })
+      await view.settle()
+    }
+  })
+
+  // Confirmation: Cancel sends nothing; confirming detaches exactly that show and reloads the series.
+  let removed = false
+  const requests = []
+  const routes = {
+    [seriesUrl]: () => json({ series: SERIES_A, shows: removed ? dates.filter((show) => show.id !== pastId) : dates }),
+    [detach(pastId)]: (init) => { requests.push(init?.method); removed = true; return json({ ok: true }) },
+  }
+  await mount(t, seriesPageComponent, routes, async (view) => {
+    await press(view, removeItem(await openMenu(view, 'Opening Night')))
+    assert.match(doc().querySelector('[role="dialog"]').textContent, /Remove from series\?.*Opening Night.*stays in Shows/s)
+    await press(view, dialogButton('Cancel'))
+    assert.deepEqual(requests, [], 'Cancel sends no request')
+    assert.deepEqual(cards(view), ['Opening Night', 'Closing Night'])
+
+    await press(view, removeItem(await openMenu(view, 'Opening Night')))
+    await press(view, dialogButton('Remove'))
+    assert.deepEqual(requests, ['DELETE'], 'one DELETE for that show only')
+    assert.deepEqual(cards(view), ['Closing Night'], 'the page reloads without the detached date')
+    assert.ok(!view.requests.includes(`/api/shows/${pastId}`), 'the show itself is never deleted')
+    assert.ok(!doc().querySelector('[role="dialog"]'), 'the dialog closes after success')
+  })
+
+  // A failed request keeps the dialog open with the error, keeps the show, and does not reload.
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), [detach(upcomingId)]: json({ error: 'Not allowed' }, 403) }, async (view) => {
+    const before = view.requests.filter((path) => path === seriesUrl).length
+    await press(view, removeItem(await openMenu(view, 'Closing Night')))
+    await press(view, dialogButton('Remove'))
+    assert.match(doc().querySelector('[role="dialog"]').textContent, /Not allowed/)
+    assert.deepEqual(cards(view), ['Opening Night', 'Closing Night'], 'the show is preserved')
+    assert.equal(view.requests.filter((path) => path === seriesUrl).length, before, 'no reload after a failure')
+  })
+})
+
+test('Remove from series is offered only where a card is on its own series page', async (t) => {
+  // The Shows list renders series dates and loose shows, and ShowActions without the callback has no such item.
+  const { ShowActions } = await import(new URL('components/ShowActions.tsx', root).href)
+  const show = { id: 'fixture-show', title: 'Fixture Show', date_time: '2099-01-01T01:00:00Z', time_local: '20:00', venue: 'Fixture Hall', city: 'Fixture City' }
+  const rsvps = { going: [], maybe: [], not_going: [] }
+  const menu = (props) => async () => ({ default: () => createElement(ShowActions, { show, rsvps, isPast: false, hasLineup: false, onCopyInfo() {}, onCopyLink() {}, ...props }) })
+  for (const [props, expected] of [[{}, false], [{ onRemoveFromSeries() {} }, true]]) {
+    await mount(t, menu(props), {}, async (view) => {
+      const trigger = view.container.querySelector('button[aria-label="More options for Fixture Show"]')
+      await act(async () => { trigger.dispatchEvent(new globalThis.document.defaultView.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+      await view.settle()
+      const labels = [...globalThis.document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent.trim())
+      assert.equal(labels.includes('Remove from series'), expected)
+    })
+  }
+  await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
+    assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Remove from series/.test(button.textContent)))
+    const source = readFileSync(new URL('app/shows/page.tsx', root), 'utf8')
+    assert.ok(!/onRemoveFromSeries/.test(source), 'the Shows list never passes the callback')
+  })
+  for (const path of ['components/ShowDetail.tsx', 'components/home/FeaturedShow.tsx']) {
+    assert.ok(!/onRemoveFromSeries/.test(readFileSync(new URL(path, root), 'utf8')), `${path} never passes the callback`)
+  }
 })
