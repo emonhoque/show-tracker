@@ -7,6 +7,8 @@ export const frameNames = [
   'merch-toolbar',
   'card-actions',
   'show-cards',
+  'series-card',
+  'show-calendar',
   'dialog-form',
   'dialog-confirm',
 ] as const

@@ -7,10 +7,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { NativeSelect } from '@/components/ui/select'
 import { Field, FieldError } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
-import { Show, ShowArtist } from '@/lib/types'
+import { SeriesRef, Show, ShowArtist } from '@/lib/types'
 import { formatInTimeZone } from 'date-fns-tz'
 import { ShowArtistsManager } from '@/components/ShowArtistsManager'
 import { TicketProviderField } from '@/components/TicketProviderField'
+import { SeriesField } from '@/components/SeriesField'
 
 interface EditShowModalProps {
   open: boolean
@@ -31,8 +32,10 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     ticket_provider: '',
     google_photos_url: '',
     poster_url: '',
-    notes: ''
+    notes: '',
+    series_id: ''
   })
+  const [createdSeries, setCreatedSeries] = useState<SeriesRef | null>(null)
   const [showArtists, setShowArtists] = useState<ShowArtist[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -57,8 +60,10 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       ticket_provider: show.ticket_provider || '',
       google_photos_url: show.google_photos_url || '',
       poster_url: show.poster_url || '',
-      notes: show.notes || ''
+      notes: show.notes || '',
+      series_id: show.series_id || ''
     })
+    setCreatedSeries(null)
     setShowArtists(show.show_artists || [])
     setSelectedFile(null)
     setPreviewUrl(show.poster_url || null)
@@ -116,7 +121,10 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       onShowUpdated()
     } catch (error) {
       console.error('Error updating show:', error)
-      setError(error instanceof Error ? error.message : 'Failed to update show')
+      const message = error instanceof Error ? error.message : 'Failed to update show'
+      setError(createdSeries && createdSeries.id === formData.series_id
+        ? `${message} The series “${createdSeries.name}” was created and is still selected, so saving again adds this show to it.`
+        : message)
     } finally {
       setSaving(false)
     }
@@ -273,6 +281,9 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
                   required
               />
               </Field>
+
+            <SeriesField value={formData.series_id} onChange={(next) => handleChange('series_id', next)}
+              onCreated={setCreatedSeries} disabled={saving} current={show?.series ?? null} />
 
             {/* Show Artists Management */}
             <ShowArtistsManager

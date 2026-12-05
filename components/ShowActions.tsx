@@ -1,6 +1,7 @@
 'use client'
 
-import { Copy, Edit, Ellipsis, ExternalLink, Link2, ShoppingBag, Ticket, Trash2 } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowRight, Copy, Edit, Ellipsis, ExternalLink, Link2, ShoppingBag, Ticket, Trash2 } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
@@ -35,6 +36,8 @@ interface ShowActionsProps {
   onDelete?: (showId: string) => void
   /** Opens the member's private ticket editor (upcoming shows only). */
   onEditTicket?: () => void
+  /** The canonical show page; adds "Open show page" to the menu. Omit on the show page itself. */
+  detailHref?: string
 }
 
 /**
@@ -45,7 +48,7 @@ interface ShowActionsProps {
  */
 export function ShowActions({
   show, rsvps, isPast, isAdmin = false, hasLineup, loading = false,
-  onCopyInfo, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete, onEditTicket,
+  onCopyInfo, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref,
 }: ShowActionsProps) {
   // The one existing Tickets action, made context-sensitive by the member's own ticket status (Phase 4A).
   const tickets = isPast ? null : ticketAction(show, show.myTicket)
@@ -75,6 +78,9 @@ export function ShowActions({
           </ActionButton>
         </DropdownMenu.DropdownMenuTrigger>
         <DropdownMenu.DropdownMenuContent align="start">
+          {detailHref && (
+            <DropdownMenu.DropdownMenuItem asChild><Link href={detailHref}><ArrowRight />Open show page</Link></DropdownMenu.DropdownMenuItem>
+          )}
           <DropdownMenu.DropdownMenuItem onSelect={onCopyInfo}><Copy />Copy info</DropdownMenu.DropdownMenuItem>
           <DropdownMenu.DropdownMenuItem onSelect={onCopyLink}><Link2 />Copy link</DropdownMenu.DropdownMenuItem>
           {onEditTicket && !isPast && <DropdownMenu.DropdownMenuItem onSelect={onEditTicket}><Ticket />Your ticket</DropdownMenu.DropdownMenuItem>}

@@ -33,7 +33,12 @@
 .show-filter-trigger[aria-expanded="true"] { background: var(--accent); color: var(--foreground); }
 .show-density-desktop { margin-inline-start: auto; }
 .show-result { color: var(--muted-foreground); font-size: 0.8125rem; margin-block: 14px 10px; }
-.shows-group-panel { flex: 0 0 100%; order: 1; }
+.shows-group-panel { flex: 0 0 100%; order: 1; display: grid; gap: 12px; }
+.shows-group-panel[hidden] { display: none; }
+.shows-display-options { display: grid; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
+.shows-display-heading { font-size: 0.8125rem; font-weight: 600; margin: 0; }
+.shows-display-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 0.875rem; }
+.shows-display-hint { display: block; color: var(--muted-foreground); font-size: 0.75rem; }
 
 .show-list {
   display: grid;
@@ -382,7 +387,7 @@
   .show-toolbar > [data-slot="tabs-list"] {
     display: grid;
     flex: 1 0 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .show-search { flex: 1 0 100%; }
   .show-mobile-actions {
@@ -458,4 +463,58 @@
 @media (min-width: 760px) {
   /* Compact (collapsed) rows keep the third column's width; the question wraps inside it. */
   .show-row[data-collapsed] .show-ticket { flex-basis: 100%; }
+}
+
+/* The show title links to its page (Detailed and expanded Compact). It keeps the title's type and colour. */
+.show-title-link { color: inherit; text-decoration: none; }
+.show-title-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.show-title-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+
+.show-series { margin: 2px 0 0; font-size: 0.8125rem; color: var(--muted-foreground); }
+.show-series-link { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.show-series-link:hover { color: var(--foreground); }
+.show-series-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+
+/* Series card (Shows list, grouped view): a collapsed header that expands to its matching dates. */
+.series-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.series-card-header { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; }
+.series-card-art { width: 72px; aspect-ratio: 3 / 4; border-radius: calc(var(--radius) - 2px); object-fit: cover; background: var(--muted); display: grid; place-items: center; color: var(--muted-foreground); }
+.series-card-title { margin: 0; font-size: 1rem; font-weight: 600; }
+.series-card-link { color: inherit; text-decoration: none; }
+.series-card-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.series-card-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+.series-card-meta { margin: 2px 0 0; font-size: 0.8125rem; color: var(--muted-foreground); }
+.series-card-body { display: grid; gap: 10px; padding: 0 12px 12px; }
+@media (max-width: 759.98px) {
+  .series-card-header { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; padding: 10px; }
+  .series-card-art { width: 56px; }
+  .series-card-body { padding: 0 8px 8px; }
+}
+
+/* Dedicated show page (/shows/[id]): the existing Detailed card, then the member's own expenses. */
+.show-detail { display: grid; gap: 20px; }
+.show-detail-back { margin-block: 12px 4px; }
+.show-detail-section {
+  padding: 18px 20px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.show-detail-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 8px; }
+
+/* Series page (/series/[id]) */
+.series-header { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: start; }
+.series-header-art { width: 112px; aspect-ratio: 3 / 4; border-radius: var(--radius); object-fit: cover; background: var(--muted); display: grid; place-items: center; color: var(--muted-foreground); }
+.series-title { margin: 0; font-size: 1.5rem; font-weight: 700; overflow-wrap: anywhere; }
+.series-description { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.series-facts { margin: 6px 0 0; font-size: 0.875rem; color: var(--muted-foreground); }
+.series-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.series-section { display: grid; gap: 10px; }
+.series-section-title { margin: 8px 0 0; font-size: 1rem; font-weight: 600; }
+.series-date { display: grid; gap: 6px; }
+.series-date-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 759.98px) {
+  .series-header { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
+  .series-header-art { width: 72px; }
+  .series-title { font-size: 1.25rem; }
 }

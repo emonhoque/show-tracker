@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { showPath } from '@/lib/show-share'
 import { CalendarDays, ExternalLink, MapPin } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -51,7 +52,7 @@ export function FeaturedShow({ show, today }: { show: DashboardShow | null; toda
 
       <div className="home-featured-actions">
         <Button asChild>
-          <Link href={`/shows#show-${show.id}`}>View show</Link>
+          <Link href={showPath(show.id)}>View show</Link>
         </Button>
         {tickets && (
           <ActionButton asChild>

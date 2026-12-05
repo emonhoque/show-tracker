@@ -24,6 +24,7 @@ function ImageDropzone({
   onRemove,
   dragHandlers,
   className,
+  previewAlt = 'Poster preview',
 }: {
   /** Unique id for the file input (two dropzones may exist on a page). */
   id: string
@@ -35,6 +36,8 @@ function ImageDropzone({
   onRemove: () => void
   dragHandlers: Pick<React.ComponentProps<'label'>, 'onDragOver' | 'onDragEnter' | 'onDragLeave' | 'onDrop'>
   className?: string
+  /** Accessible description of the preview image. */
+  previewAlt?: string
 }) {
   return (
     <div className={cn('grid gap-1.5', className)}>
@@ -56,7 +59,7 @@ function ImageDropzone({
             <div className="relative">
               <Image
                 src={previewUrl}
-                alt="Poster preview"
+                alt={previewAlt}
                 width={400}
                 height={128}
                 className="max-h-32 w-full rounded-control bg-muted object-contain"

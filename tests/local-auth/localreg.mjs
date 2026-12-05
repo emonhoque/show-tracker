@@ -112,13 +112,15 @@ const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follo
   'presale_guild_settings', 'presale_reminder_subscribers', 'presale_reminders', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
 for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', 'arwd') // trusted server operations; the private tables get nothing
-for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
+for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd' })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
 const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'show_artists', 'ticket_provider']
+const SERIES = ['name', 'description', 'artwork_url']
 // Column grants (authenticated): [insert columns, update columns]
 for (const [t, [ins, upd]] of Object.entries({
   profiles: [[], ['display_name', 'avatar_url', 'theme_id', 'appearance_mode']],
-  shows: [SHOW, SHOW],
+  shows: [[...SHOW, 'series_id'], [...SHOW, 'series_id']],
+  show_series: [SERIES, SERIES],
   rsvps: [['show_id', 'user_id', 'status', 'updated_at'], ['status', 'updated_at']],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
   merch_items: [['user_id', ...MERCH], MERCH],
@@ -575,6 +577,41 @@ const stale = await setMode(T, 'open', 99)
 const bad = await setMode(T, 'sideways', 0)
 rec('LR-20', 'policy change: a member cannot change the mode, a stale revision and an invalid mode are refused, and the mode is unchanged',
   notAdmin.status >= 400 && /Administrator/i.test(message(notAdmin)) && stale.status >= 400 && /changed/i.test(message(stale)) && bad.status >= 400 && mode().mode === 'invite_only', `${notAdmin.status}/${stale.status}/${bad.status}`)
+
+// Phase 5C (MIG-028): show series through the real Data API as two real members and an administrator.
+const SS1 = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Series Fixture 1', now() + interval '30 days', 'V', '20:00') returning id`).split('\n')[0]
+const SS2 = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Series Fixture 2', now() - interval '30 days', 'V', '20:00') returning id`).split('\n')[0]
+psql(`insert into public.rsvps (show_id, user_id, status) values ('${SS1}', '${siA.id}', 'going'), ('${SS2}', '${siA.id}', 'going');
+  insert into public.show_costs (show_id, user_id, category, amount_minor) values ('${SS1}', '${siA.id}', 'ticket', 8800)`)
+const serviceRecords = () => JSON.stringify([rows('select * from public.rsvps order by show_id, user_id'), rows('select * from public.show_costs order by show_id, user_id, category'), rows('select * from public.user_badges order by 1, 2')])
+const seriesBefore = serviceRecords()
+const prefer = { Prefer: 'return=representation' }
+const mkSeries = await rest('/show_series', { method: 'POST', body: { name: 'Fixture Tour', description: 'Two nights' }, token: siA.token, headers: prefer })
+const serId = mkSeries.json?.[0]?.id
+const forgedId = await rest('/show_series', { method: 'POST', body: { id: '30000000-0000-4000-8000-000000000001', name: 'Forged id' }, token: siA.token, headers: prefer })
+const badArtwork = await rest('/show_series', { method: 'POST', body: { name: 'Bad art', artwork_url: 'https://example.com/a.png' }, token: siA.token, headers: prefer })
+const otherStoreArtwork = await rest('/show_series', { method: 'POST', body: { name: 'Other store', artwork_url: 'https://otherstore123.public.blob.vercel-storage.com/a.png' }, token: siA.token, headers: prefer })
+const emptyName = await rest('/show_series', { method: 'POST', body: { name: '   ' }, token: siA.token, headers: prefer })
+const anonSeries = await rest('/show_series?select=*')
+const assign = await rest(`/shows?id=in.(${SS1},${SS2})`, { method: 'PATCH', body: { series_id: serId }, token: siA.token, headers: prefer })
+const serEmbed = await rest(`/shows?select=id,series_id,series:show_series(id,name,description,artwork_url)&series_id=eq.${serId}&order=date_time`, { token: uM.token })
+const mEdit = await rest(`/show_series?id=eq.${serId}`, { method: 'PATCH', body: { name: 'Fixture Tour (edited by member two)' }, token: uM.token, headers: prefer })
+const mDelete = await rest(`/show_series?id=eq.${serId}`, { method: 'DELETE', token: uM.token, headers: prefer })
+const mDetach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: null }, token: uM.token, headers: prefer })
+const mReattach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: serId }, token: uM.token, headers: prefer })
+const ghostSeries = await rest(`/shows?id=eq.${SS1}`, { method: 'PATCH', body: { series_id: '30000000-0000-4000-8000-0000000000ff' }, token: siA.token, headers: prefer })
+const serAssigned = serviceRecords() === seriesBefore
+const aDelete = await rest(`/show_series?id=eq.${serId}`, { method: 'DELETE', token: T, headers: prefer })
+rec('LR-11j', 'series through the Data API: a member creates one (id, bad artwork host, another Blob store and an empty name are refused; anonymous cannot read), assigns shows, a second member sees it embedded, edits it and detaches and re-attaches a show; a member cannot delete it; an administrator can, which detaches the shows and changes no RSVP, expense or badge',
+  mkSeries.status === 201 && Boolean(serId) && forgedId.status >= 400 && badArtwork.status >= 400 && otherStoreArtwork.status >= 400 && emptyName.status >= 400 && anonSeries.status >= 400 &&
+  assign.status < 300 && assign.json?.length === 2 &&
+  serEmbed.status === 200 && serEmbed.json?.length === 2 && serEmbed.json.every((show) => show.series?.id === serId && show.series.name === 'Fixture Tour') &&
+  mEdit.status < 300 && mEdit.json?.length === 1 && mDelete.status < 300 && mDelete.json?.length === 0 &&
+  mDetach.json?.length === 1 && mReattach.json?.length === 1 && ghostSeries.status >= 400 && serAssigned &&
+  aDelete.status < 300 && aDelete.json?.length === 1 &&
+  Number(psql(`select count(*) from public.shows where id in ('${SS1}', '${SS2}') and series_id is null`)) === 2 && serviceRecords() === seriesBefore,
+  `create ${mkSeries.status}, forged id ${forgedId.status}, bad art ${badArtwork.status}/${otherStoreArtwork.status}, empty ${emptyName.status}, anon ${anonSeries.status}, assign ${assign.json?.length}, embed ${serEmbed.json?.length}, member edit ${mEdit.json?.length}, member delete ${mDelete.json?.length}, admin delete ${aDelete.json?.length}`)
+psql(`delete from public.rsvps where show_id in ('${SS1}', '${SS2}'); delete from public.show_costs where show_id in ('${SS1}', '${SS2}'); delete from public.shows where id in ('${SS1}', '${SS2}')`)
 
 // ---------------------------------------------------------------- Open
 const toOpen = await setMode(T, 'open', settings0.json.revision)

@@ -113,6 +113,9 @@ const stubs = {
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.routeTestSession',
   '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => {}',
   'server-only': '',
+  // Link renders a plain anchor: the real component needs the App Router context.
+  'next/link': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
+    export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
     export default imageModule.default`,
 }

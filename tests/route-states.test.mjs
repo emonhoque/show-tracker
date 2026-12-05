@@ -18,10 +18,10 @@ const reactUrl = JSON.stringify(import.meta.resolve('react')) // data: stubs can
 const stubs = {
   'server-only': '',
   'next/navigation': `
-    const router = { push() {}, replace() {}, refresh() {}, back() {}, prefetch() {} } // stable, like Next's: pages list it as an effect dependency
+    const router = { push() {}, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path) }, refresh() {}, back() {}, prefetch() {} } // stable, like Next's: pages list it as an effect dependency
     export const useRouter = () => router
     export const usePathname = () => '/'
-    export const useSearchParams = () => new URLSearchParams()
+    export const useSearchParams = () => new URLSearchParams(globalThis.routeStatesSearch ?? '')
     export const redirect = () => { throw new Error('redirect') }`,
   'next/link': `import { createElement } from ${reactUrl}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
@@ -480,4 +480,207 @@ test('the density hook returns the saved value on its very first render (no Deta
   await mount(t, async () => ({ default: Probe }), {}, async () => {
     assert.deepEqual([...new Set(renders)], [false])
   }, { [densityKey]: 'nonsense' })
+})
+
+// ---- Phase 5C: series on the Shows list (grouping, Filters > Display options, legacy links, past completion) ----------
+const SERIES_A = { id: '30000000-0000-4000-8000-00000000000a', name: 'Winter Tour', description: null, artwork_url: null }
+const listShow = (id, title, day, extra = {}) => ({
+  id, title, date_time: `2099-01-${day}T01:00:00Z`, time_local: '20:00', city: 'Boston', venue: 'Hall', myStatus: null,
+  rsvps: { going: [], maybe: [], not_going: [] }, ...extra,
+})
+const upcomingFixture = [
+  listShow('10000000-0000-4000-8000-000000000a01', 'Night One', '10', { series_id: SERIES_A.id, series: SERIES_A }),
+  listShow('10000000-0000-4000-8000-000000000a02', 'Loose Show', '11'),
+  listShow('10000000-0000-4000-8000-000000000a03', 'Night Two', '12', { series_id: SERIES_A.id, series: SERIES_A }),
+]
+const cards = (view) => [...view.container.querySelectorAll('article.show-row')].map((card) => card.querySelector('.show-title')?.textContent.replace('Past', '').trim())
+const seriesCards = (view) => view.container.querySelectorAll('section.series-card')
+const shows = { '/api/shows/upcoming': json(upcomingFixture), '/api/shows/past': json(none) }
+const GROUPING_KEY = 'show-tracker-show-grouping'
+
+test('Shows: shows of one series are one collapsed card, the count is still of shows, and expanding reveals the real cards', async (t) => {
+  await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
+    assert.match(view.text(), /3 upcoming shows/, 'stats count individual shows, not cards')
+    assert.equal(seriesCards(view).length, 1)
+    assert.deepEqual(cards(view), ['Loose Show'], 'the grouped dates are not rendered while collapsed')
+    const toggle = view.container.querySelector('section.series-card button[aria-expanded]')
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+    assert.equal(toggle.getAttribute('aria-label'), 'Expand Winter Tour, 2 dates')
+    assert.ok(view.container.querySelector('section.series-card a[href="/series/' + SERIES_A.id + '"]'), 'the series name links to its page')
+    await view.click('Expand Winter Tour, 2 dates')
+    assert.equal(view.container.querySelector('section.series-card button[aria-expanded]').getAttribute('aria-expanded'), 'true')
+    assert.deepEqual(cards(view).sort(), ['Loose Show', 'Night One', 'Night Two'])
+    assert.equal(view.container.querySelector('section.series-card .series-card-body').querySelectorAll('article').length, 2)
+    assert.match(view.text(), /3 upcoming shows/)
+    await view.click('Collapse Winter Tour, 2 dates')
+    assert.deepEqual(cards(view), ['Loose Show'])
+  })
+})
+
+test('Shows: with grouping off every show is its own card, and a series with one matching date links to its page', async (t) => {
+  await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
+    assert.equal(seriesCards(view).length, 0)
+    assert.deepEqual(cards(view), ['Night One', 'Loose Show', 'Night Two'])
+    assert.ok(view.container.querySelector('a.show-series-link[href="/series/' + SERIES_A.id + '"]'), 'each Detailed card links to its series')
+  }, { [GROUPING_KEY]: 'off' })
+  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([upcomingFixture[0], upcomingFixture[1]]), '/api/shows/past': json(none) }, async (view) => {
+    assert.equal(seriesCards(view).length, 0, 'one matching date is a normal card even with grouping on')
+    assert.deepEqual(cards(view), ['Night One', 'Loose Show'])
+    assert.ok(view.container.querySelector('a.show-series-link'), 'with a link to the series')
+  })
+})
+
+test('Shows: Filters > Display options holds the device-local grouping switch, which Clear filters does not touch', async (t) => {
+  await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
+    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Filters'))
+    assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Group RSVP/.test(button.textContent)), 'the desktop disclosure is now Filters')
+    await view.click('Filters')
+    const heading = [...view.container.querySelectorAll('h3')].find((node) => node.textContent === 'Display options')
+    assert.ok(heading, 'Display options section')
+    const toggle = view.container.querySelector('[role="switch"]')
+    assert.equal(toggle.getAttribute('aria-checked'), 'true', 'grouping defaults to on')
+    assert.match(document.getElementById(toggle.getAttribute('aria-labelledby')).textContent, /Group related shows/)
+    await act(async () => { toggle.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
+    assert.equal(window.localStorage.getItem(GROUPING_KEY), 'off')
+    assert.equal(view.container.querySelector('[role="switch"]').getAttribute('aria-checked'), 'false')
+    assert.equal(seriesCards(view).length, 0)
+    assert.equal(heading.closest('.shows-group-panel') !== null, true)
+  })
+})
+
+test('Shows: a legacy #show- link expands the collapsed series that owns the show, and an unknown show opens its own page', async (t) => {
+  globalThis.routeStatesReplaced = []
+  await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
+    assert.equal(view.container.querySelector('#show-' + upcomingFixture[2].id), null, 'collapsed: the card is not on the page')
+    window.location.hash = '#show-' + upcomingFixture[2].id
+    await view.settle()
+    assert.ok(view.container.querySelector('#show-' + upcomingFixture[2].id), 'the owning series expanded')
+    assert.equal(view.container.querySelector('section.series-card button[aria-expanded]').getAttribute('aria-expanded'), 'true')
+    const unknown = '10000000-0000-4000-8000-000000000fff'
+    window.location.hash = '#show-' + unknown
+    await view.settle()
+    assert.ok(globalThis.routeStatesReplaced.includes('/shows/' + unknown), 'canonical show page fallback: ' + globalThis.routeStatesReplaced.join())
+  })
+})
+
+test('Shows: the Past tab completes series cards from the extra dates, counts loaded shows, and falls back to ungrouped when told to', async (t) => {
+  const past = (id, title, day, extra = {}) => listShow(id, title, day, { date_time: `2020-01-${day}T01:00:00Z`, ...extra })
+  const onPage = [past('10000000-0000-4000-8000-000000000b01', 'Old Night Two', '20', { series_id: SERIES_A.id, series: SERIES_A }), past('10000000-0000-4000-8000-000000000b02', 'Old Loose', '19')]
+  const extras = [past('10000000-0000-4000-8000-000000000b03', 'Old Night One', '15', { series_id: SERIES_A.id, series: SERIES_A })]
+  const pagination = { page: 1, limit: 20, total: 45, totalPages: 3, hasNext: true, hasPrev: false }
+  const openPast = async (view) => {
+    const tab = [...view.container.querySelectorAll('[role="tab"]')].find((node) => node.textContent === 'Past')
+    await act(async () => { tab.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, button: 0 })) })
+    await view.settle()
+  }
+  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json({ shows: onPage, seriesShows: extras, seriesShowsTruncated: false, pagination }) }, async (view) => {
+    await openPast(view)
+    assert.match(view.text(), /3 past shows loaded/, 'more pages exist, so the count says loaded; it counts shows inside the series card')
+    assert.equal(seriesCards(view).length, 1)
+    assert.match(seriesCards(view)[0].textContent, /2 dates/, 'the card is completed with the extra past date')
+    assert.deepEqual(cards(view), ['Old Loose'])
+    await view.click('Expand Winter Tour, 2 dates')
+    assert.deepEqual(cards(view).sort(), ['Old Loose', 'Old Night One', 'Old Night Two'], 'one card per show, none repeated')
+  })
+  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json({ shows: onPage, seriesShows: [], seriesShowsTruncated: true, pagination }) }, async (view) => {
+    await openPast(view)
+    assert.equal(seriesCards(view).length, 0, 'never a silently incomplete series card')
+    assert.match(view.text(), /2 past shows loaded/)
+    assert.match(view.text(), /too many past dates to group/)
+  })
+  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json({ shows: onPage, seriesShows: extras, seriesShowsTruncated: false, pagination }) }, async (view) => {
+    await openPast(view)
+  }, { [GROUPING_KEY]: 'off' })
+})
+
+// ---- Phase 5: calendar tab, dedicated show page, series page -----------------------------------------------------------
+
+test('Calendar: days belong to their Eastern day, the picked day lists each performance, and a failed month can be retried', async (t) => {
+  globalThis.routeStatesSearch = 'view=calendar&month=2099-01&day=2099-01-05'
+  const early = '10000000-0000-4000-8000-000000000c01', late = '10000000-0000-4000-8000-000000000c02', newYearsEve = '10000000-0000-4000-8000-000000000c03'
+  const month = { month: '2099-01', shows: [
+    listShow(early, 'Early Set', '06'), { ...listShow(late, 'Late Set', '06'), date_time: '2099-01-06T03:00:00Z' },
+    { ...listShow(newYearsEve, 'Edge Night', '01'), date_time: '2099-02-01T04:30:00Z' }, // 11:30 PM Jan 31 Eastern
+  ] }
+  try {
+    await mount(t, page('app/shows/page.tsx'), { '/api/shows/month': json(month), '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
+      const days = [...view.container.querySelectorAll('button.cal-day')].map((button) => button.getAttribute('aria-label'))
+      assert.ok(days.some((label) => /Jan 5, 2 shows/.test(label)), 'the 03:00Z show is still Jan 5 Eastern: ' + days.join(' | '))
+      assert.ok(days.some((label) => /Jan 31, 1 show/.test(label)), 'a show at 11:30 PM Eastern on the 31st stays in January, not February')
+      assert.ok(!days.some((label) => /Feb/.test(label)))
+      const panel = view.container.querySelector('#cal-panel')
+      assert.equal(panel.hidden, false)
+      assert.deepEqual([...panel.querySelectorAll('a')].map((link) => link.getAttribute('href')), ['/shows/' + early, '/shows/' + late], 'each performance links to its own page, in time order')
+      assert.match(panel.textContent, /Late Set/)
+      assert.match(panel.textContent, /Early Set/)
+      assert.ok(view.container.querySelector('[role="tab"][aria-selected="true"]').textContent === 'Calendar')
+      assert.ok(!view.has('[aria-label="Search shows"]'), 'search and filters belong to the lists, not the calendar')
+    })
+    let working = false
+    await mount(t, page('app/shows/page.tsx'), { '/api/shows/month': () => (working ? json(month) : failure()), '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
+      assert.match(alertText(view), /Could not load/i)
+      working = true
+      await view.click('Try again')
+      assert.ok(view.has('button.cal-day'))
+    })
+  } finally { delete globalThis.routeStatesSearch }
+})
+
+const SHOW_ID = '10000000-0000-4000-8000-000000000d01'
+const showPage = () => import(new URL('components/ShowDetail.tsx', root).href).then((module) => ({ default: () => createElement(module.ShowDetail, { showId: SHOW_ID }) }))
+const seriesPageComponent = () => import(new URL('components/SeriesDetail.tsx', root).href).then((module) => ({ default: () => createElement(module.SeriesDetail, { seriesId: SERIES_A.id }) }))
+
+test('Show page: loading, missing, error with retry, and the Detailed card as the page heading with the member\'s own expenses', async (t) => {
+  await mount(t, showPage, { [`/api/shows/${SHOW_ID}`]: pending }, async (view) => { assert.ok(view.has('[aria-label="Loading show"]')) })
+  await mount(t, showPage, { [`/api/shows/${SHOW_ID}`]: json({ error: 'Show not found' }, 404) }, async (view) => {
+    assert.match(view.text(), /This show doesn.t exist/)
+    assert.ok(!view.has('[role="alert"]'))
+  })
+  let working = false
+  const ready = listShow(SHOW_ID, 'Dedicated Night', '15', { series_id: SERIES_A.id, series: SERIES_A })
+  await mount(t, showPage, {
+    [`/api/shows/${SHOW_ID}`]: () => (working ? json(ready) : failure()),
+    [`/api/shows/${SHOW_ID}/costs`]: json({ costs: [] }),
+  }, async (view) => {
+    assert.match(alertText(view), /Could not load this show/)
+    working = true
+    await view.click('Try again')
+    assert.equal(view.container.querySelector('h1').textContent.replace('Past', '').trim(), 'Dedicated Night')
+    assert.ok(view.container.querySelector('a[href="/shows"]'), 'back to the list')
+    assert.ok(view.container.querySelector('a.show-series-link[href="/series/' + SERIES_A.id + '"]'), 'the show links to its series')
+    assert.ok(view.requests.includes(`/api/shows/${SHOW_ID}/costs`), 'the expenses section loads the caller\'s own costs')
+    assert.equal(view.container.querySelectorAll('article.show-row').length, 1)
+  })
+})
+
+test('Series page: missing and empty states, chronological dates split into Past and Upcoming, per-date removal, admin-only delete', async (t) => {
+  const seriesUrl = `/api/series/${SERIES_A.id}`
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ error: 'Series not found' }, 404) }, async (view) => {
+    assert.match(view.text(), /This series doesn.t exist/)
+  })
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: [] }) }, async (view) => {
+    assert.equal(view.container.querySelector('h1').textContent, 'Winter Tour')
+    assert.match(view.text(), /No dates yet/)
+    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Add date'))
+    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Add existing shows'))
+  })
+  const dates = [
+    listShow('10000000-0000-4000-8000-000000000e01', 'Opening Night', '05', { date_time: '2020-01-05T01:00:00Z', myStatus: 'going' }),
+    listShow('10000000-0000-4000-8000-000000000e02', 'Closing Night', '20', { myStatus: 'going', myTicket: { status: 'secured' } }),
+  ]
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }) }, async (view) => {
+    const headings = [...view.container.querySelectorAll('h2.series-section-title')].map((node) => node.textContent)
+    assert.deepEqual(headings, ['Past dates', 'Upcoming dates'], 'past first, then upcoming: one chronological order')
+    assert.deepEqual(cards(view), ['Opening Night', 'Closing Night'])
+    assert.match(view.text(), /2 dates · 1 upcoming, 1 past/)
+    assert.match(view.text(), /You attended 1/)
+    assert.match(view.text(), /Tickets secured for 1 of 1/)
+    assert.equal(view.container.querySelectorAll('.series-date-actions button').length, 2, 'every date can be removed from the series')
+    assert.ok(![...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Delete series'), 'delete is for administrators only')
+    assert.ok(![...view.container.querySelectorAll('a.show-series-link')].length, 'the page itself already names the series')
+  })
+  const adminProfile = json({ ...profile, is_admin: true })
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), '/api/profile': adminProfile }, async (view) => {
+    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Delete series'))
+  })
 })

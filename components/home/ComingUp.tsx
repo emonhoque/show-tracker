@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { showPath } from '@/lib/show-share'
 import { Badge } from '@/components/ui/badge'
 import { formatClock, formatShortDate } from '@/lib/dashboard/format'
 import type { DashboardShow } from '@/lib/dashboard/types'
@@ -14,7 +15,7 @@ export function ComingUp({ shows, today }: { shows: DashboardShow[]; today: stri
         const tentative = show.status === 'maybe'
         return (
           <li key={show.id}>
-            <Link href={`/shows#show-${show.id}`} className="home-row" data-status={show.status}>
+            <Link href={showPath(show.id)} className="home-row" data-status={show.status}>
               <HomeArtwork src={show.artworkUrl} size="row" />
               <span className="home-row-body">
                 <span className="home-row-title">{show.title}</span>

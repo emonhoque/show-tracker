@@ -1,0 +1,96 @@
+/* Calendar view of the Shows page (Phase 5B). Tokens only; the same theme, light and dark variables as the rest of Shows. */
+.cal { display: grid; gap: 12px; margin-top: 14px; }
+
+.cal-head { display: flex; align-items: center; gap: 8px; }
+.cal-title { flex: 1; min-width: 0; text-align: center; font-size: 1.0625rem; font-weight: 800; letter-spacing: -0.2px; }
+@media (min-width: 760px) { .cal-title { flex: 0 1 auto; min-width: 12rem; } .cal-head { justify-content: flex-start; } }
+.cal-today { margin-inline-start: auto; }
+@media (min-width: 760px) { .cal-today { margin-inline-start: 4px; } }
+
+.cal-summary { color: var(--muted-foreground); font-size: 0.8125rem; }
+
+.cal-grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.cal-grid th {
+  padding: 8px 0;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
+}
+.cal-cell {
+  position: relative;
+  height: 52px;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  vertical-align: top;
+}
+tbody tr:first-child .cal-cell { border-top: 0; }
+.cal-cell:not(:first-child) { border-inline-start: 1px solid var(--border); }
+@media (min-width: 760px) { .cal-cell { height: 84px; } }
+
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 6px 2px 4px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--foreground);
+  background: transparent;
+  border: 0;
+}
+span.cal-day { color: var(--muted-foreground); font-weight: 500; }
+button.cal-day { cursor: pointer; }
+button.cal-day:hover { background: var(--accent); }
+button.cal-day:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+button.cal-day[aria-pressed="true"] { background: var(--accent); box-shadow: inset 0 0 0 2px var(--primary); }
+
+/* Today: an outlined cell (a shape, so it never relies on colour alone) plus aria-current="date". */
+.cal-cell[data-today]::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 2px solid var(--primary);
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+.cal-dots { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 8px; }
+.cal-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; }
+.cal-dot[data-status="upcoming"] { background: var(--primary); }
+.cal-dot[data-status="past"] { border: 2px solid var(--muted-foreground); background: transparent; }
+.cal-more { font-size: 0.6875rem; line-height: 1; color: var(--muted-foreground); }
+
+.cal-legend { display: flex; gap: 14px; font-size: 0.75rem; color: var(--muted-foreground); }
+.cal-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+
+.cal-panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; scroll-margin-top: calc(var(--app-sticky-header-offset, 0px) + 10px); }
+.cal-panel[hidden] { display: none; }
+.cal-panel-title { font-size: 1rem; font-weight: 800; margin-bottom: 8px; }
+.cal-panel-title span { font-weight: 500; color: var(--muted-foreground); font-size: 0.8125rem; }
+.cal-rows { display: grid; gap: 10px; }
+.cal-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.cal-row:first-child { padding-top: 0; border-top: 0; }
+.cal-row-main { min-width: 0; flex: 1 1 14rem; }
+.cal-row-time { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.2px; text-transform: uppercase; color: var(--primary); }
+.cal-row-title { font-size: 1rem; font-weight: 800; overflow-wrap: anywhere; }
+.cal-row-title a { color: inherit; text-decoration: none; }
+.cal-row-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cal-row-title a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+.cal-row-venue { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }

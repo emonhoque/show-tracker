@@ -67,6 +67,11 @@ export function formatUserTime(utcDate: string | Date, userTimeInput: string): s
   }
 }
 
+/** The clock part of a show's displayed time ("8:00 PM"), or '' when the show has no usable local time. */
+export function formatShowClock(utcDate: string | Date, userTimeInput: string): string {
+  return formatUserTime(utcDate, userTimeInput).slice(formatUserTime(utcDate, '').length + 2)
+}
+
 /**
  * Get the current time in Boston as a UTC timestamp
  */

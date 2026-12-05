@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { fetchRsvpMemberIdentities, summarizeRsvps, type RawRsvpRow } from '@/lib/rsvp-display'
-import { myTicketFrom, ticketStatusByMember, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
+import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
 
 export async function GET() {
   try {
@@ -14,11 +13,7 @@ export async function GET() {
     const now = new Date()
     const { data: shows, error: showsError } = await supabase
       .from('shows')
-      .select(`
-        *,
-        rsvps(name, status, user_id),
-        ${TICKET_EMBEDS}
-      `)
+      .select(SHOW_WITH_MEMBER_DATA)
       // The private relation is owner-only by RLS; the filter states the same intent.
       .eq('show_ticket_private.user_id', user.id)
       .gte('date_time', now.toISOString())
@@ -32,13 +27,7 @@ export async function GET() {
       )
     }
 
-    const rows = shows ?? []
-    const profiles = await fetchRsvpMemberIdentities(supabase, rows.flatMap((show) => show.rsvps ?? []))
-    const processedShows = rows.map(({ rsvps, show_ticket_status, show_ticket_private, ...show }) => ({
-      ...show,
-      ...summarizeRsvps((rsvps ?? []) as RawRsvpRow[], profiles, user.id, ticketStatusByMember(show_ticket_status as TicketStatusRow[])),
-      myTicket: myTicketFrom(show_ticket_status as TicketStatusRow[], show_ticket_private as TicketPrivateRow[], user.id),
-    }))
+    const processedShows = await shapeShows(supabase, (shows ?? []) as unknown as Parameters<typeof shapeShows>[1], user.id)
 
     const response = NextResponse.json(processedShows)
 

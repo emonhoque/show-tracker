@@ -89,7 +89,7 @@ await db.exec(`
 ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 25)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 26)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -1023,13 +1023,88 @@ await db.exec(`insert into public.shows (id, title, date_time, venue, time_local
 ok('a duplicated show starts with no ticket rows of any member', (await tcount('show_ticket_status', `show_id in (select id from public.shows where title = 'Ticket Show copy')`)) === 0 &&
   (await tcount('show_ticket_private', `show_id in (select id from public.shows where title = 'Ticket Show copy')`)) === 0)
 
+// -- Show series (MIG-028, DEC-130): a member-managed container that never changes what a show is or how anything is counted.
+console.log('Show series (MIG-028)')
+const SA = '10000000-0000-0000-0000-000000000051', SB = '10000000-0000-0000-0000-000000000052', SC = '10000000-0000-0000-0000-000000000053'
+let SER1
+await db.exec(`insert into public.shows (id, title, date_time, venue, time_local, city) values
+  ('${SA}', 'Tour Night 1', now() + interval '20 days', 'Arena', '20:00', 'Boston'),
+  ('${SB}', 'Tour Night 2', now() + interval '21 days', 'Arena', '20:00', 'Boston'),
+  ('${SC}', 'Tour Night 0', now() - interval '20 days', 'Arena', '20:00', 'Boston')`)
+await as('authenticated', ALEX, async () => {
+  await db.query(`insert into public.rsvps (show_id, user_id, status) values ($1, auth.uid(), 'going'), ($2, auth.uid(), 'going')`, [SA, SC])
+  await db.query(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ($1, auth.uid(), 'ticket', 9100)`, [SA])
+})
+const seriesRecords = async () => JSON.stringify({
+  rsvps: await q('select t.* from public.rsvps t order by t::text'),
+  costs: await q('select t.* from public.show_costs t order by t::text'),
+  badges: await q('select t.* from public.user_badges t order by t::text'),
+  tickets: await q('select * from public.show_ticket_status order by show_id, user_id'),
+  private: await q('select * from public.show_ticket_private order by show_id, user_id'),
+  shows: await q(`select to_jsonb(s) - 'series_id' j from public.shows s order by id`),
+})
+const seriesBefore = await seriesRecords()
+const seriesColumns = await q(`select column_name, data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'show_series' order by ordinal_position`)
+ok('show_series holds exactly id, name, description, artwork_url and created_at (no creator, no counts, no dates)',
+  JSON.stringify(seriesColumns.map((c) => c.column_name)) === '["id","name","description","artwork_url","created_at"]' && seriesColumns[0].is_nullable === 'NO' && seriesColumns[1].is_nullable === 'NO')
+ok('shows.series_id is a nullable uuid whose foreign key detaches (ON DELETE SET NULL), with a partial index',
+  JSON.stringify(await q(`select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'series_id'`)) === '[{"data_type":"uuid","is_nullable":"YES"}]' &&
+  (await q(`select confdeltype d from pg_constraint where conname = 'shows_series_id_fkey'`))[0].d === 'n' &&
+  (await q(`select indexdef from pg_indexes where indexname = 'idx_shows_series_id'`))[0].indexdef.includes('WHERE (series_id IS NOT NULL)'))
+ok('RLS is on, anon and service_role hold nothing on show_series, and there is no function or trigger for it',
+  (await q(`select relrowsecurity r from pg_class where oid = 'public.show_series'::regclass`))[0].r === true &&
+  (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
+  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal`))[0].c === 0 &&
+  (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%'`))[0].c === 0)
+ok('members may write only name, description and artwork_url; created_at and id are not writable',
+  JSON.stringify((await q(`select privilege_type t, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE') and column_name in ('id', 'created_at') `))) === '[]')
+await as('anon', null, async () => {
+  await expectError('anon cannot read series', 'select * from public.show_series', /permission denied/)
+})
+await as('authenticated', MAL, async () => {
+  ok('a signed-in account without a profile reads no series and cannot create one', (await db.query('select * from public.show_series')).rows.length === 0)
+  await expectError('a non-member cannot insert a series', `insert into public.show_series (name) values ('Nope')`, /row-level security/)
+})
+await as('authenticated', ALEX, async () => {
+  SER1 = (await db.query(`insert into public.show_series (name, description) values ('  Tour 2027  ', 'Three nights') returning id`)).rows[0].id
+  ok('a member creates a series', (await db.query('select name from public.show_series where id = $1', [SER1])).rows.length === 1)
+  await expectError('a name must have text', `insert into public.show_series (name) values ('   ')`, /show_series_name_length/)
+  await expectError('a name is limited to 120 characters', `insert into public.show_series (name) values ('${'x'.repeat(121)}')`, /show_series_name_length/)
+  await expectError('a description is limited to 2000 characters', `insert into public.show_series (name, description) values ('Ok', '${'d'.repeat(2001)}')`, /show_series_description_length/)
+  for (const [label, url] of [['another host', 'https://example.com/a.png'], ['another Vercel Blob store', 'https://otherstore123.public.blob.vercel-storage.com/a.png'],
+    ['plain http', `http://${STORE}.public.blob.vercel-storage.com/a.png`], ['a look-alike host', `https://${STORE}.public.blob.vercel-storage.com.evil.test/a.png`], ['a URL with whitespace', `https://${STORE}.public.blob.vercel-storage.com/a b.png`]]) {
+    await expectError(`artwork from ${label} is refused`, `insert into public.show_series (name, artwork_url) values ('Art', '${url}')`, /show_series_artwork_trusted/)
+  }
+  await db.query(`update public.show_series set artwork_url = $2 where id = $1`, [SER1, blob('series/art.png')])
+  ok('artwork from this application\'s own store is accepted', (await db.query('select artwork_url from public.show_series where id = $1', [SER1])).rows[0].artwork_url === blob('series/art.png'))
+  await expectError('a member cannot rewrite created_at', `update public.show_series set created_at = now() where id = '${SER1}'`, /permission denied/)
+  ok('assigning shows to a series is an ordinary show update', (await db.query(`update public.shows set series_id = $1 where id in ($2, $3, $4)`, [SER1, SA, SB, SC])).affectedRows === 3)
+})
+await as('authenticated', BOB, async () => {
+  ok('a second member sees and edits the first member\'s series', (await db.query(`update public.show_series set description = 'Edited by Bob' where id = $1`, [SER1])).affectedRows === 1)
+  ok('a second member detaches a show', (await db.query(`update public.shows set series_id = null where id = $1`, [SB])).affectedRows === 1)
+  ok('a second member re-attaches it', (await db.query(`update public.shows set series_id = $1 where id = $2`, [SER1, SB])).affectedRows === 1)
+  ok('a member cannot delete a series (administrators only)', (await db.query('delete from public.show_series where id = $1', [SER1])).affectedRows === 0)
+  await expectError('a show cannot point at a series that does not exist', `update public.shows set series_id = '30000000-0000-0000-0000-0000000000ff' where id = '${SA}'`, /shows_series_id_fkey/)
+})
+await as('authenticated', MAL, async () => {
+  ok('an account without a profile cannot assign a show to a series', (await db.query(`update public.shows set series_id = null where id = $1`, [SA])).affectedRows === 0)
+})
+ok('assigning shows to a series, and editing the series, changed no RSVP, attendance, expense, badge, ticket record or show detail', await seriesRecords() === seriesBefore)
+await as('authenticated', ADMIN, async () => {
+  ok('an administrator deletes the series', (await db.query('delete from public.show_series where id = $1', [SER1])).affectedRows === 1)
+})
+ok('deleting the series detached its shows and deleted nothing else: all three shows remain with no series',
+  (await q(`select count(*)::int c from public.shows where id in ('${SA}', '${SB}', '${SC}') and series_id is null`))[0].c === 3)
+ok('deleting the series changed no RSVP, attendance, expense, badge, ticket record or show detail, so every count is the same', await seriesRecords() === seriesBefore)
+
 // -- Upgrade path: the two migrations applied to a database that already holds data (compatibility, recovery)
 const db2 = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
 await db2.exec(STUBS)
 for (const file of files.filter((f) => f <= '20261205120000_user_badges_own_rows.sql')) await db2.exec(readFileSync(join(dir, file), 'utf8'))
 await db2.exec(`insert into public.shows (id, title, date_time, venue, time_local, ticket_url) values ('${S1}', 'Legacy', now() - interval '3 days', 'V', '20:00', 'https://example.test/t');
   insert into public.rsvps (show_id, name, status) values ('${S1}', 'Legacy Name', 'going')`)
-const digest = async () => sha(JSON.stringify([(await db2.query('select * from public.shows order by id')).rows, (await db2.query('select * from public.rsvps order by id')).rows]).replace(/,?"ticket_provider":null/g, ''))
+const digest = async () => sha(JSON.stringify([(await db2.query('select * from public.shows order by id')).rows, (await db2.query('select * from public.rsvps order by id')).rows]).replace(/,?"(ticket_provider|series_id)":null/g, ''))
 const legacyBefore = await digest()
 for (const file of files.filter((f) => f > '20261205120000_user_badges_own_rows.sql')) {
   try { await db2.exec(readFileSync(join(dir, file), 'utf8')); ok(`apply ${file} to a migrated database that already holds data`, true) } catch (e) { ok(`apply ${file} to a migrated database that already holds data`, false, e.message) }
@@ -1053,7 +1128,8 @@ console.log('MIG-024 upgrade of a database holding the original MIG-021 to MIG-0
 const MIG24 = '20261205160000_ticket_status_minimize_rsvp_validation.sql'
 const ORIGINAL_END = '20261205150000_rsvp_not_going_resets_ticket.sql'
 const MIG25 = '20261205170000_ticket_question_reopens_on_not_going.sql'
-ok('MIG-024 follows the original MIG-023 and MIG-025 is the last file', files.at(-1) === MIG25 && files.at(-2) === MIG24 && files.at(-3) === ORIGINAL_END, files.slice(-3).join())
+const MIG28 = '20261205180000_show_series.sql'
+ok('MIG-024 follows the original MIG-023, MIG-025 follows MIG-024 and MIG-028 is the last file', files.at(-1) === MIG28 && files.at(-2) === MIG25 && files.at(-3) === MIG24 && files.at(-4) === ORIGINAL_END, files.slice(-4).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
 // `contype <> 'n'` filter only hides NOT NULL constraints, which PGlite lists in pg_constraint and the hosted Postgres does not.
@@ -1294,6 +1370,49 @@ let reran25 = false
 try { await U.exec(sql25) ; reran25 = true } catch { reran25 = false }
 await U.exec('rollback').catch(() => {})
 ok('re-applying MIG-025 is safe: the file is idempotent in effect on the schema', reran25 && await fingerprint(U) === afterFingerprint25)
+
+// -- Upgrade to MIG-028 (DEC-130): the database as it stands after MIG-025 (hosted V2 today), holding real-looking data.
+console.log('MIG-028 upgrade of a database holding MIG-021 to MIG-025')
+const sql28 = readFileSync(join(dir, MIG28), 'utf8')
+const recordsWithoutSeries = async (conn) => {
+  const r = await records(conn)
+  return JSON.stringify({ ...r, shows: r.shows.map((show) => Object.fromEntries(Object.entries(show).filter(([key]) => key !== 'series_id'))) })
+}
+const preMig28 = await recordsWithoutSeries(U)
+const preMig28Digest = await fingerprint(U, SCHEMA_DIGEST)
+ok('MIG-028 runs inside one explicit transaction, creates the table before the column that references it, and commits last',
+  /^begin;$/m.test(sql28) && /^commit;$/m.test(sql28) && sql28.indexOf('create table public.show_series') < sql28.indexOf('add column series_id') && sql28.lastIndexOf('commit;') > sql28.lastIndexOf('create policy'))
+ok('before MIG-028 neither the table nor the column exists', (await U.query(`select to_regclass('public.show_series') r`)).rows[0].r === null &&
+  (await U.query(`select count(*)::int c from information_schema.columns where table_name = 'shows' and column_name = 'series_id'`)).rows[0].c === 0)
+let aborted28 = false
+try { await U.exec(sql28.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted28 = /division by zero/.test(e.message) }
+await U.exec('rollback').catch(() => {})
+ok('a failure at the end of MIG-028 rolls the whole file back: no table, no column, no grant, no policy; every record unchanged',
+  aborted28 && (await U.query(`select to_regclass('public.show_series') r`)).rows[0].r === null &&
+  await fingerprint(U, SCHEMA_DIGEST) === preMig28Digest && await recordsWithoutSeries(U) === preMig28)
+try { await U.exec(sql28); ok(`apply ${MIG28} to the upgraded database`, true) } catch (e) { ok(`apply ${MIG28} to the upgraded database`, false, e.message); throw e }
+ok('the migration rewrites no data: RSVPs, attendance, expenses, ticket records, badges and every show detail are byte for byte unchanged',
+  await recordsWithoutSeries(U) === preMig28)
+ok('every existing show starts with no series (nothing is inferred from titles, artists or venues) and no series exists',
+  (await U.query('select count(*)::int c from public.shows where series_id is not null')).rows[0].c === 0 && (await U.query('select count(*)::int c from public.show_series')).rows[0].c === 0)
+let UPSER
+await asOn(U, 'authenticated', ALEX, async () => {
+  UPSER = (await U.query(`insert into public.show_series (name) values ('Upgraded series') returning id`)).rows[0].id
+  ok('after the upgrade a member creates a series and assigns two existing shows', (await U.query('update public.shows set series_id = $1 where id in ($2, $3)', [UPSER, UP1, PST])).affectedRows === 2)
+})
+await asOn(U, 'authenticated', BOB, async () => {
+  ok('after the upgrade a second member cannot delete the series', (await U.query('delete from public.show_series where id = $1', [UPSER])).affectedRows === 0)
+})
+ok('assignment changed no record that already existed', await recordsWithoutSeries(U) === preMig28)
+await U.exec(`delete from public.show_series where id = '${UPSER}'`)
+ok('deleting the series detaches the two shows and removes nothing else',
+  (await U.query('select count(*)::int c from public.shows where series_id is not null')).rows[0].c === 0 && await recordsWithoutSeries(U) === preMig28)
+await U.exec('rollback').catch(() => {})
+const afterMig28Digest = await fingerprint(U, SCHEMA_DIGEST)
+let reran28 = true
+try { await U.exec(sql28) } catch { reran28 = false }
+await U.exec('rollback').catch(() => {})
+ok('re-applying MIG-028 fails safely because the table already exists, and leaves the schema exactly as it was', !reran28 && await fingerprint(U, SCHEMA_DIGEST) === afterMig28Digest)
 
 // Equivalence of the two paths: the upgraded database equals a fresh install of the whole chain.
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp } })

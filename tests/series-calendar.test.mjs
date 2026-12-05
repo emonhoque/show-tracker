@@ -1,0 +1,370 @@
+// Phase 5: calendar helpers, series rules, and the route handlers behind the show page, the calendar and series.
+// Real handlers and PostgREST client against a local HTTP double (same approach as member-routes.test.mjs).
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { createClient } from '@supabase/supabase-js'
+import './helpers/load-app-typescript.mjs'
+
+// The shared trusted Blob store (DEC-076): artwork is accepted only from the store this token belongs to.
+process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_DOROSDSTV5IFOEVU_fixturesecret123'
+const me = '20000000-0000-4000-8000-000000000002'
+const SHOW = '10000000-0000-4000-8000-000000000001'
+const SERIES = '30000000-0000-4000-8000-000000000003'
+const OTHER = '10000000-0000-4000-8000-000000000009'
+const STORE_URL = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/series/a.png'
+
+let handleRequest
+const client = createClient('http://localhost:54321', 'fixture-key', { global: { fetch: (url, init) => handleRequest(new URL(url), init) } })
+globalThis.seriesTestSession = { supabase: client, user: { id: me } }
+const stubs = {
+  '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.seriesTestSession',
+  '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { throw Error("Unexpected admin client") }',
+  '@/lib/discord': 'export const discordService = { sendNotificationAsync() {} }; export const ShowData = undefined',
+  'server-only': '',
+}
+registerHooks({
+  resolve(specifier, context, next) {
+    if (Object.hasOwn(stubs, specifier)) return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(stubs[specifier]) }
+    return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
+  },
+})
+
+const calendar = await import('../lib/show-calendar.ts')
+const series = await import('../lib/series.ts')
+const grouping = await import('../lib/hooks/use-show-grouping.ts')
+const share = await import('../lib/show-share.ts')
+const showRoute = await import('../app/api/shows/[id]/route.ts')
+const showsRoute = await import('../app/api/shows/route.ts')
+const monthRoute = await import('../app/api/shows/month/route.ts')
+const pastRoute = await import('../app/api/shows/past/route.ts')
+const seriesList = await import('../app/api/series/route.ts')
+const seriesOne = await import('../app/api/series/[id]/route.ts')
+const seriesShows = await import('../app/api/series/[id]/shows/route.ts')
+const seriesShow = await import('../app/api/series/[id]/shows/[showId]/route.ts')
+const candidates = await import('../app/api/series/[id]/candidates/route.ts')
+
+const json = (method, body) => new Request('http://localhost/x', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+const ctx = (params) => ({ params: Promise.resolve(params) })
+const signedOut = async (fn) => {
+  const saved = globalThis.seriesTestSession
+  globalThis.seriesTestSession = { supabase: client, user: null }
+  try { return await fn() } finally { globalThis.seriesTestSession = saved }
+}
+const read = (url) => url.searchParams
+
+// ---- Calendar helpers -----------------------------------------------------------------------------------------
+test('calendar: months are validated and Eastern month bounds follow daylight saving', () => {
+  assert.deepEqual(calendar.parseMonth('2026-12'), { year: 2026, month: 12 })
+  for (const bad of ['2026-13', '2026-00', '26-12', '2026-1', '1999-12', '2101-01', '', null, undefined, '2026-12-01']) assert.equal(calendar.parseMonth(bad), null, String(bad))
+  assert.equal(calendar.monthBounds('2026-12').start.toISOString(), '2026-12-01T05:00:00.000Z', 'EST: midnight is 05:00 UTC')
+  assert.equal(calendar.monthBounds('2026-12').end.toISOString(), '2027-01-01T05:00:00.000Z')
+  assert.equal(calendar.monthBounds('2026-07').start.toISOString(), '2026-07-01T04:00:00.000Z', 'EDT: midnight is 04:00 UTC')
+  assert.equal(calendar.monthBounds('2026-03').end.toISOString(), '2026-04-01T04:00:00.000Z', 'March ends in EDT')
+  assert.equal(calendar.monthBounds('2026-11').end.toISOString(), '2026-12-01T05:00:00.000Z', 'November ends in EST')
+  assert.equal(calendar.shiftMonth('2026-12', 1), '2027-01')
+  assert.equal(calendar.shiftMonth('2026-01', -1), '2025-12')
+})
+
+test('calendar: a show belongs to its Eastern day, never the UTC or browser day', () => {
+  const lateNewYearsEve = '2027-01-01T04:30:00.000Z' // 11:30 PM Dec 31 Eastern
+  assert.equal(calendar.showDay(lateNewYearsEve), '2026-12-31')
+  assert.equal(calendar.showMonthOf(lateNewYearsEve), '2026-12')
+  assert.equal(calendar.showDay('2026-12-01T05:00:00.000Z'), '2026-12-01')
+  assert.equal(calendar.showDay('2026-12-01T04:59:59.000Z'), '2026-11-30')
+  const days = calendar.groupShowsByDay([
+    { id: 'b', date_time: '2026-12-05T01:00:00.000Z' }, { id: 'a', date_time: '2026-12-05T01:00:00.000Z' },
+    { id: 'c', date_time: '2026-12-05T23:00:00.000Z' }, { id: 'd', date_time: lateNewYearsEve },
+  ])
+  assert.deepEqual(days.get('2026-12-04')?.map((s) => s.id), ['a', 'b'], '8 PM Dec 4 Eastern; same time sorts by id; each performance stays independent')
+  assert.deepEqual(days.get('2026-12-05')?.map((s) => s.id), ['c'])
+  assert.deepEqual(days.get('2026-12-31')?.map((s) => s.id), ['d'])
+})
+
+test('calendar: the month grid is Sunday-first, padded to whole weeks, and every day appears once', () => {
+  const grid = calendar.monthGrid('2026-12') // Dec 1 2026 is a Tuesday
+  assert.deepEqual(grid[0].slice(0, 3), [null, null, '2026-12-01'])
+  assert.ok(grid.every((week) => week.length === 7))
+  assert.equal(grid.flat().filter(Boolean).length, 31)
+  assert.equal(new Set(grid.flat().filter(Boolean)).size, 31)
+  assert.equal(calendar.monthGrid('2027-02').flat().filter(Boolean).length, 28)
+  assert.equal(calendar.monthGrid('2028-02').flat().filter(Boolean).length, 29)
+  assert.equal(calendar.isCalendarDay('2026-12-05'), true)
+  assert.equal(calendar.isCalendarDay('2026-02-30'), false)
+  assert.equal(calendar.isCalendarDay('12/05/2026'), false)
+})
+
+// ---- Series rules ---------------------------------------------------------------------------------------------
+const mk = (id, date_time, extra = {}) => ({ id, title: id, date_time, city: 'Boston', venue: 'V', time_local: '20:00', ...extra })
+const tour = { id: SERIES, name: 'Tour', description: null, artwork_url: null }
+const other = { id: '30000000-0000-4000-8000-0000000000aa', name: 'Other', description: null, artwork_url: null }
+
+test('grouping: only shows a member assigned are grouped, a single match stays a normal card, and the first date sets the position', () => {
+  const a = mk('a', '2027-01-01T01:00:00Z', { series_id: SERIES, series: tour })
+  const solo = mk('solo', '2027-01-02T01:00:00Z')
+  const b = mk('b', '2027-01-03T01:00:00Z', { series_id: SERIES, series: tour })
+  const lone = mk('lone', '2027-01-04T01:00:00Z', { series_id: other.id, series: other })
+  const items = series.groupForList([a, solo, b, lone], true)
+  assert.deepEqual(items.map((i) => i.kind === 'series' ? `series:${i.shows.map((s) => s.id)}` : i.show.id), ['series:a,b', 'solo', 'lone'])
+  assert.equal(items[2].kind, 'show', 'a series with one matching date is an ordinary card')
+  assert.deepEqual(series.groupForList([a, solo, b], false).map((i) => i.kind), ['show', 'show', 'show'], 'grouping off lists every show')
+  assert.deepEqual(series.groupForList([mk('x', '2027-01-01T01:00:00Z'), mk('y', '2027-01-01T01:00:00Z')], true).map((i) => i.kind), ['show', 'show'], 'nothing is inferred from matching titles or venues')
+})
+
+test('series: summaries count individual shows and Eastern spans; artwork falls back to a date poster', () => {
+  const now = new Date('2027-01-05T12:00:00Z')
+  const shows = [
+    mk('p', '2027-01-02T01:00:00Z', { myStatus: 'going', poster_url: 'https://x/p.png' }),
+    mk('u1', '2027-01-10T01:00:00Z', { myStatus: 'going', myTicket: { status: 'secured' }, poster_url: 'https://x/u1.png' }),
+    mk('u2', '2027-01-11T01:00:00Z', { city: 'Chicago' }),
+  ]
+  const s = series.summarizeSeries(shows, now)
+  assert.deepEqual([s.count, s.upcoming, s.past, s.goingUpcoming, s.attended, s.ticketsSecured, s.places], [3, 2, 1, 1, 1, 1, '2 cities'])
+  assert.match(s.span, /Jan 1 – Jan 10/, 'the first show starts 8 PM Jan 1 Eastern')
+  assert.equal(series.seriesArtwork({ artwork_url: STORE_URL }, shows, now), STORE_URL)
+  assert.equal(series.seriesArtwork({ artwork_url: null }, shows, now), 'https://x/u1.png', 'next upcoming poster first')
+  assert.equal(series.seriesArtwork({ artwork_url: null }, [shows[0]], now), 'https://x/p.png', 'then the latest past one')
+  assert.equal(series.seriesArtwork({ artwork_url: null }, [shows[2]], now), null)
+})
+
+test('series validation: names, descriptions and artwork follow the database rules', () => {
+  assert.equal(series.seriesCreateSchema.safeParse({ name: '  Tour  ' }).data.name, 'Tour')
+  assert.equal(series.seriesCreateSchema.safeParse({ name: 'T', description: '', artwork_url: '' }).data.description, null)
+  for (const bad of [{ name: '   ' }, { name: 'x'.repeat(121) }, { name: 'T', description: 'd'.repeat(2001) },
+    { name: 'T', artwork_url: 'https://example.com/a.png' }, { name: 'T', artwork_url: 'https://otherstore.public.blob.vercel-storage.com/a.png' },
+    { name: 'T', artwork_url: 'http://dorosdstv5ifoevu.public.blob.vercel-storage.com/a.png' }, { name: 'T', id: SERIES }, { name: 'T', created_at: 'now' }]) {
+    assert.equal(series.seriesCreateSchema.safeParse(bad).success, false, JSON.stringify(bad))
+  }
+  assert.equal(series.seriesCreateSchema.safeParse({ name: 'T', artwork_url: STORE_URL }).success, true)
+  assert.equal(series.seriesPatchSchema.safeParse({}).success, false, 'an edit must change something')
+  assert.equal(series.seriesPatchSchema.safeParse({ description: null }).success, true)
+  assert.deepEqual(series.seriesPatchSchema.safeParse({ name: 'Renamed' }).data, { name: 'Renamed' }, 'an edit that omits the description and artwork leaves them alone')
+  assert.deepEqual(series.seriesPatchSchema.safeParse({ description: '', artwork_url: '' }).data, { description: null, artwork_url: null }, 'empty text clears them')
+  assert.equal(series.showSeriesIdSchema.safeParse('not-a-uuid').success, false)
+  assert.equal(series.showSeriesIdSchema.safeParse('').success, true)
+})
+
+test('grouping preference: on unless the exact saved value is off; links are canonical UUID paths', () => {
+  assert.equal(grouping.parseShowGrouping(null), true)
+  assert.equal(grouping.parseShowGrouping('garbage'), true)
+  assert.equal(grouping.parseShowGrouping('on'), true)
+  assert.equal(grouping.parseShowGrouping('off'), false)
+  assert.equal(share.showPath(SHOW), `/shows/${SHOW}`)
+  assert.equal(share.seriesPath(SERIES), `/series/${SERIES}`)
+})
+
+// ---- Routes ---------------------------------------------------------------------------------------------------
+test('show page route: signed-out, malformed and missing ids, and the member data it selects', async () => {
+  assert.equal((await signedOut(() => showRoute.GET(new Request('http://x'), ctx({ id: SHOW })))).status, 401)
+  handleRequest = () => assert.fail('a malformed id must not reach the database')
+  assert.equal((await showRoute.GET(new Request('http://x'), ctx({ id: 'nope' }))).status, 400)
+  handleRequest = () => Response.json([])
+  assert.equal((await showRoute.GET(new Request('http://x'), ctx({ id: SHOW }))).status, 404)
+  let select
+  handleRequest = (url) => {
+    select = read(url).get('select')
+    assert.equal(read(url).get('id'), 'eq.' + SHOW)
+    assert.equal(read(url).get('show_ticket_private.user_id'), 'eq.' + me, 'the private ticket embed is limited to the caller')
+    return Response.json({ id: SHOW, title: 'T', date_time: '2030-01-01T00:00:00Z', rsvps: [], show_ticket_status: [], show_ticket_private: [], series: null })
+  }
+  const response = await showRoute.GET(new Request('http://x'), ctx({ id: SHOW }))
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  assert.match(select, /series:show_series\(id,name,description,artwork_url\)/)
+  assert.match(select, /show_ticket_private/)
+})
+
+test('calendar month route: validates the month and reads exactly the Eastern month', async () => {
+  handleRequest = () => assert.fail('an invalid month must not reach the database')
+  for (const month of ['', '2026-13', 'x', null]) {
+    assert.equal((await monthRoute.GET(new Request('http://x/api/shows/month' + (month === null ? '' : `?month=${month}`)))).status, 400, String(month))
+  }
+  const urls = []
+  handleRequest = (url) => { urls.push(url); return Response.json([{ id: SHOW, date_time: '2026-12-31T04:30:00Z' }]) }
+  const response = await monthRoute.GET(new Request('http://x/api/shows/month?month=2026-12'))
+  assert.equal(response.status, 200)
+  assert.deepEqual(read(urls[0]).getAll('date_time').sort(), ['gte.2026-12-01T05:00:00.000Z', 'lt.2027-01-01T05:00:00.000Z'])
+  assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  assert.equal((await signedOut(() => monthRoute.GET(new Request('http://x/api/shows/month?month=2026-12')))).status, 401)
+})
+
+test('Add Show and Edit Show: series_id is validated, optional on edit, cleared only when named, and a missing series is a clean 400', async () => {
+  const body = { title: 'Tour Night', date_local: '2027-06-01', time_local: '20:00', city: 'Boston', venue: 'Venue Hall', ticket_provider: '', show_artists: [] }
+  const writes = []
+  handleRequest = (url, init) => {
+    writes.push({ method: init.method, body: init.body ? JSON.parse(init.body) : null })
+    return Response.json({ id: SHOW, title: 'T', date_time: '2030-01-01T01:00:00Z', venue: 'V', city: 'Boston' })
+  }
+  for (const refused of [await showRoute.PUT(json('PUT', { ...body, series_id: 'not-a-uuid' }), ctx({ id: SHOW })), await showsRoute.POST(json('POST', { ...body, series_id: 'not-a-uuid' }))]) {
+    assert.equal(refused.status, 400)
+    assert.deepEqual(await refused.json(), { error: 'Invalid series' })
+  }
+  assert.equal(writes.length, 0, 'an invalid series never reaches the database')
+
+  const first = await showRoute.PUT(json('PUT', body), ctx({ id: SHOW }))
+  assert.equal(first.status, 200, JSON.stringify(await first.clone().json()))
+  assert.equal(Object.hasOwn(writes.at(-1).body, 'series_id'), false, 'an edit that does not name the series leaves it alone')
+  assert.equal((await showRoute.PUT(json('PUT', { ...body, series_id: SERIES }), ctx({ id: SHOW }))).status, 200)
+  assert.equal(writes.at(-1).body.series_id, SERIES)
+  assert.equal((await showRoute.PUT(json('PUT', { ...body, series_id: '' }), ctx({ id: SHOW }))).status, 200)
+  assert.equal(writes.at(-1).body.series_id, null, 'an empty series_id detaches')
+  assert.equal((await showsRoute.POST(json('POST', { ...body, series_id: SERIES }))).status, 200)
+  assert.equal(writes.at(-1).body[0].series_id, SERIES)
+  assert.equal((await showsRoute.POST(json('POST', body))).status, 200)
+  assert.equal(writes.at(-1).body[0].series_id, null)
+
+  handleRequest = () => Response.json({ code: '23503', message: 'violates foreign key constraint "shows_series_id_fkey"' }, { status: 409 })
+  const missing = await showRoute.PUT(json('PUT', { ...body, series_id: SERIES }), ctx({ id: SHOW }))
+  assert.equal(missing.status, 400)
+  assert.deepEqual(await missing.json(), { error: 'That series no longer exists' })
+  assert.equal((await showsRoute.POST(json('POST', { ...body, series_id: SERIES }))).status, 400)
+})
+
+test('duplicating a show never copies its series', () => {
+  const source = readFileSync(new URL('../app/api/shows/[id]/duplicate/route.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /series/i)
+})
+
+test('series routes: signed-out callers get 401 and nothing is read or written', async () => {
+  handleRequest = () => assert.fail('a signed-out request reached the database')
+  const calls = [
+    () => seriesList.GET(), () => seriesList.POST(json('POST', { name: 'T' })),
+    () => seriesOne.GET(new Request('http://x'), ctx({ id: SERIES })), () => seriesOne.PATCH(json('PATCH', { name: 'T' }), ctx({ id: SERIES })),
+    () => seriesOne.DELETE(new Request('http://x', { method: 'DELETE' }), ctx({ id: SERIES })),
+    () => seriesShows.POST(json('POST', { show_ids: [SHOW] }), ctx({ id: SERIES })),
+    () => seriesShow.DELETE(new Request('http://x', { method: 'DELETE' }), ctx({ id: SERIES, showId: SHOW })),
+    () => candidates.GET(new Request('http://x'), ctx({ id: SERIES })),
+  ]
+  for (const call of calls) assert.equal((await signedOut(call)).status, 401)
+})
+
+test('series routes: malformed ids and invalid bodies are refused before the database is touched', async () => {
+  handleRequest = () => assert.fail('an invalid request reached the database')
+  assert.equal((await seriesOne.GET(new Request('http://x'), ctx({ id: 'nope' }))).status, 400)
+  assert.equal((await seriesOne.PATCH(json('PATCH', { name: 'T' }), ctx({ id: 'nope' }))).status, 400)
+  assert.equal((await seriesOne.DELETE(new Request('http://x'), ctx({ id: 'nope' }))).status, 400)
+  assert.equal((await seriesShows.POST(json('POST', { show_ids: [SHOW] }), ctx({ id: 'nope' }))).status, 400)
+  assert.equal((await seriesShow.DELETE(new Request('http://x'), ctx({ id: SERIES, showId: 'nope' }))).status, 400)
+  assert.equal((await candidates.GET(new Request('http://x'), ctx({ id: 'nope' }))).status, 400)
+  for (const body of [{ name: '' }, { name: 'T', artwork_url: 'https://example.com/a.png' }, { name: 'T', id: SERIES }, { name: 'x'.repeat(121) }]) {
+    assert.equal((await seriesList.POST(json('POST', body))).status, 400, JSON.stringify(body))
+  }
+  assert.equal((await seriesOne.PATCH(json('PATCH', {}), ctx({ id: SERIES }))).status, 400)
+  assert.equal((await seriesShows.POST(json('POST', { show_ids: [] }), ctx({ id: SERIES }))).status, 400)
+  assert.equal((await seriesShows.POST(json('POST', { show_ids: ['nope'] }), ctx({ id: SERIES }))).status, 400)
+  assert.equal((await seriesList.POST(new Request('http://x', { method: 'POST', body: '{' }))).status, 400)
+})
+
+test('series routes: create and list use the member session, count empty series and never take an id from the client', async () => {
+  let inserted
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/show_series')
+    inserted = JSON.parse(init.body)
+    return Response.json({ id: SERIES, name: 'Tour', description: null, artwork_url: STORE_URL })
+  }
+  const created = await seriesList.POST(json('POST', { name: ' Tour ', artwork_url: STORE_URL }))
+  assert.equal(created.status, 201)
+  assert.deepEqual(inserted, { name: 'Tour', artwork_url: STORE_URL })
+  handleRequest = () => Response.json([
+    { id: SERIES, name: 'Tour', description: null, artwork_url: null, shows: [{ date_time: '2027-01-03T01:00:00Z' }, { date_time: '2027-01-01T01:00:00Z' }] },
+    { id: other.id, name: 'Empty', description: null, artwork_url: null, shows: [] },
+  ])
+  const list = await (await seriesList.GET()).json()
+  assert.deepEqual(list.series.map((s) => [s.name, s.show_count, s.first_date, s.last_date]),
+    [['Tour', 2, '2027-01-01T01:00:00Z', '2027-01-03T01:00:00Z'], ['Empty', 0, null, null]], 'an empty series stays discoverable')
+})
+
+test('series page route: a missing series is 404; shows come back in date order with only the caller\'s own ticket data', async () => {
+  handleRequest = (url) => url.pathname.endsWith('/show_series') ? Response.json([]) : assert.fail('shows read for a missing series')
+  assert.equal((await seriesOne.GET(new Request('http://x'), ctx({ id: SERIES }))).status, 404)
+  const seen = []
+  handleRequest = (url) => {
+    seen.push(url)
+    if (url.pathname.endsWith('/show_series')) return Response.json([{ id: SERIES, name: 'Tour', description: null, artwork_url: null }])
+    return Response.json([{ id: SHOW, title: 'T', date_time: '2030-01-01T00:00:00Z', rsvps: [], show_ticket_status: [], show_ticket_private: [], series: null }])
+  }
+  const response = await seriesOne.GET(new Request('http://x'), ctx({ id: SERIES }))
+  assert.equal(response.status, 200)
+  const showsUrl = seen.find((url) => url.pathname.endsWith('/shows'))
+  assert.equal(read(showsUrl).get('series_id'), 'eq.' + SERIES)
+  assert.equal(read(showsUrl).get('order'), 'date_time.asc,id.asc')
+  assert.equal(read(showsUrl).get('show_ticket_private.user_id'), 'eq.' + me)
+  assert.equal(response.headers.get('cache-control'), 'private, no-store')
+})
+
+test('series delete is decided by the database: a withheld delete is 403 for an existing series and 404 for a missing one', async () => {
+  const request = new Request('http://x', { method: 'DELETE' })
+  handleRequest = (url, init) => init.method === 'DELETE' ? Response.json([]) : Response.json([{ id: SERIES }])
+  assert.equal((await seriesOne.DELETE(request, ctx({ id: SERIES }))).status, 403, 'a non-admin: the row exists but RLS deleted nothing')
+  handleRequest = () => Response.json([])
+  assert.equal((await seriesOne.DELETE(request, ctx({ id: SERIES }))).status, 404)
+  handleRequest = () => Response.json([{ id: SERIES }])
+  assert.equal((await seriesOne.DELETE(request, ctx({ id: SERIES }))).status, 200, 'an administrator')
+  const source = readFileSync(new URL('../app/api/series/[id]/route.ts', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /admin/i.test(source.replace(/Admin-only|administrators?|Only admins/gi, '')) ? /^$/ : /createSupabaseAdminClient|app_admins/, 'the route never uses the service role or its own admin check')
+})
+
+test('series membership routes: add reports partial results, detach is scoped to the series, candidates are sanitized and limited', async () => {
+  let update
+  handleRequest = (url, init) => { update = { url, body: JSON.parse(init.body) }; return Response.json([{ id: SHOW }, { id: OTHER }]) }
+  const added = await seriesShows.POST(json('POST', { show_ids: [SHOW, OTHER, SHOW] }), ctx({ id: SERIES }))
+  assert.equal(added.status, 200)
+  assert.deepEqual(update.body, { series_id: SERIES }, 'only series_id is written')
+  assert.equal(read(update.url).get('id'), `in.(${SHOW},${OTHER})`, 'duplicates are collapsed')
+  handleRequest = () => Response.json([{ id: SHOW }])
+  const partial = await seriesShows.POST(json('POST', { show_ids: [SHOW, OTHER] }), ctx({ id: SERIES }))
+  assert.equal(partial.status, 409, 'a show that could not be added is reported, not hidden')
+  assert.equal((await partial.json()).added, 1)
+  handleRequest = () => Response.json({ code: '23503' }, { status: 409 })
+  assert.equal((await seriesShows.POST(json('POST', { show_ids: [SHOW] }), ctx({ id: SERIES }))).status, 404)
+
+  let detach
+  handleRequest = (url, init) => { detach = { url, body: JSON.parse(init.body) }; return Response.json([{ id: SHOW }]) }
+  assert.equal((await seriesShow.DELETE(new Request('http://x'), ctx({ id: SERIES, showId: SHOW }))).status, 200)
+  assert.deepEqual(detach.body, { series_id: null })
+  assert.equal(read(detach.url).get('series_id'), 'eq.' + SERIES, 'only a show of this series can be detached through it')
+  handleRequest = () => Response.json([])
+  assert.equal((await seriesShow.DELETE(new Request('http://x'), ctx({ id: SERIES, showId: SHOW }))).status, 404)
+
+  let search
+  handleRequest = (url) => { search = url; return Response.json([{ id: OTHER, title: 'Loose' }]) }
+  const found = await candidates.GET(new Request('http://x/c?q=' + encodeURIComponent('a),series_id.eq.x,(b%')), ctx({ id: SERIES }))
+  assert.equal(found.status, 200)
+  assert.equal(read(search).get('series_id'), 'is.null')
+  assert.equal(read(search).get('limit'), '30')
+  const conditions = read(search).get('or').replace(/^\(|\)$/g, '').split(',')
+  assert.equal(conditions.length, 3, 'user text cannot add a filter condition')
+  assert.ok(conditions.every((condition) => /^(title|venue|city)\.ilike\.%[^(),%]*%$/.test(condition)), conditions.join('|'))
+})
+
+test('past shows route: the grouped view adds series dates apart from the page, in one capped query, and the page itself never changes', async () => {
+  const pageRow = (id, series_id) => ({ id, date_time: '2020-01-01T01:00:00Z', series_id, rsvps: [] })
+  const queries = []
+  handleRequest = (url) => {
+    queries.push(url)
+    if (read(url).get('series_id')?.startsWith('in.')) return Response.json([pageRow('extra1', SERIES), pageRow('extra2', SERIES)])
+    return Response.json([pageRow('p1', SERIES), pageRow('p2', null)], { headers: { 'content-range': '0-1/45' } })
+  }
+  const plain = await (await pastRoute.GET(new Request('http://x/api/shows/past?page=1&limit=20&sort=latest'))).json()
+  assert.equal(queries.length, 1, 'the ungrouped request makes no extra query')
+  assert.equal('seriesShows' in plain, false)
+  queries.length = 0
+  const grouped = await (await pastRoute.GET(new Request('http://x/api/shows/past?page=1&limit=20&sort=latest&group=1'))).json()
+  assert.deepEqual(grouped.shows.map((s) => s.id), plain.shows.map((s) => s.id), 'the page and its pagination are identical')
+  assert.deepEqual(grouped.pagination, plain.pagination)
+  assert.equal(queries.length, 2, 'one query for the page plus one for all series on it, never one per series')
+  assert.deepEqual(grouped.seriesShows.map((s) => s.id), ['extra1', 'extra2'])
+  assert.equal(grouped.seriesShowsTruncated, false)
+  const extraQuery = queries.find((url) => read(url).get('series_id')?.startsWith('in.'))
+  assert.equal(read(extraQuery).get('series_id'), `in.(${SERIES})`)
+  assert.equal(read(extraQuery).get('id'), 'not.in.(p1,p2)', 'rows already on the page are excluded')
+  assert.ok(read(extraQuery).getAll('date_time').some((value) => value.startsWith('lt.')), 'only past dates')
+  // Over the cap: no partial series card, the client is told to fall back.
+  handleRequest = (url) => read(url).get('series_id')?.startsWith('in.')
+    ? Response.json(Array.from({ length: 301 }, (_, i) => pageRow('e' + i, SERIES)))
+    : Response.json([pageRow('p1', SERIES)], { headers: { 'content-range': '0-0/1' } })
+  const capped = await (await pastRoute.GET(new Request('http://x/api/shows/past?group=1'))).json()
+  assert.equal(capped.seriesShowsTruncated, true)
+  assert.deepEqual(capped.seriesShows, [])
+})

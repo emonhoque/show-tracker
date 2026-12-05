@@ -74,3 +74,12 @@ export function trustedBlobHosts(): string[] {
 export function isTrustedBlobHost(hostname: string): boolean {
   return trustedBlobHosts().includes(hostname.toLowerCase())
 }
+
+/**
+ * An image URL in the trusted store, by exact host. Mirrors the database CHECK `show_series_artwork_trusted`
+ * (MIG-028): https, at most 2048 characters, no whitespace. Keep the two identical.
+ */
+export function isTrustedBlobUrl(value: string | null | undefined): boolean {
+  if (!value || value.length > 2048 || !value.startsWith('https://')) return false
+  return trustedBlobHosts().some((host) => new RegExp(String.raw`^https://${host.replaceAll('.', String.raw`\.`)}/\S*$`, 'i').test(value))
+}
