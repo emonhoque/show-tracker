@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldDescription, FieldError } from '@/components/ui/form'
-import { NativeSelect } from '@/components/ui/select'
+import { MenuSelect, type MenuSelectGroup } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { TICKET_PROVIDERS, getTicketProvider } from '@/lib/ticket-providers'
 import { ACCESS_METHODS, type AccessMethod, type MyTicket } from '@/lib/tickets'
@@ -42,6 +42,11 @@ function TicketForm({ show, ticket, onSaved, onCancel, save: saveEdit }: {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const official = getTicketProvider(show.ticket_provider)
+  const whereGroups: MenuSelectGroup[] = [
+    { options: [{ value: INHERIT, label: official ? `Show's provider (${official.name})` : 'Not specified' }] },
+    { label: 'Another provider', options: TICKET_PROVIDERS.filter((entry) => entry.key !== official?.key).map((entry) => ({ value: provider(entry.key), label: entry.name })) },
+    { label: 'Another way', options: ACCESS_METHODS.map((entry) => ({ value: method(entry.value), label: entry.label })) },
+  ]
 
   async function save(event: React.FormEvent) {
     event.preventDefault()
@@ -85,17 +90,7 @@ function TicketForm({ show, ticket, onSaved, onCancel, save: saveEdit }: {
       </div>
 
       <Field label="Where is your ticket?" description="Private to you. Choose a provider only if it differs from the show’s.">
-        <NativeSelect value={where} onChange={(event) => setWhere(event.target.value)}>
-          <option value={INHERIT}>{official ? `Show's provider (${official.name})` : 'Not specified'}</option>
-          <optgroup label="Another provider">
-            {TICKET_PROVIDERS.filter((entry) => entry.key !== official?.key).map((entry) => (
-              <option key={entry.key} value={provider(entry.key)}>{entry.name}</option>
-            ))}
-          </optgroup>
-          <optgroup label="Another way">
-            {ACCESS_METHODS.map((entry) => <option key={entry.value} value={method(entry.value)}>{entry.label}</option>)}
-          </optgroup>
-        </NativeSelect>
+        <MenuSelect value={where} onValueChange={setWhere} groups={whereGroups} />
       </Field>
 
       {error && <FieldError>{error}</FieldError>}
@@ -128,7 +123,7 @@ export function TicketEditorDialog({ open, onOpenChange, show, ticket, onSaved, 
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md" onCloseAutoFocus={(event) => {
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md" onCloseAutoFocus={(event) => {
         const target = restoreFocus?.()
         if (target) { event.preventDefault(); target.focus() }
       }}>

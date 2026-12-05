@@ -2,7 +2,7 @@
 
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/form'
-import { NativeSelect } from '@/components/ui/select'
+import { MenuSelect, type MenuSelectGroup } from '@/components/ui/select'
 import { getTicketProvider, suggestTicketProvider, TICKET_PROVIDERS } from '@/lib/ticket-providers'
 
 /**
@@ -16,14 +16,12 @@ export function TicketProviderField({ value, ticketUrl, onChange }: {
   onChange: (key: string) => void
 }) {
   const known = getTicketProvider(value)
+  const groups: MenuSelectGroup[] = [{ options: [{ value: '', label: 'Not specified' }, ...TICKET_PROVIDERS.map((provider) => ({ value: provider.key, label: provider.name }))] }]
   const suggestion = !value ? suggestTicketProvider(ticketUrl) : null
   return (
     <div className="grid gap-1.5">
       <Field label="Ticketing provider" description="Optional. Members who hold a ticket can open this provider’s site from the show.">
-        <NativeSelect value={known ? value : ''} onChange={(event) => onChange(event.target.value)}>
-          <option value="">Not specified</option>
-          {TICKET_PROVIDERS.map((provider) => <option key={provider.key} value={provider.key}>{provider.name}</option>)}
-        </NativeSelect>
+        <MenuSelect value={known ? value : ''} onValueChange={onChange} groups={groups} />
       </Field>
       {suggestion && (
         <p role="status" className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">

@@ -10,6 +10,7 @@ import { ShowActions } from '@/components/ShowActions'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
+import { TicketProviderField } from '@/components/TicketProviderField'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp, type RsvpStatus } from '@/components/ShowRsvp'
@@ -27,7 +28,7 @@ import { Tabs } from '@/components/ui/tabs'
 import { MerchCard } from '@/components/MerchCard'
 import { matchesSearch } from '@/lib/search'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
-import { noTicket, type MyTicket } from '@/lib/tickets'
+import { afterRsvp, noTicket, type MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
 import { syntheticAttendanceScenarios, syntheticAttendees, syntheticMerch, syntheticRsvps, syntheticShow } from './kit-data'
 import type { FrameName } from './frame-names'
@@ -272,7 +273,12 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
         <div className="show-community">
           <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? 'compact' : 'detailed'} />
           <ShowRsvp isPast={isPast} status={status}
-            onChange={(next) => { setStatus(next); setQuestionOpen(next === 'going' && !isPast && !ticket.questionResolved) }}
+            onChange={(next) => {
+              setStatus(next)
+              setQuestionOpen(next === 'going' && !isPast && !ticket.questionResolved)
+              // Mirrors the server: an explicit Not Going resets the shared status; private details stay (DEC-126).
+              setTicket((current) => afterRsvp({ myTicket: current }, next).myTicket)
+            }}
             expand={compact ? {
             collapsed,
             label: `${collapsed ? 'Expand' : 'Collapse'} ${show.title}`,
@@ -330,6 +336,7 @@ function ShowCardsFrame() {
 
 function DialogFormFrame() {
   const [open, setOpen] = useState(false)
+  const [provider, setProvider] = useState('')
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild><Button className="m-4">Open form dialog</Button></DialogTrigger>
@@ -341,6 +348,7 @@ function DialogFormFrame() {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" required><Input placeholder="Tour Tee" /></Field>
           <Field label="Category"><NativeSelect><option>Shirt</option><option>Vinyl</option></NativeSelect></Field>
+          <TicketProviderField value={provider} ticketUrl="https://www.ticketmaster.com/event/123" onChange={setProvider} />
           <Field label="Quantity" error="Enter a whole number from 1 to 999."><Input defaultValue="0" inputMode="numeric" /></Field>
           <Field label="Purchase date"><Input type="date" /></Field>
           <Field label="Notes" className="sm:col-span-2"><Textarea rows={3} /></Field>
