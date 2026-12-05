@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     }
 
     // One database call writes the RSVP and, for an explicit Not Going only, resets the member's own shared ticket
-    // status to Unspecified (DEC-126, MIG-023). Both commit or neither does, so a failure can never leave a Not Going
+    // status to Unspecified and reopens the one-time ticket question (DEC-126, DEC-129, MIG-023, MIG-025). Both commit or neither does, so a failure can never leave a Not Going
     // RSVP with a stale ticket indicator, or a cleared ticket with an unsaved RSVP. The function is SECURITY INVOKER:
     // the member's own policies decide every write, and it never touches private ticket details or expenses.
     const { data: saved, error: saveError } = await supabase.rpc('set_my_rsvp', {

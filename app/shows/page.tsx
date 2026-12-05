@@ -319,7 +319,7 @@ export default function ShowsPage() {
   }
 
   const updateRSVPs = async (showId: string, status: Show['myStatus']) => {
-    // Selecting Not Going resets the shared ticket status on the server in the RSVP's own transaction (DEC-126).
+    // Selecting Not Going resets the shared ticket status and reopens the ticket question on the server, in the RSVP's own transaction (DEC-126, DEC-129).
     const updateStatus = (shows: Show[]) => shows.map(show => show.id === showId ? afterRsvp(show, status ?? null) : show)
     setUpcomingShows(updateStatus)
     setPastShows(updateStatus)

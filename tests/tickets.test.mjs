@@ -8,7 +8,7 @@ import { registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { createClient } from '@supabase/supabase-js'
-import { createElement } from 'react'
+import { createElement, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { JSDOM } from 'jsdom'
 import ts from 'typescript'
@@ -48,23 +48,27 @@ const handler = async (url, init) => {
 
   if (path === 'rpc/save_my_ticket') {
     if (failRpc) return pgError(failRpc, 'fixture failure')
-    // Mirrors public.save_my_ticket: one private upsert (state set only on insert), then the status row.
+    // Mirrors public.save_my_ticket (MIG-025): one private upsert (state set on insert; a reopened question becomes
+    // answered; answered and dismissed never change), then the status row.
     const existing = store.show_ticket_private.find((r) => r.show_id === body.p_show_id && r.user_id === viewer)
-    if (existing) Object.assign(existing, { provider_override: body.p_provider, access_method: body.p_access })
+    if (existing) Object.assign(existing, { provider_override: body.p_provider, access_method: body.p_access, question_state: existing.question_state === 'reopened' ? 'answered' : existing.question_state })
     else store.show_ticket_private.push({ show_id: body.p_show_id, user_id: viewer, question_state: 'answered', provider_override: body.p_provider, access_method: body.p_access })
     store.show_ticket_status = store.show_ticket_status.filter((r) => !(r.show_id === body.p_show_id && r.user_id === viewer))
     if (body.p_status) store.show_ticket_status.push({ show_id: body.p_show_id, user_id: viewer, status: body.p_status })
     return new Response(null, { status: 204 })
   }
   if (path === 'rpc/set_my_rsvp') {
-    // Mirrors public.set_my_rsvp (MIG-023): one call upserts the caller's RSVP and, for not_going only, deletes the
-    // caller's shared ticket status. Atomic: a refusal changes nothing.
+    // Mirrors public.set_my_rsvp (MIG-023, MIG-025): one call upserts the caller's RSVP and, for not_going only, deletes
+    // the caller's shared ticket status and reopens the caller's private question. Atomic: a refusal changes nothing.
     if (failRsvp) return pgError(failRsvp, 'fixture failure')
     assert.ok(['going', 'maybe', 'not_going'].includes(body.p_status))
     let row = store.rsvps.find((r) => r.show_id === body.p_show_id && r.user_id === viewer)
     if (row) row.status = body.p_status
     else store.rsvps.push(row = { id: 'rsvp-' + store.rsvps.length, show_id: body.p_show_id, user_id: viewer, name: null, status: body.p_status })
-    if (body.p_status === 'not_going') store.show_ticket_status = store.show_ticket_status.filter((r) => !(r.show_id === body.p_show_id && r.user_id === viewer))
+    if (body.p_status === 'not_going') {
+      store.show_ticket_status = store.show_ticket_status.filter((r) => !(r.show_id === body.p_show_id && r.user_id === viewer))
+      for (const r of store.show_ticket_private) if (r.show_id === body.p_show_id && r.user_id === viewer) r.question_state = 'reopened'
+    }
     return Response.json(row)
   }
   assert.ok(path in store, `fake PostgREST: unknown relation ${path}`)
@@ -81,6 +85,14 @@ const handler = async (url, init) => {
     // Row-level security: private rows belong to their owner, status rows are readable by members.
     const rows = store[path].filter((row) => matches(row, url.searchParams) && (path !== 'show_ticket_private' || row.user_id === viewer))
     return ok(rows)
+  }
+  if (method === 'PATCH') {
+    // The dismissal of a reopened question: owner rows only, and only the question state and its timestamp.
+    assert.equal(path, 'show_ticket_private')
+    assert.deepEqual(Object.keys(body).sort(), ['question_state', 'updated_at'])
+    assert.equal(body.question_state, 'dismissed')
+    for (const r of store[path]) if (matches(r, url.searchParams) && r.user_id === viewer) r.question_state = body.question_state
+    return new Response(null, { status: 204 })
   }
   if (method === 'POST') {
     assert.equal(path, 'show_ticket_private', 'only the private relation is written directly (the dismissal)')
@@ -112,7 +124,7 @@ registerHooks({
       const base = fileURLToPath(new URL(specifier.slice(2), root))
       if (existsSync(base + '.tsx')) return { shortCircuit: true, url: new URL(specifier.slice(2) + '.tsx', root).href }
     }
-    return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
+    return next(specifier === 'next/server' || specifier === 'next/navigation' ? specifier + '.js' : specifier, context)
   },
   load(url, context, next) {
     if (!url.endsWith('.tsx') || !url.startsWith(root.href)) return next(url, context)
@@ -231,6 +243,10 @@ test('myTicketFrom reads only the viewer; a private row means the question is re
   assert.deepEqual(tickets.myTicketFrom([{ user_id: B, status: 'secured' }], [], A), tickets.noTicket, 'another member status is not mine')
   assert.equal(tickets.myTicketFrom([{ user_id: A, status: 'bogus' }], [], A).status, null)
   assert.equal(tickets.myTicketFrom([], [{ question_state: 'answered', provider_override: null, access_method: 'bogus' }], A).accessMethod, null)
+  // A private row can exist with the question unresolved (reopened by Not Going); details stay and the question is due.
+  assert.deepEqual(tickets.myTicketFrom([], [{ question_state: 'reopened', provider_override: 'dice', access_method: null }], A),
+    { status: null, providerOverride: 'dice', accessMethod: null, questionResolved: false })
+  assert.equal(tickets.myTicketFrom([], [{ question_state: 'unknown', provider_override: null, access_method: null }], A).questionResolved, false, 'only answered and dismissed resolve it')
   // Clearing the status keeps the resolved question: the private row remains.
   assert.equal(tickets.myTicketFrom([], [{ question_state: 'answered', provider_override: null, access_method: null }], A).questionResolved, true)
 })
@@ -407,9 +423,10 @@ test('Not Going: a secured ticket resets to Unspecified, and only the shared sta
   const response = await postRsvp('not_going')
   assert.equal(response.status, 200)
   assert.equal((await response.json()).status, 'not_going')
-  assert.deepEqual(stored(), { status: null, providerOverride: 'dice', accessMethod: null, questionResolved: true }, 'status reset; override and resolved question kept')
+  assert.deepEqual(stored(), { status: null, providerOverride: 'dice', accessMethod: null, questionResolved: false }, 'status reset and question reopened; override kept')
   assert.equal(store.show_ticket_status.length, 0, 'no community row remains')
   assert.equal(store.show_ticket_private.length, 1, 'the private record is not deleted')
+  assert.equal(store.show_ticket_private[0].question_state, 'reopened')
   assert.deepEqual(store.show_costs, [{ id: 'c1', show_id: SHOW, user_id: A, amount_minor: 5000 }], 'expenses untouched')
   assert.ok(calls.filter((c) => c.path.startsWith('rpc/set_my_rsvp') || c.path === 'rsvps').every((c) => !('p_user_id' in (c.body ?? {}))))
 })
@@ -419,7 +436,7 @@ test('Not Going: a not-yet-secured and an unspecified ticket both end Unspecifie
   await put(edit({ status: 'not_yet', accessMethod: 'guest_list' }))
   await postRsvp('going')
   await postRsvp('not_going')
-  assert.deepEqual(stored(), { status: null, providerOverride: null, accessMethod: 'guest_list', questionResolved: true })
+  assert.deepEqual(stored(), { status: null, providerOverride: null, accessMethod: 'guest_list', questionResolved: false })
   // Unspecified (never recorded) followed by Not Going creates nothing, so the one-time question is still unasked.
   reset(); signInAs(A); withShow()
   assert.equal((await postRsvp('not_going')).status, 200)
@@ -444,8 +461,8 @@ test('Not Going: clearing an RSVP and removing historical attendance preserve th
   assert.deepEqual(stored(), { status: 'secured', providerOverride: null, accessMethod: 'physical', questionResolved: true })
 })
 
-test('Not Going: returning to Going never restores the status, and the answered or dismissed question stays suppressed', async () => {
-  for (const resolve of [() => put(edit({ status: 'secured' })), () => post({ answer: 'dismiss' }), () => post({ answer: 'not_yet' })]) {
+test('Not Going: returning to Going never restores the status, and the answered, not-yet or dismissed question is asked again (DEC-129)', async () => {
+  for (const resolve of [() => put(edit({ status: 'secured' })), () => post({ answer: 'dismiss' }), () => post({ answer: 'not_yet' }), () => post({ answer: 'yes' })]) {
     reset(); signInAs(A); withShow()
     await resolve()
     await postRsvp('going')
@@ -454,16 +471,68 @@ test('Not Going: returning to Going never restores the status, and the answered 
     await postRsvp('going')
     const after = stored()
     assert.equal(after.status, null, 'Going again does not bring the old status back')
-    assert.equal(after.questionResolved, true, 'a resolved question never reopens (the card opens it only while unresolved)')
+    assert.equal(after.questionResolved, false, 'the question is unresolved again, so the card asks on this Going')
   }
-  // Never answered or dismissed: the existing first-Going prompt behaviour is untouched.
+  // Going, unanswered question, Not Going, Going: nothing was stored, so it is simply asked.
   reset(); signInAs(A); withShow()
-  await postRsvp('not_going'); await postRsvp('going')
-  assert.equal(stored().questionResolved, false, 'still unasked, so the card asks on this first Going')
-  // And a manual edit remains available whatever the RSVP is.
+  await postRsvp('going'); await postRsvp('not_going'); await postRsvp('going')
+  assert.equal(stored().questionResolved, false, 'never answered: asked on every Going until resolved')
+  // And a manual edit remains available whatever the RSVP is, and resolves the question.
   await postRsvp('not_going')
   assert.equal((await put(edit({ status: 'secured' }))).status, 200)
-  assert.equal(stored().status, 'secured')
+  assert.deepEqual(stored(), { status: 'secured', providerOverride: null, accessMethod: null, questionResolved: true })
+})
+
+test('Not Going: every sequence the owner listed, by answer, with the private provider and access method retained', async () => {
+  // Going, Yes, Not Going, Going: asked again; answering Yes restores secured with the same provider.
+  reset(); signInAs(A); withShow()
+  await put(edit({ status: null, providerOverride: 'dice' })); await postRsvp('going')
+  assert.equal((await post({ answer: 'yes' })).status, 200)
+  assert.deepEqual(stored(), { status: 'secured', providerOverride: 'dice', accessMethod: null, questionResolved: true })
+  await postRsvp('not_going'); await postRsvp('going')
+  assert.deepEqual(stored(), { status: null, providerOverride: 'dice', accessMethod: null, questionResolved: false })
+  assert.equal(store.show_ticket_private[0].question_state, 'reopened')
+  assert.deepEqual((await (await post({ answer: 'yes' })).json()).ticket, { status: 'secured', providerOverride: 'dice', accessMethod: null, questionResolved: true }, 'Yes again restores the status and keeps the provider')
+  assert.equal(store.show_ticket_private[0].question_state, 'answered')
+  assert.equal(tickets.ticketAction(store.shows[0], stored()).label, 'Open DICE')
+  // Going, Not yet, Not Going, Going, with a private access method.
+  reset(); signInAs(A); withShow()
+  await put(edit({ accessMethod: 'email' })); await postRsvp('going'); await post({ answer: 'not_yet' })
+  await postRsvp('not_going'); await postRsvp('going')
+  assert.deepEqual(stored(), { status: null, providerOverride: null, accessMethod: 'email', questionResolved: false })
+  assert.deepEqual((await (await post({ answer: 'yes' })).json()).ticket, { status: 'secured', providerOverride: null, accessMethod: 'email', questionResolved: true })
+  // Going, Dismiss, Not Going, Going: asked again; dismissing it again resolves it, creates no status and keeps the details.
+  reset(); signInAs(A); withShow()
+  await put(edit({ providerOverride: 'axs' })); store.show_ticket_private[0].question_state = 'dismissed'
+  await postRsvp('going'); await postRsvp('not_going'); await postRsvp('going')
+  assert.equal(stored().questionResolved, false)
+  const dismissed = await (await post({ answer: 'dismiss' })).json()
+  assert.deepEqual(dismissed.ticket, { status: null, providerOverride: 'axs', accessMethod: null, questionResolved: true })
+  assert.equal(store.show_ticket_private[0].question_state, 'dismissed')
+  assert.equal(store.show_ticket_private.length, 1)
+  assert.ok(calls.some((c) => c.method === 'PATCH'), 'only a reopened question needs the dismissal update')
+  // Going, Yes, Maybe, Going and Going, Yes, clear, Going: the question does not return and the status stays.
+  for (const step of [() => postRsvp('maybe'), () => clearRsvp()]) {
+    reset(); signInAs(A); withShow()
+    await postRsvp('going'); await post({ answer: 'yes' })
+    await step(); await postRsvp('going')
+    assert.deepEqual(stored(), { status: 'secured', providerOverride: null, accessMethod: null, questionResolved: true })
+  }
+  // A normal dismissal (no earlier row) and a repeated dismissal never issue the update.
+  reset(); signInAs(A); withShow()
+  await post({ answer: 'dismiss' }); await post({ answer: 'dismiss' })
+  assert.ok(!calls.some((c) => c.method === 'PATCH'), 'no update unless a reopened row exists')
+  assert.equal(store.show_ticket_private[0].question_state, 'dismissed')
+})
+
+test('Not Going: another member\'s question state and details are never changed by a member\'s Not Going', async () => {
+  reset(); signInAs(A); withShow(); store.show_ticket_private.length = 0
+  signInAs(B); await put(edit({ status: 'secured', providerOverride: 'dice' })); await postRsvp('going')
+  const bBefore = JSON.stringify(store.show_ticket_private.filter((r) => r.user_id === B))
+  signInAs(A); await put(edit({ status: 'secured' })); await postRsvp('going'); await postRsvp('not_going')
+  assert.equal(JSON.stringify(store.show_ticket_private.filter((r) => r.user_id === B)), bBefore)
+  assert.equal(stored(B).status, 'secured')
+  assert.equal(stored(A).questionResolved, false)
 })
 
 test('Not Going: community indicators, the Tickets action and refreshed state all follow the reset', async () => {
@@ -485,7 +554,9 @@ test('Not Going: community indicators, the Tickets action and refreshed state al
 
   // The client mirror applies exactly this rule, and only after a saved RSVP.
   const card = { myStatus: 'going', myTicket: mine('secured', { providerOverride: 'dice', questionResolved: true }) }
-  assert.deepEqual(tickets.afterRsvp(card, 'not_going'), { myStatus: 'not_going', myTicket: mine(null, { providerOverride: 'dice', questionResolved: true }) })
+  assert.deepEqual(tickets.afterRsvp(card, 'not_going'), { myStatus: 'not_going', myTicket: mine(null, { providerOverride: 'dice', questionResolved: false }) })
+  assert.deepEqual(tickets.afterRsvp({ myStatus: 'going', myTicket: mine(null, { questionResolved: true }) }, 'not_going').myTicket, mine(null, { questionResolved: false }), 'a cleared status with a resolved question also reopens')
+  assert.deepEqual(tickets.afterRsvp({ myStatus: 'maybe', myTicket: mine(null, { providerOverride: 'dice' }) }, 'not_going').myTicket, mine(null, { providerOverride: 'dice' }), 'nothing to reset when unresolved and unset')
   assert.deepEqual(tickets.afterRsvp(card, 'maybe'), { myStatus: 'maybe', myTicket: card.myTicket })
   assert.deepEqual(tickets.afterRsvp(card, null), { myStatus: null, myTicket: card.myTicket }, 'clearing keeps the status')
   assert.deepEqual(tickets.afterRsvp({ myStatus: null }, 'not_going'), { myStatus: 'not_going' }, 'no ticket record on the card')
@@ -618,6 +689,93 @@ test('question: it is labelled, offers Yes, Not yet and Dismiss, and a failed sa
   }
 })
 
+// ---- The real card: Not Going closes the question and clears the status line, Going asks again (DEC-129) ------------
+
+for (const compact of [false, true]) {
+  test(`card (${compact ? 'Compact' : 'Detailed'}): Not Going clears status and closes the question; Going asks again; Yes restores the status`, async (t) => {
+    t.mock.method(console, 'error', () => {})
+    reset(); signInAs(A); withShow()
+    const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
+    const { window } = dom
+    const globals = {
+      window, document: window.document, Element: window.Element, HTMLElement: window.HTMLElement, Node: window.Node,
+      MutationObserver: window.MutationObserver, Event: window.Event, KeyboardEvent: window.KeyboardEvent, IS_REACT_ACT_ENVIRONMENT: true,
+      getComputedStyle: window.getComputedStyle.bind(window), requestAnimationFrame: (fn) => setTimeout(fn, 0),
+    }
+    const saved = Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)])
+    for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true })
+    const savedFetch = globalThis.fetch
+    globalThis.fetch = async (url, init) => {
+      const request = new NextRequest(new URL(url, 'http://localhost'), init)
+      if (url === '/api/rsvp') return rsvpRoute(request)
+      if (url === '/api/rsvp/remove') return removeRsvpRoute(request)
+      if (url === `/api/shows/${SHOW}/ticket`) return route.POST(request, ctx())
+      throw new Error('unexpected fetch ' + url)
+    }
+    const { act } = await import('react')
+    const { createRoot } = await import('react-dom/client')
+    const { ShowCard } = await import('@/components/ShowCard')
+    const { ToastProvider } = await import('@/components/ui/toast')
+    try {
+      const rootElement = createRoot(window.document.getElementById('root'))
+      const base = { ...store.shows[0], title: 'Fixture Show', venue: 'V', city: null, time_local: '20:00', myStatus: null, myTicket: { ...tickets.noTicket } }
+      let shown = base
+      const Harness = () => {
+        const [show, setShow] = useState(base)
+        shown = show
+        return createElement(ToastProvider, null, createElement(ShowCard, {
+          show, isPast: false, compact,
+          rsvps: { going: [], maybe: [], not_going: [], going_count: 0, maybe_count: 0, not_going_count: 0 },
+          onRSVPUpdate: (status) => setShow((current) => tickets.afterRsvp(current, status ?? null)),
+          onTicketUpdate: (ticket) => setShow((current) => ({ ...current, myTicket: ticket })),
+        }))
+      }
+      await act(() => rootElement.render(createElement(Harness)))
+      const doc = window.document
+      const press = async (selector) => { await act(async () => { doc.querySelector(selector).click(); await new Promise((r) => setTimeout(r, 5)) }) }
+      const question = () => doc.body.textContent.includes('Have you secured your ticket?')
+      const statusLine = () => doc.querySelector('.show-ticket-status')
+      const answer = async (label) => { await act(async () => { [...doc.querySelectorAll('button')].find((b) => b.textContent.trim() === label).click(); await new Promise((r) => setTimeout(r, 20)) }) }
+      if (compact) await press('button[aria-label^="Expand"]')
+
+      await press('[data-status="going"]')
+      assert.ok(question(), 'Going asks the question')
+      await answer('Yes')
+      assert.ok(!question(), 'answering closes it')
+      assert.equal(statusLine()?.getAttribute('data-status'), 'secured')
+      await press('[data-status="maybe"]')
+      await press('[data-status="going"]')
+      assert.ok(!question() && statusLine()?.getAttribute('data-status') === 'secured', 'Maybe and back keeps status and the answered question')
+      await press('[data-status="not_going"]')
+      assert.ok(!question(), 'the question is closed after Not Going')
+      assert.equal(statusLine(), null, 'the personal status line clears')
+      assert.equal(shown.myTicket.status, null)
+      assert.equal(tickets.ticketAction(shown, shown.myTicket).label, 'Tickets', 'the action returns to its unset behaviour')
+      assert.equal(shown.myTicket.questionResolved, false)
+      assert.equal(store.show_ticket_status.length, 0, 'the server reset the community status in the same call')
+      await press('[data-status="going"]')
+      assert.ok(question(), 'Going again asks the question')
+      assert.equal(statusLine(), null)
+      await answer('Yes')
+      assert.equal(statusLine()?.getAttribute('data-status'), 'secured', 'Yes again returns the secured status')
+      assert.equal(tickets.ticketAction(shown, shown.myTicket).label, 'Open Ticketmaster')
+      await press('[data-status="not_going"]')
+      await press('[data-status="going"]')
+      await answer('Dismiss')
+      assert.ok(!question() && statusLine() === null, 'dismissing the reopened question resolves it without a status')
+      assert.equal(store.show_ticket_private[0].question_state, 'dismissed')
+      await act(() => rootElement.unmount())
+    } finally {
+      globalThis.fetch = savedFetch
+      for (const [key, descriptor] of saved) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+        else delete globalThis[key]
+      }
+      window.close()
+    }
+  })
+}
+
 // ---- Source guards --------------------------------------------------------------------------------------------
 
 test('source: the ticket route uses the member session only, and writes nothing about RSVPs or expenses', () => {
@@ -692,6 +850,34 @@ test('source: the original MIG-021 to MIG-023 files are exactly as applied to ho
   assert.equal(digest('supabase/migrations/20261205130000_show_ticket_provider.sql'), '156cd82bd67daa9c4b7a99d0bbb57d39a8b6fefe534a49331c36dfe028ce17a0')
   assert.equal(digest('supabase/migrations/20261205140000_member_ticket_status.sql'), '8058d1290d4eba52de9611ff287efd2be43086cedb2fe90049e9fe549e2e3be2')
   assert.equal(digest('supabase/migrations/20261205150000_rsvp_not_going_resets_ticket.sql'), '2b7688aede731ef114aa614757c68973ee47137fff4c310ab4c72d87fad62a38')
+  assert.equal(digest(MIG24), '519b694871844c9497416929d89b2d7e7369512c2594daac788f5fec1d32eb7a', 'MIG-024 is applied to hosted V2 too')
+})
+
+const MIG25 = 'supabase/migrations/20261205170000_ticket_question_reopens_on_not_going.sql'
+test('source: MIG-025 reopens the question inside the one RSVP function, keeps private details, and widens nothing else', () => {
+  const sql = read(MIG25).replace(/^\s*--.*$/gm, '')
+  assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m)
+  assert.ok(!/security\s+definer/i.test(sql))
+  assert.ok(!/service_role/i.test(sql.replace(/revoke all on function[^;]*;/g, '')), 'service_role is only ever revoked')
+  assert.ok(!/delete from public\.show_ticket_private|truncate|drop table|drop column/i.test(sql), 'no private record is ever deleted to reopen the question')
+  assert.ok(!/show_costs/.test(sql), 'expenses are never touched')
+  assert.match(sql, /check \(question_state in \('answered', 'dismissed', 'reopened'\)\)/)
+  assert.equal((sql.match(/^grant update/gm) ?? []).length, 1)
+  assert.match(sql, /grant update \(question_state\) on public\.show_ticket_private to authenticated;/)
+  const rsvp = sqlBody(sql, 'set_my_rsvp')
+  assert.match(rsvp, /if p_status = 'not_going' then\s+delete from public\.show_ticket_status where show_id = p_show_id and user_id = v_user;\s+update public\.show_ticket_private\s+set question_state = 'reopened', updated_at = now\(\)\s+where show_id = p_show_id and user_id = v_user and question_state <> 'reopened';\s+end if;/)
+  assert.ok(rsvp.indexOf('Cannot RSVP to past shows') < rsvp.indexOf('insert into public.rsvps'), 'the MIG-024 past-show validation still precedes every write')
+  assert.match(rsvp, /v_user uuid := auth\.uid\(\)/)
+  const save = sqlBody(sql, 'save_my_ticket')
+  assert.match(save, /question_state = case when p\.question_state = 'reopened' then 'answered' else p\.question_state end/)
+  for (const fn of [rsvp, save]) { assert.match(fn, /security invoker/); assert.match(fn, /set search_path = ''/) }
+  assert.match(sql, /grant execute on function public\.set_my_rsvp\(uuid, text\) to authenticated;/)
+})
+
+test('source: the dismissal updates only a reopened question and the ticket route never deletes or recreates a private row', () => {
+  const source = read('app/api/shows/[id]/ticket/route.ts').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  assert.match(source, /\.eq\('question_state', 'reopened'\)/)
+  assert.ok(!/\.delete\(/.test(source))
 })
 
 test('source: the ticket editor and both provider fields use the in-page MenuSelect, and the editor follows the dialog viewport convention', () => {
