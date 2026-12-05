@@ -1,8 +1,19 @@
+"use client"
+
 import * as React from "react"
 import { ChevronDown } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { fieldClasses } from "@/components/ui/input"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 
 /**
  * The canonical select control: the platform `<select>` (full keyboard,
@@ -11,7 +22,9 @@ import { fieldClasses } from "@/components/ui/input"
  * no keyboard or screen-reader semantics. Use `<option>` children; native
  * options cannot contain icons, so keep labels plain text.
  *
- * For action menus (not value pickers) use the DropdownMenu primitive.
+ * For action menus (not value pickers) use the DropdownMenu primitive. For a
+ * value picker that sits inside a dialog or has many or grouped options, use
+ * `MenuSelect` below.
  */
 function NativeSelect({
   className,
@@ -36,4 +49,104 @@ function NativeSelect({
   )
 }
 
-export { NativeSelect }
+interface MenuSelectOption {
+  value: string
+  label: string
+}
+
+interface MenuSelectGroup {
+  /** Visible group heading. Omit for an unlabelled group. */
+  label?: string
+  options: readonly MenuSelectOption[]
+}
+
+/**
+ * A value picker whose option list is drawn in the page (a DropdownMenu with
+ * radio items) instead of by the browser. A native `<select>` popup belongs to
+ * the browser or operating system: CSS cannot size or position it, and inside a
+ * dialog on a short or narrow screen it can extend past the visible viewport.
+ * This list is capped to the space Radix measures between the field and the
+ * viewport edge (`--radix-dropdown-menu-content-available-height`), scrolls
+ * inside that cap, is as wide as the field, and keeps every option reachable.
+ *
+ * Same field chrome, 44px height and chevron as `NativeSelect`, and it works
+ * with `Field` (id, `aria-describedby`, `aria-invalid` reach the trigger). Keyboard
+ * (arrows, Home/End, type-ahead, Enter or Space to choose, Escape to close) and
+ * focus return to the trigger are handled by the menu primitive. A long list opens scrolled to the current option.
+ * Use `NativeSelect` for short ungrouped lists outside dialogs where the platform
+ * picker is preferred.
+ */
+function MenuSelect({
+  value,
+  onValueChange,
+  groups,
+  placeholder,
+  disabled,
+  className,
+  wrapperClassName,
+  ...props
+}: Omit<React.ComponentProps<"button">, "value" | "onChange" | "children"> & {
+  value: string
+  onValueChange: (value: string) => void
+  groups: readonly MenuSelectGroup[]
+  /** Shown when `value` matches no option. */
+  placeholder?: string
+  wrapperClassName?: string
+}) {
+  const selected = groups.flatMap((group) => group.options).find((option) => option.value === value)
+  return (
+    <div data-slot="select" className={cn("relative min-w-0", wrapperClassName)}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            data-slot="select-control"
+            disabled={disabled}
+            className={cn(
+              fieldClasses,
+              "flex h-[var(--control-height)] cursor-pointer items-center truncate ps-3 pe-9 text-start",
+              className
+            )}
+            {...props}
+          >
+            <span className="truncate">{selected?.label ?? placeholder ?? ""}</span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          collisionPadding={8}
+          className="w-(--radix-dropdown-menu-trigger-width) min-w-0"
+        >
+          <DropdownMenuRadioGroup value={value} onValueChange={onValueChange}>
+            {groups.map((group, index) => (
+              <React.Fragment key={group.label ?? index}>
+                {index > 0 && <DropdownMenuSeparator />}
+                {group.label && (
+                  <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{group.label}</DropdownMenuLabel>
+                )}
+                {group.options.map((option) => (
+                  <DropdownMenuRadioItem
+                    key={option.value}
+                    value={option.value}
+                    className="min-h-[var(--control-height)] text-base md:text-sm"
+                    // A long list opens scrolled to the current option.
+                    ref={option.value === value ? (node) => node?.scrollIntoView({ block: "nearest" }) : undefined}
+                  >
+                    {option.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </React.Fragment>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+      />
+    </div>
+  )
+}
+
+export { MenuSelect, NativeSelect }
+export type { MenuSelectGroup, MenuSelectOption }

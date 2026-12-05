@@ -524,35 +524,27 @@ test('clearing an RSVP deletes the session owner row and reports a failed delete
   assert.deepEqual(rows, [show])
 })
 
-test('RSVP insert and repeat write use the session owner and only update granted columns', async () => {
-  let saved
-  const writes = []
+test('RSVP saves through one session-owned function call that never carries a member id', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const calls = []
+  let fail = false
   handleRequest = (url, init) => {
     if (url.pathname.endsWith('/shows')) return Response.json({ date_time: '2099-01-01T00:00:00Z' })
-    assert.equal(url.pathname, '/rest/v1/rsvps')
+    assert.equal(url.pathname, '/rest/v1/rpc/set_my_rsvp', 'no direct write to rsvps from the route')
+    assert.equal(init.method, 'POST')
     const body = JSON.parse(init.body)
-    writes.push(init.method)
-    if (init.method === 'POST') {
-      assert.match(init.headers.get('prefer'), /resolution=ignore-duplicates/)
-      assert.equal(url.searchParams.get('on_conflict'), 'show_id,user_id')
-      assert.equal(body.user_id, member)
-      assert.equal(body.show_id, show)
-      if (saved) return Response.json([])
-      saved = { ...body, id: 'fixture-rsvp' }
-    } else {
-      assert.equal(url.searchParams.get('user_id'), 'eq.' + member)
-      assert.equal(url.searchParams.get('show_id'), 'eq.' + show)
-      assert.deepEqual(Object.keys(body).sort(), ['status', 'updated_at'])
-      Object.assign(saved, body)
-    }
-    return Response.json([saved])
+    calls.push(body)
+    if (fail) return Response.json({ code: 'XX000', message: 'Save failed' }, { status: 500 })
+    return Response.json({ id: 'fixture-rsvp', show_id: body.p_show_id, user_id: member, status: body.p_status })
   }
   for (const status of ['going', 'maybe']) {
     const response = await POST(request('POST', { show_id: show, user_id: 'other', status }))
     assert.equal(response.status, 200)
     assert.equal((await response.json()).status, status)
   }
-  assert.deepEqual(writes, ['POST', 'POST', 'PATCH'])
+  assert.deepEqual(calls, [{ p_show_id: show, p_status: 'going' }, { p_show_id: show, p_status: 'maybe' }])
+  fail = true
+  assert.equal((await POST(request('POST', { show_id: show, status: 'not_going' }))).status, 500)
 })
 
 test('merchandise update of a missing or RLS-hidden row returns 404', async () => {

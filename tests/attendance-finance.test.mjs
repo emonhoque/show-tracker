@@ -25,7 +25,7 @@ const cid = (n) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 let store
 let calls
 const resetStore = () => {
-  store = { rsvps: [], shows: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [] }
+  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [] }
   calls = []
 }
 resetStore()
@@ -83,6 +83,17 @@ const respond = (rows, status, accept) => {
 }
 const handler = async (url, init) => {
   const table = url.pathname.replace('/rest/v1/', '')
+  if (table === 'rpc/set_my_rsvp') {
+    // Mirrors public.set_my_rsvp (MIG-023): upsert the caller's RSVP; Not Going also clears their shared ticket status.
+    const input = JSON.parse(init.body)
+    const viewer = globalThis.routeTestSession.user.id
+    calls.push({ method: 'POST', table, params: url.searchParams, body: input })
+    let row = store.rsvps.find((r) => r.show_id === input.p_show_id && r.user_id === viewer)
+    if (row) Object.assign(row, { status: input.p_status, updated_at: new Date().toISOString() })
+    else store.rsvps.push(row = { id: crypto.randomUUID(), show_id: input.p_show_id, user_id: viewer, name: null, status: input.p_status, updated_at: new Date().toISOString() })
+    if (input.p_status === 'not_going') store.show_ticket_status = store.show_ticket_status.filter((r) => !(r.show_id === input.p_show_id && r.user_id === viewer))
+    return Response.json(row)
+  }
   if (!(table in store)) throw new Error(`fake PostgREST: unknown table ${table}`)
   const method = init?.method ?? 'GET'
   const headers = new Headers(init?.headers)

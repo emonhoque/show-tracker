@@ -59,6 +59,20 @@ export function myTicketFrom(
   }
 }
 
+/**
+ * The member's own show state after an RSVP is saved. Explicitly selecting Not Going resets the shared ticket status
+ * to Unspecified (DEC-126): the server does the same in the RSVP's own transaction, so this only mirrors a committed
+ * result and must run after a successful save. Every other change, including clearing the RSVP, keeps the status.
+ * Private provider, access method and the resolved question are never touched.
+ */
+export function afterRsvp<T extends { myStatus?: 'going' | 'maybe' | 'not_going' | null; myTicket?: MyTicket }>(
+  show: T,
+  status: 'going' | 'maybe' | 'not_going' | null,
+): T {
+  const resets = status === 'not_going' && show.myTicket && show.myTicket.status !== null
+  return { ...show, myStatus: status, ...(resets ? { myTicket: { ...show.myTicket, status: null } } : {}) }
+}
+
 /** Community-visible status by member id, from an embedded read. Only the approved status is carried. */
 export function ticketStatusByMember(statuses: readonly TicketStatusRow[] | null | undefined): Map<string, TicketStatus> {
   const map = new Map<string, TicketStatus>()

@@ -53,31 +53,32 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const changes = { status: statusValidation.sanitizedValue, updated_at: new Date().toISOString() }
-    // PostgREST's merge upsert would also UPDATE the immutable ownership columns.
-    // Ignore a conflicting insert, then update only columns granted by MIG-006.
-    let result = await supabase
-      .from('rsvps')
-      .upsert(
-        { show_id, user_id: user.id, ...changes },
-        { onConflict: 'show_id,user_id', ignoreDuplicates: true }
-      )
-      .select()
-      .maybeSingle()
-
-    if (!result.error && !result.data) {
-      result = await supabase.from('rsvps').update(changes)
-        .eq('show_id', show_id).eq('user_id', user.id).select().maybeSingle()
+    // One database call writes the RSVP and, for an explicit Not Going only, resets the member's own shared ticket
+    // status to Unspecified (DEC-126, MIG-023). Both commit or neither does, so a failure can never leave a Not Going
+    // RSVP with a stale ticket indicator, or a cleared ticket with an unsaved RSVP. The function is SECURITY INVOKER:
+    // the member's own policies decide every write, and it never touches private ticket details or expenses.
+    const { data: saved, error: saveError } = await supabase.rpc('set_my_rsvp', {
+      p_show_id: show_id,
+      p_status: statusValidation.sanitizedValue,
+    })
+    // The function repeats the show and past-show checks above (it is directly callable), so a show deleted or
+    // started between the check and the write still gets the same responses. SQLSTATE: P0002 show not found or not
+    // readable, 55000 past show, 22023 invalid status.
+    if (saveError?.code === 'P0002') {
+      return NextResponse.json({ error: 'Show not found' }, { status: 404 })
     }
-    if (result.error) {
-      console.error('Database error:', result.error)
+    if (saveError?.code === '55000') {
+      return NextResponse.json({ error: 'Cannot RSVP to past shows' }, { status: 409 })
+    }
+    if (saveError?.code === '22023') {
+      return NextResponse.json({ error: 'Invalid RSVP status' }, { status: 400 })
+    }
+    if (saveError || !saved) {
+      console.error('Database error:', saveError)
       return NextResponse.json(
         { error: 'Failed to save RSVP' },
         { status: 500 }
       )
-    }
-    if (!result.data) {
-      return NextResponse.json({ error: 'RSVP was removed concurrently. Please retry.' }, { status: 409 })
     }
 
     // Fire-and-forget badge evaluation so it does not delay the response. The qualification year is
@@ -86,7 +87,7 @@ export async function POST(request: NextRequest) {
       (err) => console.error('[badges] async eval failed:', err),
     )
 
-    return NextResponse.json(result.data)
+    return NextResponse.json(saved)
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json(

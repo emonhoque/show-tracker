@@ -24,10 +24,12 @@ const SHOW = '10000000-0000-4000-8000-000000000001'
 let store
 let calls
 let failRpc
+let failRsvp
 const reset = () => {
-  store = { show_ticket_status: [], show_ticket_private: [], rsvps: [], show_costs: [] }
+  store = { show_ticket_status: [], show_ticket_private: [], rsvps: [], show_costs: [], shows: [] }
   calls = []
   failRpc = null
+  failRsvp = null
 }
 reset()
 
@@ -54,7 +56,27 @@ const handler = async (url, init) => {
     if (body.p_status) store.show_ticket_status.push({ show_id: body.p_show_id, user_id: viewer, status: body.p_status })
     return new Response(null, { status: 204 })
   }
+  if (path === 'rpc/set_my_rsvp') {
+    // Mirrors public.set_my_rsvp (MIG-023): one call upserts the caller's RSVP and, for not_going only, deletes the
+    // caller's shared ticket status. Atomic: a refusal changes nothing.
+    if (failRsvp) return pgError(failRsvp, 'fixture failure')
+    assert.ok(['going', 'maybe', 'not_going'].includes(body.p_status))
+    let row = store.rsvps.find((r) => r.show_id === body.p_show_id && r.user_id === viewer)
+    if (row) row.status = body.p_status
+    else store.rsvps.push(row = { id: 'rsvp-' + store.rsvps.length, show_id: body.p_show_id, user_id: viewer, name: null, status: body.p_status })
+    if (body.p_status === 'not_going') store.show_ticket_status = store.show_ticket_status.filter((r) => !(r.show_id === body.p_show_id && r.user_id === viewer))
+    return Response.json(row)
+  }
   assert.ok(path in store, `fake PostgREST: unknown relation ${path}`)
+  if (method === 'DELETE') {
+    assert.equal(path, 'rsvps', 'only an RSVP is deleted directly (clearing it)')
+    store.rsvps = store.rsvps.filter((row) => !(matches(row, url.searchParams) && row.user_id === viewer))
+    return new Response(null, { status: 204 })
+  }
+  if (method === 'GET' && path === 'shows') {
+    const found = store.shows.filter((row) => matches(row, url.searchParams))
+    return new Headers(init?.headers).get('accept')?.includes('vnd.pgrst.object') && found.length === 1 ? ok(found[0]) : ok(found)
+  }
   if (method === 'GET') {
     // Row-level security: private rows belong to their owner, status rows are readable by members.
     const rows = store[path].filter((row) => matches(row, url.searchParams) && (path !== 'show_ticket_private' || row.user_id === viewer))
@@ -77,6 +99,7 @@ const signInAs = (id) => { globalThis.routeTestSession = { supabase: client, use
 
 const stubs = {
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.routeTestSession',
+  '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => {}',
   'server-only': '',
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
     export default imageModule.default`,
@@ -104,6 +127,8 @@ const providers = await import('../lib/ticket-providers.ts')
 const tickets = await import('../lib/tickets.ts')
 const { summarizeRsvps } = await import('../lib/rsvp-display.ts')
 const route = await import('../app/api/shows/[id]/ticket/route.ts')
+const { POST: rsvpRoute } = await import('../app/api/rsvp/route.ts')
+const { POST: removeRsvpRoute } = await import('../app/api/rsvp/remove/route.ts')
 const { NextRequest } = await import('next/server')
 const { TicketIndicator } = await import('../components/TicketIndicator.tsx')
 const { TicketQuestion } = await import('../components/TicketQuestion.tsx')
@@ -359,6 +384,168 @@ test('independence: ticket records never read or change RSVPs or expenses', asyn
   assert.equal((await put(edit({ status: 'not_yet' }))).status, 200)
 })
 
+// ---- Explicit Not Going resets the ticket status (DEC-126) -----------------------------------------------------
+
+const FUTURE = '2099-01-01T00:00:00Z'
+const PAST = '2020-01-01T00:00:00Z'
+const rsvpReq = (status, extra = {}) => new NextRequest('http://localhost/api/rsvp', { method: 'POST', body: JSON.stringify({ show_id: SHOW, status, ...extra }) })
+const postRsvp = (status, extra) => rsvpRoute(rsvpReq(status, extra))
+const clearRsvp = () => removeRsvpRoute(new NextRequest('http://localhost/api/rsvp/remove', { method: 'POST', body: JSON.stringify({ show_id: SHOW }) }))
+const stored = (viewer = A, show = SHOW) => tickets.myTicketFrom(
+  store.show_ticket_status.filter((r) => r.show_id === show), store.show_ticket_private.filter((r) => r.show_id === show && r.user_id === viewer), viewer)
+const withShow = (date = FUTURE) => { store.shows.push({ id: SHOW, date_time: date, ticket_url: 'https://tickets.example.com/e/1', ticket_provider: 'ticketmaster' }) }
+const myRsvp = (viewer = A) => store.rsvps.find((r) => r.show_id === SHOW && r.user_id === viewer)?.status ?? null
+
+test('Not Going: a secured ticket resets to Unspecified, and only the shared status goes', async () => {
+  reset(); signInAs(A); withShow()
+  await put(edit({ status: 'secured', providerOverride: 'dice' }))
+  store.show_costs.push({ id: 'c1', show_id: SHOW, user_id: A, amount_minor: 5000 })
+  assert.equal((await postRsvp('going')).status, 200)
+  assert.equal(stored().status, 'secured', 'Going keeps it')
+  assert.equal((await postRsvp('maybe')).status, 200)
+  assert.equal(stored().status, 'secured', 'Going to Maybe keeps it')
+  const response = await postRsvp('not_going')
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).status, 'not_going')
+  assert.deepEqual(stored(), { status: null, providerOverride: 'dice', accessMethod: null, questionResolved: true }, 'status reset; override and resolved question kept')
+  assert.equal(store.show_ticket_status.length, 0, 'no community row remains')
+  assert.equal(store.show_ticket_private.length, 1, 'the private record is not deleted')
+  assert.deepEqual(store.show_costs, [{ id: 'c1', show_id: SHOW, user_id: A, amount_minor: 5000 }], 'expenses untouched')
+  assert.ok(calls.filter((c) => c.path.startsWith('rpc/set_my_rsvp') || c.path === 'rsvps').every((c) => !('p_user_id' in (c.body ?? {}))))
+})
+
+test('Not Going: a not-yet-secured and an unspecified ticket both end Unspecified; the access method stays', async () => {
+  reset(); signInAs(A); withShow()
+  await put(edit({ status: 'not_yet', accessMethod: 'guest_list' }))
+  await postRsvp('going')
+  await postRsvp('not_going')
+  assert.deepEqual(stored(), { status: null, providerOverride: null, accessMethod: 'guest_list', questionResolved: true })
+  // Unspecified (never recorded) followed by Not Going creates nothing, so the one-time question is still unasked.
+  reset(); signInAs(A); withShow()
+  assert.equal((await postRsvp('not_going')).status, 200)
+  assert.deepEqual(stored(), tickets.noTicket)
+  assert.equal(store.show_ticket_private.length, 0)
+})
+
+test('Not Going: clearing an RSVP and removing historical attendance preserve the ticket status', async () => {
+  reset(); signInAs(A); withShow()
+  await put(edit({ status: 'secured' }))
+  await postRsvp('going')
+  assert.equal((await clearRsvp()).status, 200)
+  assert.equal(myRsvp(), null)
+  assert.equal(stored().status, 'secured', 'clearing an RSVP keeps the status')
+  // Historical attendance: a past show, Going, then removed with "I was there" toggled off.
+  reset(); signInAs(A); withShow(PAST)
+  await put(edit({ status: 'secured', accessMethod: 'physical' }))
+  assert.equal((await postRsvp('going')).status, 200)
+  assert.equal((await postRsvp('not_going')).status, 409, 'a past show cannot become Not Going, so nothing is reset')
+  assert.equal(stored().status, 'secured')
+  assert.equal((await clearRsvp()).status, 200)
+  assert.deepEqual(stored(), { status: 'secured', providerOverride: null, accessMethod: 'physical', questionResolved: true })
+})
+
+test('Not Going: returning to Going never restores the status, and the answered or dismissed question stays suppressed', async () => {
+  for (const resolve of [() => put(edit({ status: 'secured' })), () => post({ answer: 'dismiss' }), () => post({ answer: 'not_yet' })]) {
+    reset(); signInAs(A); withShow()
+    await resolve()
+    await postRsvp('going')
+    await put(edit({ status: 'secured' }))
+    await postRsvp('not_going')
+    await postRsvp('going')
+    const after = stored()
+    assert.equal(after.status, null, 'Going again does not bring the old status back')
+    assert.equal(after.questionResolved, true, 'a resolved question never reopens (the card opens it only while unresolved)')
+  }
+  // Never answered or dismissed: the existing first-Going prompt behaviour is untouched.
+  reset(); signInAs(A); withShow()
+  await postRsvp('not_going'); await postRsvp('going')
+  assert.equal(stored().questionResolved, false, 'still unasked, so the card asks on this first Going')
+  // And a manual edit remains available whatever the RSVP is.
+  await postRsvp('not_going')
+  assert.equal((await put(edit({ status: 'secured' }))).status, 200)
+  assert.equal(stored().status, 'secured')
+})
+
+test('Not Going: community indicators, the Tickets action and refreshed state all follow the reset', async () => {
+  reset(); signInAs(A); withShow()
+  const show = store.shows[0]
+  await put(edit({ status: 'secured' }))
+  await postRsvp('going')
+  const rows = () => store.rsvps.map((r) => ({ name: null, status: r.status, user_id: r.user_id }))
+  const indicator = () => summarizeRsvps(rows(), new Map(), A, tickets.ticketStatusByMember(store.show_ticket_status)).rsvps
+  assert.equal(indicator().going[0].ticketStatus, 'secured')
+  assert.equal(tickets.ticketAction(show, stored()).label, 'Open Ticketmaster')
+
+  await postRsvp('not_going')
+  assert.equal(indicator().not_going[0].ticketStatus, undefined)
+  await postRsvp('going')
+  assert.equal(indicator().going[0].ticketStatus, undefined, 'no stale indicator after returning to Going')
+  // A refresh or navigation re-reads the stored record: the same corrected state.
+  assert.deepEqual(tickets.ticketAction(show, stored()), { href: show.ticket_url, label: 'Tickets', kind: 'purchase' })
+
+  // The client mirror applies exactly this rule, and only after a saved RSVP.
+  const card = { myStatus: 'going', myTicket: mine('secured', { providerOverride: 'dice', questionResolved: true }) }
+  assert.deepEqual(tickets.afterRsvp(card, 'not_going'), { myStatus: 'not_going', myTicket: mine(null, { providerOverride: 'dice', questionResolved: true }) })
+  assert.deepEqual(tickets.afterRsvp(card, 'maybe'), { myStatus: 'maybe', myTicket: card.myTicket })
+  assert.deepEqual(tickets.afterRsvp(card, null), { myStatus: null, myTicket: card.myTicket }, 'clearing keeps the status')
+  assert.deepEqual(tickets.afterRsvp({ myStatus: null }, 'not_going'), { myStatus: 'not_going' }, 'no ticket record on the card')
+  assert.equal(tickets.afterRsvp(card, 'not_going').myTicket.status, null)
+  assert.equal(card.myTicket.status, 'secured', 'the input is not mutated')
+})
+
+test('Not Going: a failed save reports failure and changes neither the RSVP nor the ticket status', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  reset(); signInAs(A); withShow()
+  await put(edit({ status: 'secured' }))
+  await postRsvp('going')
+  const snapshot = JSON.stringify(store)
+  for (const code of ['XX000', '42501', '23503']) {
+    failRsvp = code
+    const response = await postRsvp('not_going')
+    assert.equal(response.status, 500)
+    assert.deepEqual(await response.json(), { error: 'Failed to save RSVP' }, 'no database detail leaks and success is never reported')
+  }
+  failRsvp = null
+  assert.equal(JSON.stringify(store), snapshot, 'RSVP and ticket status are exactly as before')
+  assert.equal(myRsvp(), 'going')
+  assert.equal(stored().status, 'secured')
+  assert.ok(!calls.some((c) => c.path === 'show_ticket_status' && c.method !== 'GET'), 'the route never writes the ticket status itself, so no partial state is possible')
+})
+
+test('Not Going: the function\'s own refusals (show gone, show started, invalid) keep their API responses and change nothing', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  reset(); signInAs(A); withShow()
+  await put(edit({ status: 'secured' }))
+  await postRsvp('going')
+  const snapshot = JSON.stringify(store)
+  for (const [code, status, error] of [['P0002', 404, 'Show not found'], ['55000', 409, 'Cannot RSVP to past shows'], ['22023', 400, 'Invalid RSVP status']]) {
+    failRsvp = code
+    const response = await postRsvp('not_going')
+    assert.equal(response.status, status, `SQLSTATE ${code}`)
+    assert.deepEqual(await response.json(), { error })
+  }
+  failRsvp = null
+  assert.equal(JSON.stringify(store), snapshot, 'RSVP and ticket status are exactly as before')
+})
+
+test('Not Going: it resets only the caller; another member\'s ticket, private details and a body-supplied id are untouched', async () => {
+  reset(); withShow()
+  signInAs(B); await put(edit({ status: 'secured', accessMethod: 'email' })); await postRsvp('going')
+  signInAs(A); await put(edit({ status: 'secured' })); await postRsvp('going')
+  await postRsvp('not_going', { user_id: B })
+  assert.equal(stored(A).status, null)
+  assert.equal(stored(B).status, 'secured', 'B\'s status survives A\'s Not Going and a spoofed user_id')
+  assert.equal(stored(B).accessMethod, 'email')
+  assert.equal(myRsvp(B), 'going')
+  signInAs(B)
+  await postRsvp('not_going')
+  assert.equal(stored(B).status, null)
+  assert.equal(stored(B).accessMethod, 'email')
+  signedOut()
+  assert.equal((await postRsvp('not_going')).status, 401)
+  signInAs(A)
+})
+
 // ---- Components -----------------------------------------------------------------------------------------------
 
 test('indicator: status is announced and not carried by colour alone', () => {
@@ -449,6 +636,76 @@ test('source: RSVP routes do not write ticket tables, and the duplicate route co
   const duplicate = read('app/api/shows/[id]/duplicate/route.ts')
   assert.match(duplicate, /ticket_provider/)
   assert.ok(!/show_ticket|myTicket|provider_override|access_method/.test(duplicate))
+})
+
+const MIG24 = 'supabase/migrations/20261205160000_ticket_status_minimize_rsvp_validation.sql'
+const sqlBody = (sql, name) => {
+  const from = sql.indexOf(`create or replace function public.${name}(`)
+  assert.ok(from >= 0, `${name} is defined`)
+  return sql.slice(from, sql.indexOf('$$;', sql.indexOf('as $$', from)) + 3)
+}
+
+test('source: the RSVP route saves through the one function, and its final definition (MIG-024) is invoker-only, owner-only, Not Going-only and validates past shows', () => {
+  const route = read('app/api/rsvp/route.ts')
+  assert.match(route, /rpc\('set_my_rsvp'/)
+  assert.ok(!/\.from\('rsvps'\)/.test(route), 'the RSVP is not written outside the transaction')
+  const sql = read(MIG24).replace(/^--.*$/gm, '')
+  const fn = sqlBody(sql, 'set_my_rsvp')
+  assert.match(fn, /security invoker/)
+  assert.match(fn, /set search_path = ''/)
+  assert.ok(!/security\s+definer/i.test(sql))
+  assert.ok(!/service_role/i.test(sql.replace(/revoke all on function[^;]*;/g, '')), 'service_role is only ever revoked')
+  assert.ok(!/show_ticket_private|show_costs/.test(fn), 'private ticket details and expenses are never touched by the RSVP function')
+  assert.match(fn, /if p_status = 'not_going' then\s+delete from public\.show_ticket_status where show_id = p_show_id and user_id = v_user;\s+end if;/)
+  assert.equal((fn.match(/delete from/g) ?? []).length, 1)
+  assert.match(fn, /v_user uuid := auth\.uid\(\)/)
+  // Past-show validation lives in the function and runs before the first write, on absolute instants.
+  assert.match(fn, /from public\.shows s where s\.id = p_show_id;\s+if not found then\s+raise exception 'Show not found' using errcode = 'P0002'/)
+  assert.match(fn, /if v_start < now\(\) and p_status <> 'going' then\s+raise exception 'Cannot RSVP to past shows' using errcode = '55000'/)
+  assert.ok(fn.indexOf("'55000'") < fn.indexOf('insert into public.rsvps'), 'every check precedes the first write')
+  assert.ok(!/time zone|at time|timezone|date_trunc|::date/i.test(fn), 'no wall-clock or time zone conversion')
+  assert.ok(!/create\s+trigger/i.test(sql))
+  assert.match(sql, /grant execute on function public\.set_my_rsvp\(uuid, text\) to authenticated;/)
+})
+
+test('source: MIG-024 removes the shared timestamp atomically, recreates no table, and the application never reads one', () => {
+  const sql = read(MIG24).replace(/^--.*$/gm, '')
+  assert.match(sql, /^begin;$/m)
+  assert.match(sql, /^commit;$/m)
+  assert.ok(sql.indexOf('begin;') < sql.indexOf('create or replace function') && sql.lastIndexOf('commit;') > sql.indexOf('drop column'), 'both function replacements and the column drop sit inside one transaction')
+  const save = sqlBody(sql, 'save_my_ticket')
+  assert.match(save, /security invoker/)
+  assert.match(save, /set search_path = ''/)
+  assert.match(save, /set status = excluded\.status;/)
+  assert.ok(!/show_ticket_status[^;]*updated_at/.test(save.replace(/show_ticket_private[^;]*;/g, '')), 'the shared upsert never references updated_at')
+  assert.equal((sql.match(/alter table/g) ?? []).length, 1)
+  assert.match(sql, /alter table public\.show_ticket_status drop column updated_at;/)
+  assert.ok(!/create\s+table|drop\s+table|drop\s+function|truncate|delete from public\.show_ticket_private|update public\./i.test(sql), 'no table is recreated and no record is rewritten')
+  assert.ok(!/create\s+(policy|index)|drop\s+policy|create\s+trigger/i.test(sql), 'policies, indexes and triggers are untouched')
+  assert.match(sql, /grant execute on function public\.save_my_ticket\(uuid, text, text, text\) to authenticated;/)
+  assert.equal(tickets.TICKET_EMBEDS, 'show_ticket_status(user_id, status), show_ticket_private(question_state, provider_override, access_method)')
+})
+
+test('source: the original MIG-021 to MIG-023 files are exactly as applied to hosted V2 (applied migrations are never edited)', async () => {
+  const { createHash } = await import('node:crypto')
+  const digest = (path) => createHash('sha256').update(read(path).replace(/\r\n/g, '\n')).digest('hex')
+  assert.equal(digest('supabase/migrations/20261205130000_show_ticket_provider.sql'), '156cd82bd67daa9c4b7a99d0bbb57d39a8b6fefe534a49331c36dfe028ce17a0')
+  assert.equal(digest('supabase/migrations/20261205140000_member_ticket_status.sql'), '8058d1290d4eba52de9611ff287efd2be43086cedb2fe90049e9fe549e2e3be2')
+  assert.equal(digest('supabase/migrations/20261205150000_rsvp_not_going_resets_ticket.sql'), '2b7688aede731ef114aa614757c68973ee47137fff4c310ab4c72d87fad62a38')
+})
+
+test('source: the ticket editor and both provider fields use the in-page MenuSelect, and the editor follows the dialog viewport convention', () => {
+  for (const path of ['components/TicketEditorDialog.tsx', 'components/TicketProviderField.tsx']) {
+    assert.match(read(path), /MenuSelect/)
+    assert.ok(!/NativeSelect/.test(read(path)), `${path} must not use a browser-drawn option list`)
+  }
+  const dialog = read('components/TicketEditorDialog.tsx')
+  assert.match(dialog, /max-h-\[calc\(100dvh-2rem\)\] overflow-y-auto sm:max-w-md/, 'capped to the viewport, scrolls inside, keeps the 1rem side margin on phones')
+  const select = read('components/ui/select.tsx')
+  assert.match(select, /--radix-dropdown-menu-trigger-width/)
+  assert.match(select, /DropdownMenuRadioGroup/)
+  assert.match(read('components/ui/dropdown-menu.tsx'), /max-h-\(--radix-dropdown-menu-content-available-height\)[^"]*overflow-y-auto/)
+  assert.match(read('app/dev/ui-kit/UiKit.tsx'), /MenuSelect/, 'the UI Kit shows the new variant')
 })
 
 test('source: Add Show and Edit Show offer the optional provider, and the card keeps one Tickets action', () => {

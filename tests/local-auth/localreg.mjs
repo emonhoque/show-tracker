@@ -124,7 +124,7 @@ for (const [t, [ins, upd]] of Object.entries({
   merch_items: [['user_id', ...MERCH], MERCH],
   merch_item_images: [['merch_item_id', 'image_url', 'display_order'], ['image_url', 'display_order']],
   user_artists: [['user_id', 'artist_id'], []],
-  show_ticket_status: [['show_id', 'user_id', 'status', 'updated_at'], ['status', 'updated_at']],
+  show_ticket_status: [['show_id', 'user_id', 'status'], ['status']],
   show_ticket_private: [['show_id', 'user_id', 'question_state', 'provider_override', 'access_method'], ['provider_override', 'access_method', 'updated_at']],
 })) {
   for (const c of new Set([...ins, ...upd])) allow('col', `public.${t}.${c}`, 'authenticated', (ins.includes(c) ? 'a' : '') + (upd.includes(c) ? 'w' : ''))
@@ -133,7 +133,7 @@ for (const [t, [ins, upd]] of Object.entries({
 const ROUTINES = {
   anon: ['public.get_registration_mode()'],
   authenticated: ['public.get_registration_mode()', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
-    'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)'],
+    'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
@@ -430,7 +430,7 @@ const embedAsM = await rest(`/shows?select=id,show_ticket_status(user_id,status)
 const embedAsA = await rest(`/shows?select=id,show_ticket_status(user_id,status),show_ticket_private(question_state,provider_override,access_method)&id=eq.${TS}`, { token: siA.token })
 rec('LR-11c', 'ticket status through the Data API: another member reads the status of both members but only the shared columns, and none of the private details, directly or through the embed the app uses',
   sA.status < 300 && sM.status < 300 &&
-  statusAsM.status === 200 && statusAsM.json.length === 2 && statusAsM.json.every((r) => Object.keys(r).sort().join() === 'show_id,status,updated_at,user_id') &&
+  statusAsM.status === 200 && statusAsM.json.length === 2 && statusAsM.json.every((r) => Object.keys(r).sort().join() === 'show_id,status,user_id') &&
   privAsM.status === 200 && privAsM.json.length === 1 && privAsM.json[0].access_method === 'email' && privAsA.json.length === 1 && privAsA.json[0].provider_override === 'axs' &&
   embedAsM.json[0].show_ticket_status.length === 2 && embedAsM.json[0].show_ticket_private.length === 1 && embedAsM.json[0].show_ticket_private[0].access_method === 'email' &&
   embedAsA.json[0].show_ticket_private.length === 1 && embedAsA.json[0].show_ticket_private[0].provider_override === 'axs',
@@ -441,14 +441,20 @@ const forgeStatus = await rest('/show_ticket_status', { method: 'POST', body: { 
 const forgePrivate = await rest('/show_ticket_private', { method: 'POST', body: { show_id: TS2, user_id: siA.id, question_state: 'dismissed' }, token: uM.token })
 const patchPrivate = await rest(`/show_ticket_private?user_id=eq.${siA.id}`, { method: 'PATCH', body: { provider_override: null }, token: uM.token, headers: { Prefer: 'return=representation' } })
 const readPrivateColumnOnStatus = await rest(`/show_ticket_status?select=provider_override&show_id=eq.${TS}`, { token: uM.token })
+const readTimestampOnStatus = await rest(`/show_ticket_status?select=updated_at&show_id=eq.${TS}`, { token: uM.token })
+const writeTimestampOnStatus = await rest('/show_ticket_status', { method: 'POST', body: { show_id: TS2, user_id: uM.id, status: 'secured', updated_at: '2020-01-01T00:00:00Z' }, token: uM.token })
+const privOwnTimestamps = await rest(`/show_ticket_private?select=created_at,updated_at&show_id=eq.${TS}`, { token: uM.token })
+const privOtherTimestamps = await rest(`/show_ticket_private?select=created_at,updated_at&user_id=eq.${siA.id}&show_id=eq.${TS}`, { token: uM.token })
 const reopen = await rest(`/show_ticket_private?show_id=eq.${TS}`, { method: 'DELETE', token: siA.token, headers: { Prefer: 'return=representation' } })
-rec('LR-11d', 'ticket status through the Data API: another member cannot change, delete or forge a record (status or private), cannot reach private columns through the shared relation, and an owner cannot delete the private row',
+rec('LR-11d', 'ticket status through the Data API: another member cannot change, delete or forge a record (status or private), cannot reach private columns or any timestamp through the shared relation, private timestamps are owner-only, and an owner cannot delete the private row',
   Array.isArray(patchOther.json) && patchOther.json.length === 0 && Array.isArray(deleteOther.json) && deleteOther.json.length === 0 &&
   forgeStatus.status >= 400 && forgePrivate.status >= 400 && Array.isArray(patchPrivate.json) && patchPrivate.json.length === 0 &&
   readPrivateColumnOnStatus.status >= 400 && reopen.status >= 400 &&
+  readTimestampOnStatus.status >= 400 && writeTimestampOnStatus.status >= 400 &&
+  privOwnTimestamps.status === 200 && privOwnTimestamps.json.length === 1 && privOwnTimestamps.json[0].updated_at && privOtherTimestamps.status === 200 && privOtherTimestamps.json.length === 0 &&
   one(`select status from public.show_ticket_status where user_id = '${siA.id}' and show_id = '${TS}'`).status === 'secured' &&
   Number(psql(`select count(*) from public.show_ticket_status where show_id = '${TS2}'`)) === 0 && Number(psql(`select count(*) from public.show_ticket_private where show_id = '${TS2}'`)) === 0,
-  `patch ${patchOther.json?.length}, delete ${deleteOther.json?.length}, forge ${forgeStatus.status}/${forgePrivate.status}, column ${readPrivateColumnOnStatus.status}, reopen ${reopen.status}`)
+  `patch ${patchOther.json?.length}, delete ${deleteOther.json?.length}, forge ${forgeStatus.status}/${forgePrivate.status}, column ${readPrivateColumnOnStatus.status}, timestamp read/write ${readTimestampOnStatus.status}/${writeTimestampOnStatus.status}, own/other private timestamps ${privOwnTimestamps.json?.length}/${privOtherTimestamps.json?.length}, reopen ${reopen.status}`)
 const anonStatus = await rest('/show_ticket_status?select=*')
 const anonPrivate = await rest('/show_ticket_private?select=*')
 const anonRpc = await saveTicket(undefined, TS, 'secured')
@@ -466,6 +472,59 @@ rec('LR-11f', 'ticket question through the Data API: dismissal is stored once wi
   badStatus.status >= 400 && badShow.status >= 400 && one(`select status from public.show_ticket_status where user_id = '${siA.id}' and show_id = '${TS}'`).status === 'secured' &&
   Number(psql(`select count(*) from public.show_ticket_private where show_id = '00000000-0000-4000-8000-000000000000'`)) === 0,
   `dismiss ${dismissA.status}/${dismissAgain.status}, save ${afterDismiss.status}, bad status ${badStatus.status}, bad show ${badShow.status}`)
+// Not Going resets the shared ticket status in the same transaction as the RSVP (DEC-126, MIG-023), as two real members.
+const setRsvp = (token, show, status) => rpc('set_my_rsvp', { p_show_id: show, p_status: status }, token)
+psql(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ('${TS}', '${siA.id}', 'ticket', 7000)`)
+await saveTicket(siA.token, TS, 'secured', 'axs')
+await saveTicket(uM.token, TS, 'not_yet', null, 'email')
+const aGoing = await setRsvp(siA.token, TS, 'going')
+const aMaybe = await setRsvp(siA.token, TS, 'maybe')
+const afterMaybe = one(`select status from public.show_ticket_status where user_id = '${siA.id}' and show_id = '${TS}'`).status
+const aNotGoing = await setRsvp(siA.token, TS, 'not_going')
+const afterNotGoing = {
+  status: Number(psql(`select count(*) from public.show_ticket_status where user_id = '${siA.id}' and show_id = '${TS}'`)),
+  priv: one(`select question_state, provider_override from public.show_ticket_private where user_id = '${siA.id}' and show_id = '${TS}'`),
+  costs: Number(psql(`select count(*) from public.show_costs where user_id = '${siA.id}' and show_id = '${TS}'`)),
+  rsvp: one(`select status from public.rsvps where user_id = '${siA.id}' and show_id = '${TS}'`).status,
+  other: one(`select status from public.show_ticket_status where user_id = '${uM.id}' and show_id = '${TS}'`).status,
+  otherPriv: one(`select access_method from public.show_ticket_private where user_id = '${uM.id}' and show_id = '${TS}'`).access_method,
+}
+const aBackToGoing = await setRsvp(siA.token, TS, 'going')
+const stayedUnset = Number(psql(`select count(*) from public.show_ticket_status where user_id = '${siA.id}' and show_id = '${TS}'`)) === 0
+await saveTicket(siA.token, TS, 'secured', 'axs')
+await rest(`/rsvps?show_id=eq.${TS}&user_id=eq.${siA.id}`, { method: 'DELETE', token: siA.token })
+const clearedKeepsStatus = one(`select status from public.show_ticket_status where user_id = '${siA.id}' and show_id = '${TS}'`).status === 'secured'
+const mNotGoing = await setRsvp(uM.token, TS, 'not_going')
+const anonRsvp = await setRsvp(undefined, TS, 'not_going')
+const badRsvp = await setRsvp(siA.token, TS, 'bogus')
+const nullRsvp = await setRsvp(siA.token, TS, null)
+rec('LR-11g', 'Not Going through the Data API: one call saves the RSVP and clears only the caller own shared ticket status, keeping private details, the resolved question, expenses and every other member; Going and Maybe, a cleared RSVP and a return to Going leave status as it is; anonymous and invalid calls change nothing',
+  [aGoing, aMaybe, aNotGoing, aBackToGoing, mNotGoing].every((r) => r.status < 300) && afterMaybe === 'secured' &&
+  afterNotGoing.status === 0 && afterNotGoing.priv.provider_override === 'axs' && afterNotGoing.priv.question_state === 'answered' &&
+  afterNotGoing.costs === 1 && afterNotGoing.rsvp === 'not_going' && afterNotGoing.other === 'not_yet' && afterNotGoing.otherPriv === 'email' &&
+  stayedUnset && clearedKeepsStatus &&
+  Number(psql(`select count(*) from public.show_ticket_status where user_id = '${uM.id}' and show_id = '${TS}'`)) === 0 &&
+  one(`select status from public.show_ticket_status where user_id = '${siA.id}' and show_id = '${TS}'`).status === 'secured' &&
+  anonRsvp.status >= 400 && badRsvp.status >= 400 && nullRsvp.status >= 400,
+  `going ${aGoing.status}, maybe ${aMaybe.status} (status ${afterMaybe}), not going ${aNotGoing.status} (status rows ${afterNotGoing.status}), anon ${anonRsvp.status}, invalid ${badRsvp.status}/${nullRsvp.status}`)
+// Past-show validation inside set_my_rsvp (MIG-023), as real members through the Data API.
+const TSP = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Past Ticket Fixture', now() - interval '5 days', 'V', '20:00') returning id`).split('\n')[0]
+await saveTicket(siA.token, TSP, 'secured', 'axs')
+const pastGoing = await setRsvp(siA.token, TSP, 'going')
+const pastMaybe = await setRsvp(siA.token, TSP, 'maybe')
+const pastNotGoing = await setRsvp(siA.token, TSP, 'not_going')
+const pastFirstNotGoing = await setRsvp(uM.token, TSP, 'not_going')
+const pastGhost = await setRsvp(siA.token, '00000000-0000-4000-8000-000000000000', 'going')
+const pastAfter = { rsvp: one(`select status from public.rsvps where user_id = '${siA.id}' and show_id = '${TSP}'`).status,
+  status: one(`select status from public.show_ticket_status where user_id = '${siA.id}' and show_id = '${TSP}'`).status,
+  mRows: Number(psql(`select count(*) from public.rsvps where user_id = '${uM.id}' and show_id = '${TSP}'`)),
+  ghostRows: Number(psql(`select count(*) from public.rsvps where show_id = '00000000-0000-4000-8000-000000000000'`)) }
+const upcomingAfterRefusal = await setRsvp(siA.token, TS2, 'not_going')
+rec('LR-11h', 'past-show RSVP through the Data API: historical Going is accepted; Maybe and Not Going are refused (PostgREST 4xx) and neither the attendance row nor the ticket status changes; a missing show is refused and writes nothing; an upcoming Not Going still works',
+  pastGoing.status < 300 && pastMaybe.status >= 400 && pastNotGoing.status >= 400 && pastFirstNotGoing.status >= 400 && pastGhost.status >= 400 &&
+  /55000|past shows/.test(JSON.stringify(pastNotGoing.json)) && /P0002|not found/i.test(JSON.stringify(pastGhost.json)) &&
+  pastAfter.rsvp === 'going' && pastAfter.status === 'secured' && pastAfter.mRows === 0 && pastAfter.ghostRows === 0 && upcomingAfterRefusal.status < 300,
+  `going ${pastGoing.status}, maybe ${pastMaybe.status}, not going ${pastNotGoing.status}, first not going ${pastFirstNotGoing.status}, ghost ${pastGhost.status}, after ${JSON.stringify(pastAfter)}`)
 psql('delete from public.show_ticket_status; delete from public.show_ticket_private; delete from public.shows')
 
 // legacy isolation inside Invite only

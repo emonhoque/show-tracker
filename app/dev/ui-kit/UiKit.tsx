@@ -57,7 +57,7 @@ import { PasswordInput } from '@/components/ui/password-input'
 import { ProgressBar } from '@/components/ui/progress'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { NativeSelect } from '@/components/ui/select'
+import { MenuSelect, NativeSelect, type MenuSelectGroup } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
@@ -125,6 +125,12 @@ function Specimen({ label, children, className }: { label: string; children: Rea
   )
 }
 
+const menuSelectGroups: MenuSelectGroup[] = [
+  { options: [{ value: '', label: 'Not specified' }] },
+  { label: 'Providers', options: ['Ticketmaster', 'AXS', 'DICE', 'Eventbrite', 'TicketWeb', 'Universe'].map((name) => ({ value: name.toLowerCase(), label: name })) },
+  { label: 'Another way', options: ['Email', 'Physical ticket', 'Guest list', 'Other'].map((name) => ({ value: name.toLowerCase(), label: name })) },
+]
+
 export function UiKit() {
   const { preferences, savePreferences, theme: effectiveAppearance } = useTheme()
   const { showToast } = useToast()
@@ -136,6 +142,7 @@ export function UiKit() {
   const [flag, setFlag] = useState(false)
   const [notify, setNotify] = useState(true)
   const [select, setSelect] = useState('soonest')
+  const [menuSelect, setMenuSelect] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [confirmLoading, setConfirmLoading] = useState(false)
   const [confirmError, setConfirmError] = useState('')
@@ -296,6 +303,9 @@ export function UiKit() {
               <option value="soonest">Date: soonest first</option>
               <option value="latest">Date: latest first</option>
             </NativeSelect>
+          </Field>
+          <Field label="Select (menu)" description="Option list drawn in the page: capped to the viewport and scrollable. Used in dialogs and for grouped lists.">
+            <MenuSelect value={menuSelect} onValueChange={setMenuSelect} groups={menuSelectGroups} />
           </Field>
           <Field label="Textarea" className="md:col-span-2">
             <Textarea rows={3} placeholder="Additional information…" />

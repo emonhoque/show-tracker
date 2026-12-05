@@ -15,7 +15,7 @@ import { AddMerchModal } from '@/components/AddMerchModal'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { matchesAttendance, memberIdentityKey } from '@/lib/rsvp-attendance'
 import type { MemberIdentity, Show, RSVPSummary } from '@/lib/types'
-import type { MyTicket } from '@/lib/tickets'
+import { afterRsvp, type MyTicket } from '@/lib/tickets'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 import { useToast } from '@/components/ui/toast'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
@@ -319,7 +319,8 @@ export default function ShowsPage() {
   }
 
   const updateRSVPs = async (showId: string, status: Show['myStatus']) => {
-    const updateStatus = (shows: Show[]) => shows.map(show => show.id === showId ? { ...show, myStatus: status } : show)
+    // Selecting Not Going resets the shared ticket status on the server in the RSVP's own transaction (DEC-126).
+    const updateStatus = (shows: Show[]) => shows.map(show => show.id === showId ? afterRsvp(show, status ?? null) : show)
     setUpcomingShows(updateStatus)
     setPastShows(updateStatus)
     await refreshAttendance(showId)
