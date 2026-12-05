@@ -1,10 +1,11 @@
 'use client'
 
-import { Copy, Edit, Ellipsis, ExternalLink, Link2, ShoppingBag, Trash2 } from 'lucide-react'
+import { Copy, Edit, Ellipsis, ExternalLink, Link2, ShoppingBag, Ticket, Trash2 } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
 import { ShareShowImage } from '@/components/ShareShowImage'
+import { ticketAction } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
 
 // Apple Music icon as SVG component
@@ -32,6 +33,8 @@ interface ShowActionsProps {
   onDuplicate?: () => void
   onAddMerch?: (show: Show) => void
   onDelete?: (showId: string) => void
+  /** Opens the member's private ticket editor (upcoming shows only). */
+  onEditTicket?: () => void
 }
 
 /**
@@ -42,13 +45,15 @@ interface ShowActionsProps {
  */
 export function ShowActions({
   show, rsvps, isPast, isAdmin = false, hasLineup, loading = false,
-  onCopyInfo, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete,
+  onCopyInfo, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete, onEditTicket,
 }: ShowActionsProps) {
+  // The one existing Tickets action, made context-sensitive by the member's own ticket status (Phase 4A).
+  const tickets = isPast ? null : ticketAction(show, show.myTicket)
   return (
     <div className="show-actions">
-      {show.ticket_url && !isPast && (
+      {tickets && (
         <ActionButton asChild>
-          <a href={show.ticket_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Tickets</a>
+          <a href={tickets.href} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />{tickets.label}</a>
         </ActionButton>
       )}
       {!isPast && <ExportToCalendar show={show} />}
@@ -72,6 +77,7 @@ export function ShowActions({
         <DropdownMenu.DropdownMenuContent align="start">
           <DropdownMenu.DropdownMenuItem onSelect={onCopyInfo}><Copy />Copy info</DropdownMenu.DropdownMenuItem>
           <DropdownMenu.DropdownMenuItem onSelect={onCopyLink}><Link2 />Copy link</DropdownMenu.DropdownMenuItem>
+          {onEditTicket && !isPast && <DropdownMenu.DropdownMenuItem onSelect={onEditTicket}><Ticket />Your ticket</DropdownMenu.DropdownMenuItem>}
           {onEdit && <DropdownMenu.DropdownMenuItem onSelect={() => onEdit(show)}><Edit />Edit</DropdownMenu.DropdownMenuItem>}
           {onDuplicate && !isPast && (
             <DropdownMenu.DropdownMenuItem onSelect={onDuplicate} disabled={loading}><Copy />Duplicate</DropdownMenu.DropdownMenuItem>

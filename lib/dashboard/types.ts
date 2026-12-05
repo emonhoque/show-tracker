@@ -1,4 +1,5 @@
 import type { BadgeCategory } from '@/lib/badge-definitions'
+import type { MyTicket } from '@/lib/tickets'
 
 /**
  * View models for the Home dashboard. Presentation components consume only these
@@ -23,6 +24,9 @@ export interface DashboardShow {
   artworkUrl: string | null
   /** Only a valid destination is rendered as a Tickets action. */
   ticketUrl: string | null
+  /** The show's official ticketing provider key (Phase 4A); the member's own ticket record decides the action. */
+  ticketProvider?: string | null
+  myTicket?: MyTicket
 }
 
 export interface DashboardPlans {

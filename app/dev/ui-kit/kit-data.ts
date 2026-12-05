@@ -1,4 +1,5 @@
 import { memberIdentityKey } from '@/lib/rsvp-attendance'
+import type { TicketStatus } from '@/lib/tickets'
 import type { MemberIdentity, MerchItem, MerchStats, RSVPSummary, Show } from '@/lib/types'
 
 /* Synthetic data for the dev-only UI Kit. Nothing here is real or private. */
@@ -30,14 +31,16 @@ export const syntheticShow: Show = {
   date_time: '2027-06-12T23:00:00Z',
   time_local: '19:00',
   ticket_url: 'https://example.com/tickets',
+  ticket_provider: 'ticketmaster',
   show_artists: [],
   created_at: '2026-01-01T00:00:00Z',
 }
 
-const kitMember = (n: number, displayName: string, photo?: 1 | 2 | 3 | 4): MemberIdentity => ({
+const kitMember = (n: number, displayName: string, photo?: 1 | 2 | 3 | 4, ticketStatus?: TicketStatus): MemberIdentity => ({
   userId: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
   displayName,
   avatarUrl: photo ? `/dev-ui-kit/avatar-${photo}.svg` : null,
+  ...(ticketStatus ? { ticketStatus } : {}),
 })
 /** An unclaimed historical response: no account, so no UUID and no photo. */
 const kitLegacy = (displayName: string): MemberIdentity => ({ userId: null, displayName, avatarUrl: null })
@@ -59,8 +62,9 @@ export const syntheticAttendanceScenarios: ReadonlyArray<{
   {
     id: 'mixed', label: 'Photos, initials fallbacks and all three groups', show: syntheticShow,
     rsvps: {
-      going: [kitMember(1, 'Alex', 1), kitMember(2, 'Sam'), kitMember(4, 'Riley', 3)],
-      maybe: [kitMember(3, 'Jordan', 2), kitMember(5, 'Casey')],
+      // Community ticket status: Secured, Not yet, and Unspecified (no mark). Past shows and Not going never show it.
+      going: [kitMember(1, 'Alex', 1, 'secured'), kitMember(2, 'Sam', undefined, 'not_yet'), kitMember(4, 'Riley', 3)],
+      maybe: [kitMember(3, 'Jordan', 2, 'secured'), kitMember(5, 'Casey')],
       not_going: [kitMember(6, 'Morgan', 4)],
     },
   },

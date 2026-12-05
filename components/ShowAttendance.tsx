@@ -27,7 +27,8 @@ export function ShowAttendance({ rsvps, isPast, variant }: {
             <ul role="list" aria-labelledby={labelId} className="show-attendance-members">
               {members.map((member, index) => (
                 <li key={`${memberIdentityKey(member)}:${index}`}>
-                  <MemberIdentity member={member} size={variant} />
+                  {/* Ticket status is a plan for an upcoming show: Going and Maybe only, never on past shows. */}
+                  <MemberIdentity member={member} size={variant} showTicket={!isPast && value !== 'not_going'} />
                 </li>
               ))}
             </ul>

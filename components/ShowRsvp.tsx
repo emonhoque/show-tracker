@@ -17,6 +17,8 @@ interface ShowRsvpProps {
   onChange: (status: RsvpStatus | null) => void
   /** Compact rows add the expand/collapse control beside the RSVP buttons. */
   expand?: { collapsed: boolean; label: string; onToggle: () => void }
+  /** Ticket question and personal ticket status (Phase 4A), shown beneath the buttons. */
+  children?: React.ReactNode
 }
 
 /**
@@ -24,7 +26,7 @@ interface ShowRsvpProps {
  * buttons (or the single "I was there!" toggle for past shows) and the optional
  * compact-row expander. Selecting the pressed button clears the response.
  */
-export function ShowRsvp({ isPast, status, loading = false, onChange, expand }: ShowRsvpProps) {
+export function ShowRsvp({ isPast, status, loading = false, onChange, expand, children }: ShowRsvpProps) {
   const hintId = useId()
   return (
     <div className="show-rsvp">
@@ -54,6 +56,7 @@ export function ShowRsvp({ isPast, status, loading = false, onChange, expand }: 
           </ActionButton>
         )}
       </div>
+      {children}
     </div>
   )
 }

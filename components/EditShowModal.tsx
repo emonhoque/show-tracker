@@ -10,6 +10,7 @@ import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { Show, ShowArtist } from '@/lib/types'
 import { formatInTimeZone } from 'date-fns-tz'
 import { ShowArtistsManager } from '@/components/ShowArtistsManager'
+import { TicketProviderField } from '@/components/TicketProviderField'
 
 interface EditShowModalProps {
   open: boolean
@@ -27,6 +28,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     city: 'Boston',
     venue: '',
     ticket_url: '',
+    ticket_provider: '',
     google_photos_url: '',
     poster_url: '',
     notes: ''
@@ -52,6 +54,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       city: show.city,
       venue: show.venue,
       ticket_url: show.ticket_url || '',
+      ticket_provider: show.ticket_provider || '',
       google_photos_url: show.google_photos_url || '',
       poster_url: show.poster_url || '',
       notes: show.notes || ''
@@ -285,6 +288,14 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
                   onChange={(e) => handleChange('ticket_url', e.target.value)}
                 placeholder="https://..." />
               </Field>
+            )}
+
+            {!isPast && (
+              <TicketProviderField
+                value={formData.ticket_provider}
+                ticketUrl={formData.ticket_url}
+                onChange={(key) => handleChange('ticket_provider', key)}
+              />
             )}
             
             {isPast && (

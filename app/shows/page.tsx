@@ -15,6 +15,7 @@ import { AddMerchModal } from '@/components/AddMerchModal'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { matchesAttendance, memberIdentityKey } from '@/lib/rsvp-attendance'
 import type { MemberIdentity, Show, RSVPSummary } from '@/lib/types'
+import type { MyTicket } from '@/lib/tickets'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 import { useToast } from '@/components/ui/toast'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
@@ -321,6 +322,17 @@ export default function ShowsPage() {
     const updateStatus = (shows: Show[]) => shows.map(show => show.id === showId ? { ...show, myStatus: status } : show)
     setUpcomingShows(updateStatus)
     setPastShows(updateStatus)
+    await refreshAttendance(showId)
+  }
+
+  // A saved ticket record replaces the member's own copy on the card, and the group list is re-read so the
+  // community indicator beside their name matches. Nothing here touches the RSVP.
+  const updateTicket = async (showId: string, myTicket: MyTicket) => {
+    setUpcomingShows(shows => shows.map(show => show.id === showId ? { ...show, myTicket } : show))
+    await refreshAttendance(showId)
+  }
+
+  const refreshAttendance = async (showId: string) => {
     try {
       const response = await fetch(`/api/rsvps/${showId}`, {
         headers: {
@@ -500,6 +512,7 @@ export default function ShowsPage() {
                     onEdit={handleEditShow}
                     onDelete={handleDeleteShow}
                     onRSVPUpdate={(status) => updateRSVPs(show.id, status)}
+                    onTicketUpdate={(ticket) => updateTicket(show.id, ticket)}
                     onDuplicate={handleDuplicateShow}
                     onAddMerch={viewingPast ? handleAddMerchFromShow : undefined}
                     compact={isCompact}

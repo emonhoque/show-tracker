@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { bostonToUTC } from '@/lib/time'
+import { showProviderSchema } from '@/lib/tickets'
 import { discordService, ShowData } from '@/lib/discord'
 import {
   validateTitle,
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { title, date_local, time_local, city, venue, ticket_url, google_photos_url, poster_url, notes, show_artists } = body
+    const { title, date_local, time_local, city, venue, ticket_url, ticket_provider, google_photos_url, poster_url, notes, show_artists } = body
 
     // Validate and sanitize all inputs
     const titleValidation = validateTitle(title)
@@ -54,6 +55,12 @@ export async function POST(request: NextRequest) {
     }
 
 
+    // Optional official provider: empty means none; anything else must be a registered key. Independent of the URL.
+    const providerValidation = showProviderSchema.safeParse(ticket_provider)
+    if (!providerValidation.success) {
+      return NextResponse.json({ error: 'Unknown ticketing provider' }, { status: 400 })
+    }
+
     const googlePhotosUrlValidation = validateUrl(google_photos_url || '')
     if (!googlePhotosUrlValidation.isValid) {
       return NextResponse.json({ error: googlePhotosUrlValidation.error }, { status: 400 })
@@ -83,6 +90,7 @@ export async function POST(request: NextRequest) {
           city: cityValidation.sanitizedValue,
           venue: venueValidation.sanitizedValue,
           ticket_url: ticketUrlValidation.sanitizedValue || null,
+          ticket_provider: providerValidation.data,
           google_photos_url: googlePhotosUrlValidation.sanitizedValue || null,
           poster_url: posterUrlValidation.sanitizedValue || null,
           notes: notesValidation.sanitizedValue || null,

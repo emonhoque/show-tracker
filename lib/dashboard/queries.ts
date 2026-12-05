@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { BADGE_MAP, getBadgeImageUrl } from '@/lib/badge-definitions'
 import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
+import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { Release } from '@/lib/types'
 import { validTicketUrl } from './format'
 import { selectRecentBadges, selectUpcomingShows } from './selection'
@@ -68,13 +69,16 @@ interface PlanRow {
   venue: string
   city: string
   ticket_url: string | null
+  ticket_provider: string | null
   poster_url: string | null
   rsvps: Array<{ status: string }>
+  show_ticket_status: TicketStatusRow[]
+  show_ticket_private: TicketPrivateRow[]
 }
 
-const planColumns = 'id, title, date_time, time_local, venue, city, ticket_url, poster_url, rsvps!inner(status)'
+const planColumns = `id, title, date_time, time_local, venue, city, ticket_url, ticket_provider, poster_url, rsvps!inner(status), ${TICKET_EMBEDS}`
 
-function toDashboardShow(row: PlanRow): DashboardShow | null {
+function toDashboardShow(row: PlanRow, userId: string): DashboardShow | null {
   const status = row.rsvps[0]?.status
   if (status !== 'going' && status !== 'maybe') return null
   return {
@@ -88,6 +92,8 @@ function toDashboardShow(row: PlanRow): DashboardShow | null {
     status,
     artworkUrl: row.poster_url,
     ticketUrl: validTicketUrl(row.ticket_url),
+    ticketProvider: row.ticket_provider ?? null,
+    myTicket: myTicketFrom(row.show_ticket_status, row.show_ticket_private, userId),
   }
 }
 
@@ -102,6 +108,9 @@ export async function fetchPlans(db: Db, userId: string, now: Date): Promise<Das
     db.from('shows').select(planColumns)
       .eq('rsvps.user_id', userId)
       .in('rsvps.status', statuses)
+      // Only the member's own ticket rows; the private relation is owner-only by RLS as well.
+      .eq('show_ticket_status.user_id', userId)
+      .eq('show_ticket_private.user_id', userId)
       .gte('date_time', now.toISOString())
       .order('date_time', { ascending: true })
       .order('id', { ascending: true })
@@ -111,7 +120,7 @@ export async function fetchPlans(db: Db, userId: string, now: Date): Promise<Das
   const [soonest, soonestGoing] = await Promise.all([upcoming(['going', 'maybe'], 5), upcoming(['going'], 1)])
   const byId = new Map<string, DashboardShow>()
   for (const row of [...must(soonest), ...must(soonestGoing)]) {
-    const show = toDashboardShow(row)
+    const show = toDashboardShow(row, userId)
     if (show && !byId.has(show.id)) byId.set(show.id, show)
   }
   return selectUpcomingShows([...byId.values()], showDay(now))

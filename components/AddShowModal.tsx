@@ -18,6 +18,7 @@ import { Field, FieldError } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { ShowArtist } from '@/lib/types'
 import { ShowArtistsManager } from '@/components/ShowArtistsManager'
+import { TicketProviderField } from '@/components/TicketProviderField'
 
 interface AddShowModalProps {
   open: boolean
@@ -33,6 +34,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded }: AddShowModalPr
     city: 'Boston',
     venue: '',
     ticket_url: '',
+    ticket_provider: '',
     poster_url: '',
     notes: ''
   })
@@ -133,6 +135,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded }: AddShowModalPr
         city: 'Boston',
         venue: '',
         ticket_url: '',
+        ticket_provider: '',
         poster_url: '',
         notes: ''
       })
@@ -314,7 +317,12 @@ export function AddShowModal({ open, onOpenChange, onShowAdded }: AddShowModalPr
                   onChange={(e) => handleChange('ticket_url', e.target.value)}
                 placeholder="https://..." />
               </Field>
-            
+
+            <TicketProviderField
+              value={formData.ticket_provider}
+              ticketUrl={formData.ticket_url}
+              onChange={(key) => handleChange('ticket_provider', key)}
+            />
             
             <ImageDropzone
                 id="poster-upload"

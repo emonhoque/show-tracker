@@ -6,10 +6,12 @@ import type { ShowCost } from '@/lib/costs'
  * Reads behind My Shows and the spending summary (B-43, B-44). Everything is the signed-in member's own,
  * through their session client: RSVPs and expenses are filtered by their id and also by RLS.
  *
- * A show is in a member's year when it has a RSVP of theirs (any status) or a recorded expense of theirs,
- * and its start falls in that Eastern calendar year. Expenses are never gated by RSVP, so removing a
- * RSVP or attendance leaves the show and its expenses here. Annual attribution is by the show's date
- * (no transaction dates).
+ * A show is in a member's year when its start falls in that Eastern calendar year and the member either
+ * has a Going RSVP for it or has recorded an expense on it (regardless of RSVP). A Maybe, a Not Going or
+ * no RSVP without an expense is not listed. Expenses are never gated by RSVP, so removing a RSVP or
+ * attendance leaves a show with expenses here, and removing its last expense (with no Going RSVP) removes
+ * it. `statusByShow` still carries every RSVP status so a listed show with expenses is labelled correctly.
+ * Annual attribution is by the show's date (no transaction dates).
  */
 
 export interface MemberShowRow {
@@ -48,7 +50,8 @@ export async function fetchMemberYear(db: SupabaseClient, userId: string, year: 
 
   const statusByShow = new Map<string, string>((rsvps.data ?? []).map((r) => [r.show_id as string, r.status as string]))
   const allCosts = (costs.data ?? []) as ShowCost[]
-  const showIds = [...new Set([...statusByShow.keys(), ...allCosts.map((c) => c.show_id)])]
+  const goingIds = [...statusByShow].filter(([, status]) => status === 'going').map(([showId]) => showId)
+  const showIds = [...new Set([...goingIds, ...allCosts.map((c) => c.show_id)])]
   if (showIds.length === 0) return { ok: true, shows: [], statusByShow, costs: [] }
 
   const { start, end } = showYearBounds(year)

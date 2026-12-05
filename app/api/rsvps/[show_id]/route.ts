@@ -2,6 +2,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { fetchRsvpMemberIdentities, summarizeRsvps } from '@/lib/rsvp-display'
+import { ticketStatusByMember } from '@/lib/tickets'
 
 export async function GET(
   _request: NextRequest,
@@ -31,9 +32,12 @@ export async function GET(
       )
     }
 
+    // Community-visible status only (the shared relation holds nothing private).
+    const { data: statuses } = await supabase.from('show_ticket_status').select('user_id, status').eq('show_id', show_id)
+
     const rows = data ?? []
     const profiles = await fetchRsvpMemberIdentities(supabase, rows)
-    const { rsvps } = summarizeRsvps(rows, profiles, user.id)
+    const { rsvps } = summarizeRsvps(rows, profiles, user.id, ticketStatusByMember(statuses))
     return NextResponse.json(rsvps, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     console.error('API error:', error)
