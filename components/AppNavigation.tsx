@@ -20,6 +20,13 @@ export function AppNavigation({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="app-shell">
+      {/* First stop for keyboard and screen-reader users (WCAG 2.4.1). Every page's <main> carries id="main-content". */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-chip focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        Skip to content
+      </a>
       <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] lg:top-0 lg:bottom-auto lg:border-t-0 lg:border-b lg:pb-0">
         <div className="mx-auto flex max-w-[var(--app-content-width)] lg:h-16 lg:items-center lg:gap-2 lg:px-4">
           <Link href="/" className="mr-6 hidden shrink-0 font-bold lg:inline-flex">Show Tracker</Link>

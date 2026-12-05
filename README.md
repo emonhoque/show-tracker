@@ -170,7 +170,7 @@ Create a `.env.local` file in the root directory with the following variables:
 | `SPOTIFY_CLIENT_ID` | ✅ | Spotify API client ID | `abc123...` |
 | `SPOTIFY_CLIENT_SECRET` | ✅ | Spotify API client secret | `xyz789...` |
 | `TZ` | ✅ | Your timezone | `America/New_York` |
-| `BLOB_READ_WRITE_TOKEN` | ⚠️ | Vercel Blob storage token | Auto-generated on Vercel |
+| `BLOB_READ_WRITE_TOKEN` | ⚠️ | Vercel Blob read/write token for the store V1 and V2 share (see `docs/v2/BLOB-STORAGE.md`) | `vercel_blob_rw_...` |
 | `DISCORD_BOT_API_URL` | ❌ | Discord webhook URL for notifications | `https://your-bot.com/api` |
 | `CRON_SECRET` | ❌ | Secret for securing cron endpoints | Any random string |
 
@@ -216,6 +216,16 @@ See [GITHUB_ACTIONS_SETUP.md](GITHUB_ACTIONS_SETUP.md) for detailed instructions
    ```bash
    npm run dev
    ```
+
+   To keep the server running in the background with its logs outside `.next` (so `npm run build` never
+   collides with an open log file on Windows), use `npm run preview:start`, `npm run preview:stop` and
+   `npm run preview:status`. Logs go to `.local/preview/` (git-ignored).
+
+   **Tests.** `npm test` runs the guards, the UI Kit access test, the migration regression suite (a fresh database built from
+   `supabase/migrations` in PGlite, including both rollbacks), the MIG-017 verification and the route tests. Real-Auth registration
+   checks need Docker and the Supabase CLI and are separate: `npm run auth-stack:start`, `npm run test:local-auth`,
+   `npm run auth-stack:stop` (see `tests/local-auth/README.md`). They use a throwaway local stack with synthetic data and never touch a
+   hosted project.
 
 6. **Visit** [http://localhost:3000](http://localhost:3000)
 

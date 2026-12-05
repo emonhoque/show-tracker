@@ -19,7 +19,7 @@ export default function HomePage() {
   return (
     <>
       <PageHeader title="Home" />
-      <main className="mx-auto max-w-4xl px-4 py-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-4xl px-4 py-6">
         <p className="text-muted-foreground">Your dashboard is coming in a future update.</p>
         <Button asChild className="mt-4">
           <Link href="/shows">Browse shows</Link>

@@ -126,6 +126,11 @@
     @apply bg-background text-foreground leading-body;
   }
 
+  /* The skip link moves focus to <main id="main-content">; the landmark is not a control, so it gets no ring. */
+  main[tabindex='-1']:focus {
+    outline: none;
+  }
+
   .app-shell {
     --app-nav-bottom: calc(53px + env(safe-area-inset-bottom, 0px));
     --app-sticky-header-offset: calc(61px + env(safe-area-inset-top, 0px));
@@ -304,5 +309,16 @@
 @media (max-width: 639px) {
   .scroll-hint-bounce {
     animation: scroll-hint 1s ease-in-out 0.5s 1;
+  }
+}
+
+/* Radix dialogs and menus animate through data-state variants, which out-rank a plain
+   motion-reduce utility, so reduced motion is honoured here instead. */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='dialog-content'],
+  [data-slot='dialog-overlay'],
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'] {
+    animation: none !important;
   }
 }

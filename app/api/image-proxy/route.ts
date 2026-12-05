@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { isTrustedBlobHost } from '@/lib/blob-store'
 
 // P1-APP-11 / SEC-005: the proxy previously fetched any caller-supplied URL,
 // an open SSRF primitive (internal metadata endpoints, localhost services,
@@ -14,9 +15,6 @@ const ALLOWED_HOSTS = [
   'i.scdn.co',
   'mosaic.scdn.co',
 ] as const
-const ALLOWED_HOST_SUFFIXES = [
-  '.public.blob.vercel-storage.com',
-] as const
 
 const MAX_REDIRECTS = 3
 const FETCH_TIMEOUT_MS = 8000
@@ -25,7 +23,8 @@ const MAX_BYTES = 15 * 1024 * 1024 // 15 MiB
 function isAllowedHost(hostname: string): boolean {
   const host = hostname.toLowerCase()
   if ((ALLOWED_HOSTS as readonly string[]).includes(host)) return true
-  return ALLOWED_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))
+  // Only the trusted Blob store, never an arbitrary Blob store (anyone can create one).
+  return isTrustedBlobHost(host)
 }
 
 /** True if `hostname` is an IPv4 or IPv6 literal (vs. a DNS name). */

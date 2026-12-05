@@ -26,7 +26,10 @@ export async function saveRegistrationMode(input: unknown) {
     p_expected_revision: revision,
   })
   if (error?.code === '42501') return { error: 'Administrator access is required.' }
-  if (error?.code === '40001') {
+  // MIG-016 raises 40001. The optional MIG-018 raises PT409 (HTTP 409) instead, because some PostgREST
+  // versions retry 40001 until the gateway times out. Both mean a stale revision, so the action
+  // works before and after MIG-018.
+  if (error?.code === 'PT409' || error?.code === '40001') {
     return { error: 'Another administrator changed registration settings. Reload before saving.', stale: true }
   }
   const settings = registrationSettingsSchema.safeParse(data)

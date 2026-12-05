@@ -18,7 +18,7 @@ interface ProfileShellProps {
  */
 export function ProfileShell({ title, mainClassName, children }: ProfileShellProps) {
   return (
-    <main className="profile-page">
+    <main id="main-content" tabIndex={-1} className="profile-page">
       <h1 className="sr-only">{title}</h1>
       <ProfileTabs />
       <div className={mainClassName ?? 'profile-main'}>

@@ -254,14 +254,19 @@ export async function DELETE(
 
     // Images will be cascade deleted. RLS (merch_items_delete_own) restricts
     // this to rows the signed-in member owns.
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('merch_items')
       .delete()
       .eq('id', id)
+      .select('id')
 
     if (error) {
       console.error('Database error:', error)
       return NextResponse.json({ error: 'Failed to delete merch item' }, { status: 500 })
+    }
+    // RLS removes nothing for another member's item. Say so instead of reporting a deletion.
+    if (!data || data.length === 0) {
+      return NextResponse.json({ error: 'Merch item not found' }, { status: 404 })
     }
 
     return NextResponse.json({ message: 'Item deleted successfully' })

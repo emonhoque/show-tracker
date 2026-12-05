@@ -1,4 +1,5 @@
 import 'server-only'
+import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { formatNameForDisplay } from '@/lib/validation'
 import type { MemberIdentity, RSVPSummary } from '@/lib/types'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -58,7 +59,8 @@ export function summarizeRsvps(
     const identity: MemberIdentity = {
       userId: row.user_id,
       displayName: row.user_id ? profile?.display_name ?? 'Member' : formatNameForDisplay(row.name ?? 'Unknown'),
-      avatarUrl: profile?.avatar_url ?? null,
+      // Members can write their own row directly, so untrusted hosts never reach other members (L-01).
+      avatarUrl: trustedAvatarUrl(profile?.avatar_url),
     }
     if (Object.hasOwn(rsvps, row.status)) rsvps[row.status].push(identity)
     if (row.user_id === viewerId) myStatus = row.status

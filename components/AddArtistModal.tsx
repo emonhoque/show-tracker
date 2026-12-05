@@ -41,10 +41,10 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
       } else {
         const errorData = await response.json()
         if (response.status === 503) {
-          setSpotifyError(errorData.message || 'Spotify API not configured')
+          setSpotifyError(errorData.error || 'Artist search is unavailable right now')
           showToast({
             title: 'Search Failed',
-            description: errorData.message || 'Spotify API not configured',
+            description: errorData.error || 'Artist search is unavailable right now',
             type: 'error',
             duration: 4000
           })
@@ -104,10 +104,10 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
       } else {
         const errorData = await response.json()
         if (response.status === 503) {
-          setSpotifyError(errorData.message || 'Spotify API not configured')
+          setSpotifyError(errorData.error || 'Artist search is unavailable right now')
           showToast({
             title: 'Add Failed',
-            description: errorData.message || 'Spotify API not configured',
+            description: errorData.error || 'Artist search is unavailable right now',
             type: 'error',
             duration: 4000
           })

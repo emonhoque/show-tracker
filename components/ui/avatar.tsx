@@ -2,6 +2,7 @@
 
 import { useState, type CSSProperties } from 'react'
 import Image from 'next/image'
+import { isTrustedAvatarUrl } from '@/lib/avatar-url'
 import { cn } from '@/lib/utils'
 
 function initials(name: string) {
@@ -18,7 +19,7 @@ export function Avatar({ name, url, size, className }: {
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const image = url && failedUrl !== url && (
-    url.startsWith('https://') || url.startsWith('blob:') || /^\/(?![/\\])/.test(url)
+    isTrustedAvatarUrl(url) || url.startsWith('blob:') || /^\/(?![/\\])/.test(url)
   ) ? url : null
 
   return (

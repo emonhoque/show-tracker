@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import { assertV2SupabaseEnv } from "./lib/supabase/project-guard";
 import { UI_KIT_ROOT } from "./lib/supabase/public-paths";
+import { assertBlobConfigConsistent, trustedBlobHosts } from "./lib/blob-store";
 
 // Fail `next dev` / `next build` unless all four modern Supabase variables
 // are present, well-formed, and target one known V2 project (never V1).
@@ -9,13 +10,18 @@ if (!process.env.CRON_SECRET?.trim()) {
   throw new Error("CRON_SECRET is required to start or build Show Tracker V2");
 }
 
+// Blob store trust (DEC-076). V1 and V2 share one Blob store by owner decision. Stop
+// only if a token for some other store is configured. Reads use the exact trusted host.
+assertBlobConfigConsistent(process.env.BLOB_READ_WRITE_TOKEN);
+const blobHosts = trustedBlobHosts();
+
 function reportOnlyCsp(frameAncestors: "'none'" | "'self'") {
   return [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' data: blob: https://i.scdn.co https://*.public.blob.vercel-storage.com https://*.supabase.co",
+    `img-src 'self' data: blob: https://i.scdn.co ${blobHosts.map((host) => `https://${host}`).join(' ')} https://*.supabase.co`,
     "connect-src 'self' https://*.supabase.co https://fonts.googleapis.com https://fonts.gstatic.com",
     `frame-ancestors ${frameAncestors}`,
     "base-uri 'self'",
@@ -32,12 +38,13 @@ const nextConfig: NextConfig = {
   // Configure allowed image domains
   images: {
     remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'dorosdstv5ifoevu.public.blob.vercel-storage.com',
+      // The trusted shared Blob store, by exact host (lib/blob-store.ts).
+      ...blobHosts.map((hostname) => ({
+        protocol: 'https' as const,
+        hostname,
         port: '',
         pathname: '/**',
-      },
+      })),
       {
         protocol: 'https',
         hostname: 'i.scdn.co',

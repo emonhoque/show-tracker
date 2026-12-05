@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
 import { supabase } from '@/lib/db'
-import { getArtistAlbums, mapSpotifyReleaseToRelease } from '@/lib/spotify'
+import { refreshArtistReleases } from '@/lib/release-refresh'
 
 function isAuthorizedCronRequest(request: NextRequest): boolean {
   const cronSecret = process.env.CRON_SECRET
@@ -42,75 +42,13 @@ export async function GET(request: NextRequest) {
 
     // Check each artist for new releases
     for (const artist of artists) {
-      try {
-        console.log(`Checking releases for ${artist.artist_name}...`)
-        
-        // Fetch latest albums from Spotify
-        const spotifyReleases = await getArtistAlbums(artist.spotify_id, 50)
+      console.log(`Checking releases for ${artist.artist_name}...`)
+      const result = await refreshArtistReleases(supabase, artist)
+      totalNewReleases += result.newReleases ?? 0
+      results.push(result)
 
-        // Filter for recent releases (last 30 days)
-        const thirtyDaysAgo = new Date()
-        thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
-
-        const recentReleases = spotifyReleases.filter(release => {
-          const releaseDate = new Date(release.release_date)
-          return releaseDate >= thirtyDaysAgo
-        })
-
-        if (recentReleases.length > 0) {
-          // Map and insert releases
-          const releasesToInsert = recentReleases.map(release => 
-            mapSpotifyReleaseToRelease(release, artist.id)
-          )
-
-          const { data: newReleases, error: insertError } = await supabase
-            .from('releases')
-            .upsert(releasesToInsert, { 
-              onConflict: 'spotify_id',
-              ignoreDuplicates: false 
-            })
-            .select()
-
-          if (insertError) {
-            console.error(`Error inserting releases for ${artist.artist_name}:`, insertError)
-            results.push({
-              artist: artist.artist_name,
-              status: 'error',
-              error: insertError.message
-            })
-          } else {
-            totalNewReleases += newReleases.length
-            results.push({
-              artist: artist.artist_name,
-              status: 'success',
-              newReleases: newReleases.length
-            })
-          }
-        } else {
-          results.push({
-            artist: artist.artist_name,
-            status: 'no_new_releases',
-            newReleases: 0
-          })
-        }
-
-        // Update artist's last_checked timestamp
-        await supabase
-          .from('artists')
-          .update({ last_checked: new Date().toISOString() })
-          .eq('id', artist.id)
-
-        // Add a small delay to avoid rate limiting
-        await new Promise(resolve => setTimeout(resolve, 100))
-
-      } catch (error) {
-        console.error(`Error checking releases for ${artist.artist_name}:`, error)
-        results.push({
-          artist: artist.artist_name,
-          status: 'error',
-          error: error instanceof Error ? error.message : 'Unknown error'
-        })
-      }
+      // Add a small delay to avoid rate limiting
+      await new Promise(resolve => setTimeout(resolve, 100))
     }
 
     return NextResponse.json({

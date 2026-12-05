@@ -65,7 +65,7 @@ export function AdminWorkspaceLayout({ title, description, children }: {
   children: ReactNode
 }) {
   return (
-    <main className="mx-auto w-full max-w-[var(--app-content-width)] px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-8 lg:pt-7">
+    <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[var(--app-content-width)] px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-8 lg:pt-7">
       <header className="border-b border-border pb-4">
         <Button asChild variant="ghost" className="-ms-2.5 mb-1 px-2.5 text-muted-foreground">
           <Link href="/my-profile/settings"><ArrowLeft aria-hidden="true" /> Settings</Link>

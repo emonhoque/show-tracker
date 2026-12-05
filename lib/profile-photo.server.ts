@@ -2,6 +2,7 @@ import 'server-only'
 import { createHash, randomUUID } from 'node:crypto'
 import { del, put } from '@vercel/blob'
 import sharp from 'sharp'
+import { BlobTargetError, getBlobWriteTarget, isManagedBlobUrl, uploadLandedInTarget } from '@/lib/blob-store.server'
 import { maxAvatarBytes, type AvatarMimeType } from '@/lib/profile-avatar'
 
 const maxInputPixels = 20_000_000
@@ -45,11 +46,14 @@ function avatarPrefix(userId: string) {
   return 'avatars/' + createHash('sha256').update(userId).digest('hex') + '/'
 }
 
+// Only a trusted-store object under this member's own hashed prefix, named as a
+// server-generated UUID .webp, is ever deleted. A photo anywhere else (another
+// host, another member's prefix, a poster or merchandise object) is left alone:
+// replacing or removing it just stops referencing it.
 function ownedBlob(url: string | null, userId: string): url is string {
-  if (!url) return false
+  if (!isManagedBlobUrl(url)) return false
   const parsed = URL.parse(url)
-  if (!parsed || parsed.protocol !== 'https:' || parsed.href !== parsed.origin + parsed.pathname ||
-      !/^[a-z0-9-]+\.public\.blob\.vercel-storage\.com$/.test(parsed.host)) return false
+  if (!parsed || parsed.href !== parsed.origin + parsed.pathname) return false
 
   const prefix = '/' + avatarPrefix(userId)
   return parsed.pathname.startsWith(prefix) &&
@@ -59,8 +63,9 @@ function ownedBlob(url: string | null, userId: string): url is string {
 export async function deleteOwnedBlob(url: string | null, userId: string) {
   if (!ownedBlob(url, userId)) return
   try {
-    // Passing the full URL lets Vercel enforce the store boundary as well.
-    await del(url, { token: process.env.BLOB_READ_WRITE_TOKEN })
+    // The guard refuses a token for any other store. Passing the full URL lets
+    // Vercel enforce the store boundary as well.
+    await del(url, { token: getBlobWriteTarget().token })
   } catch {
     console.error('Could not clean up a profile avatar blob')
   }
@@ -91,12 +96,25 @@ export async function uploadProfilePhoto(bytes: Buffer, type: AvatarMimeType, us
     throw new ProfilePhotoError('Choose a valid, still JPEG, PNG, or WebP image up to 20 megapixels.', 400)
   }
 
+  let target: ReturnType<typeof getBlobWriteTarget>
+  try {
+    target = getBlobWriteTarget()
+  } catch (error) {
+    if (error instanceof BlobTargetError) console.error('Profile photo upload refused: ' + error.message)
+    throw new ProfilePhotoError('Profile photo uploads are unavailable right now.', 503)
+  }
+
   try {
     const blob = await put(avatarPrefix(userId) + randomUUID() + '.webp', image, {
       access: 'public',
       contentType: 'image/webp',
-      token: process.env.BLOB_READ_WRITE_TOKEN,
+      allowOverwrite: false, // the name is a fresh UUID, and an existing object is never replaced
+      token: target.token,
     })
+    if (!uploadLandedInTarget(blob.url, target.host)) {
+      console.error('Profile photo upload returned an unexpected store host')
+      throw new Error('Unexpected store')
+    }
     return blob.url
   } catch {
     throw new ProfilePhotoError('Could not upload your profile photo. Try again.', 503)
