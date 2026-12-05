@@ -14,6 +14,14 @@ npm run test:auth -- --keep   # leaves the stack running afterwards
 provisioning; invitation preservation; legacy-identity isolation; existing-member recovery while Closed; concurrent policy
 changes and in-flight registration; the stale-revision `409` answer; and that the fresh database was built from exactly
 one baseline migration.
+**ACL guard (LR-50 to LR-56).** Also checks privileges, on this stack because it keeps Supabase's broad local default
+privileges (the worst case; hosted is narrower). Every non-owner privilege on a table, column, sequence, routine and the
+`private` schema must be on the allowlist at the top of `localreg.mjs`, so a *new* object with default privileges is
+flagged; hard rules (RLS, invoker-only views, no materialized views, no TRUNCATE/REFERENCES/TRIGGER/MAINTAIN, no PUBLIC
+routine execution, fixed `search_path` on SECURITY DEFINER) hold whatever the allowlist says. Controlled negative tests
+(each rolled back) show omitted revokes and tampering are caught; a positive control shows a correct migration passes. A
+migration that adds an object the application uses must add its deliberate privileges to the allowlist in the same change
+(rules: `docs/v2/DATABASE.md` section 2).
 **What it is not.** Hosted verification. Google and Discord cannot run on a local stack, and the hosted Auth version and
 mail provider are not compared. The application is not run against it and the hosted-project guard
 (`lib/supabase/project-guard.ts`) is untouched.

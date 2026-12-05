@@ -114,16 +114,6 @@ export async function getArtistAlbums(artistId: string, limit: number = 50): Pro
   return items.filter(item => item.album_type === 'album' || item.album_type === 'single')
 }
 
-/**
- * @deprecated Removed in February 2026 Spotify API changes.
- * GET /browse/new-releases is no longer available.
- * Use getArtistAlbums() per-artist instead.
- */
-export async function getNewReleases(_limit: number = 50): Promise<SpotifyRelease[]> {
-  console.warn('getNewReleases() is no longer available — GET /browse/new-releases was removed in Feb 2026')
-  return []
-}
-
 export function mapSpotifyArtistToArtist(spotifyArtist: SpotifyArtist, createdBy?: string) {
   return {
     artist_name: spotifyArtist.name,
