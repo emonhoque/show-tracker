@@ -37,9 +37,11 @@ interface ShowCardProps {
   headingLevel?: 'h1' | 'h2'
   /** Hide the "Part of <series>" link where the surrounding page already names the series (series card, series page). */
   hideSeries?: boolean
+  /** Offers "Remove from series" in the actions menu. Passed only by the series page, so no other card shows it. */
+  onRemoveFromSeries?: (show: Show) => void
 }
 
-export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false }: ShowCardProps) {
+export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, onRemoveFromSeries }: ShowCardProps) {
   const {
     loading, userStatus, ticket, showQuestion, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLink, handleDuplicate,
@@ -163,6 +165,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             onDelete={onDelete}
             onEditTicket={() => openTicketEditor('menu')}
             detailHref={detailHref}
+            onRemoveFromSeries={onRemoveFromSeries}
           />
         )}
       </div>

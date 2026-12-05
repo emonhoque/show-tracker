@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowRight, Copy, Edit, Ellipsis, ExternalLink, Link2, ShoppingBag, Ticket, Trash2 } from 'lucide-react'
+import { ArrowRight, Copy, Edit, Ellipsis, ExternalLink, Link2, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
@@ -38,6 +38,8 @@ interface ShowActionsProps {
   onEditTicket?: () => void
   /** The canonical show page; adds "Open show page" to the menu. Omit on the show page itself. */
   detailHref?: string
+  /** Adds "Remove from series" to the menu. Passed only where the card is listed on its own series page. */
+  onRemoveFromSeries?: (show: Show) => void
 }
 
 /**
@@ -48,7 +50,7 @@ interface ShowActionsProps {
  */
 export function ShowActions({
   show, rsvps, isPast, isAdmin = false, hasLineup, loading = false,
-  onCopyInfo, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref,
+  onCopyInfo, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries,
 }: ShowActionsProps) {
   // The one existing Tickets action, made context-sensitive by the member's own ticket status (Phase 4A).
   const tickets = isPast ? null : ticketAction(show, show.myTicket)
@@ -90,6 +92,9 @@ export function ShowActions({
           )}
           {isPast && onAddMerch && (
             <DropdownMenu.DropdownMenuItem onSelect={() => onAddMerch(show)}><ShoppingBag />Add merch</DropdownMenu.DropdownMenuItem>
+          )}
+          {onRemoveFromSeries && (
+            <DropdownMenu.DropdownMenuItem onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from series</DropdownMenu.DropdownMenuItem>
           )}
           {isAdmin && onDelete && (
             <DropdownMenu.DropdownMenuItem variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />Delete</DropdownMenu.DropdownMenuItem>
