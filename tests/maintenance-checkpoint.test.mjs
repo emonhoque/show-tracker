@@ -214,7 +214,7 @@ test('the account menu replaces the direct Settings link in the desktop navigati
     assert.match(source, /<AccountMenu/, file)
     assert.doesNotMatch(source, /Profile settings/, `${file} no longer links straight to Settings`)
   }
-  for (const file of ['../app/shows/page.tsx', '../app/music/page.tsx', '../components/PageHeader.tsx', '../components/ui/page-title-bar.tsx', '../components/ProfileTabs.tsx']) {
+  for (const file of ['../app/shows/page.tsx', '../app/music/page.tsx', '../components/ui/page-title-bar.tsx', '../components/ProfileTabs.tsx']) {
     assert.doesNotMatch(read(file), /AccountMenu/, `${file}: no account menu on other mobile headers`)
   }
   assert.match(read('../app/my-profile/settings/page.tsx'), /<section id="appearance" aria-labelledby="appearance-heading"/)

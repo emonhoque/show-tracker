@@ -1,4 +1,4 @@
-import type { MerchCategory, MerchCondition, PurchaseSource } from '@/lib/types'
+import type { MerchCategory, PurchaseSource } from '@/lib/types'
 
 // ── Category definitions ────────────────────────────────
 export const MERCH_CATEGORIES: { value: MerchCategory; label: string }[] = [
@@ -20,18 +20,6 @@ export function getCategoryLabel(category: string): string {
   return MERCH_CATEGORIES.find(c => c.value === category)?.label || category
 }
 
-// ── Condition definitions ───────────────────────────────
-export const MERCH_CONDITIONS: { value: MerchCondition; label: string }[] = [
-  { value: 'new', label: 'New' },
-  { value: 'good', label: 'Good' },
-  { value: 'worn', label: 'Worn' },
-  { value: 'sealed', label: 'Sealed' },
-]
-
-export function getConditionLabel(condition: string): string {
-  return MERCH_CONDITIONS.find(c => c.value === condition)?.label || condition
-}
-
 // ── Purchase source definitions ─────────────────────────
 export const PURCHASE_SOURCES: { value: PurchaseSource; label: string }[] = [
   { value: 'concert', label: 'Concert' },
@@ -40,10 +28,6 @@ export const PURCHASE_SOURCES: { value: PurchaseSource; label: string }[] = [
   { value: 'gift', label: 'Gift' },
   { value: 'other', label: 'Other' },
 ]
-
-export function getSourceLabel(source: string): string {
-  return PURCHASE_SOURCES.find(s => s.value === source)?.label || source
-}
 
 // ── Price helpers (mirror lib/costs.ts pattern) ─────────
 export function formatPriceMinor(amountMinor: number): string {
