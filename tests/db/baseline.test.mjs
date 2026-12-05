@@ -1104,7 +1104,7 @@ ok('deleting the series changed no RSVP, attendance, expense, badge, ticket reco
 // MIG-028 is applied on hosted V2 and is not edited, and its CHECK has no case-sensitive scheme test (unlike
 // profiles_avatar_url_trusted), so it also accepts an upper-case scheme that the application refuses. That difference is
 // one-directional (the application is stricter) and still names the trusted host. The same holds for non-ASCII whitespace
-// in the path (a no-break space): JavaScript S refuses it, the database [[:space:]] class is locale dependent.
+// in the path (a no-break space): JavaScript \S refuses it, the database [[:space:]] class is locale dependent.
 const { isTrustedBlobUrl } = await import('../../lib/blob-store.ts')
 const H = `${STORE}.public.blob.vercel-storage.com`
 const artworkMatrix = [
