@@ -781,3 +781,83 @@ test('Remove from series is offered only where a card is on its own series page'
     assert.ok(!/onRemoveFromSeries/.test(readFileSync(new URL(path, root), 'utf8')), `${path} never passes the callback`)
   }
 })
+
+test('Series field: archived series (every date started) stay out of the list until asked for, and the show\'s own series is never lost', async (t) => {
+  const { SeriesField } = await import(new URL('components/SeriesField.tsx', root).href)
+  const row = (id, name, count, first, last) => ({ id, name, description: null, artwork_url: null, show_count: count, first_date: first, last_date: last })
+  const ACTIVE = row('30000000-0000-4000-8000-0000000000a1', 'Spring Run', 2, '2020-01-05T01:00:00Z', '2099-01-05T01:00:00Z')
+  const EMPTY = row('30000000-0000-4000-8000-0000000000a2', 'Planned Tour', 0, null, null)
+  const OLD_A = row('30000000-0000-4000-8000-0000000000a3', 'Old Tour', 3, '2019-01-05T01:00:00Z', '2019-02-05T01:00:00Z')
+  const OLD_B = row('30000000-0000-4000-8000-0000000000a4', 'Last Year Festival', 1, '2020-06-05T01:00:00Z', '2020-06-05T01:00:00Z')
+  const doc = () => globalThis.document
+  const win = () => doc().defaultView
+  const field = (props) => async () => ({ default: () => createElement(SeriesField, { value: '', onChange() {}, ...props }) })
+  const routes = (series) => ({ '/api/series': json({ series }) })
+  const labels = () => [...doc().querySelectorAll('[role="menuitemradio"]')].map((item) => item.textContent.trim())
+  const open = async (view) => {
+    win().HTMLElement.prototype.scrollIntoView ??= () => {} // jsdom has none; the open menu scrolls its selected item into view
+    const trigger = view.container.querySelector('[data-slot="select-control"]')
+    await act(async () => { trigger.dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    await view.settle()
+  }
+  const close = async (view) => { await act(async () => { doc().dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Escape', bubbles: true })) }); await view.settle() }
+  const toggle = (view) => [...view.container.querySelectorAll('button')].find((button) => /archived series/.test(button.textContent))
+
+  // Default view (Add Show): active and empty series only; the archived ones are behind an unobtrusive link with a count.
+  await mount(t, field({}), routes([ACTIVE, EMPTY, OLD_A, OLD_B]), async (view) => {
+    assert.equal(toggle(view).textContent.trim(), 'Show archived series (2)')
+    await open(view)
+    const shown = labels()
+    assert.ok(shown.some((label) => /^Spring Run/.test(label)), 'a series with an upcoming date is active')
+    assert.ok(shown.some((label) => /^Planned Tour \(no dates yet\)/.test(label)), 'a series with no shows is active')
+    assert.ok(!shown.some((label) => /Old Tour|Last Year Festival/.test(label)), 'archived series are hidden by default')
+    assert.ok(shown.includes('None') && shown.some((label) => /Create new series/.test(label)))
+    await close(view)
+
+    await view.click('Show archived series (2)')
+    assert.equal(toggle(view).textContent.trim(), 'Hide archived series')
+    await open(view)
+    assert.ok(labels().some((label) => /^Old Tour/.test(label)) && labels().some((label) => /^Last Year Festival/.test(label)), 'revealed on request')
+    assert.match(doc().querySelector('[role="menu"]').textContent, /Archived/, 'under their own heading')
+    await close(view)
+    await view.click('Hide archived series')
+    await open(view)
+    assert.ok(!labels().some((label) => /Old Tour/.test(label)), 'hidden again')
+    await close(view)
+  })
+
+  // Edit Show of a historical show: its own archived series stays listed and selected without revealing the rest.
+  await mount(t, field({ value: OLD_A.id, current: { id: OLD_A.id, name: OLD_A.name, description: null, artwork_url: null } }), routes([ACTIVE, OLD_A, OLD_B]), async (view) => {
+    assert.match(view.container.querySelector('[data-slot="select-control"]').textContent, /Old Tour/, 'the assigned series is still the selected value')
+    assert.equal(toggle(view).textContent.trim(), 'Show archived series (1)', 'only the other archived series is counted as hidden')
+    await open(view)
+    assert.ok(labels().some((label) => /^Old Tour/.test(label)), 'the current series is listed')
+    assert.ok(!labels().some((label) => /Last Year Festival/.test(label)))
+    await close(view)
+  })
+
+  // Even if the list cannot be loaded, the current series stays selectable (unchanged behaviour).
+  await mount(t, field({ value: OLD_A.id, current: { id: OLD_A.id, name: OLD_A.name, description: null, artwork_url: null } }), { '/api/series': () => failure() }, async (view) => {
+    await open(view)
+    assert.ok(labels().includes('Old Tour'))
+    assert.ok(!toggle(view))
+  })
+
+  // Add date on an archived series (series page): the preselected archived series is listed and selected.
+  await mount(t, field({ value: OLD_B.id }), routes([ACTIVE, OLD_A, OLD_B]), async (view) => {
+    assert.match(view.container.querySelector('[data-slot="select-control"]').textContent, /Last Year Festival/)
+    assert.equal(toggle(view).textContent.trim(), 'Show archived series (1)')
+  })
+
+  // Choosing a revealed archived series reports it; no archived series means no link at all.
+  let chosen = null
+  await mount(t, field({ onChange: (id) => { chosen = id } }), routes([ACTIVE, OLD_A]), async (view) => {
+    await view.click('Show archived series (1)')
+    await open(view)
+    const item = [...doc().querySelectorAll('[role="menuitemradio"]')].find((entry) => /^Old Tour/.test(entry.textContent.trim()))
+    await act(async () => { item.dispatchEvent(new (win().MouseEvent)('click', { bubbles: true })) })
+    await view.settle()
+    assert.equal(chosen, OLD_A.id)
+  })
+  await mount(t, field({}), routes([ACTIVE, EMPTY]), async (view) => assert.ok(!toggle(view), 'nothing archived: no extra control'))
+})

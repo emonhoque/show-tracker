@@ -128,6 +128,21 @@ test('series: summaries count individual shows and Eastern spans; artwork falls 
   assert.equal(series.seriesArtwork({ artwork_url: null }, [shows[2]], now), null)
 })
 
+test('series: archived means every show has started, by the show-start boundary, derived from dates only', () => {
+  const now = new Date('2027-01-05T12:00:00Z')
+  const entry = (count, last) => ({ show_count: count, last_date: last })
+  assert.equal(series.isSeriesArchived(entry(0, null), now), false, 'no shows: active')
+  assert.equal(series.isSeriesArchived(entry(1, '2027-01-02T01:00:00Z'), now), true, 'the only show has started: archived')
+  assert.equal(series.isSeriesArchived(entry(3, '2027-01-10T01:00:00Z'), now), false, 'any upcoming show: active')
+  assert.equal(series.isSeriesArchived(entry(2, '2027-01-05T11:59:59Z'), now), true)
+  assert.equal(series.isSeriesArchived(entry(2, '2027-01-05T12:00:00Z'), now), false, 'a show starting exactly now has not started (hasShowStarted is strict)')
+  // Adding an upcoming date reopens an archived series with no stored state: the same function over the new last date.
+  assert.equal(series.isSeriesArchived(entry(3, '2027-02-01T01:00:00Z'), now), false)
+  // No stored flag anywhere: no column, migration or job for it.
+  assert.ok(!/archiv/i.test(readFileSync(new URL('../supabase/migrations/20261205180000_show_series.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '')))
+  assert.ok(!/archiv/i.test(readFileSync(new URL('../app/api/series/route.ts', import.meta.url), 'utf8')), 'the list route returns dates, not a stored status')
+})
+
 test('series validation: names, descriptions and artwork follow the database rules', () => {
   assert.equal(series.seriesCreateSchema.safeParse({ name: '  Tour  ' }).data.name, 'Tour')
   assert.equal(series.seriesCreateSchema.safeParse({ name: 'T', description: '', artwork_url: '' }).data.description, null)

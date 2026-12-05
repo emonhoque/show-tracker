@@ -91,6 +91,16 @@ const monthDay = (value: string) => new Date(`${showDay(value)}T00:00:00Z`)
   .toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const year = (value: string) => showDay(value).slice(0, 4)
 
+/**
+ * A series is archived once every one of its shows has started: it has at least one show and its latest one is past,
+ * by the same instant comparison as everywhere else (`hasShowStarted`). A series with no shows, or with any upcoming
+ * show, is active. Derived from the show dates on every read (no column, job or stored flag), so adding an upcoming
+ * date to an archived series makes it active again by itself and nothing is ever moved or deleted.
+ */
+export function isSeriesArchived(series: { show_count: number; last_date: string | null }, now: Date = new Date()): boolean {
+  return series.show_count > 0 && series.last_date !== null && hasShowStarted(series.last_date, now)
+}
+
 /** "Dec 14", "Dec 14 – Dec 18", or with years when the dates span or leave the current year. */
 export function formatDateSpan(first: string, last: string, now: Date = new Date()): string {
   const withYear = year(first) !== year(last) || year(first) !== showDay(now).slice(0, 4)
