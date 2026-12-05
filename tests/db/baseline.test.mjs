@@ -197,6 +197,8 @@ await as('anon', null, async () => {
 // B-22: a member's earned secret badge, with the metadata the evaluator stores for it.
 await db.exec(`insert into public.user_badges (user_id, badge_key, metadata) values
   ('${BOB}', 'secret_fixture', '{"artist_name":"Fixture Artist","spotify_id":"sp-secret"}'::jsonb)`)
+// B-43: another member's expense, which Alex must never be able to see, edit or delete.
+await db.exec(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ('${S2}', '${BOB}', 'ticket', 777)`)
 console.log('RLS / grants: member (Alex)')
 await as('authenticated', ALEX, async () => {
   ok('member reads shows', (await q('select count(*)::int c from shows'))[0].c === 2)
@@ -220,6 +222,20 @@ await as('authenticated', ALEX, async () => {
   ok('can update only own RSVP', (await q(`select count(*)::int c from rsvps where show_id='${S2}' and status='maybe'`))[0].c === 1)
   await db.exec(`insert into show_costs (show_id, user_id, category, amount_minor) values ('${S2}', '${ALEX}', 'travel', 1200)`)
   await expectError('cannot add expense for another user', `insert into show_costs (show_id, user_id, category, amount_minor) values ('${S2}', '${BOB}', 'travel', 1)`, /row-level security/)
+  // B-43: expenses depend on ownership and membership only, never on an RSVP or attendance.
+  await db.exec(`insert into shows (title, date_time, venue, time_local) values ('Expense only', now() - interval '1 day', 'V', '19:00')`)
+  const expenseOnly = (await q(`select id from shows where title = 'Expense only'`))[0].id
+  await db.exec(`insert into show_costs (show_id, user_id, category, amount_minor) values ('${expenseOnly}', '${ALEX}', 'ticket', 4500)`)
+  ok('member can record an expense for a show with no RSVP', (await q(`select count(*)::int c from show_costs where show_id = '${expenseOnly}'`))[0].c === 1)
+  await db.exec(`update show_costs set amount_minor = 5000 where show_id = '${expenseOnly}'`)
+  ok('member can edit that expense', (await q(`select amount_minor from show_costs where show_id = '${expenseOnly}'`))[0].amount_minor === 5000)
+  await db.exec(`insert into rsvps (show_id, user_id, status) values ('${expenseOnly}', '${ALEX}', 'going')`)
+  await db.exec(`delete from rsvps where show_id = '${expenseOnly}' and user_id = '${ALEX}'`)
+  ok('removing the RSVP (attendance) leaves the expense readable', (await q(`select count(*)::int c from show_costs where show_id = '${expenseOnly}'`))[0].c === 1)
+  await db.exec(`delete from show_costs where show_id = '${expenseOnly}'`)
+  ok('member can delete that expense with no RSVP', (await q(`select count(*)::int c from show_costs where show_id = '${expenseOnly}'`))[0].c === 0)
+  ok("another member's expense is invisible to edit or delete", (await q(`update show_costs set amount_minor = 1 where user_id = '${BOB}' returning id`)).length === 0
+    && (await q(`delete from show_costs where user_id = '${BOB}' returning id`)).length === 0)
   await db.exec(`insert into shows (title, date_time, venue, time_local) values ('New', now(), 'V', '19:00')`)
   ok('member can create show', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 1)
   await db.exec(`delete from shows where title = 'New'`)
@@ -246,6 +262,7 @@ await as('authenticated', MAL, async () => {
   await expectError('profile-less account cannot insert show', `insert into shows (title, date_time, venue, time_local) values ('X', now(), 'V', '19:00')`, /row-level security/)
 })
 await as('service_role', null, async () => {
+  ok("another member's expenses were not changed by a member (B-43)", (await q(`select sum(amount_minor)::int s, count(*)::int c from show_costs where user_id = '${BOB}'`))[0].s === 7777)
   ok('service_role still reads every badge row (B-22)', (await q('select count(*)::int c from user_badges'))[0].c === 4)
   ok('service_role reads secret badges', (await q('select count(*)::int c from secret_badge_definitions'))[0].c === 1)
   await q("insert into artists (artist_name, spotify_id) values ('Guard Test Artist', 'guardtest000000000000x')")

@@ -1,13 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { isAttended } from '@/lib/attendance'
+import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
 import {
   getCategoryLabel,
   getCategoryEmoji,
   minorToDollars,
+  spendingTotals,
   type CostCategory,
   type CostsSummary,
 } from '@/lib/costs'
 
+/**
+ * The member's spending for one Eastern calendar year, by the show's date (B-43, B-44):
+ * `total_spend` is every recorded expense (attended, missed, upcoming, no RSVP); the average and
+ * the attended count use only past shows with a Going RSVP, and `attended_spend` is their spending.
+ * Category and ranking breakdowns describe the recorded spending.
+ */
 export async function GET(request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
@@ -15,94 +24,26 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { searchParams } = new URL(request.url)
-    const yearParam = searchParams.get('year')
-
-    const year = yearParam ? parseInt(yearParam) : new Date().getFullYear()
-    if (isNaN(year) || year < 2020 || year > 2100) {
+    const now = new Date()
+    const year = requestedYear(new URL(request.url).searchParams.get('year'), now)
+    if (year === null) {
       return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
     }
 
-    const startDate = `${year}-01-01T00:00:00Z`
-    const endDate = `${year + 1}-01-01T00:00:00Z`
-
-    const { data: rsvps, error: rsvpError } = await supabase
-      .from('rsvps')
-      .select('show_id')
-      .eq('user_id', user.id)
-      .eq('status', 'going')
-
-    if (rsvpError) {
-      console.error('Error fetching RSVPs:', rsvpError)
-      return NextResponse.json({ error: 'Failed to fetch RSVPs' }, { status: 500 })
+    const data = await fetchMemberYear(supabase, user.id, year)
+    if (!data.ok) {
+      return NextResponse.json({ error: data.message }, { status: 500 })
     }
+    const { shows, statusByShow, costs } = data
 
-    const emptySummary: CostsSummary = {
-      year,
-      total_spend: 0,
-      total_shows_with_costs: 0,
-      total_attended_shows: 0,
-      average_per_show: 0,
-      spend_by_category: [],
-      most_expensive_show: null,
-      cheapest_show: null,
-      cost_per_artist: null,
-    }
+    const totals = spendingTotals(shows, statusByShow, costs, now)
 
-    if (!rsvps || rsvps.length === 0) {
-      return NextResponse.json(emptySummary)
-    }
-
-    const showIds = rsvps.map(r => r.show_id)
-
-    const { data: shows, error: showsError } = await supabase
-      .from('shows')
-      .select('id, title, date_time, show_artists')
-      .in('id', showIds)
-      .gte('date_time', startDate)
-      .lt('date_time', endDate)
-
-    if (showsError) {
-      console.error('Error fetching shows:', showsError)
-      return NextResponse.json({ error: 'Failed to fetch shows' }, { status: 500 })
-    }
-
-    if (!shows || shows.length === 0) {
-      return NextResponse.json(emptySummary)
-    }
-
-    const attendedShowIds = shows.map(s => s.id)
-
-    const { data: costs, error: costsError } = await supabase
-      .from('show_costs')
-      .select('*')
-      .eq('user_id', user.id)
-      .in('show_id', attendedShowIds)
-
-    if (costsError) {
-      console.error('Error fetching costs:', costsError)
-      return NextResponse.json({ error: 'Failed to fetch costs' }, { status: 500 })
-    }
-
-    let totalCents = 0
     const categoryTotalsCents: Record<string, number> = {}
     const showTotalsCents: Record<string, number> = {}
-
-    for (const cost of (costs || [])) {
-      totalCents += cost.amount_minor
-
-      if (!categoryTotalsCents[cost.category]) {
-        categoryTotalsCents[cost.category] = 0
-      }
-      categoryTotalsCents[cost.category] += cost.amount_minor
-
-      if (!showTotalsCents[cost.show_id]) {
-        showTotalsCents[cost.show_id] = 0
-      }
-      showTotalsCents[cost.show_id] += cost.amount_minor
+    for (const cost of costs) {
+      categoryTotalsCents[cost.category] = (categoryTotalsCents[cost.category] ?? 0) + cost.amount_minor
+      showTotalsCents[cost.show_id] = (showTotalsCents[cost.show_id] ?? 0) + cost.amount_minor
     }
-
-    const totalSpend = minorToDollars(totalCents)
 
     const spendByCategory = Object.entries(categoryTotalsCents)
       .map(([category, cents]) => ({
@@ -120,46 +61,34 @@ export async function GET(request: NextRequest) {
       const [maxShowId, maxCents] = sorted[0]
       const maxShow = shows.find(s => s.id === maxShowId)
       if (maxShow) {
-        mostExpensiveShow = {
-          show_id: maxShowId,
-          title: maxShow.title,
-          total: minorToDollars(maxCents),
-        }
+        mostExpensiveShow = { show_id: maxShowId, title: maxShow.title, total: minorToDollars(maxCents) }
       }
       const [minShowId, minCents] = sorted[sorted.length - 1]
       const minShow = shows.find(s => s.id === minShowId)
       if (minShow) {
-        cheapestShow = {
-          show_id: minShowId,
-          title: minShow.title,
-          total: minorToDollars(minCents),
-        }
+        cheapestShow = { show_id: minShowId, title: minShow.title, total: minorToDollars(minCents) }
       }
     }
 
-    let costPerArtist: number | null = null
-    const totalArtists = shows.reduce((acc, show) => {
-      if (show.show_artists && Array.isArray(show.show_artists)) {
-        return acc + show.show_artists.length
-      }
-      return acc
-    }, 0)
-    if (totalArtists > 0 && totalSpend > 0) {
-      costPerArtist = Math.round((totalSpend / totalArtists) * 100) / 100
-    }
-
-    const showsWithCosts = new Set(
-      (costs || []).map(c => c.show_id)
-    ).size
+    // Spending per artist is attendance-dependent: attended spending over the artists at attended shows.
+    const totalArtists = shows.reduce((acc, show) => (
+      isAttended(show.date_time, statusByShow.get(show.id), now) && Array.isArray(show.show_artists)
+        ? acc + show.show_artists.length
+        : acc
+    ), 0)
+    const attendedSpend = minorToDollars(totals.attendedSpendCents)
+    const costPerArtist = totalArtists > 0 && attendedSpend > 0
+      ? Math.round((attendedSpend / totalArtists) * 100) / 100
+      : null
 
     const summary: CostsSummary = {
       year,
-      total_spend: totalSpend,
-      total_shows_with_costs: showsWithCosts,
-      total_attended_shows: shows.length,
-      average_per_show: shows.length > 0
-        ? Math.round((totalSpend / shows.length) * 100) / 100
-        : 0,
+      total_spend: minorToDollars(totals.totalCents),
+      total_shows_with_costs: totals.showsWithCosts,
+      total_attended_shows: totals.attendedShows,
+      attended_shows_with_costs: totals.attendedShowsWithCosts,
+      attended_spend: attendedSpend,
+      average_per_show: minorToDollars(totals.averageCents),
       spend_by_category: spendByCategory,
       most_expensive_show: mostExpensiveShow,
       cheapest_show: cheapestShow,

@@ -11,6 +11,7 @@ import {
   type ShowWithCosts,
 } from '@/lib/costs'
 import { ShowCostsCard } from '@/components/CostsComponents'
+import { showYear } from '@/lib/show-calendar'
 import {
   FinancialPrivacyProvider,
   PrivacyToggle,
@@ -47,7 +48,7 @@ export default function MyShowsPage() {
 function MyShowsContent() {
   const mounted = useIsClient()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
+  const [selectedYear, setSelectedYear] = useState(() => showYear(new Date()))
   const [summary, setSummary] = useState<CostsSummary | null>(null)
   const [upcoming, setUpcoming] = useState<ShowWithCosts[]>([])
   const [past, setPast] = useState<ShowWithCosts[]>([])
@@ -89,7 +90,7 @@ function MyShowsContent() {
   }, [selectedYear, profile, fetchData])
 
   const generateYearOptions = () => {
-    const currentYear = new Date().getFullYear()
+    const currentYear = showYear(new Date())
     const years = []
     for (let year = currentYear; year >= 2023; year--) {
       years.push(year)
@@ -122,7 +123,7 @@ function MyShowsContent() {
             secondary stats, highlights, category breakdown). On mobile this
             sits right under the year selector, not buried below the list;
             on desktop it's the 35% sidebar alongside concert history. */}
-        {summary && summary.total_attended_shows > 0 && (
+        {summary && (summary.total_attended_shows > 0 || summary.total_spend > 0) && (
           <div className="my-shows-sidebar">
             <div className="spending-panel">
               <div className="spending-panel-header">
@@ -153,26 +154,27 @@ function MyShowsContent() {
                   <div className="spending-hero-value">
                     <PrivateValue size="hero">{fmtUSD(summary.total_spend)}</PrivateValue>
                   </div>
-                  <div className="spending-hero-label">Total spend</div>
+                  <div className="spending-hero-label">Total recorded spend</div>
+                  <div className="spending-stat-label mt-1">
+                    <PrivateValue size="sm">{fmtUSD(summary.attended_spend)}</PrivateValue> on attended shows
+                  </div>
                 </div>
 
                 <div className="spending-stats-row">
                   <div>
-                    <div className="spending-stat-label">Avg / show</div>
+                    <div className="spending-stat-label">Avg / attended</div>
                     <div className="spending-stat-value">
                       <PrivateValue>{fmtUSD(summary.average_per_show)}</PrivateValue>
                     </div>
                   </div>
                   <div>
-                    <div className="spending-stat-label">
-                      {selectedYear < new Date().getFullYear() ? 'Attended' : 'Shows'}
-                    </div>
+                    <div className="spending-stat-label">Attended</div>
                     <div className="spending-stat-value">{summary.total_attended_shows}</div>
                   </div>
                   <div>
                     <div className="spending-stat-label">Tracked</div>
                     <div className="spending-stat-value">
-                      {summary.total_shows_with_costs}/{summary.total_attended_shows}
+                      {summary.attended_shows_with_costs}/{summary.total_attended_shows}
                     </div>
                   </div>
                 </div>
@@ -203,7 +205,7 @@ function MyShowsContent() {
                     )}
                     {summary.cost_per_artist !== null && (
                       <div className="spending-highlight-row">
-                        <span className="spending-highlight-label">Per artist</span>
+                        <span className="spending-highlight-label">Per artist attended</span>
                         <span className="spending-highlight-value">
                           <PrivateValue size="sm">{fmtUSD(summary.cost_per_artist)}</PrivateValue>
                         </span>
@@ -257,7 +259,7 @@ function MyShowsContent() {
             <EmptyState
               icon={CalendarDays}
               title="No Shows Yet"
-              description="RSVP &quot;Going&quot; on Shows to see them here."
+              description="RSVP on Shows, or record an expense, to see a show here."
               actionLabel="Go to Shows"
               onAction={() => router.push('/shows')}
             />

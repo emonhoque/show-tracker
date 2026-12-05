@@ -1,3 +1,5 @@
+import { isAttended } from '@/lib/attendance'
+
 /**
  * `emoji` is kept only because GET /api/costs/summary has always returned it
  * (`spend_by_category[].emoji`), so the response contract is unchanged. The
@@ -80,6 +82,8 @@ export interface ShowWithCosts {
   show_artists?: Array<{ artist: string; position: string; image_url?: string }>
   costs: ShowCost[]
   total_cents: number
+  /** The member's own RSVP, so a missed, upcoming or RSVP-less show is labelled as what it is. */
+  my_status: MyShowStatus
   rsvps: {
     going: string[]
     maybe: string[]
@@ -87,11 +91,71 @@ export interface ShowWithCosts {
   }
 }
 
+/** The member's own RSVP status for a show, or null when they have none. */
+export type MyShowStatus = 'going' | 'maybe' | 'not_going' | null
+
+/**
+ * Financial definitions (B-43, B-44). Recorded expenses belong to the member and do not depend on
+ * RSVP or attendance; attendance is a past show with a Going RSVP (lib/attendance.ts).
+ *
+ * - `totalCents`: every recorded expense on the shows given (attended, missed, upcoming, no RSVP).
+ * - `attendedShows`: past shows with a Going RSVP.
+ * - `attendedSpendCents`: expenses on those attended shows only.
+ * - `averageCents`: attendedSpendCents / attendedShows, 0 when nothing was attended. Upcoming and
+ *   missed shows are in neither part.
+ * Annual attribution is by the show's Eastern year: the caller passes only that year's shows.
+ */
+export interface SpendingTotals {
+  totalCents: number
+  showsWithCosts: number
+  attendedShows: number
+  attendedShowsWithCosts: number
+  attendedSpendCents: number
+  averageCents: number
+}
+
+export function spendingTotals(
+  shows: ReadonlyArray<{ id: string; date_time: string }>,
+  statusByShow: ReadonlyMap<string, string>,
+  costs: ReadonlyArray<{ show_id: string; amount_minor: number }>,
+  now: Date,
+): SpendingTotals {
+  const attended = new Set(
+    shows.filter((show) => isAttended(show.date_time, statusByShow.get(show.id), now)).map((show) => show.id),
+  )
+  const inScope = new Set(shows.map((show) => show.id))
+  let totalCents = 0
+  let attendedSpendCents = 0
+  const withCosts = new Set<string>()
+  for (const cost of costs) {
+    if (!inScope.has(cost.show_id)) continue
+    totalCents += cost.amount_minor
+    withCosts.add(cost.show_id)
+    if (attended.has(cost.show_id)) attendedSpendCents += cost.amount_minor
+  }
+  return {
+    totalCents,
+    showsWithCosts: withCosts.size,
+    attendedShows: attended.size,
+    attendedShowsWithCosts: [...withCosts].filter((id) => attended.has(id)).length,
+    attendedSpendCents,
+    averageCents: attended.size > 0 ? Math.round(attendedSpendCents / attended.size) : 0,
+  }
+}
+
 export interface CostsSummary {
   year: number
+  /** Total recorded spending: every recorded expense on the year's shows, whatever the RSVP. */
   total_spend: number
+  /** Shows (of any kind) with at least one recorded expense. */
   total_shows_with_costs: number
+  /** Shows attended: past shows with a Going RSVP. */
   total_attended_shows: number
+  /** Attended shows with at least one recorded expense. */
+  attended_shows_with_costs: number
+  /** Spending on attended shows only. */
+  attended_spend: number
+  /** attended_spend divided by total_attended_shows; 0 with no attended show. */
   average_per_show: number
   spend_by_category: Array<{
     category: CostCategory
@@ -109,5 +173,5 @@ export interface CostsSummary {
     title: string
     total: number // dollars
   } | null
-  cost_per_artist: number | null // dollars, only if show_artists data exists
+  cost_per_artist: number | null // dollars: attended spend per artist at attended shows, only if artist data exists
 }

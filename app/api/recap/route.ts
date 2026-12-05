@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
 import { toZonedTime } from 'date-fns-tz'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
+import { showYear, showYearBounds } from '@/lib/show-calendar'
 
 // Partial RSVP type for recap queries that only select name, status and user_id
 interface PartialRSVP {
@@ -525,25 +526,25 @@ export async function GET(request: NextRequest) {
     const currentUser = user.id
 
     const { searchParams } = new URL(request.url)
-    const year = parseInt(searchParams.get('year') || new Date().getFullYear().toString())
+    const now = new Date()
+    const currentYear = showYear(now)
+    const year = parseInt(searchParams.get('year') || currentYear.toString())
 
-    // Validate year
-    if (isNaN(year) || year < 2023 || year > new Date().getFullYear()) {
+    // Validate year (Eastern calendar years)
+    if (isNaN(year) || year < 2023 || year > currentYear) {
       return NextResponse.json(
         { error: 'Invalid year' },
         { status: 400 }
       )
     }
 
-    // Define the year boundaries in Boston time
-    const yearStart = new Date(`${year}-01-01T00:00:00`)
-    const yearEnd = new Date(`${year}-12-31T23:59:59`)
-    
-    // Convert to UTC for database query
-    const yearStartUTC = toZonedTime(yearStart, BOSTON_TZ)
-    const yearEndUTC = toZonedTime(yearEnd, BOSTON_TZ)
+    // The Eastern calendar year as explicit instants: [midnight Jan 1, midnight Jan 1 next year),
+    // independent of the server's time zone. Attendance means a show that has started, so the window
+    // also ends at `now`: upcoming Going shows are not attended and are not counted (B-44).
+    const { start: yearStart, end: yearEnd } = showYearBounds(year)
+    const windowEnd = now < yearEnd ? now : yearEnd
 
-    // Get all shows in the year with their RSVPs and artist data
+    // Get the year's started shows with their RSVPs and artist data
     const { data: shows, error: showsError } = await supabase
       .from('shows')
       .select(`
@@ -554,8 +555,8 @@ export async function GET(request: NextRequest) {
         show_artists,
         rsvps(name, status, user_id)
       `)
-      .gte('date_time', yearStartUTC.toISOString())
-      .lte('date_time', yearEndUTC.toISOString())
+      .gte('date_time', yearStart.toISOString())
+      .lt('date_time', windowEnd.toISOString())
       .order('date_time', { ascending: true })
 
     if (showsError) {
@@ -1320,7 +1321,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Fire-and-forget badge evaluation scoped to the recap year.
-    evaluateAndUnlockBadges(user.id, [year]).catch((err) =>
+    evaluateAndUnlockBadges(user.id, [year], now).catch((err) =>
       console.error('[badges] async eval in recap failed:', err),
     )
 

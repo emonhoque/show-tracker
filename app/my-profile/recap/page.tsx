@@ -1,5 +1,6 @@
 'use client'
 
+import { showYear } from '@/lib/show-calendar'
 import { useState, useEffect, useCallback, useMemo, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
@@ -143,7 +144,7 @@ function ArtistTabs({
 export default function RecapPage() {
   const mounted = useIsClient()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear())
+  const [selectedYear, setSelectedYear] = useState(() => showYear(new Date()))
   const [recapData, setRecapData] = useState<RecapData | null>(null)
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
@@ -210,7 +211,7 @@ export default function RecapPage() {
   }
 
   const generateYearOptions = () => {
-    const currentYear = new Date().getFullYear()
+    const currentYear = showYear(new Date())
     const years = []
     for (let year = currentYear; year >= 2023; year--) {
       years.push(year)

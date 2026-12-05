@@ -3,6 +3,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { COST_CATEGORIES } from '@/lib/costs'
 
+// Expenses belong to the member and are independent of RSVP and attendance (B-43): the owner can
+// edit or delete their own expense whatever their RSVP is, or without one. Ownership is the session
+// user's id here and `user_id = auth.uid()` in the show_costs policies.
+
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ costId: string }> }
@@ -31,20 +35,6 @@ export async function PATCH(
 
     if (existingCost.user_id !== user.id) {
       return NextResponse.json({ error: 'Not authorized to edit this cost' }, { status: 403 })
-    }
-
-    const { data: rsvp, error: rsvpError } = await supabase
-      .from('rsvps')
-      .select('status')
-      .eq('show_id', existingCost.show_id)
-      .eq('user_id', user.id)
-      .single()
-
-    if (rsvpError || !rsvp || rsvp.status !== 'going') {
-      return NextResponse.json(
-        { error: 'You must RSVP as "going" to edit costs for this show' },
-        { status: 403 }
-      )
     }
 
     const updates: Record<string, unknown> = {}
@@ -117,20 +107,6 @@ export async function DELETE(
 
     if (existingCost.user_id !== user.id) {
       return NextResponse.json({ error: 'Not authorized to delete this cost' }, { status: 403 })
-    }
-
-    const { data: rsvp, error: rsvpError } = await supabase
-      .from('rsvps')
-      .select('status')
-      .eq('show_id', existingCost.show_id)
-      .eq('user_id', user.id)
-      .single()
-
-    if (rsvpError || !rsvp || rsvp.status !== 'going') {
-      return NextResponse.json(
-        { error: 'You must RSVP as "going" to delete costs for this show' },
-        { status: 403 }
-      )
     }
 
     const { error } = await supabase

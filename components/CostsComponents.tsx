@@ -17,6 +17,7 @@ import {
   parseAmountToMinorUnits,
   formatMinorUnits,
   formatMinorToDecimal,
+  type MyShowStatus,
   type ShowCost,
   type CostCategory,
 } from '@/lib/costs'
@@ -430,6 +431,7 @@ interface ShowCostsCardProps {
     show_artists?: Array<{ artist: string; position: string; image_url?: string }>
     costs: ShowCost[]
     total_cents: number
+    my_status: MyShowStatus
     rsvps: {
       going: string[]
       maybe: string[]
@@ -438,6 +440,19 @@ interface ShowCostsCardProps {
   }
   isPast: boolean
   onCostsChanged: () => void
+}
+
+/**
+ * What the member's own state is for a show that is not an attended or planned-to-attend one, so a
+ * missed, undecided or RSVP-less show listed for its expenses is not mistaken for an attended show.
+ * A Going show shows no label: past Going is attended, upcoming Going is the plan.
+ */
+export function showStatusLabel(isPast: boolean, status: MyShowStatus): string | null {
+  if (status === 'going') return null
+  if (isPast) return 'Not attended'
+  if (status === 'maybe') return 'Maybe'
+  if (status === 'not_going') return 'Not going'
+  return 'No RSVP'
 }
 
 export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardProps) {
@@ -486,6 +501,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
   const headliners = show.show_artists?.filter(a => a.position === 'Headliner') || []
   const supports = show.show_artists?.filter(a => a.position !== 'Headliner') || []
   const attendees = show.rsvps?.going || []
+  const statusLabel = showStatusLabel(isPast, show.my_status)
 
   return (
     <>
@@ -514,7 +530,10 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
           )}
 
           <div className="flex-1 min-w-0">
-            <h3 className="font-semibold text-foreground">{show.title}</h3>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h3 className="font-semibold text-foreground">{show.title}</h3>
+              {statusLabel && <Badge variant="outline">{statusLabel}</Badge>}
+            </div>
             <p className="text-xs text-muted-foreground mt-0.5">
               {dateStr} · {timeStr}
             </p>
