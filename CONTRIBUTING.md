@@ -26,19 +26,21 @@ Thank you for your interest in contributing to Show Tracker! This document provi
 
 3. **Set up the database**
    - Create a new project in Supabase
-   - Run the contents of `database-complete-setup.sql` in the SQL Editor
-   - This sets up all necessary tables, indexes, and RLS policies
+   - Apply `supabase/migrations/20261205000000_v2_baseline.sql` to the empty project (SQL Editor, or `supabase db push`)
+   - This sets up all tables, indexes, RLS policies and grants
 
 4. **Configure environment variables**
    Create a `.env.local` file:
    ```env
-   NEXT_PUBLIC_APP_PASSWORD="dev-password"
    NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
    SUPABASE_URL=your_supabase_project_url
    SUPABASE_SECRET_KEY=your_supabase_secret_key
    TZ=America/New_York
-   BLOB_READ_WRITE_TOKEN=blob
+   SPOTIFY_CLIENT_ID=your_spotify_client_id
+   SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
+   CRON_SECRET=a_long_random_string
+   BLOB_READ_WRITE_TOKEN=your_blob_token
    ```
 
 5. **Start the development server**
@@ -67,7 +69,7 @@ Thank you for your interest in contributing to Show Tracker! This document provi
 
 ### Database Changes
 
-- All database changes should be added to `database-complete-setup.sql`
+- Database changes are new roll-forward migrations in `supabase/migrations/` (never edit the baseline once it is applied anywhere)
 - Test changes thoroughly before submitting
 - Consider backward compatibility
 - Update indexes if adding new query patterns

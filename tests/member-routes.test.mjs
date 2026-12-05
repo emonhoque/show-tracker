@@ -14,6 +14,12 @@ import ts from 'typescript'
 // Run the actual route handlers and PostgREST client, with a local HTTP double.
 // Stub session lookup and integrations unrelated to the assertions.
 const root = new URL('../', import.meta.url)
+// The shared trusted Blob store (DEC-076). The fixture token belongs to the same store.
+process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_DOROSDSTV5IFOEVU_fixturesecret123'
+// Fixture Spotify credentials and cron secret: read when the refresh modules load. No network is used.
+process.env.SPOTIFY_CLIENT_ID = 'fixture-client'
+process.env.SPOTIFY_CLIENT_SECRET = 'fixture-secret'
+process.env.CRON_SECRET = 'fixture-cron-secret'
 const show = '10000000-0000-4000-8000-000000000001'
 const member = '20000000-0000-4000-8000-000000000002'
 let handleRequest
@@ -28,7 +34,10 @@ const stubs = {
   `,
   '@/lib/auth/claims': 'export const claimLegacyIdentities = async () => {}',
   '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => {}',
-  '@/lib/db': 'export const supabase = { from() { throw Error("Unexpected privileged query") } }',
+  '@/lib/db': `export const supabase = { from(...args) {
+    if (globalThis.routeTestPrivileged) return globalThis.routeTestPrivileged.from(...args)
+    throw Error("Unexpected privileged query")
+  } }`,
   '@/lib/supabase/admin': `
     export const createSupabaseAdminClient = () => {
       if (globalThis.routeTestAdminClient) return globalThis.routeTestAdminClient
@@ -291,7 +300,7 @@ test('Compact ShowCard handles bubbled clicks inside the actual Radix tab panel'
 
 test('attendance shows status and count on their own line above inline avatar and name pairs', () => {
   const rsvps = {
-    going: [identity('Alex', uuid(1), 'https://example.test/alex.webp'), identity('Sam', uuid(2))],
+    going: [identity('Alex', uuid(1), 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/alex.webp'), identity('Sam', uuid(2))],
     maybe: [identity('Jordan', uuid(3))],
     not_going: [],
   }
@@ -304,7 +313,7 @@ test('attendance shows status and count on their own line above inline avatar an
     assert.doesNotMatch(html, /Community attendance|show-attendance-summary/)
     assert.equal(html.split('data-slot="member-identity"').length - 1, 3)
     assert.equal(html.split(`--avatar-size:${size}px`).length - 1, 3)
-    assert.match(html, /<img alt=""[^>]*src="https:\/\/example\.test\/alex\.webp"/)
+    assert.match(html, /<img alt=""[^>]*src="https:\/\/dorosdstv5ifoevu.public.blob\.vercel-storage\.com\/avatars\/alex\.webp"/)
     // Initials replace a missing photo, and avatars stay decorative beside the visible name.
     assert.match(html, /aria-hidden="true"[^>]*data-slot="avatar"[^>]*>S<\/span><span[^>]*>Sam<\/span>/)
     assert.doesNotMatch(html, /<a |<button|border/)
@@ -323,7 +332,7 @@ test('attendance shows status and count on their own line above inline avatar an
 
 test('members with the same display name stay separate people in attendance', () => {
   const rsvps = {
-    going: [identity('Sam', uuid(1), 'https://example.test/one.webp'), identity('Sam', uuid(2)), identity('Sam')],
+    going: [identity('Sam', uuid(1), 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/one.webp'), identity('Sam', uuid(2)), identity('Sam')],
     maybe: [], not_going: [],
   }
   const html = renderToStaticMarkup(createElement(ShowAttendance, { variant: 'detailed', isPast: false, rsvps }))
@@ -333,7 +342,7 @@ test('members with the same display name stay separate people in attendance', ()
 })
 
 test('member identity renders a clipped circular photo, or initials when it is missing, unsafe, or fails', async () => {
-  const photo = identity('Long Display Name With Several Words', uuid(1), 'https://example.test/photo.webp')
+  const photo = identity('Long Display Name With Several Words', uuid(1), 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/photo.webp')
   const html = renderToStaticMarkup(createElement(MemberIdentity, { member: photo }))
   assert.match(html, /overflow-hidden rounded-full/)
   assert.match(html, /size-\[var\(--avatar-size\)\]/)
@@ -355,7 +364,7 @@ test('member identity renders a clipped circular photo, or initials when it is m
   const { createRoot } = await import('react-dom/client')
   const root = createRoot(dom.window.document.getElementById('root'))
   try {
-    await act(() => root.render(createElement(MemberIdentity, { member: identity('Sam', uuid(1), 'https://example.test/broken.webp') })))
+    await act(() => root.render(createElement(MemberIdentity, { member: identity('Sam', uuid(1), 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/broken.webp') })))
     const img = dom.window.document.querySelector('img')
     assert.ok(img)
     await act(async () => { img.dispatchEvent(new dom.window.Event('error')) })
@@ -395,7 +404,7 @@ test('group RSVP filters match by member UUID, so duplicate display names never 
 test('attendance feeds resolve every member identity with one restricted profile lookup', async () => {
   const showTwo = '10000000-0000-4000-8000-000000000009'
   const claimed = uuid(1), duplicate = uuid(2), other = uuid(3)
-  const photo = 'https://example.test/current.webp'
+  const photo = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/current.webp'
   let profileRequests = 0
   handleRequest = (url, init) => {
     assert.equal(init.method, 'GET')
@@ -603,6 +612,27 @@ test('calendar export honors whether the session can read the show', async () =>
   assert.match(await response.text(), /SUMMARY:Fixture show/)
 })
 
+test('calendar export is a well-formed iCalendar file with escaped text', async () => {
+  const context = { params: Promise.resolve({ id: show }) }
+  handleRequest = () => Response.json({
+    id: show, title: 'Band; Name, Tour', date_time: '2030-07-01T23:00:00Z', venue: 'Hall, North', city: 'Boston',
+    notes: 'Line one\nLine two; with, punctuation',
+  })
+  const response = await calendar.GET(new Request('http://localhost'), context)
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('content-type') ?? '', /text\/calendar/)
+  const lines = (await response.text()).split('\r\n')
+  assert.equal(lines[0], 'BEGIN:VCALENDAR')
+  assert.equal(lines.at(-1), 'END:VCALENDAR')
+  assert.ok(lines.every((line) => !line.includes('\n')), 'every line break is CRLF')
+  assert.ok(lines.includes('SUMMARY:Band\\; Name\\, Tour'))
+  assert.ok(lines.includes('LOCATION:Hall\\, North\\, Boston'))
+  assert.ok(lines.some((line) => line.startsWith('DESCRIPTION:Line one\\nLine two\\; with\\, punctuation')))
+  assert.ok(lines.some((line) => /^DTSTART;TZID=America\/New_York:\d{8}T\d{6}$/.test(line)))
+  assert.ok(lines.some((line) => /^DTEND;TZID=America\/New_York:\d{8}T\d{6}$/.test(line)))
+  assert.equal(lines.filter((line) => line === 'BEGIN:VEVENT').length, 1)
+})
+
 test('profile setup saves only the session profile and prompts only until complete', async () => {
   const data = new FormData()
   data.set('display_name', ' ')
@@ -652,6 +682,15 @@ test('onboarding uses only a Google identity photo and keeps an avatar already s
     identities: [{ provider: 'google', identity_data: { picture: googlePhoto } }],
   }
   assert.equal(getGoogleAvatar({ ...user, identities: [] }), null)
+  // A Discord identity (even one carrying a photo) never produces an avatar to save, and
+  // neither does a Google photo the database avatar CHECK would refuse (MIG-017).
+  const discordPhoto = 'https://cdn.discordapp.com/avatars/1/a.png'
+  assert.equal(getGoogleAvatar({ identities: [{ provider: 'discord', identity_data: { avatar_url: discordPhoto, picture: discordPhoto } }] }), null)
+  for (const picture of ['HTTPS://lh3.googleusercontent.com/a.png', 'https://www.googleusercontent.com/a.png', 'https://lh3.googleusercontent.com:8443/a.png', 42, null]) {
+    assert.equal(getGoogleAvatar({ identities: [{ provider: 'google', identity_data: { picture } }] }), null, String(picture))
+  }
+  assert.equal(getGoogleAvatar({ identities: [{ provider: 'google', identity_data: { picture: 'https://lh3.googleusercontent.com/a/ACg8ocX=s96-c' } }] }),
+    'https://lh3.googleusercontent.com/a/ACg8ocX=s96-c')
   assert.equal(getGoogleAvatar({ identities: [{
     provider: 'google', identity_data: { picture: 'https://lh3.googleusercontent.com.example.test/photo' },
   }] }), null)
@@ -721,7 +760,7 @@ test('profile photos are normalized and replace or remove only managed blobs own
   const previous = { ...session }
   session.supabase = client
   session.user = { id: member }
-  const host = 'https://fixture.public.blob.vercel-storage.com/'
+  const host = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/'
   const prefix = 'avatars/' + createHash('sha256').update(member).digest('hex') + '/'
   const stored = host + prefix + show + '.webp'
   let current = stored
@@ -831,7 +870,7 @@ test('profile edits reject unauthenticated, foreign-owner, role, and invalid nam
 })
 
 test('renaming a profile keeps the existing avatar and existing RSVP ownership and display casing', async () => {
-  let current = { display_name: 'Fixture Member', avatar_url: 'https://example.test/photo.webp' }
+  let current = { display_name: 'Fixture Member', avatar_url: 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/photo.webp' }
   handleRequest = (url, init) => {
     if (url.pathname.endsWith('/rsvps')) {
       assert.equal(init.method, 'GET')
@@ -861,14 +900,14 @@ test('renaming a profile keeps the existing avatar and existing RSVP ownership a
   assert.deepEqual(await result.json(), current)
   const attendance = await rsvps.GET(new Request('http://localhost'), { params: Promise.resolve({ show_id: show }) })
   assert.deepEqual(await attendance.json(), {
-    going: [identity('dj Fixture', member, 'https://example.test/photo.webp')],
+    going: [identity('dj Fixture', member, 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/photo.webp')],
     maybe: [identity('Legacy Member')],
     not_going: [],
   })
 })
 
 test('profile save commits the name and photo together and removes only the unused blob on conflict', async () => {
-  const host = 'https://fixture.public.blob.vercel-storage.com/'
+  const host = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/'
   const prefix = 'avatars/' + createHash('sha256').update(member).digest('hex') + '/'
   const original = host + prefix + show + '.webp'
   let current = { display_name: 'Before', avatar_url: original }
@@ -1152,6 +1191,8 @@ test('registration settings action requires a session, explicit open confirmatio
   assert.match((await saveRegistrationMode(update)).error, /Administrator access/)
   session.supabase.rpc = async () => ({ data: null, error: { code: '40001' } })
   assert.equal((await saveRegistrationMode(update)).stale, true)
+  session.supabase.rpc = async () => ({ data: null, error: { code: 'PT409' } })
+  assert.equal((await saveRegistrationMode(update)).stale, true, 'MIG-018 conflict code (HTTP 409)')
   const settings = { mode: 'open', revision: 1, updated_at: '2026-01-01T00:00:00+00:00', changed_by_name: 'Synthetic admin' }
   session.supabase.rpc = async () => ({ data: settings, error: null })
   assert.deepEqual(await saveRegistrationMode(update), { settings })
@@ -1386,4 +1427,387 @@ test('every focus-visible outline sets a solid style, so Tailwind outline-none c
   }
   assert.ok(checked >= 10, 'expected to find the shared focus-ring class strings, found ' + checked)
   assert.deepEqual(missing, [])
+})
+
+test('avatar URLs are limited to the trusted Blob store and Google photos, and untrusted ones never reach other members (L-01)', async () => {
+  const { isTrustedAvatarUrl } = await import('../lib/avatar-url.ts')
+  const { summarizeRsvps } = await import('../lib/rsvp-display.ts')
+  const trusted = [
+    'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/hash/id.webp',
+    'https://lh3.googleusercontent.com/a/photo=s96-c',
+    'https://LH6.googleusercontent.com/a/photo', // the host is case-insensitive, like the database pattern
+  ]
+  const untrusted = [
+    null, '', 'http://dorosdstv5ifoevu.public.blob.vercel-storage.com/a.webp', 'https://example.test/a.png',
+    'https://someoneelse.public.blob.vercel-storage.com/a.webp', // any other Blob store, including an attacker's own
+    'https://public.blob.vercel-storage.com.evil.test/a.webp', 'https://evil.test/public.blob.vercel-storage.com/a.webp',
+    'https://dorosdstv5ifoevu.public.blob.vercel-storage.com.evil.test/a.webp',
+    'https://user:pw@dorosdstv5ifoevu.public.blob.vercel-storage.com/a.webp', 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com:8443/a.webp',
+    'https://cdn.discordapp.com/avatars/1/a.png', // Discord photos are never copied to a profile
+    'https://googleusercontent.com.evil.test/a.png', 'https://www.googleusercontent.com/a.png', 'https://lh7.googleusercontent.com/a.png',
+    'https://evil.lh3.googleusercontent.com/a.png', 'https://lh3.googleusercontent.com:8443/a.png',
+    'HTTPS://lh3.googleusercontent.com/a.png', 'Https://dorosdstv5ifoevu.public.blob.vercel-storage.com/a.webp', // scheme is case-sensitive, as the rollback check is
+    'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/a b.webp', 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/a.webp\n',
+    '//dorosdstv5ifoevu.public.blob.vercel-storage.com/a.webp', 'javascript:alert(1)',
+    'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/' + 'a'.repeat(2100),
+  ]
+  for (const url of trusted) assert.equal(isTrustedAvatarUrl(url), true, url)
+  for (const url of untrusted) assert.equal(isTrustedAvatarUrl(url), false, String(url).slice(0, 60))
+
+  const [good, bad] = [uuid(1), uuid(2)]
+  const profiles = new Map([
+    [good, { display_name: 'Good', avatar_url: trusted[0] }],
+    [bad, { display_name: 'Bad', avatar_url: 'https://tracker.example.test/pixel.png' }],
+  ])
+  const { rsvps } = summarizeRsvps(
+    [{ user_id: good, name: null, status: 'going' }, { user_id: bad, name: null, status: 'going' }], profiles, good)
+  assert.deepEqual(rsvps.going.map((m) => m.avatarUrl), [trusted[0], null])
+})
+
+test('merch deletion reports not found when row-level security removes nothing, and success only when a row went', async () => {
+  const id = uuid(7)
+  for (const [rows, status] of [[[], 404], [[{ id }], 200]]) {
+    handleRequest = (url, init) => {
+      assert.equal(init.method, 'DELETE')
+      assert.equal(url.pathname, '/rest/v1/merch_items')
+      return Response.json(rows)
+    }
+    const response = await merch.DELETE(new Request('http://localhost/api/merch/' + id, { method: 'DELETE' }), { params: Promise.resolve({ id }) })
+    assert.equal(response.status, status)
+  }
+})
+
+test('uploads are validated, never overwrite, fail closed for an untrusted token, and only a member-owned avatar is deleted', async () => {
+  const { POST: uploadPoster } = await import('../app/api/upload-poster/route.ts')
+  const { POST: uploadMerch } = await import('../app/api/upload-merch-image/route.ts')
+  const { deleteOwnedBlob, uploadProfilePhoto } = await import('../lib/profile-photo.server.ts')
+  const goodToken = process.env.BLOB_READ_WRITE_TOKEN
+  const trustedHost = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/'
+  const calls = []
+  globalThis.routeTestBlob = {
+    async put(path, _bytes, options) { calls.push(['put', path, options]); return { url: trustedHost + path } },
+    async del(url, options) { calls.push(['del', url, options.token]) },
+  }
+  const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#fff' } }).png().toBuffer()
+  const form = (bytes = png, type = 'image/png', name = 'a.png') => {
+    const body = new FormData()
+    body.set('file', new File([bytes], name, { type }))
+    return new Request('http://localhost/api/upload', { method: 'POST', body })
+  }
+  const userId = member
+  const prefix = 'avatars/' + createHash('sha256').update(userId).digest('hex') + '/'
+  const quiet = console.error
+  console.error = () => {}
+  try {
+    // Valid uploads: unique names in the existing directories, extension from the type, no overwrite.
+    for (const [route, dir] of [[uploadPoster, 'posters/'], [uploadMerch, 'merch/']]) {
+      calls.length = 0
+      const response = await route(form(png, 'image/png', 'evil.png/../../x'))
+      assert.equal(response.status, 200)
+      const [[, path, options]] = calls
+      assert.match(path, new RegExp('^' + dir + '\\d+-[a-z0-9]+\\.png$'))
+      assert.equal(options.allowOverwrite, false)
+      assert.equal(options.token, goodToken)
+      assert.equal(options.access, 'public')
+      assert.equal((await response.json()).url, trustedHost + path)
+    }
+
+    // Validation refuses before any Blob call.
+    calls.length = 0
+    for (const route of [uploadPoster, uploadMerch]) {
+      assert.equal((await route(form(png, 'image/svg+xml', 'a.svg'))).status, 400)
+      assert.equal((await route(form(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), 'image/png'))).status, 400)
+      assert.equal((await route(form(png, 'image/jpeg'))).status, 400)
+    }
+    assert.deepEqual(calls, [])
+
+    // A token for any other store, a malformed token or no token: refused before any Blob call.
+    for (const token of ['vercel_blob_rw_SOMEONEELSESTORE_fixturesecret123', 'nonsense', undefined]) {
+      if (token === undefined) delete process.env.BLOB_READ_WRITE_TOKEN; else process.env.BLOB_READ_WRITE_TOKEN = token
+      assert.equal((await uploadPoster(form())).status, 503)
+      assert.equal((await uploadMerch(form())).status, 503)
+      await assert.rejects(uploadProfilePhoto(png, 'image/png', userId), { status: 503 })
+      await deleteOwnedBlob(trustedHost + prefix + show + '.webp', userId)
+    }
+    assert.deepEqual(calls, [])
+    process.env.BLOB_READ_WRITE_TOKEN = goodToken
+
+    // A store that answers with a different host than the trusted one is refused.
+    globalThis.routeTestBlob.put = async (path) => ({ url: 'https://someoneelsestore.public.blob.vercel-storage.com/' + path })
+    assert.equal((await uploadPoster(form())).status, 502)
+    assert.equal((await uploadMerch(form())).status, 502)
+    await assert.rejects(uploadProfilePhoto(png, 'image/png', userId), { status: 503 })
+
+    // Avatar upload names a fresh UUID under the member's own prefix and never overwrites.
+    globalThis.routeTestBlob.put = async (path, _bytes, options) => { calls.push(['put', path, options]); return { url: trustedHost + path } }
+    calls.length = 0
+    const url = await uploadProfilePhoto(png, 'image/png', userId)
+    assert.match(url, new RegExp('^' + trustedHost.replace(/\./g, '\\.') + prefix + '[0-9a-f-]{36}\\.webp$'))
+    assert.equal(calls[0][2].allowOverwrite, false)
+
+    // Deleting: only a trusted-store avatar under the member's own prefix. Everything else is skipped.
+    calls.length = 0
+    await deleteOwnedBlob('https://someoneelsestore.public.blob.vercel-storage.com/' + prefix + show + '.webp', userId)
+    await deleteOwnedBlob(trustedHost + 'avatars/' + 'a'.repeat(64) + '/' + show + '.webp', userId) // another member's prefix
+    await deleteOwnedBlob(trustedHost + prefix + 'not-a-uuid.webp', userId)
+    await deleteOwnedBlob(trustedHost + 'posters/1-abc.png', userId) // a poster, an existing artwork URL
+    await deleteOwnedBlob(trustedHost + 'merch/1-abc.png', userId)
+    await deleteOwnedBlob(trustedHost + prefix + show + '.webp?x=1', userId)
+    assert.deepEqual(calls, [])
+    const own = trustedHost + prefix + show + '.webp'
+    await deleteOwnedBlob(own, userId)
+    assert.deepEqual(calls, [['del', own, goodToken]])
+  } finally {
+    console.error = quiet
+    delete globalThis.routeTestBlob
+    process.env.BLOB_READ_WRITE_TOKEN = goodToken
+  }
+})
+
+test('the single-artist refresh stores only the last 30 days, upserts on spotify_id and stamps last_checked (M-02)', async () => {
+  const { refreshArtistReleases } = await import('../lib/release-refresh.ts')
+  const day = 24 * 60 * 60 * 1000
+  const dateOf = (daysAgo) => new Date(Date.now() - daysAgo * day).toISOString().slice(0, 10)
+  const album = (id, type, date) => ({
+    id, name: 'Album ' + id, album_type: type, release_date: date, total_tracks: 3,
+    external_urls: { spotify: 'https://open.spotify.com/album/' + id }, images: [{ url: 'https://i.scdn.co/image/' + id }], artists: [{ id: 'a' }],
+  })
+  const calls = []
+  let upsertError = null
+  const db = {
+    from: (table) => ({
+      upsert: (rows, options) => { calls.push({ table, rows, options }); return { select: async () => ({ data: upsertError ? null : rows, error: upsertError }) } },
+      update: (values) => ({ eq: async (column, value) => { calls.push({ table, values, column, value }); return { error: null } } }),
+    }),
+  }
+  const artistRow = { id: 'artist-row-id', artist_name: 'Fixture Artist', spotify_id: 'fixture-spotify-id' }
+  const realFetch = globalThis.fetch
+  const quiet = console.error
+  console.error = () => {}
+  let albums = []
+  let status = 200
+  globalThis.fetch = async (url) => {
+    const text = String(url)
+    if (text.includes('/api/token')) return Response.json({ access_token: 'fixture-token', expires_in: 3600 })
+    assert.ok(text.includes('/v1/artists/fixture-spotify-id/albums'), text)
+    return status === 200 ? Response.json({ items: albums }) : new Response('nope', { status })
+  }
+  try {
+    albums = [album('recent-single', 'single', dateOf(2)), album('old-album', 'album', dateOf(90)), album('appears', 'appears_on', dateOf(1))]
+    const refreshed = await refreshArtistReleases(db, artistRow)
+    assert.deepEqual(refreshed, { artist: 'Fixture Artist', status: 'success', newReleases: 1 })
+    assert.equal(calls[0].table, 'releases')
+    assert.deepEqual(calls[0].options, { onConflict: 'spotify_id', ignoreDuplicates: false })
+    assert.deepEqual(calls[0].rows.map((row) => [row.spotify_id, row.artist_id, row.release_type]), [['recent-single', 'artist-row-id', 'single']])
+    assert.equal(calls[1].table, 'artists')
+    assert.equal(calls[1].column, 'id')
+    assert.equal(calls[1].value, 'artist-row-id')
+    assert.deepEqual(Object.keys(calls[1].values), ['last_checked'])
+    assert.ok(Number.isFinite(Date.parse(calls[1].values.last_checked)))
+
+    calls.length = 0
+    albums = [album('old-album', 'album', dateOf(90))]
+    assert.deepEqual(await refreshArtistReleases(db, artistRow), { artist: 'Fixture Artist', status: 'no_new_releases', newReleases: 0 })
+    assert.deepEqual(calls.map((call) => call.table), ['artists'], 'nothing is written to releases when nothing is recent')
+
+    calls.length = 0
+    albums = [album('recent-single', 'single', dateOf(1))]
+    upsertError = { message: 'upsert failed' }
+    assert.deepEqual(await refreshArtistReleases(db, artistRow), { artist: 'Fixture Artist', status: 'error', error: 'upsert failed' })
+    assert.ok(calls.some((call) => call.table === 'artists'), 'a failed insert still stamps last_checked, as the cron job always did')
+
+    calls.length = 0
+    upsertError = null
+    status = 500
+    const failed = await refreshArtistReleases(db, artistRow)
+    assert.equal(failed.status, 'error')
+    assert.equal(calls.length, 0, 'a Spotify failure writes nothing and does not stamp last_checked')
+  } finally {
+    globalThis.fetch = realFetch
+    console.error = quiet
+  }
+})
+
+test('POST /api/releases with an empty body refreshes every active artist: duplicates, updates, partial failures, last_checked, auth (M-02b)', async () => {
+  const { POST: refreshAll } = await import('../app/api/releases/route.ts')
+  const day = 24 * 60 * 60 * 1000
+  const dateOf = (daysAgo) => new Date(Date.now() - daysAgo * day).toISOString().slice(0, 10)
+  const album = (id, type, date, extra = {}) => ({
+    id, name: 'Album ' + id, album_type: type, release_date: date, total_tracks: 3,
+    external_urls: { spotify: 'https://open.spotify.com/album/' + id }, images: [{ url: 'https://i.scdn.co/image/' + id }], artists: [{ id: 'x' }], ...extra,
+  })
+
+  // A stateful fake of the two tables the route uses. releases.spotify_id is UNIQUE in the schema
+  // (releases_spotify_id_key), so an upsert on it replaces the row in place and keeps its id.
+  const artists = [
+    { id: 'a1', artist_name: 'First Artist', spotify_id: 'sp-1', is_active: true, last_checked: null },
+    { id: 'a2', artist_name: 'Second Artist', spotify_id: 'sp-2', is_active: true, last_checked: null },
+    { id: 'a3', artist_name: 'Third Artist', spotify_id: 'sp-3', is_active: true, last_checked: null },
+    { id: 'a4', artist_name: 'Retired Artist', spotify_id: 'sp-4', is_active: false, last_checked: null },
+  ]
+  const releases = new Map()
+  let nextId = 1
+  const writes = []
+  let artistsError = null
+  let insertFailsFor = null
+  const db = {
+    from: (table) => {
+      if (table === 'artists') {
+        return {
+          select: () => ({ eq: async (column, value) => ({ data: artistsError ? null : artists.filter((row) => row[column] === value), error: artistsError }) }),
+          update: (values) => ({ eq: async (column, value) => { writes.push(['artists.update', value]); artists.find((row) => row[column] === value).last_checked = values.last_checked; return { error: null } } }),
+        }
+      }
+      assert.equal(table, 'releases')
+      return {
+        upsert: (rows, options) => {
+          assert.deepEqual(options, { onConflict: 'spotify_id', ignoreDuplicates: false })
+          return {
+            select: async () => {
+              if (rows.some((row) => row.artist_id === insertFailsFor)) return { data: null, error: { message: 'insert failed' } }
+              const out = rows.map((row) => {
+                const existing = releases.get(row.spotify_id)
+                const saved = { ...(existing ?? {}), ...row, id: existing?.id ?? nextId++ }
+                releases.set(row.spotify_id, saved)
+                return saved
+              })
+              writes.push(['releases.upsert', rows.length])
+              return { data: out, error: null }
+            },
+          }
+        },
+      }
+    },
+  }
+  globalThis.routeTestPrivileged = db
+
+  const catalog = { 'sp-1': [], 'sp-2': [], 'sp-3': [] }
+  const failing = new Set()
+  const requested = []
+  let tokenCalls = 0
+  const realFetch = globalThis.fetch
+  const quiet = console.error
+  console.error = () => {}
+  globalThis.fetch = async (url) => {
+    const text = String(url)
+    if (text.includes('/api/token')) { tokenCalls++; return Response.json({ access_token: 'fixture-token', expires_in: 3600 }) }
+    const id = text.match(/\/v1\/artists\/([^/]+)\/albums/)?.[1]
+    assert.ok(id, 'only the album endpoint is called: ' + text)
+    requested.push(id)
+    return failing.has(id) ? new Response('nope', { status: 500 }) : Response.json({ items: catalog[id] })
+  }
+  const post = (body = {}) => refreshAll(new NextRequest('http://localhost/api/releases', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  }))
+  try {
+    // Authentication: nobody signed in means nothing is read, written or sent to Spotify.
+    globalThis.routeTestSession.user = null
+    assert.equal((await post()).status, 401)
+    assert.deepEqual([requested.length, tokenCalls, writes.length], [0, 0, 0])
+    globalThis.routeTestSession.user = { id: member }
+
+    // Several artists in one run. The inactive artist is never requested. Releases older than six months are ignored.
+    catalog['sp-1'] = [album('r1', 'album', dateOf(10)), album('r1b', 'single', dateOf(60)), album('too-old', 'album', dateOf(200))]
+    catalog['sp-2'] = [album('r2', 'single', dateOf(3))]
+    catalog['sp-3'] = []
+    let response = await post()
+    let body = await response.json()
+    assert.equal(response.status, 200)
+    assert.equal(body.totalArtists, 3)
+    assert.deepEqual(requested, ['sp-1', 'sp-2', 'sp-3'])
+    assert.deepEqual(body.results.map((r) => [r.artist, r.status, r.newReleases]), [
+      ['First Artist', 'success', 2], ['Second Artist', 'success', 1], ['Third Artist', 'no_new_releases', 0],
+    ])
+    assert.equal(body.totalNewReleases, 3)
+    assert.deepEqual([...releases.keys()].sort(), ['r1', 'r1b', 'r2'], 'the 200-day-old release is outside the six-month window')
+    const stamped = (id) => artists.find((row) => row.id === id).last_checked
+    assert.ok([stamped('a1'), stamped('a2'), stamped('a3')].every((v) => Number.isFinite(Date.parse(v))), 'every checked artist is stamped, including one with nothing new')
+    assert.equal(stamped('a4'), null, 'an inactive artist is not checked or stamped')
+
+    // Duplicate prevention: the same run again adds no rows and keeps the existing ids.
+    const idsBefore = [...releases.values()].map((row) => row.id).sort()
+    response = await post()
+    body = await response.json()
+    assert.equal(releases.size, 3)
+    assert.deepEqual([...releases.values()].map((row) => row.id).sort(), idsBefore)
+    assert.equal(body.totalNewReleases, 3, 'the route counts rows it wrote (updated rows included), not rows that were new')
+
+    // Two refreshes at once still cannot create a second row for a release.
+    await Promise.all([post(), post()])
+    assert.equal(releases.size, 3)
+
+    // An existing release is updated in place from Spotify.
+    const r1Id = releases.get('r1').id
+    catalog['sp-1'] = [album('r1', 'album', dateOf(10), { name: 'Renamed on Spotify', images: [{ url: 'https://i.scdn.co/image/new' }], total_tracks: 12 })]
+    await post()
+    assert.deepEqual([releases.get('r1').id, releases.get('r1').name, releases.get('r1').image_url, releases.get('r1').total_tracks], [r1Id, 'Renamed on Spotify', 'https://i.scdn.co/image/new', 12])
+    assert.ok(releases.has('r1b'), 'a release Spotify no longer lists in the window is left alone, never deleted')
+
+    // The same release listed under two artists is stored once (spotify_id is unique), attributed to the last artist processed.
+    catalog['sp-2'] = [album('shared', 'single', dateOf(2))]
+    catalog['sp-3'] = [album('shared', 'single', dateOf(2))]
+    await post()
+    assert.equal([...releases.values()].filter((row) => row.spotify_id === 'shared').length, 1)
+    assert.equal(releases.get('shared').artist_id, 'a3')
+
+    // Partial Spotify failure: the failing artist is reported and not stamped, the others are still refreshed.
+    catalog['sp-1'] = [album('r1', 'album', dateOf(10))]
+    catalog['sp-3'] = [album('r3', 'album', dateOf(5))]
+    artists.forEach((row) => { row.last_checked = null })
+    failing.add('sp-2')
+    response = await post()
+    body = await response.json()
+    assert.equal(response.status, 200, 'the route answers 200; the failures are in results')
+    assert.deepEqual(body.results.map((r) => r.status), ['success', 'error', 'success'])
+    assert.equal(body.results[1].artist, 'Second Artist')
+    assert.equal(stamped('a2'), null, 'a Spotify failure does not stamp last_checked')
+    assert.ok(stamped('a1') && stamped('a3'))
+    assert.ok(releases.has('r3'))
+
+    // A failed insert is reported per artist; this path still stamps last_checked (same as the cron job).
+    failing.clear()
+    artists.forEach((row) => { row.last_checked = null })
+    insertFailsFor = 'a2'
+    catalog['sp-2'] = [album('r2', 'single', dateOf(3))]
+    body = await (await post()).json()
+    assert.deepEqual(body.results.map((r) => r.status), ['success', 'error', 'success'])
+    assert.ok(stamped('a2'))
+    insertFailsFor = null
+
+    // Spotify down for everyone: still a 200 with an error per artist and nothing written.
+    ;['sp-1', 'sp-2', 'sp-3'].forEach((id) => failing.add(id))
+    artists.forEach((row) => { row.last_checked = null })
+    const writesBefore = writes.length
+    body = await (await post()).json()
+    assert.deepEqual(body.results.map((r) => r.status), ['error', 'error', 'error'])
+    assert.equal(writes.length, writesBefore)
+    assert.deepEqual(artists.map((row) => row.last_checked), [null, null, null, null])
+    failing.clear()
+
+    // The catalog read failing is a 500, no active artists is a plain message, and a catalog read failure never reaches Spotify.
+    artistsError = { message: 'boom' }
+    assert.equal((await post()).status, 500)
+    artistsError = null
+    artists.forEach((row) => { row.is_active = false })
+    assert.deepEqual(await (await post()).json(), { message: 'No artists found' })
+    artists.forEach((row) => { row.is_active = row.id !== 'a4' })
+  } finally {
+    globalThis.fetch = realFetch
+    console.error = quiet
+    delete globalThis.routeTestPrivileged
+  }
+})
+
+test('the cron route refuses a missing or wrong secret before touching the database', async () => {
+  const { GET: cron } = await import('../app/api/cron/check-releases/route.ts')
+  const quiet = console.error
+  console.error = () => {}
+  try {
+    for (const headers of [{}, { authorization: 'Bearer wrong' }, { authorization: 'fixture-cron-secret' }]) {
+      const response = await cron(new NextRequest('http://localhost/api/cron/check-releases', { headers }))
+      assert.equal(response.status, 401)
+    }
+  } finally {
+    console.error = quiet
+  }
 })
