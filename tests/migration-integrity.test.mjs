@@ -1,6 +1,7 @@
 // Applied migrations are never edited (AGENTS.md section 8, docs/v2/DATABASE.md section 2).
 //
-// All eight files below are applied to hosted V2 and registered in its migration history. This manifest pins the
+// All twelve files below are applied to hosted V2 and registered in its migration history (the first eight before
+// Phase 6; the four dated 20261206 were applied and registered during the Phase 6 rollout, owner-confirmed 2026-12-06). This manifest pins the
 // SHA-256 of each file's content (line endings normalised to LF, as in tests/tickets.test.mjs) so an accidental edit,
 // rename, deletion or re-numbering fails here before it can reach a database. It complements, and does not replace,
 // the database test (tests/db/baseline.test.mjs) and the real-Auth script (npm run test:auth), which check behaviour.
@@ -23,6 +24,10 @@ const applied = {
   '20261205160000_ticket_status_minimize_rsvp_validation.sql': '519b694871844c9497416929d89b2d7e7369512c2594daac788f5fec1d32eb7a',
   '20261205170000_ticket_question_reopens_on_not_going.sql': 'b6326e248a7a072379ddd97f0092c7b16c20852ce7335006b18e35c56c6470f3',
   '20261205180000_show_series.sql': '8bfe8f882f227b53677df80c94d7c1c215726bf5a01933f3de92304e71f05d46',
+  '20261206000000_artist_identities.sql': '306a6114cecbbf71b2075ebb494887b97d95f7cf3295c9d2fa7dc519e89b191c',
+  '20261206010000_venue_identities.sql': '417278bfa34b3a01d037a93186f1935aa26fce649c76f64503d4efd2c9d342f9',
+  '20261206020000_member_usernames.sql': '1294b822dd989ff716d8bb55db9ffc7bbd5a04039e40775c83c5cba8f10726b7',
+  '20261206030000_member_profiles.sql': '4bd7772c64c6aa3cd149a58401e3be5facfd2902226b1bfa8676cfc20ce26d03',
 }
 
 const digest = (name) => createHash('sha256')
