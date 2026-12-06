@@ -201,6 +201,12 @@
 
 .show-row[data-collapsed] .show-title { font-size: 0.96875rem; }
 
+/* Overflow menu placement (MAINT-07.4). The card renders the menu twice: beside the title (.show-menu-top) and at the
+   end of the action row. From 760px only the action-row menu shows and the title row is layout-neutral; on phone
+   widths the title row holds the top menu in its corner and only that menu shows (rules in the phone block below). */
+.show-title-row { display: contents; }
+.show-menu-top { display: none; }
+
 .show-date,
 .show-past-label {
   font-size: 0.6875rem;
@@ -423,6 +429,22 @@
   .show-rsvp-main:has(.show-rsvp-options) { flex: 1 0 100%; }
   .show-rsvp-options { flex: 1; }
   .show-row .show-actions { margin-block-start: 4px; }
+
+  /* MAINT-07.4: the menu sits beside the title, top right of the text column, never over the poster. A float at the
+     start of the title reserves the trigger's corner, so only the first lines wrap short and long words keep the
+     column's full width below it; the venue, date and ticket lines keep the full width. The row is its own block
+     formatting context, so the float never reaches the venue line. The trigger stays a 44px target; it reaches into
+     the card padding so the ellipsis lines up with the title's first line. */
+  .show-title-row { display: flow-root; position: relative; }
+  .show-title-row > .show-title::before { content: ''; float: inline-end; width: 40px; height: 33px; }
+  .show-menu-top { display: flex; position: absolute; inset-block-start: -8px; inset-inline-end: -8px; }
+  .show-row:has(.show-menu-top) .show-menu-trigger-row { display: none; }
+  .show-menu-trigger { color: var(--muted-foreground); }
+  .show-menu-trigger:hover, .show-menu-trigger[data-state="open"] { color: var(--foreground); }
+  /* Expanded Compact: the collapse control already holds the corner (.show-expand), so the menu sits just left of it,
+     on the same line. */
+  .show-row[data-compact] .show-menu-top { inset-block-start: -2px; inset-inline-end: 0; }
+  .show-row[data-compact] .show-title-row > .show-title::before { width: 46px; height: 39px; }
 }
 
 /* Ticket management (Phase 4A). The question and the personal status line sit beneath the RSVP buttons and

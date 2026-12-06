@@ -42,16 +42,63 @@ interface ShowActionsProps {
   onRemoveFromSeries?: (show: Show) => void
 }
 
+type ShowMenuProps = Omit<ShowActionsProps, 'rsvps' | 'hasLineup'> & {
+  /** `top`: the card's mobile placement beside the title (MAINT-07.4), transparent until hovered. */
+  placement?: 'row' | 'top'
+}
+
+/**
+ * The card's overflow menu: management actions kept apart from the direct show
+ * actions. One 44px icon-only trigger (horizontal ellipsis). Every item keeps
+ * its own condition, so placement never changes what a member or an
+ * administrator is offered.
+ */
+export function ShowActionsMenu({
+  show, isPast, isAdmin = false, loading = false, placement = 'row',
+  onCopyInfo, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries,
+}: ShowMenuProps) {
+  return (
+    <DropdownMenu.DropdownMenu>
+      <DropdownMenu.DropdownMenuTrigger asChild>
+        <ActionButton type="button" iconOnly variant={placement === 'top' ? 'ghost' : 'outline'}
+          className={placement === 'top' ? 'show-menu-trigger' : 'show-menu-trigger-row'} aria-label={'More options for ' + show.title}>
+          <Ellipsis aria-hidden="true" />
+        </ActionButton>
+      </DropdownMenu.DropdownMenuTrigger>
+      <DropdownMenu.DropdownMenuContent align={placement === 'top' ? 'end' : 'start'}>
+        {detailHref && (
+          <DropdownMenu.DropdownMenuItem asChild><Link href={detailHref}><ArrowRight />Open show page</Link></DropdownMenu.DropdownMenuItem>
+        )}
+        <DropdownMenu.DropdownMenuItem onSelect={onCopyInfo}><Copy />Copy info</DropdownMenu.DropdownMenuItem>
+        <DropdownMenu.DropdownMenuItem onSelect={onCopyLink}><Link2 />Copy link</DropdownMenu.DropdownMenuItem>
+        {onEditTicket && !isPast && <DropdownMenu.DropdownMenuItem onSelect={onEditTicket}><Ticket />Your ticket</DropdownMenu.DropdownMenuItem>}
+        {onEdit && <DropdownMenu.DropdownMenuItem onSelect={() => onEdit(show)}><Edit />Edit</DropdownMenu.DropdownMenuItem>}
+        {onDuplicate && !isPast && (
+          <DropdownMenu.DropdownMenuItem onSelect={onDuplicate} disabled={loading}><Copy />Duplicate</DropdownMenu.DropdownMenuItem>
+        )}
+        {isPast && onAddMerch && (
+          <DropdownMenu.DropdownMenuItem onSelect={() => onAddMerch(show)}><ShoppingBag />Add merch</DropdownMenu.DropdownMenuItem>
+        )}
+        {onRemoveFromSeries && (
+          <DropdownMenu.DropdownMenuItem onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from series</DropdownMenu.DropdownMenuItem>
+        )}
+        {isAdmin && onDelete && (
+          <DropdownMenu.DropdownMenuItem variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />Delete</DropdownMenu.DropdownMenuItem>
+        )}
+      </DropdownMenu.DropdownMenuContent>
+    </DropdownMenu.DropdownMenu>
+  )
+}
+
 /**
  * The standard card action row (`.show-actions`): outbound links and the
- * calendar/share actions as 44px secondary ActionButtons, then one icon-only
- * overflow menu for copy, edit, duplicate, add-merch and delete. Used by
+ * calendar/share actions as 44px secondary ActionButtons, then the overflow
+ * menu (ShowActionsMenu). On a phone-width show card the menu sits beside the
+ * title instead (ShowCard renders it there and CSS hides this one). Used by
  * ShowCard and the dev-only UI Kit.
  */
-export function ShowActions({
-  show, rsvps, isPast, isAdmin = false, hasLineup, loading = false,
-  onCopyInfo, onCopyLink, onEdit, onDuplicate, onAddMerch, onDelete, onEditTicket, detailHref, onRemoveFromSeries,
-}: ShowActionsProps) {
+export function ShowActions({ rsvps, hasLineup, ...menu }: ShowActionsProps) {
+  const { show, isPast } = menu
   // The one existing Tickets action, made context-sensitive by the member's own ticket status (Phase 4A).
   const tickets = isPast ? null : ticketAction(show, show.myTicket)
   return (
@@ -73,34 +120,7 @@ export function ShowActions({
           <a href={show.apple_music_url} target="_blank" rel="noopener noreferrer"><AppleMusicIcon className="size-4" />Apple Music</a>
         </ActionButton>
       )}
-      <DropdownMenu.DropdownMenu>
-        <DropdownMenu.DropdownMenuTrigger asChild>
-          <ActionButton type="button" iconOnly aria-label={'More options for ' + show.title}>
-            <Ellipsis aria-hidden="true" />
-          </ActionButton>
-        </DropdownMenu.DropdownMenuTrigger>
-        <DropdownMenu.DropdownMenuContent align="start">
-          {detailHref && (
-            <DropdownMenu.DropdownMenuItem asChild><Link href={detailHref}><ArrowRight />Open show page</Link></DropdownMenu.DropdownMenuItem>
-          )}
-          <DropdownMenu.DropdownMenuItem onSelect={onCopyInfo}><Copy />Copy info</DropdownMenu.DropdownMenuItem>
-          <DropdownMenu.DropdownMenuItem onSelect={onCopyLink}><Link2 />Copy link</DropdownMenu.DropdownMenuItem>
-          {onEditTicket && !isPast && <DropdownMenu.DropdownMenuItem onSelect={onEditTicket}><Ticket />Your ticket</DropdownMenu.DropdownMenuItem>}
-          {onEdit && <DropdownMenu.DropdownMenuItem onSelect={() => onEdit(show)}><Edit />Edit</DropdownMenu.DropdownMenuItem>}
-          {onDuplicate && !isPast && (
-            <DropdownMenu.DropdownMenuItem onSelect={onDuplicate} disabled={loading}><Copy />Duplicate</DropdownMenu.DropdownMenuItem>
-          )}
-          {isPast && onAddMerch && (
-            <DropdownMenu.DropdownMenuItem onSelect={() => onAddMerch(show)}><ShoppingBag />Add merch</DropdownMenu.DropdownMenuItem>
-          )}
-          {onRemoveFromSeries && (
-            <DropdownMenu.DropdownMenuItem onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from series</DropdownMenu.DropdownMenuItem>
-          )}
-          {isAdmin && onDelete && (
-            <DropdownMenu.DropdownMenuItem variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />Delete</DropdownMenu.DropdownMenuItem>
-          )}
-        </DropdownMenu.DropdownMenuContent>
-      </DropdownMenu.DropdownMenu>
+      <ShowActionsMenu {...menu} />
     </div>
   )
 }

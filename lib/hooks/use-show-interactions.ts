@@ -145,11 +145,13 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
   }
 
   // The opener is the status line or an item of the actions menu (closed, so not focusable): return to the
-  // status line while it exists, otherwise to the menu button that opened the item.
+  // status line while it exists, otherwise to the menu button that opened the item. The card renders the menu in two
+  // places and CSS shows one per width (MAINT-07.4), so pick the trigger that is rendered.
   const restoreTicketFocus = () => {
     const scope = communityRef.current?.closest('article') ?? communityRef.current?.closest('main')
     const line = ticketOpener.current === 'line' ? scope?.querySelector<HTMLElement>('.show-ticket-status') : null
-    return line ?? scope?.querySelector<HTMLElement>('button[aria-label^="More options for"]') ?? null
+    const triggers = [...(scope?.querySelectorAll<HTMLElement>('button[aria-label^="More options for"]') ?? [])]
+    return line ?? triggers.find((trigger) => trigger.getClientRects().length > 0) ?? triggers[0] ?? null
   }
 
   return {

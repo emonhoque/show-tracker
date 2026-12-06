@@ -44,7 +44,7 @@ const stubs = {
   '@/lib/discord': 'export const discordService = {}',
   '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
   '@/components/ShowPoster': 'export const ShowPoster = () => globalThis.routeTestCardControls.poster',
-  '@/components/ShowActions': 'export const ShowActions = () => globalThis.routeTestCardControls.actions',
+  '@/components/ShowActions': 'export const ShowActions = () => globalThis.routeTestCardControls.actions; export const ShowActionsMenu = () => globalThis.routeTestCardControls.menu',
   '@/components/TicketEditorDialog': 'export const TicketEditorDialog = () => null',
   '@vercel/blob': `
     export const put = (...args) => globalThis.routeTestBlob.put(...args)
@@ -209,6 +209,8 @@ test('Compact ShowCard handles bubbled clicks inside the actual Radix tab panel'
   const actionLog = []
   globalThis.routeTestCardControls = {
     poster: createElement('button', { 'aria-label': 'View poster', onClick: () => actionLog.push('poster') }),
+    // MAINT-07.4: the phone-width overflow trigger beside the title (rendered only while the card is expanded).
+    menu: createElement('button', { 'aria-label': 'More options for Example Show', onClick: () => actionLog.push('menu') }, 'More'),
     actions: createElement('div', { className: 'show-actions' },
       createElement('button', { key: 'share', onClick: () => actionLog.push('share') }, 'Share'),
       createPortal(createElement('div', { onClick: () => actionLog.push('portal') }, 'Portaled content'),
@@ -241,6 +243,7 @@ test('Compact ShowCard handles bubbled clicks inside the actual Radix tab panel'
   const card = document.querySelector('article')
   assert.equal(card.closest('[role="tabpanel"]').getAttribute('tabindex'), '0')
   const chevron = card.querySelector('.show-expand')
+  assert.equal(card.querySelector('.show-menu-top'), null, 'a collapsed Compact card offers no overflow menu, as before')
   const click = (node, detail = 1) => act(async () => {
     node.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true, detail }))
   })
@@ -272,13 +275,14 @@ test('Compact ShowCard handles bubbled clicks inside the actual Radix tab panel'
     // Expanded, a member name is a profile link (Phase 6A) and does not toggle the card.
     card.querySelector('.member-identity-link'),
     card.querySelector('.show-actions button'),
+    card.querySelector('.show-title-row .show-menu-top button'),
     document.querySelector('#portal > div'),
     card.querySelector('[data-status="going"]'),
   ]) {
     await click(control)
     assertExpanded(true)
   }
-  assert.deepEqual(actionLog, ['poster', 'share', 'portal'])
+  assert.deepEqual(actionLog, ['poster', 'share', 'menu', 'portal'])
   assert.equal(saveRsvp.mock.callCount(), 1)
   assert.equal(card.querySelector('[data-status="going"]').getAttribute('aria-pressed'), 'false')
 

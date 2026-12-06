@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { ShowLineup } from '@/components/ShowLineup'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
 import { ShowRsvp } from '@/components/ShowRsvp'
-import { ShowActions } from '@/components/ShowActions'
+import { ShowActions, ShowActionsMenu } from '@/components/ShowActions'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
@@ -88,6 +88,20 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
   const countdown = isPast ? null : formatDaysUntilShow(show.date_time)
   const artists = show.show_artists ?? []
   const lineupSummary = artists.filter(artist => artist.position !== 'Headliner').map(artist => artist.artist).join(' · ')
+  // One set of menu props for both placements: beside the title on phone widths, in the action row from 760px
+  // (MAINT-07.4). CSS shows exactly one of them, so the items and their conditions are identical.
+  const menu = {
+    show, isPast, isAdmin, loading,
+    onCopyInfo: handleCopyShowInfo,
+    onCopyLink: handleCopyLink,
+    onEdit,
+    onDuplicate: onDuplicate ? handleDuplicate : undefined,
+    onAddMerch,
+    onDelete,
+    onEditTicket: () => openTicketEditor('menu'),
+    detailHref,
+    onRemoveFromSeries,
+  }
   return (
     <article
       id={'show-' + show.id}
@@ -106,10 +120,13 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
               {dateLabel}
               {countdown && <span className="show-countdown">{countdown}</span>}
             </time>
-            <Heading className="show-title">
-              {detailHref && !collapsed ? <Link href={detailHref} className="show-title-link">{show.title}</Link> : show.title}
-              {isPast && <span className="show-past-label">Past</span>}
-            </Heading>
+            <div className="show-title-row">
+              <Heading className="show-title">
+                {detailHref && !collapsed ? <Link href={detailHref} className="show-title-link">{show.title}</Link> : show.title}
+                {isPast && <span className="show-past-label">Past</span>}
+              </Heading>
+              {!collapsed && <div className="show-menu-top"><ShowActionsMenu {...menu} placement="top" /></div>}
+            </div>
             <p className="show-venue">
               {show.venue_id && !collapsed
                 ? <Link href={venuePath(show.venue_id)} className="show-venue-link">{show.venue}</Link>
@@ -153,23 +170,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         </div>
 
         {!collapsed && (
-          <ShowActions
-            show={show}
-            rsvps={rsvps}
-            isPast={isPast}
-            isAdmin={isAdmin}
-            hasLineup={artists.length > 0}
-            loading={loading}
-            onCopyInfo={handleCopyShowInfo}
-            onCopyLink={handleCopyLink}
-            onEdit={onEdit}
-            onDuplicate={onDuplicate ? handleDuplicate : undefined}
-            onAddMerch={onAddMerch}
-            onDelete={onDelete}
-            onEditTicket={() => openTicketEditor('menu')}
-            detailHref={detailHref}
-            onRemoveFromSeries={onRemoveFromSeries}
-          />
+          <ShowActions {...menu} rsvps={rsvps} hasLineup={artists.length > 0} />
         )}
       </div>
       {!isPast && (
