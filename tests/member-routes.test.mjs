@@ -1088,9 +1088,15 @@ test('sign-in replaces the appearance cookie with the signing-in member’s own 
     globalThis.routeTestCookieOps = []
     signedInAs(row, error)
     await assert.rejects(login('', form), { message: '/' })
-    assert.deepEqual(globalThis.routeTestCookieOps.map(([op, name, value]) => [op, name, ...(value === undefined ? [] : [value])]), [...expected, ['set', 'st-username', `v1:${member}`]])
+    assert.deepEqual(globalThis.routeTestCookieOps.map(([op, name, value]) => [op, name, ...(value === undefined ? [] : [value])]), [...expected, ['set', 'st-username', `v2:${member}`]])
   }
   assert.ok(queries.every((q) => [['profiles', 'theme_id, appearance_mode', 'id', member].join(), ['profiles', 'username', 'id', member].join()].includes(q.join())), 'only the member’s own row is read')
+  // B-63: a member who has not finished profile setup is sent there, and is not marked as onboarded.
+  globalThis.routeTestCookieOps = []
+  signedInAs({ theme_id: null, appearance_mode: 'dark' })
+  session.supabase.auth.signInWithPassword = async () => ({ data: { user: { ...user, user_metadata: {} } }, error: null })
+  await assert.rejects(login('', form), { message: '/auth/setup-profile?next=%2F' })
+  assert.ok(!globalThis.routeTestCookieOps.some(([, name]) => name === 'st-username'), 'no onboarding marker before setup is finished')
 })
 
 test('password sign-in sends a member without a username to choose one first, since a server-action redirect bypasses the page gate (MAINT-01)', async () => {

@@ -25,8 +25,6 @@ export async function saveProfile(_: string, form: FormData) {
     if (!check.ok) return check.message
     const { error } = await supabase.rpc('set_my_username', { p_username: check.username })
     if (error) return usernameSaveError(error)
-    const cookie = usernameGateCookie(user.id)
-    ;(await cookies()).set(cookie.name, cookie.value, cookie.options)
   }
 
   let savedProfile = false
@@ -54,6 +52,11 @@ export async function saveProfile(_: string, form: FormData) {
   // This preference controls the prompt only. Profile access is enforced by RLS.
   const completion = await supabase.auth.updateUser({ data: { profile_setup_complete: true } })
   if (completion.error) return 'Your profile was saved. Try again to finish setup.'
+  // Setup is finished; with a username the onboarding gate can stop checking this account (B-63).
+  if (form.has('username')) {
+    const cookie = usernameGateCookie(user.id)
+    ;(await cookies()).set(cookie.name, cookie.value, cookie.options)
+  }
 
   redirect(next)
 }

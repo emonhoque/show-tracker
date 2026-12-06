@@ -78,14 +78,22 @@ test('the appearance cookie keeps an unset theme distinct from an explicit After
 /** Runs the real `updateSession` with a fake Supabase client. */
 // `username`: 'cookie' sends the MAINT-01 onboarding marker for the session member (the gate is then skipped, as for
 // any member who already chose a username); a string or null is what profiles.username holds when the gate reads it.
-async function proxy({ path = '/shows', method = 'GET', userId = null, cookie = null, profile = { theme_id: 'marquee', appearance_mode: 'dark' }, profileError = null, refresh = false, sessionCookie = false, username = 'cookie', usernameError = null }) {
+// `tokenSetup`: the token's profile_setup_complete flag; `setup`: the current user record's (B-63); `userError` fails
+// that read. `getUserCalls` counts the user-record reads.
+async function proxy({ path = '/shows', method = 'GET', userId = null, cookie = null, profile = { theme_id: 'marquee', appearance_mode: 'dark' }, profileError = null, refresh = false, sessionCookie = false, username = 'cookie', usernameError = null, tokenSetup = true, setup = true, userError = null }) {
   const queries = []
+  let getUserCalls = 0
   globalThis.proxyTest = {
     createClient: (_url, _key, options) => ({
       auth: {
         getClaims: async () => {
           if (refresh) options.cookies.setAll([{ name: 'sb-refreshed', value: 'token', options: { path: '/' } }], { 'Cache-Control': 'private, no-store' })
-          return { data: userId ? { claims: { sub: userId } } : null }
+          return { data: userId ? { claims: { sub: userId, user_metadata: tokenSetup ? { profile_setup_complete: true } : {} } } : null }
+        },
+        getUser: async () => {
+          getUserCalls += 1
+          if (userError) return { data: { user: null }, error: userError }
+          return { data: { user: { id: userId, user_metadata: setup ? { profile_setup_complete: true } : {} } }, error: null }
         },
       },
       from: (table) => ({ select: (columns) => ({ eq: (column, value) => {
@@ -98,11 +106,11 @@ async function proxy({ path = '/shows', method = 'GET', userId = null, cookie = 
   const headers = new Headers()
   if (cookie) headers.set('cookie', `${cookieName}=${encodeURIComponent(cookie)}`)
   if (sessionCookie) headers.append('cookie', 'sb-session=abc')
-  if (userId && username === 'cookie') headers.append('cookie', `st-username=v1:${userId}`)
+  if (userId && username === 'cookie') headers.append('cookie', `st-username=v2:${userId}`)
   const response = await updateSession(new NextRequest('http://localhost' + path, { headers, method }))
   const set = response.headers.getSetCookie().map((c) => decodeURIComponent(c))
   return {
-    response, queries,
+    response, queries, getUserCalls,
     appearanceSet: set.find((c) => c.startsWith(cookieName + '=')),
     forwarded: decodeURIComponent(response.headers.get('x-middleware-request-cookie') ?? ''),
     set,
@@ -181,7 +189,7 @@ test('proxy: a username seen once is remembered for that account only, and a dif
   const first = await proxy({ userId: alice, username: 'alice_fixture' })
   assert.equal(first.response.status, 200)
   const marker = first.set.find((c) => c.startsWith('st-username='))
-  assert.match(marker, new RegExp('^st-username=v1:' + alice + ';'))
+  assert.match(marker, new RegExp('^st-username=v2:' + alice + ';'))
   assert.match(marker, /HttpOnly/i)
   const remembered = await proxy({ userId: alice })
   assert.ok(!remembered.queries.some((q) => q[1] === 'username'), 'no query once the marker matches')
@@ -200,9 +208,61 @@ test('proxy: the gate never blocks finishing onboarding, signing out, APIs, serv
   assert.notEqual(action.response.status, 307, 'a server action POST is not redirected')
   const outage = await proxy({ userId: alice, username: null, usernameError: { message: 'outage' } })
   assert.notEqual(outage.response.status, 307, 'a failed read does not lock members out')
-  assert.ok(!outage.set.some((c) => c.startsWith('st-username=v1')), 'and nothing is remembered')
+  assert.ok(!outage.set.some((c) => c.startsWith('st-username=v2')), 'and nothing is remembered')
   const signedOut = await proxy({ path: '/shows' })
   assert.match(signedOut.response.headers.get('location') ?? '', /\/auth\/login/, 'no session still goes to sign in, not onboarding')
+})
+
+// --- B-63: unfinished profile setup is gated on any page, not only at sign-in ------------------------------------
+
+test('proxy (B-63): unfinished profile setup sends a typed Recap URL to setup, keeping the destination', async () => {
+  for (const path of ['/my-profile/recap', '/shows', '/', '/my-profile/recap?year=2025']) {
+    const { response, queries, getUserCalls } = await proxy({ path, userId: alice, username: 'alice_fixture', tokenSetup: false, setup: false })
+    assert.equal(response.status, 307, path)
+    const location = new URL(response.headers.get('location'))
+    assert.equal(location.pathname, '/auth/setup-profile', path)
+    assert.equal(location.searchParams.get('next'), path, path)
+    assert.equal(getUserCalls, 1, 'the current user record confirms the stale-looking token')
+    assert.ok(!queries.some((q) => q[1] === 'username'), 'setup comes before the username check')
+    assert.match(response.headers.get('cache-control') ?? '', /no-store/)
+  }
+})
+
+test('proxy (B-63): a token issued before setup finished does not loop once the user record shows it finished', async () => {
+  const { response, set, getUserCalls } = await proxy({ path: '/my-profile/recap', userId: alice, username: 'alice_fixture', tokenSetup: false, setup: true })
+  assert.equal(response.status, 200)
+  assert.equal(getUserCalls, 1)
+  assert.ok(set.some((c) => c.startsWith(`st-username=v2:${alice};`)), 'remembered, so the next page needs no read')
+  const fresh = await proxy({ path: '/my-profile/recap', userId: alice, username: 'alice_fixture' })
+  assert.equal(fresh.response.status, 200)
+  assert.equal(fresh.getUserCalls, 0, 'a token that shows finished setup needs no user read')
+})
+
+test('proxy (B-63): setup and sign-out stay reachable, a remembered account is not re-read, and an outage does not lock out', async () => {
+  for (const path of ['/auth/setup-profile', '/auth/username', '/auth/login', '/auth/callback', '/api/recap']) {
+    const result = await proxy({ path, userId: alice, username: 'alice_fixture', tokenSetup: false, setup: false })
+    assert.notEqual(result.response.status, 307, path)
+    assert.equal(result.getUserCalls, 0, path + ' is never gated')
+  }
+  const signOut = await proxy({ path: '/my-profile', method: 'POST', userId: alice, username: 'alice_fixture', tokenSetup: false, setup: false })
+  assert.notEqual(signOut.response.status, 307, 'the sign-out server action (a POST) is never redirected')
+  const remembered = await proxy({ path: '/my-profile/recap', userId: alice, tokenSetup: false, setup: false })
+  assert.equal(remembered.response.status, 200, 'a v2 marker for this account already recorded finished setup')
+  assert.equal(remembered.getUserCalls, 0)
+  const outage = await proxy({ path: '/my-profile/recap', userId: alice, username: 'alice_fixture', tokenSetup: false, userError: { message: 'outage' } })
+  assert.notEqual(outage.response.status, 307, 'a failed user read does not gate')
+  assert.ok(!outage.set.some((c) => c.startsWith('st-username=')), 'and nothing is remembered')
+  const oldMarker = await proxy({ path: '/my-profile/recap', userId: alice, username: null, cookie: null, tokenSetup: false, setup: false })
+  assert.equal(new URL(oldMarker.response.headers.get('location')).pathname, '/auth/setup-profile', 'setup before username')
+})
+
+test('B-63: the marker is set only once setup has finished, wherever a username is saved', () => {
+  const setupAction = read('../app/auth/setup-profile/actions.ts')
+  const markerAt = setupAction.indexOf('usernameGateCookie(')
+  assert.ok(markerAt > setupAction.indexOf('{ profile_setup_complete: true }'), 'setup sets the marker after recording completion')
+  for (const file of ['../app/auth/username/actions.ts', '../app/api/profile/username/route.ts']) {
+    assert.match(read(file), /isProfileSetupComplete\(/, file)
+  }
 })
 
 // --- MAINT-04: Eastern administrative timestamps ------------------------------------------------------------

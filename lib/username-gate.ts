@@ -1,15 +1,26 @@
-// MAINT-01 onboarding gate (DEC-137). Every member must choose a username. Members who have none (existing accounts
-// at deployment, or any account that skipped setup) are sent to /auth/username on their next page request.
+// MAINT-01 onboarding gate (DEC-137). Every member must finish profile setup and choose a username. A member whose
+// setup is incomplete is sent to /auth/setup-profile (where new accounts also choose their username); a member who
+// finished setup but has no username (existing accounts at deployment) is sent to /auth/username. Both apply on the
+// next page request, however it is reached: sign-in, a link or a typed URL such as /my-profile/recap (B-63).
 //
 // This is a navigation step, not an authorization control: it decides which page renders, never what data a request
 // may read or write (RLS does that). It reads `profiles.username` through the member's own session, never JWT
-// metadata, and remembers a verified answer in an HttpOnly cookie keyed to the account, so each page load does not
-// repeat the query. A different account on the same device does not match the cookie and is checked afresh.
+// metadata for the username, and remembers a verified answer in an HttpOnly cookie keyed to the account, so each page
+// load does not repeat the checks. A different account on the same device does not match the cookie and is checked
+// afresh. Setup completion is the `profile_setup_complete` user-metadata flag the sign-in redirect already uses
+// (lib/auth/onboarding.ts); a token that does not show it is confirmed against the current user record before any
+// redirect, because a token issued before setup finished still carries the old value (no loop).
 
 export const USERNAME_GATE_COOKIE = 'st-username'
 export const USERNAME_ONBOARDING_PATH = '/auth/username'
+export const PROFILE_SETUP_PATH = '/auth/setup-profile'
 
-const VERSION = 'v1'
+// v2 (B-63): the cookie now also records finished profile setup, so v1 cookies are checked once more.
+const VERSION = 'v2'
+
+/** Whether the account has finished profile setup (the flag the sign-in redirect uses). */
+export const isProfileSetupComplete = (metadata: Record<string, unknown> | null | undefined): boolean =>
+  metadata?.profile_setup_complete === true
 
 export const usernameGateValue = (userId: string) => `${VERSION}:${userId}`
 

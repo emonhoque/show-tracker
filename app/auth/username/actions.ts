@@ -4,7 +4,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { normalizeUsername, onboardingReturnPath, usernameSaveError } from '@/lib/username'
-import { usernameGateCookie } from '@/lib/username-gate'
+import { isProfileSetupComplete, usernameGateCookie } from '@/lib/username-gate'
 
 /** Claims the session member's username (MAINT-01) and returns to where they were going. */
 export async function claimUsername(_: string, form: FormData) {
@@ -17,7 +17,10 @@ export async function claimUsername(_: string, form: FormData) {
   const { error } = await supabase.rpc('set_my_username', { p_username: check.username })
   if (error) return usernameSaveError(error)
 
-  const cookie = usernameGateCookie(user.id)
-  ;(await cookies()).set(cookie.name, cookie.value, cookie.options)
+  // The gate cookie records a finished onboarding, so it is set only once profile setup is complete too (B-63).
+  if (isProfileSetupComplete(user.user_metadata)) {
+    const cookie = usernameGateCookie(user.id)
+    ;(await cookies()).set(cookie.name, cookie.value, cookie.options)
+  }
   redirect(next)
 }

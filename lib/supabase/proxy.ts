@@ -6,7 +6,8 @@ import { isPublicPath, isUiKitPath } from './public-paths'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { appearanceCookie, appearanceCookieName, parseAppearanceCookie } from '@/lib/theme-registry'
 import {
-  USERNAME_GATE_COOKIE, USERNAME_ONBOARDING_PATH, isUsernameGatedRequest, usernameGateCookie, usernameGateValue,
+  PROFILE_SETUP_PATH, USERNAME_GATE_COOKIE, USERNAME_ONBOARDING_PATH, isProfileSetupComplete, isUsernameGatedRequest,
+  usernameGateCookie, usernameGateValue,
 } from '@/lib/username-gate'
 
 /**
@@ -62,12 +63,12 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return redirect
   }
 
-  // Username onboarding (MAINT-01): a member without a username is sent to choose one before any other page.
+  // Onboarding (MAINT-01, B-63): a member who has not finished profile setup, or has no username, finishes that first.
   if (isAuthenticated && claims?.sub && isUsernameGatedRequest(request.method, pathname)) {
-    const gate = await checkUsernameGate(request, response, supabase, claims.sub)
+    const gate = await checkUsernameGate(request, response, supabase, claims.sub, claims.user_metadata as Record<string, unknown> | undefined)
     if (gate.redirect) {
       const onboarding = request.nextUrl.clone()
-      onboarding.pathname = USERNAME_ONBOARDING_PATH
+      onboarding.pathname = gate.redirect === 'setup' ? PROFILE_SETUP_PATH : USERNAME_ONBOARDING_PATH
       onboarding.search = ''
       onboarding.searchParams.set('next', `${pathname}${search}`)
       return withCookies(NextResponse.redirect(onboarding), response)
@@ -131,21 +132,30 @@ async function syncAppearanceCookie(
 }
 
 /**
- * Whether the member must choose a username first. A cookie keyed to this account short-circuits the check once a
- * username was seen. Otherwise `profiles.username` is read through the member's own session: a username sets the
- * cookie; none redirects. A missing profile row or a failed read does not gate (the page shows its own error), so an
- * outage never locks members out of the application.
+ * Whether the member must finish onboarding first. A cookie keyed to this account short-circuits the check once
+ * setup and a username were both seen. Otherwise:
+ * - setup: the token's `profile_setup_complete` flag; when the token does not show it, the current user record is
+ *   read (a token issued before setup finished is stale). Incomplete redirects to profile setup;
+ * - username: `profiles.username` read through the member's own session; none redirects to username onboarding.
+ * Both verified sets the cookie. A failed user read, a missing profile row or a failed profile read does not gate (the
+ * page shows its own error), so an outage never locks members out of the application.
  */
 async function checkUsernameGate(
   request: NextRequest,
   response: NextResponse,
   supabase: ReturnType<typeof createServerClient>,
   userId: string,
-): Promise<{ redirect: true } | { redirect: false; response: NextResponse }> {
+  tokenMetadata: Record<string, unknown> | undefined,
+): Promise<{ redirect: 'setup' | 'username' } | { redirect: false; response: NextResponse }> {
   if (request.cookies.get(USERNAME_GATE_COOKIE)?.value === usernameGateValue(userId)) return { redirect: false, response }
+  if (!isProfileSetupComplete(tokenMetadata)) {
+    const { data: current, error: userError } = await supabase.auth.getUser()
+    if (userError || current.user?.id !== userId) return { redirect: false, response }
+    if (!isProfileSetupComplete(current.user.user_metadata)) return { redirect: 'setup' }
+  }
   const { data, error } = await supabase.from('profiles').select('username').eq('id', userId).maybeSingle()
   if (error || !data) return { redirect: false, response }
-  if (!data.username) return { redirect: true }
+  if (!data.username) return { redirect: 'username' }
   const cookie = usernameGateCookie(userId)
   response.cookies.set(cookie.name, cookie.value, cookie.options)
   return { redirect: false, response }

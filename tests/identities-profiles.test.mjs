@@ -119,7 +119,7 @@ test('the onboarding gate applies to page navigations only', () => {
   for (const [method, path] of [['GET', '/api/profile/username'], ['GET', '/auth/username'], ['GET', '/auth/login'], ['POST', '/shows'], ['GET', '/dev/ui-kit']]) {
     assert.equal(gate.isUsernameGatedRequest(method, path), false, method + ' ' + path)
   }
-  assert.equal(gate.usernameGateValue(me), 'v1:' + me)
+  assert.equal(gate.usernameGateValue(me), 'v2:' + me)
   assert.equal(gate.usernameGateCookie(me).options.httpOnly, true)
 })
 
@@ -155,7 +155,12 @@ test('saving a username goes through set_my_username on the session and maps dat
   let response = await save('Fixture_Name')
   assert.equal(response.status, 200)
   assert.deepEqual(calls.at(-1), ['/rest/v1/rpc/set_my_username', { p_username: 'fixture_name' }])
-  assert.match(response.headers.get('set-cookie') ?? '', new RegExp('st-username=v1%3A' + me + '|st-username=v1:' + me))
+  // B-63: a member still in profile setup saves the name but is not marked done; setup marks them when it finishes.
+  assert.doesNotMatch(response.headers.get('set-cookie') ?? '', /st-username=/)
+  globalThis.identityTestSession = { supabase: client, user: { id: me, user_metadata: { profile_setup_complete: true } } }
+  response = await save('Fixture_Name')
+  globalThis.identityTestSession = { supabase: client, user: { id: me } }
+  assert.match(response.headers.get('set-cookie') ?? '', new RegExp('st-username=v2%3A' + me + '|st-username=v2:' + me))
   for (const [error, status] of [[['23505', 'taken'], 409], [['40001', null], 409], [['54000', 'limit'], 429], [['22023', 'reserved'], 400], [['42501', null], 403]]) {
     reply = () => pgError(error[0], 'refused', 400, error[1])
     response = await save('fixture_name')

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { normalizeUsername, usernameSaveError, type UsernameAvailability } from '@/lib/username'
-import { usernameGateCookie } from '@/lib/username-gate'
+import { isProfileSetupComplete, usernameGateCookie } from '@/lib/username-gate'
 
 // The member's own username (MAINT-01, DEC-137), always through the member's session.
 //   GET ?u=name  availability: available, current (already yours), taken, reserved or invalid. It answers only that;
@@ -40,8 +40,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: usernameSaveError(error) }, { status, headers: PRIVATE })
   }
   const response = NextResponse.json({ username: data as string }, { headers: PRIVATE })
-  // The member now has a username: the onboarding gate can stop checking for this account.
-  const cookie = usernameGateCookie(user.id)
-  response.cookies.set(cookie.name, cookie.value, cookie.options)
+  // The member now has a username: once profile setup is also complete, the onboarding gate can stop checking (B-63).
+  if (isProfileSetupComplete(user.user_metadata)) {
+    const cookie = usernameGateCookie(user.id)
+    response.cookies.set(cookie.name, cookie.value, cookie.options)
+  }
   return response
 }
