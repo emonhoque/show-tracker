@@ -170,7 +170,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         </div>
 
         {!collapsed && (
-          <ShowActions {...menu} rsvps={rsvps} hasLineup={artists.length > 0} />
+          <ShowActions {...menu} hasLineup={artists.length > 0} />
         )}
       </div>
       {!isPast && (

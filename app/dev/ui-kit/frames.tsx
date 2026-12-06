@@ -239,7 +239,7 @@ function CardActionsFrame() {
       <Card>
         <CardHeader><CardTitle>Show action row</CardTitle><CardDescription>Same component as the Shows page (links, calendar, share, overflow menu).</CardDescription></CardHeader>
         <CardContent>
-          <ShowActions show={syntheticShow} rsvps={syntheticRsvps} isPast={false} isAdmin hasLineup loading={false}
+          <ShowActions show={syntheticShow} isPast={false} isAdmin hasLineup loading={false}
             onCopyInfo={() => {}} onCopyLink={() => {}} onEdit={() => {}} onDuplicate={() => {}} onDelete={() => {}} />
         </CardContent>
       </Card>
@@ -311,7 +311,7 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
           </ShowRsvp>
         </div>
         {!collapsed && (
-          <ShowActions show={cardShow} rsvps={rsvps} isPast={isPast} isAdmin={false} hasLineup={false} loading={false}
+          <ShowActions show={cardShow} isPast={isPast} isAdmin={false} hasLineup={false} loading={false}
             onCopyInfo={() => {}} onCopyLink={() => {}} onEditTicket={() => setEditorOpen(true)} />
         )}
         {!isPast && (

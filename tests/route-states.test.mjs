@@ -511,9 +511,8 @@ test('the Apple Music link renders for a show with an Apple Music URL and no lin
   const { ShowActions } = await import(new URL('components/ShowActions.tsx', root).href)
   const url = 'https://music.apple.com/us/album/fixture/1'
   const show = { id: 'fixture-show', title: 'Fixture Show', date: '2099-01-01', time: '20:00', venue: 'Fixture Hall', city: 'Fixture City', apple_music_url: url }
-  const rsvps = { going: [], maybe: [], not_going: [] }
   const actions = (props) => async () => ({
-    default: () => createElement(ShowActions, { show, rsvps, isPast: false, hasLineup: false, onCopyInfo() {}, onCopyLink() {}, ...props }),
+    default: () => createElement(ShowActions, { show, isPast: false, hasLineup: false, onCopyInfo() {}, onCopyLink() {}, ...props }),
   })
   const appleLink = (view) => [...view.container.querySelectorAll('a')].find((link) => link.textContent.trim() === 'Apple Music')
 
@@ -1022,8 +1021,7 @@ test('Remove from series is offered only where a card is on its own series page'
   // The Shows list renders series dates and loose shows, and ShowActions without the callback has no such item.
   const { ShowActions } = await import(new URL('components/ShowActions.tsx', root).href)
   const show = { id: 'fixture-show', title: 'Fixture Show', date_time: '2099-01-01T01:00:00Z', time_local: '20:00', venue: 'Fixture Hall', city: 'Fixture City' }
-  const rsvps = { going: [], maybe: [], not_going: [] }
-  const menu = (props) => async () => ({ default: () => createElement(ShowActions, { show, rsvps, isPast: false, hasLineup: false, onCopyInfo() {}, onCopyLink() {}, ...props }) })
+  const menu = (props) => async () => ({ default: () => createElement(ShowActions, { show, isPast: false, hasLineup: false, onCopyInfo() {}, onCopyLink() {}, ...props }) })
   for (const [props, expected] of [[{}, false], [{ onRemoveFromSeries() {} }, true]]) {
     await mount(t, menu(props), {}, async (view) => {
       const trigger = view.container.querySelector('button[aria-label="More options for Fixture Show"]')

@@ -7,7 +7,7 @@ import * as DropdownMenu from '@/components/ui/dropdown-menu'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
 import { ShareShowImage } from '@/components/ShareShowImage'
 import { ticketAction } from '@/lib/tickets'
-import type { RSVPSummary, Show } from '@/lib/types'
+import type { Show } from '@/lib/types'
 
 // Apple Music icon as SVG component
 
@@ -22,7 +22,6 @@ const AppleMusicIcon = ({ className }: { className?: string }) => (
 
 interface ShowActionsProps {
   show: Show
-  rsvps: RSVPSummary
   isPast: boolean
   isAdmin?: boolean
   /** The show has a structured lineup (so the single Apple Music link is hidden). */
@@ -42,7 +41,7 @@ interface ShowActionsProps {
   onRemoveFromSeries?: (show: Show) => void
 }
 
-type ShowMenuProps = Omit<ShowActionsProps, 'rsvps' | 'hasLineup'> & {
+type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup'> & {
   /** `top`: the card's mobile placement beside the title (MAINT-07.4), transparent until hovered. */
   placement?: 'row' | 'top'
 }
@@ -97,7 +96,7 @@ export function ShowActionsMenu({
  * title instead (ShowCard renders it there and CSS hides this one). Used by
  * ShowCard and the dev-only UI Kit.
  */
-export function ShowActions({ rsvps, hasLineup, ...menu }: ShowActionsProps) {
+export function ShowActions({ hasLineup, ...menu }: ShowActionsProps) {
   const { show, isPast } = menu
   // The one existing Tickets action, made context-sensitive by the member's own ticket status (Phase 4A).
   const tickets = isPast ? null : ticketAction(show, show.myTicket)
@@ -109,7 +108,7 @@ export function ShowActions({ rsvps, hasLineup, ...menu }: ShowActionsProps) {
         </ActionButton>
       )}
       {!isPast && <ExportToCalendar show={show} />}
-      <ShareShowImage show={show} rsvps={rsvps} isPast={isPast} />
+      <ShareShowImage show={show} />
       {show.google_photos_url && isPast && (
         <ActionButton asChild>
           <a href={show.google_photos_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Photos</a>
