@@ -176,10 +176,10 @@ test('a red text button hovers on a red tint, never on the selected fill where C
   const problems = []
   let found = 0
   for (const file of ['../app/', '../components/'].flatMap((dir) => walk(new URL(dir, import.meta.url)))) {
-    for (const [tag] of readFileSync(file, 'utf8').matchAll(/<(?:Button|ActionButton|IconButton)(?:=>|[^>])*>/g)) {
-      if (!/text-danger/.test(tag)) continue
+    for (const [tag] of readFileSync(file, 'utf8').matchAll(/<(?:Button|ActionButton|IconButton)\b(?:=>|[^>])*>/g)) {
+      if (!/\btext-danger\b/.test(tag)) continue
       found += 1
-      if (!/hover:bg-danger\//.test(tag) && !/iconOnly/.test(tag)) problems.push(`${file.pathname.split('/show-tracker/').pop()}: ${tag.slice(0, 90)}`)
+      if (!/hover:bg-danger\//.test(tag) && !/\biconOnly\b/.test(tag)) problems.push(`${file.pathname.split('/show-tracker/').pop()}: ${tag.slice(0, 90)}`)
     }
   }
   assert.ok(found >= 8, `found ${found} red buttons`)

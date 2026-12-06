@@ -1490,7 +1490,7 @@ test('theme accents and body text keep AA contrast on every surface they are dra
     for (const appearance of ['light', 'dark']) {
       const p = resolvePalette(id, appearance)
       for (const surface of ['background', 'surface', 'raised', 'selected']) {
-        for (const text of ['foreground', 'muted', 'primary']) {
+        for (const text of ['foreground', 'muted', 'subtle', 'primary']) {
           const value = ratio(rgb(p[text]), rgb(p[surface]))
           if (value < 4.5) failures.push(`${id}/${appearance} ${text} on ${surface}: ${value.toFixed(2)}`)
         }
@@ -1511,6 +1511,17 @@ test('theme accents and body text keep AA contrast on every surface they are dra
           const value = ratio(rgb(p.danger), mix(rgb(p.danger), rgb(p[surface]), alpha))
           if (value < 4.5) failures.push(`${id}/${appearance} danger on ${alpha} tinted ${surface}: ${value.toFixed(2)}`)
         }
+      }
+      // A selected RSVP button is its status colour on a 12% tint of itself over `raised` (narrow screens), or the
+      // background colour on the solid status colour (wide screens). Success and warning badges use a 15% tint.
+      for (const status of ['success', 'warning', 'declined']) {
+        const tinted = ratio(rgb(p[status]), mix(rgb(p[status]), rgb(p.raised), 0.12))
+        if (tinted < 4.5) failures.push(`${id}/${appearance} ${status} RSVP tint: ${tinted.toFixed(2)}`)
+        const solid = ratio(rgb(p.background), rgb(p[status]))
+        if (solid < 4.5) failures.push(`${id}/${appearance} ${status} RSVP solid: ${solid.toFixed(2)}`)
+        if (status === 'declined') continue
+        const badge = ratio(rgb(p[status]), mix(rgb(p[status]), rgb(p.surface), 0.15))
+        if (badge < 4.5) failures.push(`${id}/${appearance} ${status} badge: ${badge.toFixed(2)}`)
       }
       // Icon-only destructive controls may hover onto the selected fill, where graphics need 3:1.
       if (ratio(rgb(p.danger), rgb(p.selected)) < 3) failures.push(`${id}/${appearance} danger icon on selected`)

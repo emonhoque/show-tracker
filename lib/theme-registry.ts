@@ -182,7 +182,7 @@ export const themeRegistry = {
       'danger-fill': '#fde8e8', // tonal destructive button: solid danger reads 1.40:1 against the red primary
       'on-danger': '#cf001c',
       'selected-foreground': '#a6000b', // red labels on selected and current items
-      declined: '#707070',
+      declined: '#666666', // darker than muted: the selected Not Going button tints itself (3.93:1 with #707070)
     },
     dark: {
       background: '#19191a', // background oklch(0.2138 0.0019 286.2347)
