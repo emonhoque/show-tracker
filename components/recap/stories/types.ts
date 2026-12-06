@@ -1,6 +1,7 @@
 /**
  * Recap story types (Phase 8). Slides are built from the member's own Recap data (lib/recap-stats.ts) and their own
- * badges; nothing financial is ever placed on a slide or in the shareable summary.
+ * badges; nothing financial is ever placed on a slide or in the shareable summary. Each slide kind has its own
+ * composition (StorySlideView), so the story does not read as one card with different text.
  */
 
 /** Five background tones over the active colour theme; consecutive slides step through them. */
@@ -18,19 +19,42 @@ interface BaseSlide {
   durationMs?: number
 }
 
-export interface TextSlide extends BaseSlide {
-  kind: 'intro' | 'stat' | 'outro'
-  headline?: string
+/** Opening: the year in large type, the member's name and a one-line framing. */
+export interface IntroSlide extends BaseSlide {
+  kind: 'intro'
+  year: number
+  name: string
+  headline: string
+  subtext: string
+}
+
+/** One dominant figure. `art` adds an artwork ribbon (total); `months` a month-by-month dot row (average). */
+export interface StatSlide extends BaseSlide {
+  kind: 'stat'
+  icon: StoryIcon
+  headline: string
+  unit?: string
   subtext?: string
-  icon?: StoryIcon
-  /** Optional artwork (an artist or venue image) shown above the headline. */
-  imageUrl?: string | null
+  art?: string[]
+  months?: Array<{ label: string; active: boolean; future: boolean; peak: boolean }>
 }
 
 export interface ChartSlide extends BaseSlide {
   kind: 'chart'
   subtext?: string
-  data: Array<{ label: string; name: string; value: number }>
+  data: Array<{ label: string; name: string; value: number; future?: boolean }>
+}
+
+/** A single artist or venue in the spotlight: large artwork (or an icon), the name and its count. */
+export interface SpotlightSlide extends BaseSlide {
+  kind: 'spotlight'
+  icon: StoryIcon
+  name: string
+  detail?: string
+  value: string
+  chip?: string
+  imageUrl?: string | null
+  round: boolean
 }
 
 export interface ListSlide extends BaseSlide {
@@ -38,33 +62,58 @@ export interface ListSlide extends BaseSlide {
   subtext?: string
   icon?: StoryIcon
   /** Each item shows its artwork, else its icon, else its rank. */
-  items: Array<{ key: string; label: string; detail?: string; value: string; badge?: string; imageUrl?: string | null; icon?: StoryIcon }>
+  items: Array<{ key: string; label: string; detail?: string; value: string; rank?: string; badge?: string; imageUrl?: string | null; icon?: StoryIcon }>
+}
+
+/** The year's badges as a wall of medals (names only; spend badges never appear). */
+export interface BadgesSlide extends BaseSlide {
+  kind: 'badges'
+  subtext: string
+  items: Array<{ key: string; name: string; secret: boolean }>
 }
 
 export interface ComparisonSlide extends BaseSlide {
   kind: 'comparison'
+  headline: string
   subtext: string
   entries: Array<{ key: string; name: string; shows: number; rank: number; isCurrentUser: boolean }>
 }
 
-export type StorySlide = TextSlide | ChartSlide | ListSlide | ComparisonSlide
+/** Closing summary card: the year's key figures together, with Copy summary below it. */
+export interface OutroSlide extends BaseSlide {
+  kind: 'outro'
+  headline: string
+  subtext: string
+  facts: Array<{ label: string; value: string }>
+}
+
+export type StorySlide = IntroSlide | StatSlide | ChartSlide | SpotlightSlide | ListSlide | BadgesSlide | ComparisonSlide | OutroSlide
+/** Kept for existing imports: the text-led slides. */
+export type TextSlide = IntroSlide | StatSlide | OutroSlide
 
 /** Everything the story shows, taken from the member's own Recap and badges. */
 export interface StoryRecap {
   year: number
   userName: string
+  /** False for the current year so far. */
+  complete: boolean
+  monthsCovered: number
   totalShows: number
   avgPerMonth: number
   monthlyCounts: number[]
-  busiestMonth: { month: string; count: number } | null
-  topVenue: { name: string; city: string | null; count: number; imageUrl: string | null } | null
-  topVenues: Array<{ key: string; name: string; city: string | null; count: number }>
-  topArtists: Array<{ key: string; name: string; count: number; imageUrl: string | null }>
+  busiestMonth: { month: string; count: number; tiedWith: number } | null
+  topVenue: { name: string; city: string | null; count: number; imageUrl: string | null; tiedWith: number } | null
+  /** `tied`: another entry of the full ranking shares the rank (shown as "=4"). */
+  topVenues: Array<{ key: string; name: string; city: string | null; count: number; rank: number; tied: boolean; imageUrl: string | null }>
+  topArtists: Array<{ key: string; name: string; count: number; rank: number; tied: boolean; imageUrl: string | null }>
+  /** Artists with an artist page (the headline count). */
   uniqueArtists: number
+  /** Billed names not yet linked to an artist page, reported beside the headline count. */
   unresolvedArtistNames: number
-  rank: { position: number; total: number } | null
+  uniqueVenues: number
+  rank: { position: number; total: number; tiedWith: number } | null
   leaderboard: Array<{ key: string; displayName: string; totalShows: number; rank: number; isCurrentUser: boolean }>
-  badges: Array<{ key: string; name: string; description: string }>
+  badges: Array<{ key: string; name: string; description: string; secret: boolean }>
 }
 
 export type RecapStoryPlayerProps = {

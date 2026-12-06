@@ -18,6 +18,11 @@ import {
 /** Badges that describe spending: never placed on a story slide, even the member's own (DEC-143, B-59). */
 const FINANCIAL_BADGES = new Set(['merch_big_spender', 'merch_whale'])
 
+/** Rows the story lists and keeps from each ranking. */
+const STORY_LIST = 5
+/** Medals on the badge slide. */
+const STORY_BADGES = 9
+
 const MONTH_LABELS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
@@ -28,23 +33,34 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 export function toStoryRecap(
   recap: RecapData,
   viewer: { id: string; displayName: string },
-  badges: ReadonlyArray<{ key: string; name: string; description: string }> = [],
+  badges: ReadonlyArray<{ key: string; name: string; description: string; secret?: boolean }> = [],
 ): StoryRecap {
   const { personal, community } = recap
   return {
     year: recap.year,
     userName: viewer.displayName,
+    complete: recap.complete,
+    monthsCovered: recap.monthsCovered,
     totalShows: personal.totalShows,
     avgPerMonth: personal.avgPerMonth,
     monthlyCounts: personal.monthlyCounts,
-    busiestMonth: personal.busiestMonth ? { month: personal.busiestMonth.month, count: personal.busiestMonth.count } : null,
-    topVenue: personal.venues.topVenue
-      ? { name: personal.venues.topVenue.name, city: personal.venues.topVenue.city, count: personal.venues.topVenue.count, imageUrl: personal.venues.topVenue.imageUrl }
+    busiestMonth: personal.busiestMonth
+      ? { month: personal.busiestMonth.month, count: personal.busiestMonth.count, tiedWith: personal.busiestMonth.tiedWith }
       : null,
-    topVenues: personal.venues.top.map((venue) => ({ key: venue.key, name: venue.name, city: venue.city, count: venue.count })),
-    topArtists: personal.artists.top.map((artist) => ({ key: artist.key, name: artist.name, count: artist.count, imageUrl: artist.imageUrl })),
+    topVenue: personal.venues.topVenue
+      ? { name: personal.venues.topVenue.name, city: personal.venues.topVenue.city, count: personal.venues.topVenue.count, imageUrl: personal.venues.topVenue.imageUrl, tiedWith: personal.venues.topVenue.tiedWith }
+      : null,
+    topVenues: personal.venues.ranking.slice(0, STORY_LIST).map((venue) => ({
+      key: venue.key, name: venue.name, city: venue.city, count: venue.count, rank: venue.rank, imageUrl: venue.imageUrl,
+      tied: personal.venues.ranking.filter((other) => other.rank === venue.rank).length > 1,
+    })),
+    topArtists: personal.artists.ranking.slice(0, STORY_LIST).map((artist) => ({
+      key: artist.key, name: artist.disambiguation ? `${artist.name} (${artist.disambiguation})` : artist.name, count: artist.count, rank: artist.rank, imageUrl: artist.imageUrl,
+      tied: personal.artists.ranking.filter((other) => other.rank === artist.rank).length > 1,
+    })),
     uniqueArtists: personal.artists.unique.confirmed,
     unresolvedArtistNames: personal.artists.unique.unresolvedNames,
+    uniqueVenues: personal.venues.unique.total,
     rank: personal.rank,
     leaderboard: community.leaderboard.map((entry) => ({
       key: entry.key,
@@ -53,110 +69,127 @@ export function toStoryRecap(
       rank: entry.rank,
       isCurrentUser: entry.key === viewer.id,
     })),
-    badges: badges.filter((badge) => !FINANCIAL_BADGES.has(badge.key)).map(({ key, name, description }) => ({ key, name, description })),
+    badges: badges.filter((badge) => !FINANCIAL_BADGES.has(badge.key))
+      .map(({ key, name, description, secret }) => ({ key, name, description, secret: secret === true })),
   }
 }
 
 /**
- * The slides, in order. Optional slides appear only with data behind them, so a short year still plays cleanly:
- * intro, total, monthly average, busiest month, month chart, top artists, top venue, favourite venues, badges,
- * community comparison, outro.
+ * The slides, in narrative order: who and when (intro), how much (total, per month), when (busiest month, the month
+ * chart), who (the top artist in the spotlight, then the rest), where (top venue, favourite venues), what you earned
+ * (badges), where you stand (comparison) and the wrap-up card. Optional slides appear only with data behind them, so a
+ * short year still plays cleanly.
  */
 export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
   const slides: StorySlide[] = []
   const tone = (): StoryTone => ((slides.length % 5) + 1) as StoryTone
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+  const soFar = recap.complete ? '' : ' so far'
 
   const intro = getIntroCopy(recap.totalShows, recap.year)
   slides.push({
-    id: 'intro', kind: 'intro', tone: tone(), icon: 'sparkles',
-    title: intro.title, headline: intro.headline, subtext: intro.subtext,
-    srText: `${intro.title}. ${intro.headline}.`,
+    id: 'intro', kind: 'intro', tone: tone(), year: recap.year, name: recap.userName,
+    title: intro.title, headline: intro.headline, subtext: recap.complete ? intro.subtext : `${intro.subtext}, so far`,
+    srText: `${intro.title}${soFar}. ${intro.headline}.`,
   })
 
   const total = getTotalShowsCopy(recap.totalShows)
+  const reach = [recap.uniqueArtists > 0 ? plural(recap.uniqueArtists, 'artist') : '', recap.uniqueVenues > 0 ? plural(recap.uniqueVenues, 'venue') : '']
+    .filter(Boolean).join(' · ')
   slides.push({
     id: 'total-shows', kind: 'stat', tone: tone(), icon: 'ticket',
-    title: total.title, headline: total.headline, subtext: total.subtext,
-    srText: `You went to ${plural(recap.totalShows, 'show')} in ${recap.year}. ${total.subtext}.`,
+    title: `Shows${soFar}`, headline: total.headline, unit: recap.totalShows === 1 ? 'show' : 'shows',
+    subtext: reach ? `${reach}. ${total.subtext}` : total.subtext,
+    art: recap.topArtists.flatMap((artist) => (artist.imageUrl ? [artist.imageUrl] : [])).slice(0, 5),
+    srText: `You went to ${plural(recap.totalShows, 'show')} in ${recap.year}${soFar}${reach ? `: ${reach}` : ''}. ${total.subtext}.`,
   })
 
   const average = getMonthlyAvgCopy(recap.avgPerMonth)
+  const peakCount = Math.max(0, ...recap.monthlyCounts)
   slides.push({
     id: 'avg-per-month', kind: 'stat', tone: tone(), icon: 'calendar',
-    title: average.title, headline: average.headline, subtext: average.subtext,
-    srText: `${average.headline} shows a month on average. ${average.subtext}.`,
+    title: average.title, headline: average.headline, unit: 'a month',
+    subtext: `Over ${plural(recap.monthsCovered, 'month')}${soFar}. ${average.subtext}`,
+    months: recap.monthlyCounts.map((count, index) => ({
+      label: MONTH_LABELS[index], active: count > 0, future: index >= recap.monthsCovered, peak: count > 0 && count === peakCount,
+    })),
+    srText: `${average.headline} shows a month on average over ${plural(recap.monthsCovered, 'month')}. ${average.subtext}.`,
   })
 
   if (recap.busiestMonth) {
     const busiest = getBusiestMonthCopy(recap.busiestMonth.month, recap.busiestMonth.count)
+    const tied = recap.busiestMonth.tiedWith > 0 ? ` · tied with ${plural(recap.busiestMonth.tiedWith, 'other month')}` : ''
     slides.push({
       id: 'busiest-month', kind: 'stat', tone: tone(), icon: 'flame',
-      title: busiest.title, headline: busiest.headline, subtext: `${plural(recap.busiestMonth.count, 'show')} · ${busiest.subtext}`,
-      srText: `Your busiest month was ${recap.busiestMonth.month}, with ${plural(recap.busiestMonth.count, 'show')}.`,
+      title: busiest.title, headline: busiest.headline,
+      subtext: `${plural(recap.busiestMonth.count, 'show')}${tied}. ${busiest.subtext}`,
+      srText: `Your busiest month was ${recap.busiestMonth.month}, with ${plural(recap.busiestMonth.count, 'show')}${tied}.`,
     })
   }
 
   if (recap.monthlyCounts.some((count) => count > 0)) {
-    const chart = getMonthlyChartCopy(recap.monthlyCounts, recap.busiestMonth?.month ?? '')
+    const chart = getMonthlyChartCopy(recap.monthlyCounts.slice(0, recap.monthsCovered), recap.busiestMonth?.month ?? '')
     slides.push({
       id: 'monthly-trend', kind: 'chart', tone: tone(), durationMs: 8000,
       title: chart.title, subtext: chart.subtext,
-      data: recap.monthlyCounts.map((value, index) => ({ label: MONTH_LABELS[index], name: MONTH_NAMES[index], value })),
-      srText: `Shows by month: ${recap.monthlyCounts.map((value, index) => `${MONTH_NAMES[index]} ${value}`).join(', ')}.`,
+      data: recap.monthlyCounts.map((value, index) => ({ label: MONTH_LABELS[index], name: MONTH_NAMES[index], value, future: index >= recap.monthsCovered })),
+      srText: `Shows by month: ${recap.monthlyCounts.slice(0, recap.monthsCovered).map((value, index) => `${MONTH_NAMES[index]} ${value}`).join(', ')}.`,
     })
   }
 
-  if (recap.topArtists.length > 0) {
-    const top = recap.topArtists.slice(0, 3)
-    const seen = recap.uniqueArtists > 0 ? `${plural(recap.uniqueArtists, 'artist')} seen` : undefined
+  const leadArtist = recap.topArtists[0]
+  if (leadArtist) {
+    const tiedAtTop = leadArtist.tied
+    slides.push({
+      id: 'top-artist', kind: 'spotlight', tone: tone(), icon: 'mic', round: true, durationMs: 7000,
+      title: tiedAtTop ? 'Tied for most seen' : 'Your most seen artist', name: leadArtist.name, imageUrl: leadArtist.imageUrl,
+      value: plural(leadArtist.count, 'show'), chip: getArtistBadge(leadArtist.count, true),
+      srText: `Your most seen artist${tiedAtTop ? ', tied,' : ''} was ${leadArtist.name}, with ${plural(leadArtist.count, 'show')}.`,
+    })
+  }
+
+  if (recap.topArtists.length > 1) {
+    const rest = recap.topArtists.slice(1, 5)
+    const unlinked = recap.unresolvedArtistNames > 0 ? `, plus ${plural(recap.unresolvedArtistNames, 'unlinked name')}` : ''
     slides.push({
       id: 'top-artists', kind: 'list', tone: tone(), icon: 'mic', durationMs: 8000,
       title: getTopArtistsCopy().title,
-      subtext: seen,
-      items: top.map((artist, index) => ({
-        key: artist.key,
-        label: artist.name,
-        value: plural(artist.count, 'show'),
-        badge: getArtistBadge(artist.count, index === 0),
-        imageUrl: artist.imageUrl,
-      })),
-      srText: `Your top artists: ${top.map((artist) => `${artist.name}, ${plural(artist.count, 'show')}`).join('; ')}.${seen ? ` ${seen}.` : ''}`,
+      subtext: `${plural(recap.uniqueArtists, 'artist')} with artist pages${unlinked}`,
+      items: rest.map((artist) => ({ key: artist.key, label: artist.name, value: plural(artist.count, 'show'), rank: `${artist.tied ? '=' : ''}${artist.rank}`, imageUrl: artist.imageUrl })),
+      srText: `More top artists: ${rest.map((artist) => `${artist.name}, ${plural(artist.count, 'show')}`).join('; ')}.`,
     })
   }
 
   if (recap.topVenue) {
     const venue = getTopVenueCopy(recap.topVenue.name, recap.topVenue.count)
+    const tied = recap.topVenue.tiedWith > 0
     slides.push({
-      id: 'top-venue', kind: 'stat', tone: tone(), icon: 'map-pin', imageUrl: recap.topVenue.imageUrl,
-      title: venue.title, headline: venue.headline,
-      subtext: `${plural(recap.topVenue.count, 'visit')} · ${venue.subtext}`,
-      srText: `Your top venue was ${recap.topVenue.name}${recap.topVenue.city ? ` in ${recap.topVenue.city}` : ''}, with ${plural(recap.topVenue.count, 'visit')}.`,
+      id: 'top-venue', kind: 'spotlight', tone: tone(), icon: 'map-pin', round: false, imageUrl: recap.topVenue.imageUrl,
+      title: tied ? 'Tied for top venue' : venue.title, name: recap.topVenue.name, detail: recap.topVenue.city ?? undefined,
+      value: plural(recap.topVenue.count, 'visit'), chip: venue.subtext,
+      srText: `Your top venue${tied ? ', tied,' : ''} was ${recap.topVenue.name}${recap.topVenue.city ? ` in ${recap.topVenue.city}` : ''}, with ${plural(recap.topVenue.count, 'visit')}.`,
     })
   }
 
   if (recap.topVenues.length > 1) {
-    const top = recap.topVenues.slice(0, 3)
+    const top = recap.topVenues.slice(0, 4)
     slides.push({
       id: 'top-venues', kind: 'list', tone: tone(), icon: 'map-pin', durationMs: 7000,
-      title: 'Favorite Venues',
-      items: top.map((venue, index) => ({
-        key: venue.key, label: venue.name, detail: venue.city ?? undefined,
-        value: plural(venue.count, 'visit'), badge: index === 0 ? '#1' : undefined,
-      })),
+      title: 'Favorite Venues', subtext: `${plural(recap.uniqueVenues, 'venue')} this year`,
+      items: top.map((venue) => ({ key: venue.key, label: venue.name, detail: venue.city ?? undefined, value: plural(venue.count, 'visit'), rank: `${venue.tied ? '=' : ''}${venue.rank}`, imageUrl: venue.imageUrl, icon: 'map-pin' as const })),
       srText: `Your favorite venues: ${top.map((venue) => `${venue.name}, ${plural(venue.count, 'visit')}`).join('; ')}.`,
     })
   }
 
   if (recap.badges.length > 0) {
-    const shown = recap.badges.slice(0, 3)
+    const shown = recap.badges.slice(0, STORY_BADGES)
     const more = recap.badges.length - shown.length
     slides.push({
-      id: 'badges', kind: 'list', tone: tone(), icon: 'award', durationMs: 7000,
+      id: 'badges', kind: 'badges', tone: tone(), durationMs: 7000,
       title: 'Badges Earned',
-      subtext: more > 0 ? `and ${more} more this year` : `${plural(recap.badges.length, 'badge')} this year`,
-      // Badge artwork may live on any configured host, so slides use the award icon rather than load it.
-      items: shown.map((badge) => ({ key: badge.key, label: badge.name, value: badge.description, icon: 'award' as const })),
+      subtext: more > 0 ? `${plural(recap.badges.length, 'badge')} this year, ${more} more in your Badges` : `${plural(recap.badges.length, 'badge')} this year`,
+      // Badge artwork may live on any configured host, so slides draw medals rather than load it.
+      items: shown.map((badge) => ({ key: badge.key, name: badge.name, secret: badge.secret })),
       srText: `You earned ${plural(recap.badges.length, 'badge')} in ${recap.year}: ${recap.badges.map((badge) => badge.name).join(', ')}.`,
     })
   }
@@ -166,19 +199,30 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
     const top = recap.leaderboard.slice(0, 5)
     const entries = top.some((entry) => entry.isCurrentUser) ? top : [...top.slice(0, 4), me]
     const comparison = getComparisonCopy(recap.rank.position, recap.rank.total)
+    const tied = recap.rank.tiedWith > 0
     slides.push({
       id: 'comparison', kind: 'comparison', tone: tone(), durationMs: 8000,
-      title: comparison.title, subtext: comparison.subtext,
+      title: comparison.title, headline: `${tied ? 'Tied ' : ''}${ordinal(recap.rank.position)}`,
+      subtext: `of ${plural(recap.rank.total, 'attendee')}. ${comparison.subtext}`,
       entries: entries.map((entry) => ({ key: entry.key, name: entry.displayName, shows: entry.totalShows, rank: entry.rank, isCurrentUser: entry.isCurrentUser })),
-      srText: `You ranked ${ordinal(recap.rank.position)} of ${recap.rank.total} attendees, with ${plural(recap.totalShows, 'show')}.`,
+      srText: `You ranked ${tied ? 'joint ' : ''}${ordinal(recap.rank.position)} of ${recap.rank.total} attendees, with ${plural(recap.totalShows, 'show')}.`,
     })
   }
 
   const outro = getOutroCopy(recap.year, recap.totalShows)
+  const facts = [
+    { label: recap.complete ? 'Shows' : 'Shows so far', value: String(recap.totalShows) },
+    { label: 'Artists', value: String(recap.uniqueArtists) },
+    { label: 'Venues', value: String(recap.uniqueVenues) },
+    ...(recap.rank ? [{ label: 'Rank', value: `${recap.rank.tiedWith > 0 ? '=' : ''}${ordinal(recap.rank.position)}` }] : []),
+    ...(leadArtist ? [{ label: 'Most seen', value: leadArtist.name }] : []),
+    ...(recap.topVenue ? [{ label: 'Top venue', value: recap.topVenue.name }] : []),
+    ...(recap.busiestMonth ? [{ label: 'Busiest month', value: recap.busiestMonth.month }] : []),
+  ]
   slides.push({
-    id: 'outro', kind: 'outro', tone: tone(), icon: 'trophy', durationMs: 10000,
-    title: outro.title, headline: outro.headline, subtext: outro.subtext,
-    srText: `${outro.title}. ${outro.headline}. Copy or share your recap summary.`,
+    id: 'outro', kind: 'outro', tone: tone(), durationMs: 10000,
+    title: outro.title, headline: outro.headline, subtext: outro.subtext, facts,
+    srText: `${outro.title}. ${outro.headline}. ${facts.map((fact) => `${fact.label}: ${fact.value}`).join('. ')}. Copy or share your recap summary.`,
   })
 
   return slides

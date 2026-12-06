@@ -14,13 +14,18 @@
 //     by name, never dropped). One show counts an artist once, however often the lineup lists them;
 //   * venues count the venue identity when the show has one, otherwise the stored venue text and city. Placeholder
 //     text (TBA, Unknown and the like, the MIG-030 list) and empty text are not a venue;
-//   * distinct-artist and distinct-venue headline counts are confirmed identities only (the member page's figures);
-//     unresolved names are reported beside them, never folded in silently.
+//   * the distinct-artist headline count is confirmed identities only (the member page's figure); unresolved billed
+//     names are reported beside it, never folded in silently. The distinct-venue count is every venue (identity or
+//     stored text), with the unlinked ones reported beside it;
+//   * rankings are complete (every artist or venue of the year) and carry competition ranks: equal counts share a
+//     rank (1, 2, 2, 4). The order inside a tie is deterministic but implies nothing;
+//   * per month divides by the months the year covers: 12 for a finished year, January through the current Eastern
+//     month (counted whole) for the current year.
 // No expense, ticket, badge or authentication data is read or returned here: spending stays in the owner-only costs
 // summary and badges in the owner-only badges endpoint.
 import { hasShowStarted, isAttended } from '@/lib/attendance'
-import { showDay, showMonth, showWeekday } from '@/lib/show-calendar'
-import { isPlaceholderVenueText, isTrustedArtworkUrl, LINEUP_POSITIONS, type LineupPosition } from '@/lib/entities'
+import { showDay, showMonth, showWeekday, showYear } from '@/lib/show-calendar'
+import { isPlaceholderVenueText, isTrustedArtworkUrl, type LineupPosition } from '@/lib/entities'
 
 /** The first year with recorded shows; Recap offers this year through the current Eastern year. */
 export const FIRST_RECAP_YEAR = 2023
@@ -80,6 +85,12 @@ export interface ArtistStat {
   name: string
   disambiguation: string | null
   count: number
+  /** Competition rank in the list it appears in: equal counts share a rank. */
+  rank: number
+  /** Billed as a headliner at least once (the first tie-break of the All view). */
+  headlined: boolean
+  /** Shows (or, for the community, sightings) per billing, for the Headliners, Support and Local views. */
+  positions: Record<LineupPosition, number>
   /** Set only for a confirmed identity: the artist page link. */
   artistId: string | null
   imageUrl: string | null
@@ -91,6 +102,8 @@ export interface VenueStat {
   name: string
   city: string | null
   count: number
+  /** Competition rank: equal counts share a rank. */
+  rank: number
   /** Set only for a confirmed venue identity: the venue page link. */
   venueId: string | null
   imageUrl: string | null
@@ -100,8 +113,8 @@ export interface VenueStat {
 export type Tied<T> = T & { tiedWith: number }
 
 export interface ArtistSummary {
-  top: ArtistStat[]
-  byPosition: Record<LineupPosition, ArtistStat[]>
+  /** Every artist of the year, ranked (All view). Headliners, Support and Local views come from rankArtists. */
+  ranking: ArtistStat[]
   mostSeen: Tied<ArtistStat> | null
   unique: { confirmed: number; unresolvedNames: number; total: number }
   /** Lineup entries (one per show and billed name) without a confirmed identity. */
@@ -109,7 +122,8 @@ export interface ArtistSummary {
 }
 
 export interface VenueSummary {
-  top: VenueStat[]
+  /** Every venue of the year, ranked. */
+  ranking: VenueStat[]
   topVenue: Tied<VenueStat> | null
   unique: { confirmed: number; unresolvedNames: number; total: number }
   /** Attended shows with no venue identity (unresolved text, placeholder or empty). */
@@ -125,12 +139,18 @@ export interface LeaderboardEntry extends MemberRef {
 
 export interface RecapData {
   year: number
+  /** True once the Eastern year has ended; false for the current year so far. */
+  complete: boolean
+  /** Months the year covers: 12 when complete, otherwise January through the current Eastern month. */
+  monthsCovered: number
   personal: {
     totalShows: number
+    /** totalShows / monthsCovered. */
     avgPerMonth: number
     monthlyCounts: number[]
     busiestMonth: Tied<{ month: string; monthIndex: number; count: number }> | null
-    rank: { position: number; total: number } | null
+    /** Competition rank among the year's attendees; `tiedWith` counts the others on the same total. */
+    rank: { position: number; total: number; tiedWith: number } | null
     firstShow: ShowRef | null
     lastShow: ShowRef | null
     longestGap: { days: number; from: ShowRef; to: ShowRef } | null
@@ -164,8 +184,6 @@ export interface RecapData {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const BILLING_RANK: Record<string, number> = { Headliner: 3, Support: 2, Local: 1 }
-const TOP_ARTISTS = 10
-const TOP_VENUES = 5
 const CHART_MEMBERS = 8
 const DAY_MS = 86_400_000
 
@@ -187,6 +205,33 @@ function pickTop<T>(items: readonly T[], value: (item: T) => number): { item: T;
     else if (v === bestValue) tied++
   }
   return best === null ? null : { item: best, tiedWith: tied }
+}
+
+/**
+ * Competition ranks over a list already sorted best first: an entry shares the rank of the one before it when their
+ * values are equal (1, 2, 2, 4).
+ */
+export function competitionRanks<T>(sorted: readonly T[], value: (item: T) => number): number[] {
+  const ranks: number[] = []
+  sorted.forEach((item, index) => {
+    ranks.push(index > 0 && value(item) === value(sorted[index - 1]) ? ranks[index - 1] : index + 1)
+  })
+  return ranks
+}
+
+/**
+ * An artist ranking for one view: All (by shows, then ever headlined, then name) or one billing (by shows in that
+ * billing, then name). Ties keep a deterministic order (name, then key) and share a competition rank.
+ */
+export function rankArtists(ranking: readonly ArtistStat[], position: LineupPosition | null = null): ArtistStat[] {
+  const count = (artist: ArtistStat) => (position ? artist.positions[position] : artist.count)
+  const sorted = ranking
+    .filter((artist) => count(artist) > 0)
+    .sort((a, b) => count(b) - count(a)
+      || (position ? 0 : Number(b.headlined) - Number(a.headlined))
+      || a.name.localeCompare(b.name) || a.key.localeCompare(b.key))
+  const ranks = competitionRanks(sorted, count)
+  return sorted.map((artist, index) => ({ ...artist, count: count(artist), rank: ranks[index] }))
 }
 
 /** Series colours for the community trend chart, stable per attendee key. */
@@ -259,13 +304,14 @@ function showVenueOf(show: RecapShowRow, venues: ReadonlyMap<string, RecapVenueR
   return { key: `text:${name}|${city ?? ''}`, name, city, venueId: null }
 }
 
-/** Ranks artist counts: count, then ever-headlined, then name; the same order the original Recap used. */
+/** Ranks artist counts: count, then ever-headlined, then name (the original Recap order), then key. */
 function artistSummary(
   counts: ReadonlyMap<string, { artist: ShowArtist; count: number; headlined: boolean; positions: Record<LineupPosition, number> }>,
   artists: ReadonlyMap<string, RecapArtistRow>,
   unresolvedEntries: number,
 ): ArtistSummary {
-  const stat = (artist: ShowArtist, count: number): ArtistStat => {
+  const entries = [...counts.values()]
+  const ranking = rankArtists(entries.map(({ artist, count, headlined, positions }): ArtistStat => {
     const identity = artist.artistId ? artists.get(artist.artistId) : undefined
     const identityImage = identity && isTrustedArtworkUrl(identity.image_url) ? identity.image_url : null
     return {
@@ -273,33 +319,19 @@ function artistSummary(
       name: identity?.artist_name ?? artist.name,
       disambiguation: identity?.disambiguation ?? null,
       count,
+      rank: 0,
+      headlined,
+      positions: { ...positions },
       artistId: artist.artistId,
       imageUrl: identityImage ?? artist.jsonImage,
       confirmed: artist.artistId !== null,
     }
-  }
-  const entries = [...counts.values()]
-  const order = (a: { count: number; headlined: boolean; name: string }, b: { count: number; headlined: boolean; name: string }) =>
-    b.count - a.count || Number(b.headlined) - Number(a.headlined) || a.name.localeCompare(b.name)
-  const ranked = entries
-    .map((entry) => ({ ...entry, name: stat(entry.artist, entry.count).name }))
-    .sort(order)
-  const top = ranked.slice(0, TOP_ARTISTS).map((entry) => stat(entry.artist, entry.count))
-  const byPosition = Object.fromEntries(LINEUP_POSITIONS.map((position) => [
-    position,
-    ranked
-      .filter((entry) => entry.positions[position] > 0)
-      .map((entry) => ({ entry, count: entry.positions[position] }))
-      .sort((a, b) => b.count - a.count || a.entry.name.localeCompare(b.entry.name))
-      .slice(0, TOP_ARTISTS)
-      .map(({ entry, count }) => stat(entry.artist, count)),
-  ])) as Record<LineupPosition, ArtistStat[]>
-  const best = pickTop(top, (artist) => artist.count)
+  }))
+  const best = ranking[0]
   const confirmed = entries.filter((entry) => entry.artist.artistId).length
   return {
-    top,
-    byPosition,
-    mostSeen: best ? { ...best.item, tiedWith: ranked.filter((entry) => entry.count === best.item.count).length - 1 } : null,
+    ranking,
+    mostSeen: best ? { ...best, tiedWith: ranking.filter((artist) => artist.count === best.count).length - 1 } : null,
     unique: { confirmed, unresolvedNames: entries.length - confirmed, total: entries.length },
     unresolvedEntries,
   }
@@ -310,25 +342,27 @@ function venueSummary(
   venues: ReadonlyMap<string, RecapVenueRow>,
   showsWithoutVenue: number,
 ): VenueSummary {
-  // Ties: the venue attended first in the year wins, as in the original Recap.
-  const ranked = [...counts.values()].sort((a, b) => b.count - a.count || a.first - b.first)
-  const stat = ({ venue, count }: { venue: ShowVenue; count: number }): VenueStat => {
+  // Order inside a tie: the venue attended first in the year, as in the original Recap; the tie still shares a rank.
+  const ranked = [...counts.values()].sort((a, b) => b.count - a.count || a.first - b.first || a.venue.key.localeCompare(b.venue.key))
+  const ranks = competitionRanks(ranked, (entry) => entry.count)
+  const stat = ({ venue, count }: { venue: ShowVenue; count: number }, index: number): VenueStat => {
     const identity = venue.venueId ? venues.get(venue.venueId) : undefined
     return {
       key: venue.key,
       name: venue.name,
       city: venue.city,
       count,
+      rank: ranks[index],
       venueId: venue.venueId,
       imageUrl: identity && isTrustedArtworkUrl(identity.image_url) ? identity.image_url : null,
       confirmed: venue.venueId !== null,
     }
   }
-  const top = ranked.slice(0, TOP_VENUES).map(stat)
+  const ranking = ranked.map(stat)
   const confirmed = ranked.filter((entry) => entry.venue.venueId).length
   return {
-    top,
-    topVenue: top[0] ? { ...top[0], tiedWith: ranked.filter((entry) => entry.count === top[0].count).length - 1 } : null,
+    ranking,
+    topVenue: ranking[0] ? { ...ranking[0], tiedWith: ranking.filter((venue) => venue.count === ranking[0].count).length - 1 } : null,
     unique: { confirmed, unresolvedNames: ranked.length - confirmed, total: ranked.length },
     showsWithoutVenue,
   }
@@ -465,6 +499,9 @@ export function buildRecap(input: RecapInput): RecapData {
   const myTally = tally(mine.map((show, order) => ({ show, weight: 1, order })), lineupByShow, venues)
   const myArtists = artistSummary(myTally.artistCounts, artists, myTally.unresolvedEntries)
   const myEntry = leaderboard.find((entry) => entry.key === viewerId)
+  const currentYear = showYear(now)
+  const complete = year < currentYear
+  const monthsCovered = complete ? 12 : year === currentYear ? showMonth(now) + 1 : 0
 
   // ---- Community ----
   const attended = shows.filter((show) => (attendeesByShow.get(show.id) ?? []).length > 0)
@@ -499,12 +536,16 @@ export function buildRecap(input: RecapInput): RecapData {
 
   return {
     year,
+    complete,
+    monthsCovered,
     personal: {
       totalShows: mine.length,
-      avgPerMonth: mine.length / 12,
+      avgPerMonth: monthsCovered > 0 ? mine.length / monthsCovered : 0,
       monthlyCounts: myMonthly,
       busiestMonth: busiestMonth(myMonthly),
-      rank: myEntry ? { position: myEntry.rank, total: leaderboard.length } : null,
+      rank: myEntry
+        ? { position: myEntry.rank, total: leaderboard.length, tiedWith: leaderboard.filter((entry) => entry.rank === myEntry.rank).length - 1 }
+        : null,
       firstShow: mine[0] ? showRef(mine[0]) : null,
       lastShow: mine.at(-1) ? showRef(mine.at(-1)!) : null,
       longestGap,

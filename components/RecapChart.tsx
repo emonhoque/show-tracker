@@ -1,11 +1,16 @@
 'use client'
 
-import { useState } from 'react'
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
-import { SegmentedControl } from '@/components/ui/segmented-control'
+// Community monthly trend (Recap, Phase 8 refinement). Two views of the same monthly counts: a line chart and a month
+// grid (a real table). Members are chosen with toggle chips that double as the legend (colour swatch plus name, never
+// colour alone), so a busy year can be narrowed to a few lines; the first few on the leaderboard and the viewer start
+// selected. Months the current year has not reached are left blank rather than drawn as zero.
+import { useMemo, useState } from 'react'
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { BarChart3, TrendingUp } from 'lucide-react'
+import { ChipGroup, FilterChip } from '@/components/ui/chip'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 
-interface ChartData {
+interface ChartSeries {
   name: string
   displayName: string
   monthlyCounts: number[]
@@ -13,305 +18,127 @@ interface ChartData {
 }
 
 interface RecapChartProps {
-  data: ChartData[]
+  data: ChartSeries[]
   year: number
+  /** Months the year has reached (12 when complete). */
+  monthsCovered?: number
+  /** Series keys selected at first (defaults to the first four). */
+  initialSelected?: readonly string[]
 }
 
-export function RecapChart({ data }: RecapChartProps) {
-  const [chartType, setChartType] = useState<'grid' | 'line'>('line')
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  
-  
-  if (data.length === 0) {
-    return (
-      <div className="text-center text-muted-foreground py-8">
-        No data available for the chart
-      </div>
-    )
-  }
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export const TREND_DEFAULT_SERIES = 4
 
-  // Transform data for Recharts
-  const chartData = monthNames.map((month, index) => {
-    const dataPoint: Record<string, string | number> = { month }
-    
-    data.forEach(user => {
-      dataPoint['member:' + user.name] = user.monthlyCounts[index]
-    })
-    
-    return dataPoint
+export function RecapChart({ data, year, monthsCovered = 12, initialSelected }: RecapChartProps) {
+  const [chartType, setChartType] = useState<'line' | 'grid'>('line')
+  const [selected, setSelected] = useState<ReadonlySet<string>>(
+    () => new Set(initialSelected ?? data.slice(0, TREND_DEFAULT_SERIES).map((series) => series.name)),
+  )
+  const shown = data.filter((series) => selected.has(series.name))
+  const chartData = useMemo(() => MONTHS.map((month, index) => {
+    const point: Record<string, string | number | null> = { month }
+    for (const series of data) point[`member:${series.name}`] = index < monthsCovered ? series.monthlyCounts[index] : null
+    return point
+  }), [data, monthsCovered])
+
+  if (data.length === 0) return <p className="recap-empty">No attendance to chart for {year}</p>
+
+  const toggle = (name: string) => setSelected((current) => {
+    const next = new Set(current)
+    if (next.has(name)) next.delete(name)
+    else next.add(name)
+    return next
   })
+  const allShown = shown.length === data.length
 
   return (
-    <div className="space-y-4">
-      {/* Chart type toggle - Mobile first */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h4 className="font-semibold text-sm sm:text-base">Monthly Show Attendance</h4>
+    <div className="recap-trend">
+      <div className="recap-trend-bar">
+        <ChipGroup label="Members shown in the chart" className="recap-trend-members">
+          {data.map((series) => (
+            <FilterChip key={series.name} selected={selected.has(series.name)} onClick={() => toggle(series.name)}
+              icon={<span className="recap-trend-swatch" style={{ background: series.color }} aria-hidden="true" />}>
+              {series.displayName}
+            </FilterChip>
+          ))}
+          <FilterChip selected={allShown} onClick={() => setSelected(allShown
+            ? new Set(data.slice(0, TREND_DEFAULT_SERIES).map((series) => series.name))
+            : new Set(data.map((series) => series.name)))}>
+            {allShown ? `Top ${TREND_DEFAULT_SERIES} only` : 'Show everyone'}
+          </FilterChip>
+        </ChipGroup>
         <SegmentedControl
           label="Chart type"
           value={chartType}
           onValueChange={setChartType}
+          hideLabelOnMobile
           options={[
-            { value: 'line', label: 'Line Chart', icon: <TrendingUp aria-hidden="true" /> },
-            { value: 'grid', label: 'Monthly View', icon: <BarChart3 aria-hidden="true" /> },
+            { value: 'line', label: 'Lines', icon: <TrendingUp aria-hidden="true" />, ariaLabel: 'Line chart' },
+            { value: 'grid', label: 'Month grid', icon: <BarChart3 aria-hidden="true" />, ariaLabel: 'Month grid' },
           ]}
         />
       </div>
 
-      {/* Mobile-optimized chart view */}
-      {chartType === 'grid' && (
-        <div className="space-y-4">
-          {/* Desktop heatmap */}
-          <div className="hidden sm:block space-y-4">
-            {/* Month headers */}
-            <div className="grid grid-cols-13 gap-1 text-xs font-medium text-muted-foreground">
-              <div className="min-w-[140px]"></div> {/* Spacer for name column */}
-              {monthNames.map((month, index) => (
-                <div key={index} className="text-center py-1" title={month}>
-                  {month}
-                </div>
-              ))}
-            </div>
-            
-            {/* User data rows */}
-            {data.map(user => {
-              const totalShows = user.monthlyCounts.reduce((sum, count) => sum + count, 0)
-              const maxMonth = Math.max(...user.monthlyCounts)
-              const activeMonths = user.monthlyCounts.filter(count => count > 0).length
-              
-              return (
-                <div key={user.name} className="space-y-2">
-                  {/* User info and heatmap */}
-                  <div className="grid grid-cols-13 gap-1 items-center">
-                    <div className="flex items-center gap-2 min-w-[140px]">
-                      <div 
-                        className="w-3 h-3 rounded-full flex-shrink-0"
-                        style={{ backgroundColor: user.color }}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-medium text-sm">
-                          {user.displayName}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {totalShows} total shows
-                        </div>
-                      </div>
-                    </div>
-                    
-                    {user.monthlyCounts.map((count, index) => {
-                      const isPeak = count === maxMonth && count > 0
-                      
-                      return (
-                        <div
-                          key={index}
-                          className={`aspect-square rounded text-xs flex items-center justify-center font-medium transition-all hover:scale-105 ${
-                            isPeak 
-                              ? 'bg-primary text-primary-foreground' 
-                              : count > 0 
-                              ? 'bg-muted text-foreground' 
-                              : 'bg-muted/20 text-muted-foreground'
-                          }`}
-                          title={`${monthNames[index]}: ${count} show${count !== 1 ? 's' : ''}`}
-                        >
-                          {count > 0 ? count : ''}
-                        </div>
-                      )
-                    })}
-                  </div>
-                  
-                  {/* Monthly insights */}
-                  {totalShows > 0 && (
-                    <div className="text-xs text-muted-foreground ml-5">
-                      {maxMonth > 0 && (
-                        <span>
-                          Peak: {monthNames[user.monthlyCounts.indexOf(maxMonth)]} ({maxMonth} show{maxMonth !== 1 ? 's' : ''})
-                        </span>
-                      )}
-                      {maxMonth > 0 && activeMonths > 0 && (
-                        <span className="ml-2">• </span>
-                      )}
-                      <span>
-                        Active in {activeMonths} month{activeMonths !== 1 ? 's' : ''}
-                      </span>
-                      {activeMonths < 12 && (
-                        <span className="ml-2">
-                          • {12 - activeMonths} inactive month{12 - activeMonths !== 1 ? 's' : ''}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-
-          {/* Mobile card layout */}
-          <div className="sm:hidden space-y-3">
-            {data.map(user => {
-              const totalShows = user.monthlyCounts.reduce((sum, count) => sum + count, 0)
-              const maxMonth = Math.max(...user.monthlyCounts)
-              const activeMonths = user.monthlyCounts.filter(count => count > 0).length
-              const peakMonthIndex = user.monthlyCounts.indexOf(maxMonth)
-              
-              return (
-                <div key={user.name} className="bg-card border border-border rounded-card p-4 space-y-3">
-                  {/* User header */}
-                  <div className="flex items-center gap-3">
-                    <div 
-                      className="w-4 h-4 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: user.color }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-medium text-base">
-                        {user.displayName}
-                      </div>
-                      <div className="text-sm text-muted-foreground">
-                        {totalShows} total shows
-                      </div>
-                    </div>
-                  </div>
-                  
-                  {/* Monthly breakdown */}
-                  <div className="space-y-2">
-                    <div className="text-sm font-medium text-foreground">Monthly Breakdown</div>
-                    <div className="grid grid-cols-4 gap-2">
-                      {user.monthlyCounts.map((count, index) => {
-                        const isPeak = count === maxMonth && count > 0
-                        return (
-                          <div
-                            key={index}
-                            className={`p-2 rounded text-center ${
-                              isPeak 
-                                ? 'bg-primary text-primary-foreground' 
-                                : count > 0 
-                                ? 'bg-muted text-foreground' 
-                                : 'bg-muted/20 text-muted-foreground'
-                            }`}
-                          >
-                            <div className="text-xs font-medium">{monthNames[index]}</div>
-                            <div className="text-sm font-bold">{count}</div>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </div>
-                  
-                  {/* Insights */}
-                  {totalShows > 0 && (
-                    <div className="text-sm text-muted-foreground">
-                      {maxMonth > 0 && (
-                        <span>
-                          Peak: {monthNames[peakMonthIndex]} ({maxMonth} show{maxMonth !== 1 ? 's' : ''})
-                        </span>
-                      )}
-                      {maxMonth > 0 && activeMonths > 0 && (
-                        <span className="ml-2">• </span>
-                      )}
-                      <span>
-                        Active in {activeMonths} month{activeMonths !== 1 ? 's' : ''}
-                      </span>
-                      {activeMonths < 12 && (
-                        <span className="ml-2">
-                          • {12 - activeMonths} inactive month{12 - activeMonths !== 1 ? 's' : ''}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Line chart view - Mobile first */}
-      {chartType === 'line' && (
-        <div className="h-64 w-full sm:h-72 text-foreground">
+      {shown.length === 0 ? (
+        <p className="recap-empty">Choose at least one member to chart.</p>
+      ) : chartType === 'line' ? (
+        <div className="recap-trend-plot" aria-hidden="true">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={chartData} margin={{ top: 15, right: 20, left: 15, bottom: 15 }}>
-              <CartesianGrid strokeDasharray="1 1" stroke="var(--border)" opacity={0.3} />
-              <XAxis 
-                dataKey="month" 
-                tick={{ fontSize: 10, fill: 'currentColor' }}
-                tickLine={false}
-                axisLine={false}
-                interval="preserveStartEnd"
+            <LineChart data={chartData} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
+              <CartesianGrid vertical={false} stroke="var(--border)" />
+              <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval={0} minTickGap={0} />
+              <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} allowDecimals={false} width={36} />
+              <Tooltip
+                cursor={{ stroke: 'var(--border)' }}
+                contentStyle={{ background: 'var(--popover)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--popover-foreground)', fontSize: 12, padding: '6px 10px' }}
+                labelStyle={{ color: 'var(--popover-foreground)', fontWeight: 700 }}
+                itemStyle={{ color: 'var(--popover-foreground)', padding: 0 }}
+                itemSorter={(item) => -(Number(item.value) || 0)}
               />
-              <YAxis 
-                tick={{ fontSize: 10, fill: 'currentColor' }}
-                tickLine={false}
-                axisLine={false}
-                allowDecimals={false}
-                width={25}
-              />
-              <Tooltip 
-                contentStyle={{
-                  backgroundColor: 'var(--popover)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '8px',
-                  color: 'var(--popover-foreground)',
-                  fontSize: '11px',
-                  padding: '6px 10px',
-                  boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)',
-                  backdropFilter: 'blur(8px)',
-                  maxWidth: '200px'
-                }}
-                labelStyle={{ 
-                  fontWeight: '500',
-                  color: 'var(--popover-foreground)',
-                  fontSize: '11px'
-                }}
-                wrapperStyle={{
-                  backgroundColor: 'var(--popover)',
-                  borderRadius: '8px'
-                }}
-              />
-              <Legend 
-                wrapperStyle={{ 
-                  fontSize: '10px', 
-                  paddingTop: '8px',
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  color: 'currentColor'
-                }}
-                iconType="line"
-                // Legend text defaults to each series' colour, which fails contrast on both
-                // appearances. The coloured line icon still identifies the series.
-                formatter={(name) => <span className="text-foreground">{name}</span>}
-              />
-              {data.map(user => (
-                <Line
-                  key={user.name}
-                  type="monotone"
-                  dataKey={(point) => point['member:' + user.name]}
-                  name={user.displayName}
-                  stroke={user.color}
-                  strokeWidth={2}
-                  dot={{ r: 2.5, fill: user.color }}
-                  activeDot={{ r: 4, stroke: user.color, strokeWidth: 2 }}
-                  connectNulls={false}
-                />
+              {shown.map((series) => (
+                <Line key={series.name} type="monotone" dataKey={`member:${series.name}`} name={series.displayName} stroke={series.color}
+                  strokeWidth={2.25} dot={{ r: 2.5, fill: series.color, strokeWidth: 0 }} activeDot={{ r: 4.5 }} connectNulls={false} isAnimationActive={false} />
               ))}
             </LineChart>
           </ResponsiveContainer>
         </div>
+      ) : null}
+
+      {/* The month grid is the table view; under the line view the same table stays available to assistive technology. */}
+      {shown.length > 0 && (
+        <div className={chartType === 'grid' ? 'recap-trend-table-wrap' : 'sr-only'}>
+          <table className="recap-trend-table">
+            <caption className="sr-only">Shows attended each month of {year}, by member{monthsCovered < 12 ? '; later months not reached yet' : ''}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Member</th>
+                {MONTHS.map((month) => <th key={month} scope="col">{month}</th>)}
+                <th scope="col">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((series) => {
+                const peak = Math.max(...series.monthlyCounts)
+                return (
+                  <tr key={series.name}>
+                    <th scope="row">
+                      <span className="recap-trend-swatch" style={{ background: series.color }} aria-hidden="true" />
+                      {series.displayName}
+                    </th>
+                    {series.monthlyCounts.map((count, index) => (
+                      <td key={MONTHS[index]} data-state={index >= monthsCovered ? 'future' : count === 0 ? 'zero' : count === peak ? 'peak' : 'value'}>
+                        {index >= monthsCovered ? <span className="sr-only">not reached</span> : count}
+                      </td>
+                    ))}
+                    <td className="recap-trend-total">{series.monthlyCounts.reduce((sum, count) => sum + count, 0)}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
-
-      {/* Accessibility text */}
-      <div className="sr-only">
-        {data.map(user => {
-          const monthlyText = user.monthlyCounts.map((count, index) => 
-            `${monthNames[index]}: ${count}`
-          ).join(', ')
-          return `${user.displayName}: ${monthlyText}`
-        }).join('; ')}
-      </div>
-
-      {/* Chart description */}
-      <p className="text-xs text-muted-foreground">
-        Counts exclude Maybe and Not going
-      </p>
+      <p className="recap-footnote">Started shows with a Going RSVP; Maybe, Not Going and upcoming shows never count. Up to eight members from the top of the leaderboard.</p>
     </div>
   )
 }

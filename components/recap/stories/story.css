@@ -218,32 +218,203 @@
   height: 22px;
 }
 
-.story-hero-art {
-  display: grid;
-  place-items: center;
-  margin-bottom: 8px;
-  overflow: hidden;
-  border-radius: 18px;
-  background: rgb(255 255 255 / 0.08);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 18px 60px var(--story-glow-soft);
+/* ---- Intro: the year in outsized type, left aligned ---- */
+
+.story-slide-intro {
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 28px 28px 20px;
+  text-align: left;
 }
 
-.story-hero-art img {
+.story-year {
+  margin-top: auto;
+  color: transparent;
+  font-size: clamp(6rem, 34vw, 9.5rem);
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  line-height: 0.82;
+  font-variant-numeric: tabular-nums;
+  -webkit-text-stroke: 2px var(--story-accent);
+}
+
+.story-intro-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 28px;
+}
+
+.story-intro-name {
+  color: var(--story-accent);
+  font-size: 0.9375rem;
+  font-weight: 750;
+}
+
+.story-intro-headline {
+  max-width: 14ch;
+  font-size: clamp(2.25rem, 10vw, 3rem);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: 1.02;
+}
+
+.story-slide-intro .story-subtext {
+  max-width: none;
+}
+
+/* ---- Stat: one dominant figure ---- */
+
+.story-unit {
+  display: block;
+  margin-top: 6px;
+  color: var(--story-accent);
+  font-size: clamp(1.25rem, 6vw, 1.625rem);
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.story-slide-stat .story-headline {
+  font-size: clamp(5rem, 30vw, 8rem);
+  line-height: 0.88;
+}
+
+.story-slide-stat .story-headline-long {
+  font-size: clamp(2.75rem, 13vw, 4rem);
+  line-height: 1;
+}
+
+.story-ribbon {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+  padding-left: 14px;
+}
+
+.story-ribbon-art {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-left: -14px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: 0 0 0 3px var(--story-ink);
+}
+
+.story-ribbon-art img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.story-hero-art svg {
-  width: 40px;
-  height: 40px;
+.story-ribbon-art svg {
+  width: 24px;
+  height: 24px;
 }
 
-.story-slide-intro .story-headline,
-.story-slide-outro .story-headline {
-  font-size: clamp(2.25rem, 10vw, 3.25rem);
-  letter-spacing: -0.03em;
-  line-height: 1.05;
+/* Month dots for the average: filled for a month with shows, hollow for none, dashed for months not reached. */
+.story-dots {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  max-width: 340px;
+  margin: 10px 0 4px;
+}
+
+.story-dots li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.story-dot {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgb(255 255 255 / 0.32);
+  border-radius: 50%;
+}
+
+.story-dots li[data-active] .story-dot {
+  border-color: var(--story-text);
+  background: var(--story-text);
+}
+
+.story-dots li[data-peak] .story-dot {
+  border-color: var(--story-accent);
+  background: var(--story-accent);
+  box-shadow: 0 0 16px var(--story-glow);
+}
+
+.story-dots li[data-future] .story-dot {
+  border-style: dashed;
+  border-color: rgb(255 255 255 / 0.22);
+}
+
+.story-dot-label {
+  color: var(--story-muted);
+  font-size: 0.625rem;
+  font-weight: 700;
+}
+
+/* ---- Spotlight: one artist or venue, large ---- */
+
+.story-spot-art {
+  display: grid;
+  place-items: center;
+  width: min(68vw, 240px);
+  aspect-ratio: 1;
+  margin: 6px 0 4px;
+  overflow: hidden;
+  border-radius: 22px;
+  color: var(--story-text);
+  background: color-mix(in oklab, var(--primary) 30%, rgb(255 255 255 / 0.08));
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 24px 80px var(--story-glow-soft);
+}
+
+.story-spot-art-round {
+  border-radius: 50%;
+}
+
+.story-spot-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.story-spot-art svg {
+  width: 30%;
+  height: 30%;
+}
+
+.story-spot-name {
+  max-width: 100%;
+  font-size: clamp(2.25rem, 11vw, 3.25rem);
+  font-weight: 850;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.story-spot-name-long {
+  font-size: clamp(1.75rem, 8vw, 2.375rem);
+}
+
+.story-spot-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+}
+
+.story-spot-value {
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- Chart ---- */
@@ -320,7 +491,7 @@
   font-weight: 650;
 }
 
-/* ---- Lists (artists, venues, badges) ---- */
+/* ---- Lists (artists, venues): rank numeral, artwork, name, count ---- */
 
 .story-list {
   display: flex;
@@ -328,30 +499,37 @@
   gap: 10px;
   width: 100%;
   max-width: 360px;
-  margin-top: 8px;
+  margin-top: 10px;
   text-align: left;
 }
 
 .story-list-item {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 10px 12px;
-  border-radius: 16px;
-  background: rgb(255 255 255 / 0.08);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  gap: 12px;
+  padding: 8px 12px 8px 6px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.12);
 }
 
-.story-list-item:first-child {
-  background: color-mix(in oklab, var(--primary) 26%, rgb(255 255 255 / 0.08));
+.story-list-rank {
+  flex: none;
+  width: 2.25rem;
+  color: var(--story-accent);
+  font-size: 1.75rem;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .story-list-art {
   display: grid;
   flex: none;
   place-items: center;
+  width: 52px;
+  height: 52px;
   overflow: hidden;
-  border-radius: 50%;
+  border-radius: 12px;
   background: rgb(255 255 255 / 0.1);
 }
 
@@ -362,14 +540,8 @@
 }
 
 .story-list-icon {
-  width: 24px;
-  height: 24px;
-}
-
-.story-list-rank {
-  font-size: 1.375rem;
-  font-weight: 850;
-  font-variant-numeric: tabular-nums;
+  width: 22px;
+  height: 22px;
 }
 
 .story-list-text {
@@ -393,14 +565,68 @@
   line-height: 1.35;
 }
 
+.story-list-value {
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .story-chip {
   flex: none;
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
   color: var(--story-ink);
   background: var(--story-accent);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 800;
+}
+
+/* ---- Badges: a wall of medals ---- */
+
+.story-medals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 10px;
+  width: 100%;
+  max-width: 340px;
+  margin-top: 10px;
+}
+
+.story-medal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.story-medal-face {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  color: var(--story-ink);
+  background: var(--story-accent);
+  box-shadow: 0 0 0 4px rgb(255 255 255 / 0.1), 0 0 28px var(--story-glow-soft);
+}
+
+.story-medal[data-secret] .story-medal-face {
+  color: var(--story-text);
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: 0 0 0 2px var(--story-accent), 0 0 28px var(--story-glow);
+}
+
+.story-medal-face svg {
+  width: 24px;
+  height: 24px;
+}
+
+.story-medal-name {
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 /* ---- Comparison ---- */
@@ -482,6 +708,83 @@
 .story-rank-row[data-you] .story-rank-count {
   color: var(--story-ink);
   font-weight: 850;
+}
+
+.story-rank-headline {
+  color: var(--story-accent);
+  font-size: clamp(3.5rem, 20vw, 5.5rem);
+}
+
+/* ---- Chart extras ---- */
+
+.story-chart-headline {
+  max-width: 18ch;
+  font-size: clamp(1.75rem, 8vw, 2.25rem);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.story-bar[data-future] .story-bar-fill {
+  height: 100%;
+  border: 1px dashed rgb(255 255 255 / 0.22);
+  background: transparent;
+  animation: none;
+}
+
+.story-bar[data-future] .story-bar-label {
+  opacity: 0.55;
+}
+
+/* ---- Outro: the wrap-up card ---- */
+
+.story-outro-headline {
+  font-size: clamp(2rem, 9vw, 2.75rem);
+  font-weight: 850;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.story-card {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  width: 100%;
+  max-width: 360px;
+  margin-top: 8px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.12);
+  text-align: left;
+}
+
+.story-card > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: color-mix(in oklab, var(--primary) 16%, var(--story-ink));
+}
+
+.story-card > div[data-wide] {
+  grid-column: 1 / -1;
+}
+
+.story-card dt {
+  color: var(--story-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.story-card dd {
+  font-size: 1.375rem;
+  font-weight: 850;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .story-footnote {

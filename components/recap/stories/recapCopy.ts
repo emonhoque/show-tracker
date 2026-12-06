@@ -277,13 +277,15 @@ export function getOutroCopy(year: number, totalShows: number): { title: string;
  * reveals nothing private.
  */
 export function generateCopySummary(recap: StoryRecap): string {
-  const lines = [`My ${recap.year} concert recap:`, '']
-  lines.push(`I went to ${recap.totalShows} show${recap.totalShows !== 1 ? 's' : ''} (avg ${recap.avgPerMonth.toFixed(1)}/month)`)
+  const soFar = recap.complete ? '' : ' so far'
+  const lines = [`My ${recap.year} concert recap${soFar}:`, '']
+  lines.push(`I went to ${recap.totalShows} show${recap.totalShows !== 1 ? 's' : ''} (avg ${recap.avgPerMonth.toFixed(1)}/month over ${recap.monthsCovered} month${recap.monthsCovered !== 1 ? 's' : ''})`)
   if (recap.uniqueArtists > 0) lines.push(`Artists seen: ${recap.uniqueArtists}`)
+  if (recap.uniqueVenues > 0) lines.push(`Venues: ${recap.uniqueVenues}`)
   if (recap.topArtists[0]) lines.push(`Most seen artist: ${recap.topArtists[0].name}`)
   if (recap.busiestMonth) lines.push(`Busiest month: ${recap.busiestMonth.month}`)
   if (recap.topVenue) lines.push(`Top venue: ${recap.topVenue.name}`)
-  if (recap.rank) lines.push(`Ranked ${ordinal(recap.rank.position)} out of ${recap.rank.total} attendees`)
+  if (recap.rank) lines.push(`Ranked ${recap.rank.tiedWith > 0 ? 'joint ' : ''}${ordinal(recap.rank.position)} out of ${recap.rank.total} attendees`)
   return lines.join('\n')
 }
 
