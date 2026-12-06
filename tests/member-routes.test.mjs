@@ -35,10 +35,6 @@ const stubs = {
   `,
   '@/lib/auth/claims': 'export const claimLegacyIdentities = async () => {}',
   '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => {}',
-  '@/lib/db': `export const supabase = { from(...args) {
-    if (globalThis.routeTestPrivileged) return globalThis.routeTestPrivileged.from(...args)
-    throw Error("Unexpected privileged query")
-  } }`,
   '@/lib/supabase/admin': `
     export const createSupabaseAdminClient = () => {
       if (globalThis.routeTestAdminClient) return globalThis.routeTestAdminClient
@@ -134,7 +130,8 @@ const { NextRequest } = await import('next/server')
 function request(method, body) {
   return new Request('http://localhost', { method, body: JSON.stringify(body) })
 }
-const identity = (displayName, userId = null, avatarUrl = null) => ({ userId, displayName, avatarUrl })
+// Member accounts carry their username (null until chosen) for the profile link; unclaimed names have none.
+const identity = (displayName, userId = null, avatarUrl = null) => ({ userId, displayName, avatarUrl, ...(userId ? { username: null } : {}) })
 const uuid = (n) => `30000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 test('shared RSVP controls select, change, and clear by pressing the same option again', () => {
@@ -234,7 +231,8 @@ test('Compact ShowCard handles bubbled clicks inside the actual Radix tab panel'
           show: {
             id: show, myStatus: status, title: 'Example Show', venue: 'Example Venue', city: 'Example City',
             date_time: '2030-01-01T00:00:00.000Z', time_local: '19:00',
-            show_artists: [{ artist: 'Example Artist', position: 'Headliner', spotify_url: '#artist' }],
+            // A linked identity renders as an in-app link (Phase 6); an unresolved entry links only to a genuine Spotify URL.
+            show_artists: [{ artist: 'Example Artist', position: 'Headliner', artist_id: '30000000-0000-4000-8000-000000000003', spotify_id: '', spotify_url: '#artist' }],
           },
         })))
   }
@@ -256,7 +254,7 @@ test('Compact ShowCard handles bubbled clicks inside the actual Radix tab panel'
     card, card.querySelector('.show-info'), card.querySelector('.show-title'), card.querySelector('time'),
     card.querySelector('.show-venue'), card.querySelector('.show-attendance-label'),
     card.querySelector('.show-attendance-members'), card.querySelector('[data-slot="member-identity"]'),
-    card.querySelector('[data-slot="member-identity"] > span:last-child'), card.querySelector('[data-slot="avatar"]'),
+    card.querySelector('[data-slot="avatar"]'),
   ]) {
     assertExpanded(false)
     await click(surface)
@@ -271,6 +269,8 @@ test('Compact ShowCard handles bubbled clicks inside the actual Radix tab panel'
   for (const control of [
     card.querySelector('[aria-label="View poster"]'),
     card.querySelector('.show-lineup a > span'),
+    // Expanded, a member name is a profile link (Phase 6A) and does not toggle the card.
+    card.querySelector('.member-identity-link'),
     card.querySelector('.show-actions button'),
     document.querySelector('#portal > div'),
     card.querySelector('[data-status="going"]'),
@@ -319,8 +319,11 @@ test('attendance shows status and count on their own line above inline avatar an
     assert.equal(html.split(`--avatar-size:${size}px`).length - 1, 3)
     assert.match(html, /<img alt=""[^>]*src="https:\/\/dorosdstv5ifoevu.public.blob\.vercel-storage\.com\/avatars\/alex\.webp"/)
     // Initials replace a missing photo, and avatars stay decorative beside the visible name.
-    assert.match(html, /aria-hidden="true"[^>]*data-slot="avatar"[^>]*>S<\/span><span[^>]*>Sam<\/span>/)
-    assert.doesNotMatch(html, /<a |<button|border/)
+    assert.match(html, /aria-hidden="true"[^>]*data-slot="avatar"[^>]*>S<\/span><(span|a)[^>]*>Sam<\/(span|a)>/)
+    assert.doesNotMatch(html, /<button|border/)
+    // Phase 6A: the detailed list links each member to their profile; the compact row stays plain (it toggles the card).
+    if (variant === 'compact') assert.doesNotMatch(html, /<a /)
+    else assert.equal(html.split('<a href="/members/id/').length - 1, 3)
   }
   const past = renderToStaticMarkup(createElement(ShowAttendance, { variant: 'detailed', isPast: true, rsvps }))
   assert.match(past, /Went \(2\)/)
@@ -431,7 +434,7 @@ test('attendance feeds resolve every member identity with one restricted profile
     assert.equal(url.pathname, '/rest/v1/profiles')
     profileRequests++
     // Only the attendance fields are requested, for the distinct UUIDs of every show at once.
-    assert.equal(url.searchParams.get('select'), 'id,display_name,avatar_url')
+    assert.equal(url.searchParams.get('select'), 'id,display_name,avatar_url,username')
     assert.deepEqual(url.searchParams.get('id').match(/^in\.\((.*)\)$/)[1].split(',').sort(),
       [claimed, duplicate, member, other].sort())
     // Even if the database returned more, none of it reaches the response.
@@ -878,7 +881,7 @@ test('renaming a profile keeps the existing avatar and existing RSVP ownership a
     assert.equal(url.pathname, '/rest/v1/profiles')
     if (url.searchParams.get('id') === 'in.(' + member + ')') {
       assert.equal(init.method, 'GET')
-      assert.equal(url.searchParams.get('select'), 'id,display_name,avatar_url')
+      assert.equal(url.searchParams.get('select'), 'id,display_name,avatar_url,username')
       return Response.json([{ id: member, display_name: current.display_name, avatar_url: current.avatar_url }])
     }
     assert.equal(url.searchParams.get('id'), 'eq.' + member)
@@ -1053,7 +1056,8 @@ test('profile sign-out uses the session-scoped server client', async () => {
   await assert.rejects(signOut(), { message: '/auth/login' })
   assert.equal(signOutCalls, 2)
   // SEC-022: the next member to sign in on this device must not inherit these preferences.
-  assert.deepEqual(globalThis.routeTestCookieOps, [['delete', 'show-tracker-appearance']])
+  // The username onboarding marker (MAINT-01) is removed as well; it is keyed to the account that signed out.
+  assert.deepEqual(globalThis.routeTestCookieOps, [['delete', 'show-tracker-appearance'], ['delete', 'st-username']])
 })
 
 test('sign-in replaces the appearance cookie with the signing-in member’s own preferences (MAINT-02, SEC-022)', async () => {
@@ -1067,6 +1071,8 @@ test('sign-in replaces the appearance cookie with the signing-in member’s own 
     session.supabase = {
       from: (table) => ({ select: (columns) => ({ eq: (column, value) => {
         queries.push([table, columns, column, value])
+        // The MAINT-01 username step reads its own column; this member already has a username.
+        if (columns === 'username') return { maybeSingle: async () => ({ data: { username: 'member_fixture' }, error: null }) }
         return { maybeSingle: async () => ({ data: row, error }) }
       } }) }),
       auth: { signInWithPassword: async () => ({ data: { user }, error: null }) },
@@ -1082,9 +1088,49 @@ test('sign-in replaces the appearance cookie with the signing-in member’s own 
     globalThis.routeTestCookieOps = []
     signedInAs(row, error)
     await assert.rejects(login('', form), { message: '/' })
-    assert.deepEqual(globalThis.routeTestCookieOps.map(([op, name, value]) => [op, name, ...(value === undefined ? [] : [value])]), expected)
+    assert.deepEqual(globalThis.routeTestCookieOps.map(([op, name, value]) => [op, name, ...(value === undefined ? [] : [value])]), [...expected, ['set', 'st-username', `v1:${member}`]])
   }
-  assert.ok(queries.every((q) => q.join() === ['profiles', 'theme_id, appearance_mode', 'id', member].join()), 'only the member’s own row is read')
+  assert.ok(queries.every((q) => [['profiles', 'theme_id, appearance_mode', 'id', member].join(), ['profiles', 'username', 'id', member].join()].includes(q.join())), 'only the member’s own row is read')
+})
+
+test('password sign-in sends a member without a username to choose one first, since a server-action redirect bypasses the page gate (MAINT-01)', async () => {
+  const session = globalThis.routeTestSession
+  const form = new FormData()
+  form.set('email', 'member@example.test')
+  form.set('password', 'fixture-password')
+  form.set('next', '/shows?tab=past')
+  const signedIn = (user, usernameRow, usernameError = null) => {
+    const reads = []
+    session.supabase = {
+      from: (table) => ({ select: (columns) => ({ eq: (column, value) => {
+        reads.push([table, columns, column, value])
+        if (columns === 'username') return { maybeSingle: async () => ({ data: usernameRow, error: usernameError }) }
+        return { maybeSingle: async () => ({ data: null, error: null }) }
+      } }) }),
+      auth: { signInWithPassword: async () => ({ data: { user }, error: null }) },
+    }
+    return reads
+  }
+  const complete = { id: member, email: 'member@example.test', user_metadata: { profile_setup_complete: true } }
+  try {
+    globalThis.routeTestCookieOps = []
+    const reads = signedIn(complete, { username: null })
+    await assert.rejects(login('', form), { message: '/auth/username?next=%2Fshows%3Ftab%3Dpast' })
+    assert.ok(reads.some((r) => r.join() === ['profiles', 'username', 'id', member].join()), 'reads only the member’s own username')
+    assert.ok(!globalThis.routeTestCookieOps.some(([, name]) => name === 'st-username'), 'no marker without a username')
+
+    globalThis.routeTestCookieOps = []
+    signedIn(complete, null, { message: 'outage' })
+    await assert.rejects(login('', form), { message: '/shows?tab=past' }, 'a failed read does not lock the member out')
+    assert.ok(!globalThis.routeTestCookieOps.some(([, name]) => name === 'st-username'))
+
+    // Profile setup still comes first and asks for the username itself, so it is not read here.
+    const setupReads = signedIn({ ...complete, user_metadata: {} }, { username: null })
+    await assert.rejects(login('', form), { message: '/auth/setup-profile?next=%2Fshows%3Ftab%3Dpast' })
+    assert.ok(!setupReads.some((r) => r[1] === 'username'))
+  } finally {
+    delete globalThis.routeTestCookieOps
+  }
 })
 
 test('email signup follows the current mode and handles a policy change during submit', async () => {
@@ -1719,7 +1765,7 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
       }
     },
   }
-  globalThis.routeTestPrivileged = db
+  globalThis.routeTestAdminClient = db
 
   const catalog = { 'sp-1': [], 'sp-2': [], 'sp-3': [] }
   const failing = new Set()
@@ -1834,7 +1880,7 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
   } finally {
     globalThis.fetch = realFetch
     console.error = quiet
-    delete globalThis.routeTestPrivileged
+    delete globalThis.routeTestAdminClient
   }
 })
 

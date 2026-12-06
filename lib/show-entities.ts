@@ -1,0 +1,92 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { z } from 'zod'
+import { entityWriteError, lineupSchema, type LineupEntry } from '@/lib/entities'
+
+// Show writes and the Phase 6 identities (DEC-137, DEC-141). Add, Edit and Duplicate Show save the show row and its
+// lineup through public.save_show, one transaction on the member's session (the lineup part is set_show_lineup, which
+// writes show_lineup and show_artists together), and link a venue identity by id. Nothing here runs with elevated
+// privileges.
+
+export type ParsedLineup = { ok: true; lineup: LineupEntry[] | null } | { ok: false; error: string }
+
+/**
+ * The lineup from a show request. Accepts the editor's entries ({ name, position, artist_id, ... }) and the stored
+ * show_artists shape ({ artist, position, ... }), so existing callers keep working. `null` means the request did not
+ * include a lineup.
+ */
+export function parseShowLineup(body: Record<string, unknown>): ParsedLineup {
+  if (!Object.hasOwn(body, 'show_artists') || body.show_artists === undefined) return { ok: true, lineup: null }
+  const raw = body.show_artists ?? []
+  if (!Array.isArray(raw)) return { ok: false, error: 'The lineup must be a list.' }
+  const entries = raw.map((entry) => {
+    if (!entry || typeof entry !== 'object') return entry
+    const value = entry as Record<string, unknown>
+    return {
+      name: typeof value.name === 'string' ? value.name : value.artist,
+      position: value.position,
+      artist_id: value.artist_id || null,
+      ...(typeof value.spotify_id === 'string' ? { spotify_id: value.spotify_id } : {}),
+      ...(typeof value.spotify_url === 'string' ? { spotify_url: value.spotify_url } : {}),
+      ...(typeof value.image_url === 'string' ? { image_url: value.image_url } : {}),
+    }
+  })
+  const parsed = lineupSchema.safeParse(entries)
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Invalid lineup.' }
+  return { ok: true, lineup: parsed.data }
+}
+
+const venueIdSchema = z.union([z.string().uuid(), z.literal(''), z.null()]).transform((value) => value || null)
+
+export type ResolvedVenue =
+  | { ok: true; present: false }
+  | { ok: true; present: true; venueId: string | null; name?: string; city?: string }
+  | { ok: false; status: number; error: string }
+
+/**
+ * The venue identity a show request links. When the request names a venue, its current name and city are copied into
+ * the show's own venue and city text, which every existing reader (cards, calendar export, Discord) still uses; a show
+ * without a venue identity keeps its text as entered (unresolved, never matched by name).
+ */
+export async function resolveShowVenue(supabase: SupabaseClient, body: Record<string, unknown>): Promise<ResolvedVenue> {
+  if (!Object.hasOwn(body, 'venue_id')) return { ok: true, present: false }
+  const parsed = venueIdSchema.safeParse(body.venue_id)
+  if (!parsed.success) return { ok: false, status: 400, error: 'Invalid venue' }
+  if (!parsed.data) return { ok: true, present: true, venueId: null }
+  const { data, error } = await supabase.from('venues').select('id, name, city').eq('id', parsed.data).maybeSingle()
+  if (error) return { ok: false, status: 500, error: 'Failed to read the venue' }
+  if (!data) return { ok: false, status: 400, error: 'That venue no longer exists' }
+  return { ok: true, present: true, venueId: data.id, name: data.name, city: data.city }
+}
+
+/** The show fields `public.save_show` accepts. Only the keys present are written. */
+export type ShowFields = Partial<Record<'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'ticket_url' | 'ticket_provider'
+  | 'google_photos_url' | 'poster_url' | 'notes' | 'series_id' | 'venue_id', string | null>>
+
+/** Messages for a refused show save. The foreign key that failed names the venue, the series or a lineup artist. */
+export function showSaveError(error: { code?: string; message?: string }): { status: number; message: string } {
+  if (error.code === '23503') {
+    const message = error.message ?? ''
+    if (/venue/.test(message)) return { status: 400, message: 'That venue no longer exists' }
+    if (/artist/i.test(message)) return { status: 400, message: 'An artist in this lineup no longer exists.' }
+    return { status: 400, message: 'That series no longer exists' }
+  }
+  if (error.code === 'P0002') return { status: 404, message: 'Show not found' }
+  if (error.code === '23502') return { status: 400, message: 'A required show detail is missing.' }
+  return entityWriteError(error)
+}
+
+/**
+ * Creates (showId null) or updates a show together with its lineup in ONE database call, `public.save_show` (B-54,
+ * DEC-141): the row and the lineup are saved or refused together. `lineup` null leaves the lineup unchanged (a new show
+ * starts with none). Runs on the member's session; the shows grants and RLS apply as for a direct write.
+ */
+export async function saveShow(supabase: SupabaseClient, showId: string | null, show: ShowFields, lineup: LineupEntry[] | null) {
+  const { data, error } = await supabase.rpc('save_show', { p_show_id: showId, p_show: show, p_lineup: lineup })
+  if (error || !data) {
+    const mapped = error ? showSaveError(error) : { status: 500, message: 'Something went wrong. Please try again.' }
+    if (mapped.status === 500) console.error('Error saving show:', error)
+    return { ok: false as const, status: mapped.status, error: mapped.message }
+  }
+  return { ok: true as const, show: data as Record<string, unknown> & { id: string; title: string; date_time: string; venue: string; city: string } }
+}

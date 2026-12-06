@@ -28,7 +28,7 @@ export function ShowAttendance({ rsvps, isPast, variant }: {
               {members.map((member, index) => (
                 <li key={`${memberIdentityKey(member)}:${index}`}>
                   {/* Ticket status is a plan for an upcoming show: Going and Maybe only, never on past shows. */}
-                  <MemberIdentity member={member} size={variant} showTicket={!isPast && value !== 'not_going'} />
+                  <MemberIdentity member={member} size={variant} showTicket={!isPast && value !== 'not_going'} link={variant === 'detailed'} />
                 </li>
               ))}
             </ul>

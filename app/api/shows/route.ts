@@ -4,6 +4,7 @@ import { bostonToUTC } from '@/lib/time'
 import { showProviderSchema } from '@/lib/tickets'
 import { showSeriesIdSchema } from '@/lib/series'
 import { discordService, ShowData } from '@/lib/discord'
+import { parseShowLineup, resolveShowVenue, saveShow } from '@/lib/show-entities'
 import {
   validateTitle,
   validateVenue,
@@ -22,7 +23,15 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { title, date_local, time_local, city, venue, ticket_url, ticket_provider, google_photos_url, poster_url, notes, show_artists } = body
+    const { title, date_local, time_local, ticket_url, ticket_provider, google_photos_url, poster_url, notes } = body
+
+    // Lineup and venue identities (Phase 6, DEC-137). A linked venue supplies the venue and city text.
+    const lineup = parseShowLineup(body)
+    if (!lineup.ok) return NextResponse.json({ error: lineup.error }, { status: 400 })
+    const venueLink = await resolveShowVenue(supabase, body)
+    if (!venueLink.ok) return NextResponse.json({ error: venueLink.error }, { status: venueLink.status })
+    const venue = venueLink.present && venueLink.venueId ? venueLink.name : body.venue
+    const city = venueLink.present && venueLink.venueId ? venueLink.city : body.city
 
     // Optional series (Phase 5C): assigned only when the member chose one; never inferred.
     const seriesValidation = showSeriesIdSchema.safeParse(body.series_id ?? null)
@@ -84,36 +93,30 @@ export async function POST(request: NextRequest) {
     // Convert Boston local date and time to UTC
     const utcDateTime = bostonToUTC(dateValidation.sanitizedValue!, timeValidation.sanitizedValue!)
 
-    // Insert into database with sanitized values
-    const { data, error } = await supabase
-      .from('shows')
-      .insert([
-        {
-          title: titleValidation.sanitizedValue,
-          date_time: utcDateTime.toISOString(),
-          time_local: timeValidation.sanitizedValue,
-          city: cityValidation.sanitizedValue,
-          venue: venueValidation.sanitizedValue,
-          ticket_url: ticketUrlValidation.sanitizedValue || null,
-          ticket_provider: providerValidation.data,
-          google_photos_url: googlePhotosUrlValidation.sanitizedValue || null,
-          poster_url: posterUrlValidation.sanitizedValue || null,
-          notes: notesValidation.sanitizedValue || null,
-          show_artists: show_artists || [],
-          series_id: seriesValidation.data || null
-        }
-      ])
-      .select()
-      .single()
+    // The show and its lineup are created in one transaction (public.save_show, B-54): if any part is refused (a
+    // deleted artist, venue or series, an invalid value), nothing is created.
+    const saved = await saveShow(supabase, null, {
+      title: titleValidation.sanitizedValue ?? null,
+      date_time: utcDateTime.toISOString(),
+      time_local: timeValidation.sanitizedValue ?? null,
+      city: cityValidation.sanitizedValue ?? null,
+      venue: venueValidation.sanitizedValue ?? null,
+      ticket_url: ticketUrlValidation.sanitizedValue || null,
+      ticket_provider: providerValidation.data,
+      google_photos_url: googlePhotosUrlValidation.sanitizedValue || null,
+      poster_url: posterUrlValidation.sanitizedValue || null,
+      notes: notesValidation.sanitizedValue || null,
+      series_id: seriesValidation.data || null,
+      ...(venueLink.present ? { venue_id: venueLink.venueId } : {})
+    }, lineup.lineup)
 
-    if (error?.code === '23503') return NextResponse.json({ error: 'That series no longer exists' }, { status: 400 })
-    if (error) {
-      console.error('Database error:', error)
+    if (!saved.ok) {
       return NextResponse.json(
-        { error: 'Failed to create show' },
-        { status: 500 }
+        { error: saved.status === 500 ? 'Failed to create show' : saved.error },
+        { status: saved.status }
       )
     }
+    const data = saved.show
 
     // Send Discord notification asynchronously (don't block the response)
     if (data) {

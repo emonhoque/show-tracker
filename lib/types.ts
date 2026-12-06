@@ -6,6 +6,8 @@ export interface ShowArtist {
   image_url?: string
   spotify_id: string
   spotify_url: string
+  /** The artist identity this billing links to (Phase 6); absent or null for an unresolved entry. */
+  artist_id?: string | null
 }
 
 /** The shared information of a series (Phase 5C). A series is a display and navigation container only. */
@@ -34,6 +36,8 @@ export interface Show {
   show_artists?: ShowArtist[]
   /** The one series this show belongs to (assigned manually), or null. */
   series_id?: string | null
+  /** The venue identity (Phase 6), or null when the venue text is not linked to one. */
+  venue_id?: string | null
   /** The series' shared information, embedded by the list and show reads. */
   series?: SeriesRef | null
   created_at: string
@@ -56,6 +60,8 @@ export interface MemberIdentity {
   userId: string | null
   displayName: string
   avatarUrl: string | null
+  /** The member's username, for the profile link (MAINT-01); absent for unclaimed historical responses. */
+  username?: string | null
   /** Community-visible ticket status (Phase 4A); absent means unspecified. Set for Going and Maybe only. */
   ticketStatus?: TicketStatus
 }

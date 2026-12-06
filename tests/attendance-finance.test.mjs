@@ -142,7 +142,8 @@ const stubs = {
     export const getAuthenticatedUser = async () => globalThis.routeTestSession
     export const createSupabaseServerClient = async () => globalThis.routeTestSession.supabase
   `,
-  '@/lib/db': 'export const supabase = { from: (...args) => globalThis.routeTestSession.supabase.from(...args) }',
+  // The badge engine keeps the secret-key client (E3); here it reads the same fake PostgREST as the session.
+  '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => ({ from: (...args) => globalThis.routeTestSession.supabase.from(...args) })',
   '@/lib/auth/claims': 'export const claimLegacyIdentities = async () => {}',
   '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
   'server-only': '',

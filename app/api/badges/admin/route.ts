@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { supabase } from '@/lib/db'
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { requireAdmin } from '@/lib/admin'
+
+// Retained elevation (E3, DEC-137): secret badge definitions are not granted to members at all (they would reveal the
+// secret badges), so administrators manage them through the secret-key client, created only after requireAdmin().
 import { uuidParam, spotifyIdParam } from '@/lib/api-schemas'
 
 const createBadgeSchema = z.object({
@@ -25,6 +28,7 @@ const updateBadgeSchema = z.object({
 export async function GET() {
   const admin = await requireAdmin()
   if (!admin.ok) return admin.response
+  const supabase = createSupabaseAdminClient()
 
   const { data, error } = await supabase
     .from('secret_badge_definitions')
@@ -45,6 +49,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const admin = await requireAdmin()
   if (!admin.ok) return admin.response
+  const supabase = createSupabaseAdminClient()
 
   const body = await request.json()
   const parsed = createBadgeSchema.safeParse(body)
@@ -87,6 +92,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const admin = await requireAdmin()
   if (!admin.ok) return admin.response
+  const supabase = createSupabaseAdminClient()
 
   const body = await request.json()
   const parsed = updateBadgeSchema.safeParse(body)
@@ -125,6 +131,7 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const admin = await requireAdmin()
   if (!admin.ok) return admin.response
+  const supabase = createSupabaseAdminClient()
 
   const body = await request.json()
   const parsedId = uuidParam.safeParse(body.id)

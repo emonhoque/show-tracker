@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
+import { fetchRsvpMemberIdentities, rsvpDisplayName } from '@/lib/rsvp-display'
 import { toZonedTime } from 'date-fns-tz'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
@@ -31,6 +31,9 @@ export interface RecapData {
   leaderboard: Array<{
     name: string
     displayName: string
+    /** The member's account and username, for the profile link (Phase 6A); null for unclaimed historical names. */
+    userId: string | null
+    username: string | null
     totalShows: number
     mostActiveMonthCount: number
   }>
@@ -50,6 +53,7 @@ export interface RecapData {
     personalTopVenue: {
       venue: string
       count: number
+      venue_id?: string
     } | null
     personalSolos: number
     personalFirstShow: {
@@ -122,6 +126,7 @@ export interface RecapData {
     groupTopVenue: {
       venue: string
       count: number
+      venue_id?: string
     }
     mostPeopleInOneShow: {
       showTitle: string
@@ -218,6 +223,52 @@ function generateUserColor(name: string): string {
   // Use hash to select from predefined palette
   const colorIndex = Math.abs(hash) % COLOR_PALETTE.length
   return COLOR_PALETTE[colorIndex]
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Artist page links for the name-keyed artist statistics (Phase 6, DEC-137). A billed name links to an artist page only
+ * when every lineup entry with that name in the year links to the same artist identity; a name shared by two
+ * identities, or ever left unresolved, stays plain text, so names are never merged into one identity here.
+ */
+function unambiguousArtistIds(shows: Array<{ show_artists: unknown }>): Map<string, string> {
+  const seen = new Map<string, Set<string | null>>()
+  for (const show of shows) {
+    if (!Array.isArray(show.show_artists)) continue
+    for (const entry of show.show_artists as Array<Record<string, unknown>>) {
+      const name = typeof entry?.artist === 'string' ? entry.artist : ''
+      if (!name) continue
+      const id = typeof entry.artist_id === 'string' && UUID.test(entry.artist_id) ? entry.artist_id : null
+      seen.set(name, (seen.get(name) ?? new Set()).add(id))
+    }
+  }
+  const links = new Map<string, string>()
+  for (const [name, ids] of seen) {
+    const [only] = [...ids]
+    if (ids.size === 1 && only) links.set(name, only)
+  }
+  return links
+}
+
+/** The same rule for venue statistics, which count by venue text: link only a text that always means one venue. */
+function unambiguousVenueIds(shows: Array<{ venue?: unknown; venue_id?: unknown }>): Map<string, string> {
+  const seen = new Map<string, Set<string | null>>()
+  for (const show of shows) {
+    if (typeof show.venue !== 'string' || !show.venue) continue
+    const id = typeof show.venue_id === 'string' && UUID.test(show.venue_id) ? show.venue_id : null
+    seen.set(show.venue, (seen.get(show.venue) ?? new Set()).add(id))
+  }
+  const links = new Map<string, string>()
+  for (const [venue, ids] of seen) {
+    const [only] = [...ids]
+    if (ids.size === 1 && only) links.set(venue, only)
+  }
+  return links
+}
+
+function withArtistLinks<T extends { artist: string }>(list: T[], links: Map<string, string>): Array<T & { artist_id?: string }> {
+  return list.map((entry) => (links.has(entry.artist) ? { ...entry, artist_id: links.get(entry.artist)! } : entry))
 }
 
 // Helper function to extract artists from show_artists JSONB
@@ -552,6 +603,7 @@ export async function GET(request: NextRequest) {
         title,
         date_time,
         venue,
+        venue_id,
         show_artists,
         rsvps(name, status, user_id)
       `)
@@ -572,7 +624,8 @@ export async function GET(request: NextRequest) {
     const allRsvpRows: PartialRSVP[] = (shows ?? []).flatMap(
       (show) => (show.rsvps as PartialRSVP[] | null) ?? [],
     )
-    const profileNames = await fetchProfileDisplayNames(supabase, allRsvpRows)
+    const memberProfiles = await fetchRsvpMemberIdentities(supabase, allRsvpRows)
+    const profileNames = new Map(Array.from(memberProfiles, ([id, profile]) => [id, profile.display_name]))
 
     // Process the data
     const userStats = new Map<string, {
@@ -672,9 +725,12 @@ export async function GET(request: NextRequest) {
       .map(user => {
         // Find most active month count for tie-breaking
         const mostActiveMonthCount = Math.max(...user.monthlyCounts)
+        const profile = memberProfiles.get(user.name)
         return {
           name: user.name,
           displayName: user.displayName,
+          userId: profile ? user.name : null,
+          username: profile?.username ?? null,
           totalShows: user.shows.size,
           mostActiveMonthCount
         }
@@ -1312,12 +1368,31 @@ export async function GET(request: NextRequest) {
       }
     })()
 
+    const artistLinks = unambiguousArtistIds((shows ?? []) as Array<{ show_artists: unknown }>)
+    const linkPositions = (byPosition: typeof stats.personalTopArtistsByPosition) => ({
+      Headliner: withArtistLinks(byPosition.Headliner, artistLinks),
+      Support: withArtistLinks(byPosition.Support, artistLinks),
+      Local: withArtistLinks(byPosition.Local, artistLinks),
+    })
+    const venueLinks = unambiguousVenueIds((shows ?? []) as Array<{ venue?: unknown; venue_id?: unknown }>)
+    const linkVenue = <T extends { venue: string } | null>(entry: T) =>
+      entry && venueLinks.has(entry.venue) ? { ...entry, venue_id: venueLinks.get(entry.venue)! } : entry
+    const linkedStats = {
+      ...stats,
+      personalTopVenue: linkVenue(stats.personalTopVenue),
+      groupTopVenue: linkVenue(stats.groupTopVenue),
+      personalTopArtists: withArtistLinks(stats.personalTopArtists, artistLinks),
+      groupTopArtists: withArtistLinks(stats.groupTopArtists, artistLinks),
+      personalTopArtistsByPosition: linkPositions(stats.personalTopArtistsByPosition),
+      groupTopArtistsByPosition: linkPositions(stats.groupTopArtistsByPosition),
+    }
+
     const recapData: RecapData = {
       year,
       personalSummary,
       leaderboard,
       monthlyData,
-      stats
+      stats: linkedStats
     }
 
     // Fire-and-forget badge evaluation scoped to the recap year.

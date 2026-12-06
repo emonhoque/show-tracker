@@ -23,7 +23,7 @@ export async function refreshArtistReleases(
   now: Date = new Date(),
 ): Promise<ReleaseRefreshResult> {
   try {
-    const spotifyReleases = await getArtistAlbums(artist.spotify_id, 50)
+    const spotifyReleases = await getArtistAlbums(artist.spotify_id)
 
     const cutoff = new Date(now)
     cutoff.setDate(cutoff.getDate() - RECENT_RELEASE_DAYS)

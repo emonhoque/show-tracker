@@ -7,6 +7,7 @@ import { showProviderSchema } from '@/lib/tickets'
 import { readShow } from '@/lib/show-read'
 import { showSeriesIdSchema } from '@/lib/series'
 import { discordService, type ShowData } from '@/lib/discord'
+import { parseShowLineup, resolveShowVenue, saveShow } from '@/lib/show-entities'
 import {
   validateTitle,
   validateVenue,
@@ -114,7 +115,16 @@ export async function PUT(
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const id = parsedId.data
     const body = await request.json()
-    const { title, date_local, time_local, city, venue, ticket_url, ticket_provider, google_photos_url, poster_url, notes, show_artists } = body
+    const { title, date_local, time_local, ticket_url, ticket_provider, google_photos_url, poster_url, notes } = body
+
+    // Lineup and venue identities (Phase 6, DEC-137). A linked venue supplies the venue and city text; a request
+    // without `venue_id` leaves the link as it is, and one without `show_artists` leaves the lineup as it is.
+    const lineup = parseShowLineup(body)
+    if (!lineup.ok) return NextResponse.json({ error: lineup.error }, { status: 400 })
+    const venueLink = await resolveShowVenue(supabase, body)
+    if (!venueLink.ok) return NextResponse.json({ error: venueLink.error }, { status: venueLink.status })
+    const venue = venueLink.present && venueLink.venueId ? venueLink.name : body.venue
+    const city = venueLink.present && venueLink.venueId ? venueLink.city : body.city
 
     // The series is changed only when the request names it (Edit Show always does). A request without the key leaves
     // the show's series exactly as it is, so no other caller can detach a show by omission.
@@ -178,42 +188,30 @@ export async function PUT(
     // Convert Boston local date and time to UTC
     const utcDateTime = bostonToUTC(dateValidation.sanitizedValue!, timeValidation.sanitizedValue!)
 
-    // Update the show with sanitized values
-    const { data, error } = await supabase
-      .from('shows')
-      .update({
-        title: titleValidation.sanitizedValue,
-        date_time: utcDateTime.toISOString(),
-        time_local: timeValidation.sanitizedValue,
-        city: cityValidation.sanitizedValue,
-        venue: venueValidation.sanitizedValue,
-        ticket_url: ticketUrlValidation.sanitizedValue || null,
-          ticket_provider: providerValidation.data,
-        google_photos_url: googlePhotosUrlValidation.sanitizedValue || null,
-        poster_url: posterUrlValidation.sanitizedValue || null,
-        notes: notesValidation.sanitizedValue || null,
-        show_artists: show_artists || [],
-        ...(Object.hasOwn(body, 'series_id') ? { series_id: seriesValidation.data || null } : {})
-      })
-      .eq('id', id)
-      .select()
-      .single()
+    // The details and (when the request includes it) the lineup are saved in one transaction (public.save_show, B-54):
+    // a refused lineup leaves the show exactly as it was. venue_id and series_id change only when the request names them.
+    const saved = await saveShow(supabase, id, {
+      title: titleValidation.sanitizedValue ?? null,
+      date_time: utcDateTime.toISOString(),
+      time_local: timeValidation.sanitizedValue ?? null,
+      city: cityValidation.sanitizedValue ?? null,
+      venue: venueValidation.sanitizedValue ?? null,
+      ticket_url: ticketUrlValidation.sanitizedValue || null,
+      ticket_provider: providerValidation.data,
+      google_photos_url: googlePhotosUrlValidation.sanitizedValue || null,
+      poster_url: posterUrlValidation.sanitizedValue || null,
+      notes: notesValidation.sanitizedValue || null,
+      ...(venueLink.present ? { venue_id: venueLink.venueId } : {}),
+      ...(Object.hasOwn(body, 'series_id') ? { series_id: seriesValidation.data || null } : {})
+    }, lineup.lineup)
 
-    if (error?.code === '23503') return NextResponse.json({ error: 'That series no longer exists' }, { status: 400 })
-    if (error) {
-      console.error('Database error:', error)
+    if (!saved.ok) {
       return NextResponse.json(
-        { error: 'Failed to update show' },
-        { status: 500 }
+        { error: saved.status === 500 ? 'Failed to update show' : saved.error },
+        { status: saved.status }
       )
     }
-
-    if (!data) {
-      return NextResponse.json(
-        { error: 'Show not found' },
-        { status: 404 }
-      )
-    }
+    const data = saved.show
 
     // Send Discord notification asynchronously (don't block the response)
     const showData: ShowData = {

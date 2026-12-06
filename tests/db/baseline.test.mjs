@@ -73,7 +73,7 @@ await db.exec(`
   insert into public.shows (id, title, date_time, venue, time_local) values
     ('${S1}', 'Show One', now() - interval '30 days', 'Venue A', '20:00'),
     ('${S2}', 'Show Two', now() + interval '30 days', 'Venue B', '21:00');
-  insert into public.artists (id, artist_name, spotify_id) values ('${A1}', 'Artist', 'sp1');
+  insert into public.artists (id, artist_name, spotify_id) values ('${A1}', 'Artist', 'spOneAAAAAAAAAAAAAAAAA');
   insert into public.rsvps (show_id, name, status) values
     ('${S1}', 'Alex', 'going'), ('${S1}', 'alex', 'maybe'),
     ('${S2}', 'Alex', 'going'), ('${S1}', 'Sam', 'going');
@@ -89,7 +89,7 @@ await db.exec(`
 ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 26)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 29)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -1153,7 +1153,7 @@ await db2.exec(STUBS)
 for (const file of files.filter((f) => f <= '20261205120000_user_badges_own_rows.sql')) await db2.exec(readFileSync(join(dir, file), 'utf8'))
 await db2.exec(`insert into public.shows (id, title, date_time, venue, time_local, ticket_url) values ('${S1}', 'Legacy', now() - interval '3 days', 'V', '20:00', 'https://example.test/t');
   insert into public.rsvps (show_id, name, status) values ('${S1}', 'Legacy Name', 'going')`)
-const digest = async () => sha(JSON.stringify([(await db2.query('select * from public.shows order by id')).rows, (await db2.query('select * from public.rsvps order by id')).rows]).replace(/,?"(ticket_provider|series_id)":null/g, ''))
+const digest = async () => sha(JSON.stringify([(await db2.query('select * from public.shows order by id')).rows, (await db2.query('select * from public.rsvps order by id')).rows]).replace(/,?"(ticket_provider|series_id|venue_id)":(null|"[0-9a-f-]{36}")/g, ''))
 const legacyBefore = await digest()
 for (const file of files.filter((f) => f > '20261205120000_user_badges_own_rows.sql')) {
   try { await db2.exec(readFileSync(join(dir, file), 'utf8')); ok(`apply ${file} to a migrated database that already holds data`, true) } catch (e) { ok(`apply ${file} to a migrated database that already holds data`, false, e.message) }
@@ -1178,7 +1178,8 @@ const MIG24 = '20261205160000_ticket_status_minimize_rsvp_validation.sql'
 const ORIGINAL_END = '20261205150000_rsvp_not_going_resets_ticket.sql'
 const MIG25 = '20261205170000_ticket_question_reopens_on_not_going.sql'
 const MIG28 = '20261205180000_show_series.sql'
-ok('MIG-024 follows the original MIG-023, MIG-025 follows MIG-024 and MIG-028 is the last file', files.at(-1) === MIG28 && files.at(-2) === MIG25 && files.at(-3) === MIG24 && files.at(-4) === ORIGINAL_END, files.slice(-4).join())
+const PHASE6 = ['20261206000000_artist_identities.sql', '20261206010000_venue_identities.sql', '20261206020000_member_usernames.sql', '20261206030000_member_profiles.sql']
+ok('MIG-024 follows the original MIG-023, MIG-025 follows MIG-024, MIG-028 follows MIG-025, and the four Phase 6 / MAINT-01 / Phase 6A files come last in order', files.slice(-8).join() === [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6].join(), files.slice(-8).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
 // `contype <> 'n'` filter only hides NOT NULL constraints, which PGlite lists in pg_constraint and the hosted Postgres does not.
@@ -1462,6 +1463,342 @@ let reran28 = true
 try { await U.exec(sql28) } catch { reran28 = false }
 await U.exec('rollback').catch(() => {})
 ok('re-applying MIG-028 fails safely because the table already exists, and leaves the schema exactly as it was', !reran28 && await fingerprint(U, SCHEMA_DIGEST) === afterMig28Digest)
+
+// -- Phase 6, MAINT-01 and Phase 6A (MIG-029, MIG-030, MIG-020, MIG-026) ---------------------------------------------
+// Upgrade: the database as hosted V2 holds it today (all eight applied migrations), with synthetic historical records
+// covering every normalization rule, then the four new files in order.
+console.log('Phase 6 upgrade: artist and venue normalization of historical records')
+const SPA = 'trackedAAAAAAAAAAAAAAA', SPB = 'trackedBBBBBBBBBBBBBBB', SPN = 'untrackedNNNNNNNNNNNNN'
+const [H1, H2, H3, H4, H5] = ['50000000-0000-0000-0000-0000000000b1', '50000000-0000-0000-0000-0000000000b2', '50000000-0000-0000-0000-0000000000b3',
+  '50000000-0000-0000-0000-0000000000b4', '50000000-0000-0000-0000-0000000000b5']
+const [TA, TB] = ['60000000-0000-0000-0000-0000000000a1', '60000000-0000-0000-0000-0000000000a2']
+const lineupJson = (entries) => `'${JSON.stringify(entries).replace(/'/g, "''")}'::jsonb`
+const CUSTOM_IMG = blob('placeholder.jpg')
+await U.exec(`
+  insert into public.artists (id, artist_name, spotify_id, spotify_url, image_url, is_active) values
+    ('${TA}', 'Aurora Lane', '${SPA}', 'https://open.spotify.com/artist/${SPA}', 'https://i.scdn.co/image/a', true),
+    ('${TB}', 'Basswave', '${SPB}', 'https://open.spotify.com/artist/${SPB}', null, true);
+  insert into public.releases (artist_id, spotify_id, name, release_type, release_date) values
+    ('${TA}', 'rel-a', 'Aurora Single', 'single', current_date - 10), ('${TB}', 'rel-b', 'Bass EP', 'ep', current_date - 20);
+  insert into public.shows (id, title, date_time, venue, city, time_local, show_artists) values
+    ('${H1}', 'Hist One', now() - interval '400 days', 'The Hall', 'Boston', '20:00', ${lineupJson([
+      { artist: 'Aurora Lane', position: 'Headliner', spotify_id: SPA, spotify_url: `https://open.spotify.com/artist/${SPA}`, image_url: 'https://i.scdn.co/image/a' },
+      { artist: 'DJ Nova', position: 'Support', spotify_id: '', spotify_url: '', image_url: CUSTOM_IMG },
+      { artist: 'Untracked Act (old billing)', position: 'Local', spotify_id: SPN, spotify_url: '', image_url: 'https://evil.example/x.png' },
+    ])}),
+    ('${H2}', 'Hist Two', now() - interval '30 days', '  the   HALL ', 'boston', '21:00', ${lineupJson([
+      { artist: 'Aurora Lane (DJ set)', position: 'Headliner', spotify_id: SPA, spotify_url: '', image_url: '' },
+      { artist: 'Aurora Lane (DJ set)', position: 'Headliner', spotify_id: SPA, spotify_url: '', image_url: '' },
+      { artist: 'DJ Nova', position: 'Support', spotify_id: '', spotify_url: '' },
+      { artist: 'Basswave', position: 'Support', spotify_id: '', spotify_url: '' },
+      { artist: 'Untracked Act', position: 'Opener', spotify_id: SPN },
+      'not an object',
+      { position: 'Support', spotify_id: '' },
+    ])}),
+    ('${H3}', 'Hist Three', now() - interval '20 days', 'The Hall', 'Cambridge', '20:00', '[]'::jsonb),
+    ('${H4}', 'Hist Four', now() + interval '20 days', 'TBA', 'Boston', '20:00', ${lineupJson([{ artist: 'Basswave', position: 'Headliner', spotify_id: SPB, spotify_url: '' }])}),
+    ('${H5}', 'Hist Five', now() - interval '5 days', 'Royale Boston', 'Boston', '20:00', null);
+  insert into public.rsvps (show_id, name, status) values ('${H1}', 'Legacy Fan', 'going');
+  insert into public.user_badges (legacy_user_name, badge_key) values ('Legacy Fan', 'first_show');
+`)
+await asOn(U, 'authenticated', ALEX, async () => {
+  await U.query(`insert into public.rsvps (show_id, user_id, status) values ($1, auth.uid(), 'going'), ($2, auth.uid(), 'going')`, [H1, H2])
+})
+await U.exec(`insert into public.user_badges (user_id, badge_key) values ('${ALEX}', 'first_show'), ('${ALEX}', 'secret_fixture')`)
+const phase6Records = async (conn) => JSON.stringify({
+  rsvps: (await conn.query('select * from public.rsvps order by id')).rows,
+  costs: (await conn.query('select * from public.show_costs order by id')).rows,
+  badges: (await conn.query('select * from public.user_badges order by 1, 2, 6')).rows,
+  releases: (await conn.query('select * from public.releases order by spotify_id')).rows,
+  tickets: [(await conn.query('select * from public.show_ticket_status order by 1, 2')).rows, (await conn.query('select * from public.show_ticket_private order by 1, 2')).rows],
+  tracked: (await conn.query('select id, artist_name, spotify_id, spotify_url, image_url, is_active, last_checked, created_at from public.artists order by id')).rows,
+  follows: (await conn.query('select * from public.discord_artist_follows order by id')).rows,
+  showText: (await conn.query('select id, title, date_time, venue, city, time_local from public.shows order by id')).rows,
+})
+// The JSON with the additive artist_id key removed must equal the original JSON exactly.
+const stripArtistIds = (value) => Array.isArray(value) ? value.map((e) => (e && typeof e === 'object') ? Object.fromEntries(Object.entries(e).filter(([k]) => k !== 'artist_id')) : e) : value
+const showJson = async (conn) => (await conn.query('select id, show_artists from public.shows order by id')).rows
+const preP6 = await phase6Records(U)
+const preJson = await showJson(U)
+const preP6Digest = await fingerprint(U, SCHEMA_DIGEST)
+const p6Sql = PHASE6.map((f) => readFileSync(join(dir, f), 'utf8'))
+ok('each Phase 6 file is one explicit transaction (begin first, commit last)', p6Sql.every((sql) => /^begin;$/m.test(sql) && /^commit;$/m.test(sql) && sql.lastIndexOf('commit;') > sql.lastIndexOf('create')))
+let abortedP6 = false
+try { await U.exec(p6Sql[0].replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { abortedP6 = /division by zero/.test(e.message) }
+await U.exec('rollback').catch(() => {})
+ok('a failure at the end of the artist migration (after normalization) rolls everything back: no identity, lineup row, JSON change or trigger change',
+  abortedP6 && await fingerprint(U, SCHEMA_DIGEST) === preP6Digest && await phase6Records(U) === preP6 && JSON.stringify(await showJson(U)) === JSON.stringify(preJson))
+for (const [i, file] of PHASE6.entries()) {
+  try { await U.exec(p6Sql[i]); ok(`apply ${file} to the upgraded database (eight applied migrations plus historical data)`, true) }
+  catch (e) { ok(`apply ${file} to the upgraded database (eight applied migrations plus historical data)`, false, e.message); throw e }
+}
+const postP6 = JSON.parse(await phase6Records(U)), prevP6 = JSON.parse(preP6)
+ok('no RSVP, expense, badge, release, ticket record, Discord follow or show text changed; tracked artists keep identity, tracking and release history',
+  JSON.stringify({ ...postP6, tracked: postP6.tracked.filter((a) => [TA, TB].includes(a.id)) }) === JSON.stringify({ ...prevP6, tracked: prevP6.tracked }))
+const postJson = await showJson(U)
+ok('show_artists keeps every original billing name, position, field and order; the only change is an artist_id key on linked elements',
+  JSON.stringify(postJson.map((r) => ({ ...r, show_artists: stripArtistIds(r.show_artists) }))) === JSON.stringify(preJson))
+const lineup = (await U.query('select l.show_id, l.slot, l.billed_name, l.billing, l.artist_id, a.spotify_id from public.show_lineup l left join public.artists a on a.id = l.artist_id order by l.show_id, l.slot')).rows
+const created = (await U.query(`select * from public.artists where spotify_id = '${SPN}'`)).rows
+ok('a Spotify ID with no identity gets exactly one identity, untracked, named after its most recent billing, with a canonical Spotify URL and no untrusted artwork, and no Discord follow',
+  created.length === 1 && created[0].is_active === false && created[0].artist_name === 'Untracked Act' && created[0].spotify_url === `https://open.spotify.com/artist/${SPN}` && created[0].image_url === null &&
+  (await U.query('select count(*)::int c from public.discord_artist_follows where artist_id = $1', [created[0].id])).rows[0].c === 0)
+ok('entries are linked only by exact Spotify ID: both Aurora Lane billings (including a duplicate on one show) link to the tracked identity and keep their own billed names',
+  lineup.filter((l) => l.artist_id === TA).map((l) => l.billed_name).join('|') === 'Aurora Lane|Aurora Lane (DJ set)|Aurora Lane (DJ set)')
+ok('entries without a Spotify ID are never matched by name: both DJ Nova entries and the "Basswave" custom entry (same name as a tracked artist) stay unresolved',
+  lineup.filter((l) => l.artist_id === null).map((l) => l.billed_name).sort().join('|') === 'Basswave|DJ Nova|DJ Nova')
+ok('an unknown historical position is kept as text in the JSON and stored as NULL billing; malformed elements get no row and are left in the JSON',
+  lineup.find((l) => l.billed_name === 'Untracked Act')?.billing === null && lineup.filter((l) => l.show_id === H2).map((l) => l.slot).join() === '0,1,2,3,4' &&
+  postJson.find((r) => r.id === H2).show_artists.length === 7)
+ok('a show with an empty or NULL lineup gets no rows; the upcoming tracked headliner links', lineup.filter((l) => l.show_id === H3 || l.show_id === H5).length === 0 && lineup.find((l) => l.show_id === H4)?.artist_id === TB)
+const venues = (await U.query('select v.name, v.city, count(s.id)::int shows from public.venues v left join public.shows s on s.venue_id = v.id group by v.id order by v.city, v.name')).rows
+ok('venues group by venue text AND city, ignoring case and spacing; the same name in another city is another venue; the newest spelling names the group',
+  JSON.stringify(venues.map((v) => [v.name, v.city, v.shows]).sort()) === JSON.stringify([['Royale Boston', 'Boston', 1], ['The Hall', 'Cambridge', 1], ['V', 'Boston', 4], ['the HALL', 'boston', 2]]),
+  JSON.stringify(venues))
+ok('placeholder venue text (TBA) is never turned into a venue: that show stays unresolved', (await U.query('select venue_id from public.shows where id = $1', [H4])).rows[0].venue_id === null)
+ok('existing members have no username after the upgrade (onboarding asks them) and no bio', (await U.query('select count(*)::int c from public.profiles where username is not null or bio is not null')).rows[0].c === 0)
+const legacyCandidates = (await U.query(`select l.billed_name from public.show_lineup l where l.artist_id is null and exists (select 1 from public.artists a where lower(a.artist_name) = lower(l.billed_name))`)).rows
+ok('the reconciliation report lists unresolved entries that share a name with an identity for manual review (Basswave), without linking them', legacyCandidates.map((r) => r.billed_name).join() === 'Basswave')
+
+console.log('Artist identities (MIG-029)')
+const LN = '70000000-0000-0000-0000-0000000000c1'
+await db.exec(`insert into public.shows (id, title, date_time, venue, city, time_local) values ('${LN}', 'Lineup Show', now() + interval '40 days', 'Lineup Venue', 'Boston', '20:00')`)
+let localArtist, spotifyIdentity
+await as('authenticated', ALEX, async () => {
+  localArtist = (await q(`insert into public.artists (artist_name, disambiguation, is_active) values ('DJ Local', 'Boston', false) returning id, spotify_id, is_active`))[0]
+  ok('a member creates an identity without a Spotify profile, untracked', localArtist.spotify_id === null && localArtist.is_active === false)
+  await q(`insert into public.artists (artist_name, disambiguation, is_active) values ('DJ Local', 'Providence', false)`)
+  ok('two identities may share a name (told apart by the optional note)', (await q(`select count(*)::int c from public.artists where artist_name = 'DJ Local'`))[0].c === 2)
+  spotifyIdentity = (await q(`insert into public.artists (artist_name, spotify_id, spotify_url, image_url, is_active) values ('Spotify Act', 'spotifyActAAAAAAAAAAAA', 'https://open.spotify.com/artist/spotifyActAAAAAAAAAAAA', 'https://i.scdn.co/image/x', false) returning id`))[0]
+  await expectError('a member cannot create a tracked identity', `insert into public.artists (artist_name, spotify_id, is_active) values ('Tracked', 'trackedXXXXXXXXXXXXXXX', true)`, /row-level security/)
+  await expectError('omitting is_active (default true, tracked) is refused for members', `insert into public.artists (artist_name) values ('Default')`, /row-level security/)
+  await expectError('a member cannot change tracking', `update public.artists set is_active = true where id = '${localArtist.id}'`, /permission denied/)
+  await expectError('a member cannot delete an identity directly', `delete from public.artists where id = '${localArtist.id}'`, /permission denied/)
+  await expectError('a malformed Spotify ID is refused', `update public.artists set spotify_id = '../me/x' where id = '${localArtist.id}'`, /artists_spotify_id_format/)
+  await expectError('a non-Spotify profile link is refused', `update public.artists set spotify_url = 'https://evil.example/artist' where id = '${localArtist.id}'`, /artists_spotify_url_format/)
+  await expectError('artwork from an untrusted host is refused', `update public.artists set image_url = 'https://evil.example/a.png' where id = '${localArtist.id}'`, /artists_image_url_trusted/)
+  await expectError('a blank name is refused', `update public.artists set artist_name = '  ' where id = '${localArtist.id}'`, /artists_name_length/)
+  await db.exec(`update public.artists set artist_name = 'DJ Local (renamed)', image_url = '${blob('artist.png')}' where id = '${localArtist.id}'`)
+  ok('a member renames an identity and adds artwork from the trusted store', (await q(`select artist_name from public.artists where id = '${localArtist.id}'`))[0].artist_name === 'DJ Local (renamed)')
+  await expectError('a tracked artist cannot lose its Spotify ID', `update public.artists set spotify_id = null where id = '${A1}'`, /artists_tracking_requires_spotify/)
+
+  const saved = (await q(`select public.set_show_lineup('${LN}', $1::jsonb) r`, [JSON.stringify([
+    { name: 'Headline Billing', position: 'Headliner', artist_id: spotifyIdentity.id },
+    { name: 'DJ Local', position: 'Local', artist_id: localArtist.id },
+    { name: 'Unknown Opener', position: 'Support', artist_id: null, spotify_url: 'https://evil.example/x', image_url: 'https://evil.example/x.png', spotify_id: 'bad' },
+    { name: 'Kept Custom', position: 'Support', image_url: CUSTOM_IMG },
+  ])]))[0].r
+  const rows = await q(`select slot, billed_name, billing, artist_id from public.show_lineup where show_id = '${LN}' order by slot`)
+  ok('set_show_lineup writes the lineup rows and the JSON in one call, in order, with billed names kept as entered',
+    rows.map((r) => `${r.slot}:${r.billed_name}:${r.billing}:${r.artist_id ?? '-'}`).join('|') === `0:Headline Billing:Headliner:${spotifyIdentity.id}|1:DJ Local:Local:${localArtist.id}|2:Unknown Opener:Support:-|3:Kept Custom:Support:-` &&
+    JSON.stringify((await q(`select show_artists from public.shows where id = '${LN}'`))[0].show_artists) === JSON.stringify(saved))
+  ok('linked JSON elements take Spotify fields and artwork from the identity; unresolved ones keep only trusted values',
+    saved[0].artist_id === spotifyIdentity.id && saved[0].spotify_id === 'spotifyActAAAAAAAAAAAA' && saved[0].image_url === 'https://i.scdn.co/image/x' &&
+    saved[1].spotify_id === '' && saved[1].image_url === blob('artist.png') &&
+    saved[2].spotify_url === '' && saved[2].spotify_id === '' && !('image_url' in saved[2]) && !('artist_id' in saved[2]) && saved[3].image_url === CUSTOM_IMG)
+  await expectError('an unknown position is refused', `select public.set_show_lineup('${LN}', '[{"name":"X","position":"Opener"}]')`, /billing position/)
+  await expectError('a missing artist is refused (no dead link)', `select public.set_show_lineup('${LN}', '[{"name":"X","position":"Support","artist_id":"00000000-0000-4000-8000-000000000999"}]')`, /no longer exists/)
+  await expectError('a lineup of more than 50 is refused', `select public.set_show_lineup('${LN}', '${JSON.stringify(Array.from({ length: 51 }, (_, i) => ({ name: 'A' + i, position: 'Support' })))}')`, /at most 50/)
+  await expectError('a missing show is refused', `select public.set_show_lineup('00000000-0000-4000-8000-000000000998', '[]')`, /Show not found/)
+  ok('a refused save changes nothing (atomic)', (await q(`select count(*)::int c from public.show_lineup where show_id = '${LN}'`))[0].c === 4)
+})
+await as('authenticated', MAL, async () => {
+  await expectError('a profile-less account cannot save a lineup', `select public.set_show_lineup('${LN}', '[]')`, /Only members/)
+  ok('a profile-less account reads no lineup or identity', (await q('select count(*)::int c from public.show_lineup'))[0].c === 0 && (await q('select count(*)::int c from public.artists'))[0].c === 0)
+})
+await as('anon', null, async () => {
+  await expectError('anonymous callers cannot read lineups', 'select * from public.show_lineup', /permission denied/)
+  await expectError('anonymous callers cannot read artists', 'select * from public.artists', /permission denied/)
+  await expectError('anonymous callers cannot save a lineup', `select public.set_show_lineup('${LN}', '[]')`, /permission denied/)
+  await expectError('anonymous callers cannot delete an artist', `select public.delete_unused_artist('${localArtist.id}')`, /permission denied/)
+})
+ok('creating an untracked identity with a Spotify ID adds no Discord follow (tracking is separate)', (await q(`select count(*)::int c from public.discord_artist_follows where artist_id = '${spotifyIdentity.id}'`))[0].c === 0)
+const unused = (await q(`insert into public.artists (artist_name, is_active) values ('Unused Identity', false) returning id`))[0].id
+await as('authenticated', ALEX, async () => {
+  await expectError('a member cannot delete even an unused identity', `select public.delete_unused_artist('${unused}')`, /Only administrators/)
+})
+await as('authenticated', ADMIN, async () => {
+  await expectError('an administrator cannot delete an identity on a lineup', `select public.delete_unused_artist('${localArtist.id}')`, /on a show lineup/)
+  await expectError('an administrator cannot delete a tracked identity', `select public.delete_unused_artist('${A1}')`, /tracked/)
+  await expectError('a missing identity is reported as such', `select public.delete_unused_artist('00000000-0000-4000-8000-000000000997')`, /not found/)
+})
+await db.exec(`insert into public.releases (artist_id, spotify_id, name, release_date) values ('${unused}', 'rel-unused', 'R', current_date)`)
+await as('authenticated', ADMIN, async () => {
+  await expectError('an administrator cannot delete an identity with release history', `select public.delete_unused_artist('${unused}')`, /release history/)
+})
+await db.exec(`delete from public.releases where spotify_id = 'rel-unused'; insert into public.merch_items (user_id, artist_name, artist_id, name) values ('${BOB}', 'Unused Identity', '${unused}', 'Private Shirt')`)
+await as('authenticated', ADMIN, async () => {
+  await expectError('an administrator cannot delete an identity referenced by another member\'s private merchandise (which they cannot read)', `select public.delete_unused_artist('${unused}')`, /Merchandise/)
+})
+await db.exec(`delete from public.merch_items where name = 'Private Shirt'; insert into public.user_artists (user_id, artist_id) values ('${BOB}', '${unused}')`)
+await as('authenticated', ADMIN, async () => {
+  await expectError('an administrator cannot delete an identity members follow', `select public.delete_unused_artist('${unused}')`, /follow/)
+})
+await db.exec(`delete from public.user_artists where artist_id = '${unused}'`)
+await as('authenticated', ADMIN, async () => {
+  await q(`select public.delete_unused_artist('${unused}')`)
+  ok('an administrator deletes an unused identity', (await q(`select count(*)::int c from public.artists where id = '${unused}'`))[0].c === 0)
+})
+ok('delete_unused_artist is the only new SECURITY DEFINER function besides member_badges, with an empty search_path',
+  JSON.stringify((await q(`select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.proname in ('delete_unused_artist', 'member_badges', 'set_show_lineup', 'set_my_username', 'save_show') order by 1`)).map((r) => r.proname)) === '["delete_unused_artist","member_badges"]')
+
+console.log('Venue identities (MIG-030)')
+let venue
+await as('authenticated', ALEX, async () => {
+  venue = (await q(`insert into public.venues (name, city, address) values ('The Room', 'Boston', '1 Main St') returning id`))[0].id
+  await q(`insert into public.venues (name, city) values ('The Room', 'Boston')`)
+  ok('a member creates venues; two may share a name and city', (await q(`select count(*)::int c from public.venues where name = 'The Room'`))[0].c === 2)
+  await db.exec(`update public.shows set venue_id = '${venue}', venue = 'The Room', city = 'Boston' where id = '${LN}'`)
+  await db.exec(`update public.venues set name = 'The Room (renamed)' where id = '${venue}'`)
+  ok('renaming a venue keeps the show\'s historical venue text', (await q(`select venue from public.shows where id = '${LN}'`))[0].venue === 'The Room')
+  await expectError('venue artwork must be in the trusted store', `update public.venues set image_url = 'https://evil.example/v.png' where id = '${venue}'`, /venues_image_url_trusted/)
+  ok('a member cannot delete a venue (0 rows)', (await q(`delete from public.venues where id = '${venue}' returning id`)).length === 0)
+})
+await as('authenticated', ADMIN, async () => {
+  await expectError('an administrator cannot delete a venue a show references', `delete from public.venues where id = '${venue}'`, /shows_venue_id_fkey/)
+  ok('an administrator deletes an unused venue', (await q(`delete from public.venues where name = 'The Room' and id <> '${venue}' returning id`)).length === 1)
+})
+await as('anon', null, async () => { await expectError('anonymous callers cannot read venues', 'select * from public.venues', /permission denied/) })
+
+console.log('Atomic show save (save_show, B-54)')
+const saveShowSql = (id, show, lineup) => [`select * from public.save_show(${id ? `'${id}'` : 'null'}, $1::jsonb, $2::jsonb)`, [JSON.stringify(show), lineup === null ? null : JSON.stringify(lineup)]]
+const runSave = (id, show, lineup) => q(...saveShowSql(id, show, lineup))
+const expectSaveError = async (name, id, show, lineup, re) => {
+  try { await runSave(id, show, lineup); ok(name, false, '(no error)') }
+  catch (e) { ok(name, re.test(e.message), e.message) }
+}
+const GHOST = '00000000-0000-4000-8000-000000000996'
+const baseShow = { title: 'Atomic Show', date_time: '2031-03-01T01:00:00Z', time_local: '20:00', venue: 'The Room', city: 'Boston', notes: 'n1' }
+let atomic, saveSeries
+await as('authenticated', ALEX, async () => {
+  saveSeries = (await q(`insert into public.show_series (name) values ('Save Series') returning id`))[0].id
+  atomic = (await runSave(null, { ...baseShow, series_id: saveSeries, venue_id: venue }, [
+    { name: 'Billed Headliner', position: 'Headliner', artist_id: spotifyIdentity.id },
+    { name: 'Opener Text', position: 'Support' },
+  ]))[0]
+  const atomicLineup = await q(`select slot, billed_name, billing, artist_id from public.show_lineup where show_id = '${atomic.id}' order by slot`)
+  ok('save_show creates the show and its lineup in one call and returns the saved row',
+    atomic.title === 'Atomic Show' && atomic.series_id === saveSeries && atomic.venue_id === venue && atomic.city === 'Boston' &&
+    atomicLineup.map((r) => `${r.slot}:${r.billed_name}:${r.billing}:${r.artist_id ?? '-'}`).join('|') === `0:Billed Headliner:Headliner:${spotifyIdentity.id}|1:Opener Text:Support:-` &&
+    atomic.show_artists.length === 2 && atomic.show_artists[0].artist === 'Billed Headliner' && atomic.show_artists[0].artist_id === spotifyIdentity.id)
+  const noLineup = (await runSave(null, { ...baseShow, title: 'No Lineup Show' }, null))[0]
+  ok('a new show saved without a lineup starts with none (and the column defaults apply)',
+    JSON.stringify(noLineup.show_artists) === '[]' && noLineup.series_id === null && noLineup.venue_id === null &&
+    (await q(`select count(*)::int c from public.show_lineup where show_id = '${noLineup.id}'`))[0].c === 0)
+  const edited = (await runSave(atomic.id, { title: 'Atomic Show (edited)', notes: null }, null))[0]
+  ok('an edit writes only the keys it names: series, venue link, other fields and the lineup stay as they were',
+    edited.title === 'Atomic Show (edited)' && edited.notes === null && edited.series_id === saveSeries && edited.venue_id === venue &&
+    edited.time_local === '20:00' && edited.show_artists.length === 2 &&
+    (await q(`select count(*)::int c from public.show_lineup where show_id = '${atomic.id}'`))[0].c === 2)
+  const unlinked = (await runSave(atomic.id, { series_id: null, venue_id: null }, []))[0]
+  ok('an edit that names series_id and venue_id as null clears them, and an empty lineup clears the lineup',
+    unlinked.series_id === null && unlinked.venue_id === null && unlinked.venue === 'The Room' && JSON.stringify(unlinked.show_artists) === '[]' &&
+    (await q(`select count(*)::int c from public.show_lineup where show_id = '${atomic.id}'`))[0].c === 0)
+  await runSave(atomic.id, { series_id: saveSeries, venue_id: venue }, [{ name: 'Billed Headliner', position: 'Headliner', artist_id: spotifyIdentity.id }])
+  const before = JSON.stringify(await q(`select * from public.shows where id = '${atomic.id}'`)) + JSON.stringify(await q(`select * from public.show_lineup where show_id = '${atomic.id}' order by slot`))
+  const unchanged = async () => JSON.stringify(await q(`select * from public.shows where id = '${atomic.id}'`)) + JSON.stringify(await q(`select * from public.show_lineup where show_id = '${atomic.id}' order by slot`)) === before
+  await expectSaveError('an edit with an invalid lineup position is refused', atomic.id, { title: 'Must Not Stick' }, [{ name: 'X', position: 'Opener' }], /billing position/)
+  ok('... and the show details in the same call are rolled back', await unchanged())
+  await expectSaveError('an edit whose lineup links a deleted artist is refused', atomic.id, { title: 'Must Not Stick' }, [{ name: 'X', position: 'Support', artist_id: GHOST }], /no longer exists/)
+  ok('... and nothing of the edit is kept', await unchanged())
+  await expectSaveError('an edit with a lineup of more than 50 is refused', atomic.id, { title: 'Must Not Stick' }, Array.from({ length: 51 }, (_, i) => ({ name: 'A' + i, position: 'Support' })), /at most 50/)
+  await expectSaveError('an edit linking a deleted venue is refused', atomic.id, { title: 'Must Not Stick', venue_id: GHOST }, [], /shows_venue_id_fkey/)
+  await expectSaveError('an edit linking a deleted series is refused', atomic.id, { title: 'Must Not Stick', series_id: GHOST }, [], /series_id_fkey/)
+  await expectSaveError('an edit with an invalid date is refused', atomic.id, { title: 'Must Not Stick', date_time: 'not a date' }, [], /invalid input syntax/)
+  ok('... and every refused edit left the show and its lineup exactly as they were', await unchanged())
+  const countAtomic = async () => (await q(`select count(*)::int c from public.shows where title = 'Never Created'`))[0].c
+  await expectSaveError('a new show with an invalid lineup is refused', null, { ...baseShow, title: 'Never Created' }, [{ name: '', position: 'Support' }], /name/)
+  await expectSaveError('a new show whose lineup links a deleted artist is refused', null, { ...baseShow, title: 'Never Created' }, [{ name: 'X', position: 'Support', artist_id: GHOST }], /no longer exists/)
+  await expectSaveError('a new show linking a deleted venue is refused', null, { ...baseShow, title: 'Never Created', venue_id: GHOST }, [], /shows_venue_id_fkey/)
+  await expectSaveError('a new show in a deleted series is refused', null, { ...baseShow, title: 'Never Created', series_id: GHOST }, [], /series_id_fkey/)
+  ok('... and no refused create left a show behind (no show without its lineup)', (await countAtomic()) === 0)
+  await expectSaveError('a new show without a title is refused', null, { date_time: '2031-03-01T01:00:00Z', venue: 'V' }, null, /null value|not-null/)
+  await expectSaveError('a field outside the show allowlist is refused (the lineup never travels in p_show)', atomic.id, { show_artists: [] }, null, /Unknown show field: show_artists/)
+  await expectSaveError('a field members cannot write is refused by name, never written', atomic.id, { id: GHOST }, null, /Unknown show field: id/)
+  await expectSaveError('show details that are not an object are refused', atomic.id, [], null, /must be an object/)
+  await expectSaveError('a missing show is reported as such', GHOST, { title: 'Ghost' }, null, /Show not found/)
+  ok('... and a refused edit of a missing show creates nothing', (await q(`select count(*)::int c from public.shows where id = '${GHOST}' or title = 'Ghost'`))[0].c === 0)
+})
+await as('authenticated', MAL, async () => {
+  await expectSaveError('a profile-less account cannot create a show', null, baseShow, null, /Only members/)
+  await expectSaveError('a profile-less account cannot edit a show', atomic.id, { title: 'Hijack' }, null, /Only members/)
+})
+await as('anon', null, async () => {
+  await expectSaveError('anonymous callers cannot save a show', null, baseShow, null, /permission denied/)
+})
+ok('after the refused calls the show is unchanged and no other show was created',
+  (await q(`select title from public.shows where id = '${atomic.id}'`))[0].title === 'Atomic Show (edited)' &&
+  (await q(`select count(*)::int c from public.shows where title in ('Hijack', 'Atomic Show') and id <> '${atomic.id}'`))[0].c === 0)
+const saveShowDef = (await q(`select p.prosecdef, p.proconfig, p.proacl::text acl from pg_proc p where p.oid = 'public.save_show(uuid, jsonb, jsonb)'::regprocedure`))[0]
+ok('save_show is SECURITY INVOKER with an empty search_path, executable by authenticated only',
+  saveShowDef.prosecdef === false && JSON.stringify(saveShowDef.proconfig) === '["search_path=\\"\\""]' &&
+  /authenticated=X/.test(saveShowDef.acl) && !/(^|[{,])=X/.test(saveShowDef.acl) && !/anon=/.test(saveShowDef.acl) && !/service_role=/.test(saveShowDef.acl),
+  JSON.stringify(saveShowDef))
+
+console.log('Usernames (MIG-020)')
+const setName = (name) => q('select public.set_my_username($1) u', [name])
+await as('authenticated', ALEX, async () => {
+  ok('a member chooses a username; input is trimmed and lower-cased', (await setName('  Alex_V2 '))[0].u === 'alex_v2' && (await q(`select username from public.profiles where id = '${ALEX}'`))[0].username === 'alex_v2')
+  for (const [bad, why] of [['ab', 'too short'], ['a'.repeat(25), 'too long'], ['alex v2', 'whitespace'], ['alex-v2', 'hyphen'], ['álex', 'non-ASCII'], ['', 'empty']]) {
+    await expectError(`a username that is ${why} is refused`, `select public.set_my_username('${bad}')`, /3 to 24/)
+  }
+  await expectError('a reserved name is refused (any case)', `select public.set_my_username('Admin')`, /reserved/)
+  await expectError('the reserved list is enforced on direct writes too', `insert into public.member_usernames (username, user_id, claim_number) values ('support', '${ALEX}', 5)`, /member_usernames_not_reserved/)
+  await expectError('a malformed name is refused on direct writes', `insert into public.member_usernames (username, user_id, claim_number) values ('UPPER', '${ALEX}', 5)`, /member_usernames_format/)
+  await expectError('a member cannot claim a name for another account', `insert into public.member_usernames (username, user_id, claim_number) values ('for_bob', '${BOB}', 1)`, /row-level security/)
+  await expectError('a member cannot point their profile at a name they do not own', `update public.profiles set username = 'nobody_owns' where id = '${ALEX}'`, /profiles_username_owned/)
+  ok('changing the username keeps the previous one reserved for the same account', (await setName('alex_new'))[0].u === 'alex_new' &&
+    JSON.stringify((await q(`select username from public.member_usernames where user_id = '${ALEX}' order by claim_number`)).map((r) => r.username)) === '["alex_v2","alex_new"]')
+  ok('switching back to a previous own username reuses it without a new claim', (await setName('alex_v2'))[0].u === 'alex_v2' && (await q(`select count(*)::int c from public.member_usernames where user_id = '${ALEX}'`))[0].c === 2)
+})
+await as('authenticated', BOB, async () => {
+  await expectError('another member cannot take a current username, in any case', `select public.set_my_username('ALEX_V2')`, /taken/)
+  await expectError('another member cannot take a previous username (old links never reach someone else)', `select public.set_my_username('alex_new')`, /taken/)
+  for (let i = 1; i <= 10; i++) await setName(`bob_${i}`)
+  await expectError('an account may hold at most 10 usernames', `select public.set_my_username('bob_11')`, /limit of 10/)
+  ok('a refused change leaves the current username', (await q(`select username from public.profiles where id = '${BOB}'`))[0].username === 'bob_10')
+  ok('members read the registry (username and account id only)', JSON.stringify(Object.keys((await q('select * from public.member_usernames limit 1'))[0]).sort()) === '["claim_number","claimed_at","user_id","username"]')
+})
+await as('authenticated', MAL, async () => {
+  await expectError('a profile-less account cannot choose a username', `select public.set_my_username('mallory')`, /Only members/)
+  ok('a profile-less account reads no usernames', (await q('select count(*)::int c from public.member_usernames'))[0].c === 0)
+})
+await as('anon', null, async () => {
+  await expectError('anonymous callers cannot read or probe usernames', 'select * from public.member_usernames', /permission denied/)
+  await expectError('anonymous callers cannot set a username', `select public.set_my_username('anon_user')`, /permission denied/)
+})
+ok('the account UUID stays the owner key: no ownership table references a username', (await q(`select count(*)::int c from information_schema.columns where table_schema = 'public' and column_name = 'username' and table_name not in ('profiles', 'member_usernames')`))[0].c === 0)
+
+console.log('Member profiles: biography and badge projection (MIG-026)')
+await as('authenticated', ALEX, async () => {
+  await db.exec(`update public.profiles set bio = 'Front row since 2019.' where id = '${ALEX}'`)
+  ok('the owner writes a biography', (await q(`select bio from public.profiles where id = '${ALEX}'`))[0].bio === 'Front row since 2019.')
+  await expectError('a biography over 280 characters is refused', `update public.profiles set bio = '${'x'.repeat(281)}' where id = '${ALEX}'`, /profiles_bio_length/)
+  await expectError('control characters are refused in a biography', `update public.profiles set bio = E'bad\\x07bell' where id = '${ALEX}'`, /profiles_bio_length/)
+  ok('a member cannot write another member\'s biography (0 rows)', (await q(`update public.profiles set bio = 'hijack' where id = '${BOB}' returning id`)).length === 0)
+})
+await db.exec(`insert into public.user_badges (user_id, badge_key, scope_year, metadata) values
+  ('${BOB}', 'shows_5', null, '{"private":"x"}'), ('${BOB}', 'weekend_warrior', 2025, null), ('${BOB}', 'merch_whale', null, null),
+  ('${BOB}', 'merch_big_spender', null, null), ('${BOB}', 'merch_10', null, null), ('${BOB}', 'secret_merch_fixture', null, null)`)
+await as('authenticated', ALEX, async () => {
+  const shown = await q(`select * from public.member_badges('${BOB}')`)
+  ok('another member sees only unlocked non-secret badges: key, year and date, never metadata',
+    JSON.stringify(shown.map((b) => b.badge_key).sort()) === '["first_show","merch_10","shows_5","weekend_warrior"]' &&
+    shown.every((b) => JSON.stringify(Object.keys(b).sort()) === '["badge_key","scope_year","unlocked_at"]'))
+  ok('secret badges and spend-threshold badges are never projected', shown.every((b) => !/^secret|merch_whale|merch_big_spender/.test(b.badge_key)))
+  ok('the projection does not open user_badges: direct reads of another member stay empty (MIG-019)', (await q(`select count(*)::int c from public.user_badges where user_id = '${BOB}'`))[0].c === 0)
+  ok('unclaimed legacy rows and unknown accounts project nothing', (await q(`select count(*)::int c from public.member_badges('00000000-0000-4000-8000-000000000996')`))[0].c === 0)
+})
+await as('authenticated', MAL, async () => {
+  ok('a profile-less account gets no badges from the projection', (await q(`select count(*)::int c from public.member_badges('${BOB}')`))[0].c === 0)
+})
+await as('anon', null, async () => {
+  await expectError('anonymous callers cannot call the badge projection', `select * from public.member_badges('${BOB}')`, /permission denied/)
+})
+const BADGE_SOURCE = readFileSync(new URL('../../lib/badge-definitions.ts', import.meta.url), 'utf8')
+const registryKeys = [...BADGE_SOURCE.matchAll(/key: '([a-z0-9_]+)'/g)].map((m) => m[1]).filter((k) => !['merch_big_spender', 'merch_whale'].includes(k)).sort()
+const projected = [...readFileSync(join(dir, PHASE6[3]), 'utf8').match(/any \(array\[([\s\S]*?)\]::text\[\]\)/)[1].matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]).sort()
+ok('the projection allowlist is exactly the badge registry minus the two spend-threshold badges (drift guard)', JSON.stringify(projected) === JSON.stringify(registryKeys), `${projected.length} vs ${registryKeys.length}`)
 
 // Equivalence of the two paths: the upgraded database equals a fresh install of the whole chain.
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp } })

@@ -15,10 +15,18 @@
 // Permanence (B-47): evaluation only inserts. Nothing here or elsewhere deletes
 // or rewrites an earned row, so removing attendance, correcting a calendar rule
 // or toggling repeatedly never revokes, moves or duplicates a badge.
+//
+// Privilege (E3, DEC-137): evaluation reads attendance and merch across members and writes user_badges, which members
+// cannot insert into (badges are earned, never claimed), so it keeps the secret-key client. The client is created
+// lazily inside this module and never exported; every entry point is reached only after the caller verified the
+// session (the member's own id) or an administrator (backfill).
 // ---------------------------------------------------------------------------
 
-import { supabase } from '@/lib/db'
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { showMonth, showWeekday, showYear } from '@/lib/show-calendar'
+
+let badgeClient: ReturnType<typeof createSupabaseAdminClient> | null = null
+const db = () => (badgeClient ??= createSupabaseAdminClient())
 
 export * from '@/lib/badge-definitions'
 import {
@@ -55,7 +63,7 @@ interface CoAttendance {
  * Fetch all attended shows: past (stored start before `now`) with the user's Going RSVP.
  */
 async function fetchAttendedShows(userId: string, now: Date = new Date()): Promise<AttendedShow[]> {
-  const { data: rsvpData, error: rsvpError } = await supabase
+  const { data: rsvpData, error: rsvpError } = await db()
     .from('rsvps')
     .select('show_id')
     .eq('user_id', userId)
@@ -66,7 +74,7 @@ async function fetchAttendedShows(userId: string, now: Date = new Date()): Promi
   const showIds = rsvpData.map((r) => r.show_id)
   if (showIds.length === 0) return []
 
-  const { data: shows, error: showsError } = await supabase
+  const { data: shows, error: showsError } = await db()
     .from('shows')
     .select('id, date_time, time_local, venue, city, show_artists')
     .lt('date_time', now.toISOString())
@@ -84,7 +92,7 @@ async function fetchAttendedShows(userId: string, now: Date = new Date()): Promi
 
 async function fetchCoAttendance(showIds: string[]): Promise<CoAttendance[]> {
   if (showIds.length === 0) return []
-  const { data, error } = await supabase
+  const { data, error } = await db()
     .from('rsvps')
     .select('show_id, user_id')
     .in('show_id', showIds)
@@ -114,7 +122,7 @@ interface MerchForBadges {
 }
 
 async function fetchMerchItems(userId: string): Promise<MerchForBadges[]> {
-  const { data, error } = await supabase
+  const { data, error } = await db()
     .from('merch_items')
     .select('id, artist_name, category, is_signed, is_limited_edition, is_custom, purchase_price_minor, purchase_date, show_id, artists(spotify_id, image_url)')
     .eq('user_id', userId)
@@ -144,7 +152,7 @@ async function fetchMerchItems(userId: string): Promise<MerchForBadges[]> {
 async function fetchUnlockedBadges(
   userId: string,
 ): Promise<Map<string, UnlockedBadge>> {
-  const { data, error } = await supabase
+  const { data, error } = await db()
     .from('user_badges')
     .select('badge_key, scope_year, unlocked_at, metadata')
     .eq('user_id', userId)
@@ -221,7 +229,7 @@ export interface SecretArtistBadge {
  * These are managed via the admin UI at /my-profile/badges/admin.
  */
 export async function fetchSecretArtistBadges(): Promise<SecretArtistBadge[]> {
-  const { data, error } = await supabase
+  const { data, error } = await db()
     .from('secret_badge_definitions')
     .select('key, spotify_id, name, description, image_url, scope')
     .order('created_at', { ascending: true })
@@ -701,7 +709,7 @@ async function persistBadges(
       row.metadata = g.metadata
     }
 
-    const { error } = await supabase.from('user_badges').insert(row)
+    const { error } = await db().from('user_badges').insert(row)
 
     // Silently ignore unique-violation (badge already unlocked)
     if (error && error.code !== '23505') {
@@ -822,7 +830,7 @@ export async function getUserBadgesGrouped(userId: string): Promise<{
 }> {
   const [unlockedData, allShows, secretDefs] = await Promise.all([
     (async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db()
         .from('user_badges')
         .select('badge_key, scope_year, unlocked_at, metadata')
         .eq('user_id', userId)
@@ -945,7 +953,7 @@ export async function backfillAllUsers(): Promise<{
   totalNewBadges: number
   details: Array<{ user_id: string; newBadges: string[] }>
 }> {
-  const { data: users, error } = await supabase
+  const { data: users, error } = await db()
     .from('rsvps')
     .select('user_id')
     .eq('status', 'going')

@@ -76,7 +76,9 @@ test('the appearance cookie keeps an unset theme distinct from an explicit After
 // --- MAINT-02 / SEC-022: the proxy keeps the cookie consistent with the session -----------------------------
 
 /** Runs the real `updateSession` with a fake Supabase client. */
-async function proxy({ path = '/shows', userId = null, cookie = null, profile = { theme_id: 'marquee', appearance_mode: 'dark' }, profileError = null, refresh = false, sessionCookie = false }) {
+// `username`: 'cookie' sends the MAINT-01 onboarding marker for the session member (the gate is then skipped, as for
+// any member who already chose a username); a string or null is what profiles.username holds when the gate reads it.
+async function proxy({ path = '/shows', method = 'GET', userId = null, cookie = null, profile = { theme_id: 'marquee', appearance_mode: 'dark' }, profileError = null, refresh = false, sessionCookie = false, username = 'cookie', usernameError = null }) {
   const queries = []
   globalThis.proxyTest = {
     createClient: (_url, _key, options) => ({
@@ -88,6 +90,7 @@ async function proxy({ path = '/shows', userId = null, cookie = null, profile = 
       },
       from: (table) => ({ select: (columns) => ({ eq: (column, value) => {
         queries.push([table, columns, column, value])
+        if (columns === 'username') return { maybeSingle: async () => ({ data: usernameError ? null : { username }, error: usernameError }) }
         return { maybeSingle: async () => ({ data: profileError ? null : profile, error: profileError }) }
       } }) }),
     }),
@@ -95,7 +98,8 @@ async function proxy({ path = '/shows', userId = null, cookie = null, profile = 
   const headers = new Headers()
   if (cookie) headers.set('cookie', `${cookieName}=${encodeURIComponent(cookie)}`)
   if (sessionCookie) headers.append('cookie', 'sb-session=abc')
-  const response = await updateSession(new NextRequest('http://localhost' + path, { headers }))
+  if (userId && username === 'cookie') headers.append('cookie', `st-username=v1:${userId}`)
+  const response = await updateSession(new NextRequest('http://localhost' + path, { headers, method }))
   const set = response.headers.getSetCookie().map((c) => decodeURIComponent(c))
   return {
     response, queries,
@@ -159,6 +163,46 @@ test('proxy: API requests are not touched and session refresh cookies survive th
   assert.ok(refreshed.set.some((c) => c.startsWith('sb-refreshed=token')), 'the refreshed session cookie is still sent')
   assert.match(refreshed.appearanceSet, new RegExp(`^${cookieName}=${aliceMarquee};`))
   assert.match(refreshed.response.headers.get('cache-control') ?? '', /no-store/)
+})
+
+// --- MAINT-01: username onboarding gate -----------------------------------------------------------------------
+
+test('proxy: a member without a username is sent to choose one, keeping where they were going', async () => {
+  const { response, queries } = await proxy({ path: '/shows?tab=past', userId: alice, username: null })
+  assert.equal(response.status, 307)
+  const location = new URL(response.headers.get('location'))
+  assert.equal(location.pathname, '/auth/username')
+  assert.equal(location.searchParams.get('next'), '/shows?tab=past')
+  assert.deepEqual(queries, [['profiles', 'username', 'id', alice]], 'reads only the session member\'s own username')
+  assert.match(response.headers.get('cache-control') ?? '', /no-store/)
+})
+
+test('proxy: a username seen once is remembered for that account only, and a different account is checked afresh', async () => {
+  const first = await proxy({ userId: alice, username: 'alice_fixture' })
+  assert.equal(first.response.status, 200)
+  const marker = first.set.find((c) => c.startsWith('st-username='))
+  assert.match(marker, new RegExp('^st-username=v1:' + alice + ';'))
+  assert.match(marker, /HttpOnly/i)
+  const remembered = await proxy({ userId: alice })
+  assert.ok(!remembered.queries.some((q) => q[1] === 'username'), 'no query once the marker matches')
+  // Another member on the same device with no username: the first member's marker does not exempt them.
+  const switched = await proxy({ userId: bob, cookie: null, username: null })
+  assert.equal(switched.response.status, 307)
+})
+
+test('proxy: the gate never blocks finishing onboarding, signing out, APIs, server actions or an outage', async () => {
+  for (const path of ['/auth/username', '/auth/setup-profile', '/auth/login', '/api/profile/username', '/api/profile']) {
+    const result = await proxy({ path, userId: alice, username: null })
+    assert.notEqual(result.response.status, 307, path)
+    assert.ok(!result.queries.some((q) => q[1] === 'username'), path + ' is never gated')
+  }
+  const action = await proxy({ path: '/my-profile/settings', method: 'POST', userId: alice, username: null })
+  assert.notEqual(action.response.status, 307, 'a server action POST is not redirected')
+  const outage = await proxy({ userId: alice, username: null, usernameError: { message: 'outage' } })
+  assert.notEqual(outage.response.status, 307, 'a failed read does not lock members out')
+  assert.ok(!outage.set.some((c) => c.startsWith('st-username=v1')), 'and nothing is remembered')
+  const signedOut = await proxy({ path: '/shows' })
+  assert.match(signedOut.response.headers.get('location') ?? '', /\/auth\/login/, 'no session still goes to sign in, not onboarding')
 })
 
 // --- MAINT-04: Eastern administrative timestamps ------------------------------------------------------------

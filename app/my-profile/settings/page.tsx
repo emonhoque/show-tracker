@@ -9,6 +9,7 @@ import { AppearancePicker } from '@/components/AppearancePicker'
 import { EditProfileDialog, type EditableProfile } from '@/components/EditProfileDialog'
 import { ProfileAvatarPreview } from '@/components/ProfileAvatar'
 import { ProfileShell } from '@/components/ProfileShell'
+import { CommunityProfileSettings } from '@/components/CommunityProfileSettings'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
@@ -17,7 +18,10 @@ import { useIsClient } from '@/lib/hooks/browser-state'
 import './settings.css'
 
 interface Profile extends EditableProfile {
+  id: string
   is_admin: boolean
+  username: string | null
+  bio: string | null
 }
 
 // Administrative destinations. Each is also protected server-side; this list
@@ -97,6 +101,11 @@ export default function ProfileSettingsPage() {
           </div>
         )}
       </section>
+
+      {ready && (
+        <CommunityProfileSettings userId={profile.id} username={profile.username} bio={profile.bio}
+          onSaved={(change) => setProfile({ ...profile, ...change })} />
+      )}
 
       <section id="appearance" aria-labelledby="appearance-heading" className="settings-card settings-appearance">
         <AppearancePicker />

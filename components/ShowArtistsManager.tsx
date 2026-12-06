@@ -1,325 +1,390 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import Image from 'next/image'
+import { ArrowDown, ArrowUp, Link2, Link2Off, Music, Plus, Search, Trash2, UserPlus } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Field } from '@/components/ui/form'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { ShowArtist } from '@/lib/types'
-import { Plus, Trash2, Search, Music } from 'lucide-react'
 import { useToast } from '@/components/ui/toast'
+import type { ShowArtist } from '@/lib/types'
+import { LINEUP_MAX, artistIdentityLabel, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
+
+// The lineup editor of Add and Edit Show (Phase 6, DEC-137). Every artist a member adds is an artist identity: an
+// existing one, one created from a Spotify result, or a new one without Spotify (local and support acts). Billing and
+// order are the member's; the billed name stays as entered even when the identity is renamed later. Entries saved
+// before identities existed stay unresolved until a member links them; nothing is matched by name automatically.
 
 interface ShowArtistsManagerProps {
   showArtists: ShowArtist[]
   onArtistsChange: (artists: ShowArtist[]) => void
 }
 
+type IdentityResult = ArtistIdentity & { lineup_count?: number }
+
 interface SpotifySearchResult {
   id: string
   name: string
-  external_urls: {
-    spotify: string
+  external_urls: { spotify: string }
+  images: Array<{ url: string; height: number; width: number }>
+}
+
+const POSITIONS = [
+  { value: 'Headliner', label: 'Headliner' },
+  { value: 'Support', label: 'Support' },
+  { value: 'Local', label: 'Local' },
+] as const
+
+function entryFromIdentity(identity: ArtistIdentity, billedName: string, position: ShowArtist['position']): ShowArtist {
+  return {
+    artist: billedName,
+    position,
+    artist_id: identity.id,
+    spotify_id: identity.spotify_id ?? '',
+    spotify_url: identity.spotify_url ?? '',
+    ...(identity.image_url ? { image_url: identity.image_url } : {}),
   }
-  images: Array<{
-    url: string
-    height: number
-    width: number
-  }>
 }
 
 export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtistsManagerProps) {
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<SpotifySearchResult[]>([])
-  const [searching, setSearching] = useState(false)
-  const [showSearch, setShowSearch] = useState(false)
   const { showToast } = useToast()
+  const panelId = useId()
+  const [open, setOpen] = useState(false)
+  /** Index of an existing entry being linked to an identity, or null when adding a new artist. */
+  const [linkingIndex, setLinkingIndex] = useState<number | null>(null)
+  const [query, setQuery] = useState('')
+  /** The latest identity search, keyed by the query it answers so a stale answer is never shown. */
+  const [identitySearch, setIdentitySearch] = useState<{ q: string; state: 'loading' | 'idle' | 'error'; items: IdentityResult[] }>({ q: '', state: 'idle', items: [] })
+  const [spotifyResults, setSpotifyResults] = useState<SpotifySearchResult[] | null>(null)
+  const [spotifySearching, setSpotifySearching] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [newNote, setNewNote] = useState('')
+  const [createError, setCreateError] = useState('')
+  const searchRef = useRef<HTMLInputElement | null>(null)
 
-  const searchSpotify = async (query: string) => {
-    if (!query.trim()) {
-      setSearchResults([])
-      return
-    }
-
-    setSearching(true)
-    try {
-      const response = await fetch(`/api/artists/search?q=${encodeURIComponent(query)}`)
-      if (response.ok) {
+  // Community identities, searched as the member types (this application's own data, no Spotify quota).
+  useEffect(() => {
+    const text = query.trim()
+    if (!open || !text) return
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/artists/identities?q=${encodeURIComponent(text.slice(0, 100))}`, { signal: controller.signal })
+        if (!response.ok) throw new Error('search failed')
         const data = await response.json()
-        setSearchResults(data.artists || [])
-      } else {
-        const errorData = await response.json().catch(() => ({ error: 'Unknown error' }))
-        console.error('Search failed:', errorData.error || response.statusText)
-        setSearchResults([])
-        showToast({
-          title: 'Search Failed',
-          description: errorData.error || response.statusText,
-          type: 'error',
-          duration: 4000
-        })
+        setIdentitySearch({ q: text, state: 'idle', items: Array.isArray(data.artists) ? data.artists : [] })
+      } catch (error) {
+        if ((error as Error).name !== 'AbortError') setIdentitySearch({ q: text, state: 'error', items: [] })
       }
-    } catch (error) {
-      console.error('Search error:', error)
-      setSearchResults([])
-      showToast({
-        title: 'Search Failed',
-        description: 'Network error. Please check your connection.',
-        type: 'error',
-        duration: 4000
+    }, 250)
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [query, open])
+
+  const close = () => {
+    setOpen(false)
+    setLinkingIndex(null)
+    setQuery('')
+    setSpotifyResults(null)
+    setCreating(false)
+    setCreateError('')
+  }
+
+  const startAdding = () => {
+    if (open && linkingIndex === null) return close()
+    setLinkingIndex(null)
+    setOpen(true)
+    setTimeout(() => searchRef.current?.focus(), 0)
+  }
+
+  const startLinking = (index: number) => {
+    setLinkingIndex(index)
+    setOpen(true)
+    setQuery(showArtists[index]?.artist ?? '')
+    setSpotifyResults(null)
+    setCreating(false)
+    setTimeout(() => searchRef.current?.focus(), 0)
+  }
+
+  const pickIdentity = (identity: ArtistIdentity) => {
+    if (linkingIndex !== null) {
+      const current = showArtists[linkingIndex]
+      if (!current) return close()
+      onArtistsChange(showArtists.map((entry, i) => (i === linkingIndex ? entryFromIdentity(identity, current.artist, current.position) : entry)))
+      showToast({ title: 'Artist linked', description: `"${current.artist}" now links to ${identity.artist_name}.`, type: 'success', duration: 3000 })
+    } else {
+      if (showArtists.length >= LINEUP_MAX) {
+        showToast({ title: 'Lineup is full', description: `A lineup can list at most ${LINEUP_MAX} artists.`, type: 'error', duration: 4000 })
+        return
+      }
+      const position = showArtists.length === 0 ? 'Headliner' : 'Support'
+      onArtistsChange([...showArtists, entryFromIdentity(identity, identity.artist_name, position)])
+      showToast({ title: 'Artist added', description: `"${identity.artist_name}" has been added to the lineup.`, type: 'success', duration: 3000 })
+    }
+    close()
+  }
+
+  const createIdentity = async (body: Record<string, unknown>) => {
+    setBusy(true)
+    setCreateError('')
+    try {
+      const response = await fetch('/api/artists/identities', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
       })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data.artist) throw new Error(data.error || 'Could not create the artist.')
+      pickIdentity(data.artist as ArtistIdentity)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not create the artist.'
+      setCreateError(message)
+      showToast({ title: 'Artist not added', description: message, type: 'error', duration: 4000 })
     } finally {
-      setSearching(false)
+      setBusy(false)
     }
   }
 
-  const handleSearch = () => {
-    searchSpotify(searchQuery)
+  const searchSpotify = async () => {
+    const text = query.trim()
+    if (!text) return
+    setSpotifySearching(true)
+    try {
+      const response = await fetch(`/api/artists/search?q=${encodeURIComponent(text.slice(0, 100))}`)
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || 'Spotify search failed.')
+      setSpotifyResults(Array.isArray(data.artists) ? data.artists : [])
+    } catch (error) {
+      setSpotifyResults([])
+      showToast({ title: 'Search failed', description: error instanceof Error ? error.message : 'Spotify search failed.', type: 'error', duration: 4000 })
+    } finally {
+      setSpotifySearching(false)
+    }
   }
 
-  const addArtist = (spotifyArtist: SpotifySearchResult) => {
-    // First artist is headliner, subsequent artists are support by default
-    const isFirstArtist = showArtists.length === 0
-    const newArtist: ShowArtist = {
-      artist: spotifyArtist.name,
-      position: isFirstArtist ? 'Headliner' : 'Support',
-      image_url: spotifyArtist.images[0]?.url || '',
-      spotify_id: spotifyArtist.id,
-      spotify_url: spotifyArtist.external_urls.spotify
-    }
-
-    onArtistsChange([...showArtists, newArtist])
-    
-    // Show success toast
-    showToast({
-      title: 'Artist Added',
-      description: `"${spotifyArtist.name}" has been added to the show`,
-      type: 'success',
-      duration: 3000
-    })
-    
-    setSearchQuery('')
-    setSearchResults([])
-    setShowSearch(false)
-  }
-
-  const addCustomArtist = () => {
-    if (!searchQuery.trim()) return
-
-    // First artist is headliner, subsequent artists are support by default
-    const isFirstArtist = showArtists.length === 0
-    const newArtist: ShowArtist = {
-      artist: searchQuery.trim(),
-      position: isFirstArtist ? 'Headliner' : 'Support',
-      image_url: 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/ab6761610000e5eb359a5c25a8bbfe678cc4fd0.jpg',
-      spotify_id: '',
-      spotify_url: ''
-    }
-
-    onArtistsChange([...showArtists, newArtist])
-    
-    // Show success toast
-    showToast({
-      title: 'Custom Artist Added',
-      description: `"${searchQuery.trim()}" has been added to the show`,
-      type: 'success',
-      duration: 3000
-    })
-    
-    setSearchQuery('')
-    setSearchResults([])
-    setShowSearch(false)
+  const submitNew = () => {
+    if (!newName.trim()) return setCreateError('Enter the artist name.')
+    void createIdentity({ artist_name: newName.trim(), disambiguation: newNote.trim() || null })
   }
 
   const removeArtist = (index: number) => {
-    const artistToRemove = showArtists[index]
-    const updatedArtists = showArtists.filter((_, i) => i !== index)
-    onArtistsChange(updatedArtists)
-    
-    // Show success toast
-    showToast({
-      title: 'Artist Removed',
-      description: `"${artistToRemove.artist}" has been removed from the show`,
-      type: 'success',
-      duration: 3000
-    })
+    const removed = showArtists[index]
+    onArtistsChange(showArtists.filter((_, i) => i !== index))
+    showToast({ title: 'Artist removed', description: `"${removed.artist}" has been removed from the lineup.`, type: 'success', duration: 3000 })
   }
 
-  const updateArtistPosition = (index: number, position: 'Headliner' | 'Support' | 'Local') => {
-    const updatedArtists = showArtists.map((artist, i) => 
-      i === index ? { ...artist, position } : artist
-    )
-    onArtistsChange(updatedArtists)
+  const unlink = (index: number) => {
+    onArtistsChange(showArtists.map((entry, i) => (i === index
+      ? { artist: entry.artist, position: entry.position, artist_id: null, spotify_id: '', spotify_url: '' }
+      : entry)))
   }
+
+  const move = (index: number, delta: -1 | 1) => {
+    const target = index + delta
+    if (target < 0 || target >= showArtists.length) return
+    const next = [...showArtists]
+    ;[next[index], next[target]] = [next[target], next[index]]
+    onArtistsChange(next)
+  }
+
+  const setPosition = (index: number, position: ShowArtist['position']) =>
+    onArtistsChange(showArtists.map((entry, i) => (i === index ? { ...entry, position } : entry)))
+
+  const setBilledName = (index: number, name: string) =>
+    onArtistsChange(showArtists.map((entry, i) => (i === index ? { ...entry, artist: name } : entry)))
+
+  const current = identitySearch.q === query.trim() ? identitySearch : { state: 'loading' as const, items: [] as IdentityResult[] }
+  const identities = current.items
+  const identityState = current.state
+  const linkedIds = new Set(showArtists.map((entry) => entry.artist_id).filter(Boolean))
+  const knownSpotifyIds = new Set(identities.map((identity) => identity.spotify_id).filter(Boolean))
+  const linkingName = linkingIndex !== null ? showArtists[linkingIndex]?.artist : null
+  const resultCount = identities.length + (spotifyResults?.length ?? 0)
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium text-foreground">Show Artists</h3>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setShowSearch(!showSearch)}
-        >
+    <div className="space-y-4" data-slot="lineup-editor">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-medium text-foreground">Lineup</h3>
+        <Button type="button" variant="outline" size="sm" onClick={startAdding} aria-expanded={open && linkingIndex === null} aria-controls={panelId}>
           <Plus />
-          Add Artist
+          Add artist
         </Button>
       </div>
 
-      {/* Search Section */}
-      {showSearch && (
-        <div className="space-y-3 p-3 border rounded-card bg-muted/50">
+      {open && (
+        <div id={panelId} className="space-y-3 rounded-card border bg-muted/50 p-3">
+          <p className="text-sm font-medium">
+            {linkingName ? <>Link &ldquo;{linkingName}&rdquo; to an artist</> : 'Add an artist'}
+          </p>
           <div className="flex gap-2">
             <SearchField
-              value={searchQuery}
-              onValueChange={setSearchQuery}
-              label="Search for an artist on Spotify"
-              placeholder="Search for artist on Spotify..."
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  handleSearch()
-                }
+              ref={searchRef}
+              value={query}
+              onValueChange={(value) => { setQuery(value); setSpotifyResults(null) }}
+              label="Search artists"
+              placeholder="Search artists by name"
+              maxLength={100}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') { event.preventDefault(); void searchSpotify() }
               }}
               wrapperClassName="flex-1"
             />
-            <Button 
-              type="button"
-              onClick={handleSearch} 
-              disabled={searching || !searchQuery.trim()}
-            >
+            <Button type="button" variant="outline" onClick={() => void searchSpotify()} disabled={spotifySearching || !query.trim()}>
               <Search />
-              {searching ? 'Searching...' : 'Search'}
+              {spotifySearching ? 'Searching…' : 'Spotify'}
             </Button>
           </div>
+          <p className="sr-only" role="status" aria-live="polite">
+            {identityState === 'loading' ? 'Searching' : query.trim() ? `${resultCount} results` : ''}
+          </p>
 
-          {/* Search Results */}
-          {searchResults.length > 0 && (
-            <div className="space-y-2 max-h-40 overflow-y-auto">
-              {searchResults.map((artist) => (
-                <div
-                  key={artist.id}
-                  className="flex items-center justify-between p-2 bg-background rounded border"
-                >
-                  <div className="flex items-center space-x-2">
-                    {artist.images[0] && (
-                      <Image
-                        src={artist.images[0].url}
-                        alt={artist.name}
-                        width={32}
-                        height={32}
-                        className="w-8 h-8 rounded-control object-cover"
-                      />
-                    )}
-                    <span className="text-sm font-medium">{artist.name}</span>
-                  </div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => addArtist(artist)}
-                    disabled={showArtists.some(a => a.spotify_id === artist.id)}
-                    className="text-xs"
-                  >
-                    {showArtists.some(a => a.spotify_id === artist.id) ? 'Added' : 'Add'}
-                  </Button>
-                </div>
-              ))}
-              
-              {/* Add Custom Artist Button at the end of results */}
-              {searchQuery && (
-                <div className="flex justify-center pt-2 border-t">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={addCustomArtist}
-                  >
-                    <Plus />
-                    Add &quot;{searchQuery}&quot; as Custom Artist
-                  </Button>
-                </div>
+          {query.trim() && (
+            <section aria-label="Artists in Show Tracker" className="space-y-2">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">In Show Tracker</h4>
+              {identityState === 'error' && <p className="text-sm text-danger">Could not search artists. Try again.</p>}
+              {identityState !== 'error' && identities.length === 0 && identityState !== 'loading' && (
+                <p className="text-sm text-muted-foreground">No artist with that name yet.</p>
               )}
+              <ul className="max-h-56 space-y-2 overflow-y-auto">
+                {identities.map((identity) => {
+                  const already = linkedIds.has(identity.id) && linkingIndex === null
+                  return (
+                    <li key={identity.id} className="flex items-center justify-between gap-2 rounded border bg-background p-2">
+                      <ArtistThumb name={identity.artist_name} imageUrl={identity.image_url} size={32} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{identity.artist_name}</p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {artistIdentityLabel(identity)}
+                          {typeof identity.lineup_count === 'number' && ` · ${identity.lineup_count} ${identity.lineup_count === 1 ? 'show' : 'shows'}`}
+                          {identity.is_active ? ' · Tracked' : ''}
+                        </p>
+                      </div>
+                      <Button type="button" size="sm" onClick={() => pickIdentity(identity)} disabled={already || busy}
+                        aria-label={`${linkingIndex !== null ? 'Link to' : 'Add'} ${identity.artist_name}${identity.disambiguation ? ` (${identity.disambiguation})` : ''}`}>
+                        {already ? 'Added' : linkingIndex !== null ? 'Link' : 'Add'}
+                      </Button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          )}
+
+          {spotifyResults && (
+            <section aria-label="Spotify results" className="space-y-2">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">From Spotify</h4>
+              {spotifyResults.length === 0 && <p className="text-sm text-muted-foreground">Spotify found no artists.</p>}
+              <ul className="max-h-56 space-y-2 overflow-y-auto">
+                {spotifyResults.filter((artist) => !knownSpotifyIds.has(artist.id)).map((artist) => (
+                  <li key={artist.id} className="flex items-center justify-between gap-2 rounded border bg-background p-2">
+                    <ArtistThumb name={artist.name} imageUrl={artist.images?.[0]?.url ?? null} size={32} />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{artist.name}</span>
+                    <Button type="button" size="sm" disabled={busy}
+                      onClick={() => void createIdentity({ artist_name: artist.name, spotify_id: artist.id })}
+                      aria-label={`${linkingIndex !== null ? 'Link to' : 'Add'} ${artist.name} from Spotify`}>
+                      {linkingIndex !== null ? 'Link' : 'Add'}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {!creating ? (
+            <Button type="button" variant="outline" size="sm" disabled={!query.trim() || busy}
+              onClick={() => { setCreating(true); setNewName(query.trim()); setNewNote(''); setCreateError('') }}>
+              <UserPlus />
+              New artist without Spotify
+            </Button>
+          ) : (
+            // A group, not a form: this editor sits inside the show form, and forms cannot nest.
+            <div
+              role="group"
+              className="space-y-3 rounded border bg-background p-3"
+              aria-label="New artist"
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && event.target instanceof HTMLInputElement) { event.preventDefault(); submitNew() }
+              }}
+            >
+              <Field label="Artist name" required error={createError || undefined}>
+                <Input value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={200} required />
+              </Field>
+              <Field label="Note to tell artists apart" description="Optional, for example the city or genre. Shown wherever two artists share a name.">
+                <Input value={newNote} onChange={(event) => setNewNote(event.target.value)} maxLength={80} />
+              </Field>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" size="sm" onClick={() => setCreating(false)}>Cancel</Button>
+                <Button type="button" size="sm" disabled={busy} onClick={submitNew}>{busy ? 'Saving…' : linkingIndex !== null ? 'Create and link' : 'Create and add'}</Button>
+              </div>
             </div>
           )}
 
-          {searchResults.length === 0 && searchQuery && !searching && (
-            <div className="text-center py-2 space-y-2">
-              <p className="text-sm text-muted-foreground">
-                No artists found. Try a different search term.
-              </p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={addCustomArtist}
-              >
-                <Plus />
-                Add &quot;{searchQuery}&quot; as Custom Artist
-              </Button>
-            </div>
-          )}
+          <div className="flex justify-end">
+            <Button type="button" variant="ghost" size="sm" onClick={close}>Done</Button>
+          </div>
         </div>
       )}
 
-      {/* Current Artists */}
       {showArtists.length > 0 && (
-        <div className="space-y-2">
-          {showArtists.map((artist, index) => (
-            <div key={index} className="flex items-center justify-between p-3 bg-background rounded border">
-              <div className="flex items-center space-x-3">
-                {artist.image_url ? (
-                  <Image
-                    src={artist.image_url}
-                    alt={artist.artist}
-                    width={48}
-                    height={48}
-                    className="w-12 h-12 rounded-control object-cover"
-                  />
-                ) : (
-                  <div className="w-12 h-12 rounded-control bg-muted flex items-center justify-center">
-                    <Music className="w-6 h-6 text-muted-foreground" />
-                  </div>
-                )}
-                <div className="flex-1">
-                  <div className="flex items-center space-x-2">
-                    <span className={`font-medium ${!artist.spotify_id ? 'text-muted-foreground' : ''}`}>
-                      {artist.artist}
-                    </span>
-                    {!artist.spotify_id && (
-                      <Badge variant="outline">Custom</Badge>
-                    )}
+        <ol className="space-y-2" aria-label="Lineup order">
+          {showArtists.map((entry, index) => (
+            <li key={index} className="flex flex-col gap-3 rounded border bg-background p-3 sm:flex-row sm:items-start">
+              <div className="flex min-w-0 flex-1 gap-3">
+                <ArtistThumb name={entry.artist} imageUrl={entry.image_url ?? null} size={48} />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="sr-only" htmlFor={`${panelId}-billed-${index}`}>Billed name for artist {index + 1}</label>
+                    <Input id={`${panelId}-billed-${index}`} value={entry.artist} maxLength={200}
+                      onChange={(event) => setBilledName(index, event.target.value)} className="h-9 min-w-0 flex-1" />
+                    {entry.artist_id
+                      ? <Badge variant="success">Linked</Badge>
+                      : <Badge variant="outline">Not linked</Badge>}
                   </div>
                   <SegmentedControl
-                    label={`Position for ${artist.artist}`}
-                    value={artist.position as 'Headliner' | 'Support' | 'Local'}
-                    onValueChange={(position) => updateArtistPosition(index, position)}
-                    options={[
-                      { value: 'Headliner', label: 'Headliner' },
-                      { value: 'Support', label: 'Support' },
-                      { value: 'Local', label: 'Local' },
-                    ]}
-                    className="mt-1 h-9"
+                    label={`Billing for ${entry.artist}`}
+                    value={entry.position}
+                    onValueChange={(position) => setPosition(index, position)}
+                    options={[...POSITIONS]}
+                    className="h-9"
                   />
                 </div>
               </div>
-              <IconButton
-                label={`Remove ${artist.artist}`}
-                variant="outline"
-                onClick={() => removeArtist(index)}
-                className="text-danger hover:bg-danger/10"
-              >
-                <Trash2 />
-              </IconButton>
-            </div>
+              <div className="flex shrink-0 flex-wrap gap-1 sm:justify-end">
+                <IconButton type="button" label={`Move ${entry.artist} up`} variant="outline" onClick={() => move(index, -1)} disabled={index === 0}><ArrowUp /></IconButton>
+                <IconButton type="button" label={`Move ${entry.artist} down`} variant="outline" onClick={() => move(index, 1)} disabled={index === showArtists.length - 1}><ArrowDown /></IconButton>
+                <IconButton type="button" label={entry.artist_id ? `Change the artist ${entry.artist} links to` : `Link ${entry.artist} to an artist`} variant="outline" onClick={() => startLinking(index)}><Link2 /></IconButton>
+                {entry.artist_id && (
+                  <IconButton type="button" label={`Unlink ${entry.artist}`} variant="outline" onClick={() => unlink(index)}><Link2Off /></IconButton>
+                )}
+                <IconButton type="button" label={`Remove ${entry.artist}`} variant="outline" onClick={() => removeArtist(index)} className="text-danger hover:bg-danger/10"><Trash2 /></IconButton>
+              </div>
+            </li>
           ))}
-        </div>
+        </ol>
       )}
 
       {showArtists.length === 0 && (
-        <p className="text-sm text-muted-foreground text-center py-4">
-          No artists added yet. Click &quot;Add Artist&quot; to search and add artists from Spotify.
-        </p>
+        <p className="py-4 text-center text-sm text-muted-foreground">No artists yet. Use &ldquo;Add artist&rdquo; to find or create one.</p>
       )}
+    </div>
+  )
+}
+
+function ArtistThumb({ name, imageUrl, size }: { name: string; imageUrl: string | null; size: 32 | 48 }) {
+  const box = size === 32 ? 'size-8' : 'size-12'
+  if (imageUrl && isTrustedArtworkUrl(imageUrl)) {
+    return <Image src={imageUrl} alt="" width={size} height={size} className={`${box} shrink-0 rounded-control object-cover`} aria-hidden="true" data-artist={name} />
+  }
+  return (
+    <div className={`${box} flex shrink-0 items-center justify-center rounded-control bg-muted`} aria-hidden="true">
+      <Music className={size === 32 ? 'size-4 text-muted-foreground' : 'size-6 text-muted-foreground'} />
     </div>
   )
 }

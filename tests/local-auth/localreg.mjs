@@ -112,14 +112,18 @@ const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follo
   'presale_guild_settings', 'presale_reminder_subscribers', 'presale_reminders', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
 for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', 'arwd') // trusted server operations; the private tables get nothing
-for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd' })) allow('rel', 'public.' + t, 'authenticated', p)
+for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'rd', venues: 'rd', member_usernames: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
 const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'show_artists', 'ticket_provider']
 const SERIES = ['name', 'description', 'artwork_url']
 // Column grants (authenticated): [insert columns, update columns]
 for (const [t, [ins, upd]] of Object.entries({
-  profiles: [[], ['display_name', 'avatar_url', 'theme_id', 'appearance_mode']],
-  shows: [[...SHOW, 'series_id'], [...SHOW, 'series_id']],
+  profiles: [[], ['display_name', 'avatar_url', 'theme_id', 'appearance_mode', 'username', 'bio']],
+  shows: [[...SHOW, 'series_id', 'venue_id'], [...SHOW, 'series_id', 'venue_id']],
+  artists: [['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url', 'is_active'], ['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url']],
+  show_lineup: [['show_id', 'slot', 'billed_name', 'billing', 'artist_id'], []],
+  venues: [['name', 'city', 'address', 'image_url'], ['name', 'city', 'address', 'image_url']],
+  member_usernames: [['username', 'user_id', 'claim_number'], []],
   show_series: [SERIES, SERIES],
   rsvps: [['show_id', 'user_id', 'status', 'updated_at'], ['status', 'updated_at']],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
@@ -135,7 +139,8 @@ for (const [t, [ins, upd]] of Object.entries({
 const ROUTINES = {
   anon: ['public.get_registration_mode()'],
   authenticated: ['public.get_registration_mode()', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
-    'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)'],
+    'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
+    'public.set_show_lineup(uuid, jsonb)', 'public.save_show(uuid, jsonb, jsonb)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
@@ -612,6 +617,207 @@ rec('LR-11j', 'series through the Data API: a member creates one (id, bad artwor
   Number(psql(`select count(*) from public.shows where id in ('${SS1}', '${SS2}') and series_id is null`)) === 2 && serviceRecords() === seriesBefore,
   `create ${mkSeries.status}, forged id ${forgedId.status}, bad art ${badArtwork.status}/${otherStoreArtwork.status}, empty ${emptyName.status}, anon ${anonSeries.status}, assign ${assign.json?.length}, embed ${serEmbed.json?.length}, member edit ${mEdit.json?.length}, member delete ${mDelete.json?.length}, admin delete ${aDelete.json?.length}`)
 psql(`delete from public.rsvps where show_id in ('${SS1}', '${SS2}'); delete from public.show_costs where show_id in ('${SS1}', '${SS2}'); delete from public.shows where id in ('${SS1}', '${SS2}')`)
+
+// Phase 6 (MIG-029, MIG-030), MAINT-01 (MIG-020) and Phase 6A (MIG-026) through the real Data API (DEC-137).
+// Usernames: format, reserved names, ownership of previous names, no forged rows, nothing for anonymous callers.
+const idAdmin = userByEmail(emAdmin).id
+const setName = (token, name) => rpc('set_my_username', { p_username: name }, token)
+const nameOf = (id) => one(`select username from public.profiles where id = '${id}'`).username
+const unA = 'fx_' + rand(4), unA2 = 'fx_' + rand(4)
+const claimA = await setName(siA.token, unA.toUpperCase())
+const takenByM = await setName(uM.token, unA)
+const reservedM = await setName(uM.token, 'Admin')
+const shortM = await setName(uM.token, 'ab')
+const badCharsM = await setName(uM.token, 'no-dashes')
+const renameA = await setName(siA.token, unA2)
+const oldTakenByM = await setName(uM.token, unA)
+const forgedRow = await rest('/member_usernames', { method: 'POST', body: { username: 'fx_forged_' + rand(2), user_id: siA.id, claim_number: 5 }, token: uM.token })
+const reservedRow = await rest('/member_usernames', { method: 'POST', body: { username: 'admin', user_id: uM.id, claim_number: 1 }, token: uM.token })
+const stealDirect = await rest(`/profiles?id=eq.${uM.id}`, { method: 'PATCH', body: { username: unA }, token: uM.token, headers: { Prefer: 'return=representation' } })
+const backA = await setName(siA.token, unA)
+const anonNames = await rest('/member_usernames?select=*')
+const anonClaim = await rpc('set_my_username', { p_username: 'fx_anon_' + rand(2) })
+const namesAsM = await rest(`/member_usernames?select=*&user_id=eq.${siA.id}&order=claim_number`, { token: uM.token })
+rec('LR-60', 'usernames through the Data API: a claim is stored lower case; taken, reserved, short and invalid names are refused; a previous name stays with its account (another member cannot claim it, directly or by writing their profile) and its owner can return to it; forged and reserved rows are refused; anonymous callers can neither read nor claim',
+  claimA.status === 200 && claimA.json === unA && takenByM.status === 409 && /taken/i.test(message(takenByM)) &&
+  reservedM.status >= 400 && /reserved/i.test(message(reservedM)) && shortM.status >= 400 && badCharsM.status >= 400 &&
+  renameA.status === 200 && nameOf(siA.id) === unA && oldTakenByM.status === 409 &&
+  forgedRow.status >= 400 && reservedRow.status >= 400 && stealDirect.status >= 400 && nameOf(uM.id) === null &&
+  backA.status === 200 && anonNames.status >= 400 && anonClaim.status >= 400 &&
+  namesAsM.status === 200 && namesAsM.json.length === 2 && namesAsM.json.every((r) => Object.keys(r).sort().join() === 'claim_number,claimed_at,user_id,username'),
+  `claim ${claimA.status}, taken ${takenByM.status}, reserved ${reservedM.status}, short ${shortM.status}, chars ${badCharsM.status}, old name ${oldTakenByM.status}, forged ${forgedRow.status}/${reservedRow.status}, direct ${stealDirect.status}, back ${backA.status}, anon ${anonNames.status}/${anonClaim.status}`)
+
+// Concurrency: three accounts race for one name, twice each. Exactly one account owns it and every profile stays consistent.
+const raceName = 'fx_race_' + rand(3)
+const racers = [[siA, 'A'], [uM, 'M'], [{ id: idAdmin, token: T }, 'admin']]
+const racedNames = await Promise.all(racers.flatMap(([u, who]) => [0, 1].map(async () => ({ who, id: u.id, res: await setName(u.token, raceName) }))))
+const owners = rows(`select user_id from public.member_usernames where username = '${raceName}'`)
+const raceWinners = racedNames.filter((x) => x.res.status === 200)
+rec('LR-61', 'concurrent claims of one username by three members: exactly one account owns it, every other request is refused cleanly (taken or retry), and only the winner profile shows it',
+  owners.length === 1 && raceWinners.length >= 1 && raceWinners.every((x) => x.id === owners[0].user_id) &&
+  racedNames.filter((x) => x.id !== owners[0].user_id).every((x) => x.res.status >= 400 && /taken|try again/i.test(message(x.res))) &&
+  Number(psql(`select count(*) from public.profiles where username = '${raceName}'`)) === 1 && nameOf(owners[0].user_id) === raceName,
+  `winner ${raceWinners[0]?.who}, statuses ${racedNames.map((x) => x.res.status).join('/')}`)
+
+// Community profile: the bio is owner-only plain text; badges come only through the projection (no secret or financial key, no metadata).
+const bioOk = await rest(`/profiles?id=eq.${siA.id}`, { method: 'PATCH', body: { bio: 'Fixture bio, line one.' }, token: siA.token, headers: { Prefer: 'return=representation' } })
+const bioLong = await rest(`/profiles?id=eq.${siA.id}`, { method: 'PATCH', body: { bio: 'x'.repeat(281) }, token: siA.token })
+const bioControl = await rest(`/profiles?id=eq.${siA.id}`, { method: 'PATCH', body: { bio: 'bell ' + String.fromCharCode(7) }, token: siA.token })
+const bioOther = await rest(`/profiles?id=eq.${siA.id}`, { method: 'PATCH', body: { bio: 'hijack' }, token: uM.token, headers: { Prefer: 'return=representation' } })
+const profAsM = await rest(`/profiles?select=*&id=eq.${siA.id}`, { token: uM.token })
+psql(`insert into public.user_badges (user_id, badge_key, metadata, scope_year) values
+  ('${siA.id}', 'first_show', null, null), ('${siA.id}', 'shows_5', null, 2026), ('${siA.id}', 'secret_fixture', '{"artist_name":"Fixture A"}', null),
+  ('${siA.id}', 'merch_spend_fixture', '{"amount":1}', null)`)
+const badgesViaFn = await rpc('member_badges', { p_member: siA.id }, uM.token)
+const badgesAnon = await rpc('member_badges', { p_member: siA.id })
+const badgesDirect = await rest(`/user_badges?select=*&user_id=eq.${siA.id}`, { token: uM.token })
+rec('LR-62', 'community profile through the Data API: the owner sets a bio (281 characters and control characters refused), another member cannot change it; the profile row holds no email or auth data; member_badges returns only listed non-secret keys with key, year and date (no metadata), directly reading another member badges still returns nothing, and anonymous callers get nothing',
+  bioOk.status === 200 && bioOk.json?.[0]?.bio === 'Fixture bio, line one.' && bioLong.status >= 400 && bioControl.status >= 400 &&
+  bioOther.status < 300 && bioOther.json?.length === 0 && one(`select bio from public.profiles where id = '${siA.id}'`).bio === 'Fixture bio, line one.' &&
+  profAsM.status === 200 && profAsM.json.length === 1 && !Object.keys(profAsM.json[0]).some((k) => /mail|phone|password|token|meta/i.test(k)) &&
+  badgesViaFn.status === 200 && badgesViaFn.json.length === 2 && badgesViaFn.json.every((b) => Object.keys(b).sort().join() === 'badge_key,scope_year,unlocked_at') &&
+  badgesViaFn.json.map((b) => b.badge_key).sort().join() === 'first_show,shows_5' &&
+  badgesAnon.status >= 400 && badgesDirect.status === 200 && badgesDirect.json.length === 0,
+  `bio ${bioOk.status}/${bioLong.status}/${bioControl.status}, other ${bioOther.json?.length}, badges ${badgesViaFn.json?.map((b) => b.badge_key).join(',')}, anon ${badgesAnon.status}, direct ${badgesDirect.json?.length}`)
+psql('delete from public.user_badges')
+
+// Artist identities: members create untracked identities (Spotify optional, identical names allowed), never tracked ones, and cannot delete;
+// the lineup RPC keeps billing, order and billed names, is atomic, and a rename keeps history; an administrator deletes only unused identities.
+const LS = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Lineup Fixture', now() + interval '40 days', 'V', '20:00') returning id`).split('\n')[0]
+const mkArtist = (body, token = siA.token) => rest('/artists', { method: 'POST', body, token, headers: prefer })
+const local1 = await mkArtist({ artist_name: 'Fixture Local Act', disambiguation: 'Boston', is_active: false })
+const local2 = await mkArtist({ artist_name: 'Fixture Local Act', disambiguation: 'Denver', is_active: false }, uM.token)
+const spare = await mkArtist({ artist_name: 'Fixture Spare', is_active: false })
+const trackedForge = await mkArtist({ artist_name: 'Fixture Forge', spotify_id: 'A'.repeat(22), spotify_url: 'https://open.spotify.com/artist/' + 'A'.repeat(22), is_active: true })
+const defaultTracked = await mkArtist({ artist_name: 'Fixture Default' })
+const badSpotify = await mkArtist({ artist_name: 'Fixture Bad Id', spotify_id: 'short', is_active: false })
+const badImage = await mkArtist({ artist_name: 'Fixture Bad Art', image_url: 'https://example.com/a.png', is_active: false })
+const a1 = local1.json?.[0]?.id, a2 = local2.json?.[0]?.id, a3 = spare.json?.[0]?.id
+const trackPatch = await rest(`/artists?id=eq.${a1}`, { method: 'PATCH', body: { is_active: true }, token: uM.token, headers: prefer })
+const memberDelete = await rest(`/artists?id=eq.${a3}`, { method: 'DELETE', token: siA.token, headers: prefer })
+const memberRpcDelete = await rpc('delete_unused_artist', { p_artist_id: a3 }, siA.token)
+const lineup = await rpc('set_show_lineup', { p_show_id: LS, p_lineup: [
+  { name: 'Fixture Local Act (Boston)', position: 'Headliner', artist_id: a1 },
+  { name: 'Opening Fixture', position: 'Support' },
+  { name: 'Fixture Local Act', position: 'Local', artist_id: a2 },
+] }, uM.token)
+const lineupRows = () => rows(`select slot, billed_name, billing, artist_id from public.show_lineup where show_id = '${LS}' order by slot`)
+const savedRows = JSON.stringify(lineupRows())
+const ghostLineup = await rpc('set_show_lineup', { p_show_id: LS, p_lineup: [{ name: 'Ghost', position: 'Headliner', artist_id: '30000000-0000-4000-8000-0000000000aa' }] }, siA.token)
+const noBilling = await rpc('set_show_lineup', { p_show_id: LS, p_lineup: [{ name: 'No Billing' }] }, siA.token)
+const anonLineup = await rpc('set_show_lineup', { p_show_id: LS, p_lineup: [] })
+const anonLineupRead = await rest('/show_lineup?select=*')
+const renamed = await rest(`/artists?id=eq.${a1}`, { method: 'PATCH', body: { artist_name: 'Fixture Local Act Renamed' }, token: uM.token, headers: prefer })
+const adminUsed = await rpc('delete_unused_artist', { p_artist_id: a1 }, T)
+const adminUnused = await rpc('delete_unused_artist', { p_artist_id: a3 }, T)
+const showJson = one(`select show_artists from public.shows where id = '${LS}'`).show_artists
+const lr = lineupRows()
+rec('LR-63', 'artist identities through the Data API: members create untracked identities with or without Spotify and identical names; tracked, default-tracked, malformed Spotify ID and untrusted artwork inserts are refused; a member cannot start tracking or delete; the lineup RPC stores billing, order and billed names in both forms, refuses a missing artist or billing atomically and anonymous calls; a rename keeps the billed history and the link; an administrator cannot delete a used identity but deletes an unused one',
+  local1.status === 201 && local2.status === 201 && spare.status === 201 && a1 !== a2 &&
+  trackedForge.status >= 400 && defaultTracked.status >= 400 && badSpotify.status >= 400 && badImage.status >= 400 &&
+  trackPatch.status >= 400 && memberDelete.status >= 400 && memberRpcDelete.status >= 400 && /administrator/i.test(message(memberRpcDelete)) &&
+  lineup.status === 200 && lr.length === 3 && lr.map((r) => r.billing).join() === 'Headliner,Support,Local' &&
+  lr[0].artist_id === a1 && lr[1].artist_id === null && lr[2].artist_id === a2 && lr[0].billed_name === 'Fixture Local Act (Boston)' &&
+  Array.isArray(showJson) && showJson.length === 3 && showJson[0].artist_id === a1 && !('artist_id' in showJson[1]) && showJson[2].position === 'Local' &&
+  ghostLineup.status >= 400 && noBilling.status >= 400 && anonLineup.status >= 400 && anonLineupRead.status >= 400 && JSON.stringify(lr) === savedRows &&
+  renamed.status === 200 && lr[0].billed_name === 'Fixture Local Act (Boston)' &&
+  adminUsed.status >= 400 && /lineup/i.test(message(adminUsed)) && adminUnused.status < 300 &&
+  Number(psql(`select count(*) from public.artists where id = '${a3}'`)) === 0 && Number(psql(`select count(*) from public.artists where id = '${a1}'`)) === 1,
+  `create ${local1.status}/${local2.status}, tracked ${trackedForge.status}, default ${defaultTracked.status}, bad id ${badSpotify.status}, bad art ${badImage.status}, track ${trackPatch.status}, delete ${memberDelete.status}/${memberRpcDelete.status}, lineup ${lineup.status}, ghost ${ghostLineup.status}, no billing ${noBilling.status}, anon ${anonLineup.status}/${anonLineupRead.status}, admin used ${adminUsed.status}, unused ${adminUnused.status}`)
+
+// Venue identities: members create and edit them and link shows; untrusted artwork and anonymous reads are refused; only an administrator
+// deletes, and never a venue a show still uses.
+const mkVenue = (body, token = siA.token) => rest('/venues', { method: 'POST', body, token, headers: prefer })
+const v1 = await mkVenue({ name: 'Fixture Hall', city: 'Boston', address: '1 Fixture Way' })
+const v2 = await mkVenue({ name: 'Fixture Hall', city: 'Boston' }, uM.token)
+const vBadArt = await mkVenue({ name: 'Fixture Art', city: 'Boston', image_url: 'https://example.com/a.png' })
+const vNoCity = await mkVenue({ name: 'Fixture Nowhere', city: '  ' })
+const vId = v1.json?.[0]?.id, vId2 = v2.json?.[0]?.id
+const vLink = await rest(`/shows?id=eq.${LS}`, { method: 'PATCH', body: { venue_id: vId }, token: uM.token, headers: prefer })
+const vEdit = await rest(`/venues?id=eq.${vId}`, { method: 'PATCH', body: { name: 'Fixture Hall (renamed)' }, token: uM.token, headers: prefer })
+const vMemberDelete = await rest(`/venues?id=eq.${vId2}`, { method: 'DELETE', token: uM.token, headers: prefer })
+const vAnon = await rest('/venues?select=*')
+const vAdminUsed = await rest(`/venues?id=eq.${vId}`, { method: 'DELETE', token: T, headers: prefer })
+const vAdminUnused = await rest(`/venues?id=eq.${vId2}`, { method: 'DELETE', token: T, headers: prefer })
+rec('LR-64', 'venue identities through the Data API: members create (identical names allowed) and edit venues and link a show while the show keeps its venue text; untrusted artwork, an empty city and anonymous reads are refused; a member delete removes nothing; an administrator cannot delete a venue in use and deletes an unused one',
+  v1.status === 201 && v2.status === 201 && vId !== vId2 && vBadArt.status >= 400 && vNoCity.status >= 400 &&
+  vLink.status === 200 && vLink.json?.[0]?.venue_id === vId && vLink.json?.[0]?.venue === 'V' && vEdit.status === 200 && vEdit.json?.length === 1 &&
+  vMemberDelete.status < 300 && vMemberDelete.json?.length === 0 && vAnon.status >= 400 &&
+  vAdminUsed.status === 409 && vAdminUnused.status < 300 && vAdminUnused.json?.length === 1 &&
+  Number(psql(`select count(*) from public.venues where id = '${vId}'`)) === 1,
+  `create ${v1.status}/${v2.status}, bad art ${vBadArt.status}, no city ${vNoCity.status}, link ${vLink.status}, edit ${vEdit.status}, member delete ${vMemberDelete.json?.length}, anon ${vAnon.status}, admin used ${vAdminUsed.status}, unused ${vAdminUnused.json?.length}`)
+// Atomic show save (B-54): save_show writes the show and its lineup in one transaction on the member's session; any refused
+// part (a deleted artist, venue or series, an invalid billing) leaves nothing behind, and anonymous calls are refused.
+const ssShow = { title: 'Fixture Atomic', date_time: new Date(Date.now() + 50 * 864e5).toISOString(), time_local: '20:00', venue: 'Fixture Hall', city: 'Boston', venue_id: vId }
+const ssCreate = await rpc('save_show', { p_show_id: null, p_show: ssShow, p_lineup: [{ name: 'Fixture Billed', position: 'Headliner', artist_id: a2 }] }, uM.token)
+const ssId = ssCreate.json?.id
+const ssState = () => JSON.stringify([rows(`select title, notes, venue_id, series_id, show_artists from public.shows where id = '${ssId}'`), rows(`select slot, billed_name, billing, artist_id from public.show_lineup where show_id = '${ssId}' order by slot`)])
+const ssBefore = ssState()
+const ssGhostArtist = await rpc('save_show', { p_show_id: ssId, p_show: { title: 'Must Not Stick' }, p_lineup: [{ name: 'Ghost', position: 'Support', artist_id: '30000000-0000-4000-8000-0000000000ab' }] }, siA.token)
+const ssBadBilling = await rpc('save_show', { p_show_id: ssId, p_show: { notes: 'Must Not Stick' }, p_lineup: [{ name: 'X', position: 'Opener' }] }, siA.token)
+const ssGhostVenue = await rpc('save_show', { p_show_id: ssId, p_show: { title: 'Must Not Stick', venue_id: '30000000-0000-4000-8000-0000000000ac' }, p_lineup: [] }, siA.token)
+const ssUnknown = await rpc('save_show', { p_show_id: ssId, p_show: { show_artists: [] }, p_lineup: null }, siA.token)
+const ssAfterRefusals = ssState()
+const ssNewGhost = await rpc('save_show', { p_show_id: null, p_show: { ...ssShow, title: 'Fixture Never Created' }, p_lineup: [{ name: 'Ghost', position: 'Support', artist_id: '30000000-0000-4000-8000-0000000000ab' }] }, uM.token)
+const ssAnon = await rpc('save_show', { p_show_id: null, p_show: { ...ssShow, title: 'Fixture Anonymous' }, p_lineup: null })
+const ssEdit = await rpc('save_show', { p_show_id: ssId, p_show: { title: 'Fixture Atomic (edited)' }, p_lineup: null }, siA.token)
+const ssMissing = await rpc('save_show', { p_show_id: '30000000-0000-4000-8000-0000000000ad', p_show: { title: 'Ghost' }, p_lineup: null }, siA.token)
+const ssEdited = one(`select title, venue_id, jsonb_array_length(show_artists) n from public.shows where id = '${ssId}'`)
+rec('LR-65', 'atomic show save through the Data API: a member creates a show with a linked venue and lineup in one call; an edit refused for a deleted artist, an invalid billing, a deleted venue or an unknown field leaves the show and lineup exactly as they were; a create refused for a deleted artist leaves no show; anonymous calls are refused; a partial edit keeps the venue link and the lineup; a missing show is a 404-class error',
+  ssCreate.status === 200 && Boolean(ssId) && ssCreate.json?.venue_id === vId && ssCreate.json?.show_artists?.[0]?.artist_id === a2 &&
+  ssGhostArtist.status >= 400 && ssBadBilling.status >= 400 && ssGhostVenue.status >= 400 && ssUnknown.status >= 400 && ssAfterRefusals === ssBefore &&
+  ssNewGhost.status >= 400 && ssAnon.status >= 400 && Number(psql(`select count(*) from public.shows where title in ('Fixture Never Created', 'Fixture Anonymous')`)) === 0 &&
+  ssEdit.status === 200 && ssEdited.title === 'Fixture Atomic (edited)' && ssEdited.venue_id === vId && Number(ssEdited.n) === 1 &&
+  ssMissing.status >= 400 && /not found/i.test(message(ssMissing)),
+  `create ${ssCreate.status}, ghost artist ${ssGhostArtist.status}, billing ${ssBadBilling.status}, ghost venue ${ssGhostVenue.status}, unknown ${ssUnknown.status}, unchanged ${ssAfterRefusals === ssBefore}, new ghost ${ssNewGhost.status}, anon ${ssAnon.status}, edit ${ssEdit.status}, missing ${ssMissing.status} ${message(ssMissing)}`)
+psql(`delete from public.shows where id = '${ssId}'`)
+// Concurrency, deterministic (pattern of LR-42b): one side holds its transaction open on a real database session while the
+// other side runs through the Data API. Whichever commits first, a deletion restriction or a username claim holds.
+const asMemberSql = (uid, body) => `begin; set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${uid}","role":"authenticated"}', true), set_config('request.jwt.claim.sub', '${uid}', true); ${body} select pg_sleep(1.5); commit;`
+const holdWhile = async (uid, body, apiCall) => {
+  const hold = psqlAsync(asMemberSql(uid, body))
+  await pause(500)
+  const started = Date.now()
+  const res = await apiCall()
+  const waited = Date.now() - started
+  await hold
+  return { res, waited }
+}
+const cxShow = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Fixture Race Show', now() + interval '60 days', 'V', '20:00') returning id`).split('\n')[0]
+const cxArtist1 = psql(`insert into public.artists (artist_name, is_active) values ('Fixture Race One', false) returning id`).split('\n')[0]
+const cxArtist2 = psql(`insert into public.artists (artist_name, is_active) values ('Fixture Race Two', false) returning id`).split('\n')[0]
+const cxVenue1 = psql(`insert into public.venues (name, city) values ('Fixture Race Hall', 'Boston') returning id`).split('\n')[0]
+const cxVenue2 = psql(`insert into public.venues (name, city) values ('Fixture Race Room', 'Boston') returning id`).split('\n')[0]
+const cxLineup = (artist) => JSON.stringify([{ name: 'Race Billing', position: 'Headliner', artist_id: artist }])
+const cxState = () => JSON.stringify(rows(`select title, venue_id, show_artists from public.shows where id = '${cxShow}'`)) + JSON.stringify(rows(`select * from public.show_lineup where show_id = '${cxShow}'`))
+const cxBefore = cxState()
+// (1) The administrator's delete holds the artist row; a member's save linking it waits, then fails and saves nothing.
+const delFirst = await holdWhile(idAdmin, `select public.delete_unused_artist('${cxArtist1}');`,
+  () => rpc('save_show', { p_show_id: cxShow, p_show: { title: 'Must Not Stick' }, p_lineup: JSON.parse(cxLineup(cxArtist1)) }, uM.token))
+const delFirstOk = delFirst.res.status === 409 && delFirst.waited > 700 && cxState() === cxBefore && Number(psql(`select count(*) from public.artists where id = '${cxArtist1}'`)) === 0
+// (2) A member's save linking the artist is in flight; the administrator's delete waits, then is refused.
+const saveFirst = await holdWhile(uM.id, `select public.save_show('${cxShow}', '{}'::jsonb, '${cxLineup(cxArtist2)}'::jsonb);`,
+  () => rpc('delete_unused_artist', { p_artist_id: cxArtist2 }, T))
+const saveFirstOk = saveFirst.res.status >= 400 && /lineup/i.test(message(saveFirst.res)) && saveFirst.waited > 700 &&
+  Number(psql(`select count(*) from public.artists where id = '${cxArtist2}'`)) === 1 && Number(psql(`select count(*) from public.show_lineup where show_id = '${cxShow}' and artist_id = '${cxArtist2}'`)) === 1
+// (3) Venues: the administrator's delete is in flight; a member's save linking the venue waits, then fails.
+const vDelFirst = await holdWhile(idAdmin, `delete from public.venues where id = '${cxVenue1}';`,
+  () => rpc('save_show', { p_show_id: cxShow, p_show: { venue_id: cxVenue1 }, p_lineup: null }, uM.token))
+const vDelFirstOk = vDelFirst.res.status === 409 && vDelFirst.waited > 700 && one(`select venue_id from public.shows where id = '${cxShow}'`).venue_id === null
+// (4) A member's save linking the venue is in flight; the administrator's delete waits, then is refused.
+const vSaveFirst = await holdWhile(uM.id, `select public.save_show('${cxShow}', '{"venue_id":"${cxVenue2}"}'::jsonb, null);`,
+  () => rest(`/venues?id=eq.${cxVenue2}`, { method: 'DELETE', token: T, headers: prefer }))
+const vSaveFirstOk = vSaveFirst.res.status === 409 && vSaveFirst.waited > 700 && Number(psql(`select count(*) from public.venues where id = '${cxVenue2}'`)) === 1
+// (5) Usernames: one member's claim is in flight; another member claiming the same name (in another case) waits, then is told it is taken.
+const cxName = 'fx_race_' + rand(3)
+const nameRace = await holdWhile(siA.id, `select public.set_my_username('${cxName}');`, () => rpc('set_my_username', { p_username: cxName.toUpperCase() }, uM.token))
+const nameRaceOk = nameRace.res.status === 409 && /taken/i.test(message(nameRace.res)) && nameRace.waited > 700 &&
+  JSON.stringify(rows(`select user_id from public.member_usernames where username = '${cxName}'`).map((r) => r.user_id)) === JSON.stringify([siA.id]) && nameOf(siA.id) === cxName
+rec('LR-66', 'concurrency, deterministic: an artist delete in flight makes a concurrent lineup save wait and fail with nothing saved, and a lineup save in flight makes the delete wait and be refused; the same holds for a venue delete and a show save linking the venue; a username claim in flight makes a concurrent claim of the same name wait and be refused as taken',
+  delFirstOk && saveFirstOk && vDelFirstOk && vSaveFirstOk && nameRaceOk,
+  `artist delete first ${delFirst.res.status} after ${delFirst.waited} ms, save first ${saveFirst.res.status} after ${saveFirst.waited} ms, venue delete first ${vDelFirst.res.status} after ${vDelFirst.waited} ms, venue save first ${vSaveFirst.res.status} after ${vSaveFirst.waited} ms, name ${nameRace.res.status} after ${nameRace.waited} ms`)
+psql(`delete from public.shows where id = '${cxShow}'; delete from public.artists where id = '${cxArtist2}'; delete from public.venues where id = '${cxVenue2}'`)
+psql(`delete from public.shows where id = '${LS}'; delete from public.venues where id = '${vId}'; delete from public.artists where id in ('${a1}', '${a2}')`)
 
 // ---------------------------------------------------------------- Open
 const toOpen = await setMode(T, 'open', settings0.json.revision)

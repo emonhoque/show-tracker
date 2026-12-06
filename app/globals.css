@@ -360,3 +360,9 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
     animation: none !important;
   }
 }
+
+/* Member name linking to the community profile (Phase 6A): quiet until hovered or focused. */
+.member-identity-link { color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color 120ms ease; }
+.member-identity-link:hover { text-decoration-color: currentColor; }
+.member-identity-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; text-decoration-color: currentColor; }
+@media (prefers-reduced-motion: reduce) { .member-identity-link { transition: none; } }

@@ -24,15 +24,15 @@ async function fetchRsvpProfiles(
   const userIds = Array.from(
     new Set(rows.map((r) => r.user_id).filter((id): id is string => !!id)),
   )
-  const profiles = new Map<string, { display_name: string; avatar_url?: string | null }>()
+  const profiles = new Map<string, { display_name: string; avatar_url?: string | null; username?: string | null }>()
   if (userIds.length === 0) return profiles
 
-  // Only these columns are ever read: no email, role, or preference fields.
+  // Only these columns are ever read: no email, role, or preference fields. The username builds the member link.
   const { data } = await supabase
     .from('profiles')
-    .select(includeAvatar ? 'id, display_name, avatar_url' : 'id, display_name')
+    .select(includeAvatar ? 'id, display_name, avatar_url, username' : 'id, display_name')
     .in('id', userIds)
-    .overrideTypes<Array<{ id: string; display_name: string; avatar_url?: string | null }>, { merge: false }>()
+    .overrideTypes<Array<{ id: string; display_name: string; avatar_url?: string | null; username?: string | null }>, { merge: false }>()
 
   data?.forEach((profile) => profiles.set(profile.id, profile))
   return profiles
@@ -63,6 +63,7 @@ export function summarizeRsvps(
       displayName: row.user_id ? profile?.display_name ?? 'Member' : formatNameForDisplay(row.name ?? 'Unknown'),
       // Members can write their own row directly, so untrusted hosts never reach other members (L-01).
       avatarUrl: trustedAvatarUrl(profile?.avatar_url),
+      ...(row.user_id ? { username: profile?.username ?? null } : {}),
     }
     // Ticket status is community-visible for Going and Maybe only; it belongs to the member, not the RSVP row.
     const ticketStatus = row.user_id && row.status !== 'not_going' ? ticketStatuses?.get(row.user_id) : undefined

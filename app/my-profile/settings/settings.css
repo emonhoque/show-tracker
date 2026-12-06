@@ -25,6 +25,7 @@
     grid-template-columns: minmax(0, 1fr) 24rem;
     grid-template-areas:
       'appearance account'
+      'appearance community'
       'appearance admin';
     gap: 20px 28px;
     align-items: start;
@@ -32,6 +33,7 @@
 
   .settings-account { grid-area: account; }
   .settings-appearance { grid-area: appearance; padding: 24px; }
+  .settings-community { grid-area: community; }
   .settings-admin { grid-area: admin; }
 }
 
@@ -186,3 +188,8 @@
 .settings-row:hover .settings-row-chevron {
   color: var(--foreground);
 }
+
+/* ---- Community profile (MAINT-01, Phase 6A) ---- */
+.settings-inline-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; color: var(--primary); font-size: 0.875rem; font-weight: 600; text-decoration: none; }
+.settings-inline-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.settings-inline-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }

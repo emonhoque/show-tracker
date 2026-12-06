@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { Music, Search, X } from 'lucide-react'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { ActionButton } from '@/components/ui/button'
@@ -10,6 +11,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { Artist } from '@/lib/types'
+import { artistPath } from '@/lib/entities'
 import { normalizeReleaseSearch } from '@/lib/release-catalog'
 import { useToast } from '@/components/ui/toast'
 import { Spinner } from '@/components/ui/spinner'
@@ -88,7 +90,8 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
   const handleRemoveArtist = async (artist: Artist) => {
     setIsRemoving(true)
     try {
-      const response = await fetch(`/api/artists/${artist.id}`, {
+      // Stops tracking only: the artist, its shows and its stored releases are kept (DEC-137).
+      const response = await fetch(`/api/artists/${artist.id}/tracking`, {
         method: 'DELETE'
       })
       
@@ -98,25 +101,25 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
         
         // Show success toast
         showToast({
-          title: 'Artist Removed',
-          description: `"${artist.artist_name}" was removed from the community feed`,
+          title: 'Stopped tracking',
+          description: `"${artist.artist_name}" is no longer tracked. Its artist page and shows are kept.`,
           type: 'success',
           duration: 4000
         })
       } else {
-        console.error('Failed to remove artist')
+        console.error('Failed to stop tracking')
         showToast({
-          title: 'Remove Failed',
-          description: 'Failed to remove artist',
+          title: 'Could not stop tracking',
+          description: 'Please try again.',
           type: 'error',
           duration: 4000
         })
       }
     } catch (error) {
-      console.error('Error removing artist:', error)
+      console.error('Error stopping tracking:', error)
       showToast({
-        title: 'Remove Failed',
-        description: 'Failed to remove artist',
+        title: 'Could not stop tracking',
+        description: 'Please try again.',
         type: 'error',
         duration: 4000
       })
@@ -170,7 +173,9 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
                     <Image src={artist.image_url} alt="" width={40} height={40} className="size-10 shrink-0 rounded-full object-cover" />
                   )}
                   <div className="min-w-0 flex-1">
-                    <h3 className="break-words font-semibold">{artist.artist_name}</h3>
+                    <h3 className="break-words font-semibold">
+                      <Link href={artistPath(artist.id)} className="release-artist-link">{artist.artist_name}</Link>
+                    </h3>
                     <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
                       {artist.followers_count != null && <span>{artist.followers_count.toLocaleString()} followers</span>}
                       {artist.popularity != null && <span>Popularity: {artist.popularity}</span>}
@@ -193,7 +198,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
                     iconOnly
                     disabled={isRemoving}
                     onClick={() => setPendingRemoval(artist)}
-                    aria-label={`Remove ${artist.artist_name}`}
+                    aria-label={`Stop tracking ${artist.artist_name}`}
                     className="text-danger hover:text-danger"
                   >
                     <X aria-hidden="true" />
@@ -207,15 +212,15 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
       <ConfirmDialog
         open={pendingRemoval !== null}
         onOpenChange={(next) => { if (!next && !isRemoving) setPendingRemoval(null) }}
-        title="Remove artist"
+        title="Stop tracking this artist?"
         description={
           <>
-            Remove <strong>&ldquo;{pendingRemoval?.artist_name}&rdquo;</strong> and its releases from the community
-            feed? Everyone in the group will stop seeing them.
+            New releases from <strong>&ldquo;{pendingRemoval?.artist_name}&rdquo;</strong> stop appearing on the Music
+            page for everyone. The artist page, its shows and its existing releases are kept.
           </>
         }
-        confirmLabel="Remove"
-        loadingLabel="Removing..."
+        confirmLabel="Stop tracking"
+        loadingLabel="Stopping..."
         loading={isRemoving}
         onConfirm={() => { if (pendingRemoval) void handleRemoveArtist(pendingRemoval) }}
       />

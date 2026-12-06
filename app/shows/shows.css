@@ -474,6 +474,10 @@
 .show-series-link { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .show-series-link:hover { color: var(--foreground); }
 .show-series-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+/* Venue identity link (Phase 6): the same quiet underline as the series link. */
+.show-venue-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
+.show-venue-link:hover { color: var(--foreground); text-decoration-color: currentColor; }
+.show-venue-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
 
 /* Series card (Shows list, grouped view): a collapsed header that expands to its matching dates. */
 .series-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
@@ -515,4 +519,23 @@
   .series-header { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
   .series-header-art { width: 72px; }
   .series-title { font-size: 1.25rem; }
+}
+
+/* Artist and venue pages (Phase 6): header, statistics and releases. */
+.entity-header { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: center; }
+.entity-art { width: 112px; height: 112px; border-radius: var(--radius); object-fit: cover; background: var(--muted); display: grid; place-items: center; color: var(--muted-foreground); }
+.entity-art-round { border-radius: 9999px; }
+.entity-kind { margin: 0 0 2px; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground); }
+.entity-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; font-size: 0.875rem; color: var(--muted-foreground); }
+.entity-stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.entity-stats-group { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 12px 14px; }
+.entity-stats-title { margin: 0 0 8px; font-size: 0.875rem; font-weight: 600; }
+.entity-stats dl { display: grid; gap: 6px; margin: 0; }
+.entity-stats dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: 0.875rem; }
+.entity-stats dt { color: var(--muted-foreground); }
+.entity-stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
+.entity-releases { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+@media (max-width: 520px) {
+  .entity-header { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
+  .entity-art { width: 72px; height: 72px; }
 }

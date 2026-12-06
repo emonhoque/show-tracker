@@ -17,6 +17,7 @@ import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
 import type { MyTicket } from '@/lib/tickets'
 import { seriesPath } from '@/lib/show-share'
+import { venuePath } from '@/lib/entities'
 
 interface ShowCardProps {
   show: Show
@@ -110,7 +111,9 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
               {isPast && <span className="show-past-label">Past</span>}
             </Heading>
             <p className="show-venue">
-              {show.venue} · {show.city}
+              {show.venue_id && !collapsed
+                ? <Link href={venuePath(show.venue_id)} className="show-venue-link">{show.venue}</Link>
+                : show.venue} · {show.city}
               {time && <> <span className="inline-block whitespace-nowrap">· {time}</span></>}
             </p>
             {!collapsed && !hideSeries && show.series && (

@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { searchArtists, isSpotifyConfigured } from '@/lib/spotify'
 import { searchQueryParam } from '@/lib/api-schemas'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 
 export async function GET(request: NextRequest) {
   try {
+    // Members only: the route spends the application's Spotify quota. (The proxy also requires a session.)
+    const { user } = await getAuthenticatedUser()
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
     const { searchParams } = new URL(request.url)
     const parsedQuery = searchQueryParam.safeParse(searchParams.get('q'))
 

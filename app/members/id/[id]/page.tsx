@@ -1,0 +1,27 @@
+import { notFound, redirect } from 'next/navigation'
+import { MemberProfileView } from '@/components/MemberProfileView'
+import { uuidParam } from '@/lib/api-schemas'
+import { readMemberProfile } from '@/lib/member-profile-read'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
+import '../../../shows/shows.css'
+import '../../members.css'
+
+// Stable member URL keyed by account UUID (MAINT-01, DEC-137). It redirects to the canonical /members/[username]; a
+// member who has not chosen a username yet is shown here directly, so links built before onboarding never break.
+export default async function MemberById({ params }: { params: Promise<{ id: string }> }) {
+  const parsed = uuidParam.safeParse((await params).id)
+  if (!parsed.success) notFound()
+
+  const { supabase, user } = await getAuthenticatedUser()
+  if (!user) redirect(`/auth/login?next=${encodeURIComponent(`/members/id/${parsed.data}`)}`)
+
+  const { data: profile, error } = await supabase.from('profiles').select('username').eq('id', parsed.data).maybeSingle()
+  if (error) throw new Error('Could not load this member')
+  if (!profile) notFound()
+  if (profile.username) redirect(`/members/${profile.username}`)
+
+  const result = await readMemberProfile(supabase, parsed.data)
+  if (result.status === 'missing') notFound()
+  if (result.status === 'error') throw new Error('Could not load this member')
+  return <MemberProfileView data={result.data} isOwner={user.id === parsed.data} />
+}

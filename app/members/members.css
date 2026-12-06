@@ -1,0 +1,28 @@
+/* Community member profile (Phase 6A). Builds on the show-page and entity-page styles in app/shows/shows.css. */
+.member-header { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 16px; align-items: start; }
+.member-username { margin: 2px 0 0; font-size: 0.9375rem; font-weight: 600; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.member-bio { margin: 10px 0 0; max-width: 60ch; font-size: 0.9375rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.member-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.member-stats > div { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 12px; }
+.member-stats dt { font-size: 0.8125rem; color: var(--muted-foreground); }
+.member-stats dd { margin: 2px 0 0; font-size: 1.5rem; font-weight: 750; font-variant-numeric: tabular-nums; }
+.member-shows { display: grid; gap: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
+.member-show { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; }
+.member-show + .member-show { border-top: 1px solid var(--border); }
+.member-show-date { font-size: 0.8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.member-show-title { font-weight: 600; color: var(--foreground); text-decoration: none; overflow-wrap: anywhere; }
+.member-show-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.member-show-title:focus-visible, .member-inline-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+.member-show-place { margin: 2px 0 0; font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.member-inline-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
+.member-inline-link:hover { color: var(--foreground); text-decoration-color: currentColor; }
+.member-badges { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.member-badge { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 10px; }
+.member-badge-name { font-weight: 650; font-size: 0.9375rem; }
+.member-badge-desc { font-size: 0.8125rem; color: var(--muted-foreground); }
+@media (max-width: 520px) {
+  .member-header { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; }
+  .member-header [data-slot="avatar"] { --avatar-size: 64px; }
+  .member-show { grid-template-columns: minmax(0, 1fr) auto; }
+  .member-show-date { grid-column: 1 / -1; }
+}

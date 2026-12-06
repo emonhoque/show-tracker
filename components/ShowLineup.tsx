@@ -1,6 +1,8 @@
 import Image from 'next/image'
+import Link from 'next/link'
 import { Music } from 'lucide-react'
 import type { ShowArtist } from '@/lib/types'
+import { artistPath, isSpotifyArtistUrl, isTrustedArtworkUrl } from '@/lib/entities'
 
 const roles = [
   ['Headliner', 'Headliner'],
@@ -9,14 +11,19 @@ const roles = [
 ] as const
 
 const artistClass = 'inline-flex min-w-0 items-center gap-1.5 rounded-chip bg-muted px-2 py-1 text-sm font-medium'
+const linkClass = `${artistClass} hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring`
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/**
+ * The lineup by billing, in the order members set (Phase 6). A linked entry opens its artist page; an unresolved entry
+ * keeps the V1 behaviour (its Spotify page when it has a genuine Spotify artist URL, otherwise plain text), so nothing
+ * links to a page that does not exist. Artwork renders only from the trusted hosts.
+ */
 export function ShowLineup({ artists }: { artists: ShowArtist[] }) {
   return (
     <dl className="space-y-2">
       {roles.map(([position, label]) => {
-        const group = artists
-          .filter((artist) => artist.position === position)
-          .sort((a, b) => Number(Boolean(b.spotify_id)) - Number(Boolean(a.spotify_id)))
+        const group = artists.filter((artist) => artist.position === position)
         if (!group.length) return null
 
         return (
@@ -26,7 +33,7 @@ export function ShowLineup({ artists }: { artists: ShowArtist[] }) {
               {group.map((artist, index) => {
                 const content = (
                   <>
-                    {artist.image_url ? (
+                    {artist.image_url && isTrustedArtworkUrl(artist.image_url) ? (
                       <Image src={artist.image_url} alt="" width={18} height={18} className="size-[18px] shrink-0 rounded-full object-cover" />
                     ) : (
                       <Music aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />
@@ -34,9 +41,12 @@ export function ShowLineup({ artists }: { artists: ShowArtist[] }) {
                     <span className="min-w-0 [overflow-wrap:anywhere]">{artist.artist}</span>
                   </>
                 )
-                const key = `${artist.spotify_id || artist.artist}-${index}`
-                return artist.spotify_url ? (
-                  <a key={key} href={artist.spotify_url} target="_blank" rel="noopener noreferrer" className={`${artistClass} hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring`}>
+                const key = `${artist.artist_id || artist.spotify_id || artist.artist}-${index}`
+                if (typeof artist.artist_id === 'string' && UUID.test(artist.artist_id)) {
+                  return <Link key={key} href={artistPath(artist.artist_id)} className={linkClass}>{content}</Link>
+                }
+                return isSpotifyArtistUrl(artist.spotify_url) ? (
+                  <a key={key} href={artist.spotify_url} target="_blank" rel="noopener noreferrer" className={linkClass}>
                     {content}
                   </a>
                 ) : (

@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import Image from 'next/image'
+import Link from 'next/link'
+import { artistPath, memberPath, venuePath } from '@/lib/entities'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { ProfileShell } from '@/components/ProfileShell'
@@ -34,7 +36,7 @@ function getOrdinal(num: number) {
   return num + 'th'
 }
 
-type ArtistCount = { artist: string; count: number; image_url?: string | null }
+type ArtistCount = { artist: string; count: number; image_url?: string | null; artist_id?: string }
 
 /** One statistic: label, value, and a supporting note. Wraps rather than truncates. */
 function Stat({
@@ -91,7 +93,11 @@ function ArtistList({
                 className="recap-artist-image"
               />
             )}
-            <span className="recap-artist-name">{artist.artist}</span>
+            <span className="recap-artist-name">
+              {artist.artist_id
+                ? <Link href={artistPath(artist.artist_id)} className="member-identity-link">{artist.artist}</Link>
+                : artist.artist}
+            </span>
             <span className="recap-artist-count">{unit(artist.count)}</span>
           </li>
         ))}
@@ -352,7 +358,11 @@ export default function RecapPage() {
                             className={`recap-leader ${user.name === profile.id ? 'recap-leader-you' : ''}`}
                           >
                             <span className="recap-leader-rank">{index + 1}</span>
-                            <span className="recap-leader-name">{user.displayName}</span>
+                            <span className="recap-leader-name">
+                              {user.userId
+                                ? <Link href={memberPath({ userId: user.userId, username: user.username })} className="member-identity-link">{user.displayName}</Link>
+                                : user.displayName}
+                            </span>
                             <span className="recap-leader-count">{showCount(user.totalShows)}</span>
                             <span className="recap-leader-bar" aria-hidden="true">
                               <span style={{ width: `${(user.totalShows / maxLeaderboardShows) * 100}%` }} />
@@ -392,7 +402,9 @@ export default function RecapPage() {
                       />
                       <Stat label="Your Busiest Month" value={recapData.stats.personalBusiestMonth?.month || 'N/A'} note={`${recapData.stats.personalBusiestMonth?.count || 0} shows`} />
                       <Stat label="Most Common Day" value={recapData.stats.personalMostCommonDay?.day || 'N/A'} note={`${recapData.stats.personalMostCommonDay?.count || 0} shows`} text />
-                      <Stat label="Your Top Venue" value={recapData.stats.personalTopVenue?.venue || 'N/A'} note={`${recapData.stats.personalTopVenue?.count || 0} visits`} text />
+                      <Stat label="Your Top Venue" value={recapData.stats.personalTopVenue?.venue_id
+                        ? <Link href={venuePath(recapData.stats.personalTopVenue.venue_id)} className="member-identity-link">{recapData.stats.personalTopVenue.venue}</Link>
+                        : recapData.stats.personalTopVenue?.venue || 'N/A'} note={`${recapData.stats.personalTopVenue?.count || 0} visits`} text />
                       <Stat label="Your Back-to-Back Nights" value={recapData.stats.personalBackToBackNights?.count || 0} note="Consecutive day shows">
                         {recapData.stats.personalBackToBackNights?.examples && recapData.stats.personalBackToBackNights.examples.length > 0 && (
                           <dd className="recap-stat-note">
@@ -415,7 +427,9 @@ export default function RecapPage() {
                       <Stat label="Group Total" value={recapData.stats.groupTotal} note="Total shows attended" />
                       <Stat label="Average per Person" value={recapData.stats.averageShowsPerPerson.toFixed(1)} note="Shows per person" />
                       <Stat label="Group Busiest Month" value={recapData.stats.groupBusiestMonth?.month || 'N/A'} note={`${recapData.stats.groupBusiestMonth?.count || 0} shows`} />
-                      <Stat label="Group Top Venue" value={recapData.stats.groupTopVenue?.venue || 'N/A'} note={`${recapData.stats.groupTopVenue?.count || 0} visits`} text />
+                      <Stat label="Group Top Venue" value={recapData.stats.groupTopVenue?.venue_id
+                        ? <Link href={venuePath(recapData.stats.groupTopVenue.venue_id)} className="member-identity-link">{recapData.stats.groupTopVenue.venue}</Link>
+                        : recapData.stats.groupTopVenue?.venue || 'N/A'} note={`${recapData.stats.groupTopVenue?.count || 0} visits`} text />
                       <Stat label="Most Popular Day" value={recapData.stats.mostPopularDay?.day || 'N/A'} note={`${recapData.stats.mostPopularDay?.count || 0} total attendance`} text />
                       <Stat label="Most People in One Show" value={`${recapData.stats.mostPeopleInOneShow?.count || 0} people`} note={`${recapData.stats.mostPeopleInOneShow?.showTitle || 'N/A'} · ${recapData.stats.mostPeopleInOneShow?.date || 'N/A'}`} text />
                       <Stat label="Most Solos" value={recapData.stats.mostSolos?.name ? recapData.stats.mostSolos.name : 'N/A'} note={`${recapData.stats.mostSolos?.count || 0} solo shows`} text />

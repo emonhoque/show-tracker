@@ -1,10 +1,13 @@
 'use server'
 
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getGoogleAvatar } from '@/lib/auth/google-avatar'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { displayNameSchema } from '@/lib/profile'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { normalizeUsername, usernameSaveError } from '@/lib/username'
+import { usernameGateCookie } from '@/lib/username-gate'
 
 export async function saveProfile(_: string, form: FormData) {
   const { supabase, user } = await getAuthenticatedUser()
@@ -15,6 +18,16 @@ export async function saveProfile(_: string, form: FormData) {
 
   const name = displayNameSchema.safeParse(form.get('display_name'))
   if (!name.success) return 'Enter a display name of 1–50 characters.'
+
+  // New accounts choose their username here (MAINT-01). A member who already has one submits no username field.
+  if (form.has('username')) {
+    const check = normalizeUsername(form.get('username'))
+    if (!check.ok) return check.message
+    const { error } = await supabase.rpc('set_my_username', { p_username: check.username })
+    if (error) return usernameSaveError(error)
+    const cookie = usernameGateCookie(user.id)
+    ;(await cookies()).set(cookie.name, cookie.value, cookie.options)
+  }
 
   let savedProfile = false
   const googleAvatar = form.get('keep_google_avatar') === 'yes' ? getGoogleAvatar(user) : null

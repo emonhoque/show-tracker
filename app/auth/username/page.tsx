@@ -1,0 +1,29 @@
+import { redirect } from 'next/navigation'
+import { Alert } from '@/components/ui/alert'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { onboardingReturnPath } from '@/lib/username'
+import { AuthScreen } from '../AuthScreen'
+import { UsernameForm } from './UsernameForm'
+
+// Username onboarding (MAINT-01, DEC-137). Members without a username are sent here by the proxy on their next page
+// request; it is the only required step. The return destination is a same-origin path outside /auth and /api, so
+// finishing can never lead back here. A member who already has a username is sent straight on.
+export default async function ChooseUsername({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const { supabase, user } = await getAuthenticatedUser()
+  if (!user) redirect('/auth/login')
+
+  const { next: requested } = await searchParams
+  const next = onboardingReturnPath(typeof requested === 'string' ? requested : null)
+
+  const { data: profile } = await supabase.from('profiles').select('username').eq('id', user.id).maybeSingle()
+  if (profile?.username) redirect(next)
+
+  return (
+    <AuthScreen onboarding title="Choose your username"
+      description="Members now have a profile page, found by username. Choose yours to continue.">
+      {profile ? <UsernameForm next={next} /> : (
+        <Alert tone="danger">Your member profile is unavailable. Contact an administrator if this persists.</Alert>
+      )}
+    </AuthScreen>
+  )
+}

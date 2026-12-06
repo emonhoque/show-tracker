@@ -36,6 +36,7 @@ const series = await import('../lib/series.ts')
 const grouping = await import('../lib/hooks/use-show-grouping.ts')
 const share = await import('../lib/show-share.ts')
 const showRoute = await import('../app/api/shows/[id]/route.ts')
+const duplicateRoute = await import('../app/api/shows/[id]/duplicate/route.ts')
 const showsRoute = await import('../app/api/shows/route.ts')
 const monthRoute = await import('../app/api/shows/month/route.ts')
 const pastRoute = await import('../app/api/shows/past/route.ts')
@@ -206,9 +207,12 @@ test('calendar month route: validates the month and reads exactly the Eastern mo
 
 test('Add Show and Edit Show: series_id is validated, optional on edit, cleared only when named, and a missing series is a clean 400', async () => {
   const body = { title: 'Tour Night', date_local: '2027-06-01', time_local: '20:00', city: 'Boston', venue: 'Venue Hall', ticket_provider: '', show_artists: [] }
+  // Since B-54 the show and its lineup are written by one call, public.save_show; its p_show holds the show fields.
   const writes = []
   handleRequest = (url, init) => {
-    writes.push({ method: init.method, body: init.body ? JSON.parse(init.body) : null })
+    assert.match(String(url), /\/rpc\/save_show$/, 'show writes go through save_show only')
+    const sent = init.body ? JSON.parse(init.body) : null
+    writes.push({ method: init.method, body: sent?.p_show, showId: sent?.p_show_id })
     return Response.json({ id: SHOW, title: 'T', date_time: '2030-01-01T01:00:00Z', venue: 'V', city: 'Boston' })
   }
   for (const refused of [await showRoute.PUT(json('PUT', { ...body, series_id: 'not-a-uuid' }), ctx({ id: SHOW })), await showsRoute.POST(json('POST', { ...body, series_id: 'not-a-uuid' }))]) {
@@ -225,15 +229,70 @@ test('Add Show and Edit Show: series_id is validated, optional on edit, cleared 
   assert.equal((await showRoute.PUT(json('PUT', { ...body, series_id: '' }), ctx({ id: SHOW }))).status, 200)
   assert.equal(writes.at(-1).body.series_id, null, 'an empty series_id detaches')
   assert.equal((await showsRoute.POST(json('POST', { ...body, series_id: SERIES }))).status, 200)
-  assert.equal(writes.at(-1).body[0].series_id, SERIES)
+  assert.equal(writes.at(-1).body.series_id, SERIES)
+  assert.equal(writes.at(-1).showId, null, 'a new show has no id yet')
   assert.equal((await showsRoute.POST(json('POST', body))).status, 200)
-  assert.equal(writes.at(-1).body[0].series_id, null)
+  assert.equal(writes.at(-1).body.series_id, null)
 
   handleRequest = () => Response.json({ code: '23503', message: 'violates foreign key constraint "shows_series_id_fkey"' }, { status: 409 })
   const missing = await showRoute.PUT(json('PUT', { ...body, series_id: SERIES }), ctx({ id: SHOW }))
   assert.equal(missing.status, 400)
   assert.deepEqual(await missing.json(), { error: 'That series no longer exists' })
   assert.equal((await showsRoute.POST(json('POST', { ...body, series_id: SERIES }))).status, 400)
+})
+
+test('B-54: Add, Edit and Duplicate Show send the show and its lineup in one save_show call and map every refusal', async () => {
+  const body = { title: 'Lineup Night', date_local: '2027-06-01', time_local: '20:00', city: 'Boston', venue: 'Venue Hall', ticket_provider: '',
+    show_artists: [{ name: 'Billed Act', position: 'Headliner', artist_id: SERIES }, { artist: 'Legacy Shape', position: 'Support' }] }
+  const calls = []
+  handleRequest = (url, init) => {
+    calls.push({ url: String(url), method: init.method, sent: init.body ? JSON.parse(init.body) : null })
+    if (String(url).includes('/rest/v1/shows')) return Response.json({ id: SHOW, title: 'Source', date_time: '2030-01-01T01:00:00Z', venue: 'V', city: 'Boston', venue_id: null, series_id: SERIES, show_artists: [{ artist: 'Kept', position: 'Headliner', artist_id: SERIES }, { artist: ' ', position: 'Support' }] })
+    return Response.json({ id: SHOW, title: 'T', date_time: '2030-01-01T01:00:00Z', venue: 'V', city: 'Boston' })
+  }
+  assert.equal((await showsRoute.POST(json('POST', body))).status, 200)
+  assert.equal((await showRoute.PUT(json('PUT', body), ctx({ id: SHOW }))).status, 200)
+  const saves = calls.filter((c) => c.url.endsWith('/rpc/save_show'))
+  assert.equal(saves.length, 2)
+  assert.equal(calls.length, 2, 'no separate show insert, update or lineup call')
+  for (const save of saves) {
+    assert.deepEqual(save.sent.p_lineup.map((e) => [e.name, e.position, e.artist_id]), [['Billed Act', 'Headliner', SERIES], ['Legacy Shape', 'Support', null]], 'billing, order and identity links travel with the show')
+    assert.equal(Object.hasOwn(save.sent.p_show, 'show_artists'), false, 'the lineup never travels as a show field')
+  }
+  assert.equal(saves[1].sent.p_show_id, SHOW)
+
+  calls.length = 0
+  const withoutLineup = { ...body }
+  delete withoutLineup.show_artists
+  assert.equal((await showRoute.PUT(json('PUT', withoutLineup), ctx({ id: SHOW }))).status, 200)
+  assert.equal(calls.at(-1).sent.p_lineup, null, 'an edit without a lineup leaves the lineup as it is')
+
+  calls.length = 0
+  assert.equal((await duplicateRoute.POST(new Request('http://x', { method: 'POST' }), ctx({ id: SHOW }))).status, 200)
+  const dup = calls.find((c) => c.url.endsWith('/rpc/save_show'))
+  assert.equal(dup.sent.p_show_id, null)
+  assert.deepEqual(dup.sent.p_lineup.map((e) => [e.name, e.position, e.artist_id]), [['Kept', 'Headliner', SERIES]], 'the copy keeps the linked lineup; unsaveable entries are left out')
+  assert.equal(Object.hasOwn(dup.sent.p_show, 'series_id'), false, 'the copy never joins the series')
+
+  handleRequest = () => assert.fail('an invalid lineup must not reach the database')
+  const invalid = await showsRoute.POST(json('POST', { ...body, show_artists: [{ name: 'X', position: 'Opener' }] }))
+  assert.equal(invalid.status, 400)
+
+  const refusals = [
+    [{ code: '23503', message: 'An artist in this lineup no longer exists.' }, 400, 'An artist in this lineup no longer exists.'],
+    [{ code: '23503', message: 'insert or update on table "show_lineup" violates foreign key constraint "show_lineup_artist_id_fkey"' }, 400, 'An artist in this lineup no longer exists.'],
+    [{ code: '23503', message: 'violates foreign key constraint "shows_venue_id_fkey"' }, 400, 'That venue no longer exists'],
+    [{ code: 'P0002', message: 'Show not found.' }, 404, 'Show not found'],
+    [{ code: '42501', message: 'Only members can save a show.' }, 403, 'Only members can save a show.'],
+    [{ code: '22023', message: 'A lineup entry needs a billing position.' }, 400, 'A lineup entry needs a billing position.'],
+    [{ code: 'XX000', message: 'internal detail that must not leak' }, 500, 'Failed to update show'],
+  ]
+  for (const [error, status, message] of refusals) {
+    handleRequest = () => Response.json(error, { status: 400 })
+    const response = await showRoute.PUT(json('PUT', body), ctx({ id: SHOW }))
+    assert.equal(response.status, status, error.message)
+    assert.deepEqual(await response.json(), { error: message })
+  }
 })
 
 test('duplicating a show never copies its series', () => {

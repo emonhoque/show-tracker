@@ -1,0 +1,116 @@
+// Phase 6 and 6A entity identities: artists, venues and members. Shared by routes, pages and components, so it imports
+// nothing server-only. Routes are UUID-based for artists and venues (renames never break a link); members have a
+// readable canonical URL keyed by username and a stable UUID route that redirects to it (DEC-137).
+import { z } from 'zod'
+import { isTrustedBlobUrl } from '@/lib/blob-store'
+
+export const artistPath = (artistId: string) => `/artists/${artistId}`
+export const venuePath = (venueId: string) => `/venues/${venueId}`
+/** The member page: the canonical username URL when the username is known, otherwise the stable UUID route. */
+export const memberPath = (member: { userId: string; username?: string | null }) =>
+  member.username ? `/members/${member.username}` : `/members/id/${member.userId}`
+
+export const LINEUP_POSITIONS = ['Headliner', 'Support', 'Local'] as const
+export type LineupPosition = (typeof LINEUP_POSITIONS)[number]
+export const LINEUP_MAX = 50
+
+const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/
+export const isSpotifyArtistId = (value: unknown): value is string => typeof value === 'string' && SPOTIFY_ID.test(value)
+export const spotifyArtistUrl = (spotifyId: string) => `https://open.spotify.com/artist/${spotifyId}`
+/** Only Spotify's own artist URLs are rendered as external links (the same rule as the database). */
+export const isSpotifyArtistUrl = (value: unknown): value is string =>
+  typeof value === 'string' && /^https:\/\/open\.spotify\.com\/artist\/[A-Za-z0-9]{22}$/.test(value)
+export const isSpotifyImageUrl = (value: unknown): value is string =>
+  typeof value === 'string' && value.length <= 2048 && /^https:\/\/i\.scdn\.co\/\S*$/i.test(value)
+/** Artwork an artist identity may carry: Spotify's image host or the application's own Blob store. */
+export const isTrustedArtworkUrl = (value: unknown): value is string =>
+  typeof value === 'string' && (isSpotifyImageUrl(value) || isTrustedBlobUrl(value))
+
+/** An artist identity as members read it. */
+export interface ArtistIdentity {
+  id: string
+  artist_name: string
+  disambiguation: string | null
+  spotify_id: string | null
+  spotify_url: string | null
+  image_url: string | null
+  is_active: boolean | null
+}
+export const ARTIST_IDENTITY_COLUMNS = 'id, artist_name, disambiguation, spotify_id, spotify_url, image_url, is_active'
+
+export interface VenueIdentity {
+  id: string
+  name: string
+  city: string
+  address: string | null
+  image_url: string | null
+}
+export const VENUE_COLUMNS = 'id, name, city, address, image_url'
+
+const optionalText = (max: number) => z.union([z.string().trim().max(max), z.null()]).optional()
+  .transform((value) => (value ? value : null))
+
+export const artistCreateSchema = z.strictObject({
+  artist_name: z.string().trim().min(1, 'Enter the artist name.').max(200, 'Artist names are at most 200 characters.'),
+  disambiguation: optionalText(80),
+  spotify_id: z.union([z.string().trim().regex(SPOTIFY_ID, 'That is not a Spotify artist ID.'), z.literal(''), z.null()]).optional()
+    .transform((value) => (value ? value : null)),
+  image_url: z.union([z.string().refine(isTrustedBlobUrl, 'Upload the artwork again.'), z.literal(''), z.null()]).optional()
+    .transform((value) => (value ? value : null)),
+})
+export const artistPatchSchema = artistCreateSchema.partial().refine((value) => Object.keys(value).length > 0, 'Nothing to change.')
+
+export const venueFieldsSchema = z.strictObject({
+  name: z.string().trim().min(1, 'Enter the venue name.').max(200, 'Venue names are at most 200 characters.'),
+  city: z.string().trim().min(1, 'Enter the city.').max(100, 'Cities are at most 100 characters.'),
+  address: optionalText(200),
+  image_url: z.union([z.string().refine(isTrustedBlobUrl, 'Upload the artwork again.'), z.literal(''), z.null()]).optional()
+    .transform((value) => (value ? value : null)),
+})
+export const venuePatchSchema = venueFieldsSchema.partial().refine((value) => Object.keys(value).length > 0, 'Nothing to change.')
+
+/** One lineup entry as the editor sends it. Spotify fields and artwork matter only for an unresolved entry. */
+export const lineupEntrySchema = z.object({
+  name: z.string().trim().min(1, 'Every artist needs a billed name.').max(200, 'Billed names are at most 200 characters.'),
+  position: z.enum(LINEUP_POSITIONS),
+  artist_id: z.union([z.string().uuid(), z.null()]).optional().transform((value) => value ?? null),
+  spotify_id: z.string().max(64).optional(),
+  spotify_url: z.string().max(2048).optional(),
+  image_url: z.string().max(2048).optional(),
+})
+export const lineupSchema = z.array(lineupEntrySchema).max(LINEUP_MAX, `A lineup can list at most ${LINEUP_MAX} artists.`)
+export type LineupEntry = z.infer<typeof lineupEntrySchema>
+
+/** Converts a stored show_artists element into an editor entry. Unknown legacy positions become Support only when edited. */
+export function lineupEntryFromShowArtist(value: {
+  artist: string; position: string; artist_id?: string | null; spotify_id?: string; spotify_url?: string; image_url?: string
+}): LineupEntry {
+  return {
+    name: value.artist,
+    position: (LINEUP_POSITIONS as readonly string[]).includes(value.position) ? value.position as LineupPosition : 'Support',
+    artist_id: value.artist_id ?? null,
+    ...(value.artist_id ? {} : { spotify_id: value.spotify_id ?? '', spotify_url: value.spotify_url ?? '', image_url: value.image_url ?? '' }),
+  }
+}
+
+/** Short label that tells identities with the same name apart in pickers and headers. */
+export function artistIdentityLabel(artist: Pick<ArtistIdentity, 'disambiguation' | 'spotify_id'>): string {
+  return [artist.disambiguation, artist.spotify_id ? 'Spotify' : 'No Spotify profile'].filter(Boolean).join(' · ')
+}
+
+/**
+ * Maps a PostgREST error from the entity writes to a status and message a member can act on. Database messages for
+ * these codes are written for people (see the migrations); anything else stays generic.
+ */
+export function entityWriteError(error: { code?: string; message?: string } | null | undefined): { status: number; message: string } {
+  switch (error?.code) {
+    case '22023': return { status: 400, message: error.message ?? 'Invalid request.' }
+    case '22P02': return { status: 400, message: 'Invalid identifier.' }
+    case '23514': return { status: 400, message: 'One of the values is not allowed.' }
+    case '23503': return { status: 409, message: error.message?.startsWith('update or delete') ? 'This is still used by a show.' : error.message ?? 'This is still in use.' }
+    case '23505': return { status: 409, message: 'That already exists.' }
+    case '42501': return { status: 403, message: error.message ?? 'You do not have permission to do that.' }
+    case 'P0002': return { status: 404, message: error.message ?? 'Not found.' }
+    default: return { status: 500, message: 'Something went wrong. Please try again.' }
+  }
+}

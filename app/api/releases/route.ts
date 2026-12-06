@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { supabase } from '@/lib/db'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getArtistAlbums, mapSpotifyReleaseToRelease, isSpotifyConfigured } from '@/lib/spotify'
 import { uuidParam, parsePagination, parseReleaseWindow } from '@/lib/api-schemas'
 
-async function fetchReleasesForAllArtists() {
+// Reading releases uses the member's session (GET). Refreshing them (POST) is a catalog write: releases and
+// artists.last_checked are not member-writable, so after the session check the refresh keeps the secret-key client
+// (retained elevation, E3, DEC-137). Only tracked identities with a Spotify ID are refreshed.
+async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
   try {
     if (!isSpotifyConfigured) {
       return NextResponse.json({ 
@@ -36,7 +40,7 @@ async function fetchReleasesForAllArtists() {
       try {
         
         // Fetch latest albums from Spotify
-        const spotifyReleases = await getArtistAlbums(artist.spotify_id, 50)
+        const spotifyReleases = await getArtistAlbums(artist.spotify_id)
 
         // Filter for recent releases (last 6 months)
         const sixMonthsAgo = new Date()
@@ -144,9 +148,12 @@ export async function GET(request: NextRequest) {
       cutoffDate.setDate(cutoffDate.getDate() - days)
     }
 
-    const { data: releases, error, count } = await supabase
+    // The feed lists releases of tracked artists only. Stopping tracking keeps the stored releases (the artist page still
+    // shows them) but takes them off this feed, as removing an artist did before identities existed (DEC-137).
+    const { data: rows, error, count } = await supabase
       .from('releases')
-      .select('*', { count: 'exact' })
+      .select('*, tracked:artists!releases_artist_id_fkey!inner(is_active)', { count: 'exact' })
+      .eq('tracked.is_active', true)
       .gte('release_date', cutoffDate.toISOString().split('T')[0])
       .order('release_date', { ascending: false })
       .order('id', { ascending: true })
@@ -157,6 +164,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to fetch releases' }, { status: 500 })
     }
 
+    const releases = (rows ?? []).map((row) => {
+      const release: Record<string, unknown> = { ...row }
+      delete release.tracked
+      return release
+    })
     const totalPages = Math.ceil((count || 0) / limit)
     const hasNext = page < totalPages
     const hasPrev = page > 1
@@ -196,7 +208,7 @@ export async function POST(request: NextRequest) {
 
     // If no artistId provided, fetch releases for all artists
     if (body.artistId === undefined || body.artistId === null) {
-      return await fetchReleasesForAllArtists()
+      return await fetchReleasesForAllArtists(createSupabaseAdminClient())
     }
 
     const parsedArtistId = uuidParam.safeParse(body.artistId)
@@ -204,6 +216,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
     }
     const artistId = parsedArtistId.data
+    const supabase = createSupabaseAdminClient()
 
     // Get artist from database
     const { data: artist, error: artistError } = await supabase
@@ -215,9 +228,12 @@ export async function POST(request: NextRequest) {
     if (artistError || !artist) {
       return NextResponse.json({ error: 'Artist not found' }, { status: 404 })
     }
+    if (!artist.is_active || !artist.spotify_id) {
+      return NextResponse.json({ error: 'This artist is not tracked' }, { status: 409 })
+    }
 
     // Fetch latest albums from Spotify
-    const spotifyReleases = await getArtistAlbums(artist.spotify_id, 50)
+    const spotifyReleases = await getArtistAlbums(artist.spotify_id)
 
     // Filter for recent releases (last 6 months)
     const sixMonthsAgo = new Date()

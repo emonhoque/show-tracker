@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
-import { supabase } from '@/lib/db'
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { refreshArtistReleases } from '@/lib/release-refresh'
 
 function isAuthorizedCronRequest(request: NextRequest): boolean {
@@ -21,6 +21,10 @@ export async function GET(request: NextRequest) {
     if (!isAuthorizedCronRequest(request)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+
+    // Retained elevation (E3, DEC-137): a scheduled job has no member session, and releases and last_checked are
+    // catalog columns members cannot write. Created only after the cron secret is verified.
+    const supabase = createSupabaseAdminClient()
 
     // Get all active artists
     const { data: artists, error: artistsError } = await supabase

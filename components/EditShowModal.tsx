@@ -10,6 +10,7 @@ import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { SeriesRef, Show, ShowArtist } from '@/lib/types'
 import { formatInTimeZone } from 'date-fns-tz'
 import { ShowArtistsManager } from '@/components/ShowArtistsManager'
+import { VenueField } from '@/components/VenueField'
 import { TicketProviderField } from '@/components/TicketProviderField'
 import { SeriesField } from '@/components/SeriesField'
 
@@ -28,6 +29,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     time_local: '',
     city: 'Boston',
     venue: '',
+    venue_id: null as string | null,
     ticket_url: '',
     ticket_provider: '',
     google_photos_url: '',
@@ -56,6 +58,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       time_local: show.time_local, // Use the stored time_local directly
       city: show.city,
       venue: show.venue,
+      venue_id: show.venue_id ?? null,
       ticket_url: show.ticket_url || '',
       ticket_provider: show.ticket_provider || '',
       google_photos_url: show.google_photos_url || '',
@@ -264,23 +267,11 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
               </Field>
             </div>
             
-            <Field label="Location" required>
-                <Input
-                  value={formData.city}
-                  onChange={(e) => handleChange('city', e.target.value)}
-                  placeholder="Location name"
-                  required
-              />
-              </Field>
-            
-            <Field label="Venue" required>
-                <Input
-                  value={formData.venue}
-                  onChange={(e) => handleChange('venue', e.target.value)}
-                  placeholder="Venue name"
-                  required
-              />
-              </Field>
+            <VenueField
+              value={{ venue_id: formData.venue_id, venue: formData.venue, city: formData.city }}
+              onChange={(next) => setFormData((prev) => ({ ...prev, ...next }))}
+              disabled={saving}
+            />
 
             <SeriesField value={formData.series_id} onChange={(next) => handleChange('series_id', next)}
               onCreated={setCreatedSeries} disabled={saving} current={show?.series ?? null} />

@@ -2,6 +2,8 @@ import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { discordService, type ShowData } from '@/lib/discord'
+import { lineupEntryFromShowArtist } from '@/lib/entities'
+import { saveShow } from '@/lib/show-entities'
 
 export async function POST(
   request: NextRequest,
@@ -39,8 +41,18 @@ export async function POST(
       )
     }
 
-    // Create a duplicate with the same details but new ID and timestamp
-    const duplicateData = {
+    // Same artists, billing and order as the original, linked to the same identities (Phase 6, DEC-137). Entries without
+    // a billed name cannot be saved and are left out; legacy positions become Support (lineupEntryFromShowArtist).
+    const sourceLineup = Array.isArray(originalShow.show_artists) ? originalShow.show_artists : []
+    const entries = sourceLineup
+      .filter((entry: unknown): entry is { artist: string; position: string } =>
+        !!entry && typeof (entry as { artist?: unknown }).artist === 'string' && (entry as { artist: string }).artist.trim() !== '' &&
+        typeof (entry as { position?: unknown }).position === 'string')
+      .map(lineupEntryFromShowArtist)
+      .slice(0, 50)
+
+    // The copy and its lineup are created in one transaction (public.save_show, B-54); nothing is created on failure.
+    const saved = await saveShow(supabase, null, {
       title: originalShow.title,
       date_time: originalShow.date_time,
       time_local: originalShow.time_local,
@@ -53,23 +65,17 @@ export async function POST(
       google_photos_url: originalShow.google_photos_url,
       poster_url: originalShow.poster_url,
       notes: originalShow.notes,
-      show_artists: originalShow.show_artists || []
-    }
+      // The venue identity is copied; membership of a group of dates is not.
+      venue_id: originalShow.venue_id ?? null,
+    }, entries)
 
-    // Insert the duplicate
-    const { data: duplicate, error: insertError } = await supabase
-      .from('shows')
-      .insert([duplicateData])
-      .select()
-      .single()
-
-    if (insertError) {
-      console.error('Database error:', insertError)
+    if (!saved.ok) {
       return NextResponse.json(
-        { error: 'Failed to duplicate show' },
-        { status: 500 }
+        { error: saved.status === 500 ? 'Failed to duplicate show' : saved.error },
+        { status: saved.status }
       )
     }
+    const duplicate = saved.show
 
     // Send Discord notification asynchronously (don't block the response)
     if (duplicate) {

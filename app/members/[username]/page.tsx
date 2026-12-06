@@ -1,0 +1,32 @@
+import { notFound, redirect } from 'next/navigation'
+import { MemberProfileView } from '@/components/MemberProfileView'
+import { readMemberProfile } from '@/lib/member-profile-read'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { USERNAME_PATTERN } from '@/lib/username'
+import '../../shows/shows.css'
+import '../members.css'
+
+// Canonical member profile URL (MAINT-01, Phase 6A, DEC-137). Signed-in members only (proxy.ts redirects anyone else).
+// The registry records every username a member has held, each for that member alone, so an old username redirects to
+// the member's current one and can never lead to a different person. Lookups are case-insensitive.
+export default async function MemberByUsername({ params }: { params: Promise<{ username: string }> }) {
+  const raw = decodeURIComponent((await params).username)
+  const username = raw.toLowerCase()
+  if (!USERNAME_PATTERN.test(username)) notFound()
+  if (raw !== username) redirect(`/members/${username}`)
+
+  const { supabase, user } = await getAuthenticatedUser()
+  if (!user) redirect(`/auth/login?next=${encodeURIComponent(`/members/${username}`)}`)
+
+  const { data: claim, error } = await supabase.from('member_usernames').select('user_id').eq('username', username).maybeSingle()
+  if (error) throw new Error('Could not load this member')
+  if (!claim) notFound()
+
+  const result = await readMemberProfile(supabase, claim.user_id)
+  if (result.status === 'missing') notFound()
+  if (result.status === 'error') throw new Error('Could not load this member')
+  const current = result.data.profile.username
+  if (current !== username) redirect(current ? `/members/${current}` : `/members/id/${claim.user_id}`)
+
+  return <MemberProfileView data={result.data} isOwner={user.id === claim.user_id} />
+}

@@ -10,6 +10,7 @@ import { profileSetupDestination } from '@/lib/auth/onboarding'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { getRegistrationMode } from '@/lib/auth/registration.server'
 import { appearanceCookie, appearanceCookieName } from '@/lib/theme-registry'
+import { isUsernameGatedRequest, USERNAME_GATE_COOKIE, USERNAME_ONBOARDING_PATH, usernameGateCookie } from '@/lib/username-gate'
 import { invitationRequired, oauthProviderSchema, oauthProviders, registrationClosed, registrationUnavailable } from '@/lib/auth/registration'
 
 const emailField = z.string().trim().email().max(254)
@@ -20,6 +21,25 @@ const invitationToken = z.string().regex(/^[a-f0-9]{64}$/)
 function nextPath(form: FormData) {
   const next = form.get('next')
   return safeNextPath(typeof next === 'string' ? next : null)
+}
+
+type ServerSupabase = Awaited<ReturnType<typeof createSupabaseServerClient>>
+
+/**
+ * The username step (MAINT-01, DEC-139) for redirects issued by a server action. Such a redirect renders the next page
+ * inside the same POST, which the page gate in the proxy (GET only) never sees, so it is applied here: a member without a
+ * username goes to choose one first, keeping the destination. A failed read sends them on unchanged (the proxy asks on
+ * the next page), as the proxy does. Onboarding pages are left alone (profile setup asks for the username itself).
+ */
+async function withUsernameStep(supabase: ServerSupabase, userId: string, destination: string): Promise<string> {
+  const pathname = new URL(destination, 'http://local').pathname
+  if (!isUsernameGatedRequest('GET', pathname)) return destination
+  const { data, error } = await supabase.from('profiles').select('username').eq('id', userId).maybeSingle()
+  if (error || !data) return destination
+  if (!data.username) return USERNAME_ONBOARDING_PATH + '?' + new URLSearchParams({ next: destination })
+  const marker = usernameGateCookie(userId)
+  ;(await cookies()).set(marker.name, marker.value, marker.options)
+  return destination
 }
 
 export async function login(_: string, form: FormData) {
@@ -41,7 +61,7 @@ export async function login(_: string, form: FormData) {
   } else {
     cookieStore.delete(appearanceCookieName)
   }
-  redirect(profileSetupDestination(data.user, nextPath(form)))
+  redirect(await withUsernameStep(supabase, data.user.id, profileSetupDestination(data.user, nextPath(form))))
 }
 
 export async function signOut() {
@@ -53,6 +73,7 @@ export async function signOut() {
   // The next member to sign in on this device must not inherit these preferences (SEC-022).
   const cookieStore = await cookies()
   cookieStore.delete(appearanceCookieName)
+  cookieStore.delete(USERNAME_GATE_COOKIE)
   redirect('/auth/login')
 }
 
@@ -118,5 +139,5 @@ export async function resetPassword(_: string, form: FormData) {
   if (!user) return 'Your reset link has expired. Request a new one.'
   const { error } = await supabase.auth.updateUser({ password: password.data })
   if (error) return 'Could not update the password. Try a different password or request a new reset link.'
-  redirect(profileSetupDestination(user, '/'))
+  redirect(await withUsernameStep(supabase, user.id, profileSetupDestination(user, '/')))
 }

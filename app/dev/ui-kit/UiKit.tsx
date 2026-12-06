@@ -68,6 +68,7 @@ import { YearSelector } from '@/components/ui/year-selector'
 import { COST_CATEGORIES } from '@/lib/costs'
 import { MERCH_CATEGORIES, PURCHASE_SOURCES } from '@/lib/merch'
 import { matchesSearch } from '@/lib/search'
+import { IdentitySpecimens } from './IdentitySpecimens'
 import { ResponsiveFrame } from './ResponsiveFrame'
 import { searchSample, syntheticMerch, syntheticStats } from './kit-data'
 import { appearanceModes, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
@@ -88,6 +89,7 @@ const sections = [
   ['overlays', 'Dialogs & menus'],
   ['privacy', 'Financial privacy'],
   ['domain', 'Domain components'],
+  ['identities', 'Artists, venues & members'],
   ['compositions', 'Compositions'],
 ] as const
 
@@ -595,6 +597,10 @@ export function UiKit() {
             description="Changes apply to the UI Kit and its preview frames." />
         </Specimen>
 
+      </Section>
+
+      <Section id="identities" title="Artists, venues & members" description="Identity components (Phase 6, MAINT-01, Phase 6A). Linked names open the artist, venue or member page; unresolved names stay plain text, never a dead link. The selector, venue field and username field call their APIs only after typing, and the tracklist only when expanded.">
+        <IdentitySpecimens />
       </Section>
 
       {/* ───────────── Compositions ───────────── */}

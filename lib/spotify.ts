@@ -88,30 +88,60 @@ export async function getArtist(artistId: string): Promise<SpotifyArtist> {
   return response.json()
 }
 
-export async function getArtistAlbums(artistId: string, limit: number = 50): Promise<SpotifyRelease[]> {
+/** Spotify's documented maximum page size for Get Artist's Albums (B-53: 10, not 50). */
+export const ARTIST_ALBUMS_PAGE = 10
+/**
+ * At most this many pages per artist (200 catalog entries). The endpoint documents no ordering, so a refresh cannot stop
+ * at the first old release; it reads every page up to this cap, which keeps one artist's refresh bounded.
+ */
+export const ARTIST_ALBUMS_MAX_PAGES = 20
+
+/**
+ * An artist's albums and singles (GET /v1/artists/{id}/albums), read page by page at the documented page size (B-53).
+ * Pages are requested by offset (never by following a returned URL) until Spotify reports no further page, a page comes
+ * back empty, the reported total is reached, or ARTIST_ALBUMS_MAX_PAGES is hit. Entries are de-duplicated by Spotify ID,
+ * so a catalog that shifts between pages cannot produce duplicates. Throws on any upstream error (including 429), as
+ * before, so a refresh records the failure instead of storing a partial catalog.
+ */
+export async function getArtistAlbums(artistId: string): Promise<SpotifyRelease[]> {
   const token = await getAccessToken()
-  
+  const byId = new Map<string, SpotifyRelease>()
+  let offset = 0
+  let more = true
+  let pages = 0
+
   // Feb 2026: album_group field removed; include_groups parameter may no longer work.
   // Fetch all albums and filter client-side by album_type instead.
-  const response = await fetch(
-    `https://api.spotify.com/v1/artists/${artistId}/albums?limit=${limit}&market=US`,
-    {
-      headers: {
-        'Authorization': `Bearer ${token}`
+  while (more && pages < ARTIST_ALBUMS_MAX_PAGES) {
+    const response = await fetch(
+      `https://api.spotify.com/v1/artists/${artistId}/albums?limit=${ARTIST_ALBUMS_PAGE}&offset=${offset}&market=US`,
+      {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
       }
-    }
-  )
+    )
+    pages++
 
-  if (!response.ok) {
-    const errorBody = await response.text().catch(() => 'no body')
-    console.error(`Spotify getArtistAlbums error for ${artistId}: ${response.status} ${response.statusText}`, errorBody)
-    throw new Error(`Spotify API error: ${response.status} ${response.statusText}`)
+    if (!response.ok) {
+      const errorBody = await response.text().catch(() => 'no body')
+      console.error(`Spotify getArtistAlbums error for ${artistId}: ${response.status} ${response.statusText}`, errorBody)
+      throw new Error(`Spotify API error: ${response.status} ${response.statusText}`)
+    }
+
+    const data: { items?: SpotifyRelease[]; next?: string | null; total?: number } = await response.json()
+    const items = Array.isArray(data.items) ? data.items : []
+    for (const item of items) {
+      if (item && typeof item.id === 'string' && !byId.has(item.id)) byId.set(item.id, item)
+    }
+    offset += items.length
+    more = Boolean(data.next) && items.length > 0 && (typeof data.total !== 'number' || offset < data.total)
   }
 
-  const data = await response.json()
+  if (more) console.warn(`Spotify getArtistAlbums for ${artistId}: stopped at the ${ARTIST_ALBUMS_MAX_PAGES}-page cap`)
+
   // Filter client-side to only albums and singles (replaces include_groups param)
-  const items: SpotifyRelease[] = data.items ?? []
-  return items.filter(item => item.album_type === 'album' || item.album_type === 'single')
+  return [...byId.values()].filter(item => item.album_type === 'album' || item.album_type === 'single')
 }
 
 export function mapSpotifyArtistToArtist(spotifyArtist: SpotifyArtist, createdBy?: string) {
@@ -142,4 +172,42 @@ export function mapSpotifyReleaseToRelease(spotifyRelease: SpotifyRelease, artis
     external_urls: spotifyRelease.external_urls || null,
     artists: spotifyRelease.artists || null
   }
+}
+
+export interface SpotifyTrack {
+  id: string
+  name: string
+  track_number: number
+  disc_number: number
+  duration_ms: number
+  external_urls?: { spotify?: string }
+  artists?: Array<{ id: string; name: string }>
+}
+
+/** Spotify's documented maximum page size for Get Album Tracks; still supported after the February 2026 changes. */
+const ALBUM_TRACKS_PAGE = 50
+/** At most this many pages per album (200 tracks), so one request can never fan out without bound. */
+const ALBUM_TRACKS_MAX_PAGES = 4
+
+/**
+ * The tracks of one album, single or EP, in disc and track order (GET /v1/albums/{id}/tracks). The caller has already
+ * validated `albumId` as a base-62 Spotify ID taken from the stored catalog, never from free input. Throws on an
+ * upstream error; returns `truncated` when the album has more tracks than the bounded pages allow.
+ */
+export async function getAlbumTracks(albumId: string): Promise<{ tracks: SpotifyTrack[]; truncated: boolean }> {
+  const token = await getAccessToken()
+  const tracks: SpotifyTrack[] = []
+  let url: string | null = `https://api.spotify.com/v1/albums/${albumId}/tracks?limit=${ALBUM_TRACKS_PAGE}&market=US`
+  for (let page = 0; url && page < ALBUM_TRACKS_MAX_PAGES; page++) {
+    const response: Response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+    if (!response.ok) {
+      console.error(`Spotify getAlbumTracks error for ${albumId}: ${response.status} ${response.statusText}`)
+      throw new Error(`Spotify API error: ${response.status}`)
+    }
+    const data: { items?: SpotifyTrack[]; next?: string | null } = await response.json()
+    tracks.push(...(data.items ?? []))
+    // Follow only Spotify's own pagination links.
+    url = typeof data.next === 'string' && data.next.startsWith('https://api.spotify.com/v1/albums/') ? data.next : null
+  }
+  return { tracks, truncated: Boolean(url) }
 }

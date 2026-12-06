@@ -107,7 +107,7 @@ export async function GET() {
 
     const { data: profile, error } = await supabase
       .from('profiles')
-      .select('id, display_name, avatar_url')
+      .select('id, display_name, avatar_url, username, bio')
       .eq('id', user.id)
       .single()
 
@@ -129,6 +129,8 @@ export async function GET() {
       id: profile.id,
       display_name: profile.display_name,
       avatar_url: profile.avatar_url,
+      username: profile.username ?? null,
+      bio: profile.bio ?? null,
       is_admin: !!adminRow,
     })
     response.headers.set('Cache-Control', 'private, no-store')

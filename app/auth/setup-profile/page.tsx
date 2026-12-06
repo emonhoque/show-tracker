@@ -16,7 +16,7 @@ export default async function SetupProfile({ searchParams }: PageProps<'/auth/se
   if (user.user_metadata.profile_setup_complete === true) redirect(next)
 
   const { data: profile } = await supabase.from('profiles')
-    .select('display_name, avatar_url')
+    .select('display_name, avatar_url, username')
     .eq('id', user.id)
     .maybeSingle()
 
@@ -24,7 +24,7 @@ export default async function SetupProfile({ searchParams }: PageProps<'/auth/se
     <AuthScreen onboarding title="Set up your profile"
       description="Choose how your group sees you and how Show Tracker looks on your devices. You can change both in Settings.">
       {profile ? (
-        <ProfileForm displayName={profile.display_name} avatarUrl={profile.avatar_url}
+        <ProfileForm displayName={profile.display_name} avatarUrl={profile.avatar_url} username={profile.username}
           googleAvatarUrl={profile.avatar_url ? null : getGoogleAvatar(user)} next={next}>
           <AppearancePicker variant="compact" />
         </ProfileForm>
