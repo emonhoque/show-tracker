@@ -47,6 +47,11 @@ export interface VenueIdentity {
 }
 export const VENUE_COLUMNS = 'id, name, city, address, image_url'
 
+/** Venue text that names no venue: the placeholder list MIG-030 never turns into an identity (case and spacing ignored). */
+const PLACEHOLDER_VENUES = new Set(['tba', 'tbd', 'tbc', 'unknown', 'secret location', 'secret', 'various', 'various venues', 'n/a', 'na', 'none', '-', '?'])
+export const isPlaceholderVenueText = (value: string): boolean =>
+  PLACEHOLDER_VENUES.has(value.trim().replace(/\s+/g, ' ').toLowerCase())
+
 const optionalText = (max: number) => z.union([z.string().trim().max(max), z.null()]).optional()
   .transform((value) => (value ? value : null))
 
