@@ -24,7 +24,7 @@ export function validateTitle(title: string): ValidationResult {
   }
   
   if (sanitized.length > 100) {
-    return { isValid: false, error: 'Title must be 100 characters or less' }
+    return { isValid: false, error: 'Title must be 100 characters or fewer' }
   }
   
   if (sanitized.length < 2) {
@@ -43,7 +43,7 @@ export function validateVenue(venue: string): ValidationResult {
   }
   
   if (sanitized.length > 100) {
-    return { isValid: false, error: 'Venue must be 100 characters or less' }
+    return { isValid: false, error: 'Venue must be 100 characters or fewer' }
   }
   
   if (sanitized.length < 2) {
@@ -62,7 +62,7 @@ export function validateCity(city: string): ValidationResult {
   }
   
   if (sanitized.length > 50) {
-    return { isValid: false, error: 'City must be 50 characters or less' }
+    return { isValid: false, error: 'City must be 50 characters or fewer' }
   }
   
   if (sanitized.length < 2) {
@@ -86,7 +86,7 @@ export function validateUrl(url: string): ValidationResult {
   const sanitized = sanitizeText(url)
   
   if (sanitized.length > 500) {
-    return { isValid: false, error: 'URL must be 500 characters or less' }
+    return { isValid: false, error: 'URL must be 500 characters or fewer' }
   }
   
   // Basic URL validation
@@ -98,7 +98,7 @@ export function validateUrl(url: string): ValidationResult {
     }
     return { isValid: true, sanitizedValue: sanitized }
   } catch {
-    return { isValid: false, error: 'Please enter a valid URL' }
+    return { isValid: false, error: 'Enter a valid URL' }
   }
 }
 
@@ -111,7 +111,7 @@ export function validateNotes(notes: string): ValidationResult {
   const sanitized = sanitizeText(notes)
   
   if (sanitized.length > 500) {
-    return { isValid: false, error: 'Notes must be 500 characters or less' }
+    return { isValid: false, error: 'Notes must be 500 characters or fewer' }
   }
   
   return { isValid: true, sanitizedValue: sanitized }
@@ -125,7 +125,7 @@ export function validateDate(date: string): ValidationResult {
   
   const dateObj = new Date(date)
   if (isNaN(dateObj.getTime())) {
-    return { isValid: false, error: 'Please enter a valid date' }
+    return { isValid: false, error: 'Enter a valid date' }
   }
   
   
@@ -148,7 +148,7 @@ export function validateTime(time: string): ValidationResult {
   
   // Validate HH:MM format
   if (!/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(time)) {
-    return { isValid: false, error: 'Please enter a valid time in HH:MM format' }
+    return { isValid: false, error: 'Enter a valid time (HH:MM)' }
   }
   
   return { isValid: true, sanitizedValue: time }
@@ -182,7 +182,7 @@ export function validateMerchName(name: string): ValidationResult {
     return { isValid: false, error: 'Item name is required' }
   }
   if (sanitized.length > 150) {
-    return { isValid: false, error: 'Item name must be 150 characters or less' }
+    return { isValid: false, error: 'Item name must be 150 characters or fewer' }
   }
   if (sanitized.length < 2) {
     return { isValid: false, error: 'Item name must be at least 2 characters' }
@@ -196,7 +196,7 @@ export function validateArtistName(name: string): ValidationResult {
     return { isValid: false, error: 'Artist name is required' }
   }
   if (sanitized.length > 100) {
-    return { isValid: false, error: 'Artist name must be 100 characters or less' }
+    return { isValid: false, error: 'Artist name must be 100 characters or fewer' }
   }
   if (sanitized.length < 1) {
     return { isValid: false, error: 'Artist name must be at least 1 character' }
@@ -237,7 +237,7 @@ export function validateMerchVariant(variant: string): ValidationResult {
   }
   const sanitized = sanitizeText(variant)
   if (sanitized.length > 100) {
-    return { isValid: false, error: 'Variant must be 100 characters or less' }
+    return { isValid: false, error: 'Variant must be 100 characters or fewer' }
   }
   return { isValid: true, sanitizedValue: sanitized }
 }
@@ -248,7 +248,7 @@ export function validateMerchNotes(notes: string): ValidationResult {
   }
   const sanitized = sanitizeText(notes)
   if (sanitized.length > 500) {
-    return { isValid: false, error: 'Notes must be 500 characters or less' }
+    return { isValid: false, error: 'Notes must be 500 characters or fewer' }
   }
   return { isValid: true, sanitizedValue: sanitized }
 }
@@ -258,7 +258,7 @@ export function validateQuantity(quantity: number): ValidationResult {
     return { isValid: false, error: 'Quantity must be at least 1' }
   }
   if (quantity > 999) {
-    return { isValid: false, error: 'Quantity must be 999 or less' }
+    return { isValid: false, error: 'Quantity must be 999 or fewer' }
   }
   return { isValid: true, sanitizedValue: String(quantity) }
 }

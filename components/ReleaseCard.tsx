@@ -54,8 +54,8 @@ export function ReleaseCard({ release, linkArtist = false, showTracklist = false
         <h3 className="release-title">{release.name}</h3>
         <p className="release-artist">
           {linkArtist && release.artist_id
-            ? <Link href={artistPath(release.artist_id)} className="release-artist-link">{artists.join(', ') || 'Unknown Artist'}</Link>
-            : artists.join(', ') || 'Unknown Artist'}
+            ? <Link href={artistPath(release.artist_id)} className="release-artist-link">{artists.join(', ') || 'Unknown artist'}</Link>
+            : artists.join(', ') || 'Unknown artist'}
         </p>
         <div className="release-meta">
           {releaseType && <Badge className="capitalize">{releaseType}</Badge>}

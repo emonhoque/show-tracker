@@ -39,17 +39,17 @@ export function useShowManagement({ onChanged, onDeleted }: {
       const response = await fetch(`/api/shows/${deleting.id}`, { method: 'DELETE' })
       if (!response.ok) {
         const errorData = await response.json()
-        showToast({ title: 'Delete Failed', description: errorData.error || 'Failed to delete show', type: 'error', duration: 5000 })
+        showToast({ title: 'Delete failed', description: errorData.error || 'Could not delete show', type: 'error', duration: 5000 })
         return
       }
-      showToast({ title: 'Show Deleted', description: 'The show has been deleted successfully!', type: 'success', duration: 4000 })
+      showToast({ title: 'Show deleted', type: 'success', duration: 4000 })
       const id = deleting.id
       setDeleting(null)
       if (onDeleted) onDeleted(id)
       else onChanged()
     } catch (error) {
       console.error('Error deleting show:', error)
-      showToast({ title: 'Delete Failed', description: 'Failed to delete show', type: 'error', duration: 5000 })
+      showToast({ title: 'Delete failed', description: 'Could not delete show', type: 'error', duration: 5000 })
     }
   }
 
@@ -63,7 +63,7 @@ export function useShowManagement({ onChanged, onDeleted }: {
         onOpenChange={setEditOpen}
         show={editing}
         onShowUpdated={() => {
-          showToast({ title: 'Show Updated', description: 'Your show has been updated successfully!', type: 'success', duration: 4000 })
+          showToast({ title: 'Show updated', type: 'success', duration: 4000 })
           setEditOpen(false)
           setEditing(null)
           onChanged()

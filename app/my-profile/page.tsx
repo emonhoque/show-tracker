@@ -105,7 +105,7 @@ function MyShowsContent() {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
           <Spinner size="lg" className="mx-auto" />
-          <p className="mt-2 text-muted-foreground">Loading...</p>
+          <p className="mt-2 text-muted-foreground">Loading…</p>
         </div>
       </div>
     )
@@ -258,7 +258,7 @@ function MyShowsContent() {
           ) : upcoming.length === 0 && past.length === 0 ? (
             <EmptyState
               icon={CalendarDays}
-              title="No Shows Yet"
+              title="No shows yet"
               description="Shows you are going to, or have recorded an expense for, appear here."
               actionLabel="Go to Shows"
               onAction={() => router.push('/shows')}

@@ -8,5 +8,5 @@ interface ReleaseErrorStateProps {
 }
 
 export function ReleaseErrorState({ error, onRetry }: ReleaseErrorStateProps) {
-  return <ErrorState title="Couldn't load releases" description={error} onRetry={onRetry} />
+  return <ErrorState title="Could not load releases" description={error} onRetry={onRetry} />
 }

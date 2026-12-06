@@ -22,7 +22,7 @@ export async function GET() {
     if (showsError) {
       console.error('Database error:', showsError)
       return NextResponse.json(
-        { error: 'Failed to fetch upcoming shows' },
+        { error: 'Could not load upcoming shows' },
         { status: 500 }
       )
     }

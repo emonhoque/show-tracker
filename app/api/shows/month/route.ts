@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
       .order('id', { ascending: true })
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to fetch shows' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load shows' }, { status: 500 })
     }
 
     return NextResponse.json({ month, shows: data ?? [] }, { headers: { 'Cache-Control': 'private, no-store' } })

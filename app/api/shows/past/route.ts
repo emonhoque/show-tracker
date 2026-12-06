@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     if (showsError) {
       console.error('Database error:', showsError)
       return NextResponse.json(
-        { error: 'Failed to fetch past shows' },
+        { error: 'Could not load past shows' },
         { status: 500 }
       )
     }

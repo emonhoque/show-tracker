@@ -190,7 +190,7 @@ export async function PUT(
 
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to update merch item' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not update merch item' }, { status: 500 })
     }
 
     if (!data) {
@@ -262,14 +262,14 @@ export async function DELETE(
 
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to delete merch item' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not delete merch item' }, { status: 500 })
     }
     // RLS removes nothing for another member's item. Say so instead of reporting a deletion.
     if (!data || data.length === 0) {
       return NextResponse.json({ error: 'Merch item not found' }, { status: 404 })
     }
 
-    return NextResponse.json({ message: 'Item deleted successfully' })
+    return NextResponse.json({ message: 'Item deleted' })
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

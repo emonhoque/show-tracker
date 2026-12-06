@@ -31,19 +31,19 @@ interface Profile extends EditableProfile {
 const ADMIN_LINKS = [
   {
     href: '/my-profile/settings/registration',
-    label: 'Registration Settings',
+    label: 'Registration settings',
     description: 'Choose who can create a Show Tracker account.',
     icon: UserRoundPlus,
   },
   {
     href: '/my-profile/invitations/admin',
-    label: 'Manage Invitations',
+    label: 'Invitations',
     description: 'Invite new members and review pending invitations.',
     icon: Mail,
   },
   {
     href: '/my-profile/badges/admin',
-    label: 'Secret Badge Admin',
+    label: 'Secret badges',
     description: 'Create and maintain secret artist badges.',
     icon: Shield,
   },

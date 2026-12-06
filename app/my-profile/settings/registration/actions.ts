@@ -32,7 +32,7 @@ export async function saveRegistrationMode(input: unknown) {
     return { error: 'Another administrator changed registration settings. Reload before saving.', stale: true }
   }
   const settings = registrationSettingsSchema.safeParse(data)
-  if (error || !settings.success) return { error: 'Could not save registration settings. Please try again.' }
+  if (error || !settings.success) return { error: 'Could not save registration settings. Try again.' }
   return { settings: settings.data }
 }
 

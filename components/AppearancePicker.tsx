@@ -144,7 +144,7 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
           : 'Sync is unavailable. Changes apply until you reload.')}
       </p>
       {variant === 'compact' ? <>{appearanceMode}{colorThemes}</> : <>{colorThemes}{appearanceMode}</>}
-      {saveFailed && <FieldError>Could not save your preference. Please try again.</FieldError>}
+      {saveFailed && <FieldError>Could not save your preference. Try again.</FieldError>}
     </div>
   )
 }

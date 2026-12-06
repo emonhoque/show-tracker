@@ -135,7 +135,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}
           title="Delete this artist?"
           description={`“${artist.artist_name}” can be deleted only when no show, release, tracking, follow, merchandise or badge uses it.`}
-          confirmLabel="Delete artist" loadingLabel="Deleting..." loading={deleteBusy} error={deleteError}
+          confirmLabel="Delete artist" loadingLabel="Deleting…" loading={deleteBusy} error={deleteError}
           onConfirm={() => void deleteArtist()} />
       </>
     )

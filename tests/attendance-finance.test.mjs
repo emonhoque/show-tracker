@@ -682,7 +682,7 @@ test('B-43: My Shows lists a show by a Going RSVP or any expense only, and label
     assert.equal(labelled(list.past, c), null)
     assert.deepEqual(
       [[true, 'going'], [true, 'maybe'], [true, null], [false, 'going'], [false, 'maybe'], [false, 'not_going'], [false, null]].map(([past, st]) => showStatusLabel(past, st)),
-      [null, 'Not attended', 'Not attended', null, 'Maybe', 'Not going', 'No RSVP'],
+      [null, 'Not attended', 'Not attended', null, 'Maybe', 'Not Going', 'No RSVP'],
     )
   })
 })

@@ -210,7 +210,7 @@ export default function BadgesPage() {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
           <Spinner size="lg" className="mx-auto" />
-          <p className="mt-2 text-muted-foreground">Loading...</p>
+          <p className="mt-2 text-muted-foreground">Loading…</p>
         </div>
       </div>
     )
@@ -360,7 +360,7 @@ export default function BadgesPage() {
                       <p className="badges-hero-note">
                         {totalUnlocked >= totalBadges
                           ? 'Every badge unlocked. Nicely done.'
-                          : 'Keep going to shows to earn more badges!'}
+                          : 'Go to more shows to earn more badges.'}
                       </p>
                     </div>
                     <dl className="badges-hero-stats">
@@ -799,7 +799,7 @@ function SecretBadgesTab({ badges, locked }: { badges: SecretArtistBadge[]; lock
       <header className="badges-section-head">
         <div className="badges-section-title">
           <h2>Secret badges</h2>
-          <span>{allUnlocked} unlocked — see the right artists to discover more</span>
+          <span>{allUnlocked} unlocked{hasLocked ? '. The rest stay hidden until you unlock them.' : ''}</span>
         </div>
       </header>
 
@@ -850,7 +850,7 @@ function SecretBadgesTab({ badges, locked }: { badges: SecretArtistBadge[]; lock
       {allUnlocked === 0 && hasLocked && (
         <div className="badges-empty">
           <Lock aria-hidden="true" className="w-8 h-8" />
-          <p>No secret badges unlocked yet. Keep exploring!</p>
+          <p>No secret badges unlocked yet.</p>
         </div>
       )}
     </div>
@@ -866,7 +866,7 @@ function LockedPlaceholderCard() {
         <span className="badge-medal-face"><HelpCircle className="w-6 h-6" /></span>
       </span>
       <h4 className="badge-card-name">???</h4>
-      <p className="badge-card-desc">See the right artist to unlock</p>
+      <p className="badge-card-desc">Hidden until you unlock it</p>
       <p className="badge-card-status">
         <Lock aria-hidden="true" className="w-3 h-3" />
         Secret

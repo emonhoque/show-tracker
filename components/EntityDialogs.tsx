@@ -43,7 +43,7 @@ function useArtwork(initial: string | null) {
     const upload = new FormData()
     upload.append('file', selectedFile)
     const response = await fetch('/api/upload-poster', { method: 'POST', body: upload })
-    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Failed to upload artwork')
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Could not upload artwork')
     return (await response.json()).url as string
   }
   const dropzone = (id: string, label: string, hint: string) => (
@@ -141,7 +141,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
           </div>
           <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>
-            <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving...' : 'Save artist'}</Button>
+            <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving…' : 'Save artist'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -214,7 +214,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
           </div>
           <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>
-            <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving...' : 'Save venue'}</Button>
+            <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving…' : 'Save venue'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

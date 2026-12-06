@@ -29,7 +29,7 @@ export async function GET(
 
     if (error) {
       console.error('Error fetching costs:', error)
-      return NextResponse.json({ error: 'Failed to fetch costs' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load expenses' }, { status: 500 })
     }
 
     const response = NextResponse.json(costs || [])
@@ -93,7 +93,7 @@ export async function POST(
 
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to save cost' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not save the expense' }, { status: 500 })
     }
 
     return NextResponse.json(data, { status: 201 })

@@ -18,7 +18,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       .from('releases').select('id, spotify_id').eq('id', parsed.data).maybeSingle()
     if (error) {
       console.error('Error reading release:', error)
-      return NextResponse.json({ error: 'Failed to read the release' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load the release' }, { status: 500 })
     }
     if (!release) return NextResponse.json({ error: 'Release not found' }, { status: 404 })
     if (typeof release.spotify_id !== 'string' || !/^[A-Za-z0-9]{22}$/.test(release.spotify_id)) {

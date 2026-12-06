@@ -71,7 +71,7 @@ export async function POST(
 
     if (!saved.ok) {
       return NextResponse.json(
-        { error: saved.status === 500 ? 'Failed to duplicate show' : saved.error },
+        { error: saved.status === 500 ? 'Could not duplicate show' : saved.error },
         { status: saved.status }
       )
     }

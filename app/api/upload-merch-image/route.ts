@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
 
     if (!uploadLandedInTarget(blob.url, target.host)) {
       console.error('Upload returned an unexpected store host')
-      return NextResponse.json({ error: 'Failed to upload image' }, { status: 502 })
+      return NextResponse.json({ error: 'Could not upload image' }, { status: 502 })
     }
 
     return NextResponse.json({
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error uploading merch image:', error)
     return NextResponse.json({
-      error: 'Failed to upload image'
+      error: 'Could not upload image'
     }, { status: 500 })
   }
 }

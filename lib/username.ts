@@ -43,7 +43,7 @@ export function usernameSaveError(error: { code?: string; hint?: string | null }
   if (error?.code === '22023' || error?.code === '23514') return 'Use only letters, numbers and underscores (3 to 24).'
   if (error?.code === '54000' || error?.hint === 'limit') return 'You have used all 10 usernames this account can hold. Ask an administrator for help.'
   if (error?.code === '40001') return 'Your username changed at the same moment elsewhere. Try again.'
-  return 'Could not save your username. Please try again.'
+  return 'Could not save your username. Try again.'
 }
 
 /**

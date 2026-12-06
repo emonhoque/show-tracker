@@ -45,7 +45,7 @@ export async function GET(request: NextRequest) {
 
     if (allRsvpsResult.error) {
       console.error('Error fetching show RSVPs:', allRsvpsResult.error)
-      return NextResponse.json({ error: 'Failed to fetch RSVPs' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load RSVPs' }, { status: 500 })
     }
     const allRsvps = allRsvpsResult.data || []
     const profileNames = await fetchProfileDisplayNames(supabase, allRsvps)

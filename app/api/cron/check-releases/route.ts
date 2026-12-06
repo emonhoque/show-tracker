@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
 
     if (artistsError) {
       console.error('Error fetching artists:', artistsError)
-      return NextResponse.json({ error: 'Failed to fetch artists' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load artists' }, { status: 500 })
     }
 
     if (!artists || artists.length === 0) {

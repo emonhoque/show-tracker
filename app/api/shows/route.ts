@@ -112,7 +112,7 @@ export async function POST(request: NextRequest) {
 
     if (!saved.ok) {
       return NextResponse.json(
-        { error: saved.status === 500 ? 'Failed to create show' : saved.error },
+        { error: saved.status === 500 ? 'Could not create show' : saved.error },
         { status: saved.status }
       )
     }

@@ -36,7 +36,7 @@ export async function saveProfile(_: string, form: FormData) {
       .is('avatar_url', null)
       .select('id')
       .maybeSingle()
-    if (error) return 'Could not save your profile photo. Please try again.'
+    if (error) return 'Could not save your profile photo. Try again.'
     savedProfile = Boolean(data)
   }
 
@@ -46,7 +46,7 @@ export async function saveProfile(_: string, form: FormData) {
       .eq('id', user.id)
       .select('id')
       .maybeSingle()
-    if (error || !data) return 'Could not save your profile. Please try again.'
+    if (error || !data) return 'Could not save your profile. Try again.'
   }
 
   // This preference controls the prompt only. Profile access is enforced by RLS.

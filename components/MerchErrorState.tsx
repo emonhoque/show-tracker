@@ -8,5 +8,5 @@ interface MerchErrorStateProps {
 }
 
 export function MerchErrorState({ error, onRetry }: MerchErrorStateProps) {
-  return <ErrorState title="Couldn't load your collection" description={error} onRetry={onRetry} />
+  return <ErrorState title="Could not load your collection" description={error} onRetry={onRetry} />
 }

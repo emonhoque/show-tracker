@@ -236,7 +236,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
       const res = await fetch('/api/upload-merch-image', { method: 'POST', body: fd })
       if (!res.ok) {
         const data = await res.json()
-        throw new Error(data.error || 'Failed to upload image')
+        throw new Error(data.error || 'Could not upload image')
       }
       const data = await res.json()
       urls.push(data.url)
@@ -270,7 +270,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
     if (formData.purchase_price) {
       const priceMinor = parsePriceToMinor(formData.purchase_price)
       if (priceMinor === null) {
-        setError('Please enter a valid price')
+        setError('Enter a valid price.')
         return
       }
     }
@@ -315,7 +315,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
 
       if (!res.ok) {
         const data = await res.json()
-        throw new Error(data.error || 'Failed to update item')
+        throw new Error(data.error || 'Could not update item')
       }
 
       // Clean up object URLs
@@ -325,7 +325,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
       onItemUpdated()
       onOpenChange(false)
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to update item'
+      const message = err instanceof Error ? err.message : 'Could not update item'
       setError(message)
     } finally {
       setSaving(false)
@@ -340,7 +340,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="merch-dialog">
         <DialogHeader>
-          <DialogTitle>Edit Merch Item</DialogTitle>
+          <DialogTitle>Edit merch item</DialogTitle>
           <DialogDescription>Update the details of this item.</DialogDescription>
         </DialogHeader>
 
@@ -373,7 +373,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                       value={artistSearch}
                       onChange={(e) => setArtistSearch(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleArtistSearch() } }}
-                      placeholder="Search Spotify for artist..."
+                      placeholder="Search Spotify for an artist…"
                     />
                     <Button type="button" size="sm" variant="outline" onClick={handleArtistSearch} disabled={searchingArtist} className="px-2" aria-label="Search for artist">
                       <Search className="w-4 h-4" />
@@ -400,7 +400,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
               )}
             </div>
 
-            <Field label="Item Name" required>
+            <Field label="Item name" required>
               <Input
                 type="text"
                 value={formData.name}
@@ -451,7 +451,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                   placeholder="e.g. 35.00"
                 />
               </ConcealableField>
-              <Field label="Purchase Date">
+              <Field label="Purchase date">
                 <Input
                   type="date"
                   value={formData.purchase_date}
@@ -471,14 +471,14 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
               </Field>
 
               <div>
-                <span className="text-sm font-medium text-foreground">Purchased at Show</span>
+                <span className="text-sm font-medium text-foreground">Purchased at show</span>
                 <div className="mt-1 relative" ref={showDropdownRef}>
                   {selectedShowId ? (
                     <div className="flex items-center gap-2 p-2 border border-border rounded-control bg-muted/30">
                       <span className="text-sm flex-1">
                         <Ticket aria-hidden="true" className="mr-1 inline size-4 text-muted-foreground" />{(() => {
                           const s = shows.find(s => s.id === selectedShowId)
-                          return s ? `${s.title} — ${s.venue}` : 'Linked show'
+                          return s ? `${s.title} · ${s.venue}` : 'Linked show'
                         })()}
                       </span>
                       <button type="button" onClick={() => { setSelectedShowId(''); setShowSearch('') }} className="text-muted-foreground hover:text-foreground" aria-label="Clear selected show">
@@ -492,7 +492,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                         value={showSearch}
                         onChange={(e) => { setShowSearch(e.target.value); setShowDropdownOpen(true) }}
                         onFocus={() => setShowDropdownOpen(true)}
-                        placeholder="Search past shows..."
+                        placeholder="Search past shows…"
                       />
                       {showDropdownOpen && (
                         <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-control shadow-lg max-h-48 overflow-auto">
@@ -519,7 +519,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                                     }
                                   }}
                                 >
-                                  <Ticket aria-hidden="true" className="mr-1 inline size-4 text-muted-foreground" />{s.title} — {s.venue} ({new Date(s.date_time).toLocaleDateString()}){artistStr ? ` · ${artistStr}` : ''}
+                                  <Ticket aria-hidden="true" className="mr-1 inline size-4 text-muted-foreground" />{s.title} · {s.venue} ({new Date(s.date_time).toLocaleDateString()}){artistStr ? ` · ${artistStr}` : ''}
                                 </div>
                               )
                             })}
@@ -550,13 +550,13 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                 className="merch-form-flag"
               />
               <CheckboxField
-                label={<span className="inline-flex items-center gap-1.5"><Sparkles aria-hidden="true" className="size-4 text-primary" />Limited Edition</span>}
+                label={<span className="inline-flex items-center gap-1.5"><Sparkles aria-hidden="true" className="size-4 text-primary" />Limited edition</span>}
                 checked={formData.is_limited_edition}
                 onChange={(e) => updateField('is_limited_edition', e.target.checked)}
                 className="merch-form-flag"
               />
               <CheckboxField
-                label={<span className="inline-flex items-center gap-1.5"><Palette aria-hidden="true" className="size-4 text-success" />Custom / Fan-Made</span>}
+                label={<span className="inline-flex items-center gap-1.5"><Palette aria-hidden="true" className="size-4 text-success" />Custom or fan-made</span>}
                 checked={formData.is_custom}
                 onChange={(e) => updateField('is_custom', e.target.checked)}
                 className="merch-form-flag"
@@ -619,7 +619,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
               <Textarea
                 value={formData.notes}
                 onChange={(e) => updateField('notes', e.target.value)}
-                placeholder="Any additional details..."
+                placeholder="Any other details…"
                 rows={2}
               />
             </Field>
@@ -640,7 +640,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
               disabled={saving}
               className="w-full sm:w-auto"
             >
-              {saving ? (uploadingImages ? 'Uploading images...' : 'Saving...') : 'Save Changes'}
+              {saving ? (uploadingImages ? 'Uploading images…' : 'Saving…') : 'Save changes'}
             </Button>
           </DialogFooter>
         </form>

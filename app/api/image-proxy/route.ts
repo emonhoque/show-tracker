@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (!response || !response.ok) {
-      return NextResponse.json({ error: 'Failed to fetch image' }, { status: response?.status || 502 })
+      return NextResponse.json({ error: 'Could not load image' }, { status: response?.status || 502 })
     }
 
     const contentType = response.headers.get('content-type') || ''
@@ -123,6 +123,6 @@ export async function GET(request: NextRequest) {
       },
     })
   } catch {
-    return NextResponse.json({ error: 'Failed to proxy image' }, { status: 500 })
+    return NextResponse.json({ error: 'Could not load image' }, { status: 500 })
   }
 }

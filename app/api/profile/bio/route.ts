@@ -15,7 +15,7 @@ export async function PUT(request: NextRequest) {
   if (error) {
     if (error.code === '23514') return NextResponse.json({ error: 'Keep your bio to 280 characters of plain text.' }, { status: 400 })
     console.error('Error saving bio:', error)
-    return NextResponse.json({ error: 'Could not save your bio. Please try again.' }, { status: 500 })
+    return NextResponse.json({ error: 'Could not save your bio. Try again.' }, { status: 500 })
   }
   if (!data) return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
   return NextResponse.json({ bio: data.bio }, { headers: { 'Cache-Control': 'private, no-store' } })

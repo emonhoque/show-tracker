@@ -101,7 +101,7 @@ export function RecapHero({ data, copied, onPlay, onCopy }: {
           {!empty && <Button onClick={onPlay}><Play aria-hidden="true" />Play your story</Button>}
           <Button variant="outline" onClick={onCopy}>
             {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-            {copied ? 'Copied!' : 'Copy summary'}
+            {copied ? 'Copied' : 'Copy summary'}
           </Button>
         </div>
       </div>
@@ -187,7 +187,7 @@ function InlineError({ what, onRetry }: { what: string; onRetry: () => void }) {
   return (
     <div className="recap-inline-error" role="alert">
       <span>Your {what} could not be loaded.</span>
-      <Button variant="outline" size="sm" onClick={onRetry}><RefreshCw aria-hidden="true" />Retry</Button>
+      <Button variant="outline" size="sm" onClick={onRetry}><RefreshCw aria-hidden="true" />Try again</Button>
     </div>
   )
 }

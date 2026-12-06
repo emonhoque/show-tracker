@@ -7,7 +7,7 @@ import { artistPath, isSpotifyArtistUrl, isTrustedArtworkUrl } from '@/lib/entit
 const roles = [
   ['Headliner', 'Headliner'],
   ['Support', 'Support'],
-  ['Local', 'Local Support'],
+  ['Local', 'Local support'],
 ] as const
 
 const artistClass = 'inline-flex min-w-0 items-center gap-1.5 rounded-chip bg-muted px-2 py-1 text-sm font-medium'

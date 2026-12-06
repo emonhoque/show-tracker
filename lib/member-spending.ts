@@ -41,11 +41,11 @@ export async function fetchMemberYear(db: SupabaseClient, userId: string, year: 
   ])
   if (rsvps.error) {
     console.error('Error fetching RSVPs:', rsvps.error)
-    return { ok: false, message: 'Failed to fetch RSVPs' }
+    return { ok: false, message: 'Could not load RSVPs' }
   }
   if (costs.error) {
     console.error('Error fetching costs:', costs.error)
-    return { ok: false, message: 'Failed to fetch costs' }
+    return { ok: false, message: 'Could not load expenses' }
   }
 
   const statusByShow = new Map<string, string>((rsvps.data ?? []).map((r) => [r.show_id as string, r.status as string]))
@@ -64,7 +64,7 @@ export async function fetchMemberYear(db: SupabaseClient, userId: string, year: 
     .order('date_time', { ascending: true })
   if (shows.error) {
     console.error('Error fetching shows:', shows.error)
-    return { ok: false, message: 'Failed to fetch shows' }
+    return { ok: false, message: 'Could not load shows' }
   }
 
   const rows = (shows.data ?? []) as MemberShowRow[]

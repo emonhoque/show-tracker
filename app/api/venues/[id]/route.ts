@@ -30,7 +30,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const { data, error } = await supabase.from('venues').select(VENUE_COLUMNS).eq('id', id).maybeSingle()
     if (error) {
       console.error('Error reading venue:', error)
-      return NextResponse.json({ error: 'Failed to read the venue' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load the venue' }, { status: 500 })
     }
     if (!data) return NextResponse.json({ error: 'Venue not found' }, { status: 404 })
     if (new URL(request.url).searchParams.get('view') !== 'page') return NextResponse.json({ venue: data })
@@ -45,7 +45,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       .limit(MAX_SHOWS)
     if (showsError) {
       console.error('Error reading venue shows:', showsError)
-      return NextResponse.json({ error: 'Failed to fetch venue shows' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load venue shows' }, { status: 500 })
     }
     const stats = entityShowStats((rows ?? []) as unknown as Parameters<typeof entityShowStats>[0], user.id)
     const shows = await shapeShows(supabase, (rows ?? []) as unknown as Parameters<typeof shapeShows>[1], user.id)

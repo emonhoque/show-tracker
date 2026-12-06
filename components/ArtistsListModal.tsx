@@ -41,21 +41,21 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
         const data = await response.json()
         setArtists(data)
       } else {
-        const errorMessage = 'Failed to fetch artists'
+        const errorMessage = 'Could not load artists'
         setError(errorMessage)
         showToast({
-          title: 'Load Failed',
+          title: 'Load failed',
           description: errorMessage,
           type: 'error',
           duration: 4000
         })
       }
     } catch (err) {
-      const errorMessage = 'Error loading artists'
+      const errorMessage = 'Could not load artists'
       setError(errorMessage)
       console.error('Error fetching artists:', err)
       showToast({
-        title: 'Load Failed',
+        title: 'Load failed',
         description: errorMessage,
         type: 'error',
         duration: 4000
@@ -102,7 +102,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
         // Show success toast
         showToast({
           title: 'Stopped tracking',
-          description: `"${artist.artist_name}" is no longer tracked. Its artist page and shows are kept.`,
+          description: `“${artist.artist_name}” is no longer tracked. Its artist page and shows are kept.`,
           type: 'success',
           duration: 4000
         })
@@ -110,7 +110,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
         console.error('Failed to stop tracking')
         showToast({
           title: 'Could not stop tracking',
-          description: 'Please try again.',
+          description: 'Try again.',
           type: 'error',
           duration: 4000
         })
@@ -119,7 +119,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
       console.error('Error stopping tracking:', error)
       showToast({
         title: 'Could not stop tracking',
-        description: 'Please try again.',
+        description: 'Try again.',
         type: 'error',
         duration: 4000
       })
@@ -157,10 +157,10 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
           {isLoading ? (
             <div className="text-center py-8">
               <Spinner size="lg" className="mx-auto" />
-              <p role="status" className="text-sm text-muted-foreground mt-2">Loading artists...</p>
+              <p role="status" className="text-sm text-muted-foreground mt-2">Loading artists…</p>
             </div>
           ) : error ? (
-            <ErrorState title="Couldn't load artists" description={error} onRetry={fetchArtists} />
+            <ErrorState title="Could not load artists" description={error} onRetry={fetchArtists} />
           ) : artists.length === 0 ? (
             <EmptyState icon={Music} title="No artists tracked" description="Add some artists to start tracking their releases." />
           ) : filteredArtists.length === 0 ? (
@@ -220,7 +220,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
           </>
         }
         confirmLabel="Stop tracking"
-        loadingLabel="Stopping..."
+        loadingLabel="Stopping…"
         loading={isRemoving}
         onConfirm={() => { if (pendingRemoval) void handleRemoveArtist(pendingRemoval) }}
       />

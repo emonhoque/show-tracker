@@ -374,7 +374,7 @@ export function ShareShowImage({ show, rsvps, isPast, className }: ShareShowImag
     link.download = `${show.title.replace(/[^a-z0-9]/gi, '-')}.png`
     link.href = canvas.toDataURL('image/png', 1.0)
     link.click()
-    showToast({ title: 'Image Downloaded', description: 'Show image saved to downloads', type: 'success', duration: 3000 })
+    showToast({ title: 'Image downloaded', description: 'The show image was saved to your downloads.', type: 'success', duration: 3000 })
   }
 
   const shareOrDownload = async (canvas: HTMLCanvasElement) => {
@@ -404,7 +404,7 @@ export function ShareShowImage({ show, rsvps, isPast, className }: ShareShowImag
   const handleDownload = async () => {
     const canvas = await generateImage()
     if (!canvas) {
-      showToast({ title: 'Download Failed', description: 'Failed to generate image', type: 'error', duration: 3000 })
+      showToast({ title: 'Download failed', description: 'Could not create image', type: 'error', duration: 3000 })
       return
     }
     await shareOrDownload(canvas)

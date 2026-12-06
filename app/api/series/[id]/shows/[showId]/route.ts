@@ -20,7 +20,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
       .select('id')
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to remove the show from the series' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not remove the show from the series' }, { status: 500 })
     }
     if ((data?.length ?? 0) === 0) return NextResponse.json({ error: 'That show is not in this series' }, { status: 404 })
     return NextResponse.json({ success: true }, { headers: { 'Cache-Control': 'private, no-store' } })

@@ -68,7 +68,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
         const upload = new FormData()
         upload.append('file', selectedFile)
         const uploadResponse = await fetch('/api/upload-poster', { method: 'POST', body: upload })
-        if (!uploadResponse.ok) throw new Error((await uploadResponse.json().catch(() => ({}))).error || 'Failed to upload artwork')
+        if (!uploadResponse.ok) throw new Error((await uploadResponse.json().catch(() => ({}))).error || 'Could not upload artwork')
         artwork = (await uploadResponse.json()).url
       }
       const response = await fetch(series ? `/api/series/${series.id}` : '/api/series', {
@@ -77,7 +77,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
         body: JSON.stringify({ name, description, artwork_url: artwork }),
       })
       const body = await response.json().catch(() => ({}))
-      if (!response.ok || !body.series) throw new Error(body.error || `Failed to ${series ? 'update' : 'create'} the series`)
+      if (!response.ok || !body.series) throw new Error(body.error || `Could not ${series ? 'update' : 'create'} the series`)
       onSaved(body.series as SeriesRef)
       onOpenChange(false)
     } catch (caught) {
@@ -125,7 +125,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
           </div>
           <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>
-            <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving...' : series ? 'Save series' : 'Create series'}</Button>
+            <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving…' : series ? 'Save series' : 'Create series'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

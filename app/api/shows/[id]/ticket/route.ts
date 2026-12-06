@@ -30,7 +30,7 @@ function failure(error: { code?: string } | null) {
   // 23503: the show does not exist. 42501: not a member (row-level security).
   if (error?.code === '23503') return NextResponse.json({ error: 'Show not found' }, { status: 404 })
   if (error?.code === '42501') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  return NextResponse.json({ error: 'Failed to save ticket status' }, { status: 500 })
+  return NextResponse.json({ error: 'Could not save ticket status' }, { status: 500 })
 }
 
 async function context(request: NextRequest, params: Promise<{ id: string }>) {

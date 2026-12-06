@@ -106,7 +106,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}
           title="Delete this venue?"
           description={`“${venue.name}” can be deleted only when no show uses it.`}
-          confirmLabel="Delete venue" loadingLabel="Deleting..." loading={deleteBusy} error={deleteError}
+          confirmLabel="Delete venue" loadingLabel="Deleting…" loading={deleteBusy} error={deleteError}
           onConfirm={() => void deleteVenue()} />
       </>
     )

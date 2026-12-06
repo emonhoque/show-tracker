@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
       .order('date_time', { ascending: true })
     if (showsError) {
       console.error('Recap shows error:', showsError)
-      return NextResponse.json({ error: 'Failed to fetch recap data' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load recap data' }, { status: 500 })
     }
     const shows = (showData ?? []) as RecapShowRow[]
 
@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
     const failed = [...lineupResults, ...venueResults].find((result) => result.error)
     if (failed) {
       console.error('Recap lineup or venue error:', failed.error)
-      return NextResponse.json({ error: 'Failed to fetch recap data' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load recap data' }, { status: 500 })
     }
     const lineup = lineupResults.flatMap((result) => (result.data ?? []) as RecapLineupRow[])
 
@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
     const artistFailed = artistResults.find((result) => result.error)
     if (artistFailed) {
       console.error('Recap artist error:', artistFailed.error)
-      return NextResponse.json({ error: 'Failed to fetch recap data' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load recap data' }, { status: 500 })
     }
 
     const recap = buildRecap({

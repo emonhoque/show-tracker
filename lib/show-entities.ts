@@ -54,7 +54,7 @@ export async function resolveShowVenue(supabase: SupabaseClient, body: Record<st
   if (!parsed.success) return { ok: false, status: 400, error: 'Invalid venue' }
   if (!parsed.data) return { ok: true, present: true, venueId: null }
   const { data, error } = await supabase.from('venues').select('id, name, city').eq('id', parsed.data).maybeSingle()
-  if (error) return { ok: false, status: 500, error: 'Failed to read the venue' }
+  if (error) return { ok: false, status: 500, error: 'Could not load the venue' }
   if (!data) return { ok: false, status: 400, error: 'That venue no longer exists' }
   return { ok: true, present: true, venueId: data.id, name: data.name, city: data.city }
 }
@@ -84,7 +84,7 @@ export function showSaveError(error: { code?: string; message?: string }): { sta
 export async function saveShow(supabase: SupabaseClient, showId: string | null, show: ShowFields, lineup: LineupEntry[] | null) {
   const { data, error } = await supabase.rpc('save_show', { p_show_id: showId, p_show: show, p_lineup: lineup })
   if (error || !data) {
-    const mapped = error ? showSaveError(error) : { status: 500, message: 'Something went wrong. Please try again.' }
+    const mapped = error ? showSaveError(error) : { status: 500, message: 'Something went wrong. Try again.' }
     if (mapped.status === 500) console.error('Error saving show:', error)
     return { ok: false as const, status: mapped.status, error: mapped.message }
   }

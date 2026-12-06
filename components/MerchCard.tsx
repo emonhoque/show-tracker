@@ -128,7 +128,7 @@ export function MerchCard({ item, onEdit, onDelete }: MerchCardProps) {
           {item.show && (
             <p className="merch-card-show">
               <Ticket aria-hidden="true" />
-              <span>{item.show.title} — {item.show.venue}</span>
+              <span>{item.show.title} · {item.show.venue}</span>
             </p>
           )}
 

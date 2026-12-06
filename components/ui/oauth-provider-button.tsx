@@ -7,7 +7,7 @@ import type { OAuthProvider } from '@/lib/auth/registration'
 import './oauth-provider-button.css'
 
 const labels = {
-  google: 'Sign in with Google',
+  google: 'Continue with Google',
   discord: 'Continue with Discord',
 }
 

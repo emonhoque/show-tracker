@@ -25,7 +25,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (error?.code === '23503') return NextResponse.json({ error: 'Series not found' }, { status: 404 })
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to add shows to the series' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not add shows to the series' }, { status: 500 })
     }
     if ((data?.length ?? 0) !== ids.length) {
       return NextResponse.json({ error: 'Some of those shows could not be added', added: data?.length ?? 0 }, { status: 409 })

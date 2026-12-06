@@ -169,7 +169,7 @@ export function EntityShowSections({ shows, isAdmin, patchShow, refreshAttendanc
       onRSVPUpdate={async (status) => { patchShow(show.id, (current) => afterRsvp(current, status ?? null)); await refreshAttendance(show.id) }}
       onTicketUpdate={async (myTicket: MyTicket) => { patchShow(show.id, (current) => ({ ...current, myTicket })); await refreshAttendance(show.id) }}
       onDuplicate={(duplicate) => {
-        showToast({ title: 'Show Duplicated', description: `“${duplicate.title}” has been duplicated successfully!`, type: 'success', duration: 4000 })
+        showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
         router.push(showPath(duplicate.id))
       }}
     />

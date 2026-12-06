@@ -111,7 +111,7 @@ export function RecapStoryPlayer({ recap, onClose, initialSlideIndex = 0 }: Reca
   }
   const handleShare = async () => {
     try {
-      await navigator.share({ title: `My ${recap.year} Concert Recap`, text: formatRecapSummary(recap) })
+      await navigator.share({ title: `My ${recap.year} concert recap`, text: formatRecapSummary(recap) })
     } catch {
       // The member dismissed the share sheet.
     }
@@ -187,7 +187,7 @@ export function RecapStoryPlayer({ recap, onClose, initialSlideIndex = 0 }: Reca
               <div className="story-share">
                 <Button className="story-share-button" onClick={handleCopy}>
                   {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-                  {copied ? 'Copied!' : 'Copy Summary'}
+                  {copied ? 'Copied' : 'Copy summary'}
                 </Button>
                 {shareSupported && (
                   <Button className="story-share-button" onClick={handleShare}>

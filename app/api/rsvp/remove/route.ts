@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
     if (error) {
       console.error('Database error:', error)
       return NextResponse.json(
-        { error: 'Failed to remove RSVP' },
+        { error: 'Could not remove RSVP' },
         { status: 500 }
       )
     }

@@ -80,7 +80,7 @@ export function HomeDashboard({ displayName, avatarUrl, today, plans, attendance
 async function FeaturedBody({ plans, today }: Pick<HomeDashboardProps, 'plans' | 'today'>) {
   const result = await plans
   if (!result.ok) {
-    return <SectionError title="Couldn’t load your next show" description="Your plans could not be loaded. Check your connection and try again." />
+    return <SectionError title="Could not load your next show" description="Your plans could not be loaded. Check your connection and try again." />
   }
   return <FeaturedShow show={result.value.featured} today={today} />
 }
@@ -88,7 +88,7 @@ async function FeaturedBody({ plans, today }: Pick<HomeDashboardProps, 'plans' |
 async function ComingUpBody({ plans, today }: Pick<HomeDashboardProps, 'plans' | 'today'>) {
   const result = await plans
   if (!result.ok) {
-    return <SectionError title="Couldn’t load upcoming shows" description="Your upcoming shows could not be loaded." />
+    return <SectionError title="Could not load upcoming shows" description="Your upcoming shows could not be loaded." />
   }
   return <ComingUp shows={result.value.comingUp} today={today} />
 }
@@ -99,7 +99,7 @@ async function ActivityBody({ attendance, earnedBadges }: Pick<HomeDashboardProp
     return (
       <section aria-labelledby="home-activity-title">
         <SectionHeader id="home-activity-title" title="Your activity" />
-        <SectionError title="Couldn’t load your activity" description="Your statistics could not be loaded, so none are shown rather than partial figures." />
+        <SectionError title="Could not load your activity" description="Your statistics could not be loaded, so none are shown rather than partial figures." />
       </section>
     )
   }
@@ -116,12 +116,12 @@ async function ActivityBody({ attendance, earnedBadges }: Pick<HomeDashboardProp
 
 async function BadgesBody({ earnedBadges }: Pick<HomeDashboardProps, 'earnedBadges'>) {
   const result = await earnedBadges
-  if (!result.ok) return <SectionError title="Couldn’t load your badges" description="Your recent badges could not be loaded." />
+  if (!result.ok) return <SectionError title="Could not load your badges" description="Your recent badges could not be loaded." />
   return <RecentBadges badges={result.value.recent} />
 }
 
 async function MusicBody({ releases }: Pick<HomeDashboardProps, 'releases'>) {
   const result = await releases
-  if (!result.ok) return <SectionError title="Couldn’t load new music" description="Recent releases could not be loaded." />
+  if (!result.ok) return <SectionError title="Could not load new music" description="Recent releases could not be loaded." />
   return <NewMusic releases={result.value} />
 }

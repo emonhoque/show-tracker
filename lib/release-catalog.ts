@@ -40,7 +40,7 @@ export async function readReleaseCatalog(
     params.set('page', String(page))
     const response = await fetch(`/api/releases?${params}`, { signal })
     if (response.status === 503) return { releases: [], unavailable: true }
-    if (!response.ok) throw new Error('Failed to fetch releases')
+    if (!response.ok) throw new Error('Could not load releases')
 
     const result: { releases: Release[]; pagination: { hasNext: boolean } } = await response.json()
     for (const release of result.releases) catalog.set(release.id, release)

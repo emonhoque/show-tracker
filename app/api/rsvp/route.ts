@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
     if (saveError || !saved) {
       console.error('Database error:', saveError)
       return NextResponse.json(
-        { error: 'Failed to save RSVP' },
+        { error: 'Could not save RSVP' },
         { status: 500 }
       )
     }

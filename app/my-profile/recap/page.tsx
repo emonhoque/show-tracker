@@ -152,7 +152,7 @@ export default function RecapPage() {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
           <Spinner size="lg" className="mx-auto" />
-          <p className="mt-2 text-muted-foreground">Loading...</p>
+          <p className="mt-2 text-muted-foreground">Loading…</p>
         </div>
       </div>
     )

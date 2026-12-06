@@ -25,7 +25,7 @@ export async function DELETE(
       .select('id')
     if (error) {
       console.error('Error stopping tracking:', error)
-      return NextResponse.json({ error: 'Failed to stop tracking' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not stop tracking' }, { status: 500 })
     }
     if (!data || data.length === 0) return NextResponse.json({ error: 'Artist not found' }, { status: 404 })
     return NextResponse.json({ message: 'Stopped tracking' })

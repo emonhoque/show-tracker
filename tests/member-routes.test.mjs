@@ -499,7 +499,7 @@ test('attendance feeds skip the profile lookup when no response belongs to a mem
 })
 
 test('OAuth controls render named submit buttons with decorative provider marks', () => {
-  for (const [provider, label] of [['google', 'Sign in with Google'], ['discord', 'Continue with Discord']]) {
+  for (const [provider, label] of [['google', 'Continue with Google'], ['discord', 'Continue with Discord']]) {
     const markup = renderToStaticMarkup(createElement(OAuthProviderButton, { provider, disabled: true }))
     assert.match(markup, /<button[^>]*type="submit"[^>]*name="provider"/)
     assert.match(markup, new RegExp(`<button[^>]*value="${provider}"[^>]*>`))

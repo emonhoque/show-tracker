@@ -85,7 +85,7 @@ export async function GET(
   } catch (error) {
     console.error('Calendar export error:', error)
     return NextResponse.json(
-      { error: 'Failed to generate calendar file' },
+      { error: 'Could not create calendar file' },
       { status: 500 }
     )
   }

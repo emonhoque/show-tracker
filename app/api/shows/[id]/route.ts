@@ -34,7 +34,7 @@ export async function GET(
 
     const result = await readShow(supabase, user.id, parsedId.data)
     if (result.status === 'missing') return NextResponse.json({ error: 'Show not found' }, { status: 404 })
-    if (result.status === 'error') return NextResponse.json({ error: 'Failed to fetch show' }, { status: 500 })
+    if (result.status === 'error') return NextResponse.json({ error: 'Could not load show' }, { status: 500 })
 
     // Carries the caller's own RSVP and private ticket record.
     return NextResponse.json(result.show, { headers: { 'Cache-Control': 'private, no-store' } })
@@ -86,12 +86,12 @@ export async function DELETE(
     if (error) {
       console.error('Database error:', error)
       return NextResponse.json(
-        { error: 'Failed to delete show' },
+        { error: 'Could not delete show' },
         { status: 500 }
       )
     }
 
-    return NextResponse.json({ message: 'Show deleted successfully' })
+    return NextResponse.json({ message: 'Show deleted' })
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json(
@@ -207,7 +207,7 @@ export async function PUT(
 
     if (!saved.ok) {
       return NextResponse.json(
-        { error: saved.status === 500 ? 'Failed to update show' : saved.error },
+        { error: saved.status === 500 ? 'Could not update show' : saved.error },
         { status: saved.status }
       )
     }

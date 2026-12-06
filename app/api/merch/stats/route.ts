@@ -17,7 +17,7 @@ export async function GET() {
 
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to fetch stats' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load stats' }, { status: 500 })
     }
 
     const allItems = items || []

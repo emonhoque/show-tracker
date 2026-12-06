@@ -27,7 +27,7 @@ export async function GET(
     if (error) {
       console.error('Database error:', error)
       return NextResponse.json(
-        { error: 'Failed to fetch RSVPs' },
+        { error: 'Could not load RSVPs' },
         { status: 500 }
       )
     }

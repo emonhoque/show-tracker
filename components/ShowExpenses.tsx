@@ -62,7 +62,7 @@ function ExpensesSection({ showId }: { showId: string }) {
       {failed && (
         <div role="alert" className="flex items-center gap-3">
           <p className="text-sm text-muted-foreground">Could not load your expenses.</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => setAttempt(count => count + 1)}>Retry</Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setAttempt(count => count + 1)}>Try again</Button>
         </div>
       )}
       {costs && (

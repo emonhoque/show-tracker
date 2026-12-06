@@ -19,7 +19,7 @@ export async function GET() {
       .order('id', { ascending: true })
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to fetch series' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load series' }, { status: 500 })
     }
 
     const series = ((data ?? []) as unknown as SeriesRow[]).map(({ shows, ...row }) => {
@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     const { data: series, error } = await supabase.from('show_series').insert(parsed.data).select(SERIES_COLUMNS).single()
     if (error || !series) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to create series' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not create series' }, { status: 500 })
     }
     return NextResponse.json({ series }, { status: 201, headers: PRIVATE })
   } catch (error) {

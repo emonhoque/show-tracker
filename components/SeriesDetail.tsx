@@ -169,7 +169,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         onRSVPUpdate={async (status) => { patchShow(show.id, current => afterRsvp(current, status ?? null)); await refreshAttendance(show.id) }}
         onTicketUpdate={async (myTicket: MyTicket) => { patchShow(show.id, current => ({ ...current, myTicket })); await refreshAttendance(show.id) }}
         onDuplicate={(duplicate) => {
-          showToast({ title: 'Show Duplicated', description: `“${duplicate.title}” has been duplicated successfully!`, type: 'success', duration: 4000 })
+          showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
           router.push(showPath(duplicate.id))
         }}
       />
@@ -227,7 +227,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           <AddShowModal key={addDate.key} open onOpenChange={(open) => { if (!open) setAddDate(null) }}
             startFrom={addDate.startFrom} seriesId={series.id}
             onShowAdded={() => {
-              showToast({ title: 'Show Created', description: 'The new date was added to this series.', type: 'success', duration: 4000 })
+              showToast({ title: 'Show added', description: 'The new date was added to this series.', type: 'success', duration: 4000 })
               reload()
             }} />
         )}
@@ -238,7 +238,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         <ConfirmDialog open={deletingSeries} onOpenChange={setDeletingSeries}
           title="Delete this series?"
           description={`“${series.name}” will be deleted. Its ${shows.length} show${shows.length === 1 ? ' is' : 's are'} kept, and attendance, expenses, badges and show counts do not change.`}
-          confirmLabel="Delete series" loadingLabel="Deleting..." loading={deleteBusy} error={deleteError}
+          confirmLabel="Delete series" loadingLabel="Deleting…" loading={deleteBusy} error={deleteError}
           onConfirm={() => void deleteSeries()} />
       </>
     )

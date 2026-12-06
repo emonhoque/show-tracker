@@ -175,7 +175,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
     const top = recap.topVenues.slice(0, 4)
     slides.push({
       id: 'top-venues', kind: 'list', tone: tone(), icon: 'map-pin', durationMs: 7000,
-      title: 'Favorite Venues', subtext: `${plural(recap.uniqueVenues, 'venue')} this year`,
+      title: 'Favorite venues', subtext: `${plural(recap.uniqueVenues, 'venue')} this year`,
       items: top.map((venue) => ({ key: venue.key, label: venue.name, detail: venue.city ?? undefined, value: plural(venue.count, 'visit'), rank: `${venue.tied ? '=' : ''}${venue.rank}`, imageUrl: venue.imageUrl, icon: 'map-pin' as const })),
       srText: `Your favorite venues: ${top.map((venue) => `${venue.name}, ${plural(venue.count, 'visit')}`).join('; ')}.`,
     })
@@ -186,7 +186,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
     const more = recap.badges.length - shown.length
     slides.push({
       id: 'badges', kind: 'badges', tone: tone(), durationMs: 7000,
-      title: 'Badges Earned',
+      title: 'Badges earned',
       subtext: more > 0 ? `${plural(recap.badges.length, 'badge')} this year, ${more} more in your Badges` : `${plural(recap.badges.length, 'badge')} this year`,
       // Badge artwork may live on any configured host, so slides draw medals rather than load it.
       items: shown.map((badge) => ({ key: badge.key, name: badge.name, secret: badge.secret })),
@@ -205,7 +205,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
       title: comparison.title, headline: `${tied ? 'Tied ' : ''}${ordinal(recap.rank.position)}`,
       subtext: `of ${plural(recap.rank.total, 'attendee')}. ${comparison.subtext}`,
       entries: entries.map((entry) => ({ key: entry.key, name: entry.displayName, shows: entry.totalShows, rank: entry.rank, isCurrentUser: entry.isCurrentUser })),
-      srText: `You ranked ${tied ? 'joint ' : ''}${ordinal(recap.rank.position)} of ${recap.rank.total} attendees, with ${plural(recap.totalShows, 'show')}.`,
+      srText: `You ranked ${tied ? 'tied ' : ''}${ordinal(recap.rank.position)} of ${recap.rank.total} attendees, with ${plural(recap.totalShows, 'show')}.`,
     })
   }
 

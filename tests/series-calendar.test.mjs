@@ -285,7 +285,7 @@ test('B-54: Add, Edit and Duplicate Show send the show and its lineup in one sav
     [{ code: 'P0002', message: 'Show not found.' }, 404, 'Show not found'],
     [{ code: '42501', message: 'Only members can save a show.' }, 403, 'Only members can save a show.'],
     [{ code: '22023', message: 'A lineup entry needs a billing position.' }, 400, 'A lineup entry needs a billing position.'],
-    [{ code: 'XX000', message: 'internal detail that must not leak' }, 500, 'Failed to update show'],
+    [{ code: 'XX000', message: 'internal detail that must not leak' }, 500, 'Could not update show'],
   ]
   for (const [error, status, message] of refusals) {
     handleRequest = () => Response.json(error, { status: 400 })

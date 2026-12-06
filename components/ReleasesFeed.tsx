@@ -38,8 +38,8 @@ function groupReleasesByWeek(releases: Release[]) {
 
 function formatWeekLabel(week: string) {
   const thisWeek = startOfWeek(new Date(), { weekStartsOn: 0 })
-  if (week === format(thisWeek, 'yyyy-MM-dd')) return 'This Week'
-  if (week === format(subWeeks(thisWeek, 1), 'yyyy-MM-dd')) return 'Last Week'
+  if (week === format(thisWeek, 'yyyy-MM-dd')) return 'This week'
+  if (week === format(subWeeks(thisWeek, 1), 'yyyy-MM-dd')) return 'Last week'
   const start = parseISO(week)
   return `${format(start, 'MMM d')} – ${format(addDays(start, 6), 'MMM d')}`
 }
@@ -108,8 +108,8 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
       })
       if (!response.ok) {
         const message = response.status === 503
-          ? 'Spotify API not configured'
-          : 'Failed to fetch releases from Spotify'
+          ? 'Spotify is not configured'
+          : 'Could not refresh releases from Spotify'
         throw new Error(message)
       }
       // A 200 can still carry per-artist failures (the route checks artists one by one), so read the
@@ -120,22 +120,22 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
       if (announce) {
         if (failed > 0 && failed >= checked) {
           showToast({
-            title: 'Refresh Failed',
+            title: 'Refresh failed',
             description: 'Spotify could not be checked for any artist. The releases shown are from the last successful refresh.',
             type: 'error',
             duration: 4000,
           })
         } else if (failed > 0) {
           showToast({
-            title: 'Refresh Partly Complete',
+            title: 'Refresh partly complete',
             description: `${failed} of ${checked} artists could not be checked. The rest were refreshed.`,
             type: 'info',
             duration: 4000,
           })
         } else {
           showToast({
-            title: 'Refresh Complete',
-            description: 'New releases have been fetched from Spotify',
+            title: 'Refresh complete',
+            description: 'Releases were refreshed from Spotify.',
             type: 'success',
             duration: 3000,
           })
@@ -145,8 +145,8 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
       console.error('Error refreshing releases from Spotify:', cause)
       if (announce) {
         showToast({
-          title: 'Refresh Failed',
-          description: cause instanceof Error ? cause.message : 'Failed to fetch releases from Spotify',
+          title: 'Refresh failed',
+          description: cause instanceof Error ? cause.message : 'Could not refresh releases from Spotify',
           type: 'error',
           duration: 4000,
         })

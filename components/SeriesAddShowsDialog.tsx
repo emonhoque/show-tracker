@@ -115,7 +115,7 @@ function Form({ open, onOpenChange, seriesId, seriesName, onAdded }: Props) {
         <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>
           <Button type="button" onClick={() => void save()} disabled={saving || selected.size === 0} className="w-full sm:w-auto">
-            {saving ? 'Adding...' : selected.size > 0 ? `Add ${selected.size} show${selected.size === 1 ? '' : 's'}` : 'Add shows'}
+            {saving ? 'Adding…' : selected.size > 0 ? `Add ${selected.size} show${selected.size === 1 ? '' : 's'}` : 'Add shows'}
           </Button>
         </DialogFooter>
       </DialogContent>

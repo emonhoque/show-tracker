@@ -20,7 +20,7 @@ export default async function ChooseUsername({ searchParams }: { searchParams: P
 
   return (
     <AuthScreen onboarding title="Choose your username"
-      description="Members now have a profile page, found by username. Choose yours to continue.">
+      description="Your username is how other members find your profile. Choose one to continue.">
       {profile ? <UsernameForm next={next} /> : (
         <Alert tone="danger">Your member profile is unavailable. Contact an administrator if this persists.</Alert>
       )}

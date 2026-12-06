@@ -309,8 +309,7 @@ export default function ShowsPage() {
   const handleShowAdded = async () => {
     // Show success toast
     showToast({
-      title: 'Show Created',
-      description: 'Your new show has been added successfully!',
+      title: 'Show added',
       type: 'success',
       duration: 4000
     })
@@ -360,8 +359,8 @@ export default function ShowsPage() {
     
     // Show success toast
     showToast({
-      title: 'Show Duplicated',
-      description: `"${duplicatedShow.title}" has been duplicated successfully!`,
+      title: 'Show duplicated',
+      description: `Created a copy of “${duplicatedShow.title}”.`,
       type: 'success',
       duration: 4000
     })
@@ -393,7 +392,7 @@ export default function ShowsPage() {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
           <Spinner size="lg" className="mx-auto" />
-          <p className="mt-2 text-muted-foreground">Loading...</p>
+          <p className="mt-2 text-muted-foreground">Loading…</p>
         </div>
       </div>
     )
@@ -454,7 +453,7 @@ export default function ShowsPage() {
     <main id="main-content" tabIndex={-1} className="show-page">
       <PageTitleBar
         title="Shows"
-        actions={<Button type="button" onClick={() => setShowAddModal(true)}><Plus aria-hidden="true" />Add Show</Button>}
+        actions={<Button type="button" onClick={() => setShowAddModal(true)}><Plus aria-hidden="true" />Add show</Button>}
       />
       {isOffline && <p role="status" className="mb-3 text-sm text-rsvp-maybe">You’re offline. Some features may be unavailable.</p>}
 
@@ -500,7 +499,7 @@ export default function ShowsPage() {
             <div role="alert" className="mt-4 flex items-center gap-3">
               <p className="text-sm text-muted-foreground">Could not load {loadError === 'more' ? 'more shows' : 'shows'}.</p>
               <Button type="button" variant="outline" size="sm"
-                onClick={() => void (loadError === 'more' ? loadMorePastShows() : fetchShows())}>Retry</Button>
+                onClick={() => void (loadError === 'more' ? loadMorePastShows() : fetchShows())}>Try again</Button>
             </div>
           ) : null}
           {!loading && loadError !== 'initial' && (

@@ -10,7 +10,7 @@ const messages: Record<string, string> = {
   signup_not_allowed: 'New registrations are unavailable. Existing members can still sign in.',
   oauth_cancelled: 'Sign-in was cancelled. Choose a sign-in method to try again.',
   oauth_email_required: verifiedEmailRequired,
-  auth_callback_failed: 'Sign-in could not be completed. Please try again.',
+  auth_callback_failed: 'Sign-in could not be completed. Try again.',
 }
 
 export default async function Login({ searchParams }: PageProps<'/auth/login'>) {

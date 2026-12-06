@@ -20,7 +20,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const { data, error } = await query.order('date_time', { ascending: false }).order('id', { ascending: true }).limit(LIMIT)
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to search shows' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not search shows' }, { status: 500 })
     }
     return NextResponse.json({ shows: data ?? [] }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {

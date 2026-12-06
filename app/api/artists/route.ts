@@ -26,7 +26,7 @@ export async function GET() {
 
     if (error) {
       console.error('Error fetching artists:', error)
-      return NextResponse.json({ error: 'Failed to fetch artists' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load artists' }, { status: 500 })
     }
 
     return NextResponse.json(artists)
@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
       .maybeSingle()
     if (existingError) {
       console.error('Error reading artist identity:', existingError)
-      return NextResponse.json({ error: 'Failed to add artist' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not add artist' }, { status: 500 })
     }
 
     if (existingArtist) {
@@ -88,7 +88,7 @@ export async function POST(request: NextRequest) {
         .single()
       if (trackError || !tracked) {
         console.error('Error tracking artist:', trackError)
-        return NextResponse.json({ error: 'Failed to add artist' }, { status: 500 })
+        return NextResponse.json({ error: 'Could not add artist' }, { status: 500 })
       }
       // The auto-follow trigger fires on insert only. Starting to track an existing identity adds the same
       // placeholder the trigger would, unless the identity already has a Discord follow (kept when tracking stopped).
@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       console.error('Error creating artist:', error)
-      return NextResponse.json({ error: 'Failed to create artist' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not create artist' }, { status: 500 })
     }
 
     return NextResponse.json(newArtist)

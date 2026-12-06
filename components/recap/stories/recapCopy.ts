@@ -25,7 +25,7 @@ export function getIntroCopy(totalShows: number, year: number): { title: string;
   } else if (totalShows <= 19) {
     headline = 'What a year for live music'
   } else {
-    headline = 'You basically lived at shows'
+    headline = 'You were out all year'
   }
   
   const subtext = totalShows > 0 ? 'Tap through your year in shows' : 'Next year is wide open'
@@ -38,7 +38,7 @@ export function getIntroCopy(totalShows: number, year: number): { title: string;
 // ============================================
 
 export function getTotalShowsCopy(totalShows: number): { title: string; headline: string; subtext: string } {
-  const title = 'Total Shows'
+  const title = 'Total shows'
   const headline = `${totalShows}`
   
   let subtext: string
@@ -64,12 +64,12 @@ export function getTotalShowsCopy(totalShows: number): { title: string; headline
 // ============================================
 
 export function getMonthlyAvgCopy(avgPerMonth: number): { title: string; headline: string; subtext: string } {
-  const title = 'Monthly Average'
+  const title = 'Monthly average'
   const headline = avgPerMonth.toFixed(1)
   
   let subtext: string
   if (avgPerMonth < 0.5) {
-    subtext = 'More of a special occasion thing'
+    subtext = 'Saved for special occasions'
   } else if (avgPerMonth < 1.0) {
     subtext = 'Every now and then'
   } else if (avgPerMonth < 1.5) {
@@ -77,7 +77,7 @@ export function getMonthlyAvgCopy(avgPerMonth: number): { title: string; headlin
   } else if (avgPerMonth < 2.5) {
     subtext = 'Almost every other week'
   } else {
-    subtext = 'You were locked in'
+    subtext = 'Nearly every week'
   }
   
   return { title, headline, subtext }
@@ -91,7 +91,7 @@ export function getBusiestMonthCopy(
   busiestMonth: string,
   busiestMonthCount: number
 ): { title: string; headline: string; subtext: string } {
-  const title = 'Busiest Month'
+  const title = 'Busiest month'
   const headline = busiestMonth
   
   // Check for peak show season (Sep/Oct)
@@ -102,9 +102,9 @@ export function getBusiestMonthCopy(
   if (busiestMonthCount === 1) {
     subtext = isPeakSeason ? 'Right on schedule' : 'You picked your moment'
   } else if (busiestMonthCount === 2) {
-    subtext = isPeakSeason ? 'Peak season, peak you' : 'A good month to go out'
+    subtext = isPeakSeason ? 'Right in peak season' : 'A good month to go out'
   } else if (busiestMonthCount === 3) {
-    subtext = isPeakSeason ? 'Fall show season hit different' : 'You were in a groove'
+    subtext = isPeakSeason ? 'A busy fall' : 'You were in a groove'
   } else {
     subtext = isPeakSeason ? 'You owned the fall' : 'You were everywhere'
   }
@@ -120,7 +120,7 @@ export function getTopVenueCopy(
   topVenue: string,
   topVenueCount: number
 ): { title: string; headline: string; subtext: string } {
-  const title = 'Top Venue'
+  const title = 'Top venue'
   const headline = topVenue
   
   let subtext: string
@@ -129,7 +129,7 @@ export function getTopVenueCopy(
   } else if (topVenueCount === 2) {
     subtext = 'You came back for more'
   } else {
-    subtext = 'Basically your second home'
+    subtext = 'Your second home'
   }
   
   return { title, headline, subtext }
@@ -143,7 +143,7 @@ export function getRankingCopy(
   position: number,
   total: number
 ): { title: string; headline: string; subtext: string; footer: string } {
-  const title = 'Your Ranking'
+  const title = 'Your ranking'
   const headline = `#${position}`
   
   let subtext: string
@@ -170,7 +170,7 @@ export function getMonthlyChartCopy(
   monthlyCounts: readonly number[],
   busiestMonth: string
 ): { title: string; subtext: string } {
-  const title = 'Your Year in Shows'
+  const title = 'Your year in shows'
   
   const values = [...monthlyCounts]
   const nonZeroValues = values.filter(v => v > 0)
@@ -195,7 +195,7 @@ export function getMonthlyChartCopy(
   } else if (isEvenlySpread) {
     subtext = 'Pretty consistent all year'
   } else {
-    subtext = 'You had waves'
+    subtext = 'Busy stretches and quiet ones'
   }
   
   return { title, subtext }
@@ -206,7 +206,7 @@ export function getMonthlyChartCopy(
 // ============================================
 
 export function getTopArtistsCopy(): { title: string } {
-  return { title: 'Top Artists' }
+  return { title: 'Top artists' }
 }
 
 export function getArtistBadge(shows: number, isTopArtist: boolean): string | undefined {
@@ -229,7 +229,7 @@ export function getComparisonCopy(
   position: number,
   total: number
 ): { title: string; subtext: string } {
-  const title = 'How You Stack Up'
+  const title = 'How you compare'
   
   let subtext: string
   if (position === 1) {
@@ -260,7 +260,7 @@ export function getOutroCopy(year: number, totalShows: number): { title: string;
   } else if (totalShows <= 19) {
     headline = `${year} was loud`
   } else {
-    headline = `${year} went hard`
+    headline = `${year} was a big year`
   }
   
   const subtext = 'Share your recap'
@@ -285,7 +285,7 @@ export function generateCopySummary(recap: StoryRecap): string {
   if (recap.topArtists[0]) lines.push(`Most seen artist: ${recap.topArtists[0].name}`)
   if (recap.busiestMonth) lines.push(`Busiest month: ${recap.busiestMonth.month}`)
   if (recap.topVenue) lines.push(`Top venue: ${recap.topVenue.name}`)
-  if (recap.rank) lines.push(`Ranked ${recap.rank.tiedWith > 0 ? 'joint ' : ''}${ordinal(recap.rank.position)} out of ${recap.rank.total} attendees`)
+  if (recap.rank) lines.push(`Ranked ${ordinal(recap.rank.position)}${recap.rank.tiedWith > 0 ? ' (tied)' : ''} out of ${recap.rank.total} attendees`)
   return lines.join('\n')
 }
 

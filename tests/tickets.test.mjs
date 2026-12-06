@@ -380,7 +380,7 @@ test('route: a failed write reports an error, not a saved ticket, and maps datab
     failRpc = 'XX000'
     const response = await put(edit({ status: 'secured' }))
     assert.equal(response.status, 500)
-    assert.deepEqual(await response.json(), { error: 'Failed to save ticket status' }, 'no database detail leaks')
+    assert.deepEqual(await response.json(), { error: 'Could not save ticket status' }, 'no database detail leaks')
   } finally {
     console.error = errors
   }
@@ -575,7 +575,7 @@ test('Not Going: a failed save reports failure and changes neither the RSVP nor 
     failRsvp = code
     const response = await postRsvp('not_going')
     assert.equal(response.status, 500)
-    assert.deepEqual(await response.json(), { error: 'Failed to save RSVP' }, 'no database detail leaks and success is never reported')
+    assert.deepEqual(await response.json(), { error: 'Could not save RSVP' }, 'no database detail leaks and success is never reported')
   }
   failRsvp = null
   assert.equal(JSON.stringify(store), snapshot, 'RSVP and ticket status are exactly as before')

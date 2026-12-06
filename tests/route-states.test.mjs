@@ -129,7 +129,7 @@ const page = (path) => () => import(new URL(path, root).href)
 const alertText = (view) => view.container.querySelector('[role="alert"]')?.textContent ?? ''
 const none = { shows: [], pagination: { hasNext: false } }
 
-test('Shows: skeletons while loading, the empty message, and an error with a working Retry', async (t) => {
+test('Shows: skeletons while loading, the empty message, and an error with a working Try again', async (t) => {
   await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': pending, '/api/shows/past': pending }, async (view) => {
     assert.ok(view.has('[aria-label="Loading shows"]'), 'loading skeletons')
     assert.ok(!view.has('[role="alert"]'))
@@ -146,7 +146,7 @@ test('Shows: skeletons while loading, the empty message, and an error with a wor
     assert.match(alertText(view), /Could not load shows/)
     assert.doesNotMatch(view.text(), /No upcoming shows match/, 'a failed load is not shown as an empty list')
     working = true
-    await view.click('Retry')
+    await view.click('Try again')
     assert.ok(!view.has('[role="alert"]'))
     assert.match(view.text(), /No upcoming shows match/)
   })
@@ -159,7 +159,7 @@ test('My Shows: skeletons while loading, the empty state, and an error with a wo
     assert.ok(view.has('[data-slot="skeleton"]'))
   })
   await mount(t, page('app/my-profile/page.tsx'), { '/api/costs/summary': json(summary), '/api/costs/shows': json(shows) }, async (view) => {
-    assert.match(view.text(), /No Shows Yet/)
+    assert.match(view.text(), /No shows yet/)
     assert.ok(!view.has('[role="alert"]'))
   })
   // Either request failing is an error, never an empty history.
@@ -170,10 +170,10 @@ test('My Shows: skeletons while loading, the empty state, and an error with a wo
       '/api/costs/summary': route('/api/costs/summary', summary), '/api/costs/shows': route('/api/costs/shows', shows),
     }, async (view) => {
       assert.match(alertText(view), /Your shows could not be loaded/)
-      assert.doesNotMatch(view.text(), /No Shows Yet/, 'a failed load is not shown as an empty history')
+      assert.doesNotMatch(view.text(), /No shows yet/, 'a failed load is not shown as an empty history')
       working = true
       await view.click('Try again')
-      assert.match(view.text(), /No Shows Yet/)
+      assert.match(view.text(), /No shows yet/)
       assert.ok(!view.has('[role="alert"]'))
     })
   }
@@ -477,7 +477,7 @@ test('Merch: skeletons while loading, the empty state, and an error with a retry
   })
   let working = false
   await mount(t, page('app/my-profile/merch/page.tsx'), { '/api/merch': () => (working ? json({ items: [] }) : failure()) }, async (view) => {
-    assert.match(alertText(view), /Couldn't load your collection/)
+    assert.match(alertText(view), /Could not load your collection/)
     assert.doesNotMatch(view.text(), /No merch items yet/)
     working = true
     await view.click('Try again')
@@ -499,7 +499,7 @@ test('Music: loading status, the empty state, the unavailable notice and an erro
   })
   let working = false
   await mount(t, feed, { '/api/releases': () => (working ? json(empty) : failure()) }, async (view) => {
-    assert.match(alertText(view), /Couldn't load releases/)
+    assert.match(alertText(view), /Could not load releases/)
     assert.doesNotMatch(view.text(), /No recent releases/)
     working = true
     await view.click('Try again')
@@ -630,18 +630,18 @@ test('Music: the Refresh button reports success, partial failure, total failure 
   const results = (...statuses) => json({ totalArtists: statuses.length, totalNewReleases: 0, results: statuses.map((status) => ({ artist: 'x', status })) })
 
   const ok = await refresh(() => results('success', 'no_new_releases'))()
-  assert.deepEqual(ok.map((toast) => [toast.title, toast.type]), [['Refresh Complete', 'success']])
+  assert.deepEqual(ok.map((toast) => [toast.title, toast.type]), [['Refresh complete', 'success']])
   const partial = await refresh(() => results('success', 'error', 'success'))()
-  assert.deepEqual(partial.map((toast) => [toast.title, toast.type]), [['Refresh Partly Complete', 'info']])
+  assert.deepEqual(partial.map((toast) => [toast.title, toast.type]), [['Refresh partly complete', 'info']])
   assert.match(partial[0].description, /1 of 3 artists could not be checked/)
   const all = await refresh(() => results('error', 'error'))()
-  assert.deepEqual(all.map((toast) => [toast.title, toast.type]), [['Refresh Failed', 'error']])
-  const unconfigured = await refresh(() => json({ error: 'Spotify API not configured' }, 503))()
-  assert.deepEqual(unconfigured.map((toast) => [toast.title, toast.description]), [['Refresh Failed', 'Spotify API not configured']])
+  assert.deepEqual(all.map((toast) => [toast.title, toast.type]), [['Refresh failed', 'error']])
+  const unconfigured = await refresh(() => json({ error: 'Spotify is not configured' }, 503))()
+  assert.deepEqual(unconfigured.map((toast) => [toast.title, toast.description]), [['Refresh failed', 'Spotify is not configured']])
   const broken = await refresh(() => json({ error: 'Internal server error' }, 500))()
-  assert.deepEqual(broken.map((toast) => [toast.title, toast.type]), [['Refresh Failed', 'error']])
+  assert.deepEqual(broken.map((toast) => [toast.title, toast.type]), [['Refresh failed', 'error']])
   const noArtists = await refresh(() => json({ message: 'No artists found' }))()
-  assert.deepEqual(noArtists.map((toast) => toast.title), ['Refresh Complete'], 'no artists to check is not a failure')
+  assert.deepEqual(noArtists.map((toast) => toast.title), ['Refresh complete'], 'no artists to check is not a failure')
   delete globalThis.routeStatesToasts
 })
 

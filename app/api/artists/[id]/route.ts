@@ -34,7 +34,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const { data: artist, error } = await supabase.from('artists').select(ARTIST_IDENTITY_COLUMNS).eq('id', id).maybeSingle()
     if (error) {
       console.error('Error reading artist:', error)
-      return NextResponse.json({ error: 'Failed to fetch artist' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load artist' }, { status: 500 })
     }
     if (!artist) return NextResponse.json({ error: 'Artist not found' }, { status: 404 })
 
@@ -42,7 +42,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       .from('show_lineup').select('show_id, billing').eq('artist_id', id).limit(MAX_SHOWS * 2)
     if (lineupError) {
       console.error('Error reading lineups:', lineupError)
-      return NextResponse.json({ error: 'Failed to fetch artist shows' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load artist shows' }, { status: 500 })
     }
     const showIds = [...new Set((lineup ?? []).map((row) => row.show_id as string))].slice(0, MAX_SHOWS)
 
@@ -57,7 +57,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
         .order('id', { ascending: true })
       if (showsError) {
         console.error('Error reading artist shows:', showsError)
-        return NextResponse.json({ error: 'Failed to fetch artist shows' }, { status: 500 })
+        return NextResponse.json({ error: 'Could not load artist shows' }, { status: 500 })
       }
       rows = (data ?? []) as unknown as Array<Record<string, unknown>>
     }

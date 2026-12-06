@@ -61,21 +61,21 @@ export function AddCostRow({ showId, onCostAdded }: AddCostRowProps) {
 
       if (!res.ok) {
         const data = await res.json()
-        throw new Error(data.error || 'Failed to add cost')
+        throw new Error(data.error || 'Could not add the expense')
       }
 
       const newCost = await res.json()
       onCostAdded(newCost)
-      showToast({ title: 'Cost added', type: 'success' })
+      showToast({ title: 'Expense added', type: 'success' })
 
       setAmount('')
       setNote('')
       setError(null)
       setTimeout(() => amountRef.current?.focus(), 50)
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to add cost'
+      const message = err instanceof Error ? err.message : 'Could not add the expense'
       setError(message)
-      showToast({ title: 'Error', description: message, type: 'error' })
+      showToast({ title: 'Expense not saved', description: message, type: 'error' })
     } finally {
       setSubmitting(false)
     }
@@ -159,7 +159,7 @@ export function AddCostRow({ showId, onCostAdded }: AddCostRowProps) {
         />
 
         <IconButton
-          label="Add cost"
+          label="Add expense"
           variant="default"
           onClick={handleSubmit}
           loading={submitting}
@@ -226,16 +226,16 @@ export function EditCostRow({ cost, onCostUpdated, onCancel }: EditCostRowProps)
 
       if (!res.ok) {
         const data = await res.json()
-        throw new Error(data.error || 'Failed to update cost')
+        throw new Error(data.error || 'Could not update the expense')
       }
 
       const updatedCost = await res.json()
       onCostUpdated(updatedCost)
-      showToast({ title: 'Cost updated', type: 'success' })
+      showToast({ title: 'Expense updated', type: 'success' })
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to update cost'
+      const message = err instanceof Error ? err.message : 'Could not update the expense'
       setError(message)
-      showToast({ title: 'Error', description: message, type: 'error' })
+      showToast({ title: 'Expense not saved', description: message, type: 'error' })
     } finally {
       setSubmitting(false)
     }
@@ -334,15 +334,15 @@ export function DeleteCostDialog({ open, onOpenChange, cost, onDeleted }: Delete
 
       if (!res.ok) {
         const data = await res.json()
-        throw new Error(data.error || 'Failed to delete cost')
+        throw new Error(data.error || 'Could not delete the expense')
       }
 
       onDeleted(cost.id)
       onOpenChange(false)
-      showToast({ title: 'Cost deleted', type: 'success' })
+      showToast({ title: 'Expense deleted', type: 'success' })
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to delete cost'
-      showToast({ title: 'Error', description: message, type: 'error' })
+      const message = err instanceof Error ? err.message : 'Could not delete the expense'
+      showToast({ title: 'Expense not deleted', description: message, type: 'error' })
     } finally {
       setLoading(false)
     }
@@ -352,18 +352,18 @@ export function DeleteCostDialog({ open, onOpenChange, cost, onDeleted }: Delete
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Delete Cost"
+      title="Delete expense?"
       description={
         cost && (
           <>
-            Are you sure you want to delete this {getCategoryLabel(cost.category)} cost of{' '}
-            <strong><PrivateValue size="sm">{formatMinorUnits(cost.amount_minor)}</PrivateValue></strong>?
-            This action cannot be undone.
+            This {getCategoryLabel(cost.category)} expense of{' '}
+            <strong><PrivateValue size="sm">{formatMinorUnits(cost.amount_minor)}</PrivateValue></strong>{' '}
+            will be deleted. This cannot be undone.
           </>
         )
       }
       confirmLabel="Delete"
-      loadingLabel="Deleting..."
+      loadingLabel="Deleting…"
       loading={loading}
       onConfirm={handleConfirm}
     />
@@ -403,10 +403,10 @@ export function CostItemRow({ cost, onUpdated, onDelete }: CostItemRowProps) {
           <PrivateValue size="sm">{formatMinorUnits(cost.amount_minor)}</PrivateValue>
         </span>
         <div className="flex gap-1 opacity-100 transition-opacity sm:opacity-0 sm:focus-within:opacity-100 sm:group-hover:opacity-100">
-          <IconButton label="Edit cost" size="icon-sm" onClick={() => setEditing(true)} className="text-muted-foreground">
+          <IconButton label="Edit expense" size="icon-sm" onClick={() => setEditing(true)} className="text-muted-foreground">
             <Pencil />
           </IconButton>
-          <IconButton label="Delete cost" size="icon-sm" onClick={() => onDelete(cost)} className="text-muted-foreground hover:bg-danger/12 hover:text-danger">
+          <IconButton label="Delete expense" size="icon-sm" onClick={() => onDelete(cost)} className="text-muted-foreground hover:bg-danger/12 hover:text-danger">
             <Trash2 />
           </IconButton>
         </div>
@@ -451,7 +451,7 @@ export function showStatusLabel(isPast: boolean, status: MyShowStatus): string |
   if (status === 'going') return null
   if (isPast) return 'Not attended'
   if (status === 'maybe') return 'Maybe'
-  if (status === 'not_going') return 'Not going'
+  if (status === 'not_going') return 'Not Going'
   return 'No RSVP'
 }
 
@@ -595,7 +595,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
               <div className="px-4 py-3 border-b border-border">
                 <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-2">
                   <Users className="w-3.5 h-3.5" />
-                  {isPast ? 'Who Went' : 'Who\'s Going'}
+                  {isPast ? 'Who went' : 'Who’s going'}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {attendees.map((name, index) => (

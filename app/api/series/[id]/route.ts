@@ -24,7 +24,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     const { data: series, error } = await supabase.from('show_series').select(SERIES_COLUMNS).eq('id', id.data).maybeSingle()
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to fetch series' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load series' }, { status: 500 })
     }
     if (!series) return NextResponse.json({ error: 'Series not found' }, { status: 404 })
 
@@ -37,7 +37,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
       .order('id', { ascending: true })
     if (showsError) {
       console.error('Database error:', showsError)
-      return NextResponse.json({ error: 'Failed to fetch series shows' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load series shows' }, { status: 500 })
     }
     const shows = await shapeShows(supabase, (rows ?? []) as unknown as Parameters<typeof shapeShows>[1], user.id)
     return NextResponse.json({ series, shows }, { headers: PRIVATE })
@@ -66,7 +66,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     const { data, error } = await supabase.from('show_series').update(parsed.data).eq('id', id.data).select(SERIES_COLUMNS).maybeSingle()
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to update series' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not update series' }, { status: 500 })
     }
     if (!data) return NextResponse.json({ error: 'Series not found' }, { status: 404 })
     return NextResponse.json({ series: data }, { headers: PRIVATE })
@@ -90,7 +90,7 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
     const { data, error } = await supabase.from('show_series').delete().eq('id', id.data).select('id')
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to delete series' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not delete series' }, { status: 500 })
     }
     if ((data?.length ?? 0) === 0) {
       // Nothing deleted: it is gone already, or RLS withheld the delete from a non-admin.

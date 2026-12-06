@@ -43,7 +43,7 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
         if (response.status === 503) {
           setSpotifyError(errorData.error || 'Artist search is unavailable right now')
           showToast({
-            title: 'Search Failed',
+            title: 'Search failed',
             description: errorData.error || 'Artist search is unavailable right now',
             type: 'error',
             duration: 4000
@@ -51,8 +51,8 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
         } else {
           console.error('Search failed', response.status, response.statusText)
           showToast({
-            title: 'Search Failed',
-            description: errorData.error || 'Failed to search for artists',
+            title: 'Search failed',
+            description: errorData.error || 'Could not search for artists',
             type: 'error',
             duration: 4000
           })
@@ -61,8 +61,8 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
     } catch (error) {
       console.error('Search error:', error)
       showToast({
-        title: 'Search Failed',
-        description: 'Network error. Please check your connection.',
+        title: 'Search failed',
+        description: 'Check your connection and try again.',
         type: 'error',
         duration: 4000
       })
@@ -91,8 +91,8 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
         
         // Show success toast
         showToast({
-          title: 'Artist Added',
-          description: `"${spotifyArtist.name}" was added to the community feed`,
+          title: 'Artist added',
+          description: `“${spotifyArtist.name}” was added to the community feed.`,
           type: 'success',
           duration: 4000
         })
@@ -106,7 +106,7 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
         if (response.status === 503) {
           setSpotifyError(errorData.error || 'Artist search is unavailable right now')
           showToast({
-            title: 'Add Failed',
+            title: 'Add failed',
             description: errorData.error || 'Artist search is unavailable right now',
             type: 'error',
             duration: 4000
@@ -114,8 +114,8 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
         } else {
           console.error('Failed to add artist')
           showToast({
-            title: 'Add Failed',
-            description: errorData.error || 'Failed to add artist',
+            title: 'Add failed',
+            description: errorData.error || 'Could not add artist',
             type: 'error',
             duration: 4000
           })
@@ -124,8 +124,8 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
     } catch (error) {
       console.error('Add artist error:', error)
       showToast({
-        title: 'Add Failed',
-        description: 'Failed to add artist',
+        title: 'Add failed',
+        description: 'Could not add artist',
         type: 'error',
         duration: 4000
       })
@@ -139,12 +139,12 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
       <DialogTrigger asChild>
         <ActionButton type="button" variant="default">
           <Plus aria-hidden="true" className="h-4 w-4" />
-          Add Artist
+          Add artist
         </ActionButton>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add Artist</DialogTitle>
+          <DialogTitle>Add artist</DialogTitle>
           <DialogDescription>Search Spotify for an artist to track in the community release feed.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -172,7 +172,7 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
               {isSearching && (
                 <div role="status" className="text-center py-4">
                   <Spinner className="mx-auto" />
-                  <p className="text-sm text-muted-foreground mt-2">Searching...</p>
+                  <p className="text-sm text-muted-foreground mt-2">Searching…</p>
                 </div>
               )}
 

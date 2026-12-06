@@ -80,7 +80,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
 
     // Validate required fields
     if (!formData.title || !formData.date_local || !formData.time_local || !formData.city || !formData.venue) {
-      setError('Please fill in all required fields')
+      setError('Fill in all required fields')
       return
     }
 
@@ -100,7 +100,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
         
         if (!uploadResponse.ok) {
           const errorData = await uploadResponse.json()
-          throw new Error(errorData.error || 'Failed to upload poster')
+          throw new Error(errorData.error || 'Could not upload poster')
         }
         
         const uploadData = await uploadResponse.json()
@@ -116,7 +116,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
 
       if (!response.ok) {
         const errorData = await response.json()
-        throw new Error(errorData.error || 'Failed to update show')
+        throw new Error(errorData.error || 'Could not update show')
       }
 
       // Close modal and refresh
@@ -124,7 +124,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       onShowUpdated()
     } catch (error) {
       console.error('Error updating show:', error)
-      const message = error instanceof Error ? error.message : 'Failed to update show'
+      const message = error instanceof Error ? error.message : 'Could not update show'
       setError(createdSeries && createdSeries.id === formData.series_id
         ? `${message} The series “${createdSeries.name}” was created and is still selected, so saving again adds this show to it.`
         : message)
@@ -224,7 +224,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       <DialogContent className="w-[95vw] max-w-md mx-auto h-[85vh] sm:h-[90vh] flex flex-col">
         <form onSubmit={handleSubmit} className="flex flex-col h-full">
           <DialogHeader className="flex-shrink-0">
-            <DialogTitle className="text-lg">Edit Show</DialogTitle>
+            <DialogTitle className="text-lg">Edit show</DialogTitle>
             <DialogDescription className="text-sm">
               Update the show details. All fields marked with * are required.
             </DialogDescription>
@@ -301,7 +301,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
             )}
             
             {isPast && (
-              <Field label="Google Photos Invite">
+              <Field label="Google Photos invite">
                 <Input
                   type="url"
                   value={formData.google_photos_url}
@@ -314,7 +314,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
             {!isPast && (
               <ImageDropzone
                 id="poster-upload-edit"
-                label="Poster Image"
+                label="Poster"
                 hint="JPEG, PNG, WebP (max 10MB)"
                 previewUrl={previewUrl}
                 hasImage={Boolean(selectedFile || previewUrl)}
@@ -328,7 +328,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
                 <Textarea
                   value={formData.notes}
                   onChange={(e) => handleChange('notes', e.target.value)}
-                  placeholder="Additional information..."
+                  placeholder="Additional information…"
                   className="resize-none"
                   rows={3}
                 />
@@ -350,7 +350,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
               Cancel
             </Button>
             <Button type="submit" disabled={saving || uploading} className="w-full sm:w-auto">
-              {uploading ? 'Uploading...' : saving ? 'Saving...' : 'Update Show'}
+              {uploading ? 'Uploading…' : saving ? 'Saving…' : 'Save changes'}
             </Button>
           </DialogFooter>
         </form>

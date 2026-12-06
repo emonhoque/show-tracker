@@ -45,17 +45,17 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
       showToast({ title: 'Show info copied', type: 'success' })
     } catch (error) {
       console.error('Failed to copy text:', error)
-      showToast({ title: 'Copy Failed', description: 'Failed to copy show info', type: 'error', duration: 3000 })
+      showToast({ title: 'Copy failed', description: 'Could not copy show info', type: 'error', duration: 3000 })
     }
   }
 
   const handleCopyLink = async () => {
     try {
       await navigator.clipboard.writeText(showUrl(window.location.origin, show.id))
-      showToast({ title: 'Link Copied', description: 'Show link copied to clipboard', type: 'success', duration: 3000 })
+      showToast({ title: 'Link copied', type: 'success', duration: 3000 })
     } catch (error) {
       console.error('Failed to copy link:', error)
-      showToast({ title: 'Copy Failed', description: 'Failed to copy show link', type: 'error', duration: 3000 })
+      showToast({ title: 'Copy failed', description: 'Could not copy show link', type: 'error', duration: 3000 })
     }
   }
 
@@ -69,13 +69,13 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
       })
       if (!response.ok) {
         const error = await response.json()
-        showToast({ title: 'Duplicate Failed', description: error.error || 'Failed to duplicate show', type: 'error', duration: 4000 })
+        showToast({ title: 'Duplicate failed', description: error.error || 'Could not duplicate show', type: 'error', duration: 4000 })
         return
       }
       onDuplicate(await response.json())
     } catch (error) {
       console.error('Error duplicating show:', error)
-      showToast({ title: 'Duplicate Failed', description: 'Failed to duplicate show', type: 'error', duration: 4000 })
+      showToast({ title: 'Duplicate failed', description: 'Could not duplicate show', type: 'error', duration: 4000 })
     } finally {
       setLoading(false)
     }
@@ -94,7 +94,7 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
         })
         if (!response.ok) {
           const error = await response.json()
-          showToast({ title: 'RSVP Failed', description: error.error || 'Failed to save RSVP', type: 'error', duration: 4000 })
+          showToast({ title: 'RSVP failed', description: error.error || 'Could not save RSVP', type: 'error', duration: 4000 })
           return
         }
       } else {
@@ -106,7 +106,7 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
         })
         if (!response.ok) {
           const error = await response.json()
-          showToast({ title: 'RSVP Failed', description: error.error || 'Failed to remove RSVP', type: 'error', duration: 4000 })
+          showToast({ title: 'RSVP failed', description: error.error || 'Could not remove RSVP', type: 'error', duration: 4000 })
           return
         }
       }
@@ -118,7 +118,7 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
       await onRSVPUpdate?.(status)
     } catch (error) {
       console.error('Error saving RSVP:', error)
-      showToast({ title: 'RSVP Failed', description: 'Failed to save RSVP', type: 'error', duration: 4000 })
+      showToast({ title: 'RSVP failed', description: 'Could not save RSVP', type: 'error', duration: 4000 })
     } finally {
       setLoading(false)
     }

@@ -12,8 +12,8 @@ async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
   try {
     if (!isSpotifyConfigured) {
       return NextResponse.json({ 
-        error: 'Spotify API not configured',
-        message: 'Please add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to your environment variables to use this feature.'
+        error: 'Spotify is not configured',
+        message: 'Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to use this feature.'
       }, { status: 503 })
     }
 
@@ -25,7 +25,7 @@ async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
 
     if (artistsError) {
       console.error('Error fetching artists:', artistsError)
-      return NextResponse.json({ error: 'Failed to fetch artists' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load artists' }, { status: 500 })
     }
 
     if (!artists || artists.length === 0) {
@@ -161,7 +161,7 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       console.error('Error fetching releases:', error)
-      return NextResponse.json({ error: 'Failed to fetch releases' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load releases' }, { status: 500 })
     }
 
     const releases = (rows ?? []).map((row) => {
@@ -199,8 +199,8 @@ export async function POST(request: NextRequest) {
 
     if (!isSpotifyConfigured) {
       return NextResponse.json({ 
-        error: 'Spotify API not configured',
-        message: 'Please add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to your environment variables to use this feature.'
+        error: 'Spotify is not configured',
+        message: 'Set SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to use this feature.'
       }, { status: 503 })
     }
 
@@ -263,7 +263,7 @@ export async function POST(request: NextRequest) {
 
     if (insertError) {
       console.error('Error inserting releases:', insertError)
-      return NextResponse.json({ error: 'Failed to insert releases' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not save releases' }, { status: 500 })
     }
 
     // Update artist's last_checked timestamp

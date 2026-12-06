@@ -68,7 +68,7 @@ export async function signOut() {
   const { supabase, user } = await getAuthenticatedUser()
   if (user) {
     const { error } = await supabase.auth.signOut()
-    if (error) return 'Could not sign out. Please try again.'
+    if (error) return 'Could not sign out. Try again.'
   }
   // The next member to sign in on this device must not inherit these preferences (SEC-022).
   const cookieStore = await cookies()
@@ -118,7 +118,7 @@ export async function startOAuth(_: string, form: FormData) {
   const supabase = await createSupabaseServerClient()
   // Supabase requests Discord's identify and email scopes by default.
   const { data, error } = await supabase.auth.signInWithOAuth({ provider: provider.data, options: { redirectTo: callback.href } })
-  if (error || !data.url) return `${oauthProviders[provider.data]} sign-in is unavailable. Please try again later.`
+  if (error || !data.url) return `${oauthProviders[provider.data]} sign-in is unavailable. Try again later.`
   redirect(data.url)
 }
 
@@ -127,7 +127,7 @@ export async function forgotPassword(_: string, form: FormData) {
   if (!email.success) return 'Enter a valid email address.'
   const supabase = await createSupabaseServerClient()
   const { error } = await supabase.auth.resetPasswordForEmail(email.data)
-  if (error && error.status !== 400) return 'Could not request a reset email. Please try again later.'
+  if (error && error.status !== 400) return 'Could not request a reset email. Try again later.'
   redirect('/auth/verify-email?purpose=recovery')
 }
 

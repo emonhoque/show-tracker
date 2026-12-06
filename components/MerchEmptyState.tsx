@@ -27,8 +27,8 @@ export function MerchEmptyState({ onAddItem, filtered = false, onClearFilters }:
     <EmptyState
       icon={ShoppingBag}
       title="No merch items yet"
-      description="Start tracking your concert merch collection by adding your first item."
-      actionLabel={onAddItem ? 'Add First Item' : undefined}
+      description="Add an item to start tracking your merch collection."
+      actionLabel={onAddItem ? 'Add your first item' : undefined}
       onAction={onAddItem}
     />
   )

@@ -15,15 +15,14 @@ export function DeleteConfirmDialog({ open, onOpenChange, showTitle, onConfirm, 
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Delete Show"
+      title="Delete show?"
       description={
         <>
-          Are you sure you want to delete <strong>&ldquo;{showTitle}&rdquo;</strong>? This action cannot be undone
-          and will also delete all RSVPs for this show.
+          <strong>&ldquo;{showTitle}&rdquo;</strong> and all of its RSVPs will be deleted. This cannot be undone.
         </>
       }
-      confirmLabel="Delete Show"
-      loadingLabel="Deleting..."
+      confirmLabel="Delete show"
+      loadingLabel="Deleting…"
       loading={loading}
       onConfirm={onConfirm}
     />

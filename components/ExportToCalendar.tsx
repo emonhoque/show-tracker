@@ -46,8 +46,8 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
         const errorMessage = validation.errors.join(', ')
         setValidationError(errorMessage)
         showToast({
-          title: 'Export Failed',
-          description: `Cannot export: ${errorMessage}`,
+          title: 'Export failed',
+          description: `${errorMessage}`,
           type: 'error',
           duration: 5000
         })
@@ -81,10 +81,10 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
       setIsOpen(false)
     } catch (error) {
       console.error('Export error:', error)
-      const errorMessage = error instanceof Error ? error.message : 'Failed to export to calendar'
+      const errorMessage = error instanceof Error ? error.message : 'Could not export to calendar'
       setValidationError(errorMessage)
       showToast({
-        title: 'Export Failed',
+        title: 'Export failed',
         description: errorMessage,
         type: 'error',
         duration: 5000

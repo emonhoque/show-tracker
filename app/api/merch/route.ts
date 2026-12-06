@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
 
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to fetch merch' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load merch' }, { status: 500 })
     }
 
     // Fetch images for all items
@@ -263,7 +263,7 @@ export async function POST(request: NextRequest) {
 
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to create merch item' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not create merch item' }, { status: 500 })
     }
 
     // Insert images if provided

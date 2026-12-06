@@ -72,12 +72,12 @@ function MerchContent() {
 
     try {
       const res = await fetch('/api/merch')
-      if (!res.ok) throw new Error('Failed to load merch')
+      if (!res.ok) throw new Error('Your collection could not be loaded.')
 
       const data = await res.json()
       setAllItems(data.items || [])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load merch')
+      setError(err instanceof Error ? err.message : 'Your collection could not be loaded.')
     } finally {
       setLoading(false)
     }
@@ -158,7 +158,7 @@ function MerchContent() {
 
     try {
       const res = await fetch(`/api/merch/${deletingItemId}`, { method: 'DELETE' })
-      if (!res.ok) throw new Error('Failed to delete item')
+      if (!res.ok) throw new Error('Could not delete item')
 
       showToast({ title: 'Item deleted', type: 'success' })
       setShowDeleteDialog(false)
@@ -166,7 +166,7 @@ function MerchContent() {
       fetchMerch()
       fetchStats()
     } catch {
-      showToast({ title: 'Error', description: 'Failed to delete item', type: 'error' })
+      showToast({ title: 'Delete failed', description: 'Could not delete the item.', type: 'error' })
     } finally {
       setDeleting(false)
     }

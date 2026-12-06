@@ -119,7 +119,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
         
         if (!uploadResponse.ok) {
           const errorData = await uploadResponse.json()
-          throw new Error(errorData.error || 'Failed to upload poster')
+          throw new Error(errorData.error || 'Could not upload poster')
         }
         
         const uploadData = await uploadResponse.json()
@@ -135,7 +135,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
 
       if (!response.ok) {
         const errorData = await response.json()
-        throw new Error(errorData.error || 'Failed to create show')
+        throw new Error(errorData.error || 'Could not create show')
       }
 
       // Reset form and close modal
@@ -159,7 +159,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
       onShowAdded()
     } catch (error) {
       console.error('Error creating show:', error)
-      const message = error instanceof Error ? error.message : 'Failed to create show'
+      const message = error instanceof Error ? error.message : 'Could not create show'
       // A series made from this form already exists even though the show did not save: say so, and keep it selected.
       setError(createdSeries && createdSeries.id === formData.series_id
         ? `${message} The series “${createdSeries.name}” was created and is still selected, so saving again adds this show to it.`
@@ -260,7 +260,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
       <DialogContent className="w-[95vw] max-w-md mx-auto h-[85vh] sm:h-[90vh] flex flex-col">
         <form onSubmit={handleSubmit} className="flex flex-col h-full">
           <DialogHeader className="flex-shrink-0">
-            <DialogTitle className="text-lg">Add New Show</DialogTitle>
+            <DialogTitle className="text-lg">Add show</DialogTitle>
             <DialogDescription className="text-sm">
               Create a new show for the group. All fields marked with * are required.
             </DialogDescription>
@@ -334,7 +334,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
             
             <ImageDropzone
                 id="poster-upload"
-                label="Poster Image"
+                label="Poster"
                 hint="JPEG, PNG, WebP (max 10MB)"
                 previewUrl={previewUrl}
                 hasImage={Boolean(selectedFile || previewUrl)}
@@ -347,7 +347,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
                 <Textarea
                   value={formData.notes}
                   onChange={(e) => handleChange('notes', e.target.value)}
-                  placeholder="Additional information..."
+                  placeholder="Additional information…"
                   className="resize-none"
                   rows={3}
                 />
@@ -369,7 +369,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
               Cancel
             </Button>
             <Button type="submit" disabled={saving || uploading} className="w-full sm:w-auto">
-              {uploading ? 'Uploading...' : saving ? 'Saving...' : 'Add Show'}
+              {uploading ? 'Uploading…' : saving ? 'Saving…' : 'Add show'}
             </Button>
           </DialogFooter>
         </form>

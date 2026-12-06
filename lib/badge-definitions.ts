@@ -80,7 +80,7 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     key: 'shows_5',
     name: 'Getting Hooked',
-    description: '5 shows deep — no turning back now.',
+    description: '5 shows deep. No turning back now.',
     category: 'attendance',
     scope: 'lifetime',
     criteria: 'Attend 5 past shows.',
@@ -98,7 +98,7 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     key: 'shows_25',
     name: 'Veteran',
-    description: '25 shows — you\'ve earned your stripes.',
+    description: '25 shows. You\'ve earned your stripes.',
     category: 'attendance',
     scope: 'lifetime',
     criteria: 'Attend 25 past shows.',
@@ -145,7 +145,7 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     key: 'venue_master',
     name: '50 Venues',
-    description: '50 venues — you\'ve got a map full of pins.',
+    description: '50 venues. A map full of pins.',
     category: 'venues',
     scope: 'lifetime',
     criteria: '50+ distinct venues across all attended shows.',
@@ -183,7 +183,7 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     key: 'diverse_taste_50',
     name: 'Music Encyclopedia',
-    description: '50 unique artists — your taste is massive.',
+    description: '50 unique artists. Wide-ranging taste.',
     category: 'artists',
     scope: 'lifetime',
     criteria: '50+ distinct artist names across all attended shows.',
@@ -192,7 +192,7 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     key: 'diverse_taste_100',
     name: 'Walking Festival',
-    description: '100 unique artists. You ARE a festival lineup.',
+    description: '100 unique artists. That is a festival lineup.',
     category: 'artists',
     scope: 'lifetime',
     criteria: '100+ distinct artist names across all attended shows.',
@@ -201,7 +201,7 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     key: 'diverse_taste_250',
     name: 'Human Algorithm',
-    description: '250 unique artists. Spotify could never.',
+    description: '250 unique artists. Few playlists go that deep.',
     category: 'artists',
     scope: 'lifetime',
     criteria: '250+ distinct artist names across all attended shows.',
@@ -210,7 +210,7 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     key: 'diverse_taste_500',
     name: 'Genre Doesn\'t Exist',
-    description: '500 unique artists. You\'ve transcended taste.',
+    description: '500 unique artists. Remarkable range.',
     category: 'artists',
     scope: 'lifetime',
     criteria: '500+ distinct artist names across all attended shows.',
@@ -418,7 +418,7 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     key: 'merch_25',
     name: 'Hoarder',
-    description: '25 items — you might need more closet space.',
+    description: '25 items. You might need more closet space.',
     category: 'merch',
     scope: 'lifetime',
     criteria: 'Own 25+ merch items.',
@@ -427,7 +427,7 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
   {
     key: 'merch_50',
     name: 'Walking Merch Booth',
-    description: '50 pieces. You ARE the merch table.',
+    description: '50 pieces. You could run the merch table.',
     category: 'merch',
     scope: 'lifetime',
     criteria: 'Own 50+ merch items.',

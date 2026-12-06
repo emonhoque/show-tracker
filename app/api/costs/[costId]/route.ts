@@ -71,7 +71,7 @@ export async function PATCH(
 
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to update cost' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not update the expense' }, { status: 500 })
     }
 
     return NextResponse.json(data)
@@ -116,7 +116,7 @@ export async function DELETE(
 
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Failed to delete cost' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not delete the expense' }, { status: 500 })
     }
 
     return NextResponse.json({ success: true })

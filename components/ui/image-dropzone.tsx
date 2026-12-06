@@ -72,7 +72,7 @@ function ImageDropzone({
           <div className="flex gap-2">
             <input id={`${id}-change`} type="file" accept="image/*" onChange={onSelect} className="sr-only peer" />
             <Button asChild variant="outline" className="flex-1 peer-focus-visible:outline-2 focus-visible:outline-solid peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
-              <label htmlFor={`${id}-change`}>Change Image</label>
+              <label htmlFor={`${id}-change`}>Change image</label>
             </Button>
             <Button type="button" variant="outline" onClick={onRemove} className="text-danger">
               Remove

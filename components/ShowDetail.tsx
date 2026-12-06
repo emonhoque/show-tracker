@@ -103,7 +103,7 @@ export function ShowDetail({ showId }: { showId: string }) {
           onRSVPUpdate={async (status) => { patchShow(current => afterRsvp(current, status ?? null)); await refreshAttendance() }}
           onTicketUpdate={async (myTicket: MyTicket) => { patchShow(current => ({ ...current, myTicket })); await refreshAttendance() }}
           onDuplicate={(duplicate) => {
-            showToast({ title: 'Show Duplicated', description: `“${duplicate.title}” has been duplicated successfully!`, type: 'success', duration: 4000 })
+            showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
             router.push(showPath(duplicate.id))
           }}
         />
