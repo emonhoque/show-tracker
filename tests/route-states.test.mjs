@@ -62,7 +62,7 @@ const profile = { id: 'fixture-member', display_name: 'Fixture Member', avatar_u
 const json = (body, status = 200) => Response.json(body, { status })
 const pending = () => new Promise(() => {})
 
-/** Mounts a page in jsdom; `routes` maps a pathname to a handler returning a Response (or a pending promise); `storage` seeds localStorage before the first render. */
+/** Mounts a page in jsdom; `routes` maps a pathname to a handler (given the request init and URL) returning a Response (or a pending promise); `storage` seeds localStorage before the first render. */
 async function mount(t, loadPage, routes, run, storage = {}) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
   const { window } = dom
@@ -88,7 +88,7 @@ async function mount(t, loadPage, routes, run, storage = {}) {
     requests.push(url.pathname)
     const handler = routes[url.pathname]
     if (!handler) return url.pathname === '/api/profile' ? json(profile) : json({})
-    return handler instanceof Response ? handler.clone() : handler(init)
+    return handler instanceof Response ? handler.clone() : handler(init, url)
   })
 
   const { createRoot } = await import('react-dom/client')
@@ -109,7 +109,7 @@ async function mount(t, loadPage, routes, run, storage = {}) {
     await act(async () => { reactRoot.render(createElement(Page)) })
     await settle()
     return await run({
-    container, requests, settle,
+    container, requests, settle, window,
     text: () => container.textContent.replace(/\s+/g, ' '),
     has: (selector) => container.querySelector(selector) !== null,
     async click(label) {
@@ -179,15 +179,40 @@ test('My Shows: skeletons while loading, the empty state, and an error with a wo
   }
 })
 
-test("Recap 2.0: identity links, unlinked names, concealed spending, the year's own badges and the story", async (t) => {
-  const { buildRecap } = await import(new URL('lib/recap-stats.ts', root).href)
-  const { showYear } = await import(new URL('lib/show-calendar.ts', root).href)
-  const year = showYear(new Date())
-  const me = profile.id
-  const other = '20000000-0000-4000-8000-0000000000b2'
-  const show = '10000000-0000-4000-8000-000000000001'
-  const artist = '40000000-0000-4000-8000-000000000001'
-  const venue = '50000000-0000-4000-8000-000000000001'
+// ---- Recap (Phase 8 and its refinement) -----------------------------------------------------------------------------
+
+const recapIds = {
+  me: profile.id,
+  other: '20000000-0000-4000-8000-0000000000b2',
+  show: '10000000-0000-4000-8000-000000000001',
+  artist: '40000000-0000-4000-8000-000000000001',
+  venue: '50000000-0000-4000-8000-000000000001',
+}
+const recapMembers = new Map([[recapIds.me, { display_name: 'Fixture Member', username: 'fixture' }], [recapIds.other, { display_name: 'Other Member', username: null }]])
+const recapSpending = (year) => ({
+  year, total_spend: 123.45, total_shows_with_costs: 1, total_attended_shows: 1, attended_shows_with_costs: 1, attended_spend: 123.45,
+  average_per_show: 123.45, spend_by_category: [{ category: 'merch', label: 'Merch', emoji: '', total: 123.45 }],
+  most_expensive_show: { show_id: recapIds.show, title: 'Fixture Night', total: 123.45 }, cheapest_show: null, cost_per_artist: null,
+})
+const recapBadge = (key, name, unlocked = true) => ({ key, name, description: `${name} description`, category: 'attendance', unlocked, image_url: null })
+const recapTools = async () => ({
+  buildRecap: (await import(new URL('lib/recap-stats.ts', root).href)).buildRecap,
+  year: (await import(new URL('lib/show-calendar.ts', root).href)).showYear(new Date()),
+})
+/** Selects a Radix tab (Radix activates on mouse down). */
+const selectTab = async (view, name, within = view.container) => {
+  const trigger = [...within.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent.trim() === name)
+  assert.ok(trigger, `no "${name}" tab`)
+  const { act } = await import('react')
+  await act(async () => { trigger.dispatchEvent(new view.window.MouseEvent('mousedown', { bubbles: true, button: 0 })) })
+  await view.settle()
+}
+const selectedTab = (view, within = view.container) => within.querySelector('[role="tab"][aria-selected="true"]')?.textContent.trim()
+const count = (view, path) => view.requests.filter((request) => request === path).length
+
+test("Recap 2.0: Personal by default with identity links, unlinked names, concealed spending, the year's own badges and the story; Community apart", async (t) => {
+  const { buildRecap, year } = await recapTools()
+  const { me, other, show, artist, venue } = recapIds
   const recap = buildRecap({
     year, viewerId: me, now: new Date(`${year}-12-31T00:00:00Z`),
     shows: [
@@ -200,31 +225,24 @@ test("Recap 2.0: identity links, unlinked names, concealed spending, the year's 
     ],
     artists: new Map([[artist, { id: artist, artist_name: 'Linked Artist', disambiguation: null, image_url: 'https://i.scdn.co/image/fixture-artwork' }]]),
     venues: new Map([[venue, { id: venue, name: 'Fixture Hall', city: 'Boston', image_url: null }]]),
-    members: new Map([[me, { display_name: 'Fixture Member', username: 'fixture' }], [other, { display_name: 'Other Member', username: null }]]),
+    members: recapMembers,
   })
-  const spending = {
-    year, total_spend: 123.45, total_shows_with_costs: 1, total_attended_shows: 1, attended_shows_with_costs: 1, attended_spend: 123.45,
-    average_per_show: 123.45, spend_by_category: [{ category: 'merch', label: 'Merch', emoji: '', total: 123.45 }],
-    most_expensive_show: { show_id: show, title: 'Fixture Night', total: 123.45 }, cheapest_show: null, cost_per_artist: null,
-  }
-  const badge = (key, name, unlocked = true) => ({ key, name, description: `${name} description`, category: 'attendance', unlocked, image_url: null })
   const badges = {
     years: [
-      { year, badges: [badge('first_show', 'First Show'), badge('merch_big_spender', 'Big Spender'), badge('shows_5', 'Locked Five', false)] },
-      { year: year - 1, badges: [badge('yearly_warrior', 'Last Year Only')] },
+      { year, badges: [recapBadge('first_show', 'First Show'), recapBadge('merch_big_spender', 'Big Spender'), recapBadge('shows_5', 'Locked Five', false)] },
+      { year: year - 1, badges: [recapBadge('yearly_warrior', 'Last Year Only')] },
     ],
-    secretArtists: [{ ...badge('secret_fixture', 'Secret Fixture'), scope: 'year', scope_year: year }],
+    secretArtists: [{ ...recapBadge('secret_fixture', 'Secret Fixture'), scope: 'year', scope_year: year }],
   }
   await mount(t, page('app/my-profile/recap/page.tsx'), {
-    '/api/recap': () => json(recap), '/api/costs/summary': () => json(spending), '/api/badges': () => json(badges),
+    '/api/recap': () => json(recap), '/api/costs/summary': () => json(recapSpending(year)), '/api/badges': () => json(badges),
   }, async (view) => {
     const href = (path) => view.container.querySelector(`a[href="${path}"]`)
-    assert.ok(href('/members/fixture'), 'own leaderboard entry links by username')
-    assert.ok(href(`/members/id/${other}`), 'a member without a username links by the stable UUID route')
+    assert.equal(selectedTab(view), 'Personal', 'Personal is the default view')
     assert.ok(href(`/artists/${artist}`) && href(`/venues/${venue}`) && href(`/shows/${show}`))
     assert.match(view.text(), /Loose Name not linked/, 'the unresolved entry is listed, marked and unlinked')
-    assert.ok(![...view.container.querySelectorAll('a')].some((a) => a.textContent.includes('Loose Name') || a.textContent.includes('Legacy Lee')))
-    assert.match(view.text(), /Legacy Lee\s*imported history/)
+    assert.ok(![...view.container.querySelectorAll('a')].some((a) => a.textContent.includes('Loose Name')))
+    assert.ok(!href('/members/fixture'), 'the community leaderboard is not part of the Personal view')
     assert.doesNotMatch(view.text(), /\$123\.45/, 'amounts are concealed by default')
     assert.ok(view.has('[aria-label="Hidden amount"]'))
     await view.click('Reveal spending')
@@ -233,6 +251,16 @@ test("Recap 2.0: identity links, unlinked names, concealed spending, the year's 
     assert.match(view.text(), /Big Spender/, 'the owner sees their own spend badge in their own Recap')
     assert.match(view.text(), /Secret Fixture\s*secret/)
     assert.doesNotMatch(view.text(), /Locked Five|Last Year Only/, 'only badges unlocked for the selected year')
+
+    await selectTab(view, 'Community')
+    assert.equal(selectedTab(view), 'Community')
+    assert.ok(href('/members/fixture'), 'own leaderboard entry links by username')
+    assert.ok(href(`/members/id/${other}`), 'a member without a username links by the stable UUID route')
+    assert.ok(![...view.container.querySelectorAll('a')].some((a) => a.textContent.includes('Legacy Lee')), 'imported history is never linked')
+    assert.match(view.text(), /Legacy Lee\s*imported history/)
+    assert.doesNotMatch(view.text(), /\$|123\.45|Big Spender|Secret Fixture|First Show/, 'no amount and no badge in the community view, even with spending revealed')
+
+    await selectTab(view, 'Personal')
     // Artwork that fails to load (removed upstream) falls back to the icon, never a broken image.
     const art = () => [...view.container.querySelectorAll('img')].filter((img) => img.getAttribute('src') === 'https://i.scdn.co/image/fixture-artwork' && !img.closest('[role="dialog"]'))
     assert.ok(art().length >= 2, 'the identity artwork is shown in the hero and the artist list')
@@ -245,6 +273,172 @@ test("Recap 2.0: identity links, unlinked names, concealed spending, the year's 
     const dialog = view.container.ownerDocument.querySelector('[role="dialog"]')
     assert.ok(dialog, 'the story opens')
     assert.doesNotMatch(dialog.textContent, /Big Spender|\$/, 'no spend badge or amount in the story')
+  })
+})
+
+test('Recap tabs: switching views keeps the year and fetches nothing; changing the year keeps the view', async (t) => {
+  const { buildRecap, year } = await recapTools()
+  const { me, other } = recapIds
+  const yearRecap = (y, shows) => buildRecap({
+    year: y, viewerId: me, now: new Date(`${year}-12-31T00:00:00Z`), lineup: [], artists: new Map(), venues: new Map(), members: recapMembers,
+    shows: Array.from({ length: shows }, (_, i) => ({
+      id: `10000000-0000-4000-8000-${String(y * 100 + i).padStart(12, '0')}`, title: `Night ${i}`, date_time: `${y}-03-${String(i + 1).padStart(2, '0')}T01:00:00Z`,
+      venue: 'Fixture Hall', city: 'Boston', venue_id: null, show_artists: [], rsvps: [{ user_id: me, name: null, status: 'going' }, { user_id: other, name: null, status: 'going' }],
+    })),
+  })
+  await mount(t, page('app/my-profile/recap/page.tsx'), {
+    '/api/recap': (_init, url) => json(yearRecap(Number(url.searchParams.get('year')), Number(url.searchParams.get('year')) === year ? 3 : 2)),
+    '/api/costs/summary': () => json(recapSpending(year)),
+    '/api/badges': () => json({ years: [], secretArtists: [] }),
+  }, async (view) => {
+    const before = ['/api/recap', '/api/costs/summary', '/api/badges'].map((path) => count(view, path))
+    assert.deepEqual(before, [1, 1, 1])
+    await selectTab(view, 'Community')
+    await selectTab(view, 'Personal')
+    await selectTab(view, 'Community')
+    assert.deepEqual(['/api/recap', '/api/costs/summary', '/api/badges'].map((path) => count(view, path)), before, 'switching views fetches nothing')
+    assert.match(view.text(), /6 attendances across 3 shows/)
+
+    await view.click(String(year - 1))
+    assert.equal(selectedTab(view), 'Community', 'the view survives a year change')
+    assert.equal(count(view, '/api/recap'), 2, 'one fetch for the new year')
+    assert.equal(count(view, '/api/badges'), 1, 'badges are fetched once for every year')
+    assert.match(view.text(), /4 attendances across 2 shows/)
+    await selectTab(view, 'Personal')
+    assert.equal(view.container.querySelector(`[aria-pressed="true"]`)?.textContent.trim(), String(year - 1), 'the year is shared by both views')
+    assert.match(view.text(), new RegExp(`January 1 to December 31, ${year - 1}`), 'a finished year is shown complete')
+    assert.equal(count(view, '/api/recap'), 2)
+  })
+})
+
+test('Recap rankings and badges: ties share a marked rank, views filter by billing, lists and badges expand and collapse', async (t) => {
+  const { buildRecap, year } = await recapTools()
+  const { me, artist } = recapIds
+  const sid = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+  const shows = Array.from({ length: 30 }, (_, i) => ({
+    id: sid(i + 1), title: `Night ${i + 1}`, date_time: `${year}-${String((i % 11) + 1).padStart(2, '0')}-${String((i % 27) + 1).padStart(2, '0')}T01:00:00Z`,
+    venue: `Room ${String(i % 9).padStart(2, '0')}`, city: 'Boston', venue_id: null, show_artists: [], rsvps: [{ user_id: me, name: null, status: 'going' }],
+  }))
+  // Nova headlines three shows; Ash and Beck support two each (tied 2nd); 27 one-off local acts share 4th, unlinked.
+  const lineup = [1, 2, 3].map((n) => ({ show_id: sid(n), slot: 0, billed_name: 'Nova', billing: 'Headliner', artist_id: artist }))
+  lineup.push(...[[1, 'Ash'], [2, 'Ash'], [2, 'Beck'], [3, 'Beck']].map(([n, name]) => ({ show_id: sid(n), slot: name === 'Ash' ? 1 : 2, billed_name: name, billing: 'Support', artist_id: null })))
+  for (let n = 4; n <= 30; n++) lineup.push({ show_id: sid(n), slot: 0, billed_name: `Local ${String(n).padStart(2, '0')}`, billing: 'Local', artist_id: null })
+  const recap = buildRecap({
+    year, viewerId: me, now: new Date(`${year}-12-31T00:00:00Z`), shows, lineup, members: recapMembers, venues: new Map(),
+    artists: new Map([[artist, { id: artist, artist_name: 'Nova', disambiguation: null, image_url: null }]]),
+  })
+  const yearBadges = Array.from({ length: 15 }, (_, i) => recapBadge(`fixture_${i}`, `Fixture Badge ${String(i).padStart(2, '0')}`))
+  const badges = { years: [{ year, badges: yearBadges }], secretArtists: [{ ...recapBadge('secret_fixture', 'Secret Fixture'), scope: 'year', scope_year: year }] }
+  await mount(t, page('app/my-profile/recap/page.tsx'), {
+    '/api/recap': () => json(recap), '/api/costs/summary': () => json(recapSpending(year)), '/api/badges': () => json(badges),
+  }, async (view) => {
+    const panel = () => view.container.querySelector('[aria-labelledby="recap-artists"]')
+    const rows = () => [...panel().querySelectorAll('.recap-rank-row')]
+    const ranks = () => rows().map((row) => row.querySelector('.recap-rank-pos [aria-hidden="true"]').textContent)
+    const clickIn = async (scope, label) => {
+      const button = [...scope.querySelectorAll('button')].find((b) => b.textContent.trim() === label)
+      assert.ok(button, `no "${label}" in: ${scope.textContent.slice(0, 200)}`)
+      const { act } = await import('react')
+      await act(async () => { button.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+      await view.settle()
+    }
+    assert.match(panel().textContent, /30 artists/)
+    assert.equal(rows().length, 6, 'every ranking starts with the same short list')
+    assert.deepEqual(ranks(), ['1', '=2', '=2', '=4', '=4', '=4'], 'competition ranks, ties marked')
+    assert.match(rows()[1].textContent, /Tied 2/, 'a tie is announced to screen readers')
+    assert.ok(rows()[0].querySelector('a[href^="/artists/"]'), 'a linked artist links to its page')
+    assert.ok(!rows()[3].querySelector('a') && /not linked/.test(rows()[3].textContent), 'an unlinked name is marked and not linked')
+    assert.match(panel().textContent, /6 of 30/)
+    await clickIn(panel(), 'Show 20 more')
+    assert.equal(rows().length, 26)
+    await clickIn(panel(), 'Show all 30')
+    assert.equal(rows().length, 30)
+    assert.match(panel().textContent, /30 of 30/)
+    await clickIn(panel(), 'Show fewer')
+    assert.equal(rows().length, 6)
+
+    await selectTab(view, 'Support', panel())
+    assert.equal(selectedTab(view, panel()), 'Support')
+    assert.deepEqual(rows().map((row) => row.querySelector('.recap-rank-name').textContent.replace(/not linked/, '').trim()), ['Ash', 'Beck'])
+    assert.deepEqual(ranks(), ['=1', '=1'])
+    await selectTab(view, 'Local', panel())
+    assert.equal(rows().length, 6, 'a new view starts collapsed')
+    assert.match(panel().textContent, /27 artists/)
+    await selectTab(view, 'Headliners', panel())
+    assert.deepEqual(ranks(), ['1'])
+    assert.equal(selectedTab(view), 'Personal', 'the billing views do not change the Recap view')
+
+    const venues = view.container.querySelector('[aria-labelledby="recap-venues"]')
+    assert.equal(venues.querySelectorAll('.recap-rank-row').length, 6, 'venues start with the same number of rows')
+    assert.match(venues.textContent, /6 of 9/)
+
+    const gallery = view.container.querySelector('[aria-labelledby="recap-badges"]')
+    const medals = () => gallery.querySelectorAll('.recap-badge').length
+    assert.match(gallery.querySelector('.recap-count-pill').textContent, /^16$/, 'the count includes the secret badge')
+    assert.equal(medals(), 12)
+    const toggle = () => [...gallery.querySelectorAll('button')].find((b) => b.hasAttribute('aria-expanded'))
+    assert.equal(toggle().textContent.trim(), 'Show all 16')
+    assert.equal(toggle().getAttribute('aria-expanded'), 'false')
+    await clickIn(gallery, 'Show all 16')
+    assert.equal(medals(), 16)
+    assert.equal(toggle().getAttribute('aria-expanded'), 'true')
+    assert.ok(gallery.querySelector('a[href="/my-profile/badges"]'), 'the full Badges page stays one link away')
+    for (const medal of gallery.querySelectorAll('.recap-badge')) {
+      const visible = [...medal.childNodes].filter((node) => !node.classList?.contains('sr-only')).map((node) => node.textContent).join('')
+      assert.doesNotMatch(visible, /description/, 'descriptions are not shown by default')
+    }
+    await clickIn(gallery, 'Show fewer')
+    assert.equal(medals(), 12)
+  })
+})
+
+test('Recap month chart: in a year so far, months not yet reached are distinct from months with no shows', async (t) => {
+  const { buildRecap, year } = await recapTools()
+  const { me } = recapIds
+  const night = (n, date) => ({ id: `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`, title: `Night ${n}`, date_time: date,
+    venue: 'Fixture Hall', city: 'Boston', venue_id: null, show_artists: [], rsvps: [{ user_id: me, name: null, status: 'going' }] })
+  // June 15 of the year: January to June are covered; July to December are not reached yet.
+  const recap = buildRecap({
+    year, viewerId: me, now: new Date(`${year}-06-15T16:00:00Z`), lineup: [], artists: new Map(), venues: new Map(), members: recapMembers,
+    shows: [night(1, `${year}-02-03T01:00:00Z`), night(2, `${year}-02-10T01:00:00Z`), night(3, `${year}-04-10T01:00:00Z`)],
+  })
+  await mount(t, page('app/my-profile/recap/page.tsx'), {
+    '/api/recap': () => json(recap), '/api/costs/summary': () => json(recapSpending(year)), '/api/badges': () => json({ years: [], secretArtists: [] }),
+  }, async (view) => {
+    const months = [...view.container.querySelectorAll('.recap-chart-month')]
+    assert.deepEqual(months.map((month) => month.dataset.state),
+      ['zero', 'peak', 'zero', 'value', 'zero', 'zero', 'future', 'future', 'future', 'future', 'future', 'future'])
+    assert.match(months[0].textContent, /January: 0 shows/)
+    assert.match(months[6].textContent, /July: not reached yet/)
+    assert.ok(!months[6].querySelector('.recap-chart-bar'), 'no zero bar is drawn for a month not yet reached')
+    assert.match(view.container.querySelector('.recap-chart').textContent, /Not yet reached/)
+    assert.match(view.container.querySelector('.recap-chart').textContent, /3 shows across 2 active months · busiest February/)
+    assert.match(view.text(), /So far/)
+    assert.match(view.text(), /over 6 months/, 'the per-month figure divides by the months covered')
+  })
+})
+
+test('Recap empty states: a year without shows, and a year the member attended nothing', async (t) => {
+  const { buildRecap, year } = await recapTools()
+  const { me, other } = recapIds
+  const base = { viewerId: me, now: new Date(`${year}-12-31T00:00:00Z`), lineup: [], artists: new Map(), venues: new Map(), members: recapMembers }
+  const routes = (recap) => ({
+    '/api/recap': () => json(recap), '/api/costs/summary': () => json(recapSpending(year)), '/api/badges': () => json({ years: [], secretArtists: [] }),
+  })
+  await mount(t, page('app/my-profile/recap/page.tsx'), routes(buildRecap({ ...base, year, shows: [] })), async (view) => {
+    assert.match(view.text(), new RegExp(`No shows in ${year}`))
+    assert.ok(view.container.querySelector('[aria-labelledby="recap-badges"]'), 'badges stay available')
+    assert.ok(!view.text().includes('Play your story'))
+    await selectTab(view, 'Community')
+    assert.match(view.text(), /The group has no shows to recap/)
+  })
+  const othersOnly = buildRecap({ ...base, year, shows: [{ id: recapIds.show, title: 'Their Night', date_time: `${year}-02-01T01:00:00Z`, venue: 'Fixture Hall', city: 'Boston',
+    venue_id: null, show_artists: [], rsvps: [{ user_id: other, name: null, status: 'going' }] }] })
+  await mount(t, page('app/my-profile/recap/page.tsx'), routes(othersOnly), async (view) => {
+    assert.match(view.text(), new RegExp(`No attended shows in ${year}`))
+    assert.ok(!view.container.querySelector('.recap-chart'), 'no empty chart or rankings')
+    await selectTab(view, 'Community')
+    assert.match(view.text(), /Other Member/, 'the community year is still shown')
   })
 })
 

@@ -39,7 +39,7 @@ registerHooks({
   },
 })
 
-const { buildRecap, showAttendees } = await import('../lib/recap-stats.ts')
+const { buildRecap, showAttendees, competitionRanks, rankArtists } = await import('../lib/recap-stats.ts')
 const { memberPath } = await import('../lib/entities.ts')
 const { toStoryRecap, buildRecapSlides, formatRecapSummary } = await import('../components/recap/stories/buildRecapSlides.ts')
 const { generateCopySummary, ordinal } = await import('../components/recap/stories/recapCopy.ts')
@@ -149,10 +149,11 @@ test('artists: an artist listed twice on one lineup counts once for that show, a
     lineup: [line(1, 0, 'Nova', aid(1), 'Support'), line(1, 1, 'Nova', aid(1), 'Headliner')],
     artists: [{ id: aid(1), artist_name: 'Nova', disambiguation: null, image_url: null }],
   })
-  assert.equal(data.personal.artists.top.length, 1)
-  assert.equal(data.personal.artists.top[0].count, 1)
-  assert.equal(data.personal.artists.byPosition.Headliner[0].count, 1)
-  assert.equal(data.personal.artists.byPosition.Support.length, 0)
+  assert.equal(data.personal.artists.ranking.length, 1)
+  assert.equal(data.personal.artists.ranking[0].count, 1)
+  assert.equal(data.personal.artists.ranking[0].headlined, true)
+  assert.equal(rankArtists(data.personal.artists.ranking, 'Headliner')[0].count, 1)
+  assert.equal(rankArtists(data.personal.artists.ranking, 'Support').length, 0)
   assert.equal(data.personal.artists.unique.confirmed, 1)
 })
 
@@ -164,8 +165,9 @@ test('artists: two identities sharing a name stay apart, each linked to its own 
       { id: aid(2), artist_name: 'Echo', disambiguation: 'DJ', image_url: null },
     ],
   })
-  const top = data.personal.artists.top
+  const top = data.personal.artists.ranking
   assert.equal(top.length, 2)
+  assert.deepEqual(top.map((a) => a.rank), [1, 1], 'equal counts share a rank')
   assert.deepEqual(top.map((a) => a.artistId).sort(), [aid(1), aid(2)])
   assert.deepEqual(top.map((a) => a.disambiguation).sort(), ['Boston band', 'DJ'])
   assert.equal(data.personal.artists.unique.confirmed, 2)
@@ -177,8 +179,9 @@ test('artists: an unresolved historical entry still counts, under its billed nam
     lineup: [line(1, 0, 'Nova', aid(1)), line(2, 0, 'Nova'), line(3, 0, 'Nova')],
     artists: [{ id: aid(1), artist_name: 'Nova', disambiguation: null, image_url: null }],
   })
-  const [first, second] = data.personal.artists.top
+  const [first, second] = data.personal.artists.ranking
   assert.equal(first.confirmed, false, 'the two unresolved entries rank first, as their own row')
+  assert.deepEqual([first.rank, second.rank], [1, 2])
   assert.equal(first.count, 2)
   assert.equal(first.artistId, null, 'no link to a guessed identity')
   assert.equal(second.artistId, aid(1))
@@ -192,10 +195,12 @@ test('artists: a show without normalized lineup rows falls back to its lineup JS
   const data = recap([show(1, '2026-02-01T01:00:00Z', [going(ME)], {
     show_artists: [{ artist: 'Legacy Act', position: 'Headliner', image_url: SPOTIFY_IMAGE }, { artist: '  ', position: 'Local' }],
   })])
-  assert.equal(data.personal.artists.top.length, 1)
-  assert.equal(data.personal.artists.top[0].name, 'Legacy Act')
-  assert.equal(data.personal.artists.top[0].artistId, null)
-  assert.equal(data.personal.artists.top[0].imageUrl, SPOTIFY_IMAGE)
+  const [legacy] = data.personal.artists.ranking
+  assert.equal(data.personal.artists.ranking.length, 1)
+  assert.equal(legacy.name, 'Legacy Act')
+  assert.equal(legacy.artistId, null)
+  assert.equal(legacy.imageUrl, SPOTIFY_IMAGE)
+  assert.equal(rankArtists(data.personal.artists.ranking, 'Headliner').length, 1, 'the JSON billing still feeds the views')
 })
 
 test('artists: identity artwork wins; untrusted lineup artwork is never used', () => {
@@ -205,7 +210,7 @@ test('artists: identity artwork wins; untrusted lineup artwork is never used', (
     lineup: [line(1, 0, 'Nova', aid(1)), line(1, 1, 'Rogue')],
     artists: [{ id: aid(1), artist_name: 'Nova', disambiguation: null, image_url: 'https://i.scdn.co/image/identity' }],
   })
-  const byName = Object.fromEntries(data.personal.artists.top.map((a) => [a.name, a]))
+  const byName = Object.fromEntries(data.personal.artists.ranking.map((a) => [a.name, a]))
   assert.equal(byName.Nova.imageUrl, 'https://i.scdn.co/image/identity')
   assert.equal(byName.Rogue.imageUrl, null)
 })
@@ -238,12 +243,12 @@ test('venues: identities sharing a name stay apart; unresolved text counts by na
   const v = data.personal.venues
   assert.equal(v.topVenue.venueId, vid(1))
   assert.equal(v.topVenue.count, 2)
-  assert.deepEqual(v.top.map((x) => [x.name, x.city, x.venueId]), [
-    ['The Hall', 'Boston', vid(1)], ['The Hall', 'Austin', vid(2)], ['Old Barn', 'Salem', null],
-  ])
+  assert.deepEqual(v.ranking.map((x) => [x.name, x.city, x.venueId, x.rank]), [
+    ['The Hall', 'Boston', vid(1), 1], ['The Hall', 'Austin', vid(2), 2], ['Old Barn', 'Salem', null, 2],
+  ], 'one visit each share 2nd; the first attended lists first')
   assert.deepEqual(v.unique, { confirmed: 2, unresolvedNames: 1, total: 3 })
   assert.equal(v.showsWithoutVenue, 3, 'one unresolved text and two placeholders')
-  assert.ok(!v.top.some((x) => /tba|secret/i.test(x.name)))
+  assert.ok(!v.ranking.some((x) => /tba|secret/i.test(x.name)))
 })
 
 test('venues: a tie goes to the venue attended first in the year and reports the tie', () => {
@@ -253,6 +258,62 @@ test('venues: a tie goes to the venue attended first in the year and reports the
   ])
   assert.equal(data.personal.venues.topVenue.name, 'First')
   assert.equal(data.personal.venues.topVenue.tiedWith, 1)
+})
+
+// ---- Rankings and month coverage (Phase 8 refinement) -------------------------------------------------------------
+
+test('rankings: competition ranks share a place and skip the next (1, 2, 2, 4)', () => {
+  assert.deepEqual(competitionRanks([9, 7, 7, 5, 5, 5, 1], (n) => n), [1, 2, 2, 4, 4, 4, 7])
+  assert.deepEqual(competitionRanks([], (n) => n), [])
+  assert.deepEqual(competitionRanks([3, 3, 3], (n) => n), [1, 1, 1])
+})
+
+test('rankings: the full artist ranking is kept, ties are ordered by headlining then name, and views rank by billing', () => {
+  const shows = []
+  const lineup = []
+  // Nova: 2 shows (headliner). Ash and Zed: 1 show each; Zed headlined, Ash supported. Beck: 1 show, local.
+  // Twenty extra one-off supports: the ranking is never cut to a top N.
+  shows.push(show(1, '2026-02-01T01:00:00Z', [going(ME)]), show(2, '2026-02-02T01:00:00Z', [going(ME)]))
+  lineup.push(line(1, 0, 'Nova', aid(1)), line(2, 0, 'Nova', aid(1)), line(1, 1, 'Ash', aid(2), 'Support'), line(2, 1, 'Zed', aid(3)),
+    line(2, 2, 'Beck', null, 'Local'))
+  for (let i = 0; i < 20; i++) {
+    shows.push(show(10 + i, `2026-03-${String(i + 1).padStart(2, '0')}T01:00:00Z`, [going(ME)]))
+    lineup.push(line(10 + i, 0, `Extra ${String(i).padStart(2, '0')}`, null, 'Support'))
+  }
+  const ranking = recap(shows, { lineup, artists: [
+    { id: aid(1), artist_name: 'Nova', disambiguation: null, image_url: null },
+    { id: aid(2), artist_name: 'Ash', disambiguation: null, image_url: null },
+    { id: aid(3), artist_name: 'Zed', disambiguation: null, image_url: null },
+  ] }).personal.artists.ranking
+  assert.equal(ranking.length, 24, 'every artist of the year')
+  assert.deepEqual(ranking.slice(0, 3).map((a) => [a.name, a.rank]), [['Nova', 1], ['Zed', 2], ['Ash', 2]],
+    'Zed headlined, so lists before Ash at the same shared rank')
+  assert.ok(ranking.slice(1).every((a) => a.rank === 2), 'all one-show artists share 2nd')
+  assert.equal(ranking.find((a) => a.name === 'Beck').confirmed, false, 'unresolved entries stay marked')
+  const support = rankArtists(ranking, 'Support')
+  assert.equal(support.length, 21)
+  assert.deepEqual(support.slice(0, 2).map((a) => a.name), ['Ash', 'Extra 00'], 'one billing ranks by name within a tie')
+  assert.ok(support.every((a) => a.rank === 1))
+  assert.deepEqual(rankArtists(ranking, 'Local').map((a) => [a.name, a.count, a.rank]), [['Beck', 1, 1]])
+  assert.deepEqual(rankArtists(ranking, 'Headliner').map((a) => [a.name, a.count, a.rank]), [['Nova', 2, 1], ['Zed', 1, 2]])
+  assert.deepEqual(rankArtists(ranking).map((a) => a.key), ranking.map((a) => a.key), 'the All view is the stored order')
+})
+
+test('month coverage: the current year divides by the months begun, a finished year by twelve, a future year by none', () => {
+  const shows = [show(1, '2026-02-01T01:00:00Z', [going(ME)]), show(2, '2026-03-01T01:00:00Z', [going(ME)]), show(3, '2026-05-01T01:00:00Z', [going(ME)])]
+  const current = recap(shows)
+  assert.equal(current.complete, false)
+  assert.equal(current.monthsCovered, 6, 'January to June at June 15')
+  assert.equal(current.personal.avgPerMonth, 3 / 6)
+  const finished = recap(shows, { now: new Date('2027-01-02T12:00:00Z') })
+  assert.equal(finished.complete, true)
+  assert.equal(finished.monthsCovered, 12)
+  assert.equal(finished.personal.avgPerMonth, 3 / 12)
+  // New Year's Eve 11 PM Eastern is still the old year: December is begun, the year not yet complete.
+  const lastNight = recap(shows, { now: new Date('2027-01-01T04:00:00Z') })
+  assert.deepEqual([lastNight.complete, lastNight.monthsCovered], [false, 12])
+  const future = buildRecap({ year: 2027, viewerId: ME, now: NOW, shows: [], lineup: [], artists: new Map(), venues: new Map(), members })
+  assert.deepEqual([future.complete, future.monthsCovered, future.personal.avgPerMonth], [false, 0, 0])
 })
 
 // ---- Community and leaderboard -------------------------------------------------------------------------------------
@@ -265,7 +326,7 @@ test('leaderboard: equal totals share a rank; the order and highlights are stabl
   ])
   const ranks = data.community.leaderboard.map((e) => [e.displayName, e.totalShows, e.rank])
   assert.deepEqual(ranks, [['Avery', 2, 1], ['Blake', 2, 1], ['Casey', 2, 1]])
-  assert.deepEqual(data.personal.rank, { position: 1, total: 3 })
+  assert.deepEqual(data.personal.rank, { position: 1, total: 3, tiedWith: 2 })
   assert.equal(data.community.mostActive.tiedWith, 2)
   assert.equal(data.community.mostPeopleInOneShow.show.id, sid(1))
   assert.equal(data.community.mostPeopleInOneShow.count, 3)
@@ -277,7 +338,7 @@ test('leaderboard: equal totals share a rank; the order and highlights are stabl
     show(3, '2026-03-10T01:00:00Z', [going(THIRD), going(OTHER)]),
   ])
   assert.deepEqual(later.community.leaderboard.map((e) => e.rank), [1, 2, 2], 'competition ranking: 1, 2, 2')
-  assert.deepEqual(later.personal.rank, { position: 2, total: 3 })
+  assert.deepEqual(later.personal.rank, { position: 2, total: 3, tiedWith: 1 })
 })
 
 test('leaderboard: members link by account; unclaimed history and members without a profile are never linked', () => {
@@ -354,15 +415,21 @@ test('story: spend badges never reach a slide; other badges do', () => {
   const story = storyFixture()
   assert.deepEqual(story.badges.map((b) => b.key), ['first_show'])
   const badges = buildRecapSlides(story).find((s) => s.id === 'badges')
-  assert.deepEqual(badges.items.map((i) => i.label), ['First Show'])
+  assert.deepEqual(badges.items.map((i) => i.name), ['First Show'])
+  const secret = toStoryRecap(recap([]), { id: ME, displayName: 'Avery' }, [{ key: 'night_owl', name: 'Night Owl', description: 'x', secret: true }])
+  assert.deepEqual(secret.badges, [{ key: 'night_owl', name: 'Night Owl', description: 'x', secret: true }], 'the owner\'s own secret badge is marked, not hidden')
 })
 
 test('story: slide order, artwork with a fallback, and optional slides only with data behind them', () => {
   const story = storyFixture({ badges: [] })
   const slides = buildRecapSlides(story)
-  assert.deepEqual(slides.map((s) => s.id), ['intro', 'total-shows', 'avg-per-month', 'busiest-month', 'monthly-trend', 'top-artists', 'top-venue', 'top-venues', 'comparison', 'outro'])
-  const artists = slides.find((s) => s.id === 'top-artists')
-  assert.equal(artists.items[0].imageUrl, SPOTIFY_IMAGE)
+  assert.deepEqual(slides.map((s) => s.id), ['intro', 'total-shows', 'avg-per-month', 'busiest-month', 'monthly-trend', 'top-artist', 'top-venue', 'top-venues', 'comparison', 'outro'])
+  assert.deepEqual(slides.map((s) => s.kind), ['intro', 'stat', 'stat', 'stat', 'chart', 'spotlight', 'spotlight', 'list', 'comparison', 'outro'],
+    'each part of the year has its own composition')
+  const artist = slides.find((s) => s.id === 'top-artist')
+  assert.equal(artist.imageUrl, SPOTIFY_IMAGE)
+  assert.equal(artist.round, true)
+  assert.deepEqual(slides.find((s) => s.id === 'total-shows').art, [SPOTIFY_IMAGE], 'the total carries the year\'s artwork')
   assert.equal(slides.find((s) => s.id === 'top-venue').imageUrl, null, 'a venue without artwork falls back to its icon')
   assert.ok(slides.every((s) => s.srText && s.title), 'every slide has a screen-reader description')
   assert.ok(new Set(slides.map((s) => s.tone)).size === 5, 'slides step through the five tones')
@@ -371,13 +438,52 @@ test('story: slide order, artwork with a fallback, and optional slides only with
   assert.deepEqual(sparse.map((s) => s.id), ['intro', 'total-shows', 'avg-per-month', 'outro'], 'insufficient data plays a short, complete story')
 })
 
+test('story: a year in progress says so, and months not yet reached are future, not zero', () => {
+  const story = storyFixture({ badges: [] })
+  assert.deepEqual([story.complete, story.monthsCovered], [false, 6])
+  const slides = buildRecapSlides(story)
+  const chart = slides.find((s) => s.id === 'monthly-trend')
+  assert.deepEqual(chart.data.map((d) => Boolean(d.future)), [false, false, false, false, false, false, true, true, true, true, true, true])
+  assert.equal(chart.data[3].value, 0, 'April is a real zero')
+  assert.doesNotMatch(chart.srText, /July/, 'months not yet reached are not read out as zeros')
+  const average = slides.find((s) => s.id === 'avg-per-month')
+  assert.match(average.subtext, /^Over 6 months so far/)
+  assert.deepEqual(average.months.map((m) => m.future), chart.data.map((d) => Boolean(d.future)))
+  assert.equal(slides.find((s) => s.id === 'outro').facts[0].label, 'Shows so far')
+  const finished = buildRecapSlides({ ...story, complete: true, monthsCovered: 12 })
+  assert.ok(finished.find((s) => s.id === 'monthly-trend').data.every((d) => !d.future))
+  assert.equal(finished.find((s) => s.id === 'outro').facts[0].label, 'Shows')
+})
+
+test('story: ties are named as ties on the spotlight, the lists, the comparison and the wrap-up card', () => {
+  const story = storyFixture({ badges: [] })
+  const slides = buildRecapSlides(story)
+  // Avery and Blake both went to two shows; The Hall and Old Barn one visit each.
+  assert.deepEqual(story.rank, { position: 1, total: 2, tiedWith: 1 })
+  assert.equal(slides.find((s) => s.id === 'comparison').headline, 'Tied 1st')
+  assert.equal(slides.find((s) => s.id === 'top-venue').title, 'Tied for top venue')
+  assert.deepEqual(slides.find((s) => s.id === 'top-venues').items.map((i) => i.rank), ['=1', '=1'])
+  assert.deepEqual(slides.find((s) => s.id === 'outro').facts.find((f) => f.label === 'Rank'), { label: 'Rank', value: '=1st' })
+  assert.equal(slides.find((s) => s.id === 'top-artist').title, 'Your most seen artist', 'Nova alone leads')
+  const tiedArtists = buildRecapSlides({ ...story, topArtists: [
+    { key: 'a', name: 'Ash', count: 2, rank: 1, tied: true, imageUrl: null },
+    { key: 'b', name: 'Beck', count: 2, rank: 1, tied: true, imageUrl: null },
+    { key: 'c', name: 'Cole', count: 1, rank: 3, tied: false, imageUrl: null },
+  ] })
+  assert.equal(tiedArtists.find((s) => s.id === 'top-artist').title, 'Tied for most seen')
+  assert.deepEqual(tiedArtists.find((s) => s.id === 'top-artists').items.map((i) => i.rank), ['=1', '3'])
+})
+
 test('story: the shareable summary carries attendance only, never an amount', () => {
   const story = storyFixture()
   const summary = formatRecapSummary(story)
   assert.equal(summary, generateCopySummary(story))
-  assert.match(summary, /I went to 2 shows/)
+  assert.match(summary, /^My 2026 concert recap so far:/)
+  assert.match(summary, /I went to 2 shows \(avg 0\.3\/month over 6 months\)/)
+  assert.match(summary, /Venues: 2/)
   assert.match(summary, /Most seen artist: Nova/)
-  assert.match(summary, /Ranked 1st out of 2 attendees/)
+  assert.match(summary, /Ranked joint 1st out of 2 attendees/)
+  assert.match(formatRecapSummary({ ...story, complete: true, rank: { position: 1, total: 2, tiedWith: 0 } }), /^My 2026 concert recap:[\s\S]*Ranked 1st out of 2/)
   assert.doesNotMatch(summary, /\$|spend|merch|badge/i)
   assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 103].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '103rd'])
 })
