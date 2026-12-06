@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { BADGE_MAP, getBadgeImageUrl } from '@/lib/badge-definitions'
+import { BADGE_MAP, getBadgeImageUrl, projectedBadges, type ProjectedBadgeRow } from '@/lib/badge-definitions'
 import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
 import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { Release } from '@/lib/types'
@@ -191,20 +191,38 @@ export function countBadges(rows: readonly EarnedBadgeRow[], now: Date): BadgeCo
 }
 
 /**
- * The three most recently earned badges that have a public definition. Secret artist badges are
- * defined in a service-role-only table, so they are counted above but never named or listed here.
+ * Display fields of the member's own unlocked secret badges. Their definitions are service-role-only, so they come
+ * from the community projection (public.member_badges, MIG-031), which names an earned secret badge and never a
+ * locked one. Called only when an earned row has no registry definition; a failure leaves those badges unnamed (they
+ * still count above) rather than failing the section.
  */
-export function recentBadgesFrom(rows: readonly EarnedBadgeRow[]): DashboardBadge[] {
-  const named = rows.flatMap((row) => {
+export async function fetchSecretBadgeRows(db: Db, userId: string, rows: readonly EarnedBadgeRow[]): Promise<ProjectedBadgeRow[]> {
+  if (rows.every((row) => BADGE_MAP[row.badge_key])) return []
+  const { data, error } = await db.rpc('member_badges', { p_member: userId })
+  if (error || !Array.isArray(data)) return []
+  return (data as ProjectedBadgeRow[]).filter((row) => row.secret_kind)
+}
+
+/**
+ * The three most recently earned badges. Registry badges are named from their definition; an unlocked secret badge is
+ * named from `secrets` (fetchSecretBadgeRows), and without it is counted above but not listed.
+ */
+export function recentBadgesFrom(rows: readonly EarnedBadgeRow[], secrets: readonly ProjectedBadgeRow[] = []): DashboardBadge[] {
+  const secretByKey = new Map(projectedBadges(secrets).filter((badge) => badge.secret).map((badge) => [`${badge.key}|${badge.scopeYear ?? ''}`, badge]))
+  const named = rows.flatMap((row): DashboardBadge[] => {
+    const key = `${row.badge_key}|${row.scope_year ?? ''}`
     const definition = BADGE_MAP[row.badge_key]
-    if (!definition) return []
+    const secret = definition ? undefined : secretByKey.get(key)
+    if (!definition && !secret) return []
+    const name = definition?.name ?? secret!.name
     return [{
-      key: `${row.badge_key}|${row.scope_year ?? ''}`,
-      name: row.scope_year ? `${definition.name} (${row.scope_year})` : definition.name,
-      category: definition.category,
+      key,
+      name: row.scope_year ? `${name} (${row.scope_year})` : name,
+      category: definition?.category ?? secret!.category,
       unlockedAt: row.unlocked_at,
       earnedAt: showDay(row.unlocked_at),
-      imageUrl: getBadgeImageUrl(row.badge_key),
+      imageUrl: definition ? getBadgeImageUrl(row.badge_key) : secret!.imageUrl,
+      ...(secret ? { secret: true } : {}),
     }]
   })
   return selectRecentBadges(named)

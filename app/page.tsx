@@ -3,7 +3,7 @@ import { HomeDashboard } from '@/components/home/HomeDashboard'
 import { HomeFragmentRedirect } from '@/components/home/HomeFragmentRedirect'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import {
-  countBadges, fetchAttendance, fetchEarnedBadges, fetchPlans, fetchProfile, fetchRecentReleases,
+  countBadges, fetchAttendance, fetchEarnedBadges, fetchPlans, fetchProfile, fetchRecentReleases, fetchSecretBadgeRows,
   recentBadgesFrom, settle, showDay,
 } from '@/lib/dashboard/queries'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
@@ -18,9 +18,9 @@ export default async function HomePage() {
   const profile = settle('profile', fetchProfile(supabase, user.id))
   const plans = settle('plans', fetchPlans(supabase, user.id, now))
   const attendance = settle('attendance', fetchAttendance(supabase, user.id, now))
-  const earnedBadges = settle('badges', fetchEarnedBadges(supabase, user.id).then((rows) => ({
+  const earnedBadges = settle('badges', fetchEarnedBadges(supabase, user.id).then(async (rows) => ({
     counts: countBadges(rows, now),
-    recent: recentBadgesFrom(rows),
+    recent: recentBadgesFrom(rows, await fetchSecretBadgeRows(supabase, user.id, rows)),
   })))
   const releases = settle('releases', fetchRecentReleases(supabase, now))
 

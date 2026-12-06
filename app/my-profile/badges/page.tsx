@@ -56,10 +56,18 @@ interface YearGroup {
   badges: BadgeResponse[]
 }
 
+/** Locked secret badges, anonymously: counts only, never a key, name, description or artwork (MAINT-07.2). */
+interface LockedSecrets {
+  lifetime: number
+  years: Array<{ year: number; count: number }>
+}
+
 interface BadgesPayload {
   lifetime: BadgeResponse[]
   years: YearGroup[]
+  /** Unlocked secret badges only. */
   secretArtists: SecretArtistBadge[]
+  lockedSecrets: LockedSecrets
   attendedYears: number[]
   newlyUnlocked: string[]
   summary: {
@@ -229,6 +237,10 @@ export default function BadgesPage() {
       yearlySecretUnlocked
     : 0
 
+  const lockedLifetime = data?.lockedSecrets?.lifetime ?? 0
+  const lockedForYear = (year: number) => data?.lockedSecrets?.years.find((entry) => entry.year === year)?.count ?? 0
+  const hasSecrets = !!data && (data.secretArtists.length > 0 || lockedLifetime > 0 || (data.lockedSecrets?.years.length ?? 0) > 0)
+
   // Build tab list
   const tabs: TabDef[] = [
     { id: 'overview', label: 'Overview' },
@@ -245,7 +257,7 @@ export default function BadgesPage() {
         count: stat ? `${stat.unlocked}/${stat.total}` : undefined,
       }
     }) ?? []),
-    ...(data && data.secretArtists.length > 0
+    ...(hasSecrets
       ? [{ id: 'secret' as TabId, label: 'Secret', icon: <Lock className="w-3.5 h-3.5" aria-hidden="true" /> }]
       : []),
   ]
@@ -465,7 +477,7 @@ export default function BadgesPage() {
                     ))}
                   </div>
                 </section>
-                {data.secretArtists.length > 0 && (
+                {hasSecrets && (
                   <section aria-labelledby="badges-secret-heading">
                     <h2 id="badges-secret-heading" className="badges-heading">
                       <Lock aria-hidden="true" className="size-4" /> Secret badges
@@ -487,6 +499,7 @@ export default function BadgesPage() {
               unlocked={data.summary.lifetimeUnlocked}
               total={data.summary.lifetimeTotal}
               secretBadges={lifetimeSecrets}
+              lockedSecrets={lockedLifetime}
             />
           )}
 
@@ -508,13 +521,14 @@ export default function BadgesPage() {
                 unlocked={yearStats?.unlocked ?? 0}
                 total={yearStats?.total ?? yg.badges.length}
                 secretBadges={yearSecrets}
+                lockedSecrets={lockedForYear(activeTab)}
               />
             )
           })()}
 
           {/* ===== SECRET TAB ===== */}
           {activeTab === 'secret' && (
-            <SecretBadgesTab badges={data.secretArtists} />
+            <SecretBadgesTab badges={data.secretArtists} locked={data.lockedSecrets ?? { lifetime: 0, years: [] }} />
           )}
         </div>
       )}
@@ -578,17 +592,20 @@ function BadgeGrid({
   sectionLabel,
   unlocked,
   total,
-  secretBadges,
+  secretBadges = [],
+  lockedSecrets = 0,
 }: {
   badges: BadgeResponse[]
   sectionLabel: string
   unlocked: number
   total: number
   secretBadges?: SecretArtistBadge[]
+  /** How many secret badges in this collection are still locked (anonymous). */
+  lockedSecrets?: number
 }) {
   const grouped = groupByCategory(badges)
   const pct = total > 0 ? (unlocked / total) * 100 : 0
-  const hasSecrets = !!secretBadges && secretBadges.length > 0
+  const hasSecrets = secretBadges.length > 0 || lockedSecrets > 0
   const [filter, setFilter] = useState<BadgeCategory | 'secret' | 'all'>('all')
   const showGroup = (c: BadgeCategory | 'secret') => filter === 'all' || filter === c
   const chipCount = grouped.length + (hasSecrets ? 1 : 0)
@@ -654,18 +671,16 @@ function BadgeGrid({
         <CollapsibleSection
           icon={<Lock className="w-4 h-4" />}
           label="Secret"
-          count={`${secretBadges.filter((s) => s.unlocked).length}/?`}
+          count={`${secretBadges.length}/?`}
         >
           <div className="badge-grid">
-            {secretBadges
-              .filter((s) => s.unlocked)
-              .map((badge) => (
-                <SecretArtistCard
-                  key={`${badge.key}-${badge.scope_year}`}
-                  badge={badge}
-                />
-              ))}
-            {secretBadges.some((s) => !s.unlocked) && <LockedPlaceholderCard />}
+            {secretBadges.map((badge) => (
+              <SecretArtistCard
+                key={`${badge.key}-${badge.scope_year}`}
+                badge={badge}
+              />
+            ))}
+            {lockedSecrets > 0 && <LockedPlaceholderCard />}
           </div>
         </CollapsibleSection>
       )}
@@ -760,12 +775,13 @@ function BadgeCard({ badge }: { badge: BadgeResponse }) {
 
 // ---- Secret badges tab ----
 
-function SecretBadgesTab({ badges }: { badges: SecretArtistBadge[] }) {
+function SecretBadgesTab({ badges, locked }: { badges: SecretArtistBadge[]; locked: LockedSecrets }) {
   const lifetimeSecrets = badges.filter((s) => s.scope === 'lifetime')
   const yearlySecrets = badges.filter((s) => s.scope === 'year')
 
-  // Group yearly by year
+  // Group yearly by year, including years whose secret badges are all still locked
   const yearGroups = new Map<number, SecretArtistBadge[]>()
+  for (const { year } of locked.years) yearGroups.set(year, [])
   for (const s of yearlySecrets) {
     if (s.scope_year) {
       if (!yearGroups.has(s.scope_year)) yearGroups.set(s.scope_year, [])
@@ -773,9 +789,10 @@ function SecretBadgesTab({ badges }: { badges: SecretArtistBadge[] }) {
     }
   }
   const sortedYears = [...yearGroups.keys()].sort((a, b) => b - a)
+  const lockedIn = (year: number) => locked.years.find((entry) => entry.year === year)?.count ?? 0
 
-  const allUnlocked = badges.filter((b) => b.unlocked).length
-  const hasLocked = badges.some((b) => !b.unlocked)
+  const allUnlocked = badges.length
+  const hasLocked = locked.lifetime > 0 || locked.years.some((entry) => entry.count > 0)
 
   return (
     <div className="badges-section">
@@ -787,19 +804,17 @@ function SecretBadgesTab({ badges }: { badges: SecretArtistBadge[] }) {
       </header>
 
       {/* Lifetime secrets */}
-      {lifetimeSecrets.length > 0 && (
+      {(lifetimeSecrets.length > 0 || locked.lifetime > 0) && (
         <CollapsibleSection
           icon={<Lock className="w-4 h-4" />}
           label="Lifetime"
-          count={`${lifetimeSecrets.filter((s) => s.unlocked).length}/?`}
+          count={`${lifetimeSecrets.length}/?`}
         >
           <div className="badge-grid">
-            {lifetimeSecrets
-              .filter((s) => s.unlocked)
-              .map((badge) => (
-                <SecretArtistCard key={badge.key} badge={badge} />
-              ))}
-            {lifetimeSecrets.some((s) => !s.unlocked) && (
+            {lifetimeSecrets.map((badge) => (
+              <SecretArtistCard key={badge.key} badge={badge} />
+            ))}
+            {locked.lifetime > 0 && (
               <LockedPlaceholderCard />
             )}
           </div>
@@ -814,18 +829,16 @@ function SecretBadgesTab({ badges }: { badges: SecretArtistBadge[] }) {
             key={year}
             icon={<Lock className="w-4 h-4" />}
             label={String(year)}
-            count={`${yearBadges.filter((s) => s.unlocked).length}/?`}
+            count={`${yearBadges.length}/?`}
           >
             <div className="badge-grid">
-              {yearBadges
-                .filter((s) => s.unlocked)
-                .map((badge) => (
-                  <SecretArtistCard
-                    key={`${badge.key}-${badge.scope_year}`}
-                    badge={badge}
-                  />
-                ))}
-              {yearBadges.some((s) => !s.unlocked) && (
+              {yearBadges.map((badge) => (
+                <SecretArtistCard
+                  key={`${badge.key}-${badge.scope_year}`}
+                  badge={badge}
+                />
+              ))}
+              {lockedIn(year) > 0 && (
                 <LockedPlaceholderCard />
               )}
             </div>

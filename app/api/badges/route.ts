@@ -51,15 +51,18 @@ export async function GET() {
       total: totalYearPerYear,
     }))
 
+    // Secret badges: only unlocked ones are named; locked ones are anonymous counts (MAINT-07.2, DEC-161).
+    const lockedSecretTotal = grouped.lockedSecrets.lifetime + grouped.lockedSecrets.years.reduce((sum, y) => sum + y.count, 0)
     const response = NextResponse.json({
       lifetime,
       years,
       secretArtists: grouped.secretArtists,
+      lockedSecrets: grouped.lockedSecrets,
       attendedYears: grouped.attendedYears,
       newlyUnlocked: newBadges,
       summary: {
         totalDefinitions: BADGE_DEFINITIONS.length,
-        totalSecretArtists: grouped.secretArtists.length,
+        totalSecretArtists: grouped.secretArtists.length + lockedSecretTotal,
         lifetimeUnlocked: unlockedLifetime,
         lifetimeTotal: totalLifetime,
         unlockedByYear,

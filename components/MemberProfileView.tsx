@@ -1,8 +1,8 @@
 'use client'
 
 // The community member profile (Phase 6A, DEC-137): who the member is (name, photo, username, bio), what they have
-// attended (all time or one Eastern-time year), their upcoming Going and Maybe plans, their history and their unlocked
-// non-secret badges. Separate from the private My Profile dashboard. Data arrives already projected by the server
+// attended (all time or one Eastern-time year), their upcoming Going and Maybe plans, their history and their earned
+// badges (unlocked secret badges included, financial badges never; MAINT-07.2). Separate from the private My Profile dashboard. Data arrives already projected by the server
 // (lib/member-profile-read.ts); nothing private is passed in.
 
 import { useState } from 'react'
@@ -123,7 +123,8 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
               <ul className="member-badges">
                 {badges.map((badge) => (
                   <li key={`${badge.key}-${badge.scopeYear ?? 'lifetime'}`} className="member-badge">
-                    <BadgeMedal state="unlocked" compact imageUrl={badge.imageUrl} fallback={BADGE_ICONS[badge.category]} />
+                    <BadgeMedal state="unlocked" compact secret={badge.secret} proxy={badge.secret} imageUrl={badge.imageUrl}
+                      fallback={BADGE_ICONS[badge.category]} />
                     <div className="min-w-0">
                       <p className="member-badge-name">{badge.name}{badge.scopeYear ? <span className="tabular-nums"> · {badge.scopeYear}</span> : null}</p>
                       <p className="member-badge-desc">{badge.description}</p>

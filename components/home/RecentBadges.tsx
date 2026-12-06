@@ -22,7 +22,8 @@ export function RecentBadges({ badges }: { badges: DashboardBadge[] }) {
     <ul className="home-list">
       {badges.map((badge) => (
         <li key={badge.key} className="home-badge-row">
-          <BadgeMedal state="unlocked" compact imageUrl={badge.imageUrl} fallback={categoryIcons[badge.category]} />
+          <BadgeMedal state="unlocked" compact secret={badge.secret} proxy={badge.secret} imageUrl={badge.imageUrl}
+            fallback={categoryIcons[badge.category]} />
           <span className="home-row-body">
             <span className="home-row-title">{badge.name}</span>
             <span className="home-row-date">Earned <time dateTime={badge.earnedAt}>{formatEarnedDate(badge.earnedAt)}</time></span>

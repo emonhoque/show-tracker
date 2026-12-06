@@ -63,6 +63,8 @@ export interface DashboardBadge {
   /** Calendar date unlocked in the show time zone, `YYYY-MM-DD`. Presentation only. */
   earnedAt: string
   imageUrl: string | null
+  /** An unlocked secret badge (MAINT-07.2): artwork through the image proxy, secret medal style. */
+  secret?: boolean
 }
 
 export interface BadgeCounts {

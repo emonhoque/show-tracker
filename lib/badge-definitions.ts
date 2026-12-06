@@ -538,6 +538,71 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
 
 ]
 
+/**
+ * Display fields of a secret badge's merch companion (`secret_merch_<name>`), derived from its artist definition.
+ * Shared by the owner's Badges page and every reader of the community projection, so they always agree.
+ */
+export function secretBadgeDisplay(kind: 'artist' | 'merch', name: string, description: string) {
+  return kind === 'merch' ? { name: `${name} (Merch)`, description: 'Own merch from this artist.' } : { name, description }
+}
+
+/** Category used for a secret badge's placeholder icon: artist badges unlock by attendance, merch ones by ownership. */
+export const secretBadgeCategory = (kind: 'artist' | 'merch'): BadgeCategory => (kind === 'merch' ? 'merch' : 'artists')
+
+/** An earned badge ready to display: registry or unlocked secret (MAINT-07.2). */
+export interface EarnedBadgeDisplay {
+  key: string
+  name: string
+  description: string
+  category: BadgeCategory
+  scopeYear: number | null
+  unlockedAt: string
+  imageUrl: string | null
+  /** An unlocked secret badge: its artwork is loaded through the image proxy, like on the owner's Badges page. */
+  secret: boolean
+}
+
+/** One row of public.member_badges (MIG-031). The secret_* columns are set only for an earned secret badge. */
+export interface ProjectedBadgeRow {
+  badge_key: string
+  scope_year: number | null
+  unlocked_at: string
+  secret_kind?: 'artist' | 'merch' | null
+  secret_name?: string | null
+  secret_description?: string | null
+  secret_image_url?: string | null
+}
+
+/**
+ * Display fields for projected badge rows, newest first. Registry badges take their definition; secret badges take the
+ * projected fields. A key that is neither (a retired badge) is skipped, and a duplicate key and year appears once.
+ */
+export function projectedBadges(rows: readonly ProjectedBadgeRow[]): EarnedBadgeDisplay[] {
+  const seen = new Set<string>()
+  return rows
+    .flatMap((row): EarnedBadgeDisplay[] => {
+      const id = `${row.badge_key}|${row.scope_year ?? ''}`
+      if (seen.has(id)) return []
+      seen.add(id)
+      const definition = BADGE_MAP[row.badge_key]
+      if (definition) {
+        return [{
+          key: row.badge_key, name: definition.name, description: definition.description, category: definition.category,
+          scopeYear: row.scope_year, unlockedAt: row.unlocked_at, imageUrl: getBadgeImageUrl(row.badge_key), secret: false,
+        }]
+      }
+      if ((row.secret_kind === 'artist' || row.secret_kind === 'merch') && row.secret_name) {
+        const display = secretBadgeDisplay(row.secret_kind, row.secret_name, row.secret_description ?? '')
+        return [{
+          key: row.badge_key, name: display.name, description: display.description, category: secretBadgeCategory(row.secret_kind),
+          scopeYear: row.scope_year, unlockedAt: row.unlocked_at, imageUrl: row.secret_image_url ?? null, secret: true,
+        }]
+      }
+      return []
+    })
+    .sort((a, b) => Date.parse(b.unlockedAt) - Date.parse(a.unlockedAt))
+}
+
 /** Quick lookup map */
 export const BADGE_MAP: Record<string, BadgeDefinition> = Object.fromEntries(
   BADGE_DEFINITIONS.map((b) => [b.key, b]),

@@ -1,7 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { hasShowStarted, isAttended } from '@/lib/attendance'
-import { BADGE_MAP, getBadgeImageUrl, type BadgeCategory } from '@/lib/badge-definitions'
+import { projectedBadges, type EarnedBadgeDisplay, type ProjectedBadgeRow } from '@/lib/badge-definitions'
 import { memberAttendanceStats, type AttendedShowRow } from '@/lib/entity-stats'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { showYear } from '@/lib/show-calendar'
@@ -9,8 +9,10 @@ import { showYear } from '@/lib/show-calendar'
 // The community member profile (Phase 6A, DEC-137), read through the viewer's own session. Every read names its
 // columns explicitly. The profile is display name, photo, username and biography; shows carry only show-level fields
 // (no ticket, expense or private data, and no embeds that could carry them); badges come from public.member_badges,
-// which returns approved non-secret, non-financial badges with no metadata. Email, authentication data, expenses, ticket
-// records, question history, secret badges and administrator data are never read here.
+// which returns the member's earned badges: registry badges except the two spend-threshold ones, and unlocked secret
+// badges with their display name, description and artwork (MIG-031, DEC-161). A locked secret badge has no earned row,
+// so it is never returned. Email, authentication data, expenses, ticket records, question history, financial badges and
+// administrator data are never read here.
 
 export const MEMBER_PROFILE_COLUMNS = 'id, display_name, avatar_url, username, bio'
 const SHOW_COLUMNS = 'id, title, date_time, time_local, venue, city, venue_id'
@@ -26,15 +28,8 @@ export interface MemberProfileShow {
   year: number
 }
 
-export interface MemberProfileBadge {
-  key: string
-  name: string
-  description: string
-  category: BadgeCategory
-  scopeYear: number | null
-  unlockedAt: string
-  imageUrl: string | null
-}
+/** An earned badge as the community profile shows it (lib/badge-definitions.ts projectedBadges). */
+export type MemberProfileBadge = EarnedBadgeDisplay
 
 export interface MemberProfileData {
   profile: { id: string; displayName: string; avatarUrl: string | null; username: string | null; bio: string | null }
@@ -107,16 +102,7 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
   const { data: badgeRows, error: badgeError } = await supabase.rpc('member_badges', { p_member: memberId })
   if (badgeError) unavailable.push('badges')
   else {
-    badges = ((badgeRows ?? []) as Array<{ badge_key: string; scope_year: number | null; unlocked_at: string }>)
-      .flatMap((row) => {
-        const definition = BADGE_MAP[row.badge_key]
-        if (!definition) return []
-        return [{
-          key: row.badge_key, name: definition.name, description: definition.description, category: definition.category,
-          scopeYear: row.scope_year, unlockedAt: row.unlocked_at, imageUrl: getBadgeImageUrl(row.badge_key),
-        }]
-      })
-      .sort((a, b) => Date.parse(b.unlockedAt) - Date.parse(a.unlockedAt))
+    badges = projectedBadges((badgeRows ?? []) as ProjectedBadgeRow[])
   }
 
   return {

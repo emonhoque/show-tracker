@@ -32,6 +32,7 @@ export * from '@/lib/badge-definitions'
 import {
   LIFETIME_BADGES,
   YEAR_BADGES,
+  secretBadgeDisplay,
   type BadgeWithStatus,
   type UnlockedBadge,
 } from '@/lib/badge-definitions'
@@ -803,22 +804,32 @@ export async function evaluateAndUnlockBadges(
   }
 }
 
-/**
- * Fetch all badges for a user, organized for the UI.
- * Returns lifetime badges and year-scoped badges per year.
- */
+/** An unlocked secret badge, as the owner sees it. Locked ones are never built (MAINT-07.2, DEC-161). */
 export interface SecretArtistBadgeWithStatus {
   key: string
   name: string
   description: string
   scope: 'lifetime' | 'year'
   scope_year: number | null
-  unlocked: boolean
+  unlocked: true
   unlocked_at: string | null
   image_url: string | null
   artist_name: string | null
 }
 
+/**
+ * Locked secret badges as anonymous counts: how many are still hidden for lifetime and for each year, with no key,
+ * name, description, artwork or artist. A secret badge's key is derived from its name, so even the key would reveal it.
+ */
+export interface LockedSecretCounts {
+  lifetime: number
+  years: Array<{ year: number; count: number }>
+}
+
+/**
+ * Fetch all badges for a user, organized for the UI: lifetime badges, year-scoped badges per year, the unlocked secret
+ * badges and the anonymous count of locked ones.
+ */
 export async function getUserBadgesGrouped(userId: string): Promise<{
   lifetime: BadgeWithStatus[]
   years: Array<{
@@ -826,6 +837,7 @@ export async function getUserBadgesGrouped(userId: string): Promise<{
     badges: BadgeWithStatus[]
   }>
   secretArtists: SecretArtistBadgeWithStatus[]
+  lockedSecrets: LockedSecretCounts
   attendedYears: number[]
 }> {
   const [unlockedData, allShows, secretDefs] = await Promise.all([
@@ -872,58 +884,45 @@ export async function getUserBadgesGrouped(userId: string): Promise<{
 
   const sortedYears = Array.from(attendedYears).sort((a, b) => b - a)
 
-  // Secret artist badges
+  // Secret artist badges. Only an earned row produces an entry; a locked one only adds to an anonymous count, so the
+  // response never carries a locked badge's key, name, description, artwork or artist (MAINT-07.2, DEC-161).
   const secretArtists: SecretArtistBadgeWithStatus[] = []
+  const lockedSecrets: LockedSecretCounts = { lifetime: 0, years: [] }
+  const lockedByYear = new Map<number, number>()
+  const addSecret = (
+    key: string, name: string, description: string, scopeYear: number | null, imageUrl: string | null | undefined,
+  ) => {
+    const u = unlockedMap.get(unlockKey(key, scopeYear))
+    if (!u) {
+      if (scopeYear === null) lockedSecrets.lifetime++
+      else lockedByYear.set(scopeYear, (lockedByYear.get(scopeYear) ?? 0) + 1)
+      return
+    }
+    const meta = u.metadata as Record<string, unknown> | null
+    secretArtists.push({
+      key,
+      name,
+      description,
+      scope: scopeYear === null ? 'lifetime' : 'year',
+      scope_year: scopeYear,
+      unlocked: true,
+      unlocked_at: u.unlocked_at ?? null,
+      image_url: imageUrl ?? (meta?.image_url as string | null) ?? null,
+      artist_name: (meta?.artist_name as string) ?? null,
+    })
+  }
   for (const def of secretDefs) {
     if (def.scope === 'year') {
       // One entry per attended year
-      for (const year of sortedYears) {
-        const u = unlockedMap.get(unlockKey(def.key, year))
-        const meta = u?.metadata as Record<string, unknown> | null
-        secretArtists.push({
-          key: def.key,
-          name: def.name,
-          description: def.description,
-          scope: 'year',
-          scope_year: year,
-          unlocked: !!u,
-          unlocked_at: u?.unlocked_at ?? null,
-          image_url: def.image_url ?? (meta?.image_url as string | null) ?? null,
-          artist_name: (meta?.artist_name as string) ?? null,
-        })
-      }
+      for (const year of sortedYears) addSecret(def.key, def.name, def.description, year, def.image_url)
     } else {
-      const u = unlockedMap.get(unlockKey(def.key, null))
-      const meta = u?.metadata as Record<string, unknown> | null
-      secretArtists.push({
-        key: def.key,
-        name: def.name,
-        description: def.description,
-        scope: 'lifetime',
-        scope_year: null,
-        unlocked: !!u,
-        unlocked_at: u?.unlocked_at ?? null,
-        image_url: def.image_url ?? (meta?.image_url as string | null) ?? null,
-        artist_name: (meta?.artist_name as string) ?? null,
-      })
+      addSecret(def.key, def.name, def.description, null, def.image_url)
     }
-
     // Secret merch badge — always lifetime (one per artist)
-    const merchKey = `secret_merch_${def.key.replace(/^secret_/, '')}`
-    const mu = unlockedMap.get(unlockKey(merchKey, null))
-    const mMeta = mu?.metadata as Record<string, unknown> | null
-    secretArtists.push({
-      key: merchKey,
-      name: `${def.name} (Merch)`,
-      description: `Own merch from this artist`,
-      scope: 'lifetime',
-      scope_year: null,
-      unlocked: !!mu,
-      unlocked_at: mu?.unlocked_at ?? null,
-      image_url: def.image_url ?? (mMeta?.image_url as string | null) ?? null,
-      artist_name: (mMeta?.artist_name as string) ?? null,
-    })
+    const merch = secretBadgeDisplay('merch', def.name, def.description)
+    addSecret(`secret_merch_${def.key.replace(/^secret_/, '')}`, merch.name, merch.description, null, def.image_url)
   }
+  lockedSecrets.years = [...lockedByYear].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year)
 
   const years = sortedYears.map((year) => {
     const badges: BadgeWithStatus[] = YEAR_BADGES.map((def) => {
@@ -939,7 +938,7 @@ export async function getUserBadgesGrouped(userId: string): Promise<{
     return { year, badges }
   })
 
-  return { lifetime, years, secretArtists, attendedYears: sortedYears }
+  return { lifetime, years, secretArtists, lockedSecrets, attendedYears: sortedYears }
 }
 
 /**
