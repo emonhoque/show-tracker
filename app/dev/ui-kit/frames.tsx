@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { Music, Plus } from 'lucide-react'
+import { ChevronDown, Music, Pencil, Plus, Trash2 } from 'lucide-react'
+import { PrimaryNavigation } from '@/components/AppNavigation'
 import { PrivacyToggle, FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { MerchFilters } from '@/components/MerchFilters'
 import { MusicToolbar } from '@/components/MusicToolbar'
@@ -15,16 +16,23 @@ import { ShowAttendance } from '@/components/ShowAttendance'
 import { ShowPoster } from '@/components/ShowPoster'
 import { ShowRsvp, type RsvpStatus } from '@/components/ShowRsvp'
 import { ShowsToolbar, type ShowSort } from '@/components/ShowsToolbar'
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { CheckboxField, Field } from '@/components/ui/form'
+import { ChipGroup, FilterChip } from '@/components/ui/chip'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { CheckboxField, Field, Switch } from '@/components/ui/form'
 import { Input, Textarea } from '@/components/ui/input'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
+import { ProgressBar } from '@/components/ui/progress'
+import { SearchField } from '@/components/ui/search-field'
 import { NativeSelect } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Tabs } from '@/components/ui/tabs'
+import { useToast } from '@/components/ui/toast'
 import { MerchCard } from '@/components/MerchCard'
 import { SeriesCard } from '@/components/SeriesCard'
 import { ShowCalendar } from '@/components/ShowCalendar'
@@ -266,7 +274,7 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
   return (
     <article className="show-row" data-compact={compact ? '' : undefined} data-collapsed={collapsed ? '' : undefined}
       onClick={compact ? event => { if (isCompactCardSurfaceClick(event)) toggleExpanded() } : undefined}>
-      <ShowPoster src={null} title={show.title} dateLabel="Jun 12" countdown={isPast ? null : 'In 190 days'} />
+      <ShowPoster src={show.poster_url ?? null} title={show.title} dateLabel="Jun 12" countdown={isPast ? null : 'In 190 days'} />
       <div className="show-info">
         <div className="show-event">
           <header className="show-summary">
@@ -437,6 +445,138 @@ function DialogConfirmFrame() {
   )
 }
 
+/**
+ * MAINT-08.1 theme workshop: one page-like composition of the real primary navigation, page header, show cards
+ * (Detailed with a poster, Compact past), actions, status colours, a form and the overlays. The UI Kit loads it
+ * once per theme and appearance through ?theme=…&appearance=… (ThemeProvider pins kit frames to that pair).
+ */
+function ThemeWorkshopFrame() {
+  const { showToast } = useToast()
+  const [view, setView] = useState<'upcoming' | 'past'>('upcoming')
+  const [query, setQuery] = useState('')
+  const [chips, setChips] = useState<Record<string, boolean>>({ going: true })
+  const [notify, setNotify] = useState(true)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const posterShow = { ...syntheticShow, poster_url: '/dev-ui-kit/poster.svg' }
+  return (
+    <div className="app-shell">
+      <PrimaryNavigation pathname="/shows" member={{ displayName: 'Sample Member', avatarUrl: null }} />
+      <main className="show-page grid gap-4 pb-6">
+        <PageTitleBar title="Shows" actions={<Button type="button"><Plus aria-hidden="true" />Add Show</Button>} />
+        <div className="flex flex-wrap items-center gap-3">
+          <SegmentedControl label="Show list" value={view} onValueChange={setView}
+            options={[{ value: 'upcoming', label: 'Upcoming' }, { value: 'past', label: 'Past' }]} />
+          <SearchField value={query} onValueChange={setQuery} label="Search shows" placeholder="Search shows" className="min-w-0 flex-1" />
+        </div>
+        <ChipGroup label="RSVP status">
+          {([['going', 'Going'], ['maybe', 'Maybe'], ['not_going', 'Not Going']] as const).map(([key, label]) => (
+            <FilterChip key={key} selected={Boolean(chips[key])} onClick={() => setChips((current) => ({ ...current, [key]: !current[key] }))}>{label}</FilterChip>
+          ))}
+        </ChipGroup>
+        <div className="show-list">
+          <KitShowCard show={posterShow} rsvps={syntheticRsvps} compact={false} />
+          <KitShowCard show={syntheticShow} rsvps={syntheticRsvps} compact isPast />
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Actions</CardTitle>
+            <CardDescription>Delete keeps its own wording, icon and fill, apart from the primary action.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button>Save</Button>
+            <Button variant="outline">Cancel</Button>
+            <Button variant="secondary">Tonal</Button>
+            <Button variant="ghost">Ghost</Button>
+            <Button variant="destructive"><Trash2 aria-hidden="true" />Delete show</Button>
+            <Button variant="link">Open link</Button>
+            <Button disabled>Disabled</Button>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle>Status</CardTitle></CardHeader>
+          <CardContent className="grid gap-3">
+            <div className="flex flex-wrap gap-2">
+              <Badge variant="success" dot>Going</Badge>
+              <Badge variant="warning" dot>Maybe</Badge>
+              <Badge dot>Not Going</Badge>
+              <Badge variant="info">Info</Badge>
+              <Badge variant="primary">Primary</Badge>
+              <Badge variant="danger" dot>Revoked</Badge>
+            </div>
+            <Alert tone="success">Invitation created.</Alert>
+            <Alert tone="warning">Spotify integration is not configured.</Alert>
+            <Alert tone="danger">Could not save your preference. Try again.</Alert>
+            <Alert tone="info">You are offline. Some features may be unavailable.</Alert>
+            <ProgressBar value={68} label="Badge progress" />
+          </CardContent>
+        </Card>
+        <Card tone="raised">
+          <CardContent className="grid gap-1 text-sm">
+            <p className="font-semibold">Foreground text on a raised surface</p>
+            <p className="text-muted-foreground">Muted text for descriptions and metadata.</p>
+            <p className="text-text-subtle">Subtle text for dates and navigation labels.</p>
+            <p className="text-primary">Accent text for links and selected states.</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle>Form</CardTitle></CardHeader>
+          <CardContent className="grid gap-4">
+            <Field label="Venue" required><Input defaultValue="Sample Hall" /></Field>
+            <Field label="Category"><NativeSelect defaultValue="ticket"><option value="ticket">Ticket</option><option value="travel">Travel</option></NativeSelect></Field>
+            <Field label="Quantity" error="Enter a whole number from 1 to 999."><Input defaultValue="0" inputMode="numeric" /></Field>
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span>Notify me about new releases</span>
+              <Switch aria-label="Notify me about new releases" checked={notify} onCheckedChange={setNotify} />
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Menus, dialogs and notices</CardTitle>
+            <CardDescription>Open each one to review the overlay surfaces over the page.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Dialog>
+              <DialogTrigger asChild><Button variant="outline">Form dialog</Button></DialogTrigger>
+              <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle>Add expense</DialogTitle>
+                  <DialogDescription>Recorded against Sample Show. Amounts stay private to you.</DialogDescription>
+                </DialogHeader>
+                <Field label="Amount"><Input defaultValue="42.00" inputMode="decimal" /></Field>
+                <Field label="Notes"><Textarea rows={2} /></Field>
+                <CheckboxField label="Split with the group" />
+                <DialogFooter>
+                  <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
+                  <DialogClose asChild><Button>Save</Button></DialogClose>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><ActionButton>Menu<ChevronDown /></ActionButton></DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem><Pencil />Edit</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive"><Trash2 />Delete</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button variant="outline" onClick={() => setConfirmOpen(true)}>Delete confirmation</Button>
+            <Button variant="outline" onClick={() => showToast({ title: 'Expense added', type: 'success' })}>Notice</Button>
+          </CardContent>
+        </Card>
+        <ConfirmDialog
+          open={confirmOpen}
+          onOpenChange={setConfirmOpen}
+          title="Delete Sample Show?"
+          description="The show, its RSVPs and its expenses are removed for everyone. This cannot be undone."
+          confirmLabel="Delete show"
+          onConfirm={() => setConfirmOpen(false)}
+        />
+      </main>
+    </div>
+  )
+}
+
 const frames: Record<FrameName, () => ReactNode> = {
   'page-header': PageHeaderFrame,
   'shows-toolbar': ShowsToolbarFrame,
@@ -449,6 +589,7 @@ const frames: Record<FrameName, () => ReactNode> = {
   'show-calendar': ShowCalendarFrame,
   'dialog-form': DialogFormFrame,
   'dialog-confirm': DialogConfirmFrame,
+  'theme-workshop': ThemeWorkshopFrame,
 }
 
 export function KitFrame({ name }: { name: FrameName }) {

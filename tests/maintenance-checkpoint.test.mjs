@@ -35,15 +35,102 @@ const cookieName = registry.appearanceCookieName
 test('every theme is styled by server-rendered attributes: light base, explicit dark, system through a media query', () => {
   const css = registry.themeStyleSheet()
   const ids = Object.keys(registry.themeRegistry)
-  assert.deepEqual(ids.sort(), ['afterglow', 'blacklight', 'marquee', 'monochrome'])
+  assert.deepEqual(ids, ['monochrome', 'blacklight', 'lemonade', 'crimson', 'liquid-glass'], 'the MAINT-08.1 collection, in order')
   for (const id of ids) {
+    assert.match(id, /^[a-z0-9]+(-[a-z0-9]+)*$/, `${id} fits the profiles.theme_id format check`)
     const base = `html[data-color-theme="${id}"]`
     const palette = registry.themeRegistry[id]
     assert.ok(css.includes(`${base}{color-scheme:light;--palette-background:${palette.light.background}`), `${id} light`)
     assert.ok(css.includes(`${base}[data-appearance="dark"]{color-scheme:dark;--palette-background:${palette.dark.background}`), `${id} dark`)
     assert.ok(css.includes(`@media (prefers-color-scheme:dark){${base}[data-appearance="system"]{color-scheme:dark;--palette-background:${palette.dark.background}`), `${id} system`)
+    for (const appearance of ['light', 'dark']) {
+      for (const [token, value] of Object.entries(palette[appearance])) assert.match(value, /^#[0-9a-f]{6}$/, `${id}/${appearance} ${token}`)
+    }
   }
+  assert.equal(registry.themeRegistry.blacklight.dark.background, '#000000', 'Blacklight Dark is pure black')
+  assert.deepEqual(ids.filter((id) => registry.isExperimentalTheme(id)), ['liquid-glass'])
+  assert.ok(registry.isThemeId(registry.defaultThemeId))
   assert.doesNotMatch(css, /\.dark|\.light/, 'no class-based rules that need a script')
+})
+
+test('retired themes read as their replacement with the appearance mode kept, and can never be saved again', () => {
+  assert.deepEqual(registry.retiredThemeIds, { afterglow: registry.defaultThemeId, marquee: 'crimson' })
+  for (const [retired, replacement] of Object.entries(registry.retiredThemeIds)) {
+    assert.equal(registry.isThemeId(retired), false, `${retired} is not selectable`)
+    assert.ok(registry.isThemeId(replacement), `${retired} maps to a current theme`)
+    for (const mode of registry.appearanceModes) {
+      assert.deepEqual(registry.normalizeThemePreferences({ theme_id: retired, appearance_mode: mode }), { theme_id: replacement, appearance_mode: mode })
+      assert.deepEqual(registry.parseAppearanceCookie(`v1:${alice}:${retired}:${mode}`), { userId: alice, preferences: { theme_id: replacement, appearance_mode: mode } })
+    }
+  }
+  for (const unknown of ['sepia', 'catppuccin', 'constructor', '__proto__', 'hasOwnProperty', 42, null, undefined]) {
+    assert.equal(registry.normalizeThemePreferences({ theme_id: unknown, appearance_mode: 'dark' }).theme_id, null, String(unknown))
+  }
+})
+
+test('Liquid Glass material is scoped to its own theme and falls back to opaque surfaces', () => {
+  const css = read('../app/themes/liquid-glass.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.match(read('../app/globals.css'), /@import "\.\/themes\/liquid-glass\.css";/)
+  // Every style rule's selector list (inside or outside @media/@supports) must start each selector with the theme root.
+  const rules = []
+  const walk = (text) => {
+    let depth = 0, start = 0
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === '{') {
+        if (depth === 0) {
+          const prelude = text.slice(start, i).trim()
+          const close = matchBrace(text, i)
+          if (prelude.startsWith('@')) walk(text.slice(i + 1, close))
+          else rules.push({ prelude, body: text.slice(i + 1, close) })
+          i = close
+          start = i + 1
+          continue
+        }
+        depth++
+      }
+    }
+  }
+  const matchBrace = (text, open) => {
+    let depth = 0
+    for (let i = open; i < text.length; i++) {
+      if (text[i] === '{') depth++
+      else if (text[i] === '}' && --depth === 0) return i
+    }
+    throw new Error('unbalanced braces')
+  }
+  walk(css)
+  assert.ok(rules.length > 15, `found ${rules.length} rules`)
+  for (const { prelude } of rules) {
+    for (const selector of prelude.split(/,(?![^()]*\))/)) {
+      assert.match(selector.trim(), /^html\[data-color-theme="liquid-glass"\]/, selector.trim())
+    }
+  }
+  // Theme-independent geometry and type (DESIGN.md §12.1): a theme may change colour, background, border colour,
+  // shadow, opacity and backdrop filtering, never a font, size, radius, spacing, transform or layout property.
+  // Only the decorative pseudo-elements (the fixed atmosphere and the dialog rim) position themselves.
+  const geometry = /(^|[;\s])(font[\w-]*|letter-spacing|line-height|text-transform|border-radius|border-width|border-style|border|outline[\w-]*|width|height|min-[\w-]+|max-[\w-]+|padding[\w-]*|margin[\w-]*|gap|inset[\w-]*|top|right|bottom|left|transform|scale|translate|rotate|zoom|display|position|flex[\w-]*|grid[\w-]*|order|transition[\w-]*|animation[\w-]*)\s*:/
+  for (const { prelude, body } of rules) {
+    if (/::before$/.test(prelude.trim())) continue
+    assert.doesNotMatch(body, geometry, `${prelude.trim()} sets a geometry or type property`)
+  }
+  assert.match(css, /@supports \(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)/, 'glass only where blur is supported')
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\)/, 'opaque on request')
+  assert.doesNotMatch(css, /@keyframes|animation\s*:|transition[^;]*(backdrop-)?filter/, 'nothing animates a filter')
+  assert.match(css, /\[data-slot="dialog-content"\]:not\(\.show-poster-dialog\)/, 'the poster viewer keeps its fixed treatment')
+  // Text must stay readable over any backdrop when the preferences are not reported (see the file header).
+  const opacity = (name) => [...css.matchAll(new RegExp(`--glass-${name}-opacity: (\\d+)%`, 'g'))].map((m) => Number(m[1]))
+  assert.ok(Math.min(...opacity('chrome')) >= 86 && Math.min(...opacity('overlay')) >= 92)
+})
+
+test('no stylesheet other than the Liquid Glass material keys anything on the colour theme', async () => {
+  const { readdirSync } = await import('node:fs')
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const next = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir)
+    return entry.isDirectory() ? walk(next) : /\.css$/.test(entry.name) ? [next] : []
+  })
+  const keyed = ['../app/', '../components/'].flatMap((dir) => walk(new URL(dir, import.meta.url)))
+    .filter((file) => !file.pathname.endsWith('/app/themes/liquid-glass.css') && /data-color-theme/.test(readFileSync(file, 'utf8')))
+  assert.deepEqual(keyed.map((file) => file.pathname.split('/show-tracker/').pop()), [])
 })
 
 test('appearance initialization has no bootstrap script, hidden body or suppressed hydration warning', () => {
@@ -58,10 +145,10 @@ test('appearance initialization has no bootstrap script, hidden body or suppress
   }
 })
 
-test('the appearance cookie keeps an unset theme distinct from an explicit Afterglow and rejects anything malformed', () => {
+test('the appearance cookie keeps an unset theme distinct from an explicit default theme and rejects anything malformed', () => {
   const round = (preferences) => registry.parseAppearanceCookie(registry.serializeAppearanceCookie(alice, preferences))
   assert.deepEqual(round({ theme_id: null, appearance_mode: 'system' }), { userId: alice, preferences: { theme_id: null, appearance_mode: 'system' } })
-  assert.deepEqual(round({ theme_id: 'afterglow', appearance_mode: 'system' }).preferences, { theme_id: 'afterglow', appearance_mode: 'system' })
+  assert.deepEqual(round({ theme_id: registry.defaultThemeId, appearance_mode: 'system' }).preferences, { theme_id: registry.defaultThemeId, appearance_mode: 'system' })
   for (const theme of Object.keys(registry.themeRegistry)) {
     for (const mode of registry.appearanceModes) assert.deepEqual(round({ theme_id: theme, appearance_mode: mode }).preferences, { theme_id: theme, appearance_mode: mode })
   }
@@ -80,7 +167,7 @@ test('the appearance cookie keeps an unset theme distinct from an explicit After
 // any member who already chose a username); a string or null is what profiles.username holds when the gate reads it.
 // `tokenSetup`: the token's profile_setup_complete flag; `setup`: the current user record's (B-63); `userError` fails
 // that read. `getUserCalls` counts the user-record reads.
-async function proxy({ path = '/shows', method = 'GET', userId = null, cookie = null, profile = { theme_id: 'marquee', appearance_mode: 'dark' }, profileError = null, refresh = false, sessionCookie = false, username = 'cookie', usernameError = null, tokenSetup = true, setup = true, userError = null }) {
+async function proxy({ path = '/shows', method = 'GET', userId = null, cookie = null, profile = { theme_id: 'crimson', appearance_mode: 'dark' }, profileError = null, refresh = false, sessionCookie = false, username = 'cookie', usernameError = null, tokenSetup = true, setup = true, userError = null }) {
   const queries = []
   let getUserCalls = 0
   globalThis.proxyTest = {
@@ -116,24 +203,24 @@ async function proxy({ path = '/shows', method = 'GET', userId = null, cookie = 
     set,
   }
 }
-const aliceMarquee = `v1:${alice}:marquee:dark`
+const aliceCrimson = `v1:${alice}:crimson:dark`
 
 test('proxy: a signed-in request with no cookie reads the member\'s own preferences once and renders with them', async () => {
   const { appearanceSet, forwarded, queries } = await proxy({ userId: alice })
   assert.deepEqual(queries, [['profiles', 'theme_id, appearance_mode', 'id', alice]])
-  assert.match(appearanceSet, new RegExp(`^${cookieName}=${aliceMarquee};`))
+  assert.match(appearanceSet, new RegExp(`^${cookieName}=${aliceCrimson};`))
   assert.match(appearanceSet, /HttpOnly/i)
-  assert.ok(forwarded.includes(`${cookieName}=${aliceMarquee}`), 'the layout rendering this response already sees it')
+  assert.ok(forwarded.includes(`${cookieName}=${aliceCrimson}`), 'the layout rendering this response already sees it')
 })
 
 test('proxy: a cookie that already belongs to the session member costs no query and is left alone', async () => {
-  const { appearanceSet, queries } = await proxy({ userId: alice, cookie: aliceMarquee })
+  const { appearanceSet, queries } = await proxy({ userId: alice, cookie: aliceCrimson })
   assert.deepEqual(queries, [])
   assert.equal(appearanceSet, undefined)
 })
 
 test('proxy: switching accounts replaces another member\'s cookie with the new member\'s own preferences', async () => {
-  const { appearanceSet, forwarded, queries } = await proxy({ userId: bob, cookie: aliceMarquee, profile: { theme_id: null, appearance_mode: 'light' } })
+  const { appearanceSet, forwarded, queries } = await proxy({ userId: bob, cookie: aliceCrimson, profile: { theme_id: null, appearance_mode: 'light' } })
   assert.deepEqual(queries, [['profiles', 'theme_id, appearance_mode', 'id', bob]])
   assert.match(appearanceSet, new RegExp(`^${cookieName}=v1:${bob}:-:light;`))
   assert.ok(!forwarded.includes(alice), 'the previous member\'s preferences never reach the render')
@@ -141,7 +228,7 @@ test('proxy: switching accounts replaces another member\'s cookie with the new m
 
 test('proxy: a malformed cookie is treated as missing; a failed or empty read removes it instead of guessing', async () => {
   const bad = await proxy({ userId: alice, cookie: 'garbage' })
-  assert.match(bad.appearanceSet, new RegExp(`^${cookieName}=${aliceMarquee};`))
+  assert.match(bad.appearanceSet, new RegExp(`^${cookieName}=${aliceCrimson};`))
   for (const failure of [{ profileError: { message: 'outage' } }, { profile: null }]) {
     const result = await proxy({ userId: alice, cookie: `v1:${bob}:-:dark`, ...failure })
     assert.match(result.appearanceSet, new RegExp(`^${cookieName}=;`), 'deleted')
@@ -151,12 +238,21 @@ test('proxy: a malformed cookie is treated as missing; a failed or empty read re
   assert.equal(none.appearanceSet, undefined, 'nothing to delete and nothing to set')
 })
 
+test('proxy: a retired theme on the profile or in the cookie renders as its replacement with the same mode', async () => {
+  const fromProfile = await proxy({ userId: alice, profile: { theme_id: 'marquee', appearance_mode: 'light' } })
+  assert.match(fromProfile.appearanceSet, new RegExp(`^${cookieName}=v1:${alice}:crimson:light;`))
+  const oldCookie = await proxy({ userId: alice, cookie: `v1:${alice}:afterglow:dark` })
+  assert.deepEqual(oldCookie.queries, [], 'a retired value is still a valid cookie for its member')
+  assert.equal(oldCookie.appearanceSet, undefined)
+  assert.deepEqual(registry.parseAppearanceCookie(`v1:${alice}:afterglow:dark`).preferences, { theme_id: registry.defaultThemeId, appearance_mode: 'dark' })
+})
+
 test('proxy: no session means no cookie, on public pages and on the sign-in redirect', async () => {
-  const publicPage = await proxy({ path: '/auth/login', cookie: aliceMarquee })
+  const publicPage = await proxy({ path: '/auth/login', cookie: aliceCrimson })
   assert.deepEqual(publicPage.queries, [])
   assert.match(publicPage.appearanceSet, new RegExp(`^${cookieName}=;`))
   assert.ok(!publicPage.forwarded.includes(alice))
-  const redirected = await proxy({ path: '/shows', cookie: aliceMarquee })
+  const redirected = await proxy({ path: '/shows', cookie: aliceCrimson })
   assert.equal(redirected.response.status, 307)
   assert.match(redirected.appearanceSet, new RegExp(`^${cookieName}=;`))
   const clean = await proxy({ path: '/auth/login' })
@@ -169,7 +265,7 @@ test('proxy: API requests are not touched and session refresh cookies survive th
   assert.equal(api.appearanceSet, undefined)
   const refreshed = await proxy({ userId: alice, refresh: true, sessionCookie: true })
   assert.ok(refreshed.set.some((c) => c.startsWith('sb-refreshed=token')), 'the refreshed session cookie is still sent')
-  assert.match(refreshed.appearanceSet, new RegExp(`^${cookieName}=${aliceMarquee};`))
+  assert.match(refreshed.appearanceSet, new RegExp(`^${cookieName}=${aliceCrimson};`))
   assert.match(refreshed.response.headers.get('cache-control') ?? '', /no-store/)
 })
 

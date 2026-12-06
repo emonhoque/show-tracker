@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+/* Theme-scoped material for Liquid Glass (experimental); matches nothing in any other theme. */
+@import "./themes/liquid-glass.css";
 
 /* Dark is the server-rendered <html data-appearance>: "dark", or "system" while the device prefers dark. */
 @custom-variant dark {

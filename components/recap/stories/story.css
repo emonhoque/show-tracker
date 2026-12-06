@@ -1,7 +1,7 @@
 /* Recap story (Phase 8). The Story Player is the documented fixed-palette exception (DESIGN.md §12.1): slides sit on a
    fixed dark ink so white type keeps its contrast in every theme and in Light and Dark mode. The glow, accent text,
-   progress and highlights come from the active theme's --primary, so Afterglow, Blacklight, Marquee and Monochrome
-   each get their own story. Five tones vary the light's position and strength from slide to slide. */
+   progress and highlights come from the active theme's --primary, so every theme gets its own story. Five tones vary
+   the light's position and strength from slide to slide. */
 
 .story-overlay {
   position: fixed;

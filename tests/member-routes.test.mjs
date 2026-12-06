@@ -1084,7 +1084,8 @@ test('sign-in replaces the appearance cookie with the signing-in member’s own 
   }
   for (const [row, error, expected] of [
     [{ theme_id: null, appearance_mode: 'dark' }, null, [['set', 'show-tracker-appearance', `v1:${member}:-:dark`]]], // unset stays unset
-    [{ theme_id: 'afterglow', appearance_mode: 'dark' }, null, [['set', 'show-tracker-appearance', `v1:${member}:afterglow:dark`]]], // explicit Afterglow is kept distinct
+    [{ theme_id: 'crimson', appearance_mode: 'dark' }, null, [['set', 'show-tracker-appearance', `v1:${member}:crimson:dark`]]], // an explicit theme is kept distinct
+    [{ theme_id: 'marquee', appearance_mode: 'light' }, null, [['set', 'show-tracker-appearance', `v1:${member}:crimson:light`]]], // a retired theme renders as its replacement, mode kept
     [{ theme_id: 'not-a-theme', appearance_mode: 'sepia' }, null, [['set', 'show-tracker-appearance', `v1:${member}:-:system`]]], // invalid stored values normalize
     [null, null, [['delete', 'show-tracker-appearance']]], // no profile row: nothing is guessed
     [null, { message: 'outage' }, [['delete', 'show-tracker-appearance']]], // failed read: the default renders
@@ -1341,16 +1342,17 @@ test('theme preferences validate the payload and persist only to the session mem
   session.user = null
   handleRequest = () => assert.fail('Unauthenticated preferences reached PostgREST')
   assert.equal((await preferences.GET()).status, 401)
-  assert.equal((await preferences.PATCH(request('PATCH', { theme_id: 'afterglow' }))).status, 401)
+  assert.equal((await preferences.PATCH(request('PATCH', { theme_id: 'lemonade' }))).status, 401)
 
   const other = '20000000-0000-4000-8000-000000000003'
   const records = new Map([
     [member, { theme_id: 'unavailable-theme', appearance_mode: 'system' }],
-    [other, { theme_id: 'afterglow', appearance_mode: 'light' }],
+    [other, { theme_id: 'marquee', appearance_mode: 'light' }],
   ])
   session.user = { id: member }
   handleRequest = () => assert.fail('Invalid preferences reached PostgREST')
-  for (const input of [{ id: other, theme_id: 'monochrome' }, { theme_id: 'unavailable-theme' }, { appearance_mode: 'auto' }, {}]) {
+  // Retired themes (MAINT-08.1) are read as their replacement but can never be saved again.
+  for (const input of [{ id: other, theme_id: 'monochrome' }, { theme_id: 'unavailable-theme' }, { theme_id: 'afterglow' }, { theme_id: 'marquee' }, { appearance_mode: 'auto' }, {}]) {
     const response = await preferences.PATCH(request('PATCH', input))
     assert.equal(response.status, 400)
   }
@@ -1376,7 +1378,8 @@ test('theme preferences validate the payload and persist only to the session mem
   assert.match(decodeURIComponent(cookie(saved)), new RegExp(`^show-tracker-appearance=v1:${member}:monochrome:dark;`))
   assert.deepEqual(await (await preferences.GET()).json(), { theme_id: 'monochrome', appearance_mode: 'dark' })
   session.user = { id: other }
-  assert.deepEqual(await (await preferences.GET()).json(), { theme_id: 'afterglow', appearance_mode: 'light' })
+  assert.deepEqual(await (await preferences.GET()).json(), { theme_id: 'crimson', appearance_mode: 'light' })
+  assert.equal(records.get(other).theme_id, 'marquee', 'reading never rewrites the stored value')
   session.user = { id: member }
 })
 

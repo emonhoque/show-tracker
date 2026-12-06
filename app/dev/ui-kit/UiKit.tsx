@@ -70,8 +70,9 @@ import { MERCH_CATEGORIES, PURCHASE_SOURCES } from '@/lib/merch'
 import { matchesSearch } from '@/lib/search'
 import { IdentitySpecimens } from './IdentitySpecimens'
 import { ResponsiveFrame } from './ResponsiveFrame'
+import { ThemeWorkshop } from './ThemeWorkshop'
 import { searchSample, syntheticMerch, syntheticStats } from './kit-data'
-import { appearanceModes, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
+import { appearanceModes, isExperimentalTheme, themeRegistry, type AppearanceMode, type ThemeId } from '@/lib/theme-registry'
 
 /*
  * Development-only UI Kit. Every block renders the real shared component from
@@ -80,6 +81,7 @@ import { appearanceModes, themeRegistry, type AppearanceMode, type ThemeId } fro
  */
 
 const sections = [
+  ['themes', 'Theme workshop'],
   ['foundations', 'Foundations'],
   ['buttons', 'Buttons'],
   ['forms', 'Form controls'],
@@ -183,7 +185,7 @@ export function UiKit() {
               onChange={(e) => void savePreferences({ theme_id: e.target.value === '' ? null : (e.target.value as ThemeId) })}
             >
               <option value="">Default (follows app)</option>
-              {themeIds.map((id) => <option key={id} value={id}>{themeRegistry[id].label}</option>)}
+              {themeIds.map((id) => <option key={id} value={id}>{themeRegistry[id].label}{isExperimentalTheme(id) ? ' (Experimental)' : ''}</option>)}
             </NativeSelect>
           </Field>
           <div className="grid gap-1.5">
@@ -210,6 +212,11 @@ export function UiKit() {
           </ChipGroup>
         </nav>
       </header>
+
+      {/* ───────────── Theme workshop (MAINT-08.1) ───────────── */}
+      <Section id="themes" title="Theme workshop" description="MAINT-08.1. Every theme side by side in the same composition: the real navigation, page header, Detailed and Compact show cards with a synthetic poster, actions, status colours, a form, and the menu, dialogs and notice (open them inside a frame). Each frame is pinned to one theme and appearance; System frames follow this device. Nothing here changes the kit's own theme.">
+        <ThemeWorkshop />
+      </Section>
 
       {/* ───────────── Foundations ───────────── */}
       <Section id="foundations" title="Foundations" description="Semantic tokens, type, radii and sizing. Components never use raw colours; everything below follows the selected theme and appearance.">

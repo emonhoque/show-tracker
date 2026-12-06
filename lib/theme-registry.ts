@@ -5,168 +5,244 @@ export const uiKitPreferenceSuffix = ':ui-kit'
 export type AppearanceMode = typeof appearanceModes[number]
 type Appearance = Exclude<AppearanceMode, 'system'>
 
-// Concept 5 is the source for the Afterglow surfaces, typography, and accent.
-const afterglowLight = {
-  background: '#fcf8fe',
-  surface: '#f6f2f8',
-  raised: '#f0edf3',
-  selected: '#eae7ed',
-  border: '#ccc3d8',
-  foreground: '#1b1b1f',
-  muted: '#4a4455',
-  subtle: '#6b6478',
-  primary: '#630ed4',
-  'primary-hover': '#7c3aed',
-  'on-primary': '#ffffff',
-  success: '#146c3e',
-  warning: '#7a5600',
-  declined: '#4a4455',
-  danger: '#9f1239',
+/*
+ * Every palette is sRGB hex (the picker previews and the contrast test read them directly). Each light and dark
+ * set must keep foreground, muted and primary at 4.5:1 on background, surface, raised and selected, and primary
+ * at 4.5:1 on a 12% primary wash (tests/member-routes.test.mjs). Sources and every deviation from a source
+ * palette: docs/v2/DESIGN.md, MAINT-08.1.
+ */
+type Palette = {
+  background: string
+  surface: string
+  raised: string
+  selected: string
+  border: string
+  foreground: string
+  muted: string
+  subtle: string
+  primary: string
+  'primary-hover': string
+  'on-primary': string
+  success: string
+  warning: string
+  declined: string
+  danger: string
 }
+type Theme = { label: string; experimental?: true } & Record<Appearance, Palette>
 
-type Palette = Record<keyof typeof afterglowLight, string>
-type Theme = { label: string } & Record<Appearance, Palette>
+const statusLight = { success: '#146c3e', warning: '#7a5600', danger: '#9f1239' }
+const statusDark = { success: '#7fd6a8', warning: '#e8c074', danger: '#fda4af' }
 
 export const themeRegistry = {
-  afterglow: {
-    label: 'Afterglow',
-    light: afterglowLight,
-    dark: {
-      background: '#121214',
-      surface: '#1a1a1e',
-      raised: '#212126',
-      selected: '#2a2a30',
-      border: '#33333a',
-      foreground: '#ededf0',
-      muted: '#9a9aa3',
-      subtle: '#86868f',
-      primary: '#a989ff',
-      'primary-hover': '#c3aeff',
-      'on-primary': '#1a1024',
-      success: '#7fd6a8',
-      warning: '#e8c074',
-      declined: '#9a9aa3',
-      danger: '#fda4af',
-    },
-  },
   monochrome: {
     label: 'Monochrome',
     light: {
       background: '#ffffff',
-      surface: '#fafafa',
-      raised: '#f5f5f5',
-      selected: '#eaeaea',
-      border: '#cccccc',
-      foreground: '#171717',
-      muted: '#424242',
-      subtle: '#606060',
-      primary: '#262626',
-      'primary-hover': '#404040',
+      surface: '#f6f6f6',
+      raised: '#ededed',
+      selected: '#e3e3e3',
+      border: '#c6c6c6',
+      foreground: '#141414',
+      muted: '#3d3d3d',
+      subtle: '#5c5c5c',
+      primary: '#1f1f1f',
+      'primary-hover': '#3a3a3a',
       'on-primary': '#ffffff',
-      success: '#146c3e',
-      warning: '#7a5600',
-      declined: '#424242',
-      danger: '#9f1239',
+      ...statusLight,
+      declined: '#3d3d3d',
     },
     dark: {
-      background: '#141414',
-      surface: '#1b1b1b',
-      raised: '#222222',
-      selected: '#2b2b2b',
-      border: '#373737',
-      foreground: '#f0f0f0',
-      muted: '#b3b3b3',
-      subtle: '#a0a0a0',
-      primary: '#e6e6e6',
+      background: '#151515',
+      surface: '#1e1e1e',
+      raised: '#282828',
+      selected: '#323232',
+      border: '#424242',
+      foreground: '#f2f2f2',
+      muted: '#b8b8b8',
+      subtle: '#a3a3a3',
+      primary: '#ececec',
       'primary-hover': '#ffffff',
-      'on-primary': '#171717',
-      success: '#7fd6a8',
-      warning: '#e8c074',
-      declined: '#b3b3b3',
-      danger: '#fda4af',
+      'on-primary': '#141414',
+      ...statusDark,
+      declined: '#b8b8b8',
     },
   },
   blacklight: {
     label: 'Blacklight',
     light: {
-      background: '#fdfdfd',
-      surface: '#f5f5f6',
-      raised: '#ececed',
-      selected: '#e2e2e4',
-      border: '#c9c9cc',
-      foreground: '#0a0a0c',
-      muted: '#45454a',
-      subtle: '#65656b',
+      background: '#ffffff',
+      surface: '#f5f6f7',
+      raised: '#ecedef',
+      selected: '#e2e4e7',
+      border: '#c8cacf',
+      foreground: '#050506',
+      muted: '#43454b',
+      subtle: '#5f6168',
       primary: '#0d6882',
       'primary-hover': '#0a566c',
       'on-primary': '#ffffff',
-      success: '#146c3e',
-      warning: '#7a5600',
-      declined: '#45454a',
-      danger: '#9f1239',
+      ...statusLight,
+      declined: '#43454b',
     },
+    // The page is pure black; cards, navigation and dialogs sit on slightly raised near-black surfaces.
     dark: {
-      background: '#050505',
-      surface: '#0d0d0f',
-      raised: '#151517',
-      selected: '#1d1d20',
-      border: '#2d2d30',
+      background: '#000000',
+      surface: '#0b0b0d',
+      raised: '#141417',
+      selected: '#1c1c20',
+      border: '#2c2c32',
       foreground: '#f5f5f7',
-      muted: '#b8b8bd',
-      subtle: '#8f8f96',
+      muted: '#b8b8bf',
+      subtle: '#8f8f97',
       primary: '#22d3ee',
       'primary-hover': '#67e8f9',
       'on-primary': '#04222a',
       success: '#4ade80',
       warning: '#e8c074',
-      declined: '#b8b8bd',
       danger: '#fda4af',
+      declined: '#b8b8bf',
     },
   },
-  marquee: {
-    label: 'Marquee',
+  // Light: the owner-supplied DaisyUI Lemonade OKLCH values, converted to sRGB (out-of-gamut values clipped as a
+  // browser does). base-100/200/300 and base-content are unchanged. Primary keeps its hue but is darkened
+  // (oklch 45.5% 0.13 134.6) because the original reads 3.72:1 as text. Dark is a custom companion palette.
+  lemonade: {
+    label: 'Lemonade',
     light: {
-      background: '#fdf6ec',
-      surface: '#f7ecdb',
-      raised: '#f1e3cc',
-      selected: '#e9d7b8',
-      border: '#d8c09c',
-      foreground: '#2b1d0e',
-      muted: '#6b5635',
-      subtle: '#75603f',
-      primary: '#944407',
-      'primary-hover': '#7a360a',
-      'on-primary': '#fffaf0',
-      success: '#146c3e',
-      warning: '#7a5600',
-      declined: '#6b5635',
-      danger: '#9f1239',
+      background: '#f8fdef',
+      surface: '#edf3e5',
+      raised: '#e1e6d9',
+      selected: '#f6edb3',
+      border: '#cbcfc3',
+      foreground: '#151614',
+      muted: '#454a3e',
+      subtle: '#53574b',
+      primary: '#346503',
+      'primary-hover': '#295300',
+      'on-primary': '#f8fdef',
+      success: '#0e653f',
+      warning: '#635903',
+      danger: '#a22626',
+      declined: '#454a3e',
     },
     dark: {
-      background: '#1c130a',
-      surface: '#241a0e',
-      raised: '#2d2212',
-      selected: '#372a17',
-      border: '#4a3a22',
-      foreground: '#f8ead2',
-      muted: '#cbb48c',
-      subtle: '#ab9470',
-      primary: '#f7b84f',
-      'primary-hover': '#fbd38d',
-      'on-primary': '#2b1d0e',
-      success: '#7fd6a8',
-      warning: '#e8c074',
-      declined: '#cbb48c',
-      danger: '#fda4af',
+      background: '#11170e',
+      surface: '#1d2817',
+      raised: '#24301d',
+      selected: '#2f3519',
+      border: '#36452d',
+      foreground: '#edf5e6',
+      muted: '#a5b49b',
+      subtle: '#95a48b',
+      primary: '#a3e635',
+      'primary-hover': '#c4d65c',
+      'on-primary': '#17210b',
+      ...statusDark,
+      declined: '#a5b49b',
+    },
+  },
+  // Radix Colors v3.0.0 Red and Sand (MIT, © 2021 Radix), the Radix Themes accentColor="red" grayColor="sand".
+  // Every value is an official scale step except the light primary, a blend of Red 11 and Red 12 (oklab, 20%),
+  // because no single light step reaches 4.5:1 both under white text and on a primary wash.
+  crimson: {
+    label: 'Crimson',
+    light: {
+      background: '#fdfdfc', // sand-1
+      surface: '#f9f9f8', // sand-2
+      raised: '#f1f0ef', // sand-3
+      selected: '#e9e8e6', // sand-4
+      border: '#cfceca', // sand-7
+      foreground: '#21201c', // sand-12
+      muted: '#63635e', // sand-11
+      subtle: '#63635e', // sand-11
+      primary: '#b8282f', // red-11 + 20% red-12
+      'primary-hover': '#ce2c31', // red-11
+      'on-primary': '#ffffff',
+      ...statusLight,
+      danger: '#641723', // red-12
+      declined: '#63635e', // sand-11
+    },
+    dark: {
+      background: '#111110', // sand-1
+      surface: '#191918', // sand-2
+      raised: '#222221', // sand-3
+      selected: '#2a2a28', // sand-4
+      border: '#494844', // sand-7
+      foreground: '#eeeeec', // sand-12
+      muted: '#b5b3ad', // sand-11
+      subtle: '#b5b3ad', // sand-11
+      primary: '#ff9592', // red-11
+      'primary-hover': '#ffd1d9', // red-12
+      'on-primary': '#191111', // red-1
+      ...statusDark,
+      danger: '#ffd1d9', // red-12
+      declined: '#b5b3ad', // sand-11
+    },
+  },
+  // Opaque palette for the material in app/themes/liquid-glass.css, which adds translucency only where the
+  // browser supports backdrop filtering and the member has not asked for reduced transparency.
+  'liquid-glass': {
+    label: 'Liquid Glass',
+    experimental: true,
+    light: {
+      background: '#eef1f7',
+      surface: '#ffffff',
+      raised: '#f1f3f9',
+      selected: '#e3e7f1',
+      border: '#c8cedb',
+      foreground: '#0f1222',
+      muted: '#424760',
+      subtle: '#575c78',
+      primary: '#4f46e5',
+      'primary-hover': '#4338ca',
+      'on-primary': '#ffffff',
+      ...statusLight,
+      declined: '#424760',
+    },
+    dark: {
+      background: '#0a0b12',
+      surface: '#151724',
+      raised: '#1c1f2e',
+      selected: '#252939',
+      border: '#363c55',
+      foreground: '#eef0fa',
+      muted: '#b4b8cf',
+      subtle: '#9ca1bd',
+      primary: '#a5b4fc',
+      'primary-hover': '#c7d2fe',
+      'on-primary': '#1e1b4b',
+      ...statusDark,
+      declined: '#b4b8cf',
     },
   },
 } satisfies Record<string, Theme>
 
 export type ThemeId = keyof typeof themeRegistry
-export const defaultThemeId: ThemeId = 'afterglow'
+// Provisional (MAINT-08.1): Afterglow, the former default, is retired. The owner confirms the default.
+export const defaultThemeId: ThemeId = 'monochrome'
+
+/**
+ * Retired theme ids still stored on some profiles. They are read as their replacement, so the member's
+ * appearance mode is untouched and nothing is written until they choose again. New writes reject them.
+ */
+export const retiredThemeIds: Readonly<Record<string, ThemeId>> = {
+  afterglow: defaultThemeId,
+  marquee: 'crimson',
+}
 
 export function isThemeId(value: unknown): value is ThemeId {
   return typeof value === 'string' && Object.hasOwn(themeRegistry, value)
+}
+
+export function isExperimentalTheme(id: ThemeId) {
+  const theme: Theme = themeRegistry[id]
+  return theme.experimental === true
+}
+
+/** A current theme id, or the replacement of a retired one; null for anything else. */
+function resolveThemeId(value: unknown): ThemeId | null {
+  if (isThemeId(value)) return value
+  return typeof value === 'string' && Object.hasOwn(retiredThemeIds, value) ? retiredThemeIds[value] : null
 }
 
 export function isAppearanceMode(value: unknown): value is AppearanceMode {
@@ -177,7 +253,7 @@ export type ThemePreferences = { theme_id: ThemeId | null; appearance_mode: Appe
 
 export function normalizeThemePreferences(value: { theme_id?: unknown; appearance_mode?: unknown }): ThemePreferences {
   return {
-    theme_id: isThemeId(value.theme_id) ? value.theme_id : null,
+    theme_id: resolveThemeId(value.theme_id),
     appearance_mode: isAppearanceMode(value.appearance_mode) ? value.appearance_mode : 'system',
   }
 }
@@ -227,8 +303,9 @@ export function parseAppearanceCookie(value: string | undefined | null): { userI
   if (!parts || parts.length !== 4 || parts[0] !== 'v1') return null
   const [, userId, theme, mode] = parts
   if (!cookieUserId.test(userId) || !isAppearanceMode(mode)) return null
-  if (theme !== '-' && !isThemeId(theme)) return null
-  return { userId, preferences: { theme_id: theme === '-' ? null : (theme as ThemeId), appearance_mode: mode } }
+  const themeId = theme === '-' ? null : resolveThemeId(theme)
+  if (theme !== '-' && !themeId) return null
+  return { userId, preferences: { theme_id: themeId, appearance_mode: mode } }
 }
 
 export function appearanceCookie(userId: string, preferences: ThemePreferences) {

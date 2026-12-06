@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
  * - Corner radius: `--radius-control` (8px). Icons: 16px. Label: 13px / 500.
  * - Focus: 2px `--ring` outline with a 2px offset (same on every control).
  * - Disabled: 50% opacity, no pointer events. Loading: spinner + aria-busy.
+ * - `data-variant` names the variant for theme materials (app/themes/liquid-glass.css).
  * - Toggle buttons (`aria-pressed="true"`) take the selected fill and, for the
  *   bordered variant, a primary border -- the same state filter chips use, so
  *   selection is never conveyed by an unstyled attribute. (Primary and
@@ -69,12 +70,13 @@ function Button({
   const classes = cn(buttonVariants({ variant, size, className }))
 
   if (asChild) {
-    return <Slot data-slot="button" className={classes} {...props}>{children}</Slot>
+    return <Slot data-slot="button" data-variant={variant ?? "default"} className={classes} {...props}>{children}</Slot>
   }
 
   return (
     <button
       data-slot="button"
+      data-variant={variant ?? "default"}
       className={classes}
       disabled={disabled || loading}
       aria-busy={loading || undefined}

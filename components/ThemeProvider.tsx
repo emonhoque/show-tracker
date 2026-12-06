@@ -8,6 +8,8 @@ import {
   appearanceStorageKey,
   defaultThemeId,
   defaultThemePreferences,
+  isAppearanceMode,
+  isThemeId,
   normalizeThemePreferences,
   themeStorageKey,
   uiKitPreferenceSuffix,
@@ -59,6 +61,16 @@ function writePreview(preferences: ThemePreferences) {
   previewListeners.forEach((listener) => listener())
 }
 
+// A UI Kit theme-workshop frame pins one theme and appearance in its URL (?theme=…&appearance=…), so the kit can
+// show every theme side by side. Only kit paths read it, and only a complete, valid pair counts.
+const subscribeNever = () => () => {}
+function pinnedPreview(search: string): ThemePreferences | null {
+  const params = new URLSearchParams(search)
+  const theme = params.get('theme')
+  const mode = params.get('appearance')
+  return isThemeId(theme) && isAppearanceMode(mode) ? { theme_id: theme, appearance_mode: mode } : null
+}
+
 type AccountStatus = 'loading' | 'ready' | 'unavailable'
 type ThemeContextValue = {
   theme: 'light' | 'dark'
@@ -104,6 +116,8 @@ function PreferencesProvider({ children, accountPage, preview, initialPreference
   const [unsynced, setUnsynced] = useState<ThemePreferences | null>(null)
   const [accountStatus, setAccountStatus] = useState<AccountStatus>(accountPage ? 'loading' : 'unavailable')
   const prefersDark = useMediaQuery('(prefers-color-scheme: dark)')
+  const previewSearch = useSyncExternalStore(subscribeNever, () => (preview ? window.location.search : ''), () => '')
+  const pinned = preview ? pinnedPreview(previewSearch) : null
 
   // The server re-rendered with different preferences (sign-in or account switch): follow it.
   const initialKey = initialPreferences ? `${initialPreferences.theme_id ?? ''}|${initialPreferences.appearance_mode}` : ''
@@ -114,7 +128,8 @@ function PreferencesProvider({ children, accountPage, preview, initialPreference
     setUnsynced(null)
   }
 
-  const preferences = account
+  const preferences = pinned
+    ?? account
     ?? unsynced
     ?? (preview ? normalizeThemePreferences({ theme_id: storedColorTheme, appearance_mode: storedAppearance }) : defaultThemePreferences)
   const theme = preferences.appearance_mode === 'system' ? (prefersDark ? 'dark' : 'light') : preferences.appearance_mode

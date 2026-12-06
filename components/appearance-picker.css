@@ -173,6 +173,14 @@
   font-weight: 600;
 }
 
+/* A theme still under owner evaluation (MAINT-08.1). Text, not colour, carries the meaning. */
+.theme-option-label .theme-option-experimental {
+  padding-inline: 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  line-height: 1.4;
+}
+
 .theme-option-check {
   position: absolute;
   inset: 12px 12px auto auto;
@@ -292,14 +300,22 @@
   height: 1rem;
 }
 
+@container compact-appearance (min-width: 26rem) {
+  .appearance[data-variant='compact'] .appearance-themes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @container compact-appearance (min-width: 38rem) {
   .appearance[data-variant='compact'] .appearance-mode {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     column-gap: 0.75rem;
   }
+}
 
+@container compact-appearance (min-width: 44rem) {
   .appearance[data-variant='compact'] .appearance-themes {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
