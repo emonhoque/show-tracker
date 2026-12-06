@@ -10,6 +10,7 @@ import { EditProfileDialog, type EditableProfile } from '@/components/EditProfil
 import { ProfileAvatarPreview } from '@/components/ProfileAvatar'
 import { ProfileShell } from '@/components/ProfileShell'
 import { CommunityProfileSettings } from '@/components/CommunityProfileSettings'
+import { ExpenseVisibilitySettings } from '@/components/ExpenseVisibilitySettings'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
@@ -106,6 +107,8 @@ export default function ProfileSettingsPage() {
         <CommunityProfileSettings userId={profile.id} username={profile.username} bio={profile.bio}
           onSaved={(change) => setProfile({ ...profile, ...change })} />
       )}
+
+      {ready && <ExpenseVisibilitySettings />}
 
       <section id="appearance" aria-labelledby="appearance-heading" className="settings-card settings-appearance">
         <AppearancePicker />

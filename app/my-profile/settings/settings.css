@@ -1,5 +1,5 @@
-/* Settings: Account, Appearance, and (administrators only) Administration.
-   Mobile stacks them in that order. From 1024px, Appearance takes the wide
+/* Settings: Account, Community profile, Privacy, Appearance, and (administrators
+   only) Administration. Mobile stacks them in that order. From 1024px, Appearance takes the wide
    main column and Account / Administration stack in a side column, so the
    page uses the available width the way Shows and Music do. */
 
@@ -26,6 +26,7 @@
     grid-template-areas:
       'appearance account'
       'appearance community'
+      'appearance privacy'
       'appearance admin';
     gap: 20px 28px;
     align-items: start;
@@ -34,6 +35,7 @@
   .settings-account { grid-area: account; }
   .settings-appearance { grid-area: appearance; padding: 24px; }
   .settings-community { grid-area: community; }
+  .settings-privacy { grid-area: privacy; }
   .settings-admin { grid-area: admin; }
 }
 

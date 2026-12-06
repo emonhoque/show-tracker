@@ -165,7 +165,7 @@ export default function RecapPage() {
   return (
     <>
       <ProfileShell title="Recap">
-        <FinancialPrivacyProvider>
+        <FinancialPrivacyProvider followPreference>
           <div className="recap">
             <Tabs value={tab} onValueChange={(value) => setTab(value as RecapTab)} className="recap-tabs">
               <div className="recap-toolbar">

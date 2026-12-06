@@ -39,7 +39,7 @@ export default function MyShowsPage() {
   // Spending is concealed by default on every visit; the provider's state
   // is created fresh with the page and never persisted.
   return (
-    <FinancialPrivacyProvider>
+    <FinancialPrivacyProvider followPreference>
       <MyShowsContent />
     </FinancialPrivacyProvider>
   )

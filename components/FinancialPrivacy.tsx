@@ -11,7 +11,15 @@ import './financial-privacy.css'
  * Reusable, presentation-level financial privacy for amounts shown on screen
  * (Spending, Merchandise prices and collection totals). Concealed by default;
  * a page wraps its content in <FinancialPrivacyProvider>, so state is created
- * fresh on every page visit or reload and is never persisted.
+ * fresh on every page visit or reload.
+ *
+ * With `followPreference`, the provider reads the member's saved "show expenses
+ * by default" preference (MAINT-07.3, /api/profile/expense-visibility) and
+ * reveals once it confirms the preference is on. It always starts concealed and
+ * stays concealed if the read fails, so no amount flashes into view during
+ * loading or after switching accounts. Reveal and Hide here are temporary: they
+ * never change the saved preference, and once the member uses one, a preference
+ * read that finishes later does not override it. Only Settings saves it.
  *
  * This hides values from view, screen capture over a shoulder, and the DOM.
  * It is NOT an authorization boundary: the API responses are unchanged and
@@ -34,10 +42,38 @@ const FinancialPrivacyContext = createContext<FinancialPrivacyState>({
   toggle: () => {},
 })
 
-export function FinancialPrivacyProvider({ children }: { children: ReactNode }) {
+/** The member's saved default, or null when it is unknown (not loaded or unavailable), which means concealed. */
+export async function fetchExpenseVisibilityPreference(signal?: AbortSignal): Promise<boolean | null> {
+  try {
+    const response = await fetch('/api/profile/expense-visibility', { cache: 'no-store', signal })
+    if (!response.ok) return null
+    const data = await response.json().catch(() => null)
+    return typeof data?.show_expenses_by_default === 'boolean' ? data.show_expenses_by_default : null
+  } catch {
+    return null
+  }
+}
+
+export function FinancialPrivacyProvider({ children, followPreference = false }: {
+  children: ReactNode
+  /** Start revealed when the member's saved preference says so (their own amounts only). */
+  followPreference?: boolean
+}) {
   const [revealed, setRevealed] = useState(false)
-  const reveal = useCallback(() => setRevealed(true), [])
-  const toggle = useCallback(() => setRevealed((r) => !r), [])
+  // Set by the member's own Reveal or Hide; a preference read that finishes afterwards must not override it.
+  const chosen = useRef(false)
+  const reveal = useCallback(() => { chosen.current = true; setRevealed(true) }, [])
+  const toggle = useCallback(() => { chosen.current = true; setRevealed((r) => !r) }, [])
+
+  useEffect(() => {
+    if (!followPreference) return
+    const controller = new AbortController()
+    void fetchExpenseVisibilityPreference(controller.signal).then((show) => {
+      if (show === true && !chosen.current && !controller.signal.aborted) setRevealed(true)
+    })
+    return () => controller.abort()
+  }, [followPreference])
+
   const value = useMemo(() => ({ revealed, reveal, toggle }), [revealed, reveal, toggle])
   return <FinancialPrivacyContext.Provider value={value}>{children}</FinancialPrivacyContext.Provider>
 }

@@ -14,7 +14,7 @@ import { formatMinorUnits, type ShowCost } from '@/lib/costs'
 export function ShowExpenses({ showId }: { showId: string }) {
   // Fresh with the page and never persisted, like My Shows.
   return (
-    <FinancialPrivacyProvider>
+    <FinancialPrivacyProvider followPreference>
       <ExpensesSection showId={showId} />
     </FinancialPrivacyProvider>
   )
