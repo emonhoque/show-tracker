@@ -35,7 +35,7 @@ const cookieName = registry.appearanceCookieName
 test('every theme is styled by server-rendered attributes: light base, explicit dark, system through a media query', () => {
   const css = registry.themeStyleSheet()
   const ids = Object.keys(registry.themeRegistry)
-  assert.deepEqual(ids, ['monochrome', 'blacklight', 'lemonade', 'crimson', 'liquid-glass'], 'the MAINT-08.1 collection, in order')
+  assert.deepEqual(ids, ['monochrome', 'blacklight', 'lemonade', 'crimson', 'prism'], 'the MAINT-08.1 collection, in order')
   for (const id of ids) {
     assert.match(id, /^[a-z0-9]+(-[a-z0-9]+)*$/, `${id} fits the profiles.theme_id format check`)
     const base = `html[data-color-theme="${id}"]`
@@ -48,13 +48,30 @@ test('every theme is styled by server-rendered attributes: light base, explicit 
     }
   }
   assert.equal(registry.themeRegistry.blacklight.dark.background, '#000000', 'Blacklight Dark is pure black')
-  assert.deepEqual(ids.filter((id) => registry.isExperimentalTheme(id)), ['liquid-glass'])
+  // Only Crimson Dark separates its fill from its accent; every other palette fills with its accent unchanged.
+  for (const id of ids) for (const appearance of ['light', 'dark']) {
+    const palette = registry.resolvePalette(id, appearance)
+    const separate = id === 'crimson' && appearance === 'dark'
+    assert.equal(palette['primary-fill'] !== palette.primary, separate, `${id}/${appearance} primary-fill`)
+  }
+  assert.equal(registry.resolvePalette('crimson', 'dark')['primary-fill'], '#a6000b', 'the supplied deep red stays the fill')
+  // Crimson Light has a red primary, so its destructive button is tonal; every other destructive button stays solid.
+  for (const id of ids) for (const appearance of ['light', 'dark']) {
+    const palette = registry.resolvePalette(id, appearance)
+    const tonal = id === 'crimson' && appearance === 'light'
+    assert.equal(palette['danger-fill'], tonal ? '#fde8e8' : palette.danger, `${id}/${appearance} danger-fill`)
+    assert.equal(palette['on-danger'], tonal ? palette.danger : palette.background, `${id}/${appearance} on-danger`)
+    assert.equal(palette['selected-foreground'], tonal ? palette.primary : palette.foreground, `${id}/${appearance} selected-foreground`)
+  }
+  const crimsonLight = registry.resolvePalette('crimson', 'light')
+  assert.deepEqual([crimsonLight.primary, crimsonLight['primary-fill'], crimsonLight['on-primary']], ['#a6000b', '#a6000b', '#fafafa'])
+  assert.deepEqual(ids.filter((id) => registry.isExperimentalTheme(id)), ['prism'])
   assert.ok(registry.isThemeId(registry.defaultThemeId))
   assert.doesNotMatch(css, /\.dark|\.light/, 'no class-based rules that need a script')
 })
 
 test('retired themes read as their replacement with the appearance mode kept, and can never be saved again', () => {
-  assert.deepEqual(registry.retiredThemeIds, { afterglow: registry.defaultThemeId, marquee: 'crimson' })
+  assert.deepEqual(registry.retiredThemeIds, { afterglow: registry.defaultThemeId, marquee: 'crimson', 'liquid-glass': 'prism' })
   for (const [retired, replacement] of Object.entries(registry.retiredThemeIds)) {
     assert.equal(registry.isThemeId(retired), false, `${retired} is not selectable`)
     assert.ok(registry.isThemeId(replacement), `${retired} maps to a current theme`)
@@ -68,9 +85,9 @@ test('retired themes read as their replacement with the appearance mode kept, an
   }
 })
 
-test('Liquid Glass material is scoped to its own theme and falls back to opaque surfaces', () => {
-  const css = read('../app/themes/liquid-glass.css').replace(/\/\*[\s\S]*?\*\//g, '')
-  assert.match(read('../app/globals.css'), /@import "\.\/themes\/liquid-glass\.css";/)
+test('Prism material is scoped to its own theme and falls back to opaque surfaces', () => {
+  const css = read('../app/themes/prism.css').replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.match(read('../app/globals.css'), /@import "\.\/themes\/prism\.css";/)
   // Every style rule's selector list (inside or outside @media/@supports) must start each selector with the theme root.
   const rules = []
   const walk = (text) => {
@@ -102,7 +119,7 @@ test('Liquid Glass material is scoped to its own theme and falls back to opaque 
   assert.ok(rules.length > 15, `found ${rules.length} rules`)
   for (const { prelude } of rules) {
     for (const selector of prelude.split(/,(?![^()]*\))/)) {
-      assert.match(selector.trim(), /^html\[data-color-theme="liquid-glass"\]/, selector.trim())
+      assert.match(selector.trim(), /^html\[data-color-theme="prism"\]/, selector.trim())
     }
   }
   // Theme-independent geometry and type (DESIGN.md §12.1): a theme may change colour, background, border colour,
@@ -122,14 +139,61 @@ test('Liquid Glass material is scoped to its own theme and falls back to opaque 
   assert.ok(Math.min(...opacity('chrome')) >= 86 && Math.min(...opacity('overlay')) >= 92)
 })
 
-test('no stylesheet other than the Liquid Glass material keys anything on the colour theme', async () => {
+test('on-primary content always sits on the primary fill, never on the accent role', async () => {
+  const { readdirSync } = await import('node:fs')
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const next = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir)
+    return entry.isDirectory() ? walk(next) : /\.(tsx|css)$/.test(entry.name) ? [next] : []
+  })
+  const problems = []
+  let pairs = 0
+  for (const file of ['../app/', '../components/'].flatMap((dir) => walk(new URL(dir, import.meta.url)))) {
+    const name = file.pathname.split('/show-tracker/').pop()
+    const text = readFileSync(file, 'utf8')
+    if (name.endsWith('.tsx')) {
+      for (const [, , classes] of text.matchAll(/(["'`])((?:(?!\1)[^\n])*text-primary-foreground(?:(?!\1)[^\n])*)\1/g)) {
+        pairs += 1
+        if (!/bg-primary-fill\b/.test(classes)) problems.push(`${name}: ${classes.slice(0, 90)}`)
+      }
+    } else if (name !== 'app/globals.css') {
+      for (const [rule] of text.matchAll(/[^{}]*\{[^{}]*\}/g)) {
+        if (!/color:\s*var\(--primary-foreground\)/.test(rule)) continue
+        pairs += 1
+        if (!/background(-color)?:\s*var\(--primary-fill\)/.test(rule)) problems.push(`${name}: ${rule.trim().split('{')[0]}`)
+      }
+    }
+  }
+  assert.ok(pairs >= 12, `found ${pairs} on-primary pairings`)
+  assert.deepEqual(problems, [])
+})
+
+test('a red text button hovers on a red tint, never on the selected fill where Crimson Dark reads 3.6:1', async () => {
+  const { readdirSync } = await import('node:fs')
+  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const next = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir)
+    return entry.isDirectory() ? walk(next) : /\.tsx$/.test(entry.name) ? [next] : []
+  })
+  const problems = []
+  let found = 0
+  for (const file of ['../app/', '../components/'].flatMap((dir) => walk(new URL(dir, import.meta.url)))) {
+    for (const [tag] of readFileSync(file, 'utf8').matchAll(/<(?:Button|ActionButton|IconButton)(?:=>|[^>])*>/g)) {
+      if (!/text-danger/.test(tag)) continue
+      found += 1
+      if (!/hover:bg-danger\//.test(tag) && !/iconOnly/.test(tag)) problems.push(`${file.pathname.split('/show-tracker/').pop()}: ${tag.slice(0, 90)}`)
+    }
+  }
+  assert.ok(found >= 8, `found ${found} red buttons`)
+  assert.deepEqual(problems, [])
+})
+
+test('no stylesheet other than the Prism material keys anything on the colour theme', async () => {
   const { readdirSync } = await import('node:fs')
   const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const next = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir)
     return entry.isDirectory() ? walk(next) : /\.css$/.test(entry.name) ? [next] : []
   })
   const keyed = ['../app/', '../components/'].flatMap((dir) => walk(new URL(dir, import.meta.url)))
-    .filter((file) => !file.pathname.endsWith('/app/themes/liquid-glass.css') && /data-color-theme/.test(readFileSync(file, 'utf8')))
+    .filter((file) => !file.pathname.endsWith('/app/themes/prism.css') && /data-color-theme/.test(readFileSync(file, 'utf8')))
   assert.deepEqual(keyed.map((file) => file.pathname.split('/show-tracker/').pop()), [])
 })
 

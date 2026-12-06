@@ -102,6 +102,7 @@ const tokenSwatches = [
   ['accent', 'bg-accent'],
   ['surface-raised', 'bg-surface-raised'],
   ['primary', 'bg-primary'],
+  ['primary-fill', 'bg-primary-fill'],
   ['success', 'bg-success'],
   ['warning', 'bg-warning'],
   ['danger', 'bg-danger'],

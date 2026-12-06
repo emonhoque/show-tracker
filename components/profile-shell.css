@@ -40,13 +40,14 @@
 
 .profile-tab-active {
   background: var(--accent);
-  color: var(--foreground);
+  color: var(--selected-foreground);
 }
 
 /* Keep the active tab visually persistent -- hovering it must not make it
    look momentarily unselected by falling back to the plain hover color. */
 .profile-tab-active:hover {
   background: var(--accent);
+  color: var(--selected-foreground);
 }
 
 .profile-tab:focus-visible {

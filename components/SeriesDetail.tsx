@@ -191,7 +191,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           <ActionButton type="button" onClick={() => setAddingExisting(true)}><ListPlus aria-hidden="true" />Add existing shows</ActionButton>
           <ActionButton type="button" onClick={() => setEditingSeries(true)}><Pencil aria-hidden="true" />Edit series</ActionButton>
           {profile?.is_admin && (
-            <ActionButton type="button" variant="outline" className="text-danger" onClick={() => { setDeleteError(''); setDeletingSeries(true) }}>
+            <ActionButton type="button" variant="outline" className="text-danger hover:bg-danger/10" onClick={() => { setDeleteError(''); setDeletingSeries(true) }}>
               <Trash2 aria-hidden="true" />Delete series
             </ActionButton>
           )}

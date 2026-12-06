@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-/* Theme-scoped material for Liquid Glass (experimental); matches nothing in any other theme. */
-@import "./themes/liquid-glass.css";
+/* Theme-scoped material for Prism (experimental); matches nothing in any other theme. */
+@import "./themes/prism.css";
 
 /* Dark is the server-rendered <html data-appearance>: "dark", or "system" while the device prefers dark. */
 @custom-variant dark {
@@ -29,10 +29,14 @@
   --color-surface-raised: var(--palette-raised);
   --color-text-subtle: var(--palette-subtle);
   --color-primary-hover: var(--palette-primary-hover);
+  --color-primary-fill: var(--primary-fill);
   --color-rsvp-going: var(--palette-success);
   --color-rsvp-maybe: var(--palette-warning);
   --color-rsvp-not-going: var(--palette-declined);
   --color-danger: var(--palette-danger);
+  --color-danger-fill: var(--palette-danger-fill);
+  --color-on-danger: var(--palette-on-danger);
+  --color-selected-foreground: var(--selected-foreground);
   --color-success: var(--palette-success);
   --color-warning: var(--palette-warning);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -88,7 +92,10 @@
   --card-foreground: var(--palette-foreground);
   --popover: var(--palette-surface);
   --popover-foreground: var(--palette-foreground);
+  /* Two accent roles (lib/theme-registry.ts): --primary is the accessible accent for text, links, rings, borders,
+     tints and graphical marks; --primary-fill is a solid fill that carries --primary-foreground. */
   --primary: var(--palette-primary);
+  --primary-fill: var(--palette-primary-fill);
   --primary-foreground: var(--palette-on-primary);
   --secondary: var(--palette-raised);
   --secondary-foreground: var(--palette-foreground);
@@ -100,6 +107,7 @@
   --border: var(--palette-border);
   --input: var(--palette-border);
   --ring: var(--palette-primary);
+  --selected-foreground: var(--palette-selected-foreground);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -107,7 +115,7 @@
   --chart-5: oklch(0.769 0.188 70.08);
   --sidebar: var(--palette-surface);
   --sidebar-foreground: var(--palette-foreground);
-  --sidebar-primary: var(--palette-primary);
+  --sidebar-primary: var(--palette-primary-fill);
   --sidebar-primary-foreground: var(--palette-on-primary);
   --sidebar-accent: var(--palette-selected);
   --sidebar-accent-foreground: var(--palette-foreground);

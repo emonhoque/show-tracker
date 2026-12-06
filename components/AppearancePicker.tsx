@@ -12,6 +12,7 @@ import {
   isAppearanceMode,
   isExperimentalTheme,
   isThemeId,
+  resolvePalette,
   themeRegistry,
   type AppearanceMode,
   type ThemeId,
@@ -56,7 +57,7 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
       <legend className="appearance-legend">Color theme</legend>
       <div className="appearance-themes">
         {choices.map((choice) => {
-          const palette = themeRegistry[choice.value][resolvedAppearance]
+          const palette = resolvePalette(choice.value, resolvedAppearance)
           const selected = preferences.theme_id === choice.value
           return (
             <label key={choice.value} className="theme-option" data-selected={selected} data-current={followingDefault && choice.isDefault}>
@@ -80,12 +81,12 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
                   <b style={{ background: palette.foreground }} />
                   <b style={{ background: palette.muted, width: '62%' }} />
                   <span className="theme-preview-row">
-                    <em style={{ background: palette.primary, color: palette['on-primary'] }}>Aa</em>
-                    <em style={{ background: palette.selected, color: palette.foreground }}>Aa</em>
+                    <em style={{ background: palette['primary-fill'], color: palette['on-primary'] }}>Aa</em>
+                    <em style={{ background: palette.selected, color: palette['selected-foreground'] }}>Aa</em>
                   </span>
                 </span>
                 <span className="theme-preview-swatches">
-                  {([palette.primary, palette.success, palette.warning, palette.danger] as const).map((color, i) => (
+                  {([palette['primary-fill'], palette.success, palette.warning, palette.danger] as const).map((color, i) => (
                     <i key={i} style={{ background: color }} />
                   ))}
                 </span>

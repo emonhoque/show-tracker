@@ -1352,7 +1352,7 @@ test('theme preferences validate the payload and persist only to the session mem
   session.user = { id: member }
   handleRequest = () => assert.fail('Invalid preferences reached PostgREST')
   // Retired themes (MAINT-08.1) are read as their replacement but can never be saved again.
-  for (const input of [{ id: other, theme_id: 'monochrome' }, { theme_id: 'unavailable-theme' }, { theme_id: 'afterglow' }, { theme_id: 'marquee' }, { appearance_mode: 'auto' }, {}]) {
+  for (const input of [{ id: other, theme_id: 'monochrome' }, { theme_id: 'unavailable-theme' }, { theme_id: 'afterglow' }, { theme_id: 'marquee' }, { theme_id: 'liquid-glass' }, { appearance_mode: 'auto' }, {}]) {
     const response = await preferences.PATCH(request('PATCH', input))
     assert.equal(response.status, 400)
   }
@@ -1476,7 +1476,7 @@ test('dialogs opened without a DialogTrigger return focus to the control that op
 })
 
 test('theme accents and body text keep AA contrast on every surface they are drawn on', async () => {
-  const { themeRegistry } = await import('../lib/theme-registry.ts')
+  const { themeRegistry, resolvePalette } = await import('../lib/theme-registry.ts')
   const channel = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
   const luminance = rgb => {
     const [r, g, b] = rgb.map(v => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 })
@@ -1486,9 +1486,9 @@ test('theme accents and body text keep AA contrast on every surface they are dra
   const mix = (top, bottom, alpha) => top.map((v, i) => v * alpha + bottom[i] * (1 - alpha))
   const ratio = (a, b) => { const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05) }
   const failures = []
-  for (const [id, theme] of Object.entries(themeRegistry)) {
+  for (const id of Object.keys(themeRegistry)) {
     for (const appearance of ['light', 'dark']) {
-      const p = theme[appearance]
+      const p = resolvePalette(id, appearance)
       for (const surface of ['background', 'surface', 'raised', 'selected']) {
         for (const text of ['foreground', 'muted', 'primary']) {
           const value = ratio(rgb(p[text]), rgb(p[surface]))
@@ -1500,6 +1500,24 @@ test('theme accents and body text keep AA contrast on every surface they are dra
         const wash = mix(rgb(p.primary), rgb(p[surface]), 0.12)
         const value = ratio(rgb(p.primary), wash)
         if (value < 4.5) failures.push(`${id}/${appearance} primary on tinted ${surface}: ${value.toFixed(2)}`)
+      }
+      // Danger text (field errors, destructive menu items and buttons, the danger badge) on every page surface, and on
+      // its own 10% to 12% tint. Crimson Light draws no red tint on a grey surface, so that one pairing is not held.
+      for (const surface of ['background', 'surface', 'raised']) {
+        const direct = ratio(rgb(p.danger), rgb(p[surface]))
+        if (direct < 4.5) failures.push(`${id}/${appearance} danger on ${surface}: ${direct.toFixed(2)}`)
+        if (surface === 'raised' && id === 'crimson' && appearance === 'light') continue
+        for (const alpha of [0.1, 0.12]) {
+          const value = ratio(rgb(p.danger), mix(rgb(p.danger), rgb(p[surface]), alpha))
+          if (value < 4.5) failures.push(`${id}/${appearance} danger on ${alpha} tinted ${surface}: ${value.toFixed(2)}`)
+        }
+      }
+      // Icon-only destructive controls may hover onto the selected fill, where graphics need 3:1.
+      if (ratio(rgb(p.danger), rgb(p.selected)) < 3) failures.push(`${id}/${appearance} danger icon on selected`)
+      // Solid fills: on-primary text on the fill and its hover; destructive buttons draw on-danger over danger-fill.
+      for (const [text, fill] of [['on-primary', 'primary-fill'], ['on-primary', 'primary-hover'], ['on-danger', 'danger-fill'], ['selected-foreground', 'selected']]) {
+        const value = ratio(rgb(p[text]), rgb(p[fill]))
+        if (value < 4.5) failures.push(`${id}/${appearance} ${text} on ${fill}: ${value.toFixed(2)}`)
       }
     }
   }

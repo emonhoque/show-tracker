@@ -121,7 +121,7 @@
   padding: 0 6px;
   border-radius: 999px;
   color: var(--primary-foreground);
-  background: var(--primary);
+  background: var(--primary-fill);
   font-size: 0.6875rem;
   font-weight: 700;
   line-height: 1.5;
@@ -190,7 +190,7 @@
   padding: 1px 8px;
   border-radius: 999px;
   color: var(--primary-foreground);
-  background: var(--primary);
+  background: var(--primary-fill);
   font-size: 0.6875rem;
   font-weight: 750;
   letter-spacing: 0.06em;
@@ -454,7 +454,7 @@
   padding: 0 8px;
   border-radius: 999px;
   color: var(--primary-foreground);
-  background: var(--primary);
+  background: var(--primary-fill);
   font-size: 0.75rem;
   font-weight: 750;
   line-height: 1.6;
@@ -1235,7 +1235,7 @@
 
 .recap-trend-table td[data-state='peak'] {
   color: var(--primary-foreground);
-  background: var(--primary);
+  background: var(--primary-fill);
 }
 
 .recap-trend-table td[data-state='zero'] {

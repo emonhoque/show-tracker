@@ -12,7 +12,7 @@ export const segmentedListClasses =
 export const segmentClasses =
   "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 px-3.5 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 not-first:border-s not-first:border-border"
 
-export const segmentActiveClasses = "bg-accent text-foreground"
+export const segmentActiveClasses = "bg-accent text-selected-foreground hover:text-selected-foreground"
 
 interface SegmentedOption<T extends string> {
   value: T

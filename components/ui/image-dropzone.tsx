@@ -74,7 +74,7 @@ function ImageDropzone({
             <Button asChild variant="outline" className="flex-1 peer-focus-visible:outline-2 focus-visible:outline-solid peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
               <label htmlFor={`${id}-change`}>Change image</label>
             </Button>
-            <Button type="button" variant="outline" onClick={onRemove} className="text-danger">
+            <Button type="button" variant="outline" onClick={onRemove} className="text-danger hover:bg-danger/10">
               Remove
             </Button>
           </div>

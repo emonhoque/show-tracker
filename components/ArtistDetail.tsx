@@ -101,7 +101,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           )}
           <ActionButton type="button" onClick={() => setEditing(true)}><Pencil aria-hidden="true" />Edit artist</ActionButton>
           {profile?.is_admin && (
-            <ActionButton type="button" variant="outline" className="text-danger" onClick={() => { setDeleteError(''); setDeleting(true) }}>
+            <ActionButton type="button" variant="outline" className="text-danger hover:bg-danger/10" onClick={() => { setDeleteError(''); setDeleting(true) }}>
               <Trash2 aria-hidden="true" />Delete artist
             </ActionButton>
           )}

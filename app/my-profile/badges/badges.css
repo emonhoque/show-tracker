@@ -230,7 +230,7 @@
   margin-top: 2px;
   padding: 1px 7px;
   border-radius: 999px;
-  background: var(--primary);
+  background: var(--primary-fill);
   color: var(--primary-foreground);
   font-size: 0.6875rem;
   font-weight: 750;

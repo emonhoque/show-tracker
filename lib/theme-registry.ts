@@ -7,11 +7,17 @@ type Appearance = Exclude<AppearanceMode, 'system'>
 
 /*
  * Every palette is sRGB hex (the picker previews and the contrast test read them directly). Each light and dark
- * set must keep foreground, muted and primary at 4.5:1 on background, surface, raised and selected, and primary
- * at 4.5:1 on a 12% primary wash (tests/member-routes.test.mjs). Sources and every deviation from a source
- * palette: docs/v2/DESIGN.md, MAINT-08.1.
+ * set must keep foreground, muted and primary at 4.5:1 on background, surface, raised and selected, primary at
+ * 4.5:1 on a 12% primary wash, and on-primary at 4.5:1 on primary-fill and primary-hover
+ * (tests/member-routes.test.mjs). Sources and every deviation from a source palette: docs/v2/DESIGN.md, MAINT-08.1.
+ *
+ * Two accent roles:
+ * - primary: the accessible accent for text, links, focus rings, borders, tints and graphical marks.
+ * - primary-fill: solid accent fills that carry on-primary text or icons (primary buttons, the primary badge,
+ *   pills, switch track). primary-hover is the hover state of that fill. A theme that omits primary-fill fills
+ *   with primary, so the role only differs where a palette needs a fill that is too dark to read as text.
  */
-type Palette = {
+type PaletteSource = {
   background: string
   surface: string
   raised: string
@@ -27,8 +33,16 @@ type Palette = {
   warning: string
   declined: string
   danger: string
+  'primary-fill'?: string
+  /** Destructive button fill and its text; they default to `danger` and `background`. Set both where a solid
+      danger button would look like the primary one. */
+  'danger-fill'?: string
+  'on-danger'?: string
+  /** Label of a selected or current item (navigation, segments, tabs, chips, toggles); defaults to `foreground`. */
+  'selected-foreground'?: string
 }
-type Theme = { label: string; experimental?: true } & Record<Appearance, Palette>
+export type Palette = Required<PaletteSource>
+type Theme = { label: string; experimental?: true } & Record<Appearance, PaletteSource>
 
 const statusLight = { success: '#146c3e', warning: '#7a5600', danger: '#9f1239' }
 const statusDark = { success: '#7fd6a8', warning: '#e8c074', danger: '#fda4af' }
@@ -125,64 +139,73 @@ export const themeRegistry = {
       danger: '#a22626',
       declined: '#454a3e',
     },
+    // Owner revision: neutral charcoal surfaces; lime and yellow-green stay accents. selected and subtle are
+    // derived neutrals (the owner supplied no hover surface or third text level).
     dark: {
-      background: '#11170e',
-      surface: '#1d2817',
-      raised: '#24301d',
-      selected: '#2f3519',
-      border: '#36452d',
-      foreground: '#edf5e6',
-      muted: '#a5b49b',
-      subtle: '#95a48b',
+      background: '#121212',
+      surface: '#1c1c1c',
+      raised: '#262626',
+      selected: '#303030',
+      border: '#353535',
+      foreground: '#f5f5f5',
+      muted: '#a3a3a3',
+      subtle: '#999999',
       primary: '#a3e635',
       'primary-hover': '#c4d65c',
       'on-primary': '#17210b',
       ...statusDark,
-      declined: '#a5b49b',
+      declined: '#a3a3a3',
     },
   },
-  // Radix Colors v3.0.0 Red and Sand (MIT, © 2021 Radix), the Radix Themes accentColor="red" grayColor="sand".
-  // Every value is an official scale step except the light primary, a blend of Red 11 and Red 12 (oklab, 20%),
-  // because no single light step reaches 4.5:1 both under white text and on a primary wash.
+  // Owner-supplied OKLCH palette (MAINT-08.1 revision), converted to sRGB; the shared success and warning are kept.
+  // Deviations, all for contrast: light and dark muted-foreground, dark on-primary (the supplied dark text reads
+  // 2.20:1 on the deep red), and the dark primary, a lighter red for text, links and focus while the supplied deep
+  // red stays the fill. Hovers are derived because none were supplied. Not mapped: ring, input, popover,
+  // secondary, charts and sidebar (the app derives them from these roles) and destructive-foreground (the shared
+  // destructive button uses the background colour, 6.12:1 in Dark).
   crimson: {
     label: 'Crimson',
     light: {
-      background: '#fdfdfc', // sand-1
-      surface: '#f9f9f8', // sand-2
-      raised: '#f1f0ef', // sand-3
-      selected: '#e9e8e6', // sand-4
-      border: '#cfceca', // sand-7
-      foreground: '#21201c', // sand-12
-      muted: '#63635e', // sand-11
-      subtle: '#63635e', // sand-11
-      primary: '#b8282f', // red-11 + 20% red-12
-      'primary-hover': '#ce2c31', // red-11
-      'on-primary': '#ffffff',
+      background: '#ffffff', // background oklch(1 0 0)
+      surface: '#ffffff', // card
+      raised: '#f5f5f5', // muted, secondary oklch(0.9702 0 0)
+      selected: '#f5f5f5', // accent oklch(0.9702 0 0)
+      border: '#e5e5e5', // border oklch(0.9219 0 0)
+      foreground: '#19191a', // foreground oklch(0.2138 0.0019 286.2347)
+      muted: '#707070', // muted-foreground oklch(0.5555 0 0) -> 0.5455: 4.35:1 on muted
+      subtle: '#707070',
+      primary: '#a6000b', // owner revision: red accent in place of the supplied near-black primary
+      'primary-hover': '#8b0007', // derived, oklch(0.40 0.1636 27.6632)
+      'on-primary': '#fafafa', // primary-foreground oklch(0.9851 0 0)
       ...statusLight,
-      danger: '#641723', // red-12
-      declined: '#63635e', // sand-11
+      danger: '#cf001c', // destructive oklch(0.5379 0.2186 25.9751)
+      'danger-fill': '#fde8e8', // tonal destructive button: solid danger reads 1.40:1 against the red primary
+      'on-danger': '#cf001c',
+      'selected-foreground': '#a6000b', // red labels on selected and current items
+      declined: '#707070',
     },
     dark: {
-      background: '#111110', // sand-1
-      surface: '#191918', // sand-2
-      raised: '#222221', // sand-3
-      selected: '#2a2a28', // sand-4
-      border: '#494844', // sand-7
-      foreground: '#eeeeec', // sand-12
-      muted: '#b5b3ad', // sand-11
-      subtle: '#b5b3ad', // sand-11
-      primary: '#ff9592', // red-11
-      'primary-hover': '#ffd1d9', // red-12
-      'on-primary': '#191111', // red-1
+      background: '#19191a', // background oklch(0.2138 0.0019 286.2347)
+      surface: '#19191a', // card
+      raised: '#262626', // muted, popover oklch(0.2686 0 0)
+      selected: '#404040', // accent oklch(0.3715 0 0)
+      border: '#282828', // border oklch(0.2768 0 0)
+      foreground: '#fafafa', // foreground oklch(0.9851 0 0)
+      muted: '#acacac', // muted-foreground oklch(0.709 0 0) -> 0.744: 4.01:1 on accent
+      subtle: '#acacac',
+      primary: '#fd8c7f', // derived accent red oklch(0.76 0.14 27.6632): the supplied primary reads 2.20:1 as text
+      'primary-fill': '#a6000b', // primary oklch(0.4559 0.1862 27.6632), unchanged
+      'primary-hover': '#b61e1c', // derived, oklch(0.50 0.1862 27.6632)
+      'on-primary': '#fafafa', // supplied light foreground oklch(0.9851 0 0), 7.66:1 on the fill
       ...statusDark,
-      danger: '#ffd1d9', // red-12
-      declined: '#b5b3ad', // sand-11
+      danger: '#ff686a', // destructive oklch(0.7036 0.1881 22.1462) -> 0.7116: 4.46:1 on its own tint over muted
+      declined: '#acacac',
     },
   },
-  // Opaque palette for the material in app/themes/liquid-glass.css, which adds translucency only where the
+  // Opaque palette for the material in app/themes/prism.css, which adds translucency only where the
   // browser supports backdrop filtering and the member has not asked for reduced transparency.
-  'liquid-glass': {
-    label: 'Liquid Glass',
+  prism: {
+    label: 'Prism',
     experimental: true,
     light: {
       background: '#eef1f7',
@@ -228,6 +251,19 @@ export const defaultThemeId: ThemeId = 'monochrome'
 export const retiredThemeIds: Readonly<Record<string, ThemeId>> = {
   afterglow: defaultThemeId,
   marquee: 'crimson',
+  'liquid-glass': 'prism', // renamed: Prism was called Liquid Glass during MAINT-08.1
+}
+
+/** The complete palette for a theme and appearance, with every optional role resolved. */
+export function resolvePalette(id: ThemeId, appearance: Appearance): Palette {
+  const source: PaletteSource = themeRegistry[id][appearance]
+  return {
+    ...source,
+    'primary-fill': source['primary-fill'] ?? source.primary,
+    'danger-fill': source['danger-fill'] ?? source.danger,
+    'on-danger': source['on-danger'] ?? source.background,
+    'selected-foreground': source['selected-foreground'] ?? source.foreground,
+  }
 }
 
 export function isThemeId(value: unknown): value is ThemeId {
@@ -266,10 +302,10 @@ export function normalizeThemePreferences(value: { theme_id?: unknown; appearanc
  * scrollbars match.
  */
 export function themeStyleSheet() {
-  return Object.entries(themeRegistry).flatMap(([id, theme]) => {
+  return (Object.keys(themeRegistry) as ThemeId[]).flatMap((id) => {
     const base = `html[data-color-theme="${id}"]`
     const rule = (selector: string, appearance: Appearance) =>
-      `${selector}{color-scheme:${appearance};${paletteDeclarations(theme[appearance])}}`
+      `${selector}{color-scheme:${appearance};${paletteDeclarations(resolvePalette(id, appearance))}}`
     return [
       rule(base, 'light'),
       rule(`${base}[data-appearance="dark"]`, 'dark'),

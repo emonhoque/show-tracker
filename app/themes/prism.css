@@ -1,14 +1,14 @@
 /*
- * Liquid Glass (experimental, MAINT-08.1): a translucent material on top of the theme's opaque palette.
+ * Prism (experimental, MAINT-08.1): a translucent material on top of the theme's opaque palette.
  *
- * Isolation: every selector starts with html[data-color-theme="liquid-glass"], so no other theme matches a rule
+ * Isolation: every selector starts with html[data-color-theme="prism"], so no other theme matches a rule
  * here (tests/maintenance-checkpoint.test.mjs checks this). Components are not edited per theme; the rules use
  * the shared data-slot and data-variant hooks. Rules are deliberately unlayered so they win over Tailwind's
  * utility layer without !important.
  *
  * Geometry and type are theme-independent (DESIGN.md §12.1): this file may change colour, background, border
  * colour, shadow, opacity and backdrop filtering only. It never sets a font, size, radius, spacing, transform or
- * layout property, so Liquid Glass keeps every component exactly the shape and size it has in other themes.
+ * layout property, so Prism keeps every component exactly the shape and size it has in other themes.
  *
  * Where the material goes:
  * - Chrome and overlays (primary navigation, the sticky page header under 1024px, menus, dialogs, toasts):
@@ -28,7 +28,7 @@
 
 /* ---- 1. Material tokens --------------------------------------------------------------------------------- */
 
-html[data-color-theme="liquid-glass"] {
+html[data-color-theme="prism"] {
   --glass-chrome-opacity: 86%;
   --glass-overlay-opacity: 92%;
   --glass-control-opacity: 62%;
@@ -42,14 +42,14 @@ html[data-color-theme="liquid-glass"] {
   --glass-shadow: 0 1px 2px rgb(23 27 56 / 0.05), 0 12px 32px -14px rgb(23 27 56 / 0.22);
   --glass-shadow-raised: 0 2px 6px rgb(23 27 56 / 0.08), 0 24px 56px -20px rgb(23 27 56 / 0.35);
   --glass-tint: color-mix(in srgb, var(--palette-primary) 6%, transparent);
-  --glass-primary-glow: color-mix(in srgb, var(--palette-primary) 45%, transparent);
+  --glass-primary-glow: color-mix(in srgb, var(--palette-primary-fill) 45%, transparent);
   --glass-atmosphere:
     radial-gradient(60rem 40rem at 8% -12%, rgb(99 102 241 / 0.16), transparent 70%),
     radial-gradient(48rem 34rem at 100% 2%, rgb(236 72 153 / 0.1), transparent 70%),
     radial-gradient(64rem 48rem at 50% 112%, rgb(56 189 248 / 0.14), transparent 70%);
 }
 
-html[data-color-theme="liquid-glass"][data-appearance="dark"] {
+html[data-color-theme="prism"][data-appearance="dark"] {
   --glass-chrome-opacity: 88%;
   --glass-rim: rgb(255 255 255 / 0.16);
   --glass-rim-soft: rgb(255 255 255 / 0.08);
@@ -58,7 +58,7 @@ html[data-color-theme="liquid-glass"][data-appearance="dark"] {
   --glass-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 36px -14px rgb(0 0 0 / 0.65);
   --glass-shadow-raised: 0 2px 8px rgb(0 0 0 / 0.4), 0 28px 64px -20px rgb(0 0 0 / 0.8);
   --glass-tint: color-mix(in srgb, var(--palette-primary) 8%, transparent);
-  --glass-primary-glow: color-mix(in srgb, var(--palette-primary) 30%, transparent);
+  --glass-primary-glow: color-mix(in srgb, var(--palette-primary-fill) 30%, transparent);
   --glass-atmosphere:
     radial-gradient(60rem 40rem at 8% -12%, rgb(99 102 241 / 0.22), transparent 70%),
     radial-gradient(48rem 34rem at 100% 2%, rgb(219 39 119 / 0.14), transparent 70%),
@@ -66,7 +66,7 @@ html[data-color-theme="liquid-glass"][data-appearance="dark"] {
 }
 
 @media (prefers-color-scheme: dark) {
-  html[data-color-theme="liquid-glass"][data-appearance="system"] {
+  html[data-color-theme="prism"][data-appearance="system"] {
     --glass-chrome-opacity: 88%;
     --glass-rim: rgb(255 255 255 / 0.16);
     --glass-rim-soft: rgb(255 255 255 / 0.08);
@@ -75,7 +75,7 @@ html[data-color-theme="liquid-glass"][data-appearance="dark"] {
     --glass-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 36px -14px rgb(0 0 0 / 0.65);
     --glass-shadow-raised: 0 2px 8px rgb(0 0 0 / 0.4), 0 28px 64px -20px rgb(0 0 0 / 0.8);
     --glass-tint: color-mix(in srgb, var(--palette-primary) 8%, transparent);
-    --glass-primary-glow: color-mix(in srgb, var(--palette-primary) 30%, transparent);
+    --glass-primary-glow: color-mix(in srgb, var(--palette-primary-fill) 30%, transparent);
     --glass-atmosphere:
       radial-gradient(60rem 40rem at 8% -12%, rgb(99 102 241 / 0.22), transparent 70%),
       radial-gradient(48rem 34rem at 100% 2%, rgb(219 39 119 / 0.14), transparent 70%),
@@ -85,11 +85,11 @@ html[data-color-theme="liquid-glass"][data-appearance="dark"] {
 
 /* ---- 2. Atmosphere: one static layer behind the page ---------------------------------------------------- */
 
-html[data-color-theme="liquid-glass"] body {
+html[data-color-theme="prism"] body {
   background-color: transparent;
 }
 
-html[data-color-theme="liquid-glass"] body::before {
+html[data-color-theme="prism"] body::before {
   content: "";
   position: fixed;
   inset: 0;
@@ -100,7 +100,7 @@ html[data-color-theme="liquid-glass"] body::before {
 
 /* ---- 3. Content surfaces: opaque, lit from above, no blur ----------------------------------------------- */
 
-html[data-color-theme="liquid-glass"] :is([data-slot="card"][data-tone="default"], .show-row) {
+html[data-color-theme="prism"] :is([data-slot="card"][data-tone="default"], .show-row) {
   border-color: var(--glass-edge);
   background-image: var(--glass-sheen-soft);
   box-shadow: inset 0 1px 0 var(--glass-rim), var(--glass-shadow);
@@ -108,22 +108,22 @@ html[data-color-theme="liquid-glass"] :is([data-slot="card"][data-tone="default"
 
 /* ---- 4. Chrome and overlays: opaque edges always, glass where the browser can blur ---------------------- */
 
-html[data-color-theme="liquid-glass"] [data-slot="app-navigation"] {
+html[data-color-theme="prism"] [data-slot="app-navigation"] {
   border-color: var(--glass-edge);
   box-shadow: inset 0 1px 0 var(--glass-rim-soft), 0 -10px 30px -20px rgb(23 27 56 / 0.35);
 }
 
 @media (min-width: 1024px) {
-  html[data-color-theme="liquid-glass"] [data-slot="app-navigation"] {
+  html[data-color-theme="prism"] [data-slot="app-navigation"] {
     box-shadow: inset 0 -1px 0 var(--glass-rim-soft), 0 10px 30px -20px rgb(23 27 56 / 0.35);
   }
 }
 
-html[data-color-theme="liquid-glass"] .app-page-header {
+html[data-color-theme="prism"] .app-page-header {
   border-color: var(--glass-edge);
 }
 
-html[data-color-theme="liquid-glass"] :is(
+html[data-color-theme="prism"] :is(
   [data-slot="dialog-content"]:not(.show-poster-dialog),
   [data-slot="dropdown-menu-content"],
   [data-slot="dropdown-menu-sub-content"],
@@ -137,7 +137,7 @@ html[data-color-theme="liquid-glass"] :is(
 /* Reflective rim on dialogs: a 1px gradient ring drawn over the existing border by a masked pseudo-element. It stays
    inside the box (inset 0), so it never creates overflow or scrollbars in a scrolling dialog. */
 @supports (mask-composite: exclude) or (-webkit-mask-composite: xor) {
-  html[data-color-theme="liquid-glass"] [data-slot="dialog-content"]:not(.show-poster-dialog)::before {
+  html[data-color-theme="prism"] [data-slot="dialog-content"]:not(.show-poster-dialog)::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -152,14 +152,14 @@ html[data-color-theme="liquid-glass"] :is(
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  html[data-color-theme="liquid-glass"] :is([data-slot="app-navigation"], .app-page-header) {
+  html[data-color-theme="prism"] :is([data-slot="app-navigation"], .app-page-header) {
     background-color: color-mix(in srgb, var(--palette-surface) var(--glass-chrome-opacity), transparent);
     background-image: var(--glass-sheen);
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   }
 
-  html[data-color-theme="liquid-glass"] :is(
+  html[data-color-theme="prism"] :is(
     [data-slot="dialog-content"]:not(.show-poster-dialog),
     [data-slot="dropdown-menu-content"],
     [data-slot="dropdown-menu-sub-content"],
@@ -173,7 +173,7 @@ html[data-color-theme="liquid-glass"] :is(
 
   /* From 1024px the page header is static and transparent in every theme; keep it that way. */
   @media (min-width: 1024px) {
-    html[data-color-theme="liquid-glass"] .app-page-header {
+    html[data-color-theme="prism"] .app-page-header {
       background-color: transparent;
       background-image: none;
       -webkit-backdrop-filter: none;
@@ -184,36 +184,36 @@ html[data-color-theme="liquid-glass"] :is(
 
 /* ---- 5. Controls ---------------------------------------------------------------------------------------- */
 
-html[data-color-theme="liquid-glass"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="default"] {
+html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="default"] {
   background-image: linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0) 60%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 6px 18px -8px var(--glass-primary-glow);
 }
 
 /* Tinted translucent secondary controls. Their resting, hover and pressed fills are restated here because an
    unlayered background-color would otherwise also replace the utilities' hover and pressed fills. */
-html[data-color-theme="liquid-glass"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="outline"] {
+html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="outline"] {
   border-color: var(--glass-edge);
   background-color: color-mix(in srgb, var(--palette-surface) var(--glass-control-opacity), transparent);
   background-image: linear-gradient(var(--glass-tint), var(--glass-tint));
   box-shadow: inset 0 1px 0 var(--glass-rim-soft);
 }
 
-html[data-color-theme="liquid-glass"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="secondary"] {
+html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="secondary"] {
   background-color: color-mix(in srgb, var(--palette-raised) var(--glass-control-opacity), transparent);
   background-image: linear-gradient(var(--glass-tint), var(--glass-tint));
   box-shadow: inset 0 1px 0 var(--glass-rim-soft);
 }
 
-html[data-color-theme="liquid-glass"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"]):is([data-variant="outline"], [data-variant="secondary"]):is(:hover, [aria-pressed="true"]) {
+html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"]):is([data-variant="outline"], [data-variant="secondary"]):is(:hover, [aria-pressed="true"]) {
   background-color: var(--palette-selected);
 }
 
-html[data-color-theme="liquid-glass"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="outline"][aria-pressed="true"] {
+html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-button"], [data-slot="icon-button"])[data-variant="outline"][aria-pressed="true"] {
   border-color: var(--palette-primary);
 }
 
-html[data-color-theme="liquid-glass"] [data-slot="segmented-control"],
-html[data-color-theme="liquid-glass"] [data-slot="tabs-list"] {
+html[data-color-theme="prism"] [data-slot="segmented-control"],
+html[data-color-theme="prism"] [data-slot="tabs-list"] {
   background-color: var(--glass-tint);
   box-shadow: inset 0 1px 0 var(--glass-rim-soft);
 }
@@ -221,13 +221,13 @@ html[data-color-theme="liquid-glass"] [data-slot="tabs-list"] {
 /* ---- 6. Preferences ------------------------------------------------------------------------------------- */
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  html[data-color-theme="liquid-glass"] {
+  html[data-color-theme="prism"] {
     --glass-chrome-opacity: 100%;
     --glass-overlay-opacity: 100%;
     --glass-control-opacity: 100%;
   }
 
-  html[data-color-theme="liquid-glass"] :is(
+  html[data-color-theme="prism"] :is(
     [data-slot="app-navigation"],
     .app-page-header,
     [data-slot="dialog-content"],

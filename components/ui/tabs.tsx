@@ -45,7 +45,7 @@ function TabsTrigger({
   return (
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
-      className={cn(segmentClasses, "data-[state=active]:bg-accent data-[state=active]:text-foreground", className)}
+      className={cn(segmentClasses, "data-[state=active]:bg-accent data-[state=active]:text-selected-foreground data-[state=active]:hover:text-selected-foreground", className)}
       {...props}
     />
   )

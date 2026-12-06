@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
  * - Corner radius: `--radius-control` (8px). Icons: 16px. Label: 13px / 500.
  * - Focus: 2px `--ring` outline with a 2px offset (same on every control).
  * - Disabled: 50% opacity, no pointer events. Loading: spinner + aria-busy.
- * - `data-variant` names the variant for theme materials (app/themes/liquid-glass.css).
+ * - `data-variant` names the variant for theme materials (app/themes/prism.css).
  * - Toggle buttons (`aria-pressed="true"`) take the selected fill and, for the
  *   bordered variant, a primary border -- the same state filter chips use, so
  *   selection is never conveyed by an unstyled attribute. (Primary and
@@ -25,15 +25,15 @@ const buttonVariants = cva(
     variants: {
       variant: {
         /** Primary: the single main action of a view or dialog. */
-        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
+        default: "bg-primary-fill text-primary-foreground hover:bg-primary-hover",
         /** Destructive: irreversible actions (delete, revoke). */
-        destructive: "bg-danger text-background hover:bg-danger/90 focus-visible:outline-danger",
+        destructive: "bg-danger-fill text-on-danger hover:bg-danger-fill/90 focus-visible:outline-danger",
         /** Secondary: the standard bordered control for toolbars, rows and dialog cancel. */
-        outline: "border border-border bg-background text-foreground hover:bg-accent aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-foreground",
+        outline: "border border-border bg-background text-foreground hover:bg-accent aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-selected-foreground",
         /** Tonal: a filled, borderless secondary for low-emphasis grouped actions. */
-        secondary: "bg-secondary text-secondary-foreground hover:bg-accent aria-pressed:bg-accent aria-pressed:text-foreground",
+        secondary: "bg-secondary text-secondary-foreground hover:bg-accent aria-pressed:bg-accent aria-pressed:text-selected-foreground",
         /** Ghost: chrome-free, for icon actions and tertiary text actions. */
-        ghost: "text-foreground hover:bg-accent aria-pressed:bg-accent",
+        ghost: "text-foreground hover:bg-accent aria-pressed:bg-accent aria-pressed:text-selected-foreground",
         link: "text-primary underline-offset-4 hover:underline h-auto min-w-0 px-0",
       },
       size: {

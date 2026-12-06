@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
  * `--ring` outline; `aria-invalid` switches the border and outline to danger.
  */
 export const fieldClasses =
-  "w-full min-w-0 rounded-control border border-input bg-card text-base text-foreground placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground transition-colors outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-danger aria-invalid:outline-danger disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
+  "w-full min-w-0 rounded-control border border-input bg-card text-base text-foreground placeholder:text-muted-foreground selection:bg-primary-fill selection:text-primary-foreground transition-colors outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-danger aria-invalid:outline-danger disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
 
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (

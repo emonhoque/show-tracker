@@ -47,14 +47,14 @@ export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassNa
         >
           {known
             ? <Avatar name={displayName ?? ''} url={avatarUrl} size={avatarSize} className="text-xs" />
-            : <span aria-hidden="true" style={{ width: avatarSize, height: avatarSize }} className="grid place-items-center rounded-full bg-primary text-primary-foreground"><User className="size-4" /></span>}
+            : <span aria-hidden="true" style={{ width: avatarSize, height: avatarSize }} className="grid place-items-center rounded-full bg-primary-fill text-primary-foreground"><User className="size-4" /></span>}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} collisionPadding={8} className="w-64 max-w-[calc(100vw-1rem)]">
         <DropdownMenuLabel className="flex items-center gap-3 px-3 py-2.5">
           {known
             ? <Avatar name={displayName ?? ''} url={avatarUrl} size={40} />
-            : <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><User className="size-5" /></span>}
+            : <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-fill text-primary-foreground"><User className="size-5" /></span>}
           <span className="min-w-0 truncate font-semibold">{displayName ?? 'Your account'}</span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
