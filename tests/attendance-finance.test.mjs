@@ -25,7 +25,7 @@ const cid = (n) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 let store
 let calls
 const resetStore = () => {
-  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [] }
+  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [] }
   calls = []
 }
 resetStore()
@@ -462,8 +462,8 @@ test('B-44: Home, My Shows and Recap agree on attended counts, in every server t
       assert.equal(h.allTime.pastShows, 3, `Home all time (${zone})`)
       assert.equal((await summary(2026)).total_attended_shows, 2, `My Shows 2026 (${zone})`)
       assert.equal((await summary(2025)).total_attended_shows, 1, `My Shows 2025 (${zone})`)
-      assert.equal((await recap(2026)).stats.personalTotalShows, 2, `Recap 2026 (${zone})`)
-      assert.equal((await recap(2025)).stats.personalTotalShows, 1, `Recap 2025 (${zone})`)
+      assert.equal((await recap(2026)).personal.totalShows, 2, `Recap 2026 (${zone})`)
+      assert.equal((await recap(2025)).personal.totalShows, 1, `Recap 2025 (${zone})`)
     })
   })
 })
@@ -473,14 +473,14 @@ test('B-44: Recap excludes upcoming Going shows and anything that is not Going',
   const s = seedAttendance()
   await withNow(NOW, async () => {
     const data = await recap(2026)
-    assert.equal(data.personalSummary.totalShows, 2)
-    assert.equal(data.stats.totalShows, 5, 'the group count is shows that have happened: the upcoming show is not one of the six')
-    assert.equal(data.stats.groupTotal, 2, 'only Going RSVPs on started shows are attendance (Maybe, Not Going and none are not)')
+    assert.equal(data.personal.totalShows, 2)
+    assert.equal(data.community.showsHeld, 5, 'the group count is shows that have happened: the upcoming show is not one of the six')
+    assert.equal(data.community.attendances, 2, 'only Going RSVPs on started shows are attendance (Maybe, Not Going and none are not)')
     const request = calls.find((c) => c.table === 'shows')
     const bounds = request.params.getAll('date_time')
     assert.deepEqual(bounds, ['gte.2026-01-01T05:00:00.000Z', `lt.${new Date(NOW).toISOString()}`], 'Eastern year start, ended at now')
     assert.ok(s.upcoming)
-    assert.equal((await recap(2026)).leaderboard.find((l) => l.totalShows).totalShows, 2)
+    assert.equal((await recap(2026)).community.leaderboard.find((l) => l.totalShows).totalShows, 2)
   })
 })
 
@@ -489,8 +489,8 @@ test('B-44: Recap for a past year spans exactly that Eastern year (a Dec 31 9 PM
   const late = addShow(1, '2026-01-01T02:00:00Z'); rsvp(late, A, 'going') // Dec 31 2025, 9 PM EST
   const first = addShow(2, '2026-01-01T05:00:00Z'); rsvp(first, A, 'going') // midnight Jan 1 2026 EST
   await withNow(NOW, async () => {
-    assert.equal((await recap(2025)).stats.personalTotalShows, 1)
-    assert.equal((await recap(2026)).stats.personalTotalShows, 1)
+    assert.equal((await recap(2025)).personal.totalShows, 1)
+    assert.equal((await recap(2026)).personal.totalShows, 1)
     const years = calls.filter((c) => c.table === 'shows').map((c) => c.params.getAll('date_time')[1])
     assert.equal(years[0], 'lt.2026-01-01T05:00:00.000Z', 'a past year ends at the next Eastern midnight')
   })
@@ -506,12 +506,46 @@ test('B-44: adding and removing historical attendance moves every count together
     assert.equal(store.rsvps.filter((r) => r.show_id === s.maybe).length, 1, 'the Maybe row was updated, not duplicated')
     assert.equal((await home()).thisYear.pastShows, 4)
     assert.equal((await summary()).total_attended_shows, 4)
-    assert.equal((await recap(2026)).stats.personalTotalShows, 4)
+    assert.equal((await recap(2026)).personal.totalShows, 4)
     // Remove one again.
     assert.equal((await removeRsvp(req('/api/rsvp/remove', 'POST', { show_id: s.none }))).status, 200)
     assert.equal((await home()).thisYear.pastShows, 3)
     assert.equal((await summary()).total_attended_shows, 3)
-    assert.equal((await recap(2026)).stats.personalTotalShows, 3)
+    assert.equal((await recap(2026)).personal.totalShows, 3)
+  })
+})
+
+test("Phase 8: spending stays with its owner; neither member's Recap carries an amount", async () => {
+  resetStore()
+  const s = seedAttendance()
+  rsvp(s.going1, B, 'going')
+  cost(1, s.going1, 12345, A)
+  cost(2, s.upcoming, 2500, A, 'merch')
+  store.show_costs[0].note = 'private fixture note'
+  // A normalized lineup: the route reads it for the shows someone attended, with the identity it references.
+  store.artists.push({ id: '40000000-0000-4000-8000-0000000000aa', artist_name: 'Fixture Artist', disambiguation: null, image_url: null })
+  store.show_lineup.push({ show_id: s.going1, slot: 0, billed_name: 'Fixture Artist', billing: 'Headliner', artist_id: '40000000-0000-4000-8000-0000000000aa' })
+  await withNow(NOW, async () => {
+    signInAs(A)
+    const mine = await summary(2026)
+    assert.equal(mine.total_spend, 148.45, 'recorded spending includes the upcoming show')
+    assert.equal(mine.attended_spend, 123.45, 'attended spending only the attended show')
+    assert.equal(mine.average_per_show, 61.73, 'averaged over both attended shows (B-43)')
+    const myRecap = await recap(2026)
+    assert.equal(myRecap.personal.artists.mostSeen.artistId, '40000000-0000-4000-8000-0000000000aa')
+    assert.equal(myRecap.community.artists.mostSeen.count, 2, 'both members attended the show')
+
+    signInAs(B)
+    const theirs = await summary(2026)
+    assert.equal(theirs.total_spend, 0, 'another member never sees these expenses')
+    const theirRecap = await recap(2026)
+    for (const body of [myRecap, theirRecap]) {
+      const text = JSON.stringify(body)
+      assert.doesNotMatch(text, /12345|123.45|148.45|2500|private fixture note|amount|spend|cost/i)
+    }
+    assert.equal(theirRecap.personal.totalShows, 1)
+    assert.equal(theirRecap.community.leaderboard.find((e) => e.key === A).totalShows, 2)
+    signInAs(A)
   })
 })
 

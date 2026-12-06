@@ -26,7 +26,7 @@ const stubs = {
   'next/link': `import { createElement } from ${reactUrl}
     export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import { createElement } from ${reactUrl}
-    export default function Image({ src, alt }) { return createElement('img', { src: String(src), alt }) }`,
+    export default function Image({ src, alt, onError }) { return createElement('img', { src: String(src), alt, onError }) }`,
   '@/components/ui/toast': 'export const useToast = () => ({ showToast(toast) { (globalThis.routeStatesToasts ??= []).push(toast) } })',
   '@/components/PWAFeatures': 'export const PWAFeatures = () => null',
   '@/app/auth/actions': 'export const signOut = async () => {}',
@@ -177,6 +177,75 @@ test('My Shows: skeletons while loading, the empty state, and an error with a wo
       assert.ok(!view.has('[role="alert"]'))
     })
   }
+})
+
+test("Recap 2.0: identity links, unlinked names, concealed spending, the year's own badges and the story", async (t) => {
+  const { buildRecap } = await import(new URL('lib/recap-stats.ts', root).href)
+  const { showYear } = await import(new URL('lib/show-calendar.ts', root).href)
+  const year = showYear(new Date())
+  const me = profile.id
+  const other = '20000000-0000-4000-8000-0000000000b2'
+  const show = '10000000-0000-4000-8000-000000000001'
+  const artist = '40000000-0000-4000-8000-000000000001'
+  const venue = '50000000-0000-4000-8000-000000000001'
+  const recap = buildRecap({
+    year, viewerId: me, now: new Date(`${year}-12-31T00:00:00Z`),
+    shows: [
+      { id: show, title: 'Fixture Night', date_time: `${year}-02-01T01:00:00Z`, venue: 'Fixture Hall', city: 'Boston', venue_id: venue, show_artists: [],
+        rsvps: [{ user_id: me, name: null, status: 'going' }, { user_id: other, name: null, status: 'going' }, { user_id: null, name: 'Legacy Lee', status: 'going' }] },
+    ],
+    lineup: [
+      { show_id: show, slot: 0, billed_name: 'Linked Artist', billing: 'Headliner', artist_id: artist },
+      { show_id: show, slot: 1, billed_name: 'Loose Name', billing: 'Support', artist_id: null },
+    ],
+    artists: new Map([[artist, { id: artist, artist_name: 'Linked Artist', disambiguation: null, image_url: 'https://i.scdn.co/image/fixture-artwork' }]]),
+    venues: new Map([[venue, { id: venue, name: 'Fixture Hall', city: 'Boston', image_url: null }]]),
+    members: new Map([[me, { display_name: 'Fixture Member', username: 'fixture' }], [other, { display_name: 'Other Member', username: null }]]),
+  })
+  const spending = {
+    year, total_spend: 123.45, total_shows_with_costs: 1, total_attended_shows: 1, attended_shows_with_costs: 1, attended_spend: 123.45,
+    average_per_show: 123.45, spend_by_category: [{ category: 'merch', label: 'Merch', emoji: '', total: 123.45 }],
+    most_expensive_show: { show_id: show, title: 'Fixture Night', total: 123.45 }, cheapest_show: null, cost_per_artist: null,
+  }
+  const badge = (key, name, unlocked = true) => ({ key, name, description: `${name} description`, category: 'attendance', unlocked, image_url: null })
+  const badges = {
+    years: [
+      { year, badges: [badge('first_show', 'First Show'), badge('merch_big_spender', 'Big Spender'), badge('shows_5', 'Locked Five', false)] },
+      { year: year - 1, badges: [badge('yearly_warrior', 'Last Year Only')] },
+    ],
+    secretArtists: [{ ...badge('secret_fixture', 'Secret Fixture'), scope: 'year', scope_year: year }],
+  }
+  await mount(t, page('app/my-profile/recap/page.tsx'), {
+    '/api/recap': () => json(recap), '/api/costs/summary': () => json(spending), '/api/badges': () => json(badges),
+  }, async (view) => {
+    const href = (path) => view.container.querySelector(`a[href="${path}"]`)
+    assert.ok(href('/members/fixture'), 'own leaderboard entry links by username')
+    assert.ok(href(`/members/id/${other}`), 'a member without a username links by the stable UUID route')
+    assert.ok(href(`/artists/${artist}`) && href(`/venues/${venue}`) && href(`/shows/${show}`))
+    assert.match(view.text(), /Loose Name not linked/, 'the unresolved entry is listed, marked and unlinked')
+    assert.ok(![...view.container.querySelectorAll('a')].some((a) => a.textContent.includes('Loose Name') || a.textContent.includes('Legacy Lee')))
+    assert.match(view.text(), /Legacy Lee\s*imported history/)
+    assert.doesNotMatch(view.text(), /\$123\.45/, 'amounts are concealed by default')
+    assert.ok(view.has('[aria-label="Hidden amount"]'))
+    await view.click('Reveal spending')
+    assert.match(view.text(), /\$123\.45/)
+    assert.match(view.text(), /First Show/)
+    assert.match(view.text(), /Big Spender/, 'the owner sees their own spend badge in their own Recap')
+    assert.match(view.text(), /Secret Fixture\s*secret/)
+    assert.doesNotMatch(view.text(), /Locked Five|Last Year Only/, 'only badges unlocked for the selected year')
+    // Artwork that fails to load (removed upstream) falls back to the icon, never a broken image.
+    const art = () => [...view.container.querySelectorAll('img')].filter((img) => img.getAttribute('src') === 'https://i.scdn.co/image/fixture-artwork' && !img.closest('[role="dialog"]'))
+    assert.ok(art().length >= 2, 'the identity artwork is shown in the hero and the artist list')
+    const { act } = await import('react')
+    await act(async () => { for (const img of art()) img.dispatchEvent(new window.Event('error')) })
+    await view.settle()
+    assert.equal(art().length, 0, 'every failed image is replaced')
+    assert.ok(view.has('.recap-hero-art-missing'), 'the hero keeps a placeholder tile')
+    await view.click('Play your story')
+    const dialog = view.container.ownerDocument.querySelector('[role="dialog"]')
+    assert.ok(dialog, 'the story opens')
+    assert.doesNotMatch(dialog.textContent, /Big Spender|\$/, 'no spend badge or amount in the story')
+  })
 })
 
 test('Recap: skeletons while loading and an error with a retry that asks again (D-08)', async (t) => {

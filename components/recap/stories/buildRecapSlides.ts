@@ -1,4 +1,5 @@
-import type { StorySlide, RecapData, StoryTheme } from './types'
+import type { RecapData } from '@/lib/recap-stats'
+import type { StoryRecap, StorySlide, StoryTone } from './types'
 import {
   getIntroCopy,
   getTotalShowsCopy,
@@ -11,211 +12,179 @@ import {
   getComparisonCopy,
   getOutroCopy,
   generateCopySummary,
+  ordinal,
 } from './recapCopy'
 
+/** Badges that describe spending: never placed on a story slide, even the member's own (DEC-143, B-59). */
+const FINANCIAL_BADGES = new Set(['merch_big_spender', 'merch_whale'])
+
+const MONTH_LABELS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
 /**
- * Builds an array of story slides from RecapData
- * Handles missing optional fields gracefully
+ * The story's view of a Recap: the member's own figures only, with their own unlocked badges for the year. `viewerId`
+ * marks the member in the community comparison (by account, never by display name).
  */
-export function buildRecapSlides(recap: RecapData): StorySlide[] {
+export function toStoryRecap(
+  recap: RecapData,
+  viewer: { id: string; displayName: string },
+  badges: ReadonlyArray<{ key: string; name: string; description: string }> = [],
+): StoryRecap {
+  const { personal, community } = recap
+  return {
+    year: recap.year,
+    userName: viewer.displayName,
+    totalShows: personal.totalShows,
+    avgPerMonth: personal.avgPerMonth,
+    monthlyCounts: personal.monthlyCounts,
+    busiestMonth: personal.busiestMonth ? { month: personal.busiestMonth.month, count: personal.busiestMonth.count } : null,
+    topVenue: personal.venues.topVenue
+      ? { name: personal.venues.topVenue.name, city: personal.venues.topVenue.city, count: personal.venues.topVenue.count, imageUrl: personal.venues.topVenue.imageUrl }
+      : null,
+    topVenues: personal.venues.top.map((venue) => ({ key: venue.key, name: venue.name, city: venue.city, count: venue.count })),
+    topArtists: personal.artists.top.map((artist) => ({ key: artist.key, name: artist.name, count: artist.count, imageUrl: artist.imageUrl })),
+    uniqueArtists: personal.artists.unique.confirmed,
+    unresolvedArtistNames: personal.artists.unique.unresolvedNames,
+    rank: personal.rank,
+    leaderboard: community.leaderboard.map((entry) => ({
+      key: entry.key,
+      displayName: entry.displayName,
+      totalShows: entry.totalShows,
+      rank: entry.rank,
+      isCurrentUser: entry.key === viewer.id,
+    })),
+    badges: badges.filter((badge) => !FINANCIAL_BADGES.has(badge.key)).map(({ key, name, description }) => ({ key, name, description })),
+  }
+}
+
+/**
+ * The slides, in order. Optional slides appear only with data behind them, so a short year still plays cleanly:
+ * intro, total, monthly average, busiest month, month chart, top artists, top venue, favourite venues, badges,
+ * community comparison, outro.
+ */
+export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
   const slides: StorySlide[] = []
-  const themes: StoryTheme[] = ['midnight', 'neon', 'sunset', 'forest', 'mono']
-  let themeIndex = 0
+  const tone = (): StoryTone => ((slides.length % 5) + 1) as StoryTone
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-  const getNextTheme = (): StoryTheme => {
-    const theme = themes[themeIndex % themes.length]
-    themeIndex++
-    return theme
-  }
-
-  // Slide 1: Intro
-  const introCopy = getIntroCopy(recap.totalShows, recap.year)
+  const intro = getIntroCopy(recap.totalShows, recap.year)
   slides.push({
-    id: 'intro',
-    kind: 'intro',
-    title: introCopy.title,
-    headline: introCopy.headline,
-    subtext: introCopy.subtext,
-    emoji: '🎵',
-    theme: getNextTheme(),
-    durationMs: 5000,
+    id: 'intro', kind: 'intro', tone: tone(), icon: 'sparkles',
+    title: intro.title, headline: intro.headline, subtext: intro.subtext,
+    srText: `${intro.title}. ${intro.headline}.`,
   })
 
-  // Slide 2: Total Shows
-  const totalShowsCopy = getTotalShowsCopy(recap.totalShows)
+  const total = getTotalShowsCopy(recap.totalShows)
   slides.push({
-    id: 'total-shows',
-    kind: 'stat',
-    title: totalShowsCopy.title,
-    headline: totalShowsCopy.headline,
-    subtext: totalShowsCopy.subtext,
-    emoji: '🎤',
-    theme: getNextTheme(),
+    id: 'total-shows', kind: 'stat', tone: tone(), icon: 'ticket',
+    title: total.title, headline: total.headline, subtext: total.subtext,
+    srText: `You went to ${plural(recap.totalShows, 'show')} in ${recap.year}. ${total.subtext}.`,
   })
 
-  // Slide 3: Average per Month
-  const monthlyAvgCopy = getMonthlyAvgCopy(recap.avgPerMonth)
+  const average = getMonthlyAvgCopy(recap.avgPerMonth)
   slides.push({
-    id: 'avg-per-month',
-    kind: 'stat',
-    title: monthlyAvgCopy.title,
-    headline: monthlyAvgCopy.headline,
-    subtext: monthlyAvgCopy.subtext,
-    emoji: '📅',
-    theme: getNextTheme(),
+    id: 'avg-per-month', kind: 'stat', tone: tone(), icon: 'calendar',
+    title: average.title, headline: average.headline, subtext: average.subtext,
+    srText: `${average.headline} shows a month on average. ${average.subtext}.`,
   })
 
-  // Slide 4: Busiest Month
   if (recap.busiestMonth) {
-    const busiestMonthCount = recap.busiestMonthCount ?? 
-      (recap.monthCounts ? Math.max(...Object.values(recap.monthCounts)) : 1)
-    const busiestMonthCopy = getBusiestMonthCopy(recap.busiestMonth, busiestMonthCount)
+    const busiest = getBusiestMonthCopy(recap.busiestMonth.month, recap.busiestMonth.count)
     slides.push({
-      id: 'busiest-month',
-      kind: 'stat',
-      title: busiestMonthCopy.title,
-      headline: busiestMonthCopy.headline,
-      subtext: busiestMonthCopy.subtext,
-      emoji: '🔥',
-      theme: getNextTheme(),
+      id: 'busiest-month', kind: 'stat', tone: tone(), icon: 'flame',
+      title: busiest.title, headline: busiest.headline, subtext: `${plural(recap.busiestMonth.count, 'show')} · ${busiest.subtext}`,
+      srText: `Your busiest month was ${recap.busiestMonth.month}, with ${plural(recap.busiestMonth.count, 'show')}.`,
     })
   }
 
-  // Slide 5: Top Venue
-  if (recap.topVenue) {
-    const topVenueCount = recap.topVenueCount ?? 1
-    const topVenueCopy = getTopVenueCopy(recap.topVenue, topVenueCount)
+  if (recap.monthlyCounts.some((count) => count > 0)) {
+    const chart = getMonthlyChartCopy(recap.monthlyCounts, recap.busiestMonth?.month ?? '')
     slides.push({
-      id: 'top-venue',
-      kind: 'stat',
-      title: topVenueCopy.title,
-      headline: topVenueCopy.headline,
-      subtext: topVenueCopy.subtext,
-      emoji: '🏟️',
-      theme: getNextTheme(),
+      id: 'monthly-trend', kind: 'chart', tone: tone(), durationMs: 8000,
+      title: chart.title, subtext: chart.subtext,
+      data: recap.monthlyCounts.map((value, index) => ({ label: MONTH_LABELS[index], name: MONTH_NAMES[index], value })),
+      srText: `Shows by month: ${recap.monthlyCounts.map((value, index) => `${MONTH_NAMES[index]} ${value}`).join(', ')}.`,
     })
   }
 
-  // Slide 6: Monthly Trend Chart (optional)
-  if (recap.monthCounts && Object.keys(recap.monthCounts).length > 0) {
-    const monthOrder = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-    const chartData = monthOrder.map(month => ({
-      label: month,
-      value: recap.monthCounts?.[month] ?? 0,
-    }))
-
-    // Only add if there's at least some data
-    if (chartData.some(d => d.value > 0)) {
-      const chartCopy = getMonthlyChartCopy(recap.monthCounts, recap.busiestMonth)
-      slides.push({
-        id: 'monthly-trend',
-        kind: 'chart',
-        title: chartCopy.title,
-        subtext: chartCopy.subtext,
-        theme: getNextTheme(),
-        durationMs: 8000,
-        chart: {
-          type: 'bar',
-          data: chartData,
-          ariaLabel: `${chartCopy.subtext}. Bar chart showing monthly show attendance for ${recap.year}`,
-        },
-      })
-    }
-  }
-
-  // Slide 8: Top Artists (optional)
-  if (recap.topArtists && recap.topArtists.length > 0) {
-    const topThree = recap.topArtists.slice(0, 3)
-    const artistsCopy = getTopArtistsCopy()
+  if (recap.topArtists.length > 0) {
+    const top = recap.topArtists.slice(0, 3)
+    const seen = recap.uniqueArtists > 0 ? `${plural(recap.uniqueArtists, 'artist')} seen` : undefined
     slides.push({
-      id: 'top-artists',
-      kind: 'list',
-      title: artistsCopy.title,
-      theme: getNextTheme(),
-      durationMs: 7000,
-      items: topThree.map((artist, index) => ({
+      id: 'top-artists', kind: 'list', tone: tone(), icon: 'mic', durationMs: 8000,
+      title: getTopArtistsCopy().title,
+      subtext: seen,
+      items: top.map((artist, index) => ({
+        key: artist.key,
         label: artist.name,
-        value: `${artist.shows} ${artist.shows === 1 ? 'show' : 'shows'}`,
-        badge: getArtistBadge(artist.shows, index === 0),
+        value: plural(artist.count, 'show'),
+        badge: getArtistBadge(artist.count, index === 0),
         imageUrl: artist.imageUrl,
       })),
+      srText: `Your top artists: ${top.map((artist) => `${artist.name}, ${plural(artist.count, 'show')}`).join('; ')}.${seen ? ` ${seen}.` : ''}`,
     })
   }
 
-  // Slide 9: Top Venues (optional)
-  if (recap.topVenues && recap.topVenues.length > 1) {
-    const topThree = recap.topVenues.slice(0, 3)
+  if (recap.topVenue) {
+    const venue = getTopVenueCopy(recap.topVenue.name, recap.topVenue.count)
     slides.push({
-      id: 'top-venues',
-      kind: 'list',
+      id: 'top-venue', kind: 'stat', tone: tone(), icon: 'map-pin', imageUrl: recap.topVenue.imageUrl,
+      title: venue.title, headline: venue.headline,
+      subtext: `${plural(recap.topVenue.count, 'visit')} · ${venue.subtext}`,
+      srText: `Your top venue was ${recap.topVenue.name}${recap.topVenue.city ? ` in ${recap.topVenue.city}` : ''}, with ${plural(recap.topVenue.count, 'visit')}.`,
+    })
+  }
+
+  if (recap.topVenues.length > 1) {
+    const top = recap.topVenues.slice(0, 3)
+    slides.push({
+      id: 'top-venues', kind: 'list', tone: tone(), icon: 'map-pin', durationMs: 7000,
       title: 'Favorite Venues',
-      theme: getNextTheme(),
-      durationMs: 7000,
-      items: topThree.map((venue, index) => ({
-        label: venue.name,
-        value: `${venue.shows} ${venue.shows === 1 ? 'visit' : 'visits'}`,
-        badge: index === 0 ? '#1' : undefined,
+      items: top.map((venue, index) => ({
+        key: venue.key, label: venue.name, detail: venue.city ?? undefined,
+        value: plural(venue.count, 'visit'), badge: index === 0 ? '#1' : undefined,
       })),
+      srText: `Your favorite venues: ${top.map((venue) => `${venue.name}, ${plural(venue.count, 'visit')}`).join('; ')}.`,
     })
   }
 
-  // Slide 10: Comparison with others (optional)
-  if (recap.leaderboard && recap.leaderboard.length > 1 && recap.userName) {
-    // Get top 5 users for comparison
-    const topUsers = recap.leaderboard.slice(0, 5).map(user => ({
-      name: user.displayName,
-      shows: user.totalShows,
-      isCurrentUser: user.name === recap.userName,
-    }))
-    
-    // Ensure current user is in the list if not in top 5
-    const currentUserInTop = topUsers.some(u => u.isCurrentUser)
-    if (!currentUserInTop) {
-      const currentUserData = recap.leaderboard.find(u => u.name === recap.userName)
-      if (currentUserData) {
-        topUsers.pop() // Remove last one
-        topUsers.push({
-          name: currentUserData.displayName,
-          shows: currentUserData.totalShows,
-          isCurrentUser: true,
-        })
-      }
-    }
-
-    const userPosition = recap.leaderboard.findIndex(u => u.name === recap.userName) + 1
-    const comparisonCopy = getComparisonCopy(userPosition, recap.leaderboard.length)
-
+  if (recap.badges.length > 0) {
+    const shown = recap.badges.slice(0, 3)
+    const more = recap.badges.length - shown.length
     slides.push({
-      id: 'comparison',
-      kind: 'comparison',
-      title: comparisonCopy.title,
-      theme: getNextTheme(),
-      durationMs: 8000,
-      userShows: recap.totalShows,
-      userName: recap.userName,
-      leaderboard: topUsers,
+      id: 'badges', kind: 'list', tone: tone(), icon: 'award', durationMs: 7000,
+      title: 'Badges Earned',
+      subtext: more > 0 ? `and ${more} more this year` : `${plural(recap.badges.length, 'badge')} this year`,
+      // Badge artwork may live on any configured host, so slides use the award icon rather than load it.
+      items: shown.map((badge) => ({ key: badge.key, label: badge.name, value: badge.description, icon: 'award' as const })),
+      srText: `You earned ${plural(recap.badges.length, 'badge')} in ${recap.year}: ${recap.badges.map((badge) => badge.name).join(', ')}.`,
     })
   }
 
-  // Slide 11: Outro
-  const outroCopy = getOutroCopy(recap.year, recap.totalShows)
+  const me = recap.leaderboard.find((entry) => entry.isCurrentUser)
+  if (me && recap.rank && recap.leaderboard.length > 1) {
+    const top = recap.leaderboard.slice(0, 5)
+    const entries = top.some((entry) => entry.isCurrentUser) ? top : [...top.slice(0, 4), me]
+    const comparison = getComparisonCopy(recap.rank.position, recap.rank.total)
+    slides.push({
+      id: 'comparison', kind: 'comparison', tone: tone(), durationMs: 8000,
+      title: comparison.title, subtext: comparison.subtext,
+      entries: entries.map((entry) => ({ key: entry.key, name: entry.displayName, shows: entry.totalShows, rank: entry.rank, isCurrentUser: entry.isCurrentUser })),
+      srText: `You ranked ${ordinal(recap.rank.position)} of ${recap.rank.total} attendees, with ${plural(recap.totalShows, 'show')}.`,
+    })
+  }
+
+  const outro = getOutroCopy(recap.year, recap.totalShows)
   slides.push({
-    id: 'outro',
-    kind: 'outro',
-    title: outroCopy.title,
-    headline: outroCopy.headline,
-    subtext: outroCopy.subtext,
-    emoji: '✨',
-    theme: 'midnight',
-    durationMs: 10000,
+    id: 'outro', kind: 'outro', tone: tone(), icon: 'trophy', durationMs: 10000,
+    title: outro.title, headline: outro.headline, subtext: outro.subtext,
+    srText: `${outro.title}. ${outro.headline}. Copy or share your recap summary.`,
   })
 
   return slides
 }
 
-/**
- * Format a RecapData object into a shareable text summary
- */
-export function formatRecapSummary(recap: RecapData): string {
+/** The shareable text summary (attendance only, never an amount). */
+export function formatRecapSummary(recap: StoryRecap): string {
   return generateCopySummary(recap)
 }

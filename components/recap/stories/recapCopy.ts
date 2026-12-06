@@ -6,7 +6,7 @@
  * Never shames low numbers. Rewards consistency as much as volume.
  */
 
-import type { RecapData } from './types'
+import type { StoryRecap } from './types'
 
 // ============================================
 // INTRO SLIDE COPY
@@ -167,12 +167,12 @@ export function getRankingCopy(
 // ============================================
 
 export function getMonthlyChartCopy(
-  monthCounts: Record<string, number>,
+  monthlyCounts: readonly number[],
   busiestMonth: string
 ): { title: string; subtext: string } {
   const title = 'Your Year in Shows'
   
-  const values = Object.values(monthCounts)
+  const values = [...monthlyCounts]
   const nonZeroValues = values.filter(v => v > 0)
   const maxValue = Math.max(...values)
   const avgValue = nonZeroValues.length > 0 
@@ -269,85 +269,30 @@ export function getOutroCopy(year: number, totalShows: number): { title: string;
 }
 
 // ============================================
-// COPY SUMMARY (for clipboard)
+// COPY SUMMARY (clipboard and share sheet)
 // ============================================
 
-export function generateCopySummary(recap: RecapData): string {
-  const parts: string[] = []
-  
-  parts.push(`${recap.year} recap.`)
-  parts.push(`${recap.totalShows} show${recap.totalShows !== 1 ? 's' : ''} attended.`)
-  
-  if (recap.busiestMonth) {
-    parts.push(`Busiest month was ${recap.busiestMonth}.`)
-  }
-  
-  if (recap.topVenue) {
-    parts.push(`Favorite venue was ${recap.topVenue}.`)
-  }
-  
-  parts.push(`Average of ${recap.avgPerMonth.toFixed(1)} shows per month.`)
-  
-  if (recap.rank) {
-    parts.push(`Ranked ${recap.rank.position} out of ${recap.rank.total} attendees.`)
-  }
-  
-  return parts.join(' ')
+/**
+ * The shareable text: attendance figures only. Never an amount, a ticket detail or a badge, so sharing a recap
+ * reveals nothing private.
+ */
+export function generateCopySummary(recap: StoryRecap): string {
+  const lines = [`My ${recap.year} concert recap:`, '']
+  lines.push(`I went to ${recap.totalShows} show${recap.totalShows !== 1 ? 's' : ''} (avg ${recap.avgPerMonth.toFixed(1)}/month)`)
+  if (recap.uniqueArtists > 0) lines.push(`Artists seen: ${recap.uniqueArtists}`)
+  if (recap.topArtists[0]) lines.push(`Most seen artist: ${recap.topArtists[0].name}`)
+  if (recap.busiestMonth) lines.push(`Busiest month: ${recap.busiestMonth.month}`)
+  if (recap.topVenue) lines.push(`Top venue: ${recap.topVenue.name}`)
+  if (recap.rank) lines.push(`Ranked ${ordinal(recap.rank.position)} out of ${recap.rank.total} attendees`)
+  return lines.join('\n')
 }
 
-// ============================================
-// UTILITY: Get all copy for a full recap
-// ============================================
-
-export interface FullRecapCopy {
-  intro: { title: string; headline: string; subtext: string }
-  totalShows: { title: string; headline: string; subtext: string }
-  monthlyAvg: { title: string; headline: string; subtext: string }
-  busiestMonth?: { title: string; headline: string; subtext: string }
-  topVenue?: { title: string; headline: string; subtext: string }
-  ranking?: { title: string; headline: string; subtext: string; footer: string }
-  monthlyChart?: { title: string; subtext: string }
-  topArtists?: { title: string }
-  comparison?: { title: string; subtext: string }
-  outro: { title: string; headline: string; subtext: string }
-  summary: string
-}
-
-export function getAllRecapCopy(recap: RecapData): FullRecapCopy {
-  const copy: FullRecapCopy = {
-    intro: getIntroCopy(recap.totalShows, recap.year),
-    totalShows: getTotalShowsCopy(recap.totalShows),
-    monthlyAvg: getMonthlyAvgCopy(recap.avgPerMonth),
-    outro: getOutroCopy(recap.year, recap.totalShows),
-    summary: generateCopySummary(recap),
-  }
-  
-  if (recap.busiestMonth) {
-    const busiestMonthCount = recap.busiestMonthCount ?? 
-      (recap.monthCounts ? Math.max(...Object.values(recap.monthCounts)) : 1)
-    copy.busiestMonth = getBusiestMonthCopy(recap.busiestMonth, busiestMonthCount)
-  }
-  
-  if (recap.topVenue) {
-    const topVenueCount = recap.topVenueCount ?? 1
-    copy.topVenue = getTopVenueCopy(recap.topVenue, topVenueCount)
-  }
-  
-  if (recap.rank) {
-    copy.ranking = getRankingCopy(recap.rank.position, recap.rank.total)
-  }
-  
-  if (recap.monthCounts && Object.keys(recap.monthCounts).length > 0) {
-    copy.monthlyChart = getMonthlyChartCopy(recap.monthCounts, recap.busiestMonth)
-  }
-  
-  if (recap.topArtists && recap.topArtists.length > 0) {
-    copy.topArtists = getTopArtistsCopy()
-  }
-  
-  if (recap.rank && recap.rank.total > 1) {
-    copy.comparison = getComparisonCopy(recap.rank.position, recap.rank.total)
-  }
-  
-  return copy
+/** 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st ... */
+export function ordinal(value: number): string {
+  const j = value % 10
+  const k = value % 100
+  if (j === 1 && k !== 11) return `${value}st`
+  if (j === 2 && k !== 12) return `${value}nd`
+  if (j === 3 && k !== 13) return `${value}rd`
+  return `${value}th`
 }

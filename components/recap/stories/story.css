@@ -1,0 +1,559 @@
+/* Recap story (Phase 8). The Story Player is the documented fixed-palette exception (DESIGN.md §12.1): slides sit on a
+   fixed dark ink so white type keeps its contrast in every theme and in Light and Dark mode. The glow, accent text,
+   progress and highlights come from the active theme's --primary, so Afterglow, Blacklight, Marquee and Monochrome
+   each get their own story. Five tones vary the light's position and strength from slide to slide. */
+
+.story-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(0 0 0 / 0.82);
+}
+
+.story-frame {
+  --story-ink: #0c0b10;
+  --story-text: #ffffff;
+  --story-muted: rgb(255 255 255 / 0.74);
+  --story-faint: rgb(255 255 255 / 0.16);
+  --story-accent: color-mix(in oklab, var(--primary) 42%, #ffffff);
+  --story-glow: color-mix(in oklab, var(--primary) 70%, transparent);
+  --story-glow-soft: color-mix(in oklab, var(--primary) 34%, transparent);
+
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--story-text);
+  background:
+    radial-gradient(120% 70% at var(--story-x, 15%) var(--story-y, 0%), var(--story-glow), transparent 62%),
+    radial-gradient(90% 60% at var(--story-x2, 100%) var(--story-y2, 100%), var(--story-glow-soft), transparent 60%),
+    var(--story-ink);
+  outline: none;
+  transition: background-position 400ms ease;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.story-frame[data-tone='1'] { --story-x: 12%; --story-y: 0%; --story-x2: 100%; --story-y2: 100%; }
+.story-frame[data-tone='2'] { --story-x: 88%; --story-y: 6%; --story-x2: 0%; --story-y2: 92%; }
+.story-frame[data-tone='3'] { --story-x: 50%; --story-y: 100%; --story-x2: 50%; --story-y2: 0%; --story-glow: color-mix(in oklab, var(--primary) 58%, transparent); }
+.story-frame[data-tone='4'] { --story-x: 0%; --story-y: 55%; --story-x2: 100%; --story-y2: 20%; }
+.story-frame[data-tone='5'] { --story-x: 70%; --story-y: 0%; --story-x2: 20%; --story-y2: 100%; --story-glow-soft: color-mix(in oklab, var(--primary) 46%, transparent); }
+
+@media (min-width: 640px) {
+  .story-frame {
+    inset: 50% auto auto 50%;
+    width: min(460px, calc((100dvh - 48px) * 9 / 16));
+    height: min(860px, calc(100dvh - 48px));
+    translate: -50% -50%;
+    border: 1px solid rgb(255 255 255 / 0.1);
+    border-radius: 22px;
+    padding: 0;
+  }
+}
+
+/* ---- Top: progress and toolbar ---- */
+
+.story-top {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 12px 0;
+}
+
+.story-progress {
+  display: flex;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.story-progress-track {
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--story-faint);
+}
+
+.story-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--story-text);
+  transform-origin: left center;
+  transition: transform 60ms linear;
+}
+
+.story-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.story-counter {
+  flex: 1;
+  padding-left: 6px;
+  color: var(--story-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Story controls keep the shared Button's size and behaviour, recoloured for the dark ink (fixed-palette exception). */
+.story-frame .story-control {
+  color: var(--story-text);
+  background: transparent;
+}
+
+.story-frame .story-control:hover:not(:disabled) {
+  color: var(--story-text);
+  background: rgb(255 255 255 / 0.12);
+}
+
+.story-frame .story-control:disabled {
+  color: rgb(255 255 255 / 0.4);
+  opacity: 1;
+}
+
+.story-frame button:focus-visible {
+  outline: 2px solid var(--story-text);
+  outline-offset: 2px;
+}
+
+/* ---- Stage ---- */
+
+.story-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+
+.story-stage-inner {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.story-slide {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 28px;
+  text-align: center;
+}
+
+.story-eyebrow {
+  color: var(--story-accent);
+  font-size: 0.8125rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.story-headline {
+  max-width: 100%;
+  font-size: clamp(3.25rem, 17vw, 5.5rem);
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  line-height: 0.98;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.story-headline-long {
+  font-size: clamp(2rem, 9vw, 3rem);
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+}
+
+.story-subtext {
+  max-width: 30ch;
+  color: var(--story-muted);
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.story-accent {
+  color: var(--story-accent);
+}
+
+.story-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  color: var(--story-text);
+  background: color-mix(in oklab, var(--primary) 30%, rgb(255 255 255 / 0.08));
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 0 48px var(--story-glow-soft);
+}
+
+.story-icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+.story-icon-sm {
+  width: 48px;
+  height: 48px;
+}
+
+.story-icon-sm svg {
+  width: 22px;
+  height: 22px;
+}
+
+.story-hero-art {
+  display: grid;
+  place-items: center;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 18px 60px var(--story-glow-soft);
+}
+
+.story-hero-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.story-hero-art svg {
+  width: 40px;
+  height: 40px;
+}
+
+.story-slide-intro .story-headline,
+.story-slide-outro .story-headline {
+  font-size: clamp(2.25rem, 10vw, 3.25rem);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+/* ---- Chart ---- */
+
+.story-figures {
+  display: flex;
+  gap: 28px;
+  margin: 6px 0 10px;
+}
+
+.story-figures dt {
+  color: var(--story-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.story-figures dd {
+  font-size: 1.875rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-bars {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: end;
+  gap: 6px;
+  width: 100%;
+  max-width: 360px;
+  height: 200px;
+}
+
+.story-bar {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-items: end;
+  height: 100%;
+  min-width: 0;
+}
+
+.story-bar-value {
+  color: var(--story-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  min-height: 1rem;
+}
+
+.story-bar-fill {
+  align-self: end;
+  min-height: 3px;
+  border-radius: 6px 6px 2px 2px;
+  background: rgb(255 255 255 / 0.32);
+  transform-origin: bottom;
+  animation: story-grow 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(200ms + var(--i, 0) * 35ms);
+}
+
+.story-bar[data-peak] .story-bar-fill {
+  background: var(--story-text);
+  box-shadow: 0 0 24px var(--story-glow);
+}
+
+.story-bar[data-empty] .story-bar-fill {
+  background: var(--story-faint);
+}
+
+.story-bar-label {
+  margin-top: 6px;
+  color: var(--story-muted);
+  font-size: 0.6875rem;
+  font-weight: 650;
+}
+
+/* ---- Lists (artists, venues, badges) ---- */
+
+.story-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 360px;
+  margin-top: 8px;
+  text-align: left;
+}
+
+.story-list-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+.story-list-item:first-child {
+  background: color-mix(in oklab, var(--primary) 26%, rgb(255 255 255 / 0.08));
+}
+
+.story-list-art {
+  display: grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.1);
+}
+
+.story-list-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.story-list-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.story-list-rank {
+  font-size: 1.375rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-list-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.story-list-label {
+  font-size: 1rem;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.story-list-detail,
+.story-list-value {
+  color: var(--story-muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.story-chip {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--story-ink);
+  background: var(--story-accent);
+  font-size: 0.6875rem;
+  font-weight: 800;
+}
+
+/* ---- Comparison ---- */
+
+.story-rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 360px;
+  margin-top: 8px;
+}
+
+.story-rank-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.story-rank-pos {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.1);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-rank-bar {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+}
+
+.story-rank-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.14);
+}
+
+.story-rank-name,
+.story-rank-count {
+  position: relative;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.story-rank-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.story-rank-count {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-rank-row[data-you] .story-rank-pos,
+.story-rank-row[data-you] .story-rank-fill {
+  color: var(--story-ink);
+  background: var(--story-text);
+}
+
+.story-rank-row[data-you] .story-rank-name,
+.story-rank-row[data-you] .story-rank-count {
+  color: var(--story-ink);
+  font-weight: 850;
+}
+
+.story-footnote {
+  margin-top: 8px;
+  color: var(--story-muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* ---- Bottom: share and navigation ---- */
+
+.story-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 12px 14px;
+}
+
+.story-share {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.story-frame .story-share-button {
+  min-width: 150px;
+  color: var(--story-ink);
+  background: var(--story-text);
+}
+
+.story-frame .story-share-button:hover {
+  background: rgb(255 255 255 / 0.86);
+}
+
+.story-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.story-frame .story-nav-button {
+  min-width: 112px;
+}
+
+/* ---- Motion ---- */
+
+.story-anim {
+  animation: story-rise 460ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+@keyframes story-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes story-grow {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-anim,
+  .story-bar-fill {
+    animation: none;
+  }
+
+  .story-progress-fill,
+  .story-frame {
+    transition: none;
+  }
+}

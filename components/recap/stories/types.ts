@@ -1,135 +1,77 @@
 /**
- * Story Player Types
- * Reusable type definitions for the Instagram-style story player
+ * Recap story types (Phase 8). Slides are built from the member's own Recap data (lib/recap-stats.ts) and their own
+ * badges; nothing financial is ever placed on a slide or in the shareable summary.
  */
 
-// Theme options for story slides
-export type StoryTheme = 'midnight' | 'neon' | 'sunset' | 'forest' | 'mono'
+/** Five background tones over the active colour theme; consecutive slides step through them. */
+export type StoryTone = 1 | 2 | 3 | 4 | 5
 
-// Base slide properties shared by all slide types
+/** Icon names a slide may carry (lucide icons, mapped in StorySlideView). */
+export type StoryIcon = 'sparkles' | 'ticket' | 'calendar' | 'flame' | 'map-pin' | 'mic' | 'award' | 'trophy'
+
 interface BaseSlide {
   id: string
-  theme: StoryTheme
+  tone: StoryTone
+  title: string
+  /** A plain-language description of the whole slide, announced to screen readers. */
+  srText: string
   durationMs?: number
 }
 
-// Text-based slide (intro, stat, rank, outro)
 export interface TextSlide extends BaseSlide {
-  kind: 'intro' | 'stat' | 'rank' | 'outro'
-  title: string
+  kind: 'intro' | 'stat' | 'outro'
   headline?: string
   subtext?: string
-  emoji?: string
+  icon?: StoryIcon
+  /** Optional artwork (an artist or venue image) shown above the headline. */
+  imageUrl?: string | null
 }
 
-// Comparison slide for showing user vs others
-export interface ComparisonSlide extends BaseSlide {
-  kind: 'comparison'
-  title: string
-  userShows: number
-  userName: string
-  leaderboard: Array<{ name: string; shows: number; isCurrentUser: boolean }>
-}
-
-// Chart slide with bar chart data
 export interface ChartSlide extends BaseSlide {
   kind: 'chart'
-  title: string
   subtext?: string
-  highlightMonth?: string
-  chart: {
-    type: 'bar'
-    data: Array<{ label: string; value: number }>
-    ariaLabel: string
-  }
+  data: Array<{ label: string; name: string; value: number }>
 }
 
-// List slide for top artists, venues, etc.
 export interface ListSlide extends BaseSlide {
   kind: 'list'
-  title: string
-  items: Array<{
-    label: string
-    value: string | number
-    badge?: string
-    imageUrl?: string
-  }>
+  subtext?: string
+  icon?: StoryIcon
+  /** Each item shows its artwork, else its icon, else its rank. */
+  items: Array<{ key: string; label: string; detail?: string; value: string; badge?: string; imageUrl?: string | null; icon?: StoryIcon }>
 }
 
-// Union type for all slide types
+export interface ComparisonSlide extends BaseSlide {
+  kind: 'comparison'
+  subtext: string
+  entries: Array<{ key: string; name: string; shows: number; rank: number; isCurrentUser: boolean }>
+}
+
 export type StorySlide = TextSlide | ChartSlide | ListSlide | ComparisonSlide
 
-// RecapData type matching the API response structure
-export type RecapData = {
+/** Everything the story shows, taken from the member's own Recap and badges. */
+export interface StoryRecap {
   year: number
+  userName: string
   totalShows: number
   avgPerMonth: number
-  busiestMonth: string
-  busiestMonthCount?: number
-  topVenue: string
-  topVenueCount?: number
-  rank?: { position: number; total: number }
-  monthCounts?: Record<string, number>
-  topArtists?: Array<{ name: string; shows: number; isHeadliner?: boolean; imageUrl?: string }>
-  topVenues?: Array<{ name: string; shows: number }>
-  userName?: string
-  leaderboard?: Array<{ name: string; displayName: string; totalShows: number }>
+  monthlyCounts: number[]
+  busiestMonth: { month: string; count: number } | null
+  topVenue: { name: string; city: string | null; count: number; imageUrl: string | null } | null
+  topVenues: Array<{ key: string; name: string; city: string | null; count: number }>
+  topArtists: Array<{ key: string; name: string; count: number; imageUrl: string | null }>
+  uniqueArtists: number
+  unresolvedArtistNames: number
+  rank: { position: number; total: number } | null
+  leaderboard: Array<{ key: string; displayName: string; totalShows: number; rank: number; isCurrentUser: boolean }>
+  badges: Array<{ key: string; name: string; description: string }>
 }
 
-// Props for the main RecapStoryPlayer component
 export type RecapStoryPlayerProps = {
-  recap: RecapData
-  onClose?: () => void
+  recap: StoryRecap
+  onClose: () => void
   initialSlideIndex?: number
 }
 
-// Theme configuration for styling
-export interface ThemeConfig {
-  background: string
-  text: string
-  accent: string
-  progressBg: string
-  progressFill: string
-}
-
-// Theme map for CSS classes
-export const THEME_CONFIGS: Record<StoryTheme, ThemeConfig> = {
-  midnight: {
-    background: 'bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900',
-    text: 'text-white',
-    accent: 'text-indigo-400',
-    progressBg: 'bg-white/20',
-    progressFill: 'bg-white',
-  },
-  neon: {
-    background: 'bg-gradient-to-br from-purple-900 via-pink-900 to-purple-900',
-    text: 'text-white',
-    accent: 'text-pink-400',
-    progressBg: 'bg-white/20',
-    progressFill: 'bg-pink-400',
-  },
-  sunset: {
-    background: 'bg-gradient-to-br from-orange-600 via-red-600 to-pink-700',
-    text: 'text-white',
-    accent: 'text-yellow-300',
-    progressBg: 'bg-white/20',
-    progressFill: 'bg-yellow-300',
-  },
-  forest: {
-    background: 'bg-gradient-to-br from-emerald-900 via-teal-900 to-emerald-950',
-    text: 'text-white',
-    accent: 'text-emerald-400',
-    progressBg: 'bg-white/20',
-    progressFill: 'bg-emerald-400',
-  },
-  mono: {
-    background: 'bg-gradient-to-br from-zinc-900 via-neutral-900 to-zinc-950',
-    text: 'text-white',
-    accent: 'text-zinc-300',
-    progressBg: 'bg-white/20',
-    progressFill: 'bg-white',
-  },
-}
-
-// Default slide duration in milliseconds
-export const DEFAULT_SLIDE_DURATION = 5000
+/** Default slide duration in milliseconds. */
+export const DEFAULT_SLIDE_DURATION = 6000
