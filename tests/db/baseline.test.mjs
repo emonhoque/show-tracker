@@ -89,7 +89,7 @@ await db.exec(`
 ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 29)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 30)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -1179,7 +1179,8 @@ const ORIGINAL_END = '20261205150000_rsvp_not_going_resets_ticket.sql'
 const MIG25 = '20261205170000_ticket_question_reopens_on_not_going.sql'
 const MIG28 = '20261205180000_show_series.sql'
 const PHASE6 = ['20261206000000_artist_identities.sql', '20261206010000_venue_identities.sql', '20261206020000_member_usernames.sql', '20261206030000_member_profiles.sql']
-ok('MIG-024 follows the original MIG-023, MIG-025 follows MIG-024, MIG-028 follows MIG-025, and the four Phase 6 / MAINT-01 / Phase 6A files come last in order', files.slice(-8).join() === [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6].join(), files.slice(-8).join())
+const MAINT07 = ['20261206040000_member_badges_unlocked_secrets.sql', '20261206050000_member_preferences.sql']
+ok('MIG-024 follows the original MIG-023, MIG-025 follows MIG-024, MIG-028 follows MIG-025, then the four Phase 6 / MAINT-01 / Phase 6A files, and the two MAINT-07 files come last in order', files.slice(-10).join() === [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07].join(), files.slice(-10).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
 // `contype <> 'n'` filter only hides NOT NULL constraints, which PGlite lists in pg_constraint and the hosted Postgres does not.
@@ -1769,7 +1770,8 @@ await as('anon', null, async () => {
 })
 ok('the account UUID stays the owner key: no ownership table references a username', (await q(`select count(*)::int c from information_schema.columns where table_schema = 'public' and column_name = 'username' and table_name not in ('profiles', 'member_usernames')`))[0].c === 0)
 
-console.log('Member profiles: biography and badge projection (MIG-026)')
+console.log('Member profiles: biography and badge projection (MIG-026, revised by MIG-031)')
+const PROJECTION_COLUMNS = ['badge_key', 'scope_year', 'secret_description', 'secret_image_url', 'secret_kind', 'secret_name', 'unlocked_at']
 await as('authenticated', ALEX, async () => {
   await db.exec(`update public.profiles set bio = 'Front row since 2019.' where id = '${ALEX}'`)
   ok('the owner writes a biography', (await q(`select bio from public.profiles where id = '${ALEX}'`))[0].bio === 'Front row since 2019.')
@@ -1782,10 +1784,10 @@ await db.exec(`insert into public.user_badges (user_id, badge_key, scope_year, m
   ('${BOB}', 'merch_big_spender', null, null), ('${BOB}', 'merch_10', null, null), ('${BOB}', 'secret_merch_fixture', null, null)`)
 await as('authenticated', ALEX, async () => {
   const shown = await q(`select * from public.member_badges('${BOB}')`)
-  ok('another member sees only unlocked non-secret badges: key, year and date, never metadata',
+  ok('another member sees only earned registry badges: key, year and date, never metadata (the secret columns are empty for registry badges, MIG-031)',
     JSON.stringify(shown.map((b) => b.badge_key).sort()) === '["first_show","merch_10","shows_5","weekend_warrior"]' &&
-    shown.every((b) => JSON.stringify(Object.keys(b).sort()) === '["badge_key","scope_year","unlocked_at"]'))
-  ok('secret badges and spend-threshold badges are never projected', shown.every((b) => !/^secret|merch_whale|merch_big_spender/.test(b.badge_key)))
+    shown.every((b) => JSON.stringify(Object.keys(b).sort()) === JSON.stringify(PROJECTION_COLUMNS) && b.secret_kind === null && b.secret_name === null && b.secret_image_url === null))
+  ok('spend-threshold badges are never projected, and an earned secret key whose definition does not exist projects nothing', shown.every((b) => !/^secret|merch_whale|merch_big_spender/.test(b.badge_key)))
   ok('the projection does not open user_badges: direct reads of another member stay empty (MIG-019)', (await q(`select count(*)::int c from public.user_badges where user_id = '${BOB}'`))[0].c === 0)
   ok('unclaimed legacy rows and unknown accounts project nothing', (await q(`select count(*)::int c from public.member_badges('00000000-0000-4000-8000-000000000996')`))[0].c === 0)
 })
@@ -1796,9 +1798,139 @@ await as('anon', null, async () => {
   await expectError('anonymous callers cannot call the badge projection', `select * from public.member_badges('${BOB}')`, /permission denied/)
 })
 const BADGE_SOURCE = readFileSync(new URL('../../lib/badge-definitions.ts', import.meta.url), 'utf8')
+const allowlistOf = (file) => [...readFileSync(join(dir, file), 'utf8').match(/any \(array\[([\s\S]*?)\]::text\[\]\)/)[1].matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]).sort()
 const registryKeys = [...BADGE_SOURCE.matchAll(/key: '([a-z0-9_]+)'/g)].map((m) => m[1]).filter((k) => !['merch_big_spender', 'merch_whale'].includes(k)).sort()
 const projected = [...readFileSync(join(dir, PHASE6[3]), 'utf8').match(/any \(array\[([\s\S]*?)\]::text\[\]\)/)[1].matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]).sort()
 ok('the projection allowlist is exactly the badge registry minus the two spend-threshold badges (drift guard)', JSON.stringify(projected) === JSON.stringify(registryKeys), `${projected.length} vs ${registryKeys.length}`)
+ok('MIG-031 keeps the same registry allowlist: still the registry minus the two spend-threshold badges (drift guard)', JSON.stringify(allowlistOf(MAINT07[0])) === JSON.stringify(registryKeys))
+
+// -- MAINT-07 (MIG-031, MIG-032) ------------------------------------------------------------------------------------
+console.log('MAINT-07.2: unlocked secret badges in the community projection (MIG-031)')
+const LOCKED_IMG = blob('badges/locked-secret.png')
+await db.exec(`
+  insert into public.secret_badge_definitions (key, spotify_id, name, description, image_url, scope) values
+    ('secret_lifetime_fx', 'spLifetimeFxAAAAAAAAAA', 'Lifetime Secret', 'Saw the lifetime artist.', '${blob('badges/lifetime.png')}', 'lifetime'),
+    ('secret_year_fx', 'spYearFxAAAAAAAAAAAAAA', 'Year Secret', 'Saw the year artist.', null, 'year'),
+    ('secret_locked_fx', 'spLockedFxAAAAAAAAAAAA', 'Locked Secret', 'Never earned by anyone.', '${LOCKED_IMG}', 'lifetime');
+  insert into public.user_badges (user_id, badge_key, scope_year, unlocked_at, metadata) values
+    ('${BOB}', 'secret_lifetime_fx', null, '2026-03-01T12:00:00Z', '{"artist_name":"Lifetime Artist","spotify_id":"spLifetimeFxAAAAAAAAAA","image_url":"https://i.scdn.co/image/lt"}'),
+    ('${BOB}', 'secret_year_fx', 2025, '2025-06-01T12:00:00Z', '{"artist_name":"Year Artist","spotify_id":"spYearFxAAAAAAAAAAAAAA","image_url":"https://i.scdn.co/image/yr"}'),
+    ('${BOB}', 'secret_year_fx', null, '2025-06-02T12:00:00Z', null),
+    ('${BOB}', 'secret_merch_lifetime_fx', null, '2026-04-01T12:00:00Z', '{"artist_name":"Lifetime Artist"}');
+`)
+const preBadgeRows = JSON.stringify(await q('select * from public.user_badges order by 1, 2, 3, 4'))
+const secretRows = (rows) => rows.filter((b) => b.secret_kind).map((b) => [b.badge_key, b.scope_year, b.secret_kind, b.secret_name, b.secret_description, b.secret_image_url])
+const EXPECTED_SECRETS = JSON.stringify([
+  ['secret_merch_lifetime_fx', null, 'merch', 'Lifetime Secret', 'Saw the lifetime artist.', blob('badges/lifetime.png')],
+  ['secret_lifetime_fx', null, 'artist', 'Lifetime Secret', 'Saw the lifetime artist.', blob('badges/lifetime.png')],
+  ['secret_year_fx', 2025, 'artist', 'Year Secret', 'Saw the year artist.', 'https://i.scdn.co/image/yr'],
+])
+const leaksLocked = (rows) => JSON.stringify(rows).match(/secret_locked_fx|Locked Secret|Never earned|locked-secret\.png|spLockedFx/)
+await as('authenticated', ALEX, async () => {
+  const shownAll = await q(`select * from public.member_badges('${BOB}')`)
+  ok('another member sees the earned secret badges (lifetime, year and merch companion) with name, description and artwork, newest first',
+    JSON.stringify(secretRows(shownAll)) === EXPECTED_SECRETS, JSON.stringify(secretRows(shownAll)))
+  ok('a locked secret badge (no earned row) is never named, described, keyed or pictured', !leaksLocked(shownAll))
+  ok('a row whose year does not match its definition scope is not projected (mirrors the owner page)', shownAll.filter((b) => b.badge_key === 'secret_year_fx').length === 1)
+  ok('financial badges stay out of the projection with secret badges present', shownAll.every((b) => !['merch_whale', 'merch_big_spender'].includes(b.badge_key)))
+  ok('no other metadata is returned (artist name, Spotify id)', !/Lifetime Artist|Year Artist|spLifetimeFx|spYearFx/.test(JSON.stringify(shownAll)) &&
+    shownAll.every((b) => JSON.stringify(Object.keys(b).sort()) === JSON.stringify(PROJECTION_COLUMNS)))
+  ok('the registry badges are unchanged by the secret rows', JSON.stringify(shownAll.filter((b) => !b.secret_kind).map((b) => b.badge_key).sort()) === '["first_show","merch_10","shows_5","weekend_warrior"]')
+  ok('raw award rows stay owner-only (MIG-019): another member still reads none of them', (await q(`select count(*)::int c from public.user_badges where user_id = '${BOB}'`))[0].c === 0)
+  await expectError('definitions stay unreadable to members', 'select name from public.secret_badge_definitions', /permission denied/)
+  ok('the caller\'s own locked secrets are not exposed either (Alex earned none)', secretRows(await q(`select * from public.member_badges('${ALEX}')`)).length === 0)
+})
+await as('authenticated', BOB, async () => {
+  ok('the owner sees the same projection of their own badges', JSON.stringify(secretRows(await q(`select * from public.member_badges('${BOB}')`))) === EXPECTED_SECRETS)
+})
+await as('authenticated', MAL, async () => {
+  ok('a profile-less account (not a member) gets nothing from the projection', (await q(`select count(*)::int c from public.member_badges('${BOB}')`))[0].c === 0)
+})
+await as('anon', null, async () => {
+  await expectError('anonymous callers still cannot call the projection', `select * from public.member_badges('${BOB}')`, /permission denied/)
+})
+ok('calling the projection changes no award row', JSON.stringify(await q('select * from public.user_badges order by 1, 2, 3, 4')) === preBadgeRows)
+ok('member_badges keeps SECURITY DEFINER, an empty search_path and execute for authenticated only',
+  JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
+    has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.member_badges(uuid)'::regprocedure`)) === '[{"d":true,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
+
+console.log('MAINT-07.3: private expense preference (MIG-032)')
+const prefs = () => q('select user_id, show_expenses_by_default from public.member_preferences order by user_id')
+await as('authenticated', ALEX, async () => {
+  ok('an existing account has no preference row: the default (hidden) applies', (await prefs()).length === 0)
+  ok('the owner turns it on', (await q('select public.set_my_expense_visibility(true) v'))[0].v === true &&
+    JSON.stringify(await prefs()) === JSON.stringify([{ user_id: ALEX, show_expenses_by_default: true }]))
+  ok('and off again: one row, updated in place', (await q('select public.set_my_expense_visibility(false) v'))[0].v === false &&
+    JSON.stringify(await prefs()) === JSON.stringify([{ user_id: ALEX, show_expenses_by_default: false }]))
+  await q('select public.set_my_expense_visibility(true)')
+  await expectError('a missing value is refused', 'select public.set_my_expense_visibility(null)', /Choose whether/)
+  await expectError('a member cannot create another member\'s preference', `insert into public.member_preferences (user_id, show_expenses_by_default) values ('${BOB}', true)`, /row-level security/)
+  await expectError('the owner column is not writable', `update public.member_preferences set user_id = '${BOB}'`, /permission denied/)
+  await expectError('rows are never deleted through the API', 'delete from public.member_preferences', /permission denied/)
+})
+await as('authenticated', BOB, async () => {
+  ok('another member reads none of it (only their own row, and Bob has none)', (await prefs()).length === 0)
+  ok('another member cannot change it (0 rows updated)', (await q(`update public.member_preferences set show_expenses_by_default = false where user_id = '${ALEX}' returning user_id`)).length === 0)
+  ok('each member saves their own preference independently', (await q('select public.set_my_expense_visibility(false) v'))[0].v === false &&
+    JSON.stringify(await prefs()) === JSON.stringify([{ user_id: BOB, show_expenses_by_default: false }]))
+})
+await as('authenticated', ALEX, async () => {
+  ok('the owner\'s saved choice is untouched by the other member', JSON.stringify(await prefs()) === JSON.stringify([{ user_id: ALEX, show_expenses_by_default: true }]))
+})
+await as('authenticated', MAL, async () => {
+  await expectError('a profile-less account cannot save a preference', 'select public.set_my_expense_visibility(true)', /Only members/)
+  ok('a profile-less account reads nothing', (await prefs()).length === 0)
+})
+await as('anon', null, async () => {
+  await expectError('anonymous callers cannot read preferences', 'select * from public.member_preferences', /permission denied/)
+  await expectError('anonymous callers cannot save a preference', 'select public.set_my_expense_visibility(true)', /permission denied/)
+})
+ok('service_role is granted nothing on the preferences', (await q(`select count(*)::int c from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'service_role'`))[0].c === 0)
+ok('authenticated holds exactly SELECT on the table, INSERT on (user_id, show_expenses_by_default) and UPDATE on show_expenses_by_default',
+  JSON.stringify(await q(`select privilege_type p from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'authenticated' order by 1`)) === '[{"p":"SELECT"}]' &&
+  JSON.stringify(await q(`select column_name c, privilege_type p from information_schema.column_privileges where table_name = 'member_preferences' and grantee = 'authenticated' and privilege_type <> 'SELECT' order by 1, 2`)) ===
+    '[{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
+ok('set_my_expense_visibility is SECURITY INVOKER with an empty search_path, executable by authenticated only',
+  JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
+    has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.set_my_expense_visibility(boolean)'::regprocedure`)) === '[{"d":false,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
+ok('the preference follows the account: deleting the profile removes it (cascade)', (await q(`select confdeltype t from pg_constraint where conrelid = 'public.member_preferences'::regclass and contype = 'f'`))[0].t === 'c')
+ok('no expense row, grant or policy references the preference', (await q(`select count(*)::int c from pg_policies where tablename = 'show_costs' and (qual like '%member_preferences%' or with_check like '%member_preferences%')`))[0].c === 0)
+
+// Upgrade: the twelve-migration database with its data (the state hosted V2 is in), then the two MAINT-07 files.
+console.log('MAINT-07 upgrade from the twelve applied migrations')
+await U.exec(`
+  insert into public.secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_up_fx', 'spUpgradeFxAAAAAAAAAAA', 'Upgrade Secret', 'Earned before the upgrade.', 'lifetime');
+  insert into public.user_badges (user_id, badge_key, metadata) values ('${BOB}', 'secret_up_fx', '{"artist_name":"Up Artist","image_url":"https://i.scdn.co/image/up"}'), ('${BOB}', 'merch_big_spender', null);`)
+const maint07Records = async (conn) => JSON.stringify({
+  badges: (await conn.query('select * from public.user_badges order by 1, 2, 3, 4, 6')).rows,
+  costs: (await conn.query('select * from public.show_costs order by id')).rows,
+  profiles: (await conn.query('select * from public.profiles order by id')).rows,
+  definitions: (await conn.query('select * from public.secret_badge_definitions order by key')).rows,
+})
+const preM07 = await maint07Records(U)
+const preM07Digest = await fingerprint(U, SCHEMA_DIGEST)
+const m07Sql = MAINT07.map((f) => readFileSync(join(dir, f), 'utf8'))
+ok('each MAINT-07 file is one explicit transaction (begin first, commit last)', m07Sql.every((sql) => /^begin;$/m.test(sql) && /^commit;$/m.test(sql) && sql.lastIndexOf('commit;') > sql.lastIndexOf('grant')))
+for (const [i, sql] of m07Sql.entries()) {
+  let aborted = false
+  try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
+  await U.exec('rollback').catch(() => {})
+  ok(`a failure at the end of ${MAINT07[i]} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === preM07Digest && await maint07Records(U) === preM07)
+}
+for (const [i, file] of MAINT07.entries()) {
+  try { await U.exec(m07Sql[i]); ok(`apply ${file} to the upgraded database (twelve applied migrations plus data)`, true) }
+  catch (e) { ok(`apply ${file} to the upgraded database (twelve applied migrations plus data)`, false, e.message); throw e }
+}
+ok('no award, expense, profile or definition changed in the upgrade', await maint07Records(U) === preM07)
+ok('existing accounts start with no preference row (expenses hidden by default)', (await U.query('select count(*)::int c from public.member_preferences')).rows[0].c === 0)
+await asOn(U, 'authenticated', ALEX, async () => {
+  const rows = (await U.query(`select * from public.member_badges('${BOB}')`)).rows
+  ok('after the upgrade, an award earned before it appears on the community projection', rows.some((b) => b.badge_key === 'secret_up_fx' && b.secret_name === 'Upgrade Secret' && b.secret_image_url === 'https://i.scdn.co/image/up'))
+  ok('and the financial award earned before it still does not', rows.every((b) => b.badge_key !== 'merch_big_spender'))
+})
+const m07Rerun = await U.exec(m07Sql[1]).then(() => false, (e) => /already exists/.test(e.message))
+await U.exec('rollback').catch(() => {})
+ok('rerunning MIG-032 by mistake is refused and changes nothing', m07Rerun && await maint07Records(U) === preM07)
 
 // Equivalence of the two paths: the upgraded database equals a fresh install of the whole chain.
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp } })

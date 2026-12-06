@@ -112,7 +112,7 @@ const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follo
   'presale_guild_settings', 'presale_reminder_subscribers', 'presale_reminders', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
 for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', 'arwd') // trusted server operations; the private tables get nothing
-for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'rd', venues: 'rd', member_usernames: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
+for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'rd', venues: 'rd', member_usernames: 'r', member_preferences: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
 const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'show_artists', 'ticket_provider']
 const SERIES = ['name', 'description', 'artwork_url']
@@ -124,6 +124,7 @@ for (const [t, [ins, upd]] of Object.entries({
   show_lineup: [['show_id', 'slot', 'billed_name', 'billing', 'artist_id'], []],
   venues: [['name', 'city', 'address', 'image_url'], ['name', 'city', 'address', 'image_url']],
   member_usernames: [['username', 'user_id', 'claim_number'], []],
+  member_preferences: [['user_id', 'show_expenses_by_default'], ['show_expenses_by_default']],
   show_series: [SERIES, SERIES],
   rsvps: [['show_id', 'user_id', 'status', 'updated_at'], ['status', 'updated_at']],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
@@ -140,7 +141,8 @@ const ROUTINES = {
   anon: ['public.get_registration_mode()'],
   authenticated: ['public.get_registration_mode()', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
-    'public.set_show_lineup(uuid, jsonb)', 'public.save_show(uuid, jsonb, jsonb)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)'],
+    'public.set_show_lineup(uuid, jsonb)', 'public.save_show(uuid, jsonb, jsonb)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
+    'public.set_my_expense_visibility(boolean)'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
@@ -675,7 +677,8 @@ rec('LR-62', 'community profile through the Data API: the owner sets a bio (281 
   bioOk.status === 200 && bioOk.json?.[0]?.bio === 'Fixture bio, line one.' && bioLong.status >= 400 && bioControl.status >= 400 &&
   bioOther.status < 300 && bioOther.json?.length === 0 && one(`select bio from public.profiles where id = '${siA.id}'`).bio === 'Fixture bio, line one.' &&
   profAsM.status === 200 && profAsM.json.length === 1 && !Object.keys(profAsM.json[0]).some((k) => /mail|phone|password|token|meta/i.test(k)) &&
-  badgesViaFn.status === 200 && badgesViaFn.json.length === 2 && badgesViaFn.json.every((b) => Object.keys(b).sort().join() === 'badge_key,scope_year,unlocked_at') &&
+  badgesViaFn.status === 200 && badgesViaFn.json.length === 2 &&
+  badgesViaFn.json.every((b) => Object.keys(b).sort().join() === 'badge_key,scope_year,secret_description,secret_image_url,secret_kind,secret_name,unlocked_at' && b.secret_kind === null && b.secret_name === null) &&
   badgesViaFn.json.map((b) => b.badge_key).sort().join() === 'first_show,shows_5' &&
   badgesAnon.status >= 400 && badgesDirect.status === 200 && badgesDirect.json.length === 0,
   `bio ${bioOk.status}/${bioLong.status}/${bioControl.status}, other ${bioOther.json?.length}, badges ${badgesViaFn.json?.map((b) => b.badge_key).join(',')}, anon ${badgesAnon.status}, direct ${badgesDirect.json?.length}`)
@@ -817,6 +820,50 @@ rec('LR-66', 'concurrency, deterministic: an artist delete in flight makes a con
   delFirstOk && saveFirstOk && vDelFirstOk && vSaveFirstOk && nameRaceOk,
   `artist delete first ${delFirst.res.status} after ${delFirst.waited} ms, save first ${saveFirst.res.status} after ${saveFirst.waited} ms, venue delete first ${vDelFirst.res.status} after ${vDelFirst.waited} ms, venue save first ${vSaveFirst.res.status} after ${vSaveFirst.waited} ms, name ${nameRace.res.status} after ${nameRace.waited} ms`)
 psql(`delete from public.shows where id = '${cxShow}'; delete from public.artists where id = '${cxArtist2}'; delete from public.venues where id = '${cxVenue2}'`)
+
+// MAINT-07.2 (MIG-031): an unlocked secret badge reaches another member through the projection with its display fields; a locked
+// one never does (no key, name, description or artwork); financial badges and raw award rows stay private.
+psql(`insert into public.secret_badge_definitions (key, spotify_id, name, description, image_url, scope) values
+  ('secret_lr_earned', 'lrEarnedAAAAAAAAAAAAAA', 'Fixture Earned Secret', 'Fixture earned description.', null, 'lifetime'),
+  ('secret_lr_locked', 'lrLockedAAAAAAAAAAAAAA', 'Fixture Locked Secret', 'Fixture locked description.', null, 'lifetime');
+  insert into public.user_badges (user_id, badge_key, metadata) values
+  ('${siA.id}', 'secret_lr_earned', '{"artist_name":"Fixture Artist","image_url":"https://i.scdn.co/image/lr"}'),
+  ('${siA.id}', 'merch_whale', null), ('${siA.id}', 'shows_5', null)`)
+const secretAsM = await rpc('member_badges', { p_member: siA.id }, uM.token)
+const secretAnon = await rpc('member_badges', { p_member: siA.id })
+const secretDirect = await rest(`/user_badges?select=*&user_id=eq.${siA.id}`, { token: uM.token })
+const secretDefs = await rest('/secret_badge_definitions?select=*', { token: uM.token })
+const earnedRow = secretAsM.json?.find?.((b) => b.badge_key === 'secret_lr_earned')
+rec('LR-67', 'unlocked secret badges through the Data API (MIG-031): another member receives an earned secret badge with its name, description and artwork, never a locked one (no key, name, description or artwork anywhere in the response), never a financial badge or other metadata; raw award rows and the definitions stay unreadable; anonymous callers get nothing',
+  secretAsM.status === 200 && earnedRow?.secret_kind === 'artist' && earnedRow.secret_name === 'Fixture Earned Secret' &&
+  earnedRow.secret_description === 'Fixture earned description.' && earnedRow.secret_image_url === 'https://i.scdn.co/image/lr' &&
+  !/secret_lr_locked|Fixture Locked|lrLocked|Fixture Artist/.test(secretAsM.text) &&
+  secretAsM.json.map((b) => b.badge_key).sort().join() === 'secret_lr_earned,shows_5' &&
+  secretAnon.status >= 400 && secretDirect.status === 200 && secretDirect.json.length === 0 && secretDefs.status >= 400,
+  `projection ${secretAsM.status} ${secretAsM.json?.map?.((b) => b.badge_key).join(',')}, anon ${secretAnon.status}, direct ${secretDirect.json?.length}, definitions ${secretDefs.status}`)
+psql(`delete from public.user_badges; delete from public.secret_badge_definitions where key like 'secret_lr_%'`)
+
+// MAINT-07.3 (MIG-032): the expense preference is private to its owner, saved through the owner's own session, and a missing row
+// means the default (hidden).
+const prefOf = (token) => rest('/member_preferences?select=*', { token })
+const prefInitial = await prefOf(siA.token)
+const prefOn = await rpc('set_my_expense_visibility', { p_show: true }, siA.token)
+const prefAsM = await prefOf(uM.token)
+const prefPatchM = await rest(`/member_preferences?user_id=eq.${siA.id}`, { method: 'PATCH', body: { show_expenses_by_default: false }, token: uM.token, headers: prefer })
+const prefForge = await rest('/member_preferences', { method: 'POST', body: { user_id: siA.id, show_expenses_by_default: false }, token: uM.token })
+const prefMOwn = await rpc('set_my_expense_visibility', { p_show: false }, uM.token)
+const prefAnon = await prefOf(undefined)
+const prefAnonSet = await rpc('set_my_expense_visibility', { p_show: true })
+const prefAfter = await prefOf(siA.token)
+const prefOff = await rpc('set_my_expense_visibility', { p_show: false }, siA.token)
+rec('LR-68', 'expense preference through the Data API (MIG-032): an existing account has no row (hidden by default); the owner turns it on and off through the RPC; another member reads none of it, cannot change or forge it and saves their own independently; anonymous calls are refused',
+  prefInitial.status === 200 && prefInitial.json.length === 0 && prefOn.status === 200 && prefOn.json === true &&
+  prefAsM.status === 200 && prefAsM.json.every((r) => r.user_id === uM.id) && prefPatchM.status < 300 && prefPatchM.json?.length === 0 &&
+  prefForge.status >= 400 && prefMOwn.status === 200 && prefMOwn.json === false && prefAnon.status >= 400 && prefAnonSet.status >= 400 &&
+  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true }]) &&
+  prefOff.status === 200 && prefOff.json === false && one(`select show_expenses_by_default v from public.member_preferences where user_id = '${siA.id}'`).v === false,
+  `initial ${prefInitial.json?.length}, on ${prefOn.json}, as other ${prefAsM.json?.length}, patch ${prefPatchM.json?.length}, forge ${prefForge.status}, anon ${prefAnon.status}/${prefAnonSet.status}`)
+psql('delete from public.member_preferences')
 psql(`delete from public.shows where id = '${LS}'; delete from public.venues where id = '${vId}'; delete from public.artists where id in ('${a1}', '${a2}')`)
 
 // ---------------------------------------------------------------- Open
