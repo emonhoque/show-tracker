@@ -27,7 +27,7 @@ const load = (path) => import(new URL(path, root).href)
 const { artworkInput, artworkFileName } = await load('lib/artwork/input.ts')
 const { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT } = await load('lib/artwork/formats.ts')
 const { renderArtwork } = await load('lib/artwork/render.ts')
-const { NEUTRAL_PALETTE, paletteFromPixels } = await load('lib/artwork/print.ts')
+const { NEUTRAL_PALETTE, paletteFromPixels } = await load('lib/artwork/palette.ts')
 const { COLORWAYS, colorwayFor } = await load('lib/artwork/billing.ts')
 
 /** A canvas that records ink boxes. Glyphs are 0.6em wide, wider than Satoshi sets them. */
@@ -120,7 +120,7 @@ test('every fixture, format and layout: no overlapping text, safe bounds, whole 
           assert.ok(inside(a), `${at}: "${a.text}" leaves the safe area (${Math.round(a.top)}-${Math.round(a.bottom)})`)
           for (const b of result.texts.slice(i + 1)) assert.ok(!overlaps(a, b), `${at}: "${a.text}" overlaps "${b.text}"`)
           for (const image of result.images) assert.ok(!overlaps(a, image), `${at}: "${a.text}" covers the flyer`)
-          if (result.band !== null && !flyer) assert.ok(a.bottom <= result.band || a.top >= result.band, `${at}: "${a.text}" straddles the band`)
+          if (result.band !== null) assert.ok(a.bottom <= result.band || a.top >= result.band, `${at}: "${a.text}" straddles the band`)
           assert.doesNotMatch(a.text.trim(), /^[/,•]|[/•]$|\s,$/, `${at}: stray separator in "${a.text}"`)
           assert.doesNotMatch(a.text, /undefined|null|Invalid|NaN|Upcoming|Past Event/, at)
         })
@@ -200,15 +200,31 @@ function hslRgb(css) {
   return [f(0), f(8), f(4)]
 }
 
-test('text stays readable on any sampled ground and on every colorway', () => {
-  const pixels = (rgba) => Array.from({ length: 64 }, () => rgba).flat()
+const channels = (value) => (value.startsWith('#') ? hex(value) : value.match(/\d+/g).map(Number))
+/** An RGBA sample made of [color, pixel count] areas. */
+const sample = (...areas) => areas.flatMap(([color, count]) => Array.from({ length: count }, () => [...color, 255]).flat())
+const hueOf = (value) => {
+  const [r, g, b] = channels(value).map((v) => v / 255)
+  const max = Math.max(r, g, b)
+  const range = max - Math.min(r, g, b)
+  const h = max === r ? ((g - b) / range) % 6 : max === g ? (b - r) / range + 2 : (r - g) / range + 4
+  return (h * 60 + 360) % 360
+}
+const readable = (palette, label) => {
+  const [ground, accent, onAccent] = [palette.ground, palette.accent, palette.onAccent].map(channels)
+  assert.ok(contrast(accent, ground) >= 4.5, `${label}: accent on ground`)
+  assert.ok(contrast(onAccent, accent) >= 4.5, `${label}: band text on accent`)
+  // The softest text on the ground is the 84% white of support and local acts.
+  assert.ok(contrast(ground.map((channel) => channel * 0.16 + 255 * 0.84), ground) >= 4.5, `${label}: text on ground`)
+}
+
+test('text stays readable on any sampled palette and on every colorway', () => {
+  readable(NEUTRAL_PALETTE, 'neutral')
   for (let hue = 0; hue < 360; hue += 5) {
-    for (const saturation of [30, 70, 100]) {
-      const { ground, tint } = paletteFromPixels(pixels([...hslRgb(`hsl(${hue} ${saturation}% 50%)`), 255]))
-      const base = hslRgb(ground)
-      assert.ok(contrast(hslRgb(tint), base) >= 4.5, `tint on ${ground}`)
-      // The faintest ink on a flyer ground is the 60% white of the brand mark.
-      assert.ok(contrast(base.map((channel) => channel * 0.4 + 255 * 0.6), base) >= 4.5, `faint text on ${ground}`)
+    for (const [saturation, lightness] of [[15, 50], [40, 30], [70, 50], [100, 50], [100, 92]]) {
+      const color = hslRgb(`hsl(${hue} ${saturation}% ${lightness}%)`).map(Math.round)
+      readable(paletteFromPixels(sample([color, 64])), `${hue}/${saturation}/${lightness}`)
+      readable(paletteFromPixels(sample([[10, 20, 60], 60], [color, 4])), `navy with ${hue}/${saturation}/${lightness}`)
     }
   }
   for (const way of COLORWAYS) {
@@ -218,13 +234,42 @@ test('text stays readable on any sampled ground and on every colorway', () => {
   }
 })
 
-test('colour extraction is deterministic and falls back to neutral', () => {
-  const red = Array.from({ length: 16 }, () => [220, 30, 40, 255]).flat()
-  assert.deepEqual(paletteFromPixels(red), paletteFromPixels(red))
-  assert.notDeepEqual(paletteFromPixels(red), NEUTRAL_PALETTE)
-  for (const pixels of [[], [128, 128, 128, 255, 0, 0, 0, 255, 255, 255, 255, 255], [220, 30, 40, 0]]) {
+test('colour extraction: the accent is the vivid colour, not the largest, with fixed fallbacks', () => {
+  const navy = [10, 20, 70]
+  const yellow = [250, 200, 20]
+  const mostlyNavy = sample([navy, 2160], [yellow, 144])
+  const palette = paletteFromPixels(mostlyNavy)
+  assert.deepEqual(paletteFromPixels(mostlyNavy), palette, 'the same pixels give the same colours')
+  assert.ok(Math.abs(hueOf(palette.accent) - 47) < 8, `a small yellow area is the accent, not ${palette.accent}`)
+  assert.ok(Math.abs(hueOf(palette.ground) - 230) < 12, `the ground follows the dominant navy, not ${palette.ground}`)
+  const speck = paletteFromPixels(sample([[40, 80, 200], 2298], [yellow, 6]))
+  assert.ok(Math.abs(hueOf(speck.accent) - 225) < 12, 'stray pixels are ignored')
+
+  const muted = paletteFromPixels(sample([[150, 130, 108], 2304]))
+  assert.notDeepEqual(muted, NEUTRAL_PALETTE)
+  assert.ok(Math.abs(hueOf(muted.accent) - 31) < 8, 'a muted flyer keeps a tint of its own hue')
+  for (const pixels of [[], sample([[128, 128, 128], 20], [[0, 0, 0], 20], [[255, 255, 255], 20]), [220, 30, 40, 0]]) {
     assert.equal(paletteFromPixels(pixels), NEUTRAL_PALETTE)
   }
+})
+
+test('Print: one palette for all three formats, the venue band to the foot, and the flyer leads', () => {
+  const palette = paletteFromPixels(sample([[40, 10, 70], 2000], [[255, 60, 140], 304]))
+  const flyer = { image: {}, width: 1200, height: 1800, palette }
+  for (const format of ARTWORK_FORMATS) {
+    const { log, texts, images, band } = draw(byId('typical'), format.id, flyer)
+    const rects = log.filter(([kind]) => kind === 'rect')
+    assert.ok(rects.some(([, x, y, w, h, fill]) => x === 0 && y === 0 && w === format.width && h === format.height && fill === palette.ground))
+    const foot = rects.find(([, x, y, , , fill]) => x === 0 && y > 0 && fill === palette.accent)
+    assert.equal(foot[2] + foot[4], format.height, `${format.id}: the band runs to the edge, on a Story too`)
+    assert.ok(texts.every((item) => item.bottom <= band || item.top >= band), `${format.id}: no text straddles the band`)
+    assert.ok(texts.some((item) => item.text === 'SHOW TRACKER' && item.top > band))
+    assert.ok(texts.some((item) => item.color === palette.accent), `${format.id}: the date takes the accent`)
+    const usable = format.height - format.safeTop - format.safeBottom
+    assert.ok(images[0].h / usable >= 0.5, `${format.id}: the flyer has ${Math.round((images[0].h / usable) * 100)}% of the usable height`)
+  }
+  // A wide flyer is limited by width alone, so it runs edge to edge.
+  assert.equal(draw(byId('typical'), 'portrait', { image: {}, width: 1920, height: 1080, palette }).images[0].w, 1080)
 })
 
 test('file names keep any script and never collapse to dashes', () => {
@@ -250,8 +295,8 @@ test('a flyer that is missing, corrupt, slow or tiny is not used', async (t) => 
   const surface = recorder()
   t.mock.method(window.HTMLCanvasElement.prototype, 'getContext', function () {
     canvases.push(this)
-    // The 32px sampling canvas cannot be read: the palette falls back.
-    return this.width === 32 ? { drawImage() {}, getImageData() { throw new Error('tainted') } } : surface.pen.ctx
+    // The 48px sampling canvas cannot be read: the palette falls back.
+    return this.width === 48 ? { drawImage() {}, getImageData() { throw new Error('tainted') } } : surface.pen.ctx
   })
   let encoded
   t.mock.method(window.HTMLCanvasElement.prototype, 'toBlob', function (done) { encoded = [this.width, this.height]; done(new Blob(['png'])) })

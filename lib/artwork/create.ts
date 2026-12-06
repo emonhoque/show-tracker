@@ -1,13 +1,16 @@
 // Browser side of the show artwork: load Satoshi and the flyer, draw, and encode a PNG.
 import { ARTWORK_FORMATS, type ArtworkFormatId } from './formats'
 import type { ArtworkInput } from './input'
-import { NEUTRAL_PALETTE, paletteFromPixels, type Flyer, type Palette } from './print'
+import { NEUTRAL_PALETTE, paletteFromPixels, type Palette } from './palette'
+import type { Flyer } from './print'
 import { renderArtwork, type ArtworkLayout } from './render'
 
 const FLYER_TIMEOUT_MS = 10_000
 const FONT_TIMEOUT_MS = 4_000
 /** Anything smaller on its short side is an icon or a broken file, not a flyer. */
 const MIN_FLYER_SIDE = 150
+/** The side of the square sample the flyer's colors are read from. */
+const SAMPLE = 48
 const FALLBACK_FAMILY = 'system-ui, sans-serif'
 
 function within<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -32,10 +35,10 @@ async function loadFontFamily(): Promise<string> {
 function samplePalette(image: HTMLImageElement): Palette {
   try {
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 32
+    canvas.width = canvas.height = SAMPLE
     const context = canvas.getContext('2d', { willReadFrequently: true })!
-    context.drawImage(image, 0, 0, 32, 32)
-    return paletteFromPixels(context.getImageData(0, 0, 32, 32).data)
+    context.drawImage(image, 0, 0, SAMPLE, SAMPLE)
+    return paletteFromPixels(context.getImageData(0, 0, SAMPLE, SAMPLE).data)
   } catch {
     return NEUTRAL_PALETTE
   }

@@ -1,9 +1,11 @@
-// "Print": the flyer is the artwork, shown whole on a ground taken from its own dominant hue, with a caption.
+// "Print": the flyer is the artwork, shown whole and framed like a poster. The date heads it in an accent
+// taken from the flyer, the title and lineup follow, and the venue sits in an accent band at the foot.
 import type { ArtworkFormat } from './formats'
 import type { ArtworkInput } from './input'
-import { drawBlock, drawFlow, fitBlock, fitFlow, setType, titleNamesAll, write, type Align, type Pen } from './text'
-
-export interface Palette { ground: string; tint: string }
+import type { Palette } from './palette'
+import {
+  drawBlock, drawFlow, fitBlock, fitFlow, setType, titleNamesAll, write, type Align, type Block, type Pen,
+} from './text'
 
 export interface Flyer {
   image: CanvasImageSource
@@ -12,155 +14,35 @@ export interface Flyer {
   palette: Palette
 }
 
-/** Used when no hue can be read from the flyer. */
-export const NEUTRAL_PALETTE: Palette = { ground: 'hsl(0 0% 11%)', tint: 'hsl(0 0% 82%)' }
-
-function hsl(r: number, g: number, b: number) {
-  r /= 255
-  g /= 255
-  b /= 255
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const range = max - min
-  const l = (max + min) / 2
-  const s = range ? range / (1 - Math.abs(2 * l - 1)) : 0
-  let h = 0
-  if (range) h = max === r ? ((g - b) / range) % 6 : max === g ? (b - r) / range + 2 : (r - g) / range + 4
-  return { h: (h * 60 + 360) % 360, s, l }
-}
-
-/**
- * A deep ground and a pale tint in the dominant hue of RGBA `pixels`. Lightness is fixed (11% and 82%),
- * so text contrast does not depend on what was sampled.
- */
-export function paletteFromPixels(pixels: ArrayLike<number>): Palette {
-  const buckets = Array.from({ length: 18 }, () => ({ weight: 0, h: 0, s: 0 }))
-  for (let i = 0; i + 3 < pixels.length; i += 4) {
-    if (pixels[i + 3] < 128) continue
-    const p = hsl(pixels[i], pixels[i + 1], pixels[i + 2])
-    const weight = p.s * (1 - Math.abs(2 * p.l - 1))
-    const bucket = buckets[Math.floor(p.h / 20) % 18]
-    bucket.weight += weight
-    bucket.h += p.h * weight
-    bucket.s += p.s * weight
-  }
-  const top = buckets.reduce((best, bucket) => (bucket.weight > best.weight ? bucket : best))
-  // Greys, black and white carry no usable hue.
-  if (top.weight < 1) return NEUTRAL_PALETTE
-  const h = Math.round(top.h / top.weight)
-  const s = Math.round(Math.min(0.62, top.s / top.weight) * 100)
-  return { ground: `hsl(${h} ${s}% 11%)`, tint: `hsl(${h} ${Math.max(s, 35)}% 82%)` }
-}
-
-const PAD = 72
-const GAP = 32
-const FOOTER = 48
+const PAD = 56
 const WHITE = '#ffffff'
-const SOFT = 'rgba(255,255,255,0.78)'
-const FAINT = 'rgba(255,255,255,0.6)'
-/** The flyer keeps at least this share of the height, however long the bill is. */
-const FLYER_SHARE = 0.46
-/** A little less, to keep a short undercard of long names whole. */
-const FLYER_SHARE_TIGHT = 0.36
-const SHORT_UNDERCARD = 4
+const SOFT = 'rgba(255,255,255,0.84)'
+const BRAND = 'SHOW TRACKER'
 /** A small flyer is not enlarged past this. */
 const MAX_UPSCALE = 2.4
+/** A flyer at least this wide runs edge to edge: width is all that limits its size. */
+const BLEED_RATIO = 1.3
+const SHORT_UNDERCARD = 4
+/** Past this many support and local acts the header and title tighten, so the names keep their room. */
+const LONG_BILL = 12
+/** The most headliners set in capitals; a longer run is set as written, which is narrower. */
+const CAPITALS_LIMIT = 5
+
+const upper = (text: string) => text.toLocaleUpperCase('en-US')
+const longBill = (input: ArtworkInput) => input.support.length + input.local.length > LONG_BILL
 
 function contain(flyer: Flyer, boxWidth: number, boxHeight: number) {
   const scale = Math.min(boxWidth / flyer.width, boxHeight / flyer.height, MAX_UPSCALE)
-  return { w: Math.floor(flyer.width * scale), h: Math.floor(flyer.height * scale) }
+  return { w: Math.max(1, Math.floor(flyer.width * scale)), h: Math.max(1, Math.floor(flyer.height * scale)) }
 }
 
-function caption(pen: Pen, input: ArtworkInput, palette: Palette,
-  { width, maxHeight, align, titleMax }: { width: number; maxHeight: number; align: Align; titleMax: number }) {
-  const narrow = width < 600
-  const parts: { gap: number; height: number; draw: (x: number, y: number) => void }[] = []
-  const used = () => parts.reduce((sum, part) => sum + part.gap + part.height, 0)
-
-  const title = fitBlock(pen, input.title, {
-    width, weight: 900, max: titleMax, min: narrow ? 32 : 40, floor: 24, maxLines: narrow ? 6 : 3, leading: 1.04, tracking: -0.02,
-  })
-  parts.push({ gap: 0, height: title.height, draw: (x, y) => drawBlock(pen, title, x, y, WHITE, align) })
-
-  if (input.date) {
-    const { weekday, month, day, year } = input.date
-    const when = `${weekday}, ${month} ${day}, ${year}`
-    const options = { width, weight: 700, max: 36, min: 28, maxLines: 1, truncate: false, balance: false }
-    let lines = [fitBlock(pen, [when, input.time].filter(Boolean).join('  /  '), options)]
-    // Too wide for one line: date and time each take their own, so no separator is left hanging.
-    if (lines[0].lines.length > 1) lines = [when, input.time].filter(Boolean).map((text) => fitBlock(pen, text, options))
-    lines.forEach((line, i) => parts.push({
-      gap: i ? 0 : 16, height: line.height, draw: (x, y) => drawBlock(pen, line, x, y, palette.tint, align),
-    }))
-  }
-
-  const place = [input.venue, input.city].filter(Boolean).join(', ')
-  if (place) {
-    const block = fitBlock(pen, place, { width, weight: 500, max: 34, min: 28, floor: 22, maxLines: narrow ? 5 : 3, leading: 1.2 })
-    parts.push({ gap: 6, height: block.height, draw: (x, y) => drawBlock(pen, block, x, y, SOFT, align) })
-  }
-
-  // A title that already names every headliner is not repeated underneath.
-  const heads = !title.truncated && titleNamesAll(input.title, input.headliners) ? [] : input.headliners
-  const row = 26 * 1.35
-  // A short undercard has all its height set aside; a long one is guaranteed a row and counted off.
-  const short = input.support.length + input.local.length <= SHORT_UNDERCARD
-  const reserve = (names: string[], gap: number, lead?: string) => !names.length ? 0 : gap + (short
-    ? fitFlow(pen, names, { width, weight: 500, max: 26, min: 26, lead, maxHeight: Infinity }).height : row)
-  const supportReserve = reserve(input.support, 14)
-  const localReserve = reserve(input.local, 8, 'Local support')
-  let headSize = 36
-  let omitted = 0
-
-  if (heads.length) {
-    const flow = fitFlow(pen, heads, {
-      width, weight: 700, max: 36, min: 28, keepAll: true,
-      maxHeight: Math.max(row, maxHeight - used() - 18 - supportReserve - localReserve),
-    })
-    headSize = flow.size
-    parts.push({ gap: 18, height: flow.height, draw: (x, y) => drawFlow(pen, flow, x, y, { text: WHITE, dot: FAINT }, align) })
-  }
-
-  // Support and local stay smaller than the headliners, even when a huge bill shrinks those.
-  const size = Math.min(28, Math.max(10, headSize - 2))
-  if (input.support.length) {
-    const room = maxHeight - used() - 14
-    const flow = fitFlow(pen, input.support, {
-      width, weight: 500, max: size, min: Math.min(26, size), noun: input.support.length === 1 ? 'support act' : 'support acts',
-      maxHeight: Math.max(row, input.local.length ? Math.min(room - localReserve, short ? room : room * 0.72) : room),
-    })
-    omitted += flow.omitted
-    parts.push({ gap: 14, height: flow.height, draw: (x, y) => drawFlow(pen, flow, x, y, { text: SOFT, dot: FAINT }, align) })
-  }
-  if (input.local.length) {
-    const flow = fitFlow(pen, input.local, {
-      width, weight: 500, max: Math.min(26, size), min: Math.min(26, size), lead: 'Local support',
-      noun: input.local.length === 1 ? 'local act' : 'local acts', maxHeight: Math.max(row, maxHeight - used() - 8),
-    })
-    omitted += flow.omitted
-    parts.push({ gap: 8, height: flow.height, draw: (x, y) => drawFlow(pen, flow, x, y, { text: SOFT, dot: FAINT, lead: palette.tint }, align) })
-  }
-
-  return {
-    height: used(),
-    omitted,
-    titleTruncated: title.truncated,
-    titleSize: title.size,
-    draw(x: number, y: number) {
-      for (const part of parts) {
-        y += part.gap
-        part.draw(x, y)
-        y += part.height
-      }
-    },
-  }
-}
-
-function print({ ctx }: Pen, flyer: Flyer, x: number, y: number, w: number, h: number) {
+function drawFlyer({ ctx }: Pen, flyer: Flyer, x: number, y: number, w: number, h: number) {
+  x = Math.round(x)
+  y = Math.round(y)
   ctx.save()
-  ctx.shadowColor = 'rgba(0,0,0,0.55)'
-  ctx.shadowBlur = 60
-  ctx.shadowOffsetY = 28
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'
+  ctx.shadowBlur = 48
+  ctx.shadowOffsetY = 22
   ctx.fillStyle = '#000'
   ctx.fillRect(x, y, w, h)
   ctx.restore()
@@ -169,43 +51,279 @@ function print({ ctx }: Pen, flyer: Flyer, x: number, y: number, w: number, h: n
   ctx.drawImage(flyer.image, x, y, w, h)
 }
 
-export function drawPrint(pen: Pen, input: ArtworkInput, format: ArtworkFormat, flyer: Flyer) {
+interface Part { gap: number; height: number; draw: (x: number, y: number) => void }
+
+/** Pieces set one under another. The first piece's gap is ignored. */
+function column() {
+  const parts: Part[] = []
+  const height = () => parts.reduce((sum, part, i) => sum + (i ? part.gap : 0) + part.height, 0)
+  return {
+    height,
+    add: (gap: number, h: number, draw: Part['draw']) => { parts.push({ gap, height: h, draw }) },
+    block(pen: Pen, gap: number, block: Block, color: string, align: Align) {
+      parts.push({ gap, height: block.height, draw: (x, y) => drawBlock(pen, block, x, y, color, align) })
+    },
+    draw(x: number, y: number) {
+      parts.forEach((part, i) => {
+        if (i) y += part.gap
+        part.draw(x, y)
+        y += part.height
+      })
+    },
+  }
+}
+
+interface Sizes { title: number; head: number; rest: number }
+
+interface CaptionOptions {
+  width: number
+  maxHeight: number
+  align: Align
+  titleLines: number
+  sizes: Sizes
+}
+
+/** Title, headliners, support, local: smaller by rank. Headliners are never omitted; others are counted. */
+function caption(pen: Pen, input: ArtworkInput, palette: Palette, { width, maxHeight, align, titleLines, sizes }: CaptionOptions) {
+  const title = fitBlock(pen, upper(input.title), {
+    width, weight: 900, max: sizes.title, min: 40, floor: 24, maxLines: titleLines,
+    maxHeight: Math.max(90, maxHeight * 0.55), leading: 0.98, tracking: -0.02,
+  })
+  const lines = column()
+  lines.block(pen, 0, title, WHITE, align)
+
+  // A title that already names every headliner is not repeated underneath.
+  const named = !title.truncated && titleNamesAll(input.title, input.headliners)
+  const capitals = input.headliners.length <= CAPITALS_LIMIT
+  const heads = named ? [] : input.headliners.map((name) => (capitals ? upper(name) : name))
+  const { support, local } = input
+  const row = 26 * 1.35
+  // A short undercard has all its height set aside; a long one is guaranteed a row and counted off.
+  const short = support.length + local.length <= SHORT_UNDERCARD
+  const reserve = (names: string[], lead?: string) => !names.length ? 0 : 16 + (short
+    ? fitFlow(pen, names, { width, weight: 500, max: 26, min: 26, lead, maxHeight: Infinity }).height : row)
+  const localReserve = reserve(local, 'Local support')
+  const colors = { text: SOFT, dot: palette.accent, lead: palette.accent }
+  /** Height left for the next group, after its gap. */
+  const room = (gap: number) => maxHeight - lines.height() - gap
+  let headSize = Math.min(sizes.head, 38)
+  let omitted = 0
+
+  if (heads.length) {
+    const flow = fitFlow(pen, heads, {
+      width, weight: 900, max: sizes.head, min: 28, keepAll: true, leading: 1.2,
+      maxHeight: Math.max(row, room(18) - reserve(support) - localReserve),
+    })
+    headSize = flow.size
+    lines.add(18, flow.height, (x, y) => drawFlow(pen, flow, x, y, { text: WHITE, dot: palette.accent }, align))
+  }
+  // Support and local stay smaller than the headliners, even when a huge bill shrinks those.
+  const size = Math.min(sizes.rest, Math.max(10, headSize - 4))
+  if (support.length) {
+    const gap = heads.length ? 16 : 18
+    const left = room(gap)
+    const flow = fitFlow(pen, support, {
+      width, weight: 700, max: size, min: Math.min(26, size), noun: support.length === 1 ? 'support act' : 'support acts',
+      maxHeight: Math.max(row, local.length ? Math.min(left - localReserve, short ? left : left * 0.72) : left),
+    })
+    omitted += flow.omitted
+    lines.add(gap, flow.height, (x, y) => drawFlow(pen, flow, x, y, colors, align))
+  }
+  if (local.length) {
+    const flow = fitFlow(pen, local, {
+      width, weight: 500, max: Math.min(sizes.rest - 2, size), min: Math.min(26, size), lead: 'Local support',
+      noun: local.length === 1 ? 'local act' : 'local acts', maxHeight: Math.max(row, room(10)),
+    })
+    omitted += flow.omitted
+    lines.add(10, flow.height, (x, y) => drawFlow(pen, flow, x, y, colors, align))
+  }
+
+  return {
+    height: lines.height(),
+    draw: lines.draw,
+    omitted,
+    truncated: title.truncated,
+    titleSize: title.size,
+    headSize: heads.length ? headSize : Infinity,
+  }
+}
+
+type Caption = ReturnType<typeof caption>
+
+/** Everyone is named, at sizes that still read. */
+const complete = (info: Caption) => !info.omitted && !info.truncated && info.headSize >= 28
+
+/** The venue band: venue and city left, brand right. Its text ends at the safe line; its color runs to the edge. */
+function footerBand(pen: Pen, input: ArtworkInput, format: ArtworkFormat, palette: Palette) {
+  const width = format.width - PAD * 2 - 230
+  const headline = input.venue || input.city
+  const venue = headline ? fitBlock(pen, upper(headline), {
+    width, weight: 900, max: format.id === 'square' ? 42 : 48, min: 30, floor: 22, maxLines: 3, leading: 1, tracking: -0.01,
+  }) : null
+  const city = input.venue && input.city ? fitBlock(pen, input.city, {
+    width, weight: 700, max: 28, min: 26, maxLines: 2, leading: 1.2,
+  }) : null
+  const textHeight = (venue?.height ?? 0) + (city ? city.height + 8 : 0)
+  const bottom = format.height - format.safeBottom
+  const top = bottom - Math.max(textHeight, 30) - 36
+  pen.ctx.fillStyle = palette.accent
+  pen.ctx.fillRect(0, top, format.width, format.height - top)
+  let y = top + 28
+  if (venue) y = drawBlock(pen, venue, PAD, y, palette.onAccent)
+  if (city) drawBlock(pen, city, PAD, y + 8, palette.onAccent)
+  setType(pen, 900, 22, 0.14)
+  write(pen, BRAND, format.width - PAD - pen.ctx.measureText(BRAND).width, bottom - 6, palette.onAccent)
+  return top
+}
+
+/**
+ * The date, always with its year, and the accent rule under it. A Square sets year and time beside the date
+ * to leave the flyer more height. Returns where the flyer may start.
+ */
+function dateHeader(pen: Pen, input: ArtworkInput, format: ArtworkFormat, palette: Palette) {
+  if (!input.date) return format.safeTop
+  const { ctx } = pen
+  const { weekday, month, day, year } = input.date
+  const square = format.id === 'square'
+  const width = format.width - PAD * 2
+  const centre = format.width / 2
+  const date = fitBlock(pen, upper(`${weekday} ${month} ${day}`), {
+    width: square ? width - 220 : width, weight: 900, max: longBill(input) ? 76 : square ? 88 : 120, min: 60,
+    maxLines: 1, leading: 0.94, tracking: -0.025,
+  })
+  let y: number = format.safeTop
+  if (square) {
+    const side = [year, input.time].filter(Boolean).map((text) => fitBlock(pen, text, {
+      width: 200, weight: 700, max: 28, min: 24, maxLines: 1,
+    }))
+    const sideHeight = side.reduce((sum, block) => sum + block.height, 0)
+    setType(pen, date.weight, date.size, date.tracking)
+    const dateWidth = ctx.measureText(date.lines[0]).width
+    const sideWidth = Math.max(...side.map((block) => {
+      setType(pen, block.weight, block.size)
+      return ctx.measureText(block.lines[0]).width
+    }))
+    const left = centre - (dateWidth + 24 + sideWidth) / 2
+    const height = Math.max(date.height, sideHeight)
+    drawBlock(pen, date, left, y + (height - date.height) / 2, palette.accent)
+    let at = y + (height - sideHeight) / 2
+    for (const block of side) at = drawBlock(pen, block, left + dateWidth + 24, at, WHITE)
+    y += height + 12
+  } else {
+    y = drawBlock(pen, date, centre, y, palette.accent, 'center')
+    const meta = fitBlock(pen, [year, input.time].filter(Boolean).join('  /  '), { width, weight: 700, max: 32, min: 26, maxLines: 1 })
+    y = drawBlock(pen, meta, centre, y, WHITE, 'center') + 14
+  }
+  ctx.fillStyle = palette.accent
+  ctx.fillRect(PAD, y, width, 6)
+  return y + 6 + (square ? 20 : 24)
+}
+
+/** No word of any name is wider than the column, so none would be split. */
+function wordsFit(pen: Pen, input: ArtworkInput, width: number) {
+  const fits = (names: string[], weight: number, size: number) => {
+    setType(pen, weight, size)
+    return names.every((name) => name.split(' ').every((word) => pen.ctx.measureText(word).width <= width))
+  }
+  return fits(input.headliners.map(upper), 900, 28) && fits([...input.support, ...input.local], 700, 26)
+}
+
+/**
+ * Square with an upright flyer: flyer on the left, date, title and lineup in a column of the same height.
+ * Draws nothing and returns false when that column cannot hold everyone comfortably.
+ */
+function sideBySide(pen: Pen, input: ArtworkInput, format: ArtworkFormat, flyer: Flyer, bandTop: number) {
   const { ctx } = pen
   const { palette } = flyer
-  ctx.fillStyle = palette.ground
-  ctx.fillRect(0, 0, format.width, format.height)
   const top = format.safeTop
-  const available = format.height - format.safeTop - format.safeBottom - FOOTER
-  const mark = (x: number, align: Align) => {
-    setType(pen, 700, 26)
-    write(pen, 'Show Tracker', x, format.height - format.safeBottom - 4, FAINT, align)
-  }
+  const height = bandTop - 40 - top
+  const art = contain(flyer, 540, height)
+  const x = PAD + art.w + 40
+  const width = format.width - x - PAD
+  if (!wordsFit(pen, input, width)) return false
 
-  // Square with an upright flyer: side by side, provided the column holds everyone at a title size that
-  // still leads the caption.
-  if (format.id === 'square' && flyer.width / flyer.height < 0.9) {
-    const art = contain(flyer, 520, available + FOOTER)
-    const artX = 60
-    const x = artX + art.w + 48
-    const info = caption(pen, input, palette, { width: format.width - x - 56, maxHeight: available, align: 'left', titleMax: 60 })
-    if (info.height <= available && !info.omitted && !info.titleTruncated && info.titleSize >= 40) {
-      print(pen, flyer, artX, top + (available + FOOTER - art.h) / 2, art.w, art.h)
-      info.draw(x, top + (available - info.height) / 2)
-      mark(x, 'left')
-      return
+  const head = column()
+  if (input.date) {
+    const { weekday, month, day, year } = input.date
+    head.block(pen, 0, fitBlock(pen, upper(weekday), { width, weight: 900, max: 38, min: 30, maxLines: 1, tracking: 0.08 }), WHITE, 'left')
+    head.block(pen, 2, fitBlock(pen, upper(`${month} ${day}`), { width, weight: 900, max: 124, min: 60, maxLines: 1, leading: 0.96, tracking: -0.03 }), palette.accent, 'left')
+    head.block(pen, 8, fitBlock(pen, [year, input.time].filter(Boolean).join('  /  '), { width, weight: 700, max: 30, min: 24, maxLines: 1 }), WHITE, 'left')
+    head.add(20, 8, (dx, dy) => { ctx.fillStyle = palette.accent; ctx.fillRect(dx, dy, width, 8) })
+  }
+  const room = height - head.height() - 28
+  const attempt = (sizes: Sizes) => {
+    const trial = caption(pen, input, palette, { width, maxHeight: room, align: 'left', titleLines: 5, sizes })
+    return complete(trial) && trial.titleSize >= 40 && trial.height <= room ? trial : null
+  }
+  // Larger type first, so a short bill fills the column instead of leaving a hole in it.
+  const info = attempt({ title: 150, head: 48, rest: 34 }) ?? attempt({ title: 84, head: 40, rest: 30 })
+    ?? attempt({ title: 66, head: 36, rest: 28 })
+  if (!info) return false
+
+  const artY = top + (height - art.h) / 2
+  drawFlyer(pen, flyer, PAD, artY, art.w, art.h)
+  head.draw(x, artY)
+  // Close under the date, with most of any spare height left below.
+  const under = artY + head.height() + 28
+  info.draw(x, under + Math.max(0, artY + art.h - under - info.height) * 0.25)
+  return true
+}
+
+/** Flyer above title and lineup, between the date header and the venue band. */
+function stacked(pen: Pen, input: ArtworkInput, format: ArtworkFormat, flyer: Flyer, top: number, bottom: number) {
+  const square = format.id === 'square'
+  const width = format.width - PAD * 2
+  const gap = square ? 18 : 22
+  const available = bottom - top
+  const boxWidth = flyer.width / flyer.height >= BLEED_RATIO ? format.width : width
+  /** The flyer's height when only its width limits it. */
+  const natural = contain(flyer, boxWidth, Infinity).h
+  /** The share of the height the flyer keeps unless the lineup needs more. */
+  const preferred = square ? 0.58 : 0.66
+  const long = longBill(input)
+  const base: Sizes = {
+    title: square || long ? 48 : format.id === 'story' ? 72 : 60,
+    head: square ? 32 : 40,
+    rest: 28,
+  }
+  const make = (maxHeight: number, scale = 1) => caption(pen, input, flyer.palette, {
+    width, maxHeight, align: 'center', titleLines: 3,
+    sizes: { title: Math.round(base.title * scale), head: Math.round(base.head * scale), rest: Math.round(base.rest * scale) },
+  })
+  const keeping = (share: number) => make(available - gap - Math.min(natural, Math.round(available * share)))
+
+  let info: Caption | null = null
+  // A wide flyer cannot use all the height, so the type grows into what is left.
+  if (natural < available * preferred) {
+    for (const scale of [1.4, 1.2]) {
+      const trial = make(available - gap - natural, scale)
+      if (complete(trial) && trial.height <= available - gap - natural) { info = trial; break }
     }
   }
+  if (!info) {
+    info = keeping(preferred)
+    // The flyer gives up height only when names would be cut or headliners would become small.
+    for (const share of [0.5, 0.42]) if (!complete(info)) info = keeping(share)
+    if (info.omitted || info.headSize < 24) info = keeping(0.36)
+    if (info.omitted && input.support.length + input.local.length <= SHORT_UNDERCARD) info = keeping(0.32)
+  }
 
-  const width = format.width - PAD * 2
-  const fit = (share: number) => caption(pen, input, palette, {
-    width, align: 'center', titleMax: format.id === 'square' ? 48 : 56,
-    maxHeight: available - GAP - Math.min(contain(flyer, width, Infinity).h, Math.round(available * share)),
-  })
-  let info = fit(FLYER_SHARE)
-  if (info.omitted && input.support.length + input.local.length <= SHORT_UNDERCARD) info = fit(FLYER_SHARE_TIGHT)
-  const art = contain(flyer, width, available - GAP - info.height)
-  const y = top + Math.max(0, (available - art.h - GAP - info.height) / 2)
-  print(pen, flyer, Math.round((format.width - art.w) / 2), y, art.w, art.h)
-  info.draw(format.width / 2, y + art.h + GAP)
-  mark(format.width / 2, 'center')
+  let art = contain(flyer, boxWidth, available - gap - info.height)
+  // Edge to edge or inside the margins, never a sliver short of the edge.
+  if (art.w > width && art.w < format.width) art = contain(flyer, width, available - gap - info.height)
+  const spare = Math.max(0, available - art.h - gap - info.height)
+  const artY = top + spare * 0.4
+  drawFlyer(pen, flyer, (format.width - art.w) / 2, artY, art.w, art.h)
+  info.draw(format.width / 2, artY + art.h + gap + spare * 0.2)
+}
+
+export function drawPrint(pen: Pen, input: ArtworkInput, format: ArtworkFormat, flyer: Flyer) {
+  const { ctx } = pen
+  const square = format.id === 'square'
+  ctx.fillStyle = flyer.palette.ground
+  ctx.fillRect(0, 0, format.width, format.height)
+  const bandTop = footerBand(pen, input, format, flyer.palette)
+  if (square && flyer.width / flyer.height < 0.9 && sideBySide(pen, input, format, flyer, bandTop)) return
+  const top = dateHeader(pen, input, format, flyer.palette)
+  stacked(pen, input, format, flyer, top, bandTop - (square ? 18 : 22))
 }
