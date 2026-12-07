@@ -1,0 +1,236 @@
+import 'server-only'
+import { createHash } from 'node:crypto'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { z } from 'zod'
+import { isAttended } from '@/lib/attendance'
+import { artistKey, artistsAtShow, normalizedArtistName } from '@/lib/artist-attendance'
+import { badgesRemovedBySelection, evaluateAndUnlockBadges, readBadgeInputEpoch, type BadgeRemoval } from '@/lib/badges'
+import { artistIdentityLabel, LINEUP_MAX } from '@/lib/entities'
+import { logStatisticsError, readAll } from '@/lib/statistics-read'
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+
+// A member's own artist selection for one show (MAINT-09). Every read runs on the member's session, where row level
+// security limits the selection tables to their own rows.
+//
+// Privilege (E3, DEC-137): the one write, public.save_attendance_selection, is executable only with the secret key, so
+// that the badges a selection no longer supports are computed by this server and removed in the same transaction, and no
+// member can call it with a list of their own. The member id passed to it is always the authenticated session's, handed
+// down by the route; nothing in a request can name another member. The client is created per save.
+
+export const selectionSchema = z.strictObject({
+  /** false: back to the default (every artist, including ones added later). */
+  custom: z.boolean(),
+  entryIds: z.array(z.string().uuid()).max(LINEUP_MAX),
+  /** The lineup and selection versions the member was looking at. */
+  lineupRevision: z.number().int().min(0),
+  stateVersion: z.number().int().min(0),
+})
+export const selectionSaveSchema = selectionSchema.extend({
+  /** The badge removals the member was shown and accepted. */
+  acknowledged: z.array(z.strictObject({ key: z.string().min(1).max(100), scope_year: z.number().int().nullable() })).max(500),
+  confirmation: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+})
+export type SelectionInput = z.infer<typeof selectionSchema>
+
+export interface AttendanceArtist {
+  /** Stable for one lineup revision; every billing of the artist toggles together. */
+  key: string
+  name: string
+  /** Tells apart artists whose billed names read the same; null when the name is unambiguous. */
+  note: string | null
+  billing: string | null
+  entryIds: string[]
+  selected: boolean
+  /** Added to the lineup after the member last saved their selection, and not selected. */
+  isNew: boolean
+}
+
+export interface AttendanceSheet {
+  /** A past show the member is Going to; only then can the selection change. */
+  eligible: boolean
+  custom: boolean
+  lineupRevision: number
+  stateVersion: number
+  artists: AttendanceArtist[]
+}
+
+interface LineupRow { id: string; slot: number; billed_name: string; billing: string | null; artist_id: string | null; added_revision: number }
+
+/** The sheet plus the stored entry ids, which decide whether a submitted selection changes anything. */
+async function readState(supabase: SupabaseClient, userId: string, showId: string, now: Date) {
+  const failed = (cause: unknown) => new Error('Could not load attendance', { cause })
+  // The versions first: if anything changes while the rest is read, a later save is refused instead of overwriting it.
+  const [show, state] = await Promise.all([
+    supabase.from('shows').select('id, date_time, lineup_revision').eq('id', showId).maybeSingle(),
+    supabase.from('member_attendance_state').select('version').eq('user_id', userId).maybeSingle(),
+  ])
+  if (show.error || state.error) throw failed(show.error ?? state.error)
+  if (!show.data) return null
+
+  const [rsvp, selection, selected, lineup] = await Promise.all([
+    supabase.from('rsvps').select('status').eq('show_id', showId).eq('user_id', userId).maybeSingle(),
+    supabase.from('show_attendance_selections').select('reviewed_revision').eq('show_id', showId).eq('user_id', userId).maybeSingle(),
+    readAll<{ entry_id: string }>((from, to) => supabase.from('show_attendance_entries')
+      .select('entry_id', { count: 'exact' }).eq('show_id', showId).eq('user_id', userId).order('entry_id').range(from, to), (row) => row.entry_id),
+    readAll<LineupRow>((from, to) => supabase.from('show_lineup')
+      .select('id, slot, billed_name, billing, artist_id, added_revision', { count: 'exact' }).eq('show_id', showId).order('slot').range(from, to), (row) => row.id),
+  ])
+  if (rsvp.error || selection.error) throw failed(rsvp.error ?? selection.error)
+
+  const custom = Boolean(selection.data)
+  const stored = new Set(selected.map((row) => row.entry_id))
+  const entries = new Map<string, LineupRow[]>()
+  for (const row of lineup) {
+    const key = artistKey(row)
+    if (key) entries.set(key, [...(entries.get(key) ?? []), row])
+  }
+  const artists = artistsAtShow(lineup)
+  const names = new Map<string, number>()
+  for (const artist of artists) names.set(normalizedArtistName(artist.name), (names.get(normalizedArtistName(artist.name)) ?? 0) + 1)
+  const shared = artists.filter((artist) => names.get(normalizedArtistName(artist.name))! > 1)
+  const identities = new Map<string, { id: string; disambiguation: string | null; spotify_id: string | null }>()
+  const sharedIds = shared.flatMap((artist) => (artist.artistId ? [artist.artistId] : []))
+  if (sharedIds.length) {
+    const { data, error } = await supabase.from('artists').select('id, disambiguation, spotify_id').in('id', sharedIds)
+    if (error) throw failed(error)
+    for (const row of data ?? []) identities.set(row.id, row)
+  }
+
+  const sheet: AttendanceSheet = {
+    eligible: isAttended(show.data.date_time, rsvp.data?.status ?? null, now),
+    custom,
+    lineupRevision: show.data.lineup_revision,
+    stateVersion: Number(state.data?.version ?? 0),
+    artists: artists.map((artist) => {
+      const billed = entries.get(artist.key) ?? []
+      const isSelected = !custom || billed.some((row) => stored.has(row.id))
+      const identity = artist.artistId ? identities.get(artist.artistId) : undefined
+      return {
+        key: artist.key,
+        name: artist.name,
+        note: shared.includes(artist) ? (identity ? artistIdentityLabel(identity) : 'Not linked to an artist') : null,
+        billing: artist.billing,
+        entryIds: billed.map((row) => row.id),
+        selected: isSelected,
+        isNew: custom && !isSelected && billed.every((row) => row.added_revision > selection.data!.reviewed_revision),
+      }
+    }),
+  }
+  return { sheet, stored, lineupIds: new Set(lineup.map((row) => row.id)) }
+}
+
+export async function readAttendanceSheet(supabase: SupabaseClient, userId: string, showId: string, now: Date = new Date()) {
+  return (await readState(supabase, userId, showId, now))?.sheet ?? null
+}
+
+export type SelectionFailure = {
+  ok: false
+  status: number
+  error: string
+  reason?: 'lineup' | 'attendance' | 'badges'
+  badges?: BadgeRemoval[]
+  confirmation?: string
+}
+
+const conflict = (reason: 'lineup' | 'attendance'): SelectionFailure => ({
+  ok: false,
+  status: 409,
+  reason,
+  error: reason === 'lineup'
+    ? 'The lineup was edited while you were choosing, so nothing was saved.'
+    : 'You saved a different selection for this show somewhere else.',
+})
+const NOT_ELIGIBLE: SelectionFailure = { ok: false, status: 403, error: 'Only a past show you marked Went can be customized.' }
+
+/** Checks a submitted selection against what is stored now. `unchanged` saves are no-ops, however old the page is. */
+async function check(supabase: SupabaseClient, userId: string, showId: string, input: SelectionInput) {
+  const current = await readState(supabase, userId, showId, new Date())
+  if (!current) return { ok: false, status: 404, error: 'Show not found' } satisfies SelectionFailure
+  const wanted = new Set(input.custom ? input.entryIds : [])
+  const unchanged = input.custom === current.sheet.custom && wanted.size === current.stored.size && [...wanted].every((id) => current.stored.has(id))
+  if (!unchanged) {
+    if (!current.sheet.eligible) return NOT_ELIGIBLE
+    if (input.stateVersion !== current.sheet.stateVersion) return conflict('attendance')
+    if (input.lineupRevision !== current.sheet.lineupRevision || [...wanted].some((id) => !current.lineupIds.has(id))) return conflict('lineup')
+  }
+  return { ok: true as const, unchanged, sheet: current.sheet, next: input.custom ? wanted : null }
+}
+
+const changedBadges: SelectionFailure = {
+  ok: false, status: 409, reason: 'badges', error: 'Badge eligibility changed. Try saving again.',
+}
+
+async function selectionImpact(userId: string, showId: string, input: SelectionInput, next: ReadonlySet<string> | null, now: Date) {
+  const removals = await badgesRemovedBySelection(userId, showId, next, now)
+  const badges = removals.map(({ badge }) => badge)
+  // Bind consent to this proposal and these earned rows without publishing award metadata or the global version.
+  const confirmation = badges.length ? createHash('sha256').update(JSON.stringify([
+    userId, showId, input.lineupRevision, input.stateVersion, next && [...next].sort(),
+    removals.map(({ badge, award }) => [badge, award.unlocked_at, award.metadata]),
+  ])).digest('hex') : undefined
+  return { badges, confirmation }
+}
+
+/** The badges this selection would remove. Writes nothing. */
+export async function previewSelection(supabase: SupabaseClient, userId: string, showId: string, input: SelectionInput) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const epoch = await readBadgeInputEpoch()
+    const checked = await check(supabase, userId, showId, input)
+    if (!checked.ok) return checked
+    if (checked.unchanged) return { ok: true as const, badges: [], confirmation: undefined }
+    const impact = await selectionImpact(userId, showId, input, checked.next, new Date())
+    if (epoch === await readBadgeInputEpoch()) return { ok: true as const, ...impact }
+  }
+  return changedBadges
+}
+
+const badgeList = (badges: ReadonlyArray<{ key: string; scope_year: number | null }>) =>
+  badges.map((badge) => `${badge.key}|${badge.scope_year ?? ''}`).sort().join(',')
+
+/**
+ * Saves the selection together with the badge removals the member accepted. When the removals differ from those, nothing
+ * is saved and the current list comes back for another confirmation.
+ */
+export async function saveSelection(
+  supabase: SupabaseClient, userId: string, showId: string,
+  input: z.infer<typeof selectionSaveSchema>,
+): Promise<{ ok: true; stateVersion: number } | SelectionFailure> {
+  const admin = createSupabaseAdminClient()
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const epoch = await readBadgeInputEpoch()
+    const checked = await check(supabase, userId, showId, input)
+    if (!checked.ok) return checked
+    if (checked.unchanged) return { ok: true, stateVersion: checked.sheet.stateVersion }
+    const now = new Date()
+    const impact = await selectionImpact(userId, showId, input, checked.next, now)
+    if (epoch !== await readBadgeInputEpoch()) continue
+    const { badges, confirmation } = impact
+    if (badgeList(badges) !== badgeList(input.acknowledged) || confirmation !== input.confirmation) {
+      return { ...changedBadges, ...impact }
+    }
+    const { data, error } = await admin.rpc('save_attendance_selection', {
+      p_user: userId,
+      p_show_id: showId,
+      p_custom: input.custom,
+      p_entry_ids: input.custom ? input.entryIds : [],
+      p_lineup_revision: input.lineupRevision,
+      p_state_version: input.stateVersion,
+      p_badge_epoch: epoch,
+      p_evaluated_at: now.toISOString(),
+      p_revoke: badges.map((badge) => ({ badge_key: badge.key, scope_year: badge.scope_year })),
+    })
+    if (!error) {
+      // Anything newly earned is awarded as usual. The selection is saved whether or not that succeeds.
+      await evaluateAndUnlockBadges(userId).catch(() => {})
+      return { ok: true, stateVersion: Number(data) }
+    }
+    if ((error.code === 'PT409' && error.message === 'badges_changed') || error.code === '40001' || error.code === '40P01') continue
+    if (error.code === 'PT409') return conflict(error.message === 'lineup_changed' ? 'lineup' : 'attendance')
+    if (error.code === '23503') return conflict('lineup')
+    if (error.code === '22023') return NOT_ELIGIBLE
+    if (error.code === 'P0002') return { ok: false, status: 404, error: 'Show not found' }
+    logStatisticsError('attendance save', error)
+    return { ok: false, status: 500, error: 'Could not save your selection' }
+  }
+  return changedBadges
+}

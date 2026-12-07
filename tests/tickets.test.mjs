@@ -452,7 +452,7 @@ test('Not Going: clearing an RSVP and removing historical attendance preserve th
   assert.equal((await clearRsvp()).status, 200)
   assert.equal(myRsvp(), null)
   assert.equal(stored().status, 'secured', 'clearing an RSVP keeps the status')
-  // Historical attendance: a past show, Going, then removed with "I was there" toggled off.
+  // Historical attendance: a past show, Going, then removed with "I went" toggled off.
   reset(); signInAs(A); withShow(PAST)
   await put(edit({ status: 'secured', accessMethod: 'physical' }))
   assert.equal((await postRsvp('going')).status, 200)

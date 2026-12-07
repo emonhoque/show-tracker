@@ -35,8 +35,13 @@ export interface PersonalStats {
   upcomingMaybe: number
 }
 
-/** Community and personal figures for the shows of one artist or venue. `shows` must hold each show once. */
-export function entityShowStats(shows: readonly StatShow[], viewerId: string, now: Date = new Date(), includeHistorical = false) {
+/**
+ * Community and personal figures for the shows of one artist or venue. `shows` must hold each show once. For an artist,
+ * `saw` says whether a member who attended the show saw that artist (their artist selection); an attendance that did not
+ * is not counted. Show counts and upcoming plans are about the shows, not the artist, and are unaffected.
+ */
+export function entityShowStats(shows: readonly StatShow[], viewerId: string, now: Date = new Date(), includeHistorical = false,
+  saw: (showId: string, userId: string | null) => boolean = () => true) {
   const unique = [...new Map(shows.map((show) => [show.id, show])).values()]
   const community: CommunityStats = { pastShows: 0, upcomingShows: 0, membersAttended: 0, attendances: 0 }
   const personal: PersonalStats = { attended: 0, firstAttended: null, lastAttended: null, upcomingGoing: 0, upcomingMaybe: 0 }
@@ -51,12 +56,14 @@ export function entityShowStats(shows: readonly StatShow[], viewerId: string, no
       const key = attendeeKey(rsvp)
       if (!key || (!includeHistorical && !rsvp.user_id) || (rsvp.status !== 'going' && rsvp.user_id !== viewerId) || seen.has(key)) continue
       seen.add(key)
-      if (isAttended(show.date_time, rsvp.status, now)) {
+      const attended = isAttended(show.date_time, rsvp.status, now)
+      const counted = attended && saw(show.id, rsvp.user_id)
+      if (counted) {
         community.attendances++
         members.add(key)
       }
       if (rsvp.user_id !== viewerId) continue
-      if (isAttended(show.date_time, rsvp.status, now)) attendedDates.push(show.date_time)
+      if (counted) attendedDates.push(show.date_time)
       else if (!past && rsvp.status === 'going') personal.upcomingGoing++
       else if (!past && rsvp.status === 'maybe') personal.upcomingMaybe++
     }

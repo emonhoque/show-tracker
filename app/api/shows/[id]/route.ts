@@ -7,7 +7,7 @@ import { showProviderSchema } from '@/lib/tickets'
 import { readShow } from '@/lib/show-read'
 import { showSeriesIdSchema } from '@/lib/series'
 import { discordService, type ShowData } from '@/lib/discord'
-import { parseShowLineup, resolveShowVenue, saveShow } from '@/lib/show-entities'
+import { parseLineupRevision, parseShowLineup, resolveShowVenue, saveShow } from '@/lib/show-entities'
 import {
   validateTitle,
   validateVenue,
@@ -121,6 +121,8 @@ export async function PUT(
     // without `venue_id` leaves the link as it is, and one without `show_artists` leaves the lineup as it is.
     const lineup = parseShowLineup(body)
     if (!lineup.ok) return NextResponse.json({ error: lineup.error }, { status: 400 })
+    const lineupRevision = parseLineupRevision(body)
+    if (lineupRevision === undefined) return NextResponse.json({ error: 'Invalid lineup revision' }, { status: 400 })
     const venueLink = await resolveShowVenue(supabase, body)
     if (!venueLink.ok) return NextResponse.json({ error: venueLink.error }, { status: venueLink.status })
     const venue = venueLink.present && venueLink.venueId ? venueLink.name : body.venue
@@ -203,11 +205,11 @@ export async function PUT(
       notes: notesValidation.sanitizedValue || null,
       ...(venueLink.present ? { venue_id: venueLink.venueId } : {}),
       ...(Object.hasOwn(body, 'series_id') ? { series_id: seriesValidation.data || null } : {})
-    }, lineup.lineup)
+    }, lineup.lineup, lineupRevision)
 
     if (!saved.ok) {
       return NextResponse.json(
-        { error: saved.status === 500 ? 'Could not update show' : saved.error },
+        { error: saved.status === 500 ? 'Could not update show' : saved.error, reason: saved.reason },
         { status: saved.status }
       )
     }

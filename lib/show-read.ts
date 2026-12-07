@@ -1,7 +1,9 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { fetchRsvpMemberIdentities, summarizeRsvps, type RawRsvpRow } from '@/lib/rsvp-display'
+import { summarizeRsvps } from '@/lib/rsvp-display'
 import { SERIES_EMBED } from '@/lib/series'
+import { readAttendanceMembers, readAttendanceReviewShows, readShowRsvps, rsvpsByShow, type StatisticsRsvp } from '@/lib/statistics-read'
+import { isAttended } from '@/lib/attendance'
 import { myTicketFrom, ticketStatusByMember, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
 
@@ -10,12 +12,11 @@ import type { RSVPSummary, Show } from '@/lib/types'
 // always through the member's own session client, so RLS decides what is visible (never the service role).
 
 /** A `shows` select that carries everything the card needs. */
-export const SHOW_WITH_MEMBER_DATA = `*, ${SERIES_EMBED}, rsvps(name, status, user_id), ${TICKET_EMBEDS}`
-/** Artist statistics load complete RSVPs separately, avoiding the capped embedded copy. */
-export const SHOW_WITH_TICKET_DATA = `*, ${SERIES_EMBED}, ${TICKET_EMBEDS}`
+export const SHOW_WITH_MEMBER_DATA = `*, ${SERIES_EMBED}, ${TICKET_EMBEDS}`
 
 type Row = Record<string, unknown> & {
-  rsvps?: RawRsvpRow[] | null
+  id: string
+  date_time: string
   show_ticket_status?: TicketStatusRow[] | null
   show_ticket_private?: TicketPrivateRow[] | null
 }
@@ -23,12 +24,21 @@ type Row = Record<string, unknown> & {
 export type ShowWithMemberData = Show & { rsvps: RSVPSummary }
 
 /** Shapes rows read with SHOW_WITH_MEMBER_DATA (the private embed filtered to the viewer by the caller). */
-export async function shapeShows(supabase: SupabaseClient, rows: Row[], viewerId: string, memberProfiles?: Awaited<ReturnType<typeof fetchRsvpMemberIdentities>>): Promise<ShowWithMemberData[]> {
-  const profiles = memberProfiles ?? await fetchRsvpMemberIdentities(supabase, rows.flatMap((show) => show.rsvps ?? []))
-  return rows.map(({ rsvps, show_ticket_status, show_ticket_private, ...show }) => ({
+export async function shapeShows(supabase: SupabaseClient, rows: Row[], viewerId: string, projectedRsvps?: StatisticsRsvp[]): Promise<ShowWithMemberData[]> {
+  const rsvps = projectedRsvps ?? await readShowRsvps(supabase, rows.map((show) => show.id))
+  const byShow = rsvpsByShow(rsvps)
+  const now = new Date()
+  const eligible = rows.filter((show) => isAttended(show.date_time,
+    byShow.get(show.id)?.find((rsvp) => rsvp.user_id === viewerId)?.status ?? null, now))
+  const [profiles, reviewShows] = await Promise.all([
+    readAttendanceMembers(supabase, rsvps),
+    readAttendanceReviewShows(supabase, eligible.map((show) => show.id)),
+  ])
+  return rows.map(({ show_ticket_status, show_ticket_private, ...show }) => ({
     ...show,
-    ...summarizeRsvps(rsvps ?? [], profiles, viewerId, ticketStatusByMember(show_ticket_status)),
+    ...summarizeRsvps(byShow.get(show.id) ?? [], profiles, viewerId, ticketStatusByMember(show_ticket_status)),
     myTicket: myTicketFrom(show_ticket_status, show_ticket_private, viewerId),
+    ...(reviewShows.has(show.id) ? { artistsSeenReview: true } : {}),
   })) as unknown as ShowWithMemberData[]
 }
 
@@ -50,6 +60,10 @@ export async function readShow(supabase: SupabaseClient, viewerId: string, id: s
     return { status: 'error' }
   }
   if (!data) return { status: 'missing' }
-  const [show] = await shapeShows(supabase, [data as unknown as Row], viewerId)
-  return { status: 'ok', show }
+  try {
+    const [show] = await shapeShows(supabase, [data as unknown as Row], viewerId)
+    return { status: 'ok', show }
+  } catch {
+    return { status: 'error' }
+  }
 }

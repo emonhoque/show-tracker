@@ -11,7 +11,7 @@ registerHooks({ resolve(s, c, next) {
   return stubResolution({
     'server-only': '',
     '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.permissionSession',
-    '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => ({ from: (...args) => globalThis.permissionAdmin.from(...args) })',
+    '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => ({ from: (...args) => globalThis.permissionAdmin.from(...args), rpc: (...args) => globalThis.permissionAdmin.rpc(...args) })',
     '@/lib/badges': `
       export * from ${JSON.stringify(new URL('../../lib/badges.ts',import.meta.url).href)};
       import { evaluateAndUnlockBadges as evaluate } from ${JSON.stringify(new URL('../../lib/badges.ts',import.meta.url).href)};
@@ -84,10 +84,14 @@ export async function badgePermissionChecks(db, migration, ok) {
   try {
     assert.equal((await q("select has_table_privilege('service_role','public.show_lineup','select') p"))[0].p, false)
     await assert.rejects(evaluateAndUnlockBadges(A), /Could not evaluate/)
+    // A failed evaluation leaves its other reads queued; they must finish before this connection is used directly.
+    await drain()
     assert.equal((await badges()).status, 500)
+    await drain()
     const failed = await backfill(backfillRequest())
     assert.equal(failed.status, 500)
     assert.equal((await failed.json()).failed, 2)
+    await drain()
     assert.equal(JSON.stringify(await q('select * from user_badges where user_id=$1', [A])), earned)
     assert.match(JSON.stringify(logs), /42501.*permission denied for table show_lineup/)
     assert.ok(!JSON.stringify(logs).includes(A))
@@ -162,9 +166,11 @@ export async function badgePermissionChecks(db, migration, ok) {
     const claimAfter=await (await recap(request('/api/recap?year=2026'))).json()
     await drain()
     assert.equal(claimBefore.community.artists.ranking.find(a=>a.artistId===artist(1)).count,9)
-    assert.equal(claimAfter.community.artists.ranking.find(a=>a.artistId===artist(1)).count,9)
-    assert.equal(claimAfter.community.attendances,claimBefore.community.attendances)
-    ok('Claim regression: actual apply_legacy_claims attaches one spelling, leaves one name-only row; artist community 9 before/after, no automatic merge',true)
+    // B-81: before the claim the two spellings are two unclaimed people; after it the leftover row is that one member.
+    assert.equal(claimAfter.community.artists.ranking.find(a=>a.artistId===artist(1)).count,8)
+    assert.equal(claimAfter.community.attendances,claimBefore.community.attendances-1)
+    assert.equal((await q("select count(*)::int c from rsvps where show_id=$1 and name in ('Imported Person','ImportedPerson')",[id(1)]))[0].c,2)
+    ok('Claim regression (B-81): the actual claim attaches one spelling and keeps the other row; community counts that member once, no row deleted',true)
   } finally {
     await drain(); mock.timers.reset(); console.error=originalLog
     if(originalSecret===undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET=originalSecret

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { fetchRsvpMemberIdentities, summarizeRsvps, type RawRsvpRow } from '@/lib/rsvp-display'
+import { shapeShows } from '@/lib/show-read'
 import { parsePagination } from '@/lib/api-schemas'
 import { SERIES_EMBED } from '@/lib/series'
 import { z } from 'zod'
@@ -32,8 +32,7 @@ export async function GET(request: NextRequest) {
       .from('shows')
       .select(`
         *,
-        ${SERIES_EMBED},
-        rsvps(name, status, user_id)
+        ${SERIES_EMBED}
       `, { count: 'exact' })
       .lt('date_time', new Date().toISOString())
       .order('date_time', { ascending: sort.data === 'soonest' })
@@ -61,7 +60,7 @@ export async function GET(request: NextRequest) {
       if (seriesIds.length > 0) {
         const { data: extra, error: extraError } = await supabase
           .from('shows')
-          .select(`*, ${SERIES_EMBED}, rsvps(name, status, user_id)`)
+          .select(`*, ${SERIES_EMBED}`)
           .in('series_id', seriesIds)
           .lt('date_time', new Date().toISOString())
           .not('id', 'in', `(${rows.map((show) => show.id).join(',')})`)
@@ -78,18 +77,14 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const profiles = await fetchRsvpMemberIdentities(supabase, [...rows, ...extraRows].flatMap((show) => show.rsvps ?? []))
-    const shape = (list: typeof rows) => list.map(({ rsvps, ...show }) => ({
-      ...show,
-      ...summarizeRsvps((rsvps ?? []) as RawRsvpRow[], profiles, user.id),
-    }))
-    const processedShows = shape(rows)
+    const shaped = await shapeShows(supabase, [...rows, ...extraRows], user.id)
+    const processedShows = shaped.slice(0, rows.length)
 
     const totalPages = Math.ceil((count || 0) / limit)
 
     const response = NextResponse.json({
       shows: processedShows,
-      ...(searchParams.get('group') === '1' ? { seriesShows: shape(extraRows), seriesShowsTruncated } : {}),
+      ...(searchParams.get('group') === '1' ? { seriesShows: shaped.slice(rows.length), seriesShowsTruncated } : {}),
       pagination: {
         page,
         limit,

@@ -4,7 +4,8 @@ import { hasShowStarted, isAttended } from '@/lib/attendance'
 import { projectedBadges, type EarnedBadgeDisplay, type ProjectedBadgeRow } from '@/lib/badge-definitions'
 import { memberAttendanceStats, type AttendedShowRow } from '@/lib/entity-stats'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
-import { idChunks as chunks, readAll, readLineups, lineupsByShow, logStatisticsError } from '@/lib/statistics-read'
+import { idChunks as chunks, readAll, readLineups, lineupsByShow, readOverrides, logStatisticsError } from '@/lib/statistics-read'
+import { entriesSeen } from '@/lib/artist-attendance'
 import { showYear } from '@/lib/show-calendar'
 
 // The community member profile (Phase 6A, DEC-137), read through the viewer's own session. Every read names its
@@ -77,9 +78,12 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
     const attended = shows.filter((show) => isAttended(show.date_time, statusByShow.get(show.id) ?? null, now))
     history = attended.map(withYear).sort((a, b) => Date.parse(b.date_time) - Date.parse(a.date_time))
 
-    const lineupByShow = lineupsByShow(await readLineups(supabase, attended.map((show) => show.id)))
+    const attendedIds = attended.map((show) => show.id)
+    const [entries, overrides] = await Promise.all([readLineups(supabase, attendedIds), readOverrides(supabase, attendedIds)])
+    const lineupByShow = lineupsByShow(entries)
     attendedRows = attended.map((show) => ({
-      id: show.id, date_time: show.date_time, venue_id: show.venue_id ?? null, venue: show.venue, city: show.city, lineup: lineupByShow.get(show.id) ?? [],
+      id: show.id, date_time: show.date_time, venue_id: show.venue_id ?? null, venue: show.venue, city: show.city,
+      lineup: entriesSeen(lineupByShow.get(show.id) ?? [], overrides.get(show.id)?.get(memberId)),
     }))
   } catch (error) {
     logStatisticsError('member attendance', error)

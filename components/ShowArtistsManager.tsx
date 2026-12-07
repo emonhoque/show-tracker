@@ -11,7 +11,8 @@ import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useToast } from '@/components/ui/toast'
 import type { ShowArtist } from '@/lib/types'
-import { LINEUP_MAX, artistIdentityLabel, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
+import { LINEUP_MAX, artistIdentityLabel, isTrustedArtworkUrl, needsSameActAnswer, type ArtistIdentity } from '@/lib/entities'
+import { matchesSearch } from '@/lib/search'
 
 // The lineup editor of Add and Edit Show (Phase 6, DEC-137). Every artist a member adds is an artist identity: an
 // existing one, one created from a Spotify result, or a new one without Spotify (local and support acts). Billing and
@@ -21,7 +22,12 @@ import { LINEUP_MAX, artistIdentityLabel, isTrustedArtworkUrl, type ArtistIdenti
 interface ShowArtistsManagerProps {
   showArtists: ShowArtist[]
   onArtistsChange: (artists: ShowArtist[]) => void
+  /** The lineup as stored, when editing: a renamed or relinked saved entry asks whether it is the same act. */
+  savedArtists?: ShowArtist[]
 }
+
+/** Above this many entries the editor offers a filter. */
+const FILTER_FROM = 20
 
 type IdentityResult = ArtistIdentity & { lineup_count?: number }
 
@@ -49,7 +55,7 @@ function entryFromIdentity(identity: ArtistIdentity, billedName: string, positio
   }
 }
 
-export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtistsManagerProps) {
+export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists }: ShowArtistsManagerProps) {
   const { showToast } = useToast()
   const panelId = useId()
   const [open, setOpen] = useState(false)
@@ -66,6 +72,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
   const [newNote, setNewNote] = useState('')
   const [createError, setCreateError] = useState('')
   const searchRef = useRef<HTMLInputElement | null>(null)
+  const [filter, setFilter] = useState('')
 
   // Community identities, searched as the member types (this application's own data, no Spotify quota).
   useEffect(() => {
@@ -117,7 +124,10 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
     if (linkingIndex !== null) {
       const current = showArtists[linkingIndex]
       if (!current) return close()
-      onArtistsChange(showArtists.map((entry, i) => (i === linkingIndex ? entryFromIdentity(identity, current.artist, current.position) : entry)))
+      // The stored entry stays the same entry; whether it is still the same act is asked below.
+      onArtistsChange(showArtists.map((entry, i) => (i === linkingIndex
+        ? { ...entryFromIdentity(identity, current.artist, current.position), ...(current.entry_id ? { entry_id: current.entry_id } : {}) }
+        : entry)))
       showToast({ title: 'Artist linked', description: `"${current.artist}" now links to ${identity.artist_name}.`, type: 'success', duration: 3000 })
     } else {
       if (showArtists.length >= LINEUP_MAX) {
@@ -182,7 +192,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
 
   const unlink = (index: number) => {
     onArtistsChange(showArtists.map((entry, i) => (i === index
-      ? { artist: entry.artist, position: entry.position, artist_id: null, spotify_id: '', spotify_url: '' }
+      ? { artist: entry.artist, position: entry.position, artist_id: null, spotify_id: '', spotify_url: '', ...(entry.entry_id ? { entry_id: entry.entry_id } : {}) }
       : entry)))
   }
 
@@ -198,7 +208,13 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
     onArtistsChange(showArtists.map((entry, i) => (i === index ? { ...entry, position } : entry)))
 
   const setBilledName = (index: number, name: string) =>
-    onArtistsChange(showArtists.map((entry, i) => (i === index ? { ...entry, artist: name } : entry)))
+    onArtistsChange(showArtists.map((entry, i) => (i === index ? { ...entry, artist: name, same_act: undefined } : entry)))
+
+  const setSameAct = (index: number, same: boolean) =>
+    onArtistsChange(showArtists.map((entry, i) => (i === index ? { ...entry, same_act: same } : entry)))
+
+  const filtering = showArtists.length > FILTER_FROM && filter.trim() !== ''
+  const saved = new Map((savedArtists ?? []).flatMap((entry) => (entry.entry_id ? [[entry.entry_id, entry] as const] : [])))
 
   const current = identitySearch.q === query.trim() ? identitySearch : { state: 'loading' as const, items: [] as IdentityResult[] }
   const identities = current.items
@@ -332,10 +348,24 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
         </div>
       )}
 
+      {showArtists.length > FILTER_FROM && (
+        <div className="space-y-1">
+          <SearchField value={filter} onValueChange={setFilter} label="Filter this lineup" maxLength={100}
+            onKeyDown={(event) => { if (event.key === 'Enter') event.preventDefault() }} />
+          <p className="text-xs text-muted-foreground" role="status">
+            {filtering ? 'Filtered. Clear the filter to reorder.' : `${showArtists.length} of ${LINEUP_MAX} artists`}
+          </p>
+        </div>
+      )}
+
       {showArtists.length > 0 && (
         <ol className="space-y-2" aria-label="Lineup order">
-          {showArtists.map((entry, index) => (
-            <li key={index} className="flex flex-col gap-3 rounded border bg-background p-3 sm:flex-row sm:items-start">
+          {showArtists.map((entry, index) => {
+            const before = entry.entry_id ? saved.get(entry.entry_id) : undefined
+            const asks = needsSameActAnswer(before, entry)
+            if (filtering && !asks && !matchesSearch([entry.artist], filter)) return null
+            return (
+            <li key={entry.entry_id ?? `new-${index}`} className="flex flex-col gap-3 rounded border bg-background p-3 sm:flex-row sm:flex-wrap sm:items-start">
               <div className="flex min-w-0 flex-1 gap-3">
                 <ArtistThumb name={entry.artist} imageUrl={entry.image_url ?? null} size={48} />
                 <div className="min-w-0 flex-1 space-y-2">
@@ -357,16 +387,29 @@ export function ShowArtistsManager({ showArtists, onArtistsChange }: ShowArtists
                 </div>
               </div>
               <div className="flex shrink-0 flex-wrap gap-1 sm:justify-end">
-                <IconButton type="button" label={`Move ${entry.artist} up`} variant="outline" onClick={() => move(index, -1)} disabled={index === 0}><ArrowUp /></IconButton>
-                <IconButton type="button" label={`Move ${entry.artist} down`} variant="outline" onClick={() => move(index, 1)} disabled={index === showArtists.length - 1}><ArrowDown /></IconButton>
+                <IconButton type="button" label={`Move ${entry.artist} up`} variant="outline" onClick={() => move(index, -1)} disabled={filtering || index === 0}><ArrowUp /></IconButton>
+                <IconButton type="button" label={`Move ${entry.artist} down`} variant="outline" onClick={() => move(index, 1)} disabled={filtering || index === showArtists.length - 1}><ArrowDown /></IconButton>
                 <IconButton type="button" label={entry.artist_id ? `Change the artist ${entry.artist} links to` : `Link ${entry.artist} to an artist`} variant="outline" onClick={() => startLinking(index)}><Link2 /></IconButton>
                 {entry.artist_id && (
                   <IconButton type="button" label={`Unlink ${entry.artist}`} variant="outline" onClick={() => unlink(index)}><Link2Off /></IconButton>
                 )}
                 <IconButton type="button" label={`Remove ${entry.artist}`} variant="outline" onClick={() => removeArtist(index)} className="text-danger hover:bg-danger/10"><Trash2 /></IconButton>
               </div>
+              {asks && before && (
+                <div className="space-y-1.5 rounded-control border border-warning p-2 sm:basis-full">
+                  <p className="text-sm [overflow-wrap:anywhere]">Is this still the same act as &ldquo;{before.artist}&rdquo;?</p>
+                  <SegmentedControl<'' | 'same' | 'different'>
+                    label={`Is ${entry.artist} the same act as ${before.artist}?`}
+                    value={entry.same_act === undefined ? '' : entry.same_act ? 'same' : 'different'}
+                    onValueChange={(answer) => setSameAct(index, answer === 'same')}
+                    options={[{ value: 'same', label: 'Same act' }, { value: 'different', label: 'Different act' }]}
+                  />
+                  <p className="text-xs text-muted-foreground">Same act keeps members&rsquo; artist selections. A different act starts without them.</p>
+                </div>
+              )}
             </li>
-          ))}
+            )
+          })}
         </ol>
       )}
 

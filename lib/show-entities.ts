@@ -29,6 +29,8 @@ export function parseShowLineup(body: Record<string, unknown>): ParsedLineup {
       ...(typeof value.spotify_id === 'string' ? { spotify_id: value.spotify_id } : {}),
       ...(typeof value.spotify_url === 'string' ? { spotify_url: value.spotify_url } : {}),
       ...(typeof value.image_url === 'string' ? { image_url: value.image_url } : {}),
+      ...(value.entry_id ? { entry_id: value.entry_id } : {}),
+      ...(typeof value.same_act === 'boolean' ? { same_act: value.same_act } : {}),
     }
   })
   const parsed = lineupSchema.safeParse(entries)
@@ -63,6 +65,14 @@ export async function resolveShowVenue(supabase: SupabaseClient, body: Record<st
 export type ShowFields = Partial<Record<'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'ticket_url' | 'ticket_provider'
   | 'google_photos_url' | 'poster_url' | 'notes' | 'series_id' | 'venue_id', string | null>>
 
+const lineupRevisionSchema = z.number().int().min(0).max(2147483647).nullish()
+
+/** The lineup revision a show request started from; null when it sends none, undefined when it is not a revision. */
+export function parseLineupRevision(body: Record<string, unknown>): number | null | undefined {
+  const parsed = lineupRevisionSchema.safeParse(body.lineup_revision)
+  return parsed.success ? parsed.data ?? null : undefined
+}
+
 /** Messages for a refused show save. The foreign key that failed names the venue, the series or a lineup artist. */
 export function showSaveError(error: { code?: string; message?: string }): { status: number; message: string } {
   if (error.code === '23503') {
@@ -79,14 +89,17 @@ export function showSaveError(error: { code?: string; message?: string }): { sta
 /**
  * Creates (showId null) or updates a show together with its lineup in ONE database call, `public.save_show` (B-54,
  * DEC-141): the row and the lineup are saved or refused together. `lineup` null leaves the lineup unchanged (a new show
- * starts with none). Runs on the member's session; the shows grants and RLS apply as for a direct write.
+ * starts with none). Changing an existing lineup needs the revision it was read at (MIG-034); otherwise the call is a
+ * conflict and nothing is saved. Runs on the member's session; the shows grants and RLS apply as for a direct write.
  */
-export async function saveShow(supabase: SupabaseClient, showId: string | null, show: ShowFields, lineup: LineupEntry[] | null) {
-  const { data, error } = await supabase.rpc('save_show', { p_show_id: showId, p_show: show, p_lineup: lineup })
+export async function saveShow(supabase: SupabaseClient, showId: string | null, show: ShowFields, lineup: LineupEntry[] | null, lineupRevision: number | null = null) {
+  // A new show has no stored entries, so ids copied from another show's lineup are dropped.
+  const entries = showId === null && lineup ? lineup.map((entry) => ({ ...entry, entry_id: undefined, same_act: undefined })) : lineup
+  const { data, error } = await supabase.rpc('save_show', { p_show_id: showId, p_show: show, p_lineup: entries, p_lineup_revision: lineupRevision })
   if (error || !data) {
     const mapped = error ? showSaveError(error) : { status: 500, message: 'Something went wrong. Try again.' }
     if (mapped.status === 500) console.error('Error saving show:', error)
-    return { ok: false as const, status: mapped.status, error: mapped.message }
+    return { ok: false as const, status: mapped.status, error: mapped.message, reason: error?.code === 'PT409' ? 'lineup' as const : undefined }
   }
   return { ok: true as const, show: data as Record<string, unknown> & { id: string; title: string; date_time: string; venue: string; city: string } }
 }

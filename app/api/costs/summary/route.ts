@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { artistsAtShow } from '@/lib/artist-attendance'
-import { readLineups, lineupsByShow, logStatisticsError } from '@/lib/statistics-read'
+import { artistsAtShow, entriesSeen } from '@/lib/artist-attendance'
+import { readLineups, lineupsByShow, readOverrides, logStatisticsError } from '@/lib/statistics-read'
 import { isAttended } from '@/lib/attendance'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
 import {
@@ -74,10 +74,16 @@ export async function GET(request: NextRequest) {
 
     // Spending per artist is attendance-dependent: attended spending over the artists at attended shows.
     const attended = shows.filter((show) => isAttended(show.date_time, statusByShow.get(show.id), now))
-    const lineup = lineupsByShow(await readLineups(supabase, attended.map((show) => show.id)))
-    // Estimate one spending credit for missing lineup data only. Actual artist statistics remain unchanged.
-    // Future deliberately empty attendance selections must stay zero instead of taking this fallback.
-    const totalArtists = attended.reduce((sum, show) => sum + Math.max(1, artistsAtShow(lineup.get(show.id) ?? []).length), 0)
+    const attendedIds = attended.map((show) => show.id)
+    const [entries, overrides] = await Promise.all([readLineups(supabase, attendedIds), readOverrides(supabase, attendedIds)])
+    const lineup = lineupsByShow(entries)
+    // Credits are the artists the member saw. One credit is estimated only for a show with no recorded lineup; a show
+    // where the member chose to have seen nobody contributes none. Artist statistics are never estimated.
+    const totalArtists = attended.reduce((sum, show) => {
+      const billed = lineup.get(show.id) ?? []
+      if (artistsAtShow(billed).length === 0) return sum + 1
+      return sum + artistsAtShow(entriesSeen(billed, overrides.get(show.id)?.get(user.id))).length
+    }, 0)
     const attendedSpend = minorToDollars(totals.attendedSpendCents)
     const costPerArtist = totalArtists > 0 && attendedSpend > 0
       ? Math.round((attendedSpend / totalArtists) * 100) / 100

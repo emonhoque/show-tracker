@@ -1,6 +1,10 @@
+'use client'
+
+import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { Music } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type { ShowArtist } from '@/lib/types'
 import { artistPath, isSpotifyArtistUrl, isTrustedArtworkUrl } from '@/lib/entities'
 
@@ -14,16 +18,26 @@ const artistClass = 'inline-flex min-w-0 items-center gap-1.5 rounded-chip bg-mu
 const linkClass = `${artistClass} hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring`
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** A longer lineup (up to 200) shows this many names, headliners first, until the reader asks for all of them. */
+export const LINEUP_PREVIEW = 12
+
 /**
  * The lineup by billing, in the order members set (Phase 6). A linked entry opens its artist page; an unresolved entry
  * keeps the V1 behaviour (its Spotify page when it has a genuine Spotify artist URL, otherwise plain text), so nothing
  * links to a page that does not exist. Artwork renders only from the trusted hosts.
  */
 export function ShowLineup({ artists }: { artists: ShowArtist[] }) {
+  const [all, setAll] = useState(false)
+  // One or two hidden names are not worth a button.
+  const long = artists.length > LINEUP_PREVIEW + 2
+  const billed = roles.flatMap(([position]) => artists.filter((artist) => artist.position === position))
+  const shown = long && !all ? billed.slice(0, LINEUP_PREVIEW) : billed
+
   return (
+    <div className="space-y-2">
     <dl className="space-y-2">
       {roles.map(([position, label]) => {
-        const group = artists.filter((artist) => artist.position === position)
+        const group = shown.filter((artist) => artist.position === position)
         if (!group.length) return null
 
         return (
@@ -58,5 +72,11 @@ export function ShowLineup({ artists }: { artists: ShowArtist[] }) {
         )
       })}
     </dl>
+    {long && (
+      <Button type="button" variant="ghost" size="sm" className="-ms-3" aria-expanded={all} onClick={() => setAll(!all)}>
+        {all ? 'Show fewer' : `Show all ${billed.length} artists`}
+      </Button>
+    )}
+    </div>
   )
 }

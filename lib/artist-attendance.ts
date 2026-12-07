@@ -1,5 +1,7 @@
 /** Artist attendance uses normalized lineup rows only; billing JSON is never a statistical fallback. */
 export interface ArtistEntry {
+  /** The lineup entry id (MIG-034), which a member's artist selection names. */
+  id?: string
   artist_id: string | null
   billed_name: string
   billing?: string | null
@@ -12,22 +14,44 @@ export interface AttendedArtist {
   billing: string | null
 }
 
-/** Conservative text identity: preserve punctuation, accents and word order; never match an artist by name. */
+/** Same key as private.artist_name_key: NFC, JS whitespace, ASCII case only. Canonical IDs take precedence. */
 export function normalizedArtistName(name: string): string {
-  return name.normalize('NFC').trim().replace(/\s+/gu, ' ').toLowerCase()
+  return name.normalize('NFC').trim().replace(/\s+/gu, ' ').replace(/[A-Z]/g, (char) => char.toLowerCase())
 }
 
 export const BILLING_RANK: Readonly<Record<string, number>> = { Headliner: 3, Support: 2, Local: 1 }
 
-/** Default attendance: every current lineup artist, once per show, at their highest billing. */
+/** The identity an entry counts as: the artist, otherwise the normalized billed name; null for an entry that names nobody. */
+export function artistKey(entry: Pick<ArtistEntry, 'artist_id' | 'billed_name'>): string | null {
+  if (entry.artist_id) return `artist:${entry.artist_id}`
+  const name = normalizedArtistName(entry.billed_name)
+  return name ? `name:${name}` : null
+}
+
+/** The entry ids a member saw on each customized show. A show that is not listed is the default: every artist. */
+export type Selections = ReadonlyMap<string, ReadonlySet<string>>
+/** Selections of several members: show id, then member id. Only accounts customize, never unclaimed names. */
+export type Overrides = ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<string>>>
+
+/**
+ * The entries that count for one member at one show (MAINT-09). Without a selection that is the whole lineup, including
+ * artists added later. With one, it is every entry of each artist that has a selected entry, so an artist billed twice
+ * is seen once and keeps the show's highest billing. An empty selection means the member saw nobody.
+ */
+export function entriesSeen<T extends ArtistEntry>(entries: readonly T[], selected?: ReadonlySet<string> | null): readonly T[] {
+  if (!selected) return entries
+  const seen = new Set(entries.flatMap((entry) => (entry.id && selected.has(entry.id) ? [artistKey(entry)] : [])))
+  return entries.filter((entry) => { const key = artistKey(entry); return key !== null && seen.has(key) })
+}
+
+/** The artists of the given entries, once per show, at their highest billing. Pass `entriesSeen` for one member. */
 export function artistsAtShow(entries: readonly ArtistEntry[]): AttendedArtist[] {
   const artists = new Map<string, AttendedArtist>()
   for (const entry of entries) {
     const name = entry.billed_name.trim()
     const artistId = entry.artist_id
-    const normalized = normalizedArtistName(name)
-    if (!artistId && !normalized) continue
-    const key = artistId ? `artist:${artistId}` : `name:${normalized}`
+    const key = artistKey(entry)
+    if (!key) continue
     const previous = artists.get(key)
     const billing = entry.billing ?? null
     if (!previous) artists.set(key, { key, artistId, name, billing })

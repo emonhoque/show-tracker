@@ -6,7 +6,7 @@ import type { Show, RSVPSummary } from '@/lib/types'
 import { formatUserTime, formatShowClock, formatDaysUntilShow } from '@/lib/time'
 import { ShowPoster } from '@/components/ShowPoster'
 import { cn } from '@/lib/utils'
-import { ShowLineup } from '@/components/ShowLineup'
+import { LINEUP_PREVIEW, ShowLineup } from '@/components/ShowLineup'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
 import { ShowRsvp } from '@/components/ShowRsvp'
 import { ShowActions, ShowActionsMenu } from '@/components/ShowActions'
@@ -87,7 +87,8 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
   const time = formatShowClock(show.date_time, show.time_local)
   const countdown = isPast ? null : formatDaysUntilShow(show.date_time)
   const artists = show.show_artists ?? []
-  const lineupSummary = artists.filter(artist => artist.position !== 'Headliner').map(artist => artist.artist).join(' · ')
+  const openers = artists.filter(artist => artist.position !== 'Headliner').map(artist => artist.artist)
+  const lineupSummary = [...openers.slice(0, LINEUP_PREVIEW), ...(openers.length > LINEUP_PREVIEW ? [`${openers.length - LINEUP_PREVIEW} more`] : [])].join(' · ')
   // One set of menu props for both placements: beside the title on phone widths, in the action row from 760px
   // (MAINT-07.4). CSS shows exactly one of them, so the items and their conditions are identical.
   const menu = {
@@ -170,7 +171,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         </div>
 
         {!collapsed && (
-          <ShowActions {...menu} hasLineup={artists.length > 0} />
+          <ShowActions {...menu} hasLineup={artists.length > 0} canRecordArtists={isPast && userStatus === 'going' && artists.length > 0} />
         )}
       </div>
       {!isPast && (

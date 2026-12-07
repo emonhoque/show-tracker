@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // For past shows, only allow "going" status (for "I was there!" functionality)
+    // For past shows, only allow "going" status (the "I went" control)
     if (isShowPast(show.date_time) && statusValidation.sanitizedValue !== 'going') {
       return NextResponse.json(
         { error: 'Cannot RSVP to past shows' },

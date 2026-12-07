@@ -12,9 +12,12 @@
 // America/New_York (lib/show-calendar.ts), never in UTC or the server's time
 // zone. Attendance is a past show with a Going RSVP (lib/attendance.ts).
 //
-// Permanence (B-47): evaluation only inserts. Nothing here or elsewhere deletes
-// or rewrites an earned row, so removing attendance, correcting a calendar rule
-// or toggling repeatedly never revokes, moves or duplicates a badge.
+// Permanence (B-47): evaluation only inserts. Removing attendance, correcting a
+// calendar rule, a lineup edit or toggling repeatedly never revokes, moves or
+// duplicates a badge. The one exception (MAINT-09) is the member's own artist
+// selection: saving it removes the attendance artist badges that only the old
+// selection supported, in the same transaction (public.save_attendance_selection).
+// This module computes which; it never deletes.
 //
 // Privilege (E3, DEC-137): evaluation reads attendance and merch across members and writes user_badges, which members
 // cannot insert into (badges are earned, never claimed), so it keeps the secret-key client. The client is created
@@ -23,8 +26,8 @@
 // ---------------------------------------------------------------------------
 
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
-import { artistsAtShow, type AttendedArtist } from '@/lib/artist-attendance'
-import { idChunks, readAll, readLineups, lineupsByShow, logStatisticsError } from '@/lib/statistics-read'
+import { artistsAtShow, entriesSeen, type AttendedArtist, type Selections } from '@/lib/artist-attendance'
+import { idChunks, readAll, readLineups, lineupsByShow, readSelections, logStatisticsError } from '@/lib/statistics-read'
 import { showMonth, showWeekday, showYear } from '@/lib/show-calendar'
 
 let badgeClient: ReturnType<typeof createSupabaseAdminClient> | null = null
@@ -32,6 +35,7 @@ const db = () => (badgeClient ??= createSupabaseAdminClient())
 
 export * from '@/lib/badge-definitions'
 import {
+  BADGE_MAP,
   LIFETIME_BADGES,
   YEAR_BADGES,
   secretBadgeDisplay,
@@ -68,7 +72,11 @@ async function fetchAttendedShowRows(userId: string, now: Date) {
   return shows
 }
 
-async function fetchAttendedShows(userId: string, now: Date = new Date()): Promise<AttendedShow[]> {
+/**
+ * The attended shows with their artists, as a function of the member's artist selections, so one read answers both
+ * "what is eligible now" and "what would be eligible after this change".
+ */
+async function fetchAttendance(userId: string, now: Date = new Date()): Promise<(selections: Selections) => AttendedShow[]> {
   const shows = await fetchAttendedShowRows(userId, now)
   const lineup = await readLineups(db(), shows.map((show) => show.id))
   const byShow = lineupsByShow(lineup)
@@ -79,10 +87,20 @@ async function fetchAttendedShows(userId: string, now: Date = new Date()): Promi
     for (const row of rows) identities.set(row.id, row)
     if (rows.length !== ids.length) throw new Error('Incomplete artist identities')
   }
-  return shows.map((show) => ({ ...show, artists: artistsAtShow(byShow.get(show.id) ?? []).map((artist) => {
-    const identity = artist.artistId ? identities.get(artist.artistId) : undefined
-    return { ...artist, spotify_id: identity?.spotify_id ?? null, image_url: identity?.image_url ?? undefined }
-  }) }))
+  return (selections) => shows.map((show) => ({
+    ...show,
+    artists: artistsAtShow(entriesSeen(byShow.get(show.id) ?? [], selections.get(show.id))).map((artist) => {
+      const identity = artist.artistId ? identities.get(artist.artistId) : undefined
+      return { ...artist, spotify_id: identity?.spotify_id ?? null, image_url: identity?.image_url ?? undefined }
+    }),
+  }))
+}
+
+/** Read before any badge inputs. PostgreSQL validates it under the writer lock. */
+export async function readBadgeInputEpoch(): Promise<string> {
+  const { data, error } = await db().rpc('read_badge_input_epoch')
+  if (error || typeof data !== 'string') throw new Error('Could not read badge eligibility version', { cause: error })
+  return data
 }
 
 async function fetchCoAttendance(showIds: string[]): Promise<CoAttendance[]> {
@@ -675,33 +693,24 @@ function computeSecretMerchBadges(
 // ---------------------------------------------------------------------------
 
 /**
- * Inserts newly earned badges. Each insert individually so Postgres can
- * enforce the COALESCE-based unique index. Duplicate violations are ignored.
+ * Inserts newly earned badges in one call; ones already earned are left alone. Returns false, having written nothing,
+ * when the member saved an artist selection after `version` was read, so the caller evaluates again.
  */
 async function persistBadges(
   userId: string,
+  epoch: string,
   grants: BadgeGrant[],
-): Promise<void> {
-  if (grants.length === 0) return
+): Promise<boolean> {
+  if (grants.length === 0) return true
 
-  for (const g of grants) {
-    const row: Record<string, unknown> = {
-      user_id: userId,
-      badge_key: g.key,
-      scope_year: g.scope_year,
-      unlocked_at: new Date().toISOString(),
-    }
-    if (g.metadata) {
-      row.metadata = g.metadata
-    }
-
-    const { error } = await db().from('user_badges').insert(row)
-
-    // Silently ignore unique-violation (badge already unlocked)
-    if (error && error.code !== '23505') {
-      throw new Error('Could not persist badges', { cause: error })
-    }
-  }
+  const { data, error } = await db().rpc('award_badges', {
+    p_user: userId,
+    p_badge_epoch: epoch,
+    p_awards: grants.map((g) => ({ badge_key: g.key, scope_year: g.scope_year, metadata: g.metadata ?? null })),
+  })
+  if (error?.code === '40001' || error?.code === '40P01') return false
+  if (error) throw new Error('Could not persist badges', { cause: error })
+  return data === true
 }
 
 // ---------------------------------------------------------------------------
@@ -723,13 +732,29 @@ export async function evaluateAndUnlockBadges(
   now: Date = new Date(),
 ): Promise<string[]> {
   try {
-    const [allShows, alreadyUnlocked, secretDefs, merchItems] =
+    // Any concurrent writer of badge inputs can invalidate this evaluation.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const granted = await evaluateOnce(userId, years, now)
+      if (granted) return granted
+    }
+    throw new Error('Badge eligibility kept changing during evaluation')
+  } catch (err) {
+    logStatisticsError('badge evaluation', err)
+    throw new Error('Could not evaluate badges')
+  }
+}
+
+async function evaluateOnce(userId: string, years: number[] | undefined, now: Date): Promise<string[] | null> {
+    const epoch = await readBadgeInputEpoch()
+    const [attendance, selections, alreadyUnlocked, secretDefs, merchItems] =
       await Promise.all([
-        fetchAttendedShows(userId, now),
+        fetchAttendance(userId, now),
+        readSelections(db(), userId),
         fetchUnlockedBadges(userId),
         fetchSecretArtistBadges(),
         fetchMerchItems(userId),
       ])
+    const allShows = attendance(selections)
 
     const showIds = allShows.map((s) => s.id)
     const coAttendance = await fetchCoAttendance(showIds)
@@ -778,15 +803,80 @@ export async function evaluateAndUnlockBadges(
 
     const allGrants = [...lifetimeGrants, ...lifetimeMerchGrants, ...secretGrants, ...secretMerchGrants, ...yearGrants]
 
-    await persistBadges(userId, allGrants)
+    if (!await persistBadges(userId, epoch, allGrants)) return null
 
     return allGrants.map((g) =>
       g.scope_year ? `${g.key}:${g.scope_year}` : g.key,
     )
-  } catch (err) {
-    logStatisticsError('badge evaluation', err)
-    throw new Error('Could not evaluate badges')
+}
+
+// ---------------------------------------------------------------------------
+// 7b. What an artist selection would take away (MAINT-09, Group C)
+// ---------------------------------------------------------------------------
+
+/** The badges whose requirement depends on which artists a member saw, besides the curated artist secrets. */
+const ARTIST_BADGE = /^(diverse_taste(_[0-9]+)?|artist_devotee|artist_fan|headliner_collector|local_champion)$/
+
+export interface BadgeRemoval {
+  key: string
+  scope_year: number | null
+  name: string
+  description: string
+}
+
+/**
+ * The earned artist badges the member qualifies for with the stored selections but would not once `show` had the
+ * selection `next` (null: back to the default). A badge already unsupported before the change (a lineup correction, an
+ * import, an administrator's work) is never listed, and only badges the member already holds are ever named, so no
+ * hidden secret badge is revealed. Computed with the evaluator's own rules.
+ */
+export async function badgesRemovedBySelection(
+  userId: string,
+  showId: string,
+  next: ReadonlySet<string> | null,
+  now: Date = new Date(),
+): Promise<{ badge: BadgeRemoval; award: UnlockedBadge }[]> {
+  const [attendance, current, earned, secretDefs] = await Promise.all([
+    fetchAttendance(userId, now),
+    readSelections(db(), userId),
+    fetchUnlockedBadges(userId),
+    fetchSecretArtistBadges(),
+  ])
+  const proposed = new Map(current)
+  if (next) proposed.set(showId, next)
+  else proposed.delete(showId)
+
+  const eligible = (selections: Selections) => {
+    const allShows = attendance(selections)
+    const ctx: EvalContext = { userId, allShows, coAttendance: [], merchItems: [], alreadyUnlocked: new Map() }
+    const years = [...new Set(allShows.map((s) => showYear(s.date_time)))]
+    return new Set([
+      ...computeLifetimeBadges(ctx),
+      ...years.flatMap((year) => computeYearBadges(ctx, year)),
+      ...computeSecretArtistBadges(ctx, secretDefs, years),
+    ].map((grant) => unlockKey(grant.key, grant.scope_year)))
   }
+  const before = eligible(current)
+  const after = eligible(proposed)
+  const secrets = new Map(secretDefs.map((def) => [def.key, def]))
+
+  return [...earned.values()]
+    .filter((row) => ARTIST_BADGE.test(row.badge_key) || secrets.has(row.badge_key))
+    .filter((row) => {
+      const key = unlockKey(row.badge_key, row.scope_year)
+      return before.has(key) && !after.has(key)
+    })
+    .map((row) => {
+      const definition = secrets.get(row.badge_key) ?? BADGE_MAP[row.badge_key]
+      const badge: BadgeRemoval = {
+        key: row.badge_key,
+        scope_year: row.scope_year,
+        name: definition?.name ?? 'Badge',
+        description: definition?.description ?? '',
+      }
+      return { badge, award: row }
+    })
+    .sort((a, b) => a.badge.name.localeCompare(b.badge.name) || (a.badge.scope_year ?? 0) - (b.badge.scope_year ?? 0))
 }
 
 /** An unlocked secret badge, as the owner sees it. Locked ones are never built (MAINT-07.2, DEC-161). */

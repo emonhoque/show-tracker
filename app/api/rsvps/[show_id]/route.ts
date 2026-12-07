@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { fetchRsvpMemberIdentities, summarizeRsvps } from '@/lib/rsvp-display'
 import { ticketStatusByMember } from '@/lib/tickets'
+import { readShowRsvps } from '@/lib/statistics-read'
 
 export async function GET(
   _request: NextRequest,
@@ -18,24 +19,11 @@ export async function GET(
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const show_id = parsedId.data
 
-    // Fetch all RSVPs for this show
-    const { data, error } = await supabase
-      .from('rsvps')
-      .select('name, status, user_id')
-      .eq('show_id', show_id)
-
-    if (error) {
-      console.error('Database error:', error)
-      return NextResponse.json(
-        { error: 'Could not load RSVPs' },
-        { status: 500 }
-      )
-    }
-
     // Community-visible status only (the shared relation holds nothing private).
-    const { data: statuses } = await supabase.from('show_ticket_status').select('user_id, status').eq('show_id', show_id)
-
-    const rows = data ?? []
+    const [rows, { data: statuses }] = await Promise.all([
+      readShowRsvps(supabase, [show_id]),
+      supabase.from('show_ticket_status').select('user_id, status').eq('show_id', show_id),
+    ])
     const profiles = await fetchRsvpMemberIdentities(supabase, rows)
     const { rsvps } = summarizeRsvps(rows, profiles, user.id, ticketStatusByMember(statuses))
     return NextResponse.json(rsvps, { headers: { 'Cache-Control': 'private, no-store' } })

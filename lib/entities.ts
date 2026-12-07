@@ -3,6 +3,7 @@
 // readable canonical URL keyed by username and a stable UUID route that redirects to it (DEC-137).
 import { z } from 'zod'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { normalizedArtistName } from '@/lib/artist-attendance'
 
 export const artistPath = (artistId: string) => `/artists/${artistId}`
 export const venuePath = (venueId: string) => `/venues/${venueId}`
@@ -12,7 +13,7 @@ export const memberPath = (member: { userId: string; username?: string | null })
 
 export const LINEUP_POSITIONS = ['Headliner', 'Support', 'Local'] as const
 export type LineupPosition = (typeof LINEUP_POSITIONS)[number]
-export const LINEUP_MAX = 50
+export const LINEUP_MAX = 200
 
 /** Identity first; otherwise preserve historical name + city. Never infer a name-to-identity match. */
 export function venueAttendanceKey(show: { venue_id?: string | null; venue?: string | null; city?: string | null }): string | null {
@@ -89,6 +90,9 @@ export const lineupEntrySchema = z.object({
   spotify_id: z.string().max(64).optional(),
   spotify_url: z.string().max(2048).optional(),
   image_url: z.string().max(2048).optional(),
+  /** The stored entry being edited; absent for a new one. */
+  entry_id: z.string().uuid().optional(),
+  same_act: z.boolean().optional(),
 })
 export const lineupSchema = z.array(lineupEntrySchema).max(LINEUP_MAX, `A lineup can list at most ${LINEUP_MAX} artists.`)
 export type LineupEntry = z.infer<typeof lineupEntrySchema>
@@ -103,6 +107,22 @@ export function lineupEntryFromShowArtist(value: {
     artist_id: value.artist_id ?? null,
     ...(value.artist_id ? {} : { spotify_id: value.spotify_id ?? '', spotify_url: value.spotify_url ?? '', image_url: value.image_url ?? '' }),
   }
+}
+
+/**
+ * True when an edit of a saved lineup entry could mean a different act: another billed name, or another artist. The
+ * member then says which it is, because only the same act keeps other members' artist selections. Reordering, billing,
+ * spelling, linking, unlinking and renaming within one artist never ask. The same rule as set_show_lineup (MIG-034).
+ */
+export function needsSameActAnswer(
+  saved: { artist: string; artist_id?: string | null } | undefined,
+  entry: { artist: string; artist_id?: string | null },
+): boolean {
+  if (!saved) return false
+  const from = saved.artist_id ?? null
+  const to = entry.artist_id ?? null
+  if (from && to) return from !== to
+  return normalizedArtistName(saved.artist) !== normalizedArtistName(entry.artist)
 }
 
 /** Short label that tells identities with the same name apart in pickers and headers. */
@@ -121,6 +141,7 @@ export function entityWriteError(error: { code?: string; message?: string } | nu
     case '23514': return { status: 400, message: 'One of the values is not allowed.' }
     case '23503': return { status: 409, message: error.message?.startsWith('update or delete') ? 'This is still used by a show.' : error.message ?? 'This is still in use.' }
     case '23505': return { status: 409, message: 'That already exists.' }
+    case 'PT409': return { status: 409, message: error.message ?? 'This changed since you opened it. Reload and try again.' }
     case '42501': return { status: 403, message: error.message ?? 'You do not have permission to do that.' }
     case 'P0002': return { status: 404, message: error.message ?? 'Not found.' }
     default: return { status: 500, message: 'Something went wrong. Try again.' }

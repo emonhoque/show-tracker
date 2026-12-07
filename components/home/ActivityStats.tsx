@@ -43,7 +43,7 @@ export function ActivityStats({ year, thisYear, allTime }: { year: number; thisY
         ))}
       </dl>
       <p className="home-quiet home-stats-note">
-        {period === 'year' ? `Since January ${year}. ` : ''}Past shows are the ones you marked Going. Badges count by unlock date.
+        {period === 'year' ? `Since January ${year}. ` : ''}Past shows are the ones you marked Went. Badges count by unlock date.
       </p>
     </section>
   )

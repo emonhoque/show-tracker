@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
-import { idChunks as chunks, readAll, readLineups, readShowRsvps, readAttendanceMembers, logStatisticsError } from '@/lib/statistics-read'
+import { idChunks as chunks, readAll, readLineups, readShowRsvps, readAttendanceMembers, readOverrides, rsvpsByShow, logStatisticsError } from '@/lib/statistics-read'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
 import {
   buildRecap,
@@ -46,17 +46,14 @@ export async function GET(request: NextRequest) {
       .select('id, title, date_time, venue, city, venue_id, show_artists, poster_url', { count: 'exact' })
       .gte('date_time', yearStart.toISOString()).lt('date_time', windowEnd.toISOString())
       .order('date_time').order('id').range(from, to), (row) => row.id)
-    const rsvps = await readShowRsvps(supabase, shows.map((show) => show.id))
-    const byShow = new Map<string, typeof rsvps>()
-    for (const rsvp of rsvps) {
-      const rows = byShow.get(rsvp.show_id) ?? []
-      rows.push(rsvp)
-      byShow.set(rsvp.show_id, rows)
-    }
+    const showIds = shows.map((show) => show.id)
+    const rsvps = await readShowRsvps(supabase, showIds)
+    const byShow = rsvpsByShow(rsvps)
     for (const show of shows) show.rsvps = byShow.get(show.id) ?? []
     const attendedShows = shows.filter((show) => showAttendees(show, now).length > 0)
-    const [lineup, venueRows, members] = await Promise.all([
+    const [lineup, overrides, venueRows, members] = await Promise.all([
       readLineups(supabase, attendedShows.map((show) => show.id)),
+      readOverrides(supabase, attendedShows.map((show) => show.id)),
       (async () => {
         const venues: RecapVenueRow[] = []
         for (const ids of chunks([...new Set(attendedShows.flatMap((show) => show.venue_id ? [show.venue_id] : []))])) {
@@ -83,6 +80,7 @@ export async function GET(request: NextRequest) {
       now,
       shows,
       lineup,
+      overrides,
       artists: new Map(artistRows.map((row) => [row.id, row])),
       venues: new Map(venueRows.map((row) => [row.id, row])),
       members: members as ReadonlyMap<string, RecapMemberRow>,

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
+import { ArtistsSeen, type AttendanceRequest } from '@/components/ArtistsSeen'
 import { EntityStats } from '@/components/EntityPage'
 import { MemberIdentity } from '@/components/MemberIdentity'
 import { ReleaseCard } from '@/components/ReleaseCard'
@@ -39,6 +40,29 @@ const kitRelease: Release = {
   created_at: '2026-11-20T00:00:00Z',
 }
 
+const kitNames = [
+  'Example Headliner', 'Sample Support Act', 'The Local Fixture', 'Placeholder Parade', 'Mock Orchestra', 'Demo Choir',
+  'Synthetic Youth', 'Fixture Fields', 'Stand-in Society', 'Draft Dodgers', 'Specimen Club', 'Dummy Rotation',
+]
+const kitSheet = {
+  eligible: true,
+  custom: true,
+  lineupRevision: 1,
+  stateVersion: 1,
+  artists: kitNames.map((name, i) => ({
+    key: `name:${name}`, name, note: null, billing: i === 0 ? 'Headliner' : i < 6 ? 'Support' : 'Local',
+    entryIds: [`kit-${i}`], selected: i < 9, isNew: i === 11,
+  })),
+}
+/** Answers the sheet's three requests locally. Clearing every artist shows the badge confirmation. */
+const kitAttendance: AttendanceRequest = async (url, init) => {
+  const answer = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })
+  if (url.endsWith('/preview')) {
+    const cleared = JSON.parse(String(init?.body)).custom && JSON.parse(String(init?.body)).entryIds.length === 0
+    return answer({ badges: cleared ? [{ key: 'kit', scope_year: 2026, name: 'Sample badge', description: 'A made-up requirement' }] : [] })
+  }
+  return answer(init?.method === 'PUT' ? { stateVersion: 2 } : kitSheet)
+}
 function Specimen({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <div className="space-y-2">
@@ -57,6 +81,10 @@ export function IdentitySpecimens() {
     <>
       <Specimen label="Lineup (linked identity, unresolved billed name, billing groups)" className="max-w-md">
         <Card><CardContent><ShowLineup artists={kitLineup} /></CardContent></Card>
+      </Specimen>
+
+      <Specimen label="Artists Seen (action row of a past show marked Went; opens the sheet)" className="max-w-md">
+        <Card><CardContent><ArtistsSeen showId="kit-show" needsReview request={kitAttendance} /></CardContent></Card>
       </Specimen>
 
       <Specimen label="Artist selector (Add and Edit Show): billing, order, billed names, link and unlink" className="max-w-2xl">

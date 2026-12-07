@@ -339,7 +339,7 @@ export function PersonalTab({ data, hero, spending, badges }: {
       {hero}
       {me.totalShows === 0 ? (
         <EmptyState icon={CalendarRange} title={`No attended shows in ${year}`}
-          description="A show counts once it has started and you are Going. Mark past shows you went to as Going to see them here." />
+          description="A show counts once it has started and you went. Choose “I went” on past shows to see them here." />
       ) : (
         <>
           <PersonalHighlights data={data} />

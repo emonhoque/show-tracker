@@ -185,7 +185,7 @@ function mockDb(respond) {
     })
     return builder
   }
-  return { db: { from }, calls }
+  return { db: { from, rpc: (name) => from(`rpc/${name}`) }, calls }
 }
 const has = (call, ...op) => call.ops.some((o) => JSON.stringify(o) === JSON.stringify(op))
 const op = (call, name) => call.ops.find((o) => o[0] === name)
@@ -266,7 +266,9 @@ test('attendance: own past Going shows; unique artists are case-insensitive; yea
     { show_id: 'one', slot: 1, artist_id: null, billed_name: 'Bex', billing: 'Support' },
     { show_id: 'two', slot: 0, artist_id: null, billed_name: 'aurora', billing: 'Headliner' },
   ]
-  const { db, calls } = mockDb((call) => ({ data: call.table === 'shows' ? rows : lineup, error: null, count: 3 }))
+  const { db, calls } = mockDb((call) => (call.table.startsWith('rpc/')
+    ? { data: [], error: null, count: 0 }
+    : { data: call.table === 'shows' ? rows : lineup, error: null, count: 3 }))
   const stats = await queries.fetchAttendance(db, USER, NOW)
   const [call] = calls
   assert.ok(has(call, 'eq', 'rsvps.user_id', USER) && has(call, 'eq', 'rsvps.status', 'going'))

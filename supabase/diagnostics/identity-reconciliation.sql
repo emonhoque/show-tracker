@@ -110,7 +110,9 @@ claimed_leftovers as (
          to_char(s.date_time at time zone 'America/New_York', 'YYYY-MM-DD') || ' ' || s.title || ' [show ' || s.id || ']' as ref,
          exists (select 1 from public.rsvps own where own.show_id = r.show_id and own.user_id = li.user_id) as account_has_rsvp,
          r.status = 'going' and exists (select 1 from public.rsvps own
-           where own.show_id = r.show_id and own.user_id = li.user_id and own.status = 'going') as both_going
+           where own.show_id = r.show_id and own.user_id = li.user_id and own.status = 'going') as both_going,
+         r.status = 'going' and exists (select 1 from public.rsvps own
+           where own.show_id = r.show_id and own.user_id = li.user_id and own.status <> 'going') as account_says_otherwise
     from public.rsvps r
     join public.legacy_identities li on li.legacy_name = r.name and li.user_id is not null
     join public.shows s on s.id = r.show_id
@@ -237,7 +239,7 @@ findings (position, finding, confidence, subject, original_names, occurrences, r
   union all
   select 72, 'claimed_member_counted_twice', 'confirmed', legacy_name,
          array[legacy_name], count(*), (array_agg(ref order by ref))[1:10],
-         'The account and a name-only row are both Going, so community figures count this person twice. Record and decide.'
+         'The account and a name-only row are both Going. Community statistics count the person once and keep the row. Record it and decide whether the row stays.'
     from claimed_leftovers where both_going group by legacy_name
 
   union all
@@ -261,6 +263,12 @@ findings (position, finding, confidence, subject, original_names, occurrences, r
     from legacy_records r
    where not exists (select 1 from public.legacy_identities li where li.legacy_name = r.raw)
    group by r.raw
+
+  union all
+  select 75, 'claimed_status_conflict', 'ambiguous', legacy_name,
+         array[legacy_name], count(*), (array_agg(ref order by ref))[1:10],
+         'The name-only row is Going but the account is Maybe or Not Going, so the person still counts as attending. Confirm which is right.'
+    from claimed_leftovers where account_says_otherwise group by legacy_name
 ),
 totals (position, metric, value) as (
   select 1, 'shows', count(*) from public.shows

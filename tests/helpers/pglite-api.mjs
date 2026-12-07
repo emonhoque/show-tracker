@@ -23,9 +23,22 @@ export function pgliteApi(db, { cap = 2 } = {}) {
         await db.query("select set_config('request.jwt.claim.sub', $1, true)", [userId ?? ''])
         let rows, count
         if (url.pathname.includes('/rpc/')) {
+          // PostgREST's shapes: a set of rows, one composite object, or a bare scalar. jsonb arguments are serialized.
           const args = JSON.parse(init.body)
-          const result = await db.query(`select * from public.${ident(table)}(${Object.entries(args).map(([k, v]) => `${ident(k)} => ${bind(v)}`).join(',')})`, params)
-          rows = result.rows; count = rows.length
+          const [fn] = (await db.query(`select p.proretset, t.typtype, p.proargnames, p.proargtypes::oid[]::regtype[]::text[] as argtypes
+            from pg_proc p join pg_type t on t.oid = p.prorettype where p.pronamespace = 'public'::regnamespace and p.proname = $1`, [table])).rows
+          const typeOf = (name) => fn?.argtypes[fn.proargnames.indexOf(name)]
+          const call = `public.${ident(table)}(${Object.entries(args).map(([k, v]) => `${ident(k)} => ${bind(v !== null && typeOf(k) === 'jsonb' ? JSON.stringify(v) : v)}`).join(',')})`
+          // 'p' pseudo type (record) is a "returns table" function; 'c' a composite row; anything else a scalar.
+          const scalar = !fn.proretset && fn.typtype !== 'c'
+          const all = (await db.query(scalar ? `select ${call} as r` : `select * from ${call}`, params)).rows
+          if (scalar) { await db.exec('commit'); return Response.json(all[0].r) }
+          if (!fn.proretset) { await db.exec('commit'); return Response.json(all[0] ?? null) }
+          const offset = Number(url.searchParams.get('offset') ?? 0)
+          const limit = Math.min(cap, Number(url.searchParams.get('limit') ?? cap))
+          const order = url.searchParams.get('order')?.split(',').map((s) => s.split('.')[0]) ?? []
+          all.sort((a, b) => order.reduce((r, c) => r || String(a[c]).localeCompare(String(b[c])), 0))
+          rows = all.slice(offset, offset + limit); count = all.length
         } else if (method === 'POST') {
           const row = JSON.parse(init.body)
           await db.query(`insert into public.${ident(table)} (${Object.keys(row).map(ident).join(',')}) values (${Object.values(row).map((v) => bind(v && typeof v === 'object' ? JSON.stringify(v) : v)).join(',')})`, params)

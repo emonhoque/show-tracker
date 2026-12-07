@@ -40,16 +40,17 @@ const stubs = {
     export default function Image({ src, alt, width, height, ...rest }) { return createElement('img', { src, alt, width, height, ...rest }) }`,
   'server-only': '',
 }
-const tsxModules = ['components/ShowLineup.tsx'].map((path) => new URL(path, root).href)
 registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution(stubs, specifier)
     if (stubbed) return stubbed
-    if (specifier === '@/components/ShowLineup') return { shortCircuit: true, url: tsxModules[0] }
+    if (specifier.startsWith('@/') && existsSync(new URL(specifier.slice(2) + '.tsx', root))) {
+      return { shortCircuit: true, url: new URL(specifier.slice(2) + '.tsx', root).href }
+    }
     return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
   },
   load(url, context, next) {
-    return tsxModules.includes(url) ? transpileTsx(url) : next(url, context)
+    return url.startsWith(root.href) && url.endsWith('.tsx') ? transpileTsx(url) : next(url, context)
   },
 })
 
@@ -202,7 +203,7 @@ test('paths, Spotify validation and Open in Maps', () => {
   assert.equal(mapsSearchUrl({ name: 'Boston', city: 'Boston' }), 'https://www.google.com/maps/search/?api=1&query=Boston')
 })
 
-test('lineup requests: both shapes accepted, billing required, at most 50, absent means unchanged', () => {
+test('lineup requests: both shapes accepted, billing required, at most 200, absent means unchanged', () => {
   assert.deepEqual(parseShowLineup({}), { ok: true, lineup: null })
   const parsed = parseShowLineup({ show_artists: [
     { artist: 'Legacy Shape', position: 'Headliner', spotify_id: 'x', spotify_url: '', image_url: '' },
@@ -212,7 +213,9 @@ test('lineup requests: both shapes accepted, billing required, at most 50, absen
   assert.deepEqual(parsed.lineup.map((e) => [e.name, e.position, e.artist_id]), [['Legacy Shape', 'Headliner', null], ['Editor Shape', 'Local', ARTIST]])
   assert.equal(parseShowLineup({ show_artists: [{ artist: 'X', position: 'Opener' }] }).ok, false)
   assert.equal(parseShowLineup({ show_artists: [{ artist: 'X', position: 'Support', artist_id: 'not-a-uuid' }] }).ok, false)
-  assert.equal(parseShowLineup({ show_artists: Array.from({ length: 51 }, () => ({ artist: 'X', position: 'Support' })) }).ok, false)
+  const acts = (length) => Array.from({ length }, () => ({ artist: 'X', position: 'Support' }))
+  assert.equal(parseShowLineup({ show_artists: acts(200) }).lineup.length, 200)
+  assert.equal(parseShowLineup({ show_artists: acts(201) }).ok, false)
   assert.deepEqual(entities.lineupEntryFromShowArtist({ artist: 'Old', position: 'Mystery', spotify_id: '', spotify_url: '' }).position, 'Support')
 })
 
@@ -453,7 +456,7 @@ test('E3: lib/db.ts is removed and no application source imports it', () => {
 
 test('E3: secret-key use is confined to the documented files', () => {
   const allowed = new Set([
-    'lib/supabase/admin.ts', 'lib/admin.ts', 'lib/badges.ts',
+    'lib/supabase/admin.ts', 'lib/admin.ts', 'lib/badges.ts', 'lib/attendance-selection.ts',
     'app/api/cron/check-releases/route.ts', 'app/api/releases/route.ts', 'app/api/artists/route.ts',
     'app/api/artists/[id]/tracking/route.ts', 'app/api/badges/admin/route.ts', 'app/api/profile/route.ts',
     'app/api/shows/[id]/route.ts', 'app/api/invitations/admin/route.ts', 'app/api/invitations/admin/[id]/route.ts',

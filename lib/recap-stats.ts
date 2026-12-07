@@ -12,6 +12,9 @@
 //   * artists come from the normalized lineup (show_lineup, Phase 6). An entry linked to an identity counts as that
 //     identity; an unresolved entry counts under its conservatively normalized billed name, kept apart from every identity (never merged
 //     by name, never dropped). One show counts an artist once, however often the lineup lists them;
+//   * a member's artist figures include only the artists they saw (lib/artist-attendance entriesSeen); a community
+//     artist count is the number of attendees who saw that artist. Show, venue and billing facts of the event do not
+//     change, and an unclaimed name always saw every artist;
 //   * venues count the venue identity when the show has one, otherwise the stored venue text and city. Placeholder
 //     text (TBA, Unknown and the like, the MIG-030 list) and empty text are not a venue;
 //   * the distinct-artist headline includes canonical and unresolved artists. Member-facing totals do not disclose
@@ -26,7 +29,7 @@
 import { hasShowStarted, isAttended } from '@/lib/attendance'
 import { showDay, showMonth, showWeekday, showYear } from '@/lib/show-calendar'
 import { venueAttendanceKey, isTrustedArtworkUrl, type LineupPosition } from '@/lib/entities'
-import { artistsAtShow, attendeeKey } from '@/lib/artist-attendance'
+import { artistsAtShow, attendeeKey, entriesSeen, type Overrides } from '@/lib/artist-attendance'
 import { compareArtistAttendance, compareVenueAttendance } from '@/lib/attendance-order'
 export { attendeeKey } from '@/lib/artist-attendance'
 
@@ -52,7 +55,7 @@ export interface RecapShowRow {
   poster_url?: string | null
   rsvps?: RecapRsvpRow[] | null
 }
-export interface RecapLineupRow { show_id: string; slot: number; billed_name: string; billing: string | null; artist_id: string | null }
+export interface RecapLineupRow { id?: string; show_id: string; slot: number; billed_name: string; billing: string | null; artist_id: string | null }
 export interface RecapArtistRow { id: string; artist_name: string; disambiguation: string | null; image_url: string | null }
 export interface RecapVenueRow { id: string; name: string; city: string; image_url: string | null }
 export interface RecapMemberRow { display_name: string; username?: string | null; avatar_url?: string | null }
@@ -64,6 +67,8 @@ export interface RecapInput {
   /** The year's shows, already limited to [Eastern Jan 1, min(now, next Jan 1)). */
   shows: readonly RecapShowRow[]
   lineup: readonly RecapLineupRow[]
+  /** Artist selections of members who did not see every artist (MAINT-09). Everyone else saw the whole lineup. */
+  overrides?: Overrides
   artists: ReadonlyMap<string, RecapArtistRow>
   venues: ReadonlyMap<string, RecapVenueRow>
   /** Profiles of the member accounts that attended (display name, username, avatar). */
@@ -371,19 +376,32 @@ function venueSummary(
   }
 }
 
-/** Artist and venue counts over a set of shows, each show weighted (1 for one member; attendees for the community). */
+/** The artist keys one attendee saw at a show, or null for all of them. */
+function seenBy(showId: string, attendee: string, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>, overrides?: Overrides) {
+  const selected = overrides?.get(showId)?.get(attendee)
+  return selected ? new Set(artistsAtShow(entriesSeen(lineupByShow.get(showId) ?? [], selected)).map((artist) => artist.key)) : null
+}
+
+/**
+ * Artist and venue counts over a set of shows for the given attendees (one member, or everyone for the community). A
+ * venue counts every attendee; an artist counts the attendees who saw them.
+ */
 function tally(
-  shows: ReadonlyArray<{ show: RecapShowRow; weight: number }>,
+  shows: ReadonlyArray<{ show: RecapShowRow; attendees: readonly string[] }>,
   lineupByShow: ReadonlyMap<string, RecapLineupRow[]>,
   venues: ReadonlyMap<string, RecapVenueRow>,
+  overrides?: Overrides,
 ) {
   const artistCounts = new Map<string, ArtistTally>()
   const venueCounts = new Map<string, VenueTally>()
   let unresolvedEntries = 0
   let showsWithoutVenue = 0
-  for (const { show, weight } of shows) {
+  for (const { show, attendees } of shows) {
     const when = Date.parse(show.date_time)
+    const selections = attendees.flatMap((attendee) => seenBy(show.id, attendee, lineupByShow, overrides) ?? [])
     for (const artist of showArtistsOf(show, lineupByShow)) {
+      const weight = attendees.length - selections.filter((seen) => !seen.has(artist.key)).length
+      if (weight <= 0) continue
       if (!artist.artistId) unresolvedEntries++
       const entry = artistCounts.get(artist.key) ?? {
         artist, count: 0, positions: { Headliner: 0, Support: 0, Local: 0 }, lastSeen: 0, lastSeenAs: { Headliner: 0, Support: 0, Local: 0 },
@@ -401,7 +419,7 @@ function tally(
     if (!venue) { showsWithoutVenue++; continue }
     if (!venue.venueId) showsWithoutVenue++
     const entry = venueCounts.get(venue.key) ?? { venue, count: 0, lastSeen: 0 }
-    entry.count += weight
+    entry.count += attendees.length
     entry.lastSeen = Math.max(entry.lastSeen, when)
     venueCounts.set(venue.key, entry)
   }
@@ -505,7 +523,7 @@ export function buildRecap(input: RecapInput): RecapData {
   }
   const myWeekdays = new Array<number>(7).fill(0)
   for (const show of mine) myWeekdays[showWeekday(show.date_time)]++
-  const myTally = tally(mine.map((show) => ({ show, weight: 1 })), lineupByShow, venues)
+  const myTally = tally(mine.map((show) => ({ show, attendees: [viewerId] })), lineupByShow, venues, input.overrides)
   const myArtists = artistSummary(myTally.artistCounts, artists, myTally.unresolvedEntries)
   const myEntry = leaderboard.find((entry) => entry.key === viewerId)
   const currentYear = showYear(now)
@@ -522,18 +540,22 @@ export function buildRecap(input: RecapInput): RecapData {
     groupWeekdays[showWeekday(show.date_time)] += people
   }
   const groupTally = tally(
-    attended.map((show) => ({ show, weight: attendeesByShow.get(show.id)!.length })),
+    attended.map((show) => ({ show, attendees: attendeesByShow.get(show.id)! })),
     lineupByShow,
     venues,
+    input.overrides,
   )
   const soloCounts = new Map<string, number>()
   for (const show of attended) {
     const people = attendeesByShow.get(show.id)!
     if (people.length === 1) soloCounts.set(people[0], (soloCounts.get(people[0]) ?? 0) + 1)
   }
-  const diversity = (list: readonly RecapShowRow[]) => {
+  const diversity = (list: readonly RecapShowRow[], attendee: string) => {
     const keys = new Set<string>()
-    for (const show of list) for (const artist of showArtistsOf(show, lineupByShow)) keys.add(artist.key)
+    for (const show of list) {
+      const seen = seenBy(show.id, attendee, lineupByShow, input.overrides)
+      for (const artist of showArtistsOf(show, lineupByShow)) if (!seen || seen.has(artist.key)) keys.add(artist.key)
+    }
     return list.length > 0 ? keys.size / list.length : 0
   }
   const attendances = leaderboard.reduce((sum, entry) => sum + entry.totalShows, 0)
@@ -577,7 +599,7 @@ export function buildRecap(input: RecapInput): RecapData {
       mostActive: memberTop('count', (entry) => entry.totalShows),
       mostSolos: memberTop('count', (entry) => soloCounts.get(entry.key) ?? 0),
       biggestStreak: memberTop('streak', (entry) => monthStreak(monthlyByAttendee.get(entry.key)!)),
-      mostDiverse: memberTop('diversity', (entry) => diversity(showsByAttendee.get(entry.key)!)),
+      mostDiverse: memberTop('diversity', (entry) => diversity(showsByAttendee.get(entry.key)!, entry.key)),
       artists: artistSummary(groupTally.artistCounts, artists, groupTally.unresolvedEntries),
       venues: venueSummary(groupTally.venueCounts, venues, groupTally.showsWithoutVenue),
       leaderboard,

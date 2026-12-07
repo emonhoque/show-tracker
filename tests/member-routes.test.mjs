@@ -317,7 +317,7 @@ test('attendance shows status and count on their own line above inline avatar an
     assert.match(html, new RegExp(`data-variant="${variant}"`))
     assert.match(html, /show-attendance-label[^>]*>Going \(2\)<\/span><ul/)
     assert.match(html, /show-attendance-label[^>]*>Maybe \(1\)<\/span><ul/)
-    assert.doesNotMatch(html, /Not Going/)
+    assert.doesNotMatch(html, /Not going/)
     assert.doesNotMatch(html, /Community attendance|show-attendance-summary/)
     assert.equal(html.split('data-slot="member-identity"').length - 1, 3)
     assert.equal(html.split(`--avatar-size:${size}px`).length - 1, 3)
@@ -332,6 +332,12 @@ test('attendance shows status and count on their own line above inline avatar an
   const past = renderToStaticMarkup(createElement(ShowAttendance, { variant: 'detailed', isPast: true, rsvps }))
   assert.match(past, /Went \(2\)/)
   assert.match(past, /aria-label="Attendance"/)
+  // The same stored responses read in the past tense once the show is history.
+  const everyone = { ...rsvps, not_going: [identity('Riley', uuid(4))] }
+  for (const [isPast, labels] of [[false, ['Going (2)', 'Maybe (1)', 'Not going (1)']], [true, ['Went (2)', 'Maybe (1)', 'Didn’t go (1)']]]) {
+    const text = renderToStaticMarkup(createElement(ShowAttendance, { variant: 'compact', isPast, rsvps: everyone })).replaceAll('<!-- -->', '')
+    for (const label of labels) assert.ok(text.includes(`>${label}</span>`), `${isPast ? 'past' : 'upcoming'}: ${label}`)
+  }
   for (const [isPast, text] of [[false, 'No responses yet'], [true, 'No attendance recorded']]) {
     const empty = renderToStaticMarkup(createElement(ShowAttendance, {
       variant: 'compact', isPast, rsvps: { going: [], maybe: [], not_going: [] },
@@ -1408,7 +1414,7 @@ test('costs summary keeps its response contract, including spend_by_category emo
     if (url.pathname === '/rest/v1/shows') {
       return result([{ id: show, title: 'Fixture show', date_time: '2026-06-01T00:00:00Z', show_artists: [] }])
     }
-    if (url.pathname === '/rest/v1/show_lineup') return result([])
+    if (url.pathname === '/rest/v1/show_lineup' || url.pathname === '/rest/v1/rpc/attendance_overrides') return result([])
     assert.equal(url.pathname, '/rest/v1/show_costs')
     return result([
       { id: 'ticket-cost', show_id: show, category: 'ticket', amount_minor: 5000 },

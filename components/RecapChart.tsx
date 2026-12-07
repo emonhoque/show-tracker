@@ -138,7 +138,7 @@ export function RecapChart({ data, year, monthsCovered = 12, initialSelected }: 
           </table>
         </div>
       )}
-      <p className="recap-footnote">Started shows with a Going RSVP; Maybe, Not Going and upcoming shows never count. Up to eight members from the top of the leaderboard.</p>
+      <p className="recap-footnote">Past shows marked Went; Maybe, Didn’t go and upcoming shows never count. Up to eight members from the top of the leaderboard.</p>
     </div>
   )
 }

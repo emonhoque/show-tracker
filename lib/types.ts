@@ -8,6 +8,10 @@ export interface ShowArtist {
   spotify_url: string
   /** The artist identity this billing links to (Phase 6); absent or null for an unresolved entry. */
   artist_id?: string | null
+  /** The stored lineup entry this is (MAINT-09); absent for an entry that has not been saved yet. */
+  entry_id?: string
+  /** Editor only: whether a renamed or relinked entry is still the same act, so artist selections follow it. */
+  same_act?: boolean
 }
 
 /** The shared information of a series (Phase 5C). A series is a display and navigation container only. */
@@ -34,6 +38,10 @@ export interface Show {
   poster_url?: string | null
   notes?: string | null
   show_artists?: ShowArtist[]
+  /** Increases with every lineup change; a save that changes the lineup sends the value it started from. */
+  lineup_revision?: number
+  /** Present only for the viewer's customized past Going shows with unreviewed additions. */
+  artistsSeenReview?: boolean
   /** The one series this show belongs to (assigned manually), or null. */
   series_id?: string | null
   /** The venue identity (Phase 6), or null when the venue text is not linked to one. */

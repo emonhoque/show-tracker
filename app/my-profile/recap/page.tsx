@@ -219,7 +219,7 @@ export default function RecapPage() {
             <details className="recap-method">
               <summary>How Recap counts</summary>
               <ul>
-                <li>A show counts as attended once it has started and the member is Going. Maybe, Not Going and upcoming shows never count.</li>
+                <li>A show counts as attended once it has started and the member’s response is Went. Maybe, Didn’t go and upcoming shows never count.</li>
                 <li>Years are Eastern calendar years. Every show counts on its own, including each date of a series.</li>
                 <li>Artists counts each distinct artist once across your attended shows. Rankings count each artist once per attended show.</li>
                 <li>Venues: every recorded venue counts. Placeholder venues such as TBA are excluded.</li>

@@ -3,8 +3,15 @@ import type { MemberIdentity, RSVPSummary } from '@/lib/types'
 export const rsvpStatusOptions = [
   { value: 'going', label: 'Going', color: 'text-rsvp-going' },
   { value: 'maybe', label: 'Maybe', color: 'text-rsvp-maybe' },
-  { value: 'not_going', label: 'Not Going', color: 'text-rsvp-not-going' },
+  { value: 'not_going', label: 'Not going', color: 'text-rsvp-not-going' },
 ] as const
+
+/** What a response is called. A past show is history, so it reads in the past tense; the stored value is the same. */
+export function rsvpLabel(status: (typeof rsvpStatusOptions)[number]['value'], isPast: boolean): string {
+  if (isPast && status === 'going') return 'Went'
+  if (isPast && status === 'not_going') return 'Didn’t go'
+  return rsvpStatusOptions.find((option) => option.value === status)!.label
+}
 
 export function memberIdentityKey(member: MemberIdentity) {
   return member.userId ?? `legacy:${member.displayName}`

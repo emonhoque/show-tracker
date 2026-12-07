@@ -4,6 +4,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { discordService, type ShowData } from '@/lib/discord'
 import { lineupEntryFromShowArtist } from '@/lib/entities'
 import { saveShow } from '@/lib/show-entities'
+import type { ShowArtist } from '@/lib/types'
 
 export async function POST(
   request: NextRequest,
@@ -41,15 +42,29 @@ export async function POST(
       )
     }
 
-    // Same artists, billing and order as the original, linked to the same identities (Phase 6, DEC-137). Entries without
-    // a billed name cannot be saved and are left out; legacy positions become Support (lineupEntryFromShowArtist).
-    const sourceLineup = Array.isArray(originalShow.show_artists) ? originalShow.show_artists : []
-    const entries = sourceLineup
-      .filter((entry: unknown): entry is { artist: string; position: string } =>
-        !!entry && typeof (entry as { artist?: unknown }).artist === 'string' && (entry as { artist: string }).artist.trim() !== '' &&
-        typeof (entry as { position?: unknown }).position === 'string')
+    // Same artists, billing and order as the original, linked to the same identities (Phase 6, DEC-137), read from the
+    // lineup rows (at most 200). The billing JSON supplies only what an unresolved entry keeps nowhere else. The copy's
+    // entries are new: no entry id travels, so nobody's artist selection follows.
+    const { data: rows, error: lineupError } = await supabase
+      .from('show_lineup')
+      .select('id, slot, billed_name, billing, artist_id')
+      .eq('show_id', id)
+      .order('slot')
+    if (lineupError) {
+      console.error('Error fetching the lineup to duplicate:', lineupError)
+      return NextResponse.json({ error: 'Could not duplicate show' }, { status: 500 })
+    }
+    const billing: ShowArtist[] = Array.isArray(originalShow.show_artists) ? originalShow.show_artists : []
+    const stored: ShowArtist[] = rows?.length
+      ? rows.map((row) => {
+        const element = billing.find((entry) => entry?.entry_id === row.id)
+        return { ...element, artist: row.billed_name, position: row.billing, artist_id: row.artist_id } as ShowArtist
+      })
+      : billing
+    // Entries without a billed name cannot be saved and are left out; legacy positions become Support.
+    const entries = stored
+      .filter((entry) => !!entry && typeof entry.artist === 'string' && entry.artist.trim() !== '')
       .map(lineupEntryFromShowArtist)
-      .slice(0, 50)
 
     // The copy and its lineup are created in one transaction (public.save_show, B-54); nothing is created on failure.
     const saved = await saveShow(supabase, null, {

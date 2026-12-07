@@ -113,16 +113,18 @@ const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follo
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
 for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', 'arwd') // trusted server operations; the private tables get nothing
 allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inputs; no writes (MAINT-09.3a)
-for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'rd', venues: 'rd', member_usernames: 'r', member_preferences: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
+// Artist attendance (MAINT-09): readable under row level security, written only by two server functions.
+const ATTENDANCE_TABLES = ['show_attendance_selections', 'show_attendance_entries', 'member_attendance_state']
+for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', 'r')
+for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', member_usernames: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])) })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
-const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'show_artists', 'ticket_provider']
+const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'ticket_provider']
 const SERIES = ['name', 'description', 'artwork_url']
 // Column grants (authenticated): [insert columns, update columns]
 for (const [t, [ins, upd]] of Object.entries({
   profiles: [[], ['display_name', 'avatar_url', 'theme_id', 'appearance_mode', 'username', 'bio']],
   shows: [[...SHOW, 'series_id', 'venue_id'], [...SHOW, 'series_id', 'venue_id']],
   artists: [['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url', 'is_active'], ['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url']],
-  show_lineup: [['show_id', 'slot', 'billed_name', 'billing', 'artist_id'], []],
   venues: [['name', 'city', 'address', 'image_url'], ['name', 'city', 'address', 'image_url']],
   member_usernames: [['username', 'user_id', 'claim_number'], []],
   member_preferences: [['user_id', 'show_expenses_by_default'], ['show_expenses_by_default']],
@@ -142,9 +144,10 @@ const ROUTINES = {
   anon: ['public.get_registration_mode()'],
   authenticated: ['public.get_registration_mode()', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
-    'public.set_show_lineup(uuid, jsonb)', 'public.save_show(uuid, jsonb, jsonb)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
-    'public.set_my_expense_visibility(boolean)'],
-  service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()'],
+    'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
+    'public.set_my_expense_visibility(boolean)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])'],
+  service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
+    'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, bigint, jsonb)', 'public.award_badges(uuid, bigint, jsonb)'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
@@ -716,8 +719,9 @@ rec('LR-69', 'MIG-033 real Data API: secret key reads normalized lineup; INSERT,
   serviceLineup.status === 200 && serviceLineup.json?.length === 3 &&
   [serviceLineupInsert, serviceLineupUpdate, serviceLineupDelete].every((r) => r.status === 403 && r.json?.code === '42501') &&
   JSON.stringify(lineupRows()) === savedRows)
-const ghostLineup = await rpc('set_show_lineup', { p_show_id: LS, p_lineup: [{ name: 'Ghost', position: 'Headliner', artist_id: '30000000-0000-4000-8000-0000000000aa' }] }, siA.token)
-const noBilling = await rpc('set_show_lineup', { p_show_id: LS, p_lineup: [{ name: 'No Billing' }] }, siA.token)
+// The current revision, so each refusal below is for its own reason and not for a stale page.
+const ghostLineup = await rpc('set_show_lineup', { p_show_id: LS, p_expected_revision: 1, p_lineup: [{ name: 'Ghost', position: 'Headliner', artist_id: '30000000-0000-4000-8000-0000000000aa' }] }, siA.token)
+const noBilling = await rpc('set_show_lineup', { p_show_id: LS, p_expected_revision: 1, p_lineup: [{ name: 'No Billing' }] }, siA.token)
 const anonLineup = await rpc('set_show_lineup', { p_show_id: LS, p_lineup: [] })
 const anonLineupRead = await rest('/show_lineup?select=*')
 const renamed = await rest(`/artists?id=eq.${a1}`, { method: 'PATCH', body: { artist_name: 'Fixture Local Act Renamed' }, token: uM.token, headers: prefer })
@@ -766,9 +770,9 @@ const ssCreate = await rpc('save_show', { p_show_id: null, p_show: ssShow, p_lin
 const ssId = ssCreate.json?.id
 const ssState = () => JSON.stringify([rows(`select title, notes, venue_id, series_id, show_artists from public.shows where id = '${ssId}'`), rows(`select slot, billed_name, billing, artist_id from public.show_lineup where show_id = '${ssId}' order by slot`)])
 const ssBefore = ssState()
-const ssGhostArtist = await rpc('save_show', { p_show_id: ssId, p_show: { title: 'Must Not Stick' }, p_lineup: [{ name: 'Ghost', position: 'Support', artist_id: '30000000-0000-4000-8000-0000000000ab' }] }, siA.token)
-const ssBadBilling = await rpc('save_show', { p_show_id: ssId, p_show: { notes: 'Must Not Stick' }, p_lineup: [{ name: 'X', position: 'Opener' }] }, siA.token)
-const ssGhostVenue = await rpc('save_show', { p_show_id: ssId, p_show: { title: 'Must Not Stick', venue_id: '30000000-0000-4000-8000-0000000000ac' }, p_lineup: [] }, siA.token)
+const ssGhostArtist = await rpc('save_show', { p_show_id: ssId, p_lineup_revision: 1, p_show: { title: 'Must Not Stick' }, p_lineup: [{ name: 'Ghost', position: 'Support', artist_id: '30000000-0000-4000-8000-0000000000ab' }] }, siA.token)
+const ssBadBilling = await rpc('save_show', { p_show_id: ssId, p_lineup_revision: 1, p_show: { notes: 'Must Not Stick' }, p_lineup: [{ name: 'X', position: 'Opener' }] }, siA.token)
+const ssGhostVenue = await rpc('save_show', { p_show_id: ssId, p_lineup_revision: 1, p_show: { title: 'Must Not Stick', venue_id: '30000000-0000-4000-8000-0000000000ac' }, p_lineup: [] }, siA.token)
 const ssUnknown = await rpc('save_show', { p_show_id: ssId, p_show: { show_artists: [] }, p_lineup: null }, siA.token)
 const ssAfterRefusals = ssState()
 const ssNewGhost = await rpc('save_show', { p_show_id: null, p_show: { ...ssShow, title: 'Fixture Never Created' }, p_lineup: [{ name: 'Ghost', position: 'Support', artist_id: '30000000-0000-4000-8000-0000000000ab' }] }, uM.token)
@@ -875,6 +879,113 @@ rec('LR-68', 'expense preference through the Data API (MIG-032): an existing acc
   `initial ${prefInitial.json?.length}, on ${prefOn.json}, as other ${prefAsM.json?.length}, patch ${prefPatchM.json?.length}, forge ${prefForge.status}, anon ${prefAnon.status}/${prefAnonSet.status}`)
 psql('delete from public.member_preferences')
 psql(`delete from public.shows where id = '${LS}'; delete from public.venues where id = '${vId}'; delete from public.artists where id in ('${a1}', '${a2}')`)
+
+// MAINT-09 (MIG-034, MIG-035): stable lineup entries and artist attendance through the real Data API, with real Auth
+// sessions, and races between real database connections.
+const AS = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Attendance Fixture', now() - interval '3 days', 'V', '20:00') returning id`).split('\n')[0]
+const acts = (n) => Array.from({ length: n }, (_, i) => ({ name: `Fixture Act ${i + 1}`, position: i === 0 ? 'Headliner' : 'Support' }))
+const asEntries = () => rows(`select id, billed_name, billing from public.show_lineup where show_id = '${AS}' order by slot`)
+const asRevision = () => one(`select lineup_revision r from public.shows where id = '${AS}'`).r
+const sent = () => asEntries().map((e) => ({ entry_id: e.id, name: e.billed_name, position: e.billing }))
+const writeAs = (token, list, revision) => rpc('set_show_lineup', { p_show_id: AS, p_lineup: list, p_expected_revision: revision }, token)
+const first = await writeAs(siA.token, acts(200), 0)
+const tooMany = await writeAs(siA.token, acts(201), asRevision())
+const ids = asEntries().map((e) => e.id)
+const staleWrite = await writeAs(uM.token, sent().slice(0, 3), 0)
+const staleSame = await writeAs(uM.token, sent(), 0)
+const directInsert = await rest('/show_lineup', { method: 'POST', token: uM.token, body: { show_id: AS, slot: 300, billed_name: 'Direct' } })
+const directDelete = await rest(`/show_lineup?show_id=eq.${AS}`, { method: 'DELETE', token: uM.token })
+const directJson = await rest(`/shows?id=eq.${AS}`, { method: 'PATCH', token: uM.token, body: { show_artists: [] } })
+const adminDelete = await rest(`/show_lineup?show_id=eq.${AS}`, { method: 'DELETE', token: T })
+rec('LR-70', 'lineup writes through the Data API (MIG-034): 200 entries save and 201 are refused; a stale changed lineup is HTTP 409 and a stale unchanged one writes nothing; members and administrators cannot write lineup rows or the billing JSON directly',
+  first.status === 200 && first.json.length === 200 && tooMany.status === 400 && ids.length === 200 && asRevision() === 1 &&
+  staleWrite.status === 409 && staleSame.status === 200 && asEntries().map((e) => e.id).join() === ids.join() &&
+  [directInsert, directDelete, directJson, adminDelete].every((r) => r.status === 403 && r.json?.code === '42501'),
+  `first ${first.status}, 201 ${tooMany.status}, stale ${staleWrite.status}/${staleSame.status}, direct ${directInsert.status}/${directDelete.status}/${directJson.status}, admin ${adminDelete.status}`)
+
+psql(`insert into public.rsvps (show_id, user_id, status) values ('${AS}', '${siA.id}', 'going'), ('${AS}', '${uM.id}', 'going')`)
+const counters = (user) => rows(`select version, award_version from public.member_attendance_state where user_id = '${user}'`)[0] ?? { version: 0, award_version: 0 }
+const saveBody = (user, entryIds, over = {}) => ({ p_user: user, p_show_id: AS, p_custom: true, p_entry_ids: entryIds, p_lineup_revision: asRevision(), p_state_version: counters(user).version, p_award_version: counters(user).award_version, p_revoke: [], ...over })
+const serverRpc = (fn, body) => rest('/rpc/' + fn, { method: 'POST', body, key: SEC })
+const chosen = (user) => rows(`select entry_id from public.show_attendance_entries where user_id = '${user}' and show_id = '${AS}' order by entry_id`).map((r) => r.entry_id)
+const attempts = []
+for (const [who, token] of [['owner', siA.token], ['another member', uM.token], ['administrator', T], ['anonymous', undefined]]) {
+  attempts.push([who, await rpc('save_attendance_selection', saveBody(siA.id, ids.slice(0, 1)), token)])
+  attempts.push([who, await rpc('award_badges', { p_user: siA.id, p_state_version: 0, p_awards: [{ badge_key: 'shows_100' }] }, token)])
+  attempts.push([who, await rest('/show_attendance_selections', { method: 'POST', token, body: { user_id: siA.id, show_id: AS, reviewed_revision: 1 } })])
+  attempts.push([who, await rest('/show_attendance_entries', { method: 'POST', token, body: { user_id: siA.id, show_id: AS, entry_id: ids[0] } })])
+}
+const nothingWritten = chosen(siA.id).length === 0 && Number(psql(`select count(*) from public.user_badges where badge_key = 'shows_100'`)) === 0
+const saved = await serverRpc('save_attendance_selection', saveBody(siA.id, ids.slice(0, 199)))
+const reads = async (token) => (await Promise.all(ATTENDANCE_TABLES.map((t) => rest(`/${t}?select=user_id&limit=500`, { token })))).map((r) => (r.status === 200 ? r.json.length : r.status))
+const readOwner = await reads(siA.token), readOther = await reads(uM.token), readAdmin = await reads(T), readAnon = await reads(undefined)
+const seen = await rpc('attendance_overrides', { p_show_ids: [AS] }, uM.token)
+const anonSeen = await rpc('attendance_overrides', { p_show_ids: [AS] })
+const anonDupes = await rpc('claimed_duplicate_rsvps', { p_show_ids: [AS] })
+const memberEdit = await rest(`/show_attendance_entries?user_id=eq.${siA.id}`, { method: 'DELETE', token: uM.token })
+const serviceEdit = await rest(`/show_attendance_selections?user_id=eq.${siA.id}`, { method: 'DELETE', key: SEC })
+rec('LR-71', 'artist attendance authorization (MIG-035): no session, including the owner and an administrator, can execute either write function or write a table; only the secret key saves; owners read their own rows only; others learn the seen entries through the one function; anonymous callers get nothing; even the secret key cannot write the tables directly',
+  attempts.every(([, r]) => r.status === 401 || r.status === 403) && nothingWritten && saved.status === 200 && saved.json === 1 &&
+  JSON.stringify(readOwner) === '[1,199,1]' && JSON.stringify(readOther.slice(0, 2)) === '[0,0]' && JSON.stringify(readAdmin.slice(0, 2)) === '[0,0]' && readAnon.every((r) => r === 401) &&
+  seen.status === 200 && seen.json.length === 1 && seen.json[0].user_id === siA.id && seen.json[0].entry_ids.length === 199 && Object.keys(seen.json[0]).sort().join() === 'entry_ids,show_id,user_id' &&
+  anonSeen.status === 401 && anonDupes.status === 401 && memberEdit.status === 403 && serviceEdit.status === 403 && chosen(siA.id).length === 199,
+  `writes ${attempts.map(([, r]) => r.status).join()}, saved ${saved.status}, reads ${JSON.stringify([readOwner, readOther, readAdmin, readAnon])}, overrides ${seen.status}`)
+
+const staleState = await serverRpc('save_attendance_selection', saveBody(siA.id, ids.slice(0, 2), { p_state_version: 0 }))
+const staleLineup = await serverRpc('save_attendance_selection', saveBody(siA.id, ids.slice(0, 2), { p_lineup_revision: 0 }))
+const staleNoop = await serverRpc('save_attendance_selection', saveBody(siA.id, ids.slice(0, 199), { p_state_version: 0, p_lineup_revision: 0 }))
+// Six saves from one starting point, all different: exactly one may win.
+const base = saveBody(siA.id, [])
+const racedSaves = await Promise.all(Array.from({ length: 6 }, (_, i) => serverRpc('save_attendance_selection', { ...base, p_entry_ids: [ids[i]] })))
+const lineupBase = { list: sent(), revision: asRevision() }
+const racedLineups = await Promise.all(Array.from({ length: 6 }, (_, i) => writeAs(i % 2 ? uM.token : siA.token, [...lineupBase.list.slice(0, 20), { name: `Raced ${i}`, position: 'Local' }], lineupBase.revision)))
+rec('LR-72', 'conflicts and simultaneous requests: stale attendance and stale lineup are HTTP 409 and an unchanged stale save succeeds without writing; of six simultaneous saves of one selection exactly one wins, and of six simultaneous lineup edits from one revision exactly one wins',
+  staleState.status === 409 && message(staleState) === 'attendance_changed' && staleLineup.status === 409 && message(staleLineup) === 'lineup_changed' &&
+  staleNoop.status === 200 && staleNoop.json === 1 &&
+  racedSaves.filter((r) => r.status === 200).length === 1 && racedSaves.filter((r) => r.status === 409).length === 5 && counters(siA.id).version === 2 &&
+  racedLineups.filter((r) => r.status === 200).length === 1 && racedLineups.filter((r) => r.status === 409).length === 5 && asRevision() === lineupBase.revision + 1 && asEntries().length === 21,
+  `stale ${staleState.status}/${staleLineup.status}/${staleNoop.status}, saves ${racedSaves.map((r) => r.status).join()}, lineups ${racedLineups.map((r) => r.status).join()}`)
+
+// One side holds its transaction open on its own database session while the other runs through the Data API.
+const asServerSql = (body) => `begin; set local role service_role; ${body} select pg_sleep(1.5); commit;`
+const holdServer = async (body, apiCall) => {
+  const hold = psqlAsync(asServerSql(body))
+  await pause(500)
+  const started = Date.now()
+  const res = await apiCall()
+  const waited = Date.now() - started
+  await hold
+  return { res, waited }
+}
+const sqlSave = (b) => `select public.save_attendance_selection('${b.p_user}', '${b.p_show_id}', ${b.p_custom}, '{${b.p_entry_ids.join()}}', ${b.p_lineup_revision}, ${b.p_state_version}, ${b.p_award_version}, '${JSON.stringify(b.p_revoke)}');`
+const kept = () => asEntries().map((e) => e.id)
+// (1) A lineup edit is in flight: a selection save made against the old lineup waits, then is refused.
+let inFlight = saveBody(siA.id, [kept()[1]])
+const editFirst = await holdWhile(uM.id, `select public.set_show_lineup('${AS}', '${JSON.stringify([...sent(), { name: 'Added While Choosing', position: 'Local' }])}', ${asRevision()});`,
+  () => serverRpc('save_attendance_selection', inFlight))
+// (2) A selection save is in flight: a lineup edit waits for it, then applies; removing the chosen entry removes it from the selection.
+inFlight = saveBody(siA.id, [kept()[1]])
+const dropped = kept()[1]
+const saveHeld = await holdServer(sqlSave(inFlight), () => writeAs(uM.token, sent().filter((e) => e.entry_id !== dropped), inFlight.p_lineup_revision))
+const afterDrop = chosen(siA.id)
+// (3) Two saves of one member: the second waits and is told the selection moved.
+inFlight = saveBody(siA.id, [kept()[0]])
+const twoSaves = await holdServer(sqlSave(inFlight), () => serverRpc('save_attendance_selection', { ...inFlight, p_entry_ids: [kept()[2]] }))
+// (4) A badge is awarded while a removal list is being applied: the save waits, then must work the list out again.
+inFlight = saveBody(siA.id, [kept()[3]])
+const awardHeld = await holdServer(`select public.award_badges('${siA.id}', ${inFlight.p_state_version}, '[{"badge_key":"artist_fan","scope_year":2026}]');`,
+  () => serverRpc('save_attendance_selection', inFlight))
+// (5) A selection is saved while an evaluation is awarding: the awards computed from the old selection are not written.
+inFlight = saveBody(siA.id, [kept()[3]])
+const lateAward = await holdServer(sqlSave(inFlight), () => serverRpc('award_badges', { p_user: siA.id, p_state_version: inFlight.p_state_version, p_awards: [{ badge_key: 'diverse_taste_5' }] }))
+rec('LR-73', 'concurrency between real database sessions: a lineup edit makes a selection save wait and be refused; a selection save makes a lineup edit wait; a second save of the same member waits and is refused; a new award makes a save recompute its removals; a new selection makes an evaluation write nothing',
+  editFirst.res.status === 409 && message(editFirst.res) === 'lineup_changed' && editFirst.waited > 700 &&
+  saveHeld.res.status === 200 && saveHeld.waited > 700 && afterDrop.length === 0 &&
+  twoSaves.res.status === 409 && message(twoSaves.res) === 'attendance_changed' && twoSaves.waited > 700 &&
+  awardHeld.res.status === 409 && message(awardHeld.res) === 'badges_changed' && awardHeld.waited > 700 &&
+  lateAward.res.status === 200 && lateAward.res.json === false && lateAward.waited > 700 && Number(psql(`select count(*) from public.user_badges where badge_key = 'diverse_taste_5'`)) === 0,
+  `edit first ${editFirst.res.status} ${editFirst.waited} ms, save first ${saveHeld.res.status} ${saveHeld.waited} ms (left ${afterDrop.length}), two saves ${twoSaves.res.status}, award first ${awardHeld.res.status} ${message(awardHeld.res)}, late award ${lateAward.res.json}`)
+psql(`delete from public.shows where id = '${AS}'; delete from public.user_badges; delete from public.member_attendance_state`)
 
 // ---------------------------------------------------------------- Open
 const toOpen = await setMode(T, 'open', settings0.json.revision)

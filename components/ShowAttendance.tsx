@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { MemberIdentity } from '@/components/MemberIdentity'
-import { memberIdentityKey, rsvpStatusOptions } from '@/lib/rsvp-attendance'
+import { memberIdentityKey, rsvpLabel, rsvpStatusOptions } from '@/lib/rsvp-attendance'
 import type { RSVPSummary } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -16,13 +16,13 @@ export function ShowAttendance({ rsvps, isPast, variant }: {
     <div className="show-attendance" data-variant={variant} role="group" aria-label={isPast ? 'Attendance' : 'Group RSVPs'}>
       {groups.length === 0 ? (
         <p className="text-text-subtle">{isPast ? 'No attendance recorded' : 'No responses yet'}</p>
-      ) : groups.map(({ value, label, color }) => {
+      ) : groups.map(({ value, color }) => {
         const members = rsvps[value]
         const labelId = `${id}-${value}`
         return (
           <div key={value} className="show-attendance-group">
             <span id={labelId} className={cn('show-attendance-label', color)}>
-              {isPast && value === 'going' ? 'Went' : label} ({members.length})
+              {rsvpLabel(value, isPast)} ({members.length})
             </span>
             <ul role="list" aria-labelledby={labelId} className="show-attendance-members">
               {members.map((member, index) => (

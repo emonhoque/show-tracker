@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,6 +14,7 @@ import { ShowArtistsManager } from '@/components/ShowArtistsManager'
 import { VenueField } from '@/components/VenueField'
 import { TicketProviderField } from '@/components/TicketProviderField'
 import { SeriesField } from '@/components/SeriesField'
+import { needsSameActAnswer } from '@/lib/entities'
 
 interface EditShowModalProps {
   open: boolean
@@ -39,6 +41,10 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
   })
   const [createdSeries, setCreatedSeries] = useState<SeriesRef | null>(null)
   const [showArtists, setShowArtists] = useState<ShowArtist[]>([])
+  /** The stored lineup this edit started from, and its revision. The lineup is sent only when it differs. */
+  const [stored, setStored] = useState<{ artists: ShowArtist[]; revision: number | null }>({ artists: [], revision: null })
+  const [lineupConflict, setLineupConflict] = useState(false)
+  const [reloading, setReloading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [uploading, setUploading] = useState(false)
@@ -68,6 +74,8 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     })
     setCreatedSeries(null)
     setShowArtists(show.show_artists || [])
+    setStored({ artists: show.show_artists || [], revision: show.lineup_revision ?? null })
+    setLineupConflict(false)
     setSelectedFile(null)
     setPreviewUrl(show.poster_url || null)
   }
@@ -84,7 +92,16 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       return
     }
 
+    const lineupChanged = JSON.stringify(showArtists) !== JSON.stringify(stored.artists)
+    const unanswered = showArtists.find((entry) => entry.same_act === undefined
+      && needsSameActAnswer(stored.artists.find((before) => before.entry_id && before.entry_id === entry.entry_id), entry))
+    if (unanswered) {
+      setError(`Say whether “${unanswered.artist}” is the same act or a different one.`)
+      return
+    }
+
     setSaving(true)
+    setLineupConflict(false)
     try {
       // Upload poster if file is selected
       let posterUrl = formData.poster_url
@@ -111,11 +128,15 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       const response = await fetch(`/api/shows/${show.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...formData, poster_url: posterUrl, show_artists: showArtists })
+        body: JSON.stringify({
+          ...formData, poster_url: posterUrl,
+          ...(lineupChanged ? { show_artists: showArtists, lineup_revision: stored.revision } : {}),
+        })
       })
 
       if (!response.ok) {
         const errorData = await response.json()
+        if (response.status === 409 && errorData.reason === 'lineup') setLineupConflict(true)
         throw new Error(errorData.error || 'Could not update show')
       }
 
@@ -130,6 +151,25 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
         : message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  // After a conflict: take the lineup as it is now. The other fields keep what was typed.
+  const reloadLineup = async () => {
+    if (!show) return
+    setReloading(true)
+    try {
+      const response = await fetch(`/api/shows/${show.id}`, { cache: 'no-store' })
+      if (!response.ok) throw new Error('reload failed')
+      const fresh = await response.json() as Show
+      setShowArtists(fresh.show_artists || [])
+      setStored({ artists: fresh.show_artists || [], revision: fresh.lineup_revision ?? null })
+      setLineupConflict(false)
+      setError('')
+    } catch {
+      setError('Could not reload the lineup. Try again.')
+    } finally {
+      setReloading(false)
     }
   }
 
@@ -280,6 +320,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
             <ShowArtistsManager
               showArtists={showArtists}
               onArtistsChange={setShowArtists}
+              savedArtists={stored.artists}
             />
             
             {!isPast && (
@@ -336,6 +377,14 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
 
             {error && (
               <FieldError>{error}</FieldError>
+            )}
+            {lineupConflict && (
+              <Alert tone="warning">
+                <p>Reloading replaces your lineup changes with the current lineup. Everything else you typed stays.</p>
+                <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void reloadLineup()} loading={reloading}>
+                  Reload lineup
+                </Button>
+              </Alert>
             )}
           </div>
           

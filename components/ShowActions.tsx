@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { ArrowRight, Copy, Edit, Ellipsis, ExternalLink, Link2, ShoppingBag, Ticket, Trash2, Unlink } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import * as DropdownMenu from '@/components/ui/dropdown-menu'
+import { ArtistsSeen } from '@/components/ArtistsSeen'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
 import { ShareShowImage } from '@/components/ShareShowImage'
 import { ticketAction } from '@/lib/tickets'
@@ -26,6 +27,8 @@ interface ShowActionsProps {
   isAdmin?: boolean
   /** The show has a structured lineup (so the single Apple Music link is hidden). */
   hasLineup: boolean
+  /** A past show with a lineup that the member marked Going: offers "Artists Seen" (MAINT-09). */
+  canRecordArtists?: boolean
   loading?: boolean
   onCopyInfo: () => void
   onCopyLink: () => void
@@ -41,7 +44,7 @@ interface ShowActionsProps {
   onRemoveFromSeries?: (show: Show) => void
 }
 
-type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup'> & {
+type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists'> & {
   /** `top`: the card's mobile placement beside the title (MAINT-07.4), transparent until hovered. */
   placement?: 'row' | 'top'
 }
@@ -96,7 +99,7 @@ export function ShowActionsMenu({
  * title instead (ShowCard renders it there and CSS hides this one). Used by
  * ShowCard and the dev-only UI Kit.
  */
-export function ShowActions({ hasLineup, ...menu }: ShowActionsProps) {
+export function ShowActions({ hasLineup, canRecordArtists = false, ...menu }: ShowActionsProps) {
   const { show, isPast } = menu
   // The one existing Tickets action, made context-sensitive by the member's own ticket status (Phase 4A).
   const tickets = isPast ? null : ticketAction(show, show.myTicket)
@@ -109,6 +112,7 @@ export function ShowActions({ hasLineup, ...menu }: ShowActionsProps) {
       )}
       {!isPast && <ExportToCalendar show={show} />}
       <ShareShowImage show={show} />
+      {isPast && canRecordArtists && <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} />}
       {show.google_photos_url && isPast && (
         <ActionButton asChild>
           <a href={show.google_photos_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Photos</a>

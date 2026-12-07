@@ -3,8 +3,8 @@ import { BADGE_MAP, getBadgeImageUrl, projectedBadges, type ProjectedBadgeRow } 
 import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
 import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { Release } from '@/lib/types'
-import { artistAttendanceTotals } from '@/lib/artist-attendance'
-import { readAll, readLineups, lineupsByShow } from '@/lib/statistics-read'
+import { artistAttendanceTotals, entriesSeen } from '@/lib/artist-attendance'
+import { readAll, readLineups, lineupsByShow, readOverrides } from '@/lib/statistics-read'
 import { validTicketUrl } from './format'
 import { selectRecentBadges, selectUpcomingShows } from './selection'
 import type {
@@ -143,12 +143,16 @@ export async function fetchAttendance(db: Db, userId: string, now: Date): Promis
     .order('date_time', { ascending: false })
     .order('id', { ascending: true })
     .range(from, to), (row) => row.id)
-  const lineup = lineupsByShow(await readLineups(db, rows.map((row) => row.id)))
+  const ids = rows.map((row) => row.id)
+  const [entries, overrides] = await Promise.all([readLineups(db, ids), readOverrides(db, ids)])
+  const lineup = lineupsByShow(entries)
 
   const year = showYear(now)
   const tally = (shows: AttendedRow[]) => ({
     pastShows: shows.length,
-    uniqueArtists: artistAttendanceTotals(shows.map((show) => ({ lineup: lineup.get(show.id) ?? [] }))).uniqueArtists,
+    uniqueArtists: artistAttendanceTotals(shows.map((show) => ({
+      lineup: entriesSeen(lineup.get(show.id) ?? [], overrides.get(show.id)?.get(userId)),
+    }))).uniqueArtists,
   })
   return {
     year,

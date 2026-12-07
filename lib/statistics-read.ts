@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ArtistEntry } from '@/lib/artist-attendance'
+import type { ArtistEntry, Overrides, Selections } from '@/lib/artist-attendance'
 
 const PAGE = 500
 const CHUNK = 100
@@ -45,13 +45,13 @@ export async function readAll<T>(page: (from: number, to: number) => PromiseLike
   return rows
 }
 
-export interface StatisticsLineupRow extends ArtistEntry { show_id: string; slot: number; billing: string | null }
+export interface StatisticsLineupRow extends ArtistEntry { id: string; show_id: string; slot: number; billing: string | null; added_revision: number }
 
 export async function readLineups(db: SupabaseClient, showIds: readonly string[]): Promise<StatisticsLineupRow[]> {
   const rows: StatisticsLineupRow[] = []
   for (const ids of idChunks([...new Set(showIds)])) {
     rows.push(...await readAll<StatisticsLineupRow>((from, to) => db.from('show_lineup')
-      .select('show_id, slot, billed_name, billing, artist_id', { count: 'exact' }).in('show_id', ids)
+      .select('id, show_id, slot, billed_name, billing, artist_id, added_revision', { count: 'exact' }).in('show_id', ids)
       .order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`))
   }
   return rows
@@ -67,9 +67,64 @@ export function lineupsByShow(rows: readonly StatisticsLineupRow[]): Map<string,
   return result
 }
 
-export interface StatisticsRsvp { id: string; show_id: string; user_id: string | null; name: string | null; status: string | null }
+/**
+ * Artist selections as a signed-in member may know them (public.attendance_overrides, MIG-035): past shows, members who
+ * are Going, and only where a member did not see every artist. Everyone else is the default. Includes the caller's own.
+ */
+export async function readOverrides(db: SupabaseClient, showIds: readonly string[]): Promise<Overrides> {
+  const result = new Map<string, Map<string, ReadonlySet<string>>>()
+  for (const ids of idChunks([...new Set(showIds)])) {
+    const rows = await readAll<{ show_id: string; user_id: string; entry_ids: string[] }>((from, to) => db
+      .rpc('attendance_overrides', { p_show_ids: ids }, { count: 'exact' })
+      .order('show_id').order('user_id').range(from, to), (row) => `${row.show_id}:${row.user_id}`)
+    for (const row of rows) {
+      const members = result.get(row.show_id) ?? new Map<string, ReadonlySet<string>>()
+      members.set(row.user_id, new Set(row.entry_ids))
+      result.set(row.show_id, members)
+    }
+  }
+  return result
+}
 
-/** Separate paging avoids the independent row cap on embedded RSVP arrays. */
+/**
+ * One member's stored selections, for server code that works for a member without their session (the badge evaluator).
+ * The caller passes a client that may read the selection tables for that member and the member's authenticated id.
+ */
+export async function readSelections(db: SupabaseClient, userId: string): Promise<Selections> {
+  const customized = await readAll<{ show_id: string }>((from, to) => db.from('show_attendance_selections')
+    .select('show_id', { count: 'exact' }).eq('user_id', userId).order('show_id').range(from, to), (row) => row.show_id)
+  const result = new Map<string, Set<string>>(customized.map((row) => [row.show_id, new Set<string>()]))
+  const entries = await readAll<{ show_id: string; entry_id: string }>((from, to) => db.from('show_attendance_entries')
+    .select('show_id, entry_id', { count: 'exact' }).eq('user_id', userId)
+    .order('show_id').order('entry_id').range(from, to), (row) => `${row.show_id}:${row.entry_id}`)
+  for (const row of entries) result.get(row.show_id)?.add(row.entry_id)
+  return result
+}
+
+/**
+ * Confirmed duplicate RSVP ids (B-81). An account RSVP takes precedence over claimed legacy rows for the same show.
+ * Only row ids are returned; the identity claim and the stored RSVP history stay private.
+ */
+export async function readClaimedDuplicates(db: SupabaseClient, showIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const result = new Set<string>()
+  for (const ids of idChunks([...new Set(showIds)])) {
+    const rows = await readAll<{ rsvp_id: string }>((from, to) => db
+      .rpc('claimed_duplicate_rsvps', { p_show_ids: ids }, { count: 'exact' })
+      .order('rsvp_id').range(from, to), (row) => row.rsvp_id)
+    for (const row of rows) result.add(row.rsvp_id)
+  }
+  return result
+}
+
+export interface StatisticsRsvp {
+  id: string
+  show_id: string
+  user_id: string | null
+  name: string | null
+  status: 'going' | 'maybe' | 'not_going'
+}
+
+/** Complete, consistently projected RSVPs for both attendance lists and community statistics. */
 export async function readShowRsvps(db: SupabaseClient, showIds: readonly string[]): Promise<StatisticsRsvp[]> {
   const rows: StatisticsRsvp[] = []
   for (const ids of idChunks([...new Set(showIds)])) {
@@ -77,7 +132,30 @@ export async function readShowRsvps(db: SupabaseClient, showIds: readonly string
       .select('id, show_id, user_id, name, status', { count: 'exact' }).in('show_id', ids)
       .order('id').range(from, to), (row) => row.id))
   }
-  return rows
+  const duplicates = await readClaimedDuplicates(db, rows.filter((row) => !row.user_id && row.name).map((row) => row.show_id))
+  return rows.filter((row) => !duplicates.has(row.id))
+}
+
+export function rsvpsByShow(rows: readonly StatisticsRsvp[]): Map<string, StatisticsRsvp[]> {
+  const byShow = new Map<string, StatisticsRsvp[]>()
+  for (const rsvp of rows) {
+    const list = byShow.get(rsvp.show_id) ?? []
+    list.push(rsvp)
+    byShow.set(rsvp.show_id, list)
+  }
+  return byShow
+}
+
+/** Only the session owner's past Going shows that have unreviewed artist additions. */
+export async function readAttendanceReviewShows(db: SupabaseClient, showIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const result = new Set<string>()
+  for (const ids of idChunks([...new Set(showIds)])) {
+    const rows = await readAll<{ show_id: string }>((from, to) => db
+      .rpc('attendance_review_shows', { p_show_ids: ids }, { count: 'exact' })
+      .order('show_id').range(from, to), (row) => row.show_id)
+    for (const { show_id } of rows) result.add(show_id)
+  }
+  return result
 }
 
 export interface StatisticsMember { id: string; display_name: string; username: string | null; avatar_url: string | null }

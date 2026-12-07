@@ -473,7 +473,7 @@ function ThemeWorkshopFrame() {
           <SearchField value={query} onValueChange={setQuery} label="Search shows" placeholder="Search shows" className="min-w-0 flex-1" />
         </div>
         <ChipGroup label="RSVP status">
-          {([['going', 'Going'], ['maybe', 'Maybe'], ['not_going', 'Not Going']] as const).map(([key, label]) => (
+          {([['going', 'Going'], ['maybe', 'Maybe'], ['not_going', 'Not going']] as const).map(([key, label]) => (
             <FilterChip key={key} selected={Boolean(chips[key])} onClick={() => setChips((current) => ({ ...current, [key]: !current[key] }))}>{label}</FilterChip>
           ))}
         </ChipGroup>
@@ -502,7 +502,7 @@ function ThemeWorkshopFrame() {
             <div className="flex flex-wrap gap-2">
               <Badge variant="success" dot>Going</Badge>
               <Badge variant="warning" dot>Maybe</Badge>
-              <Badge dot>Not Going</Badge>
+              <Badge dot>Not going</Badge>
               <Badge variant="info">Info</Badge>
               <Badge variant="primary">Primary</Badge>
               <Badge variant="danger" dot>Revoked</Badge>

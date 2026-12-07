@@ -29,7 +29,7 @@ let failedMethod = null
 let responseCap = 1000
 const inArguments = new Map()
 const resetStore = () => {
-  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [], releases: [] }
+  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [], releases: [], member_attendance_state: [], show_attendance_selections: [], show_attendance_entries: [] }
   calls = []
   failedTable = null
   failedMethod = null
@@ -113,6 +113,27 @@ const handler = async (url, init) => {
     return Response.json(row)
   }
   if (table === 'rpc/member_badges') return Response.json([])
+  // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
+  if (table === 'rpc/claimed_duplicate_rsvps') return respond([], 200, '')
+  if (table === 'rpc/attendance_overrides') {
+    const wanted = new Set(JSON.parse(init.body).p_show_ids)
+    const rows = store.show_attendance_selections
+      .filter((s) => wanted.has(s.show_id) && store.rsvps.some((r) => r.show_id === s.show_id && r.user_id === s.user_id && r.status === 'going'))
+      .map((s) => ({ show_id: s.show_id, user_id: s.user_id, entry_ids: store.show_attendance_entries.filter((e) => e.show_id === s.show_id && e.user_id === s.user_id).map((e) => e.entry_id) }))
+    const from = Number(url.searchParams.get('offset') ?? 0)
+    const limit = Math.min(Number(url.searchParams.get('limit') ?? responseCap), responseCap)
+    return respond(rows.slice(from, from + limit), 200, '', rows.length)
+  }
+  if (table === 'rpc/award_badges') {
+    if (failedTable === 'user_badges' && failedMethod !== 'GET') return Response.json({ code: 'XX000', message: 'synthetic write failure' }, { status: 500 })
+    const { p_user, p_awards } = JSON.parse(init.body)
+    calls.push({ method: 'POST', table, params: url.searchParams, body: { p_user, p_awards } })
+    for (const award of p_awards) {
+      if (store.user_badges.some((r) => r.user_id === p_user && r.badge_key === award.badge_key && (r.scope_year ?? null) === (award.scope_year ?? null))) continue
+      store.user_badges.push({ id: crypto.randomUUID(), user_id: p_user, badge_key: award.badge_key, scope_year: award.scope_year ?? null, metadata: award.metadata ?? null, unlocked_at: new Date().toISOString() })
+    }
+    return Response.json(true)
+  }
   if (table === failedTable && (!failedMethod || failedMethod === (init?.method ?? 'GET'))) return Response.json({ code: 'XX000', message: 'synthetic read failure' }, { status: 500 })
   if (!(table in store)) throw new Error(`fake PostgREST: unknown table ${table}`)
   const method = init?.method ?? 'GET'
@@ -168,7 +189,7 @@ const stubs = {
     export const createSupabaseServerClient = async () => globalThis.routeTestSession.supabase
   `,
   // The badge engine keeps the secret-key client (E3); here it reads the same fake PostgREST as the session.
-  '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => ({ from: (...args) => globalThis.routeTestSession.supabase.from(...args) })',
+  '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => ({ from: (...args) => globalThis.routeTestSession.supabase.from(...args), rpc: (...args) => globalThis.routeTestSession.supabase.rpc(...args) })',
   '@/lib/auth/claims': 'export const claimLegacyIdentities = async () => {}',
   '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
   'server-only': '',
@@ -673,7 +694,7 @@ test('B-43: removing attendance keeps every expense visible, listed and counted 
     assert.equal(listed.my_status, null)
     assert.equal(listed.costs.length, 1)
     assert.equal(listed.total_cents, 6000)
-    assert.equal(showStatusLabel(true, listed.my_status), 'Not attended')
+    assert.equal(showStatusLabel(true, listed.my_status), 'Didn’t go')
     // The expense can still be read, edited and deleted from there.
     assert.equal((await json(await getShowCosts(req(`/api/shows/${a}/costs`), { params: Promise.resolve({ id: a }) }))).length, 1)
     assert.equal((await patchCost(req(`/api/costs/${cid(1)}`, 'PATCH', { amount_minor: 7000 }), { params: Promise.resolve({ costId: cid(1) }) })).status, 200)
@@ -713,7 +734,7 @@ test('B-43: My Shows lists a show by a Going RSVP or any expense only, and label
     assert.equal(labelled(list.past, c), null)
     assert.deepEqual(
       [[true, 'going'], [true, 'maybe'], [true, null], [false, 'going'], [false, 'maybe'], [false, 'not_going'], [false, null]].map(([past, st]) => showStatusLabel(past, st)),
-      [null, 'Not attended', 'Not attended', null, 'Maybe', 'Not Going', 'No RSVP'],
+      [null, 'Didn’t go', 'Didn’t go', null, 'Maybe', 'Not going', 'No RSVP'],
     )
   })
 })
@@ -851,7 +872,7 @@ test('financial privacy: amounts are concealed by default, including on a show c
     })))
   assert.ok(!concealed.includes('100.00') && !concealed.includes('60.00'), 'no amount is rendered while concealed')
   assert.match(concealed, /Hidden amount/)
-  assert.match(concealed, /Not attended/, 'the card says what the show is for the member')
+  assert.match(concealed, /Didn’t go/, 'the card says what the show is for the member')
   assert.match(concealed, /Missed Show/)
   // Without any provider the default is also concealed (fail closed).
   assert.ok(!renderToStaticMarkup(createElement(PrivateValue, null, '$100.00')).includes('100.00'))

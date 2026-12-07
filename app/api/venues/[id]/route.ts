@@ -4,6 +4,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { VENUE_COLUMNS, entityWriteError, venuePatchSchema } from '@/lib/entities'
 import { entityShowStats } from '@/lib/entity-stats'
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
+import { readShowRsvps, rsvpsByShow } from '@/lib/statistics-read'
 
 /** Bounded read: a venue page lists at most this many shows. */
 const MAX_SHOWS = 500
@@ -47,8 +48,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       console.error('Error reading venue shows:', showsError)
       return NextResponse.json({ error: 'Could not load venue shows' }, { status: 500 })
     }
-    const stats = entityShowStats((rows ?? []) as unknown as Parameters<typeof entityShowStats>[0], user.id)
-    const shows = await shapeShows(supabase, (rows ?? []) as unknown as Parameters<typeof shapeShows>[1], user.id)
+    const showRows = (rows ?? []) as unknown as Parameters<typeof shapeShows>[1]
+    const rsvps = await readShowRsvps(supabase, showRows.map((show) => show.id))
+    const byShow = rsvpsByShow(rsvps)
+    const stats = entityShowStats(showRows.map((show) => ({ ...show, rsvps: byShow.get(show.id) ?? [] })), user.id)
+    const shows = await shapeShows(supabase, showRows, user.id, rsvps)
     return NextResponse.json({ venue: data, stats, shows }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     console.error('Error in GET /api/venues/[id]:', error)

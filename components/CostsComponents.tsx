@@ -449,9 +449,9 @@ interface ShowCostsCardProps {
  */
 export function showStatusLabel(isPast: boolean, status: MyShowStatus): string | null {
   if (status === 'going') return null
-  if (isPast) return 'Not attended'
+  if (isPast) return 'Didn’t go'
   if (status === 'maybe') return 'Maybe'
-  if (status === 'not_going') return 'Not Going'
+  if (status === 'not_going') return 'Not going'
   return 'No RSVP'
 }
 

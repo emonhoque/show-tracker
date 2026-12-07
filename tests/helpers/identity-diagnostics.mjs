@@ -60,8 +60,8 @@ export async function identityDiagnosticChecks(db, ok) {
       ('Sam', null, null), ('sam ', null, null), ('rowan', null, null), ('Old Alex', '${uid(1)}', now());
     insert into public.rsvps (show_id, name, status) values
       ('${show(1)}', 'Sam', 'going'), ('${show(1)}', 'sam ', 'going'), ('${show(2)}', 'rowan', 'going'),
-      ('${show(1)}', 'Old Alex', 'going'), ('${show(2)}', 'Old Alex', 'going');
-    insert into public.rsvps (show_id, user_id, status) values ('${show(1)}', '${uid(1)}', 'going');
+      ('${show(1)}', 'Old Alex', 'going'), ('${show(2)}', 'Old Alex', 'going'), ('${show(4)}', 'Old Alex', 'going');
+    insert into public.rsvps (show_id, user_id, status) values ('${show(1)}', '${uid(1)}', 'going'), ('${show(4)}', '${uid(1)}', 'maybe');
     insert into public.show_costs (show_id, legacy_user_name, category, amount_minor) values ('${show(1)}', 'Never Seeded', 'ticket', 100);
   `)
 
@@ -100,6 +100,8 @@ export async function identityDiagnosticChecks(db, ok) {
   ok('an unclaimed name that matches a display name is ambiguous', one('unclaimed_name_matches_account', 'ambiguous', 'rowan')?.refs[0] === `account ${uid(2)}`)
   ok('claim leftovers are confirmed: counted twice where the account and the leftover are both Going, otherwise not attached',
     one('claimed_member_counted_twice', 'confirmed', 'Old Alex')?.occurrences == 1 && one('claimed_records_not_attached', 'confirmed', 'Old Alex')?.occurrences == 1)
+  ok('a claimed name Going while the account is not is ambiguous, and is neither counted twice nor reattached',
+    one('claimed_status_conflict', 'ambiguous', 'Old Alex')?.occurrences == 1 && one('claimed_status_conflict').refs[0].includes(show(4)))
   ok('a name missing from the legacy register is reported', one('legacy_name_not_registered', 'confirmed', 'Never Seeded'))
   ok('summary rows carry totals and finding counts without names or references',
     rows.filter((row) => row.finding === 'summary').every((row) => !row.original_names && !row.refs) &&

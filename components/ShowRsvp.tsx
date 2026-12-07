@@ -22,8 +22,8 @@ interface ShowRsvpProps {
 }
 
 /**
- * The member's own RSVP control for a show: Going / Maybe / Not Going toggle
- * buttons (or the single "I was there" toggle for past shows) and the optional
+ * The member's own RSVP control for a show: Going / Maybe / Not going toggle
+ * buttons (or the single "I went" toggle for past shows) and the optional
  * compact-row expander. Selecting the pressed button clears the response.
  */
 export function ShowRsvp({ isPast, status, loading = false, onChange, expand, children }: ShowRsvpProps) {
@@ -34,9 +34,9 @@ export function ShowRsvp({ isPast, status, loading = false, onChange, expand, ch
         <span id={hintId} className="sr-only">Select the active response again to clear it.</span>
         {isPast ? (
           <ActionButton type="button" className="show-rsvp-button" data-status="going"
-            aria-label="I was there" aria-pressed={status === 'going'} aria-describedby={hintId} disabled={loading}
+            aria-label="I went" aria-pressed={status === 'going'} aria-describedby={hintId} disabled={loading}
             onClick={() => onChange(status === 'going' ? null : 'going')}>
-            {status === 'going' ? 'Was there' : 'I was there'}
+            {status === 'going' ? 'Went' : 'I went'}
           </ActionButton>
         ) : (
           <div role="group" aria-label="Your RSVP" aria-describedby={hintId} className="show-rsvp-options">

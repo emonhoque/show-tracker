@@ -16,7 +16,7 @@ interface RSVPFilterProps {
 }
 
 const statuses = [
-  ['all', 'All statuses'], ['going', 'Going'], ['maybe', 'Maybe'], ['not_going', 'Not Going'],
+  ['all', 'All statuses'], ['going', 'Going'], ['maybe', 'Maybe'], ['not_going', 'Not going'],
 ]
 
 export function RSVPFilter({

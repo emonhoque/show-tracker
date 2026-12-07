@@ -13,6 +13,8 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { badgePermissionChecks } from '../helpers/badge-permissions.mjs'
 import { identityDiagnosticChecks } from '../helpers/identity-diagnostics.mjs'
+import { attendanceDatabaseChecks, attendanceUpgradeChecks } from '../helpers/attendance-database.mjs'
+import { attendanceApplicationChecks } from '../helpers/attendance-application.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
@@ -91,7 +93,7 @@ await db.exec(`
 ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 30)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 33)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -1155,7 +1157,7 @@ await db2.exec(STUBS)
 for (const file of files.filter((f) => f <= '20261205120000_user_badges_own_rows.sql')) await db2.exec(readFileSync(join(dir, file), 'utf8'))
 await db2.exec(`insert into public.shows (id, title, date_time, venue, time_local, ticket_url) values ('${S1}', 'Legacy', now() - interval '3 days', 'V', '20:00', 'https://example.test/t');
   insert into public.rsvps (show_id, name, status) values ('${S1}', 'Legacy Name', 'going')`)
-const digest = async () => sha(JSON.stringify([(await db2.query('select * from public.shows order by id')).rows, (await db2.query('select * from public.rsvps order by id')).rows]).replace(/,?"(ticket_provider|series_id|venue_id)":(null|"[0-9a-f-]{36}")/g, ''))
+const digest = async () => sha(JSON.stringify([(await db2.query('select * from public.shows order by id')).rows, (await db2.query('select * from public.rsvps order by id')).rows]).replace(/,?"(ticket_provider|series_id|venue_id|entry_id)":(null|"[0-9a-f-]{36}")/g, '').replace(/,"lineup_revision":0/g, ''))
 const legacyBefore = await digest()
 for (const file of files.filter((f) => f > '20261205120000_user_badges_own_rows.sql')) {
   try { await db2.exec(readFileSync(join(dir, file), 'utf8')); ok(`apply ${file} to a migrated database that already holds data`, true) } catch (e) { ok(`apply ${file} to a migrated database that already holds data`, false, e.message) }
@@ -1183,7 +1185,8 @@ const MIG28 = '20261205180000_show_series.sql'
 const PHASE6 = ['20261206000000_artist_identities.sql', '20261206010000_venue_identities.sql', '20261206020000_member_usernames.sql', '20261206030000_member_profiles.sql']
 const MAINT07 = ['20261206040000_member_badges_unlocked_secrets.sql', '20261206050000_member_preferences.sql']
 const BADGE_READ = '20261207051159_badge_lineup_read.sql'
-ok('MIG-024 through MIG-033 follow the immutable baseline chain in order', files.slice(-11).join() === [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ].join(), files.slice(-11).join())
+const MAINT09 = ['20261207120000_lineup_entry_ids.sql', '20261207130000_attendance_selections.sql']
+ok('MIG-024 through MIG-035 follow the immutable baseline chain in order', files.slice(-13).join() === [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09].join(), files.slice(-13).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
 // `contype <> 'n'` filter only hides NOT NULL constraints, which PGlite lists in pg_constraint and the hosted Postgres does not.
@@ -1600,9 +1603,9 @@ await as('authenticated', ALEX, async () => {
     saved[0].artist_id === spotifyIdentity.id && saved[0].spotify_id === 'spotifyActAAAAAAAAAAAA' && saved[0].image_url === 'https://i.scdn.co/image/x' &&
     saved[1].spotify_id === '' && saved[1].image_url === blob('artist.png') &&
     saved[2].spotify_url === '' && saved[2].spotify_id === '' && !('image_url' in saved[2]) && !('artist_id' in saved[2]) && saved[3].image_url === CUSTOM_IMG)
-  await expectError('an unknown position is refused', `select public.set_show_lineup('${LN}', '[{"name":"X","position":"Opener"}]')`, /billing position/)
-  await expectError('a missing artist is refused (no dead link)', `select public.set_show_lineup('${LN}', '[{"name":"X","position":"Support","artist_id":"00000000-0000-4000-8000-000000000999"}]')`, /no longer exists/)
-  await expectError('a lineup of more than 50 is refused', `select public.set_show_lineup('${LN}', '${JSON.stringify(Array.from({ length: 51 }, (_, i) => ({ name: 'A' + i, position: 'Support' })))}')`, /at most 50/)
+  await expectError('an unknown position is refused', `select public.set_show_lineup('${LN}', '[{"name":"X","position":"Opener"}]', (select lineup_revision from public.shows where id = '${LN}'))`, /billing position/)
+  await expectError('a missing artist is refused (no dead link)', `select public.set_show_lineup('${LN}', '[{"name":"X","position":"Support","artist_id":"00000000-0000-4000-8000-000000000999"}]', (select lineup_revision from public.shows where id = '${LN}'))`, /no longer exists/)
+  await expectError('a lineup of more than 200 is refused', `select public.set_show_lineup('${LN}', '${JSON.stringify(Array.from({ length: 201 }, (_, i) => ({ name: 'A' + i, position: 'Support' })))}')`, /at most 200/)
   await expectError('a missing show is refused', `select public.set_show_lineup('00000000-0000-4000-8000-000000000998', '[]')`, /Show not found/)
   ok('a refused save changes nothing (atomic)', (await q(`select count(*)::int c from public.show_lineup where show_id = '${LN}'`))[0].c === 4)
 })
@@ -1643,8 +1646,8 @@ await as('authenticated', ADMIN, async () => {
   await q(`select public.delete_unused_artist('${unused}')`)
   ok('an administrator deletes an unused identity', (await q(`select count(*)::int c from public.artists where id = '${unused}'`))[0].c === 0)
 })
-ok('delete_unused_artist is the only new SECURITY DEFINER function besides member_badges, with an empty search_path',
-  JSON.stringify((await q(`select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.proname in ('delete_unused_artist', 'member_badges', 'set_show_lineup', 'set_my_username', 'save_show') order by 1`)).map((r) => r.proname)) === '["delete_unused_artist","member_badges"]')
+ok('SECURITY DEFINER among these: delete_unused_artist, member_badges and the single lineup writer (MIG-034)',
+  JSON.stringify((await q(`select p.proname from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.proname in ('delete_unused_artist', 'member_badges', 'set_show_lineup', 'set_my_username', 'save_show') order by 1`)).map((r) => r.proname)) === '["delete_unused_artist","member_badges","set_show_lineup"]')
 
 console.log('Venue identities (MIG-030)')
 let venue
@@ -1665,7 +1668,7 @@ await as('authenticated', ADMIN, async () => {
 await as('anon', null, async () => { await expectError('anonymous callers cannot read venues', 'select * from public.venues', /permission denied/) })
 
 console.log('Atomic show save (save_show, B-54)')
-const saveShowSql = (id, show, lineup) => [`select * from public.save_show(${id ? `'${id}'` : 'null'}, $1::jsonb, $2::jsonb)`, [JSON.stringify(show), lineup === null ? null : JSON.stringify(lineup)]]
+const saveShowSql = (id, show, lineup) => [`select * from public.save_show(${id ? `'${id}'` : 'null'}, $1::jsonb, $2::jsonb, ${id ? `(select lineup_revision from public.shows where id = '${id}')` : 'null'})`, [JSON.stringify(show), lineup === null ? null : JSON.stringify(lineup)]]
 const runSave = (id, show, lineup) => q(...saveShowSql(id, show, lineup))
 const expectSaveError = async (name, id, show, lineup, re) => {
   try { await runSave(id, show, lineup); ok(name, false, '(no error)') }
@@ -1705,7 +1708,7 @@ await as('authenticated', ALEX, async () => {
   ok('... and the show details in the same call are rolled back', await unchanged())
   await expectSaveError('an edit whose lineup links a deleted artist is refused', atomic.id, { title: 'Must Not Stick' }, [{ name: 'X', position: 'Support', artist_id: GHOST }], /no longer exists/)
   ok('... and nothing of the edit is kept', await unchanged())
-  await expectSaveError('an edit with a lineup of more than 50 is refused', atomic.id, { title: 'Must Not Stick' }, Array.from({ length: 51 }, (_, i) => ({ name: 'A' + i, position: 'Support' })), /at most 50/)
+  await expectSaveError('an edit with a lineup of more than 200 is refused', atomic.id, { title: 'Must Not Stick' }, Array.from({ length: 201 }, (_, i) => ({ name: 'A' + i, position: 'Support' })), /at most 200/)
   await expectSaveError('an edit linking a deleted venue is refused', atomic.id, { title: 'Must Not Stick', venue_id: GHOST }, [], /shows_venue_id_fkey/)
   await expectSaveError('an edit linking a deleted series is refused', atomic.id, { title: 'Must Not Stick', series_id: GHOST }, [], /series_id_fkey/)
   await expectSaveError('an edit with an invalid date is refused', atomic.id, { title: 'Must Not Stick', date_time: 'not a date' }, [], /invalid input syntax/)
@@ -1733,7 +1736,7 @@ await as('anon', null, async () => {
 ok('after the refused calls the show is unchanged and no other show was created',
   (await q(`select title from public.shows where id = '${atomic.id}'`))[0].title === 'Atomic Show (edited)' &&
   (await q(`select count(*)::int c from public.shows where title in ('Hijack', 'Atomic Show') and id <> '${atomic.id}'`))[0].c === 0)
-const saveShowDef = (await q(`select p.prosecdef, p.proconfig, p.proacl::text acl from pg_proc p where p.oid = 'public.save_show(uuid, jsonb, jsonb)'::regprocedure`))[0]
+const saveShowDef = (await q(`select p.prosecdef, p.proconfig, p.proacl::text acl from pg_proc p where p.oid = 'public.save_show(uuid, jsonb, jsonb, integer)'::regprocedure`))[0]
 ok('save_show is SECURITY INVOKER with an empty search_path, executable by authenticated only',
   saveShowDef.prosecdef === false && JSON.stringify(saveShowDef.proconfig) === '["search_path=\\"\\""]' &&
   /authenticated=X/.test(saveShowDef.acl) && !/(^|[{,])=X/.test(saveShowDef.acl) && !/anon=/.test(saveShowDef.acl) && !/service_role=/.test(saveShowDef.acl),
@@ -1937,6 +1940,8 @@ ok('rerunning MIG-032 by mistake is refused and changes nothing', m07Rerun && aw
 
 // Equivalence of the two paths: the upgraded database equals a fresh install of the whole chain.
 await U.exec(readFileSync(join(dir, BADGE_READ), 'utf8'))
+console.log('MAINT-09 upgrade from the fifteen applied migrations')
+await attendanceUpgradeChecks(U, MAINT09.map((f) => ({ file: f, sql: readFileSync(join(dir, f), 'utf8') })), () => fingerprint(U, SCHEMA_DIGEST), ok)
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -1946,6 +1951,20 @@ ok('fresh install, upgrade and the main test database produce the same applicati
   await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(U, SCHEMA_DIGEST) && await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(db, SCHEMA_DIGEST), await fingerprint(fresh, SCHEMA_DIGEST))
 await fresh.close()
 await U.close()
+
+// Lineup entry identity, artist attendance, its authorization boundaries and badge writes (MAINT-09 Batch 2).
+console.log('Lineup entries and artist attendance (MIG-034, MIG-035)')
+const attendance = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
+await attendance.exec(STUBS)
+for (const file of files) await attendance.exec(readFileSync(join(dir, file), 'utf8'))
+await attendanceDatabaseChecks(attendance, ok)
+await attendance.close()
+console.log('Artist attendance through the application (MAINT-09)')
+const applied = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
+await applied.exec(STUBS)
+for (const file of files) await applied.exec(readFileSync(join(dir, file), 'utf8'))
+await attendanceApplicationChecks(applied, ok)
+await applied.close()
 
 // The read-only identity report (MAINT-09.3b) against its own synthetic database.
 console.log('Identity reconciliation report')

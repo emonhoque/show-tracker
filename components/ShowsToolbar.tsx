@@ -9,6 +9,7 @@ import { NativeSelect } from '@/components/ui/select'
 import { Switch } from '@/components/ui/form'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RSVPFilter } from '@/components/RSVPFilter'
+import { rsvpLabel } from '@/lib/rsvp-attendance'
 import type { MemberIdentity } from '@/lib/types'
 
 export type ShowSort = 'soonest' | 'latest'
@@ -112,9 +113,9 @@ export function ShowsToolbar({
       <div id={filtersId} className="show-filter-panel" data-open={filtersOpen ? '' : undefined}>
         <NativeSelect aria-label="Filter by your RSVP" value={myRsvpFilter} onChange={(event) => onMyRsvpFilterChange(event.target.value)} wrapperClassName="show-select show-select-rsvp">
           <option value="all">All RSVPs</option>
-          <option value="going">Going</option>
-          <option value="maybe">Maybe</option>
-          <option value="not_going">Not Going</option>
+          <option value="going">{rsvpLabel('going', viewingPast)}</option>
+          <option value="maybe">{rsvpLabel('maybe', viewingPast)}</option>
+          <option value="not_going">{rsvpLabel('not_going', viewingPast)}</option>
           <option value="none">No response</option>
         </NativeSelect>
         <NativeSelect aria-label="Sort shows" value={sort} wrapperClassName="show-select show-select-sort" onChange={(event) => {
