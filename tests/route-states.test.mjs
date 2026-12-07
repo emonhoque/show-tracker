@@ -796,6 +796,35 @@ const seriesCards = (view) => view.container.querySelectorAll('section.series-ca
 const shows = { '/api/shows/upcoming': json(upcomingFixture), '/api/shows/past': json(none) }
 const GROUPING_KEY = 'show-tracker-show-grouping'
 
+test('Shows: the upcoming and past filters ignore accents in titles, cities, venues and billed artists', async (t) => {
+  const upcoming = listShow(upcomingFixture[0].id, 'Éclair Night', '10', { city: 'Montréal', venue: 'Café Étoile', show_artists: [{ artist: 'Tiësto' }] })
+  const past = { ...upcoming, title: 'Éclair Rewind', date_time: '2000-01-10T01:00:00Z' }
+  await mount(t, page('app/shows/page.tsx'), {
+    '/api/shows/upcoming': json([upcoming, upcomingFixture[1]]),
+    '/api/shows/past': json({ ...none, shows: [past] }),
+  }, async (view) => {
+    const search = async (query) => {
+      const input = view.container.querySelector('input[type="search"]')
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(view.window.HTMLInputElement.prototype, 'value').set.call(input, query)
+        input.dispatchEvent(new view.window.Event('input', { bubbles: true }))
+      })
+    }
+    for (const query of ['ECLAIR', 'montreal', 'cafe etoile', 'Tie\u0308sto']) {
+      await search(query)
+      assert.deepEqual(cards(view), ['Éclair Night'], query)
+    }
+    await search('night montreal')
+    assert.deepEqual(cards(view), [], 'a phrase still has to match within a single field')
+
+    await selectTab(view, 'Past')
+    await search('tiesto')
+    assert.deepEqual(cards(view), ['Éclair Rewind'])
+    await search('missing')
+    assert.deepEqual(cards(view), [])
+  }, { [GROUPING_KEY]: 'off' })
+})
+
 test('Shows: shows of one series are one collapsed card, the count is still of shows, and expanding reveals the real cards', async (t) => {
   await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
     assert.match(view.text(), /3 upcoming shows/, 'stats count individual shows, not cards')

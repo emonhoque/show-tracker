@@ -29,6 +29,7 @@ import { useIsClient, useIsOnline } from '@/lib/hooks/browser-state'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
 import { useShowGrouping } from '@/lib/hooks/use-show-grouping'
 import { groupForList } from '@/lib/series'
+import { normalizeSearchText } from '@/lib/search'
 import { Spinner } from '@/components/ui/spinner'
 import './shows.css'
 
@@ -297,13 +298,11 @@ export default function ShowsPage() {
   }
 
   const filterBySearch = (shows: Show[], query: string): Show[] => {
-    if (!query.trim()) return shows
-    const q = query.toLowerCase()
+    const q = normalizeSearchText(query)
+    if (!q) return shows
     return shows.filter(show =>
-      show.title.toLowerCase().includes(q) ||
-      show.city.toLowerCase().includes(q) ||
-      show.venue.toLowerCase().includes(q) ||
-      show.show_artists?.some(a => a.artist.toLowerCase().includes(q))
+      [show.title, show.city, show.venue].some(field => normalizeSearchText(field).includes(q)) ||
+      show.show_artists?.some(a => normalizeSearchText(a.artist).includes(q))
     )
   }
 

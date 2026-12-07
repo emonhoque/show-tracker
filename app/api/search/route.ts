@@ -18,13 +18,13 @@ export async function GET(request: NextRequest) {
 
     const { data, error } = await supabase.rpc('global_search', { p_query: parsed.data })
     if (error || !data) {
-      // The code and message only: what the member typed stays out of the log.
-      console.error('Global search failed:', error?.code, error?.message)
+      // Backend messages and exception objects may contain the search text.
+      console.error('Global search RPC failed:', error?.code)
       return NextResponse.json({ error: 'Search failed' }, { status: 500, headers: PRIVATE })
     }
     return NextResponse.json({ groups: searchGroups(data as SearchRows) }, { headers: PRIVATE })
-  } catch (error) {
-    console.error('Error in GET /api/search:', error)
+  } catch {
+    console.error('Unexpected failure in GET /api/search')
     return NextResponse.json({ error: 'Internal server error' }, { status: 500, headers: PRIVATE })
   }
 }

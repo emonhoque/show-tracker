@@ -35,6 +35,7 @@ const applied = {
   '20261207051159_badge_lineup_read.sql': '867b71712b92d82b547e2d506494d2d4c657deb088d679770efd140d5c298d11',
   '20261207120000_lineup_entry_ids.sql': '591c911ca54426fc130686cd39df9fadabed402cdbdb51706830e693cce9f226',
   '20261207130000_attendance_selections.sql': '5138d2d2e03b007dff2129bf5022f2a1af618082117fe15fe5464e1fea3bd5a8',
+  '20261207140000_global_search.sql': '53938f76c33ae9b2c1cc36b463f35f6b3e4bf3e74cde059cd034f77f0fa4e949',
 }
 
 const digest = (name) => createHash('sha256')

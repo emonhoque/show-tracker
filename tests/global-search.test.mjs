@@ -83,12 +83,18 @@ test('search: results carry a name, one line, a trusted image and a canonical ad
   assert.ok(groups.every((group) => group.more === false))
 })
 
-test('search: a database failure answers generically and the log holds nothing the member typed', async (t) => {
+test('search: RPC failures and thrown errors keep query text out of responses and logs', async (t) => {
   const logged = []
   t.mock.method(console, 'error', (...args) => logged.push(args.join(' ')))
-  answer = { data: null, error: { code: '42883', message: 'function public.global_search(text) does not exist', details: 'privatequery' } }
+  answer = { data: null, error: { code: '22023', message: 'Invalid value: privatequery', details: 'privatequery' } }
   const response = await route.GET(request('privatequery'))
   assert.equal(response.status, 500)
   assert.deepEqual(await response.json(), { error: 'Search failed' })
-  assert.ok(logged.length && !logged.join().includes('privatequery'))
+
+  t.mock.method(globalThis.searchSession.supabase, 'rpc', async () => { throw new Error('Request failed for privatequery') })
+  const unexpected = await route.GET(request('privatequery'))
+  assert.equal(unexpected.status, 500)
+  assert.deepEqual(await unexpected.json(), { error: 'Internal server error' })
+  assert.equal(logged.length, 2)
+  assert.ok(!logged.join().includes('privatequery'))
 })
