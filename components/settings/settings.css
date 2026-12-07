@@ -13,7 +13,6 @@
 }
 
 .settings-nav nav { width: 100%; }
-.settings-admin-toggle, .settings-admin-children { display: none; }
 .settings-admin-content { min-width: 0; container: settings-admin / inline-size; }
 .settings-admin-columns { display: grid; align-items: start; gap: 24px; }
 @container settings-admin (min-width: 50rem) {
@@ -342,7 +341,6 @@
     display: none;
   }
 
-  .settings-admin-directory-link { display: none; }
   .settings-nav .settings-admin-toggle { display: flex; width: 100%; justify-content: flex-start; }
   .settings-nav .settings-admin-toggle .settings-row-chevron { display: block; margin-left: auto; }
   .settings-admin-children:not([hidden]) { display: grid; padding-left: 20px; }

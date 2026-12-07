@@ -471,7 +471,9 @@ test('the account menu replaces the direct Settings link in the desktop navigati
   assert.deepEqual([...menu.matchAll(/<(?:User|Settings|Palette|LogOut) aria-hidden="true" \/>([A-Za-z ]+?)(?:<|\{)/g)].map((m) => m[1].trim()).sort(), ['Appearance', 'My profile', 'Settings'])
   assert.match(menu, /href="\/my-profile"/)
   assert.match(menu, /href=\{settingsHref\('appearance'\)\}/)
-  assert.match(menu, /useActionState\(signOut/)
+  assert.match(menu, /useActionState\(/)
+  assert.match(menu, /requestUnsavedExitDecision\(\)/)
+  assert.match(menu, /await signOut\(\)/)
   assert.doesNotMatch(menu, /DropdownMenuSub|SegmentedControl|AppearancePicker|is_admin|Light|Dark/)
   for (const file of ['../components/AppNavigation.tsx', '../components/home/HomeHeader.tsx']) {
     const source = read(file)

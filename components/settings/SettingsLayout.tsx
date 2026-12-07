@@ -22,8 +22,8 @@ const icons: Record<(typeof settingsSections)[number]['id'], LucideIcon> = {
 
 /**
  * The Settings frame (MAINT-08.3). One category list serves both layouts: a sidebar beside the open category from
- * 760px, and below that a directory whose rows open one category view with a way back. CSS chooses the layout, so a
- * resize keeps the page, its category and any unsaved input.
+ * 760px, and below that a directory whose rows open one category view with a way back. Only the Administration
+ * control changes with the media query; the workspace and unsaved editors stay mounted through a resize.
  */
 export function SettingsLayout({ section, showAdministration, unsaved, onNavigate, children }: {
   /** The category in the URL, or null for the directory (the first category beside the sidebar). */
@@ -54,26 +54,27 @@ export function SettingsLayout({ section, showAdministration, unsaved, onNavigat
               const Icon = icons[id]
               return (
                 <li key={id}>
-                  {id === 'administration' && (
+                  {id === 'administration' && sidebar ? (
                     <Button variant="ghost" className="settings-row settings-nav-link settings-admin-toggle"
                       aria-expanded={expanded} aria-controls="settings-admin-navigation" onClick={() => setExpanded(!expanded)}>
                       <span className="settings-row-icon" aria-hidden="true"><Icon /></span>
                       <span className="settings-row-label">Administration</span>
                       <ChevronDown aria-hidden="true" className={`settings-row-chevron ${expanded ? 'rotate-180' : ''}`} />
                     </Button>
+                  ) : (
+                    <Link href={settingsHref(id)} prefetch={false} className="settings-row settings-nav-link" data-section={id}
+                      aria-current={current === id ? 'page' : undefined}
+                      onNavigate={(event) => { event.preventDefault(); onNavigate(id) }}>
+                      <span className="settings-row-icon" aria-hidden="true"><Icon /></span>
+                      <span className="settings-row-text">
+                        <span className="settings-row-label">{label}</span>
+                        <span className="settings-row-desc">{summary}</span>
+                      </span>
+                      {unsaved?.includes(id) && <Badge variant="warning">Unsaved</Badge>}
+                      <ChevronRight aria-hidden="true" className="settings-row-chevron" />
+                    </Link>
                   )}
-                  <Link href={settingsHref(id)} prefetch={false} className={`settings-row settings-nav-link${id === 'administration' ? ' settings-admin-directory-link' : ''}`} data-section={id}
-                    aria-current={current === id ? 'page' : undefined}
-                    onNavigate={(event) => { event.preventDefault(); onNavigate(id) }}>
-                    <span className="settings-row-icon" aria-hidden="true"><Icon /></span>
-                    <span className="settings-row-text">
-                      <span className="settings-row-label">{label}</span>
-                      <span className="settings-row-desc">{summary}</span>
-                    </span>
-                    {unsaved?.includes(id) && <Badge variant="warning">Unsaved</Badge>}
-                    <ChevronRight aria-hidden="true" className="settings-row-chevron" />
-                  </Link>
-                  {id === 'administration' && (
+                  {id === 'administration' && sidebar && (
                     <ul id="settings-admin-navigation" className="settings-admin-children" hidden={!expanded}>
                       {administrationSections.map((entry) => (
                         <li key={entry.id}>

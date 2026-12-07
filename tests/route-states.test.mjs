@@ -82,17 +82,24 @@ const json = (body, status = 200) => Response.json(body, { status })
 const pending = () => new Promise(() => {})
 
 /** Mounts a page in jsdom; `routes` maps a pathname to a handler (given the request init and URL) returning a Response (or a pending promise); `storage` seeds localStorage before the first render. */
-async function mount(t, loadPage, routes, run, storage = {}) {
+async function mount(t, loadPage, routes, run, storage = {}, viewportWidth = 390) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
   const { window } = dom
   window.HTMLElement.prototype.scrollIntoView ??= () => {}
   for (const [key, value] of Object.entries(storage)) window.localStorage.setItem(key, value)
   class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return [] } }
+  const mediaListeners = new Set()
   const globals = {
     window, document: window.document, Element: window.Element, HTMLElement: window.HTMLElement, Node: window.Node,
     IS_REACT_ACT_ENVIRONMENT: true, getComputedStyle: window.getComputedStyle.bind(window),
     requestAnimationFrame: window.requestAnimationFrame.bind(window), cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
-    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }),
+    matchMedia: (query) => ({
+      get matches() { return query === '(min-width: 760px)' && viewportWidth >= 760 },
+      addEventListener(_event, listener) { mediaListeners.add(listener) },
+      removeEventListener(_event, listener) { mediaListeners.delete(listener) },
+      addListener(listener) { mediaListeners.add(listener) },
+      removeListener(listener) { mediaListeners.delete(listener) },
+    }),
     IntersectionObserver: Observer, ResizeObserver: Observer, MutationObserver: window.MutationObserver,
     localStorage: window.localStorage, sessionStorage: window.sessionStorage, CustomEvent: window.CustomEvent, Event: window.Event,
   }
@@ -132,6 +139,13 @@ async function mount(t, loadPage, routes, run, storage = {}) {
     container, requests, settle, window,
     text: () => container.textContent.replace(/\s+/g, ' '),
     has: (selector) => container.querySelector(selector) !== null,
+    async resize(width) {
+      await act(async () => {
+        viewportWidth = width
+        for (const listener of [...mediaListeners]) listener()
+      })
+      await settle()
+    },
     async click(label) {
       const button = [...container.querySelectorAll('button')].find((candidate) => candidate.textContent.trim() === label || candidate.getAttribute('aria-label') === label)
       assert.ok(button, `no "${label}" button in: ${container.textContent.replace(/\s+/g, ' ').slice(0, 300)}`)
@@ -549,7 +563,7 @@ test('the Apple Music link renders for a show with an Apple Music URL and no lin
   await mount(t, actions({ show: { ...show, apple_music_url: null } }), {}, async (view) => assert.equal(appleLink(view), undefined, 'hidden without a URL'))
 })
 
-test('Administrator pages: access check, loading, empty and error states with a retry', async (t) => {
+test('Server-authorized administrator content: loading, empty and error states with a retry', async (t) => {
   const admin = json({ ...profile, is_admin: true })
   const pages = [
     { path: 'app/my-profile/invitations/admin/InvitationsAdmin.tsx', api: '/api/invitations/admin', loading: /Loading invitations/, empty: /No invitations yet/, failed: /Could not load invitations/, ok: { invitations: [] } },
@@ -572,10 +586,11 @@ test('Administrator pages: access check, loading, empty and error states with a 
       assert.match(view.text(), entry.empty)
       assert.ok(!view.has('[role="alert"]'))
     })
-    // The access check itself failing is an error with a retry, not a blank page.
+    // Profile chrome is independent of leaf authorization. A failed chrome read must not suppress the
+    // server-authorized route slot (including its redirects/errors) or prevent management from loading.
     await mount(t, adminPage(entry.path), { '/api/profile': failure, [entry.api]: json(entry.ok) }, async (view) => {
-      assert.match(alertText(view), /Your profile could not be loaded/)
-      assert.ok(!view.has('[data-slot="state-panel"]:not([role="alert"])'), 'no list is rendered without access')
+      assert.match(view.text(), entry.empty)
+      assert.equal(view.container.querySelector('.settings-admin-toggle'), null)
     })
   }
 })
@@ -1264,10 +1279,38 @@ test('Integrated administration keeps the shared Settings and Profile navigation
       await act(async () => toggle.click())
       assert.equal(toggle.getAttribute('aria-expanded'), 'true')
       assert.equal(view.container.querySelector('a.settings-back').getAttribute('href'), '/my-profile/settings/admin')
-    })
-    await mount(t, adminPage(`app/my-profile/${folder}/admin/${file}.tsx`), { '/api/profile': json(memberProfile), [api]: () => assert.fail('a member must never request administrative records') }, async (view) => {
-      assert.doesNotMatch(view.text(), /Create invitation|Search artists|Badge catalog|Invitation history/)
-      assert.equal(view.container.querySelector('.settings-admin-toggle'), null)
+    }, {}, 1440)
+    // Member/signed-out denial is exercised against the actual server leaves above. Mounting their raw
+    // client content bypasses that boundary and would not represent an application entry point.
+  }
+})
+
+test('Settings: Administration is one mobile directory row or one desktop disclosure through live breakpoint changes', async (t) => {
+  for (const who of [adminProfile, memberProfile]) {
+    await mount(t, settingsPage, settingsRoutes(who), async (view) => {
+      const shell = view.container.querySelector('.settings')
+      const profileReads = view.requests.filter((url) => url === '/api/profile').length
+      for (const width of [320, 390, 759, 760, 1440, 390, 760, 320]) {
+        await view.resize(width)
+        const mobile = width < 760
+        assert.equal(view.container.querySelectorAll('.settings-admin-toggle').length, who.is_admin && !mobile ? 1 : 0, `${width}px disclosure`)
+        assert.equal(view.container.querySelectorAll(category('administration')).length, who.is_admin && mobile ? 1 : 0, `${width}px directory row`)
+        assert.equal(view.container.querySelectorAll('#settings-admin-navigation').length, who.is_admin && !mobile ? 1 : 0)
+        assert.equal(view.container.querySelectorAll('.settings-nav > nav > ul > li').length, who.is_admin ? 4 : 3)
+        assert.equal(view.container.querySelector('.settings'), shell, 'resize retains the workspace')
+        if (who.is_admin && mobile) {
+          assert.ok(view.has(`${category('administration')} .settings-row-desc`))
+          assert.ok(view.has(`${category('administration')} .settings-row-chevron`))
+        }
+      }
+      assert.equal(view.requests.filter((url) => url === '/api/profile').length, profileReads)
+      if (who.is_admin) {
+        await follow(view, category('administration'))
+        assert.equal(view.window.location.pathname, '/my-profile/settings/admin')
+        assert.equal(view.container.querySelectorAll('.settings-rows > li').length, 3)
+        await follow(view, 'a.settings-back')
+        assert.equal(view.window.location.pathname, '/my-profile/settings')
+      }
     })
   }
 })
@@ -1532,6 +1575,7 @@ test('Settings workspace: normal and administrative path changes retain the shel
     await view.click('Edit bio')
     await type(view, view.container.querySelector('#settings-bio'), 'Retain through canonical paths')
     const shell = view.container.querySelector('.settings')
+    await view.click('Administration')
     for (const id of ['privacy', 'registration', 'invitations', 'secret-badges', 'appearance', 'account']) {
       await follow(view, category(id))
       assert.equal(view.container.querySelector('.settings'), shell)
@@ -1539,5 +1583,5 @@ test('Settings workspace: normal and administrative path changes retain the shel
       assert.ok(!view.window.document.querySelector('[role="dialog"]'), 'a mounted draft needs no discard prompt')
     }
     assert.equal(view.requests.filter((path) => path === '/api/profile').length, 1)
-  })
+  }, {}, 1440)
 })

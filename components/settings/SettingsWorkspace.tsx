@@ -103,7 +103,9 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
       <SettingsLayout section={section} showAdministration={ready?.is_admin === true}
         unsaved={communityUnsaved ? ['account'] : []} onNavigate={navigate}>
         {opened.map((id) => <div key={id} hidden={id !== shown}>{panel(id)}</div>)}
-        <div hidden={!administration}>{administration && needsProfile((own) => own.is_admin ? children : null)}</div>
+        {/* Keep the route slot rendered so Next can process leaf redirects and errors even for directory routes.
+            Each administrative leaf authorizes its server content before this client workspace receives it. */}
+        <div hidden={!administration}>{children}</div>
       </SettingsLayout>
 
       <ConfirmDialog
