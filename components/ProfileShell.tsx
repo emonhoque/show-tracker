@@ -13,8 +13,7 @@ interface ProfileShellProps {
  * Badges, Recap, Settings): the subsection tabs are the sticky mobile
  * header (the active tab already labels the page, so there's no separate
  * visible title), at the same desktop content width Shows/Music use.
- * Nested admin/detail pages (e.g. badges/admin, invitations/admin) don't
- * use this -- they keep their own PageHeader with a back arrow.
+ * Settings administration reuses this shell through AdminWorkspaceLayout.
  */
 export function ProfileShell({ title, mainClassName, children }: ProfileShellProps) {
   return (

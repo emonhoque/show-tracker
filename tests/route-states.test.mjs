@@ -18,20 +18,38 @@ const reactUrl = JSON.stringify(import.meta.resolve('react')) // data: stubs can
 const stubs = {
   'server-only': '',
   'next/navigation': `
-    const router = { push() {}, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path) }, refresh() {}, back() {}, prefetch() {} } // stable, like Next's: pages list it as an effect dependency
+    import { useSyncExternalStore } from ${reactUrl}
+    const router = { push(path) { (globalThis.routeStatesPushed ??= []).push(path) }, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path) }, refresh() {}, back() {}, prefetch() {} } // stable, like Next's: pages list it as an effect dependency
     export const useRouter = () => router
     export const usePathname = () => '/'
-    export const useSearchParams = () => new URLSearchParams(globalThis.routeStatesSearch ?? '')
+    // Like Next's: history.pushState, replaceState and popstate re-render the readers of the query string.
+    const subscribe = (change) => {
+      for (const method of ['pushState', 'replaceState']) {
+        const native = window.History.prototype[method]
+        window.history[method] = function (...args) { native.apply(this, args); window.dispatchEvent(new window.Event('popstate')) }
+      }
+      window.addEventListener('popstate', change)
+      return () => window.removeEventListener('popstate', change)
+    }
+    export const useSearchParams = () => new URLSearchParams(useSyncExternalStore(subscribe, () => globalThis.routeStatesSearch ?? window.location.search))
     export const redirect = () => { throw new Error('redirect') }`,
   'next/link': `import { createElement } from ${reactUrl}
-    export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
+    export default function Link({ href, children, prefetch, onNavigate, onClick, ...rest }) {
+      const click = (event) => {
+        onClick?.(event)
+        if (event.defaultPrevented || !onNavigate) return
+        event.preventDefault()
+        onNavigate({ preventDefault() {} })
+      }
+      return createElement('a', { href: String(href), onClick: click, ...rest }, children)
+    }`,
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt, onError }) { return createElement('img', { src: String(src), alt, onError }) }`,
   '@/components/ui/toast': 'export const useToast = () => ({ showToast(toast) { (globalThis.routeStatesToasts ??= []).push(toast) } })',
   '@/components/PWAFeatures': 'export const PWAFeatures = () => null',
   '@/app/auth/actions': 'export const signOut = async () => {}',
   // Only the Registration Settings server-render test uses these.
-  '@/lib/admin': 'export const requireAdmin = async () => ({ ok: true, userId: "fixture-admin" })',
+  '@/lib/admin': 'export const requireAdmin = async () => globalThis.routeStatesAccess ?? ({ ok: true, userId: "fixture-admin" })',
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ supabase: {}, user: null }); export const createSupabaseServerClient = async () => ({ rpc: async (name) => globalThis.routeStatesRpc(name) })',
 }
 const inRepo = (url) => url.startsWith(root.href) && !url.includes('/node_modules/')
@@ -532,8 +550,8 @@ test('the Apple Music link renders for a show with an Apple Music URL and no lin
 test('Administrator pages: access check, loading, empty and error states with a retry', async (t) => {
   const admin = json({ ...profile, is_admin: true })
   const pages = [
-    { path: 'app/my-profile/invitations/admin/page.tsx', api: '/api/invitations/admin', loading: /Loading invitations/, empty: /No invitations yet/, failed: /Could not load invitations/, ok: { invitations: [] } },
-    { path: 'app/my-profile/badges/admin/page.tsx', api: '/api/badges/admin', loading: /Loading badge catalog/, empty: /No secret badges yet/, failed: /Could not load badges/, ok: { definitions: [] } },
+    { path: 'app/my-profile/invitations/admin/InvitationsAdmin.tsx', api: '/api/invitations/admin', loading: /Loading invitations/, empty: /No invitations yet/, failed: /Could not load invitations/, ok: { invitations: [] } },
+    { path: 'app/my-profile/badges/admin/BadgesAdmin.tsx', api: '/api/badges/admin', loading: /Loading badge catalog/, empty: /No secret badges yet/, failed: /Could not load badges/, ok: { definitions: [] } },
   ]
   for (const entry of pages) {
     await mount(t, page(entry.path), { '/api/profile': admin, [entry.api]: pending }, async (view) => {
@@ -660,11 +678,12 @@ test('the Skip to content link is the first stop in the app shell and every shel
     assert.ok(view.container.querySelector('nav[aria-label="Primary"]'), 'the navigation still follows it')
   })
   // Each page rendered inside the shell names its own <main>, so each must carry the anchor target.
-  for (const file of ['components/home/HomeDashboard.tsx', 'app/music/page.tsx', 'app/shows/page.tsx', 'components/ProfileShell.tsx', 'components/AdminWorkspace.tsx']) {
+  for (const file of ['components/home/HomeDashboard.tsx', 'app/music/page.tsx', 'app/shows/page.tsx', 'components/ProfileShell.tsx']) {
     const source = readFileSync(new URL(file, root), 'utf8')
     assert.equal(source.match(/<main\b/g)?.length, 1, `${file} has one main landmark`)
     assert.match(source, /<main id="main-content" tabIndex=\{-1\}/, `${file} main is the skip-link target`)
   }
+  assert.match(readFileSync(new URL('components/AdminWorkspace.tsx', root), 'utf8'), /<ProfileShell/, 'administration inherits the same main landmark and skip target')
 })
 
 // --- MAINT-03: device-local Detailed/Compact (DEC-106) ---------------------------------------------------------
@@ -1119,4 +1138,220 @@ test('Series field: archived series (every date started) stay out of the list un
     assert.equal(chosen, OLD_A.id)
   })
   await mount(t, field({}), routes([ACTIVE, EMPTY]), async (view) => assert.ok(!toggle(view), 'nothing archived: no extra control'))
+})
+
+// ---- Settings categories (MAINT-08.3) --------------------------------------------------------------------------------
+
+const settingsPage = page('app/my-profile/settings/page.tsx')
+const memberProfile = { ...profile, username: 'fixture', bio: 'Synthetic bio.' }
+const adminProfile = { ...memberProfile, is_admin: true }
+const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/profile/expense-visibility': json({ show_expenses_by_default: false }) })
+const adminHrefs = ['/my-profile/settings/registration', '/my-profile/invitations/admin', '/my-profile/badges/admin']
+
+const categoryLinks = (view) => [...view.container.querySelectorAll('.settings-nav-link')].map((link) => link.dataset.section)
+const visibleHeadings = (view) => [...view.container.querySelectorAll('h2')].filter((heading) => !heading.closest('[hidden]')).map((heading) => heading.textContent)
+const adminLinks = (view) => [...view.container.querySelectorAll('a')].map((link) => link.getAttribute('href')).filter((href) => adminHrefs.includes(href))
+async function follow(view, selector) {
+  const link = view.window.document.querySelector(selector)
+  assert.ok(link, 'no link ' + selector)
+  await act(async () => { link.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
+  await view.settle()
+}
+const category = (id) => `.settings-nav-link[data-section="${id}"]`
+async function go(view, query) {
+  await act(async () => { view.window.history.pushState(null, '', '/my-profile/settings' + query) })
+  await view.settle()
+}
+async function type(view, field, value) {
+  const setter = Object.getOwnPropertyDescriptor(view.window.HTMLTextAreaElement.prototype, 'value').set
+  await act(async () => {
+    setter.call(field, value)
+    field.dispatchEvent(new view.window.Event('input', { bubbles: true }))
+  })
+}
+
+test('Settings: each category has a URL; the directory shows no category in the address; unknown values are dropped', async (t) => {
+  await mount(t, settingsPage, settingsRoutes(memberProfile), async (view) => {
+    assert.deepEqual(categoryLinks(view), ['account', 'appearance', 'privacy'])
+    assert.equal(view.container.querySelector('.settings').dataset.view, 'directory')
+    assert.deepEqual(visibleHeadings(view), ['Account'])
+    for (const [id, title] of [['appearance', 'Appearance'], ['privacy', 'Privacy'], ['account', 'Account']]) {
+      await follow(view, category(id))
+      assert.equal(view.window.location.search, '?section=' + id)
+      assert.equal(view.container.querySelector('.settings').dataset.view, 'category')
+      assert.deepEqual(visibleHeadings(view), [title])
+    }
+    for (const query of ['?section=nonsense', '?section=']) {
+      await go(view, query)
+      assert.equal(view.window.location.search, '', query + ' is removed')
+      assert.equal(view.container.querySelector('.settings').dataset.view, 'directory')
+    }
+    await go(view, '?section=privacy')
+    assert.deepEqual(visibleHeadings(view), ['Privacy'])
+    assert.match(view.text(), /Other members never see your expenses/)
+  })
+})
+
+test('Settings: a saved #appearance link opens Appearance', async (t) => {
+  const bookmarked = async () => {
+    window.history.replaceState(null, '', '/my-profile/settings#appearance')
+    return settingsPage()
+  }
+  await mount(t, bookmarked, settingsRoutes(memberProfile), async (view) => {
+    assert.equal(view.window.location.search + view.window.location.hash, '?section=appearance')
+    assert.deepEqual(visibleHeadings(view), ['Appearance'])
+  })
+})
+
+test('Settings: legacy Community profile links open the consolidated Account with identity, editing, visibility and sign out', async (t) => {
+  await mount(t, async () => {
+    window.history.replaceState(null, '', '/my-profile/settings?section=community-profile')
+    return settingsPage()
+  }, settingsRoutes(memberProfile), async (view) => {
+    assert.equal(view.window.location.search, '?section=account')
+    assert.deepEqual(visibleHeadings(view), ['Account'])
+    assert.ok(view.has('#settings-bio'))
+    assert.match(view.text(), /Fixture Member/)
+    assert.match(view.text(), /Never your email, tickets or expenses/)
+    assert.doesNotMatch(view.text(), /Your name and photo are changed under/)
+    for (const label of ['Edit profile', 'Save username', 'Save bio', 'Sign out']) {
+      assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === label), label)
+    }
+    assert.ok(view.has('a[href="/members/fixture"]'))
+    const account = view.container.querySelector('.settings-card')
+    assert.ok(account.querySelector('#settings-bio').compareDocumentPosition(account.querySelector('.settings-signout')) & view.window.Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+})
+
+test('Integrated administration pages authorize on the server before returning management components', async () => {
+  for (const path of ['app/my-profile/settings/registration/page.tsx', 'app/my-profile/invitations/admin/page.tsx', 'app/my-profile/badges/admin/page.tsx']) {
+    const Page = (await import(new URL(path, root).href)).default
+    for (const status of [401, 403]) {
+      globalThis.routeStatesAccess = { ok: false, response: { status } }
+      await assert.rejects(() => Page({ searchParams: Promise.resolve({}) }), /redirect/)
+    }
+  }
+  delete globalThis.routeStatesAccess
+})
+
+test('Integrated administration keeps the shared Settings and Profile navigation, highlights its destination and expands on direct entry', async (t) => {
+  for (const [file, id, api, data] of [
+    ['InvitationsAdmin', 'invitations', '/api/invitations/admin', { invitations: [] }],
+    ['BadgesAdmin', 'secret-badges', '/api/badges/admin', { definitions: [] }],
+  ]) {
+    const folder = id === 'invitations' ? 'invitations' : 'badges'
+    await mount(t, page(`app/my-profile/${folder}/admin/${file}.tsx`), { '/api/profile': json(adminProfile), [api]: json(data) }, async (view) => {
+      assert.equal(view.container.querySelectorAll('main#main-content').length, 1)
+      assert.ok(view.has('nav[aria-label="Profile"]'))
+      assert.equal(view.container.querySelector(`${category(id)}[aria-current="page"]`)?.textContent, id === 'invitations' ? 'Invitations' : 'Secret badges')
+      const toggle = view.container.querySelector('.settings-admin-toggle')
+      assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+      assert.ok(!view.container.querySelector('#settings-admin-navigation').hidden)
+      await act(async () => toggle.click())
+      assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+      assert.ok(view.container.querySelector('#settings-admin-navigation').hidden)
+      await act(async () => toggle.click())
+      assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+      assert.equal(view.container.querySelector('a.settings-back').getAttribute('href'), '/my-profile/settings?section=administration')
+    })
+    await mount(t, page(`app/my-profile/${folder}/admin/${file}.tsx`), { '/api/profile': json(memberProfile), [api]: () => assert.fail('a member must never request administrative records') }, async (view) => {
+      assert.doesNotMatch(view.text(), /Create invitation|Search artists|Badge catalog|Invitation history/)
+      assert.equal(view.container.querySelector('.settings-admin-toggle'), null)
+    })
+  }
+})
+
+test('Settings: Administration is listed and rendered for administrators only, also by direct URL', async (t) => {
+  const direct = async () => {
+    window.history.replaceState(null, '', '/my-profile/settings?section=administration')
+    return settingsPage()
+  }
+  await mount(t, direct, settingsRoutes(memberProfile), async (view) => {
+    assert.ok(!categoryLinks(view).includes('administration'))
+    assert.equal(view.window.location.search, '', 'a member is returned to the directory')
+    assert.deepEqual(adminLinks(view), [])
+    assert.doesNotMatch(view.text(), /Registration settings|Secret badges/)
+  })
+  await mount(t, direct, settingsRoutes(adminProfile), async (view) => {
+    assert.ok(categoryLinks(view).includes('administration'))
+    assert.equal(view.window.location.search, '?section=administration')
+    assert.ok(adminHrefs.every((href) => adminLinks(view).includes(href)))
+  })
+  // Nothing administrative appears while the role is unknown.
+  await mount(t, direct, { '/api/profile': failure }, async (view) => {
+    assert.deepEqual(adminLinks(view), [])
+    assert.match(alertText(view), /Your profile could not be loaded/)
+  })
+})
+
+test('Settings: unsaved Account edits survive switching categories and are confirmed before leaving', async (t) => {
+  globalThis.routeStatesPushed = []
+  await mount(t, settingsPage, settingsRoutes(memberProfile), async (view) => {
+    const doc = view.window.document
+    const bio = () => view.container.querySelector('#settings-bio')
+    const marked = () => /Unsaved/.test(view.container.querySelector(category('account')).textContent)
+    const leaving = () => /Discard unsaved changes/.test(doc.body.textContent)
+    const press = async (label) => {
+      const button = [...doc.querySelectorAll('button')].find((entry) => entry.textContent.trim() === label)
+      await act(async () => { button.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+      await view.settle()
+    }
+    await follow(view, category('account'))
+    assert.ok(!marked())
+    await type(view, bio(), 'A draft that is not saved.')
+    assert.ok(marked())
+    await follow(view, category('privacy'))
+    await follow(view, category('account'))
+    assert.equal(bio().value, 'A draft that is not saved.')
+    assert.ok(!leaving(), 'switching categories never asks')
+
+    await follow(view, 'a[href="/members/fixture"]')
+    assert.ok(leaving())
+    await press('Keep editing')
+    assert.ok(!leaving())
+    assert.equal(bio().value, 'A draft that is not saved.')
+    assert.deepEqual(globalThis.routeStatesPushed, [])
+
+    await follow(view, 'a[href="/members/fixture"]')
+    await press('Discard changes')
+    assert.deepEqual(globalThis.routeStatesPushed, ['/members/fixture'])
+
+    await type(view, bio(), 'Synthetic bio.')
+    assert.ok(!marked(), 'typing back the saved value is not a change')
+  })
+  delete globalThis.routeStatesPushed
+})
+
+test('Account: drafts are protected before administration and sign-out; bio failure keeps input and successful retry clears the marker', async (t) => {
+  let fail = true
+  const writes = []
+  const routes = { ...settingsRoutes(adminProfile), '/api/profile/bio': (init) => {
+    writes.push(JSON.parse(init.body))
+    return fail ? json({ error: 'Save refused' }, 500) : json({ bio: 'My saved bio.' })
+  } }
+  await mount(t, settingsPage, routes, async (view) => {
+    await follow(view, category('account'))
+    await type(view, view.container.querySelector('#settings-bio'), 'My saved bio.')
+    await follow(view, 'a[href="/my-profile/settings/registration"]')
+    assert.match(view.window.document.querySelector('[role="dialog"]').textContent, /Discard unsaved changes/)
+    const keepEditing = async () => {
+      const button = [...view.window.document.querySelectorAll('[role="dialog"] button')].find((entry) => entry.textContent.trim() === 'Keep editing')
+      await act(async () => button.click())
+      await view.settle()
+    }
+    await keepEditing()
+    await view.click('Sign out')
+    assert.match(view.window.document.querySelector('[role="dialog"]').textContent, /Discard changes and sign out/)
+    await keepEditing()
+    assert.equal(view.container.querySelector('#settings-bio').value, 'My saved bio.')
+    await view.click('Save bio')
+    assert.match(alertText(view), /Save refused/)
+    assert.equal(view.container.querySelector('#settings-bio').value, 'My saved bio.')
+    assert.match(view.container.querySelector(category('account')).textContent, /Unsaved/)
+    fail = false
+    await view.click('Save bio')
+    assert.match(view.text(), /Bio saved/)
+    assert.doesNotMatch(view.container.querySelector(category('account')).textContent, /Unsaved/)
+    assert.deepEqual(writes, [{ bio: 'My saved bio.' }, { bio: 'My saved bio.' }])
+  })
 })

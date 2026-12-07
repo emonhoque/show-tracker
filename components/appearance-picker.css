@@ -13,6 +13,16 @@
   letter-spacing: -0.01em;
 }
 
+/* The compact layout spaces the heading and its status like its other parts. */
+.appearance[data-variant='compact'] .appearance-header {
+  display: contents;
+}
+
+/* Focused by script when Settings opens the category; a heading is not a control, so it gets no ring. */
+.appearance-heading:focus {
+  outline: none;
+}
+
 .appearance-status {
   margin-top: 2px;
   color: var(--muted-foreground);

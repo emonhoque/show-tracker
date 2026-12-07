@@ -1,23 +1,21 @@
 'use client'
 
-import { useState } from 'react'
-import Link from 'next/link'
-import { ChevronRight } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/input'
 import { UsernameField } from '@/components/UsernameField'
 import { BIO_MAX, bioLength } from '@/lib/member-profile'
-import { memberPath } from '@/lib/entities'
 
-// Settings → Community profile (MAINT-01 and Phase 6A). The owner changes their username and biography here; nobody
+// Settings → Account (MAINT-01, Phase 6A and MAINT-08.3). The owner changes their username and biography here; nobody
 // else can. A previous username keeps redirecting to this member and can never be claimed by anyone else.
 
-export function CommunityProfileSettings({ userId, username: savedUsername, bio: savedBio, onSaved }: {
-  userId: string
+export function CommunityProfileSettings({ username: savedUsername, bio: savedBio, onSaved, onDirtyChange }: {
   username: string | null
   bio: string | null
   onSaved: (change: { username?: string; bio?: string | null }) => void
+  /** Whether either field differs from what is saved. */
+  onDirtyChange?: (dirty: boolean) => void
 }) {
   const [username, setUsername] = useState(savedUsername ?? '')
   const [usernameStatus, setUsernameStatus] = useState<string | null>(null)
@@ -33,6 +31,9 @@ export function CommunityProfileSettings({ userId, username: savedUsername, bio:
   const usernameBlocked = !usernameChanged || !normalized || ['taken', 'reserved', 'invalid', 'checking'].includes(usernameStatus ?? '')
   const bioCount = bioLength(bio.trim())
   const bioChanged = (bio.trim() || null) !== (savedBio ?? null)
+  const dirty = usernameChanged || bioChanged
+
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
 
   const saveUsername = async () => {
     setUsernameError('')
@@ -75,15 +76,7 @@ export function CommunityProfileSettings({ userId, username: savedUsername, bio:
   }
 
   return (
-    <section aria-labelledby="community-profile-heading" className="settings-card settings-community">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="community-profile-heading" className="settings-heading">Community profile</h2>
-        <Link href={memberPath({ userId, username: savedUsername })} className="settings-inline-link">
-          View profile<ChevronRight aria-hidden="true" className="size-4" />
-        </Link>
-      </div>
-      <p className="text-sm text-muted-foreground">Signed-in members see your profile: name, photo, username, bio, shows, statistics and badges. Never your email, tickets or expenses.</p>
-
+    <div className="settings-form">
       <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); if (!usernameBlocked) void saveUsername() }}>
         <UsernameField value={username} onChange={setUsername} current={savedUsername} onAvailability={setUsernameStatus}
           disabled={usernameBusy} error={usernameError || undefined} />
@@ -110,6 +103,6 @@ export function CommunityProfileSettings({ userId, username: savedUsername, bio:
         </div>
       </form>
       <p role="status" className={status ? 'text-sm text-muted-foreground' : 'sr-only'}>{status}</p>
-    </section>
+    </div>
   )
 }

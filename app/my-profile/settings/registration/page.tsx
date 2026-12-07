@@ -20,8 +20,8 @@ export default async function RegistrationSettingsPage({ searchParams }: PagePro
   const [supabase, { page }] = await Promise.all([createSupabaseServerClient(), searchParams])
 
   return (
-    <AdminWorkspaceLayout title="Registration settings" description="Choose who can create a Show Tracker account.">
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(19rem,0.75fr)_minmax(0,1.25fr)]">
+    <AdminWorkspaceLayout section="registration" title="Registration settings" description="Choose who can create a Show Tracker account.">
+      <div className="settings-admin-columns">
         <Suspense fallback={<AdminRecordsLoading label="Loading registration settings" />}>
           <RegistrationPolicy supabase={supabase} />
         </Suspense>

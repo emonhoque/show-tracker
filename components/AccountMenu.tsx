@@ -13,10 +13,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { settingsHref } from '@/lib/settings-sections'
 import { cn } from '@/lib/utils'
-
-/** Where the Appearance menu item lands: the id of the Appearance section on the Settings page. */
-export const appearanceSectionHash = '#appearance'
 
 const itemClass = 'min-h-[var(--control-height)] px-3'
 
@@ -65,7 +63,7 @@ export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassNa
           <Link href="/my-profile/settings"><Settings aria-hidden="true" />Settings</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className={itemClass}>
-          <Link href={`/my-profile/settings${appearanceSectionHash}`}><Palette aria-hidden="true" />Appearance</Link>
+          <Link href={settingsHref('appearance')}><Palette aria-hidden="true" />Appearance</Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <form action={signOutAction}>

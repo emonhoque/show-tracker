@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Ticket, BarChart3, Trophy, ShoppingBag, Settings } from 'lucide-react'
+import { administrationSections, settingsPath } from '@/lib/settings-sections'
 
 const TABS = [
   { href: '/my-profile', label: 'My Shows', icon: Ticket },
@@ -16,7 +17,7 @@ const TABS = [
 /** The dev-only UI Kit uses local navigation to preview each active state. */
 export function ProfileTabs({ preview }: { preview?: { activePath: string; onSelect: (path: string) => void } } = {}) {
   const currentPath = usePathname()
-  const pathname = preview?.activePath ?? currentPath
+  const pathname = preview?.activePath ?? (administrationSections.some(({ href }) => href === currentPath) ? settingsPath : currentPath)
   const activeRef = useRef<HTMLAnchorElement>(null)
 
   // Bring the active tab into view when the scrollable tab strip doesn't fit

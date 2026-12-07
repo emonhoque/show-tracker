@@ -1,22 +1,26 @@
 'use client'
 
-import { useState, useActionState } from 'react'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useOwnProfile } from '@/lib/hooks/use-own-profile'
-import { signOut } from '@/app/auth/actions'
+import { ChevronRight } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
-import { EditProfileDialog, type EditableProfile } from '@/components/EditProfileDialog'
-import { ProfileAvatarPreview } from '@/components/ProfileAvatar'
-import { ProfileShell } from '@/components/ProfileShell'
 import { CommunityProfileSettings } from '@/components/CommunityProfileSettings'
+import type { EditableProfile } from '@/components/EditProfileDialog'
 import { ExpenseVisibilitySettings } from '@/components/ExpenseVisibilitySettings'
-import { Button } from '@/components/ui/button'
+import { ProfileShell } from '@/components/ProfileShell'
+import { AccountSettings } from '@/components/settings/AccountSettings'
+import { AdminLinks } from '@/components/settings/AdminLinks'
+import { useSettingsFocus, useSettingsSection, useUnsavedGuard } from '@/components/settings/navigation'
+import { SettingsLayout, SettingsPanel } from '@/components/settings/SettingsLayout'
+import { Card } from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
-import { Mail, Shield, ChevronRight, LogOut, UserRoundPlus } from 'lucide-react'
+import { memberPath } from '@/lib/entities'
 import { useIsClient } from '@/lib/hooks/browser-state'
-import './settings.css'
+import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { defaultSettingsSection, settingsPath, type SettingsSection } from '@/lib/settings-sections'
 
 interface Profile extends EditableProfile {
   id: string
@@ -25,114 +29,97 @@ interface Profile extends EditableProfile {
   bio: string | null
 }
 
-// Administrative destinations. Each is also protected server-side; this list
-// only decides what an administrator sees, and it is rendered for
-// administrators only.
-const ADMIN_LINKS = [
-  {
-    href: '/my-profile/settings/registration',
-    label: 'Registration settings',
-    description: 'Choose who can create a Show Tracker account.',
-    icon: UserRoundPlus,
-  },
-  {
-    href: '/my-profile/invitations/admin',
-    label: 'Invitations',
-    description: 'Invite new members and review pending invitations.',
-    icon: Mail,
-  },
-  {
-    href: '/my-profile/badges/admin',
-    label: 'Secret badges',
-    description: 'Create and maintain secret artist badges.',
-    icon: Shield,
-  },
-] as const
-
 export default function ProfileSettingsPage() {
   const mounted = useIsClient()
   const router = useRouter()
-  const { profile, setProfile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
-  const [profileStatus, setProfileStatus] = useState('')
-  const [signOutError, signOutAction, signingOut] = useActionState(signOut, '')
+  const { profile, setProfile, loadFailed, retry } = useOwnProfile<Profile>()
+  const ready = mounted ? profile : null
+  const { section, navigate } = useSettingsSection(ready ? ready.is_admin : null)
+  const [communityUnsaved, setCommunityUnsaved] = useState(false)
+  const { leavingTo, stay } = useUnsavedGuard(communityUnsaved)
+  useSettingsFocus(section)
 
-  const ready = mounted && profile
+  // A category is mounted when first opened and then stays mounted, hidden, so switching never drops what was typed.
+  const shown = section ?? defaultSettingsSection
+  const [opened, setOpened] = useState<readonly SettingsSection[]>([shown])
+  if (!opened.includes(shown)) setOpened([...opened, shown])
+
+  const needsProfile = (content: (profile: Profile) => ReactNode) => {
+    if (ready) return content(ready)
+    if (loadFailed) return <ErrorState title="Your profile could not be loaded" description="Check your connection and try again." onRetry={retry} />
+    return (
+      <div className="settings-skeleton" aria-hidden="true">
+        <Skeleton className="h-14 rounded-card" />
+        <Skeleton className="h-10 rounded-control" />
+      </div>
+    )
+  }
+
+  const panel = (id: SettingsSection) => {
+    switch (id) {
+      case 'account':
+        return (
+          <SettingsPanel section={id} title="Account" description="Your sign-in on this device, and the name and photo your group sees."
+            action={ready && (
+              <Link href={memberPath({ userId: ready.id, username: ready.username })} className="settings-inline-link">
+                View profile<ChevronRight aria-hidden="true" className="size-4" />
+              </Link>
+            )}>
+            {needsProfile((own) => (
+              <AccountSettings profile={own} unsaved={communityUnsaved}
+                onKeepEditing={() => document.getElementById('settings-bio')?.focus()}
+                onSaved={(updated) => setProfile((previous) => previous ? { ...previous, ...updated } : previous)}>
+                <p className="settings-note">Signed-in members see your profile: name, photo, username, bio, shows, statistics and badges. Never your email, tickets or expenses.</p>
+                <CommunityProfileSettings username={own.username} bio={own.bio} onDirtyChange={setCommunityUnsaved}
+                  onSaved={(change) => setProfile((previous) => previous ? { ...previous, ...change } : previous)} />
+              </AccountSettings>
+            ))}
+          </SettingsPanel>
+        )
+      case 'appearance':
+        // The picker brings its own heading and sync status.
+        return (
+          <section aria-labelledby="appearance-heading">
+            <Card className="settings-card settings-appearance">
+              <AppearancePicker />
+            </Card>
+          </section>
+        )
+      case 'privacy':
+        return (
+          <SettingsPanel section={id} title="Privacy" description="What you see of your own spending.">
+            {needsProfile(() => <ExpenseVisibilitySettings />)}
+          </SettingsPanel>
+        )
+      case 'administration':
+        return (
+          <SettingsPanel section={id} title="Administration" description="Manage who can join and the secret badges.">
+            {needsProfile((own) => (own.is_admin ? <AdminLinks /> : null))}
+          </SettingsPanel>
+        )
+    }
+  }
 
   return (
-    <ProfileShell title="Settings" mainClassName="settings-layout">
-      {/* Account: identity, role, and the sign-out action in one section.
-          Sign-out sits below a divider so it reads as an account action, not
-          as one of the preferences. */}
-      <section aria-labelledby="account-heading" className="settings-card settings-account">
-        <h2 id="account-heading" className="settings-heading">Account</h2>
-        {ready ? (
-          <>
-            <div className="settings-identity">
-              <ProfileAvatarPreview name={profile.display_name} url={profile.avatar_url} />
-              <div className="settings-identity-text">
-                <p className="settings-name">{profile.display_name}</p>
-                <span className="settings-role">{profile.is_admin ? 'Administrator' : 'Member'}</span>
-              </div>
-              <EditProfileDialog profile={profile} onSaved={(updated) => {
-                setProfile({ ...profile, ...updated })
-                setProfileStatus('Profile updated.')
-                router.refresh() // the account menu in the navigation shows the saved name and photo
-              }} />
-            </div>
-            <p role="status" className={profileStatus ? 'text-sm text-muted-foreground' : 'sr-only'}>{profileStatus}</p>
+    <ProfileShell title="Settings" mainClassName="settings-main">
+      <SettingsLayout section={section} showAdministration={ready?.is_admin === true}
+        unsaved={communityUnsaved ? ['account'] : []} onNavigate={navigate}>
+        {opened.map((id) => <div key={id} hidden={id !== shown}>{panel(id)}</div>)}
+      </SettingsLayout>
 
-            <form action={signOutAction} className="settings-signout">
-              <div className="settings-signout-text">
-                <p>Sign out</p>
-                <span>End your session on this device.</span>
-              </div>
-              <Button type="submit" variant="outline" disabled={signingOut}>
-                <LogOut aria-hidden="true" />
-                {signingOut ? 'Signing out…' : 'Sign out'}
-              </Button>
-              {signOutError && <p role="alert" className="settings-error">{signOutError}</p>}
-            </form>
-          </>
-        ) : profileFailed ? (
-          <ErrorState title="Your profile could not be loaded" description="Check your connection and try again." onRetry={retryProfile} />
-        ) : (
-          <div className="settings-skeleton" aria-hidden="true">
-            <Skeleton className="h-14 rounded-card" />
-            <Skeleton className="h-10 rounded-control" />
-          </div>
-        )}
-      </section>
-
-      {ready && (
-        <CommunityProfileSettings userId={profile.id} username={profile.username} bio={profile.bio}
-          onSaved={(change) => setProfile({ ...profile, ...change })} />
-      )}
-
-      {ready && <ExpenseVisibilitySettings />}
-
-      <section id="appearance" aria-labelledby="appearance-heading" className="settings-card settings-appearance">
-        <AppearancePicker />
-      </section>
-
-      {ready && profile.is_admin && (
-        <section aria-labelledby="admin-heading" className="settings-card settings-admin">
-          <h2 id="admin-heading" className="settings-heading">Administration</h2>
-          <ul className="settings-rows">
-            {ADMIN_LINKS.map(({ href, label, description, icon: Icon }) => (
-              <li key={href}>
-                <Link href={href} className="settings-row">
-                  <span className="settings-row-icon" aria-hidden="true"><Icon className="w-4 h-4" /></span>
-                  <span className="settings-row-text">
-                    <span className="settings-row-label">{label}</span>
-                    <span className="settings-row-desc">{description}</span>
-                  </span>
-                  <ChevronRight aria-hidden="true" className="settings-row-chevron" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <ConfirmDialog
+        open={leavingTo !== null}
+        onOpenChange={(open) => { if (!open) stay() }}
+        title="Discard unsaved changes?"
+        description="Your profile has changes that are not saved."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        onConfirm={() => {
+          const target = leavingTo ?? settingsPath
+          stay()
+          router.push(target)
+        }}
+      />
     </ProfileShell>
   )
 }

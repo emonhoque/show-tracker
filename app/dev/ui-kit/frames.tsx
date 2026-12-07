@@ -35,6 +35,10 @@ import { Tabs } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
 import { MerchCard } from '@/components/MerchCard'
 import { SeriesCard } from '@/components/SeriesCard'
+import { AppearancePicker } from '@/components/AppearancePicker'
+import { AdminLinks } from '@/components/settings/AdminLinks'
+import { SettingsLayout, SettingsPanel } from '@/components/settings/SettingsLayout'
+import { administrationSections, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import { ShowCalendar } from '@/components/ShowCalendar'
 import { showMonthOf } from '@/lib/show-calendar'
 import { matchesSearch } from '@/lib/search'
@@ -577,11 +581,33 @@ function ThemeWorkshopFrame() {
   )
 }
 
+/** The Settings layout with local category state. Only Appearance and Administration need no account. */
+function SettingsFrame() {
+  const [section, setSection] = useState<SettingsSection | null>(null)
+  const shown = section ?? 'account'
+  return (
+    <main className="profile-page">
+      <ProfileTabs preview={{ activePath: '/my-profile/settings', onSelect: () => setSection(null) }} />
+      <SettingsLayout section={section} showAdministration unsaved={['account']} onNavigate={setSection}>
+        {shown === 'appearance' ? (
+          <Card className="settings-card settings-appearance"><AppearancePicker headingId="appearance-heading" /></Card>
+        ) : (
+          <SettingsPanel section={shown} title={[...settingsSections, ...administrationSections].find(({ id }) => id === shown)!.label}
+            description={shown === 'administration' ? 'Manage who can join and the secret badges.' : 'This preview has no account, so the category has no controls.'}>
+            {shown === 'administration' && <AdminLinks />}
+          </SettingsPanel>
+        )}
+      </SettingsLayout>
+    </main>
+  )
+}
+
 const frames: Record<FrameName, () => ReactNode> = {
   'page-header': PageHeaderFrame,
   'shows-toolbar': ShowsToolbarFrame,
   'music-toolbar': MusicToolbarFrame,
   'profile-nav': ProfileNavFrame,
+  settings: SettingsFrame,
   'merch-toolbar': MerchToolbarFrame,
   'card-actions': CardActionsFrame,
   'show-cards': ShowCardsFrame,

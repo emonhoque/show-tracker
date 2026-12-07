@@ -4,6 +4,7 @@ export const frameNames = [
   'shows-toolbar',
   'music-toolbar',
   'profile-nav',
+  'settings',
   'merch-toolbar',
   'card-actions',
   'show-cards',

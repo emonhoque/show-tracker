@@ -1,51 +1,133 @@
-/* Settings: Account, Community profile, Privacy, Appearance, and (administrators
-   only) Administration. Mobile stacks them in that order. From 1024px, Appearance takes the wide
-   main column and Account / Administration stack in a side column, so the
-   page uses the available width the way Shows and Music do. */
+/* Settings (MAINT-08.3). One category list, two layouts: below 760px a directory that opens one category view at a
+   time; from 760px a sidebar that stays beside the open category. Tokens only; surfaces are the shared Card. */
 
-.settings-layout {
+.settings {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  align-items: start;
 }
+
+.settings-content {
+  min-width: 0;
+  width: 100%;
+}
+
+.settings-nav nav { width: 100%; }
+.settings-admin-toggle, .settings-admin-children { display: none; }
+.settings-admin-content { min-width: 0; container: settings-admin / inline-size; }
+.settings-admin-header { margin-bottom: 20px; }
+.settings-admin-columns { display: grid; align-items: start; gap: 24px; }
+@container settings-admin (min-width: 50rem) {
+  .settings-admin-columns { grid-template-columns: minmax(17rem, 0.42fr) minmax(0, 1fr); }
+}
+
+.settings[data-view='directory'] .settings-content,
+.settings[data-view='category'] .settings-nav {
+  display: none;
+}
+
+.settings-back {
+  margin: 0 0 8px -10px;
+  color: var(--muted-foreground);
+}
+
+/* ---- Category list: directory rows ---- */
+
+.settings-nav {
+  gap: 0;
+  padding: 0;
+}
+
+.settings-nav li + li {
+  border-top: 1px solid var(--border);
+}
+
+.settings-nav li:first-child .settings-row {
+  border-radius: var(--radius-card, 14px) var(--radius-card, 14px) 0 0;
+}
+
+.settings-nav li:last-child .settings-row {
+  border-radius: 0 0 var(--radius-card, 14px) var(--radius-card, 14px);
+}
+
+/* ---- One category ---- */
 
 .settings-card {
-  display: grid;
-  gap: 16px;
+  gap: 20px;
   min-width: 0;
-  padding: 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card, 14px);
-  background: var(--card);
-  align-content: start;
+  padding: 16px;
 }
 
-@media (min-width: 1024px) {
-  .settings-layout {
-    grid-template-columns: minmax(0, 1fr) 24rem;
-    grid-template-areas:
-      'appearance account'
-      'appearance community'
-      'appearance privacy'
-      'appearance admin';
-    gap: 20px 28px;
-    align-items: start;
-  }
-
-  .settings-account { grid-area: account; }
-  .settings-appearance { grid-area: appearance; padding: 24px; }
-  .settings-community { grid-area: community; }
-  .settings-privacy { grid-area: privacy; }
-  .settings-admin { grid-area: admin; }
+.settings-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
 }
-
-.settings-appearance { scroll-margin-top: calc(var(--app-sticky-header-offset, 0px) + 12px); }
 
 .settings-heading {
   color: var(--foreground);
   font-size: 1.125rem;
   font-weight: 800;
   letter-spacing: -0.01em;
+}
+
+.settings-heading:focus {
+  outline: none;
+}
+
+.settings-description {
+  flex-basis: 100%;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.settings-form {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+  max-width: 34rem;
+}
+
+.settings-note {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.settings-text-link {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.settings-inline-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  color: var(--primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.settings-inline-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.settings-text-link:focus-visible,
+.settings-inline-link:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* The header link must not make the heading row taller than the other categories'. */
+.settings-header .settings-inline-link {
+  margin-block: -10px;
 }
 
 /* ---- Account ---- */
@@ -59,10 +141,10 @@
 
 .settings-identity-text {
   display: flex;
+  flex: 1 1 6rem;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  flex: 1 1 6rem;
   min-width: 0;
 }
 
@@ -117,24 +199,28 @@
   gap: 10px;
 }
 
-/* ---- Administration: navigation rows ---- */
+/* ---- Navigation rows (category list and Administration) ---- */
 
 .settings-rows {
   display: grid;
-  margin-inline: -18px;
-  margin-bottom: -18px;
+  margin: 0 -16px -16px;
+  border-top: 1px solid var(--border);
 }
 
 .settings-rows li + li {
   border-top: 1px solid var(--border);
 }
 
+.settings-rows li:last-child .settings-row {
+  border-radius: 0 0 var(--radius-card, 14px) var(--radius-card, 14px);
+}
+
 .settings-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 60px;
-  padding: 12px 18px;
+  min-height: 64px;
+  padding: 12px 16px;
   color: var(--foreground);
 }
 
@@ -147,10 +233,6 @@
   outline-offset: -2px;
 }
 
-.settings-row:last-child {
-  border-radius: 0 0 var(--radius-card, 14px) var(--radius-card, 14px);
-}
-
 .settings-row-icon {
   display: grid;
   flex: none;
@@ -160,6 +242,11 @@
   border-radius: var(--radius-control, 8px);
   background: var(--muted);
   color: var(--primary);
+}
+
+.settings-row-icon svg {
+  width: 16px;
+  height: 16px;
 }
 
 .settings-row-text {
@@ -191,7 +278,108 @@
   color: var(--foreground);
 }
 
-/* ---- Community profile (MAINT-01, Phase 6A) ---- */
-.settings-inline-link { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; color: var(--primary); font-size: 0.875rem; font-weight: 600; text-decoration: none; }
-.settings-inline-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-.settings-inline-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+/* ---- Appearance: five compact previews, in one row when there is room ---- */
+
+.settings-appearance {
+  container: settings-appearance / inline-size;
+}
+
+.settings-appearance .appearance-themes {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.25rem), 1fr));
+}
+
+/* The compact grid's previews must shrink with their tracks, including a 320px phone. */
+.settings-appearance .theme-option,
+.settings-appearance .theme-preview,
+.settings-appearance .theme-preview-card {
+  min-width: 0;
+}
+
+.settings-appearance .theme-preview {
+  width: 100%;
+}
+
+@container settings-appearance (min-width: 40rem) {
+  .settings-appearance .appearance-themes {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+/* ---- Sidebar layout ---- */
+
+@media (min-width: 760px) {
+  .settings {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .settings[data-view] .settings-nav {
+    position: sticky;
+    top: calc(var(--app-nav-top, 0px) + var(--app-sticky-header-offset, 0px) + 16px);
+    display: flex;
+    padding: 8px;
+  }
+
+  .settings[data-view] .settings-content {
+    display: block;
+  }
+
+  .settings-back {
+    display: none;
+  }
+
+  .settings-admin-directory-link { display: none; }
+  .settings-nav .settings-admin-toggle { display: flex; width: 100%; justify-content: flex-start; }
+  .settings-nav .settings-admin-toggle .settings-row-chevron { display: block; margin-left: auto; }
+  .settings-admin-children:not([hidden]) { display: grid; padding-left: 20px; }
+
+  .settings-card {
+    padding: 24px;
+  }
+
+  .settings-rows {
+    margin: 0 -24px -24px;
+  }
+
+  .settings-rows .settings-row {
+    padding-inline: 24px;
+  }
+
+  .settings-nav li + li {
+    margin-top: 2px;
+    border-top: 0;
+  }
+
+  .settings-nav .settings-nav-link {
+    gap: 10px;
+    min-height: var(--control-height);
+    padding: 8px 10px;
+    border-radius: var(--radius-control, 8px);
+    color: var(--muted-foreground);
+  }
+
+  .settings-nav .settings-nav-link:hover {
+    color: var(--foreground);
+  }
+
+  .settings-nav .settings-nav-link[aria-current='page'] {
+    background: var(--accent);
+    color: var(--selected-foreground);
+  }
+
+  .settings-nav .settings-row-icon {
+    width: 16px;
+    height: 16px;
+    background: none;
+    color: inherit;
+  }
+
+  .settings-nav .settings-row-label {
+    font-size: 0.875rem;
+  }
+
+  .settings-nav .settings-row-desc,
+  .settings-nav .settings-row-chevron {
+    display: none;
+  }
+}

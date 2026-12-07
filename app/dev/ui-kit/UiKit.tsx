@@ -639,6 +639,12 @@ export function UiKit() {
           height={360}
         />
         <ResponsiveFrame
+          name="settings"
+          title="Settings categories"
+          description="A directory of categories on phones, a sidebar beside one category from 760px (MAINT-08.3)."
+          height={720}
+        />
+        <ResponsiveFrame
           name="merch-toolbar"
           title="Merchandise search and filters"
           description="Search, category and flag chips, artist select, result count and trailing actions."

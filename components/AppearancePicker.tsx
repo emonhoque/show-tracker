@@ -140,13 +140,16 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
 
   return (
     <div aria-busy={saving} className="appearance" data-variant={variant}>
-      <h2 id={headingId} className="appearance-heading">Appearance</h2>
-      <p className="appearance-status" role="status">
-        {description ?? (accountStatus === 'loading' ? 'Loading your appearance preferences…'
-          : accountStatus === 'ready' ? 'Your preferences follow your account across devices.'
-          : 'Sync is unavailable. Changes apply until you reload.')}
-      </p>
-      {variant === 'compact' ? <>{appearanceMode}{colorThemes}</> : <>{colorThemes}{appearanceMode}</>}
+      <div className="appearance-header">
+        <h2 id={headingId} className="appearance-heading" tabIndex={-1}>Appearance</h2>
+        <p className="appearance-status" role="status">
+          {description ?? (accountStatus === 'loading' ? 'Loading your appearance preferences…'
+            : accountStatus === 'ready' ? 'Your preferences follow your account across devices.'
+            : 'Sync is unavailable. Changes apply until you reload.')}
+        </p>
+      </div>
+      {appearanceMode}
+      {colorThemes}
       {saveFailed && <FieldError>Could not save your preference. Try again.</FieldError>}
     </div>
   )

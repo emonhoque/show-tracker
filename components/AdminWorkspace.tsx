@@ -1,14 +1,15 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
-import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { ArrowLeft } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { usePathname, useRouter } from 'next/navigation'
+import { ProfileShell } from '@/components/ProfileShell'
+import { SettingsLayout } from '@/components/settings/SettingsLayout'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
+import { settingsHref, type AdministrationSection } from '@/lib/settings-sections'
 
-export function AdminWorkspace({ title, description, children }: {
+export function AdminWorkspace({ section, title, description, children }: {
+  section: AdministrationSection
   title: string
   description: string
   children: ReactNode
@@ -46,7 +47,7 @@ export function AdminWorkspace({ title, description, children }: {
   }, [attempt, router])
 
   return (
-    <AdminWorkspaceLayout title={title} description={description}>
+    <AdminWorkspaceLayout section={section} title={title} description={description} showAdministration={access === 'granted'}>
       {access === 'checking' && <AdminRecordsLoading label="Checking administrator access" />}
       {access === 'failed' && (
         <ErrorState title="Could not check administrator access" onRetry={() => {
@@ -59,27 +60,35 @@ export function AdminWorkspace({ title, description, children }: {
   )
 }
 
-export function AdminWorkspaceLayout({ title, description, children }: {
+export function AdminWorkspaceLayout({ section, title, description, children, showAdministration = true }: {
+  section: AdministrationSection
   title: string
   description: string
   children: ReactNode
+  showAdministration?: boolean
 }) {
+  const router = useRouter()
+  const pathname = usePathname()
+  useEffect(() => {
+    document.getElementById(`${section}-heading`)?.focus({ preventScroll: true })
+  }, [section, pathname])
   return (
-    <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[var(--app-content-width)] px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-8 lg:pt-7">
-      <header className="border-b border-border pb-4">
-        <Button asChild variant="ghost" className="-ms-2.5 mb-1 px-2.5 text-muted-foreground">
-          <Link href="/my-profile/settings"><ArrowLeft aria-hidden="true" /> Settings</Link>
-        </Button>
-        <h1 className="text-2xl font-bold tracking-tight lg:text-3xl">{title}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-      </header>
-      <div className="mt-5 lg:mt-7">{children}</div>
-    </main>
+    <ProfileShell title="Settings" mainClassName="settings-main">
+      <SettingsLayout section={section} showAdministration={showAdministration} onNavigate={(target) => router.push(settingsHref(target))}>
+        <section className="settings-admin-content" aria-labelledby={`${section}-heading`}>
+          <header className="settings-header settings-admin-header">
+            <h2 id={`${section}-heading`} className="settings-heading" tabIndex={-1}>{title}</h2>
+            <p className="settings-description">{description}</p>
+          </header>
+          {children}
+        </section>
+      </SettingsLayout>
+    </ProfileShell>
   )
 }
 
 export function AdminColumns({ children }: { children: ReactNode }) {
-  return <div className="grid items-start gap-6 lg:grid-cols-[minmax(17rem,0.42fr)_minmax(0,1fr)] lg:gap-8">{children}</div>
+  return <div className="settings-admin-columns">{children}</div>
 }
 
 export function AdminRecordsLoading({ label }: { label: string }) {

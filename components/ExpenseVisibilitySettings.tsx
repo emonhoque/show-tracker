@@ -51,8 +51,7 @@ export function ExpenseVisibilitySettings() {
   }
 
   return (
-    <section aria-labelledby="privacy-heading" className="settings-card settings-privacy">
-      <h2 id="privacy-heading" className="settings-heading">Privacy</h2>
+    <div className="settings-form">
       <fieldset className="grid gap-2" disabled={state !== 'ready' || saving} aria-busy={saving || state === 'loading'}>
         <legend className="mb-2 text-sm font-medium text-foreground">Expense amounts</legend>
         <SegmentedControl
@@ -77,6 +76,6 @@ export function ExpenseVisibilitySettings() {
         </p>
         {error && <FieldError>{error}</FieldError>}
       </fieldset>
-    </section>
+    </div>
   )
 }

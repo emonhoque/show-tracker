@@ -454,7 +454,7 @@ test('missing or invalid timestamps return the fallback instead of throwing', ()
 
 test('every administrative timestamp uses the shared helper; stored values and date-only conventions are untouched', () => {
   for (const file of ['../app/my-profile/settings/registration/RegistrationForm.tsx', '../app/my-profile/settings/registration/RegistrationMembers.tsx',
-    '../app/my-profile/invitations/admin/page.tsx']) {
+    '../app/my-profile/invitations/admin/InvitationsAdmin.tsx']) {
     const source = read(file)
     assert.match(source, /formatAdminTimestamp/, file)
     assert.doesNotMatch(source, /timeZone: 'UTC'|Intl\.DateTimeFormat|toLocale(Date|Time)?String/, file)
@@ -470,7 +470,7 @@ test('the account menu replaces the direct Settings link in the desktop navigati
   const menu = read('../components/AccountMenu.tsx')
   assert.deepEqual([...menu.matchAll(/<(?:User|Settings|Palette|LogOut) aria-hidden="true" \/>([A-Za-z ]+?)(?:<|\{)/g)].map((m) => m[1].trim()).sort(), ['Appearance', 'My profile', 'Settings'])
   assert.match(menu, /href="\/my-profile"/)
-  assert.match(menu, /href=\{`\/my-profile\/settings\$\{appearanceSectionHash\}`\}/)
+  assert.match(menu, /href=\{settingsHref\('appearance'\)\}/)
   assert.match(menu, /useActionState\(signOut/)
   assert.doesNotMatch(menu, /DropdownMenuSub|SegmentedControl|AppearancePicker|is_admin|Light|Dark/)
   for (const file of ['../components/AppNavigation.tsx', '../components/home/HomeHeader.tsx']) {
@@ -481,7 +481,7 @@ test('the account menu replaces the direct Settings link in the desktop navigati
   for (const file of ['../app/shows/page.tsx', '../app/music/page.tsx', '../components/ui/page-title-bar.tsx', '../components/ProfileTabs.tsx']) {
     assert.doesNotMatch(read(file), /AccountMenu/, `${file}: no account menu on other mobile headers`)
   }
-  assert.match(read('../app/my-profile/settings/page.tsx'), /<section id="appearance" aria-labelledby="appearance-heading"/)
+  assert.match(read('../app/my-profile/settings/page.tsx'), /<section aria-labelledby="appearance-heading">/)
 })
 
 test('the account menu is non-modal so opening it keeps the document scrollbar and does not shift the layout', () => {
