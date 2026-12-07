@@ -232,6 +232,7 @@ test('the Artists Seen sheet', async (t) => {
       assert.equal(view.sent.filter((s) => s.method === 'PUT').length, 0)
       await click(button('Keep editing'))
       assert.match(text(), /0 of 12 selected/)
+      assert.ok(button('Save').ownerDocument.activeElement === button('Save'), 'focus returns to Save, which started the warning')
       await click(button('Save'))
       await click(button('Save and remove badges'))
       const put = view.sent.find((s) => s.method === 'PUT')

@@ -360,6 +360,14 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   }
 }
 
+/* A dialog over a dialog (components/ui/dialog.tsx): the page keeps its one backdrop, the dialog below is dimmed
+   and the one above is outlined and lifted. Theme-aware through --foreground. */
+[data-slot='dialog-overlay'][data-nested] { background-color: transparent; }
+[data-slot='dialog-content'][data-covered] { filter: brightness(0.65); }
+[data-slot='dialog-content'][data-nested] {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--foreground) 22%, transparent), 0 24px 56px -8px rgb(0 0 0 / 0.55);
+}
+
 /* Radix dialogs and menus animate through data-state variants, which out-rank a plain
    motion-reduce utility, so reduced motion is honoured here instead. */
 @media (prefers-reduced-motion: reduce) {

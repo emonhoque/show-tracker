@@ -110,6 +110,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview }: {
   const [removals, setRemovals] = useState<BadgeReview | null>(null)
   const [discarding, setDiscarding] = useState(false)
   const busy = useRef(false)
+  const saveButton = useRef<HTMLButtonElement>(null)
 
   const fetchSheet = useCallback(async (signal?: AbortSignal) => {
     const response = await request(`/api/shows/${showId}/attendance`, { cache: 'no-store', signal })
@@ -321,7 +322,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview }: {
             )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
-              <Button type="button" onClick={() => void save(null)} loading={saving} disabled={!editable || !dirty || problem?.kind === 'lineup' || problem?.kind === 'attendance'}>
+              <Button ref={saveButton} type="button" onClick={() => void save(null)} loading={saving} disabled={!editable || !dirty || problem?.kind === 'lineup' || problem?.kind === 'attendance'}>
                 {saving ? 'Saving…' : 'Save'}
               </Button>
             </div>
@@ -352,6 +353,12 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview }: {
         cancelLabel="Keep editing"
         loading={saving}
         onConfirm={() => void save(removals)}
+        // Save started this, but was disabled while the warning was prepared, so focus is sent back to it here.
+        onCloseAutoFocus={(event) => {
+          if (!saveButton.current) return
+          event.preventDefault()
+          saveButton.current.focus()
+        }}
       />
 
       <ConfirmDialog

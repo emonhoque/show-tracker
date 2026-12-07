@@ -5,6 +5,7 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { rememberMenuTrigger } from "@/lib/menu-trigger"
 
 function DropdownMenu({
   ...props
@@ -21,12 +22,23 @@ function DropdownMenuPortal({
 }
 
 function DropdownMenuTrigger({
+  onPointerDown,
+  onKeyDown,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
   return (
     <DropdownMenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
       {...props}
+      // Pointer and key presses are the two ways Radix opens a menu.
+      onPointerDown={(event) => {
+        rememberMenuTrigger(event.currentTarget)
+        onPointerDown?.(event)
+      }}
+      onKeyDown={(event) => {
+        rememberMenuTrigger(event.currentTarget)
+        onKeyDown?.(event)
+      }}
     />
   )
 }

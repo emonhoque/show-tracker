@@ -1450,6 +1450,105 @@ test('Edit Show: when the saved show cannot be read, no editor opens and the mem
   })
 })
 
+// ---- Stacked dialogs and focus return (MAINT-09.7) -------------------------------------------------------------------
+
+const contents = (doc) => [...doc.querySelectorAll('[data-slot="dialog-content"]')]
+const overlays = (doc) => [...doc.querySelectorAll('[data-slot="dialog-overlay"]')]
+
+test('Series dialog over Edit Show: narrower and lifted; Escape and Cancel close only it, keep the form and return focus', async (t) => {
+  const created = { id: '60000000-0000-4000-8000-000000000003', name: 'Brand New Tour' }
+  await showEditor(t, { '/api/series': (init) => (init?.method === 'POST' ? json({ series: created }, 201) : json({ series: [editSeries] })) },
+    async ({ view, send, press, button, field, type, values, open }) => {
+      const { window } = view
+      const doc = window.document
+      Object.defineProperty(window.HTMLElement.prototype, 'offsetWidth', { configurable: true, get() { return 512 } })
+      await open()
+      assert.ok(!contents(doc)[0].hasAttribute('data-nested'), 'a single dialog is ordinary')
+      await type('Title', 'Typed but not saved')
+      const select = field('Series')
+      const openChild = async () => {
+        await send(select, new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+        await press([...doc.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent.startsWith('Create new series')))
+        assert.equal(contents(doc).length, 2)
+      }
+      const parentTitle = () => contents(doc)[0].querySelector('input').value
+      const closed = (how) => {
+        assert.equal(contents(doc).length, 1, `${how}: only the child closed`)
+        assert.ok(!contents(doc)[0].hasAttribute('data-covered'), `${how}: the parent is active again`)
+        assert.equal(parentTitle(), 'Typed but not saved', `${how}: the form is kept`)
+        assert.equal(doc.activeElement, select, `${how}: focus returns to the Series field`)
+      }
+
+      await openChild()
+      const [parent, child] = contents(doc)
+      assert.ok(parent.hasAttribute('data-covered'))
+      assert.ok(child.hasAttribute('data-nested'))
+      assert.equal(child.style.width, 'max(440px, min(20rem, 512px))', '86% of the parent, never under a comfortable width where there is room')
+      assert.deepEqual(overlays(doc).map((node) => node.hasAttribute('data-nested')), [false, true], 'the page is darkened once')
+      assert.ok(child.contains(doc.activeElement), 'focus is in the child')
+      await send(doc.activeElement, new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      closed('Escape')
+
+      await openChild()
+      await press([...contents(doc)[1].querySelectorAll('button')].find((node) => node.textContent.trim() === 'Cancel'))
+      closed('Cancel')
+
+      await openChild()
+      const name = contents(doc)[1].querySelector('input')
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(name, created.name)
+        name.dispatchEvent(new window.Event('input', { bubbles: true }))
+      })
+      await press([...contents(doc)[1].querySelectorAll('button')].find((node) => node.textContent.trim() === 'Create series'))
+      closed('Create')
+      assert.match(values().series, /Brand New Tour/)
+      assert.ok(button('Save changes'))
+    })
+})
+
+test('Dialogs from a menu return focus to its button; a confirmation declared beside its parent still stacks over it', async (t) => {
+  const load = async () => {
+    const { useState } = await import('react')
+    const menu = await import(new URL('components/ui/dropdown-menu.tsx', root).href)
+    const { Dialog, DialogContent, DialogTitle } = await import(new URL('components/ui/dialog.tsx', root).href)
+    const { ConfirmDialog } = await import(new URL('components/ui/confirm-dialog.tsx', root).href)
+    const Page = () => {
+      const [open, setOpen] = useState(false)
+      const [confirm, setConfirm] = useState(false)
+      return createElement('div', null,
+        createElement(menu.DropdownMenu, null,
+          createElement(menu.DropdownMenuTrigger, { 'aria-label': 'More options' }, '…'),
+          createElement(menu.DropdownMenuContent, null, createElement(menu.DropdownMenuItem, { onSelect: () => setOpen(true) }, 'Edit'))),
+        createElement(Dialog, { open, onOpenChange: setOpen },
+          createElement(DialogContent, null, createElement(DialogTitle, null, 'Parent'),
+            createElement('button', { type: 'button', onClick: () => setConfirm(true) }, 'Discard…'))),
+        createElement(ConfirmDialog, { open: confirm, onOpenChange: setConfirm, title: 'Discard changes?', description: 'Not saved.', confirmLabel: 'Discard', onConfirm() {} }))
+    }
+    return { default: Page }
+  }
+  await mount(t, load, {}, async (view) => {
+    const { window } = view
+    const doc = window.document
+    const send = async (element, event) => { await act(async () => { element.dispatchEvent(event) }); await view.settle() }
+    const key = (element, name) => send(element, new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
+    const press = (element) => send(element, new window.MouseEvent('click', { bubbles: true, cancelable: true }))
+    const trigger = doc.querySelector('[aria-label="More options"]')
+    await key(trigger, 'Enter')
+    await press(doc.querySelector('[role="menuitem"]'))
+    const opener = [...doc.querySelectorAll('button')].find((node) => node.textContent === 'Discard…')
+    opener.focus()
+    await press(opener)
+    assert.equal(contents(doc).length, 2)
+    assert.ok(contents(doc)[0].hasAttribute('data-covered') && contents(doc)[1].hasAttribute('data-nested'))
+    await key(doc.activeElement, 'Escape')
+    assert.equal(contents(doc).length, 1, 'Escape closes the top dialog only')
+    assert.equal(doc.activeElement, opener)
+    await key(doc.activeElement, 'Escape')
+    assert.equal(contents(doc).length, 0)
+    assert.equal(doc.activeElement, trigger, 'back to the menu button, not the page body')
+  })
+})
+
 // ---- Settings categories (MAINT-08.3) --------------------------------------------------------------------------------
 
 function adminPage(path) {

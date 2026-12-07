@@ -5,6 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { XIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
+import { lastMenuTrigger } from "@/lib/menu-trigger"
 
 function Dialog({
   ...props
@@ -46,6 +47,34 @@ function DialogOverlay({
   )
 }
 
+/**
+ * A dialog opened over another is narrower than it and lifted above it, and dims that dialog instead of darkening the
+ * page a second time (styles in globals.css). Found from the document, so it applies wherever the child is declared.
+ * Returns the undo for when the upper dialog goes.
+ */
+function stackOverOpenDialog(content: HTMLElement, overlay: HTMLElement | null) {
+  const below = [...content.ownerDocument.querySelectorAll<HTMLElement>('[data-slot="dialog-content"][data-state="open"]')]
+    .filter((other) => other.compareDocumentPosition(content) & 4 /* content follows it */)
+    .at(-1)
+  if (!below) return
+  content.setAttribute("data-nested", "")
+  overlay?.setAttribute("data-nested", "")
+  below.setAttribute("data-covered", "")
+  // About 86% of the dialog below, but not under a comfortable form width where there is room for one. The upper
+  // dialog's own max width still applies.
+  const fit = () => {
+    const width = below.offsetWidth
+    if (width) content.style.width = `max(${Math.round(width * 0.86)}px, min(20rem, ${width}px))`
+  }
+  fit()
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit)
+  observer?.observe(below)
+  return () => {
+    observer?.disconnect()
+    below.removeAttribute("data-covered")
+  }
+}
+
 function DialogContent({
   className,
   children,
@@ -53,23 +82,32 @@ function DialogContent({
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "ref"> & {
   showCloseButton?: boolean
 }) {
   // Radix returns focus only to a DialogTrigger. A dialog opened by an ordinary
   // button (controlled state) would otherwise drop focus to <body> on close.
   const opener = React.useRef<HTMLElement | null>(null)
+  const overlay = React.useRef<HTMLDivElement>(null)
+  const unstack = React.useRef<(() => void) | undefined>(undefined)
+  const stack = React.useCallback((node: HTMLDivElement | null) => {
+    unstack.current?.()
+    unstack.current = node ? stackOverOpenDialog(node, overlay.current) : undefined
+  }, [])
   return (
     <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay />
+      <DialogOverlay ref={overlay} />
       <DialogPrimitive.Content
+        ref={stack}
         data-slot="dialog-content"
         className={cn(
           "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-card border p-6 shadow-lg duration-200 sm:max-w-lg",
           className
         )}
         onOpenAutoFocus={(event) => {
-          opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+          // A menu item is gone by the time the dialog closes: go back to the control that opened its menu.
+          const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
+          opener.current = active?.closest('[role="menu"]') ? lastMenuTrigger() : active
           onOpenAutoFocus?.(event)
         }}
         onCloseAutoFocus={(event) => {
