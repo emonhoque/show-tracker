@@ -3,6 +3,8 @@ import { BADGE_MAP, getBadgeImageUrl, projectedBadges, type ProjectedBadgeRow } 
 import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
 import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { Release } from '@/lib/types'
+import { artistAttendanceTotals } from '@/lib/artist-attendance'
+import { readAll, readLineups, lineupsByShow } from '@/lib/statistics-read'
 import { validTicketUrl } from './format'
 import { selectRecentBadges, selectUpcomingShows } from './selection'
 import type {
@@ -18,8 +20,8 @@ import type {
  *
  * Definitions are the shared ones (lib/attendance.ts, lib/show-calendar.ts): a past
  * show is one with date_time before now; "attended" is a past show with the member's
- * own Going RSVP (My Shows, Recap, badges); unique artists are lower-cased, trimmed
- * show_artists names (badges); calendar dates and years are in the show time zone,
+ * own Going RSVP (My Shows, Recap, badges); artists use the shared normalized-lineup
+ * identities (lib/artist-attendance.ts); calendar dates and years are in the show time zone,
  * America/New_York.
  */
 
@@ -127,38 +129,26 @@ export async function fetchPlans(db: Db, userId: string, now: Date): Promise<Das
 }
 
 interface AttendedRow {
+  id: string
   date_time: string
-  show_artists: unknown
-}
-
-function artistNames(value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  return value.flatMap((entry) => {
-    const name = entry && typeof entry === 'object' && 'artist' in entry && typeof entry.artist === 'string'
-      ? entry.artist.toLowerCase().trim()
-      : ''
-    return name ? [name] : []
-  })
 }
 
 /** Past shows the member RSVP'd Going to, and the distinct artists across them, for this year and all time. */
 export async function fetchAttendance(db: Db, userId: string, now: Date): Promise<AttendanceStats> {
-  const result = await db.from('shows')
-    .select('date_time, show_artists, rsvps!inner(status)', { count: 'exact' })
+  const rows = await readAll<AttendedRow>((from, to) => db.from('shows')
+    .select('id, date_time, rsvps!inner(status)', { count: 'exact' })
     .eq('rsvps.user_id', userId)
     .eq('rsvps.status', 'going')
     .lt('date_time', now.toISOString())
     .order('date_time', { ascending: false })
     .order('id', { ascending: true })
-    .range(0, ROW_CAP - 1)
-    .overrideTypes<AttendedRow[], { merge: false }>()
-  const rows = must(result)
-  if ((result.count ?? rows.length) > rows.length) throw new Error('Attendance history exceeds the dashboard row cap')
+    .range(from, to), (row) => row.id)
+  const lineup = lineupsByShow(await readLineups(db, rows.map((row) => row.id)))
 
   const year = showYear(now)
   const tally = (shows: AttendedRow[]) => ({
     pastShows: shows.length,
-    uniqueArtists: new Set(shows.flatMap((show) => artistNames(show.show_artists))).size,
+    uniqueArtists: artistAttendanceTotals(shows.map((show) => ({ lineup: lineup.get(show.id) ?? [] }))).uniqueArtists,
   })
   return {
     year,

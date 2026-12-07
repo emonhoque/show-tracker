@@ -112,6 +112,7 @@ const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follo
   'presale_guild_settings', 'presale_reminder_subscribers', 'presale_reminders', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
 for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', 'arwd') // trusted server operations; the private tables get nothing
+allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inputs; no writes (MAINT-09.3a)
 for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'rd', venues: 'rd', member_usernames: 'r', member_preferences: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
 const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'show_artists', 'ticket_provider']
@@ -706,6 +707,15 @@ const lineup = await rpc('set_show_lineup', { p_show_id: LS, p_lineup: [
 ] }, uM.token)
 const lineupRows = () => rows(`select slot, billed_name, billing, artist_id from public.show_lineup where show_id = '${LS}' order by slot`)
 const savedRows = JSON.stringify(lineupRows())
+// MIG-033: gateway secret-key requests must read the normalized badge source, without acquiring writes.
+const serviceLineup = await rest(`/show_lineup?select=show_id,slot,billed_name,billing,artist_id&show_id=eq.${LS}`, { key: SEC })
+const serviceLineupInsert = await rest('/show_lineup', { key: SEC, method: 'POST', body: { show_id: LS, slot: 49, billed_name: 'Forbidden' } })
+const serviceLineupUpdate = await rest(`/show_lineup?show_id=eq.${LS}`, { key: SEC, method: 'PATCH', body: { billed_name: 'Forbidden' } })
+const serviceLineupDelete = await rest(`/show_lineup?show_id=eq.${LS}`, { key: SEC, method: 'DELETE' })
+rec('LR-69', 'MIG-033 real Data API: secret key reads normalized lineup; INSERT, UPDATE and DELETE remain denied and rows unchanged',
+  serviceLineup.status === 200 && serviceLineup.json?.length === 3 &&
+  [serviceLineupInsert, serviceLineupUpdate, serviceLineupDelete].every((r) => r.status === 403 && r.json?.code === '42501') &&
+  JSON.stringify(lineupRows()) === savedRows)
 const ghostLineup = await rpc('set_show_lineup', { p_show_id: LS, p_lineup: [{ name: 'Ghost', position: 'Headliner', artist_id: '30000000-0000-4000-8000-0000000000aa' }] }, siA.token)
 const noBilling = await rpc('set_show_lineup', { p_show_id: LS, p_lineup: [{ name: 'No Billing' }] }, siA.token)
 const anonLineup = await rpc('set_show_lineup', { p_show_id: LS, p_lineup: [] })

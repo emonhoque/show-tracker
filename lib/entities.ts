@@ -14,6 +14,13 @@ export const LINEUP_POSITIONS = ['Headliner', 'Support', 'Local'] as const
 export type LineupPosition = (typeof LINEUP_POSITIONS)[number]
 export const LINEUP_MAX = 50
 
+/** Identity first; otherwise preserve historical name + city. Never infer a name-to-identity match. */
+export function venueAttendanceKey(show: { venue_id?: string | null; venue?: string | null; city?: string | null }): string | null {
+  if (show.venue_id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(show.venue_id)) return `venue:${show.venue_id}`
+  const name = show.venue?.trim() ?? ''
+  return !name || isPlaceholderVenueText(name) ? null : `text:${name}|${show.city?.trim() || ''}`
+}
+
 const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/
 export const isSpotifyArtistId = (value: unknown): value is string => typeof value === 'string' && SPOTIFY_ID.test(value)
 export const spotifyArtistUrl = (spotifyId: string) => `https://open.spotify.com/artist/${spotifyId}`

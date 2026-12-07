@@ -10,13 +10,12 @@
 //   * an attendee is a member account (user_id) or, for imported history not yet claimed, the stored legacy name.
 //     Legacy names are never linked to a member page;
 //   * artists come from the normalized lineup (show_lineup, Phase 6). An entry linked to an identity counts as that
-//     identity; an unresolved entry counts under its exact billed name, kept apart from every identity (never merged
+//     identity; an unresolved entry counts under its conservatively normalized billed name, kept apart from every identity (never merged
 //     by name, never dropped). One show counts an artist once, however often the lineup lists them;
 //   * venues count the venue identity when the show has one, otherwise the stored venue text and city. Placeholder
 //     text (TBA, Unknown and the like, the MIG-030 list) and empty text are not a venue;
-//   * the distinct-artist headline count is confirmed identities only (the member page's figure); unresolved billed
-//     names are reported beside it, never folded in silently. The distinct-venue count is every venue (identity or
-//     stored text), with the unlinked ones reported beside it;
+//   * the distinct-artist headline includes canonical and unresolved artists. Member-facing totals do not disclose
+//     linkage status. Distinct venues keep their existing identity-or-text definition;
 //   * rankings are complete (every artist or venue of the year) and carry competition ranks: equal counts share a
 //     rank (1, 2, 2, 4). The order inside a tie is deterministic but implies nothing;
 //   * per month divides by the months the year covers: 12 for a finished year, January through the current Eastern
@@ -25,7 +24,9 @@
 // summary and badges in the owner-only badges endpoint.
 import { hasShowStarted, isAttended } from '@/lib/attendance'
 import { showDay, showMonth, showWeekday, showYear } from '@/lib/show-calendar'
-import { isPlaceholderVenueText, isTrustedArtworkUrl, type LineupPosition } from '@/lib/entities'
+import { venueAttendanceKey, isTrustedArtworkUrl, type LineupPosition } from '@/lib/entities'
+import { artistsAtShow, attendeeKey } from '@/lib/artist-attendance'
+export { attendeeKey } from '@/lib/artist-attendance'
 
 /** The first year with recorded shows; Recap offers this year through the current Eastern year. */
 export const FIRST_RECAP_YEAR = 2023
@@ -43,11 +44,11 @@ export interface RecapShowRow {
   venue: string | null
   city: string | null
   venue_id: string | null
-  /** The lineup JSON, used only for artwork and for a show that has no normalized lineup rows. */
-  show_artists: unknown
+  /** Optional trusted display artwork only; never used for artist attendance calculations. */
+  show_artists?: unknown
   /** The show's flyer. Only the member's own attended shows' trusted addresses are returned, for Recap artwork. */
   poster_url?: string | null
-  rsvps: RecapRsvpRow[] | null
+  rsvps?: RecapRsvpRow[] | null
 }
 export interface RecapLineupRow { show_id: string; slot: number; billed_name: string; billing: string | null; artist_id: string | null }
 export interface RecapArtistRow { id: string; artist_name: string; disambiguation: string | null; image_url: string | null }
@@ -186,8 +187,6 @@ export interface RecapData {
 
 // ---- Helpers ---------------------------------------------------------------------------------------------------
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const BILLING_RANK: Record<string, number> = { Headliner: 3, Support: 2, Local: 1 }
 const CHART_MEMBERS = 8
 const DAY_MS = 86_400_000
 
@@ -242,13 +241,6 @@ export function rankArtists(ranking: readonly ArtistStat[], position: LineupPosi
 const SERIES_COLOURS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)',
   'var(--primary)', 'var(--palette-warning)', 'var(--muted-foreground)']
 
-/** An attendee key: the account id, or the trimmed stored name of unclaimed imported history. */
-export function attendeeKey(rsvp: RecapRsvpRow): string | null {
-  if (rsvp.user_id) return rsvp.user_id
-  const name = rsvp.name?.trim()
-  return name ? `legacy:${name}` : null
-}
-
 /** The attendees of one show (deduplicated), or [] before it starts. */
 export function showAttendees(show: RecapShowRow, now: Date): string[] {
   if (!hasShowStarted(show.date_time, now)) return []
@@ -263,49 +255,30 @@ export function showAttendees(show: RecapShowRow, now: Date): string[] {
 
 interface ShowArtist { key: string; name: string; billing: string | null; artistId: string | null; jsonImage: string | null }
 
-/** The distinct artists of one show: normalized lineup rows when it has any, otherwise its JSON (all unresolved). */
+/** The distinct artists of one show, from the authoritative normalized lineup. */
 function showArtistsOf(show: RecapShowRow, lineupByShow: ReadonlyMap<string, RecapLineupRow[]>): ShowArtist[] {
-  const json = Array.isArray(show.show_artists) ? (show.show_artists as Array<Record<string, unknown>>) : []
-  const jsonImage = (name: string): string | null => {
-    const match = json.find((entry) => typeof entry?.artist === 'string' && entry.artist.trim() === name)
-    return match && isTrustedArtworkUrl(match.image_url) ? match.image_url : null
-  }
-  const rows = lineupByShow.get(show.id)
-  const entries: Array<Omit<ShowArtist, 'key' | 'jsonImage'>> = rows && rows.length > 0
-    ? [...rows].sort((a, b) => a.slot - b.slot).map((row) => ({
-      name: row.billed_name.trim(),
-      billing: row.billing,
-      artistId: row.artist_id && UUID.test(row.artist_id) ? row.artist_id : null,
-    }))
-    : json.map((entry) => ({
-      name: typeof entry?.artist === 'string' ? entry.artist.trim() : '',
-      billing: typeof entry?.position === 'string' ? entry.position : null,
-      artistId: null,
-    }))
-  const byKey = new Map<string, ShowArtist>()
-  for (const entry of entries) {
-    if (!entry.name && !entry.artistId) continue
-    const key = entry.artistId ? `artist:${entry.artistId}` : `name:${entry.name}`
-    const existing = byKey.get(key)
-    if (!existing) byKey.set(key, { ...entry, key, jsonImage: jsonImage(entry.name) })
-    else if ((BILLING_RANK[entry.billing ?? ''] ?? 0) > (BILLING_RANK[existing.billing ?? ''] ?? 0)) existing.billing = entry.billing
-  }
-  return [...byKey.values()]
+  // Retain trusted display artwork from billing JSON, without deriving identities, billing or credits from it.
+  const json = Array.isArray(show.show_artists) ? show.show_artists as Array<Record<string, unknown>> : []
+  return artistsAtShow(lineupByShow.get(show.id) ?? []).map((artist) => {
+    const image = json.find((entry) => typeof entry?.artist === 'string' && entry.artist.trim() === artist.name)?.image_url
+    return { ...artist, jsonImage: isTrustedArtworkUrl(image) ? image : null }
+  })
 }
 
 interface ShowVenue { key: string; name: string; city: string | null; venueId: string | null }
 
 /** The venue a show counts toward, or null for a placeholder or empty venue without an identity. */
 function showVenueOf(show: RecapShowRow, venues: ReadonlyMap<string, RecapVenueRow>): ShowVenue | null {
-  const venueId = show.venue_id && UUID.test(show.venue_id) ? show.venue_id : null
+  const key = venueAttendanceKey(show)
+  if (!key) return null
+  const venueId = key.startsWith('venue:') ? show.venue_id : null
   if (venueId) {
     const identity = venues.get(venueId)
-    return { key: `venue:${venueId}`, name: identity?.name ?? show.venue?.trim() ?? '', city: identity?.city ?? show.city, venueId }
+    return { key, name: identity?.name ?? show.venue?.trim() ?? '', city: identity?.city ?? show.city, venueId }
   }
   const name = show.venue?.trim() ?? ''
-  if (!name || isPlaceholderVenueText(name)) return null
   const city = show.city?.trim() || null
-  return { key: `text:${name}|${city ?? ''}`, name, city, venueId: null }
+  return { key, name, city, venueId: null }
 }
 
 /** Ranks artist counts: count, then ever-headlined, then name (the original Recap order), then key. */

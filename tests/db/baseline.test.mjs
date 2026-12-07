@@ -11,6 +11,7 @@ import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
+import { badgePermissionChecks } from '../helpers/badge-permissions.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
@@ -1180,7 +1181,8 @@ const MIG25 = '20261205170000_ticket_question_reopens_on_not_going.sql'
 const MIG28 = '20261205180000_show_series.sql'
 const PHASE6 = ['20261206000000_artist_identities.sql', '20261206010000_venue_identities.sql', '20261206020000_member_usernames.sql', '20261206030000_member_profiles.sql']
 const MAINT07 = ['20261206040000_member_badges_unlocked_secrets.sql', '20261206050000_member_preferences.sql']
-ok('MIG-024 follows the original MIG-023, MIG-025 follows MIG-024, MIG-028 follows MIG-025, then the four Phase 6 / MAINT-01 / Phase 6A files, and the two MAINT-07 files come last in order', files.slice(-10).join() === [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07].join(), files.slice(-10).join())
+const BADGE_READ = '20261207051159_badge_lineup_read.sql'
+ok('MIG-024 through MIG-033 follow the immutable baseline chain in order', files.slice(-11).join() === [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ].join(), files.slice(-11).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
 // `contype <> 'n'` filter only hides NOT NULL constraints, which PGlite lists in pg_constraint and the hosted Postgres does not.
@@ -1933,9 +1935,11 @@ await U.exec('rollback').catch(() => {})
 ok('rerunning MIG-032 by mistake is refused and changes nothing', m07Rerun && await maint07Records(U) === preM07)
 
 // Equivalence of the two paths: the upgraded database equals a fresh install of the whole chain.
+await U.exec(readFileSync(join(dir, BADGE_READ), 'utf8'))
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
 await fresh.exec(STUBS)
-for (const file of files) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
+for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
+await badgePermissionChecks(fresh, readFileSync(join(dir, BADGE_READ), 'utf8'), ok)
 ok('fresh install and upgrade produce the same ticket schema fingerprint', await fingerprint(fresh) === await fingerprint(U) && await fingerprint(fresh) === await fingerprint(db))
 ok('fresh install, upgrade and the main test database produce the same application schema (public and private: columns, constraints, indexes, policies, grants, comments, functions, triggers)',
   await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(U, SCHEMA_DIGEST) && await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(db, SCHEMA_DIGEST), await fingerprint(fresh, SCHEMA_DIGEST))

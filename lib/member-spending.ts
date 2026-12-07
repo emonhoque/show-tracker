@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
+import { idChunks, readAll, logStatisticsError } from '@/lib/statistics-read'
 import type { ShowCost } from '@/lib/costs'
 
 /**
@@ -35,39 +36,30 @@ export function requestedYear(param: string | null, now: Date): number | null {
 }
 
 export async function fetchMemberYear(db: SupabaseClient, userId: string, year: number): Promise<MemberYear> {
-  const [rsvps, costs] = await Promise.all([
-    db.from('rsvps').select('show_id, status').eq('user_id', userId),
-    db.from('show_costs').select('*').eq('user_id', userId).order('created_at', { ascending: true }),
-  ])
-  if (rsvps.error) {
-    console.error('Error fetching RSVPs:', rsvps.error)
-    return { ok: false, message: 'Could not load RSVPs' }
-  }
-  if (costs.error) {
-    console.error('Error fetching costs:', costs.error)
-    return { ok: false, message: 'Could not load expenses' }
-  }
+  try {
+    const [rsvps, costs] = await Promise.all([
+      readAll<{ show_id: string; status: string }>((from, to) => db.from('rsvps').select('show_id, status', { count: 'exact' }).eq('user_id', userId).order('show_id').range(from, to), (row) => row.show_id),
+      readAll<ShowCost>((from, to) => db.from('show_costs').select('*', { count: 'exact' }).eq('user_id', userId).order('id').range(from, to), (row) => row.id),
+    ])
+    const statusByShow = new Map<string, string>(rsvps.map((r) => [r.show_id, r.status]))
+    const allCosts = costs
+    const goingIds = [...statusByShow].filter(([, status]) => status === 'going').map(([showId]) => showId)
+    const showIds = [...new Set([...goingIds, ...allCosts.map((c) => c.show_id)])]
+    if (showIds.length === 0) return { ok: true, shows: [], statusByShow, costs: [] }
 
-  const statusByShow = new Map<string, string>((rsvps.data ?? []).map((r) => [r.show_id as string, r.status as string]))
-  const allCosts = (costs.data ?? []) as ShowCost[]
-  const goingIds = [...statusByShow].filter(([, status]) => status === 'going').map(([showId]) => showId)
-  const showIds = [...new Set([...goingIds, ...allCosts.map((c) => c.show_id)])]
-  if (showIds.length === 0) return { ok: true, shows: [], statusByShow, costs: [] }
-
-  const { start, end } = showYearBounds(year)
-  const shows = await db
-    .from('shows')
-    .select('id, title, date_time, venue, city, poster_url, show_artists')
-    .in('id', showIds)
-    .gte('date_time', start.toISOString())
-    .lt('date_time', end.toISOString())
-    .order('date_time', { ascending: true })
-  if (shows.error) {
-    console.error('Error fetching shows:', shows.error)
-    return { ok: false, message: 'Could not load shows' }
+    const { start, end } = showYearBounds(year)
+    const rows: MemberShowRow[] = []
+    for (const ids of idChunks(showIds)) {
+      rows.push(...await readAll<MemberShowRow>((from, to) => db.from('shows')
+        .select('id, title, date_time, venue, city, poster_url, show_artists', { count: 'exact' }).in('id', ids)
+        .gte('date_time', start.toISOString()).lt('date_time', end.toISOString())
+        .order('date_time').order('id').range(from, to), (row) => row.id))
+    }
+    rows.sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
+    const inYear = new Set(rows.map((s) => s.id))
+    return { ok: true, shows: rows, statusByShow, costs: allCosts.filter((c) => inYear.has(c.show_id)) }
+  } catch (error) {
+    logStatisticsError('spending history', error)
+    return { ok: false, message: 'Could not load complete spending history' }
   }
-
-  const rows = (shows.data ?? []) as MemberShowRow[]
-  const inYear = new Set(rows.map((s) => s.id))
-  return { ok: true, shows: rows, statusByShow, costs: allCosts.filter((c) => inYear.has(c.show_id)) }
 }

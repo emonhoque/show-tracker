@@ -114,11 +114,11 @@ test('input: an allow-list with no other member, title, id, rank, spending or ba
   assert.doesNotMatch(JSON.stringify(input), /PRIVATE|0000-4000/)
 })
 
-test('input: figures are the Recap\'s own, and billed names not linked to an artist are stated, never added in', () => {
+test('input: figures are the Recap\'s unified totals without identity-linkage disclosures', () => {
   const recap = year([['Vela', 'Koi'], ['Vela']])
-  assert.deepEqual(inputFor(recap).totals.map((stat) => [stat.value, stat.label]), [['2', 'shows'], ['2', 'billed names'], ['2', 'venues']])
+  assert.deepEqual(inputFor(recap).totals.map((stat) => [stat.value, stat.label]), [['2', 'shows'], ['2', 'artists'], ['2', 'venues']])
   const linked = { ...recap, personal: { ...recap.personal, artists: { ...recap.personal.artists, unique: { confirmed: 5, unresolvedNames: 3, total: 8 } } } }
-  assert.deepEqual(inputFor(linked).totals[1], { value: '5', label: 'artists', note: '+3 other billed names' })
+  assert.deepEqual(inputFor(linked).totals[1], { value: '8', label: 'artists', note: '' })
   assert.deepEqual(inputFor(recap).monthly, recap.personal.monthlyCounts)
 })
 
@@ -170,7 +170,7 @@ test('every style and size prints the first name only, or the generic heading wi
 
 test('the totals are named in full in every style and size, whatever the label', () => {
   const input = inputFor(YEARS.huge)
-  assert.deepEqual(input.totals.map((stat) => stat.label), ['shows', 'billed names', 'venues'])
+  assert.deepEqual(input.totals.map((stat) => stat.label), ['shows', 'artists', 'venues'])
   for (const style of ['wall', 'numbers', 'lineup']) {
     for (const format of ARTWORK_FORMATS) {
       const { joined } = draw(input, style, format.id)

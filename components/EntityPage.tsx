@@ -109,12 +109,12 @@ const day = (iso: string | null) => (iso ? formatUserTime(iso, '') : '')
  * Community and personal statistics. Attendance is a past show with a Going RSVP; each show counts once. `extra`
  * adds rows (for example billing counts on an artist page).
  */
-export function EntityStats({ stats, extra }: { stats: EntityStatsPayload; extra?: Array<[string, string]> }) {
+export function EntityStats({ stats, extra, includeHistorical = false }: { stats: EntityStatsPayload; extra?: Array<[string, string]>; includeHistorical?: boolean }) {
   const { community, personal } = stats
   const communityRows: Array<[string, string]> = [
     ['Past shows', String(community.pastShows)],
     ['Upcoming shows', String(community.upcomingShows)],
-    ['Members attended', String(community.membersAttended)],
+    [includeHistorical ? 'People attended' : 'Members attended', String(community.membersAttended)],
     ['Total attendances', String(community.attendances)],
     ...(extra ?? []),
   ]

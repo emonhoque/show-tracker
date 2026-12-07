@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { logStatisticsError } from '@/lib/statistics-read'
 import {
   getUserBadgesGrouped,
   evaluateAndUnlockBadges,
@@ -71,7 +72,7 @@ export async function GET() {
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {
-    console.error('Badges API error:', error)
+    logStatisticsError('Badges API', error)
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 },

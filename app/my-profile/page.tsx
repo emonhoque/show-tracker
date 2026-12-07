@@ -205,13 +205,17 @@ function MyShowsContent() {
                     )}
                     {summary.cost_per_artist !== null && (
                       <div className="spending-highlight-row">
-                        <span className="spending-highlight-label">Per artist attended</span>
+                        <span className="spending-highlight-label">Per artist attendance</span>
                         <span className="spending-highlight-value">
                           <PrivateValue size="sm">{fmtUSD(summary.cost_per_artist)}</PrivateValue>
                         </span>
                       </div>
                     )}
                   </div>
+                )}
+
+                {summary.cost_per_artist !== null && (
+                  <p className="mt-2 text-xs text-muted-foreground">Counts the artists at each attended show, estimating one for a show with no lineup.</p>
                 )}
 
                 {summary.spend_by_category.length > 0 && (

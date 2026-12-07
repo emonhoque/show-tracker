@@ -191,28 +191,26 @@ test('artists: an unresolved historical entry still counts, under its billed nam
   assert.equal(data.personal.artistDiversity, 2 / 3)
 })
 
-test('artists: a show without normalized lineup rows falls back to its lineup JSON, unresolved', () => {
+test('artists: missing normalized lineups contribute zero artists; stale JSON is never a fallback', () => {
   const data = recap([show(1, '2026-02-01T01:00:00Z', [going(ME)], {
-    show_artists: [{ artist: 'Legacy Act', position: 'Headliner', image_url: SPOTIFY_IMAGE }, { artist: '  ', position: 'Local' }],
+    show_artists: [{ artist: 'Legacy Act', position: 'Headliner', image_url: SPOTIFY_IMAGE }],
   })])
-  const [legacy] = data.personal.artists.ranking
-  assert.equal(data.personal.artists.ranking.length, 1)
-  assert.equal(legacy.name, 'Legacy Act')
-  assert.equal(legacy.artistId, null)
-  assert.equal(legacy.imageUrl, SPOTIFY_IMAGE)
-  assert.equal(rankArtists(data.personal.artists.ranking, 'Headliner').length, 1, 'the JSON billing still feeds the views')
+  assert.equal(data.personal.totalShows, 1)
+  assert.deepEqual(data.personal.artists.ranking, [])
+  assert.equal(data.personal.artists.unique.total, 0)
 })
 
 test('artists: identity artwork wins; untrusted lineup artwork is never used', () => {
   const data = recap([show(1, '2026-02-01T01:00:00Z', [going(ME)], {
-    show_artists: [{ artist: 'Nova', image_url: SPOTIFY_IMAGE }, { artist: 'Rogue', image_url: 'http://attacker.example/x.png' }],
+    show_artists: [{ artist: 'Nova', image_url: SPOTIFY_IMAGE }, { artist: 'Keeps art', image_url: SPOTIFY_IMAGE }, { artist: 'Rogue', image_url: 'http://attacker.example/x.png' }],
   })], {
-    lineup: [line(1, 0, 'Nova', aid(1)), line(1, 1, 'Rogue')],
+    lineup: [line(1, 0, 'Nova', aid(1)), line(1, 1, 'Rogue'), line(1, 2, 'Keeps art')],
     artists: [{ id: aid(1), artist_name: 'Nova', disambiguation: null, image_url: 'https://i.scdn.co/image/identity' }],
   })
   const byName = Object.fromEntries(data.personal.artists.ranking.map((a) => [a.name, a]))
   assert.equal(byName.Nova.imageUrl, 'https://i.scdn.co/image/identity')
   assert.equal(byName.Rogue.imageUrl, null)
+  assert.equal(byName['Keeps art'].imageUrl, SPOTIFY_IMAGE, 'trusted display metadata survives without contributing an artist identity')
 })
 
 test('artists: the community counts each attending member, so two members at one show are two sightings', () => {

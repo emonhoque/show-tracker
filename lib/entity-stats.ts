@@ -3,12 +3,14 @@
 //   * attended = the show's stored start is before now AND the member's own RSVP is Going (lib/attendance.ts);
 //   * years are Eastern calendar years of the show date (lib/show-calendar.ts);
 //   * shows are counted individually (a series never counts), each show once however often an artist is billed on it;
-//   * distinct artists and venues count confirmed identities only. Unresolved lineup entries and shows without a
-//     venue identity are never merged by name; they are reported separately so the figures are honest.
+//   * artists use shared canonical-or-normalized-name identities; unresolved artists count normally;
+//   * venues use canonical identities or valid historical name + city, just as Recap does.
 import { hasShowStarted, isAttended } from '@/lib/attendance'
 import { showYear } from '@/lib/show-calendar'
+import { venueAttendanceKey } from '@/lib/entities'
+import { attendeeKey, artistAttendanceTotals, BILLING_RANK, type ArtistEntry } from '@/lib/artist-attendance'
 
-export interface StatRsvp { user_id: string | null; status: string | null }
+export interface StatRsvp { user_id: string | null; name?: string | null; status: string | null }
 export interface StatShow {
   id: string
   date_time: string
@@ -19,7 +21,7 @@ export interface StatShow {
 export interface CommunityStats {
   pastShows: number
   upcomingShows: number
-  /** Distinct members (claimed accounts) with a past Going RSVP. */
+  /** Distinct attendees, including unclaimed historical identities, with a past Going RSVP. */
   membersAttended: number
   /** Past Going RSVPs of members, counted once per member and show. */
   attendances: number
@@ -34,7 +36,7 @@ export interface PersonalStats {
 }
 
 /** Community and personal figures for the shows of one artist or venue. `shows` must hold each show once. */
-export function entityShowStats(shows: readonly StatShow[], viewerId: string, now: Date = new Date()) {
+export function entityShowStats(shows: readonly StatShow[], viewerId: string, now: Date = new Date(), includeHistorical = false) {
   const unique = [...new Map(shows.map((show) => [show.id, show])).values()]
   const community: CommunityStats = { pastShows: 0, upcomingShows: 0, membersAttended: 0, attendances: 0 }
   const personal: PersonalStats = { attended: 0, firstAttended: null, lastAttended: null, upcomingGoing: 0, upcomingMaybe: 0 }
@@ -46,11 +48,12 @@ export function entityShowStats(shows: readonly StatShow[], viewerId: string, no
     else community.upcomingShows++
     const seen = new Set<string>()
     for (const rsvp of show.rsvps ?? []) {
-      if (!rsvp.user_id || seen.has(rsvp.user_id)) continue
-      seen.add(rsvp.user_id)
+      const key = attendeeKey(rsvp)
+      if (!key || (!includeHistorical && !rsvp.user_id) || (rsvp.status !== 'going' && rsvp.user_id !== viewerId) || seen.has(key)) continue
+      seen.add(key)
       if (isAttended(show.date_time, rsvp.status, now)) {
         community.attendances++
-        members.add(rsvp.user_id)
+        members.add(key)
       }
       if (rsvp.user_id !== viewerId) continue
       if (isAttended(show.date_time, rsvp.status, now)) attendedDates.push(show.date_time)
@@ -68,11 +71,10 @@ export function entityShowStats(shows: readonly StatShow[], viewerId: string, no
 
 /** How often an artist was billed in each position, one count per show (its highest billing on that show). */
 export function billingBreakdown(entries: ReadonlyArray<{ show_id: string; billing: string | null }>) {
-  const rank: Record<string, number> = { Headliner: 3, Support: 2, Local: 1 }
   const best = new Map<string, string | null>()
   for (const entry of entries) {
     const current = best.get(entry.show_id)
-    if (current === undefined || (rank[entry.billing ?? ''] ?? 0) > (rank[current ?? ''] ?? 0)) best.set(entry.show_id, entry.billing)
+    if (current === undefined || (BILLING_RANK[entry.billing ?? ''] ?? 0) > (BILLING_RANK[current ?? ''] ?? 0)) best.set(entry.show_id, entry.billing)
   }
   const counts = { Headliner: 0, Support: 0, Local: 0, Unspecified: 0 }
   for (const billing of best.values()) {
@@ -86,34 +88,29 @@ export interface AttendedShowRow {
   id: string
   date_time: string
   venue_id: string | null
+  venue?: string | null
+  city?: string | null
   /** The show's lineup entries: artist identity, or null when unresolved. */
-  lineup: ReadonlyArray<{ artist_id: string | null }>
+  lineup: readonly ArtistEntry[]
 }
 
 export interface MemberPeriodStats {
   shows: number
   uniqueArtists: number
   uniqueVenues: number
-  /** Lineup entries on attended shows that are not linked to an identity (not counted as artists). */
-  unlinkedArtistEntries: number
-  /** Attended shows without a venue identity (not counted as venues). */
+  /** Attended shows without a venue identity; valid historical text still counts. */
   showsWithoutVenue: number
 }
 
 function periodStats(shows: readonly AttendedShowRow[]): MemberPeriodStats {
-  const artists = new Set<string>()
   const venues = new Set<string>()
-  let unlinkedArtistEntries = 0
   let showsWithoutVenue = 0
   for (const show of shows) {
-    for (const entry of show.lineup) {
-      if (entry.artist_id) artists.add(entry.artist_id)
-      else unlinkedArtistEntries++
-    }
-    if (show.venue_id) venues.add(show.venue_id)
-    else showsWithoutVenue++
+    const key = venueAttendanceKey(show)
+    if (key) venues.add(key)
+    if (!show.venue_id) showsWithoutVenue++
   }
-  return { shows: shows.length, uniqueArtists: artists.size, uniqueVenues: venues.size, unlinkedArtistEntries, showsWithoutVenue }
+  return { shows: shows.length, uniqueArtists: artistAttendanceTotals(shows).uniqueArtists, uniqueVenues: venues.size, showsWithoutVenue }
 }
 
 /**

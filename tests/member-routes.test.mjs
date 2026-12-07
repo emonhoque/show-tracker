@@ -1403,14 +1403,16 @@ const { GET: getCostsSummary } = await import('../app/api/costs/summary/route.ts
 
 test('costs summary keeps its response contract, including spend_by_category emoji', async () => {
   handleRequest = (url) => {
-    if (url.pathname === '/rest/v1/rsvps') return Response.json([{ show_id: show }])
+    const result = (rows) => Response.json(rows, { headers: { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` } })
+    if (url.pathname === '/rest/v1/rsvps') return result([{ show_id: show, status: 'going' }])
     if (url.pathname === '/rest/v1/shows') {
-      return Response.json([{ id: show, title: 'Fixture show', date_time: '2026-06-01T00:00:00Z', show_artists: [] }])
+      return result([{ id: show, title: 'Fixture show', date_time: '2026-06-01T00:00:00Z', show_artists: [] }])
     }
+    if (url.pathname === '/rest/v1/show_lineup') return result([])
     assert.equal(url.pathname, '/rest/v1/show_costs')
-    return Response.json([
-      { show_id: show, category: 'ticket', amount_minor: 5000 },
-      { show_id: show, category: 'food_drink', amount_minor: 1500 },
+    return result([
+      { id: 'ticket-cost', show_id: show, category: 'ticket', amount_minor: 5000 },
+      { id: 'food-cost', show_id: show, category: 'food_drink', amount_minor: 1500 },
     ])
   }
   const response = await getCostsSummary(new NextRequest('http://localhost/api/costs/summary?year=2026'))

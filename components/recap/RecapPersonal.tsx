@@ -71,17 +71,11 @@ export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
           <dl className="recap-hero-stats">
             <div>
               <dt>Artists</dt>
-              <dd>{me.artists.unique.confirmed}</dd>
-              <dd className="recap-hero-stat-note">
-                {me.artists.unique.unresolvedNames > 0 ? `with artist pages, +${plural(me.artists.unique.unresolvedNames, 'unlinked name')}` : 'with artist pages'}
-              </dd>
+              <dd>{me.artists.unique.total}</dd>
             </div>
             <div>
               <dt>Venues</dt>
               <dd>{me.venues.unique.total}</dd>
-              <dd className="recap-hero-stat-note">
-                {me.venues.unique.unresolvedNames > 0 ? `incl. ${me.venues.unique.unresolvedNames} not linked` : 'all with venue pages'}
-              </dd>
             </div>
             <div>
               <dt>Per month</dt>
@@ -361,19 +355,11 @@ export function PersonalTab({ data, hero, spending, badges }: {
 export function ArtistNote({ stats }: { stats: RecapData['personal']['artists'] }) {
   return (
     <>
-      {plural(stats.unique.confirmed, 'artist')} with an artist page
-      {stats.unique.unresolvedNames > 0 && ` · ${plural(stats.unique.unresolvedNames, 'billed name')} not yet linked, listed separately and never merged`}
-      {' · '}equal counts share a rank (=)
+      {plural(stats.unique.total, 'artist')} · equal counts share a rank (=)
     </>
   )
 }
 
 export function VenueNote({ stats }: { stats: RecapData['personal']['venues'] }) {
-  return (
-    <>
-      {plural(stats.unique.confirmed, 'venue')} with a venue page
-      {stats.unique.unresolvedNames > 0 && ` · ${plural(stats.unique.unresolvedNames, 'venue name')} not yet linked`}
-      {stats.showsWithoutVenue > 0 && ` · ${plural(stats.showsWithoutVenue, 'show')} without a venue page`}
-    </>
-  )
+  return <>{plural(stats.unique.total, 'venue')}</>
 }

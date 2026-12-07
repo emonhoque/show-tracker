@@ -4,12 +4,11 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { ARTIST_IDENTITY_COLUMNS, artistPatchSchema, entityWriteError, spotifyArtistUrl } from '@/lib/entities'
 import { billingBreakdown, entityShowStats } from '@/lib/entity-stats'
-import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
+import { idChunks, readAll, readShowRsvps, readAttendanceMembers } from '@/lib/statistics-read'
+import { SHOW_WITH_TICKET_DATA, shapeShows } from '@/lib/show-read'
 
 /** The artist page shows releases from this many weeks back (the Music page window, P6-11). */
 const ARTIST_RELEASE_WEEKS = 13
-/** Bounded read: an artist page lists at most this many shows. */
-const MAX_SHOWS = 500
 
 // One artist identity (DEC-137). Members edit identities through their own session (RLS and column grants decide);
 // deleting is administrator-only and only for an identity nothing references, decided by public.delete_unused_artist
@@ -38,29 +37,27 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     }
     if (!artist) return NextResponse.json({ error: 'Artist not found' }, { status: 404 })
 
-    const { data: lineup, error: lineupError } = await supabase
-      .from('show_lineup').select('show_id, billing').eq('artist_id', id).limit(MAX_SHOWS * 2)
-    if (lineupError) {
-      console.error('Error reading lineups:', lineupError)
-      return NextResponse.json({ error: 'Could not load artist shows' }, { status: 500 })
+    const lineup = await readAll<{ show_id: string; slot: number; billing: string | null }>((from, to) => supabase
+      .from('show_lineup').select('show_id, slot, billing', { count: 'exact' }).eq('artist_id', id)
+      .order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`)
+    const showIds = [...new Set(lineup.map((row) => row.show_id))]
+    const rows: Array<Record<string, unknown> & { id: string }> = []
+    for (const ids of idChunks(showIds)) {
+      const shows = await readAll<Record<string, unknown> & { id: string }>((from, to) => supabase.from('shows')
+        .select(SHOW_WITH_TICKET_DATA, { count: 'exact' }).eq('show_ticket_private.user_id', user.id)
+        .in('id', ids).order('id').range(from, to), (row) => row.id)
+      if (shows.length !== ids.length) throw new Error('Incomplete artist history')
+      rows.push(...shows)
     }
-    const showIds = [...new Set((lineup ?? []).map((row) => row.show_id as string))].slice(0, MAX_SHOWS)
-
-    let rows: Array<Record<string, unknown>> = []
-    if (showIds.length > 0) {
-      const { data, error: showsError } = await supabase
-        .from('shows')
-        .select(SHOW_WITH_MEMBER_DATA)
-        .eq('show_ticket_private.user_id', user.id)
-        .in('id', showIds)
-        .order('date_time', { ascending: true })
-        .order('id', { ascending: true })
-      if (showsError) {
-        console.error('Error reading artist shows:', showsError)
-        return NextResponse.json({ error: 'Could not load artist shows' }, { status: 500 })
-      }
-      rows = (data ?? []) as unknown as Array<Record<string, unknown>>
+    rows.sort((a, b) => Date.parse(a.date_time as string) - Date.parse(b.date_time as string) || a.id.localeCompare(b.id))
+    const rsvps = await readShowRsvps(supabase, showIds)
+    const byShow = new Map<string, typeof rsvps>()
+    for (const rsvp of rsvps) {
+      const entries = byShow.get(rsvp.show_id) ?? []
+      entries.push(rsvp)
+      byShow.set(rsvp.show_id, entries)
     }
+    for (const show of rows) show.rsvps = byShow.get(show.id) ?? []
 
     const cutoff = new Date()
     cutoff.setDate(cutoff.getDate() - ARTIST_RELEASE_WEEKS * 7)
@@ -74,12 +71,13 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       .limit(50)
     if (releasesError) console.error('Error reading artist releases:', releasesError)
 
-    const stats = entityShowStats(rows as unknown as Parameters<typeof entityShowStats>[0], user.id)
-    const shows = await shapeShows(supabase, rows as unknown as Parameters<typeof shapeShows>[1], user.id)
+    const stats = entityShowStats(rows as unknown as Parameters<typeof entityShowStats>[0], user.id, new Date(), true)
+    const profiles = await readAttendanceMembers(supabase, rsvps)
+    const shows = await shapeShows(supabase, rows as unknown as Parameters<typeof shapeShows>[1], user.id, profiles)
     return NextResponse.json({
       artist,
       stats,
-      billing: billingBreakdown((lineup ?? []).filter((row) => showIds.includes(row.show_id as string)) as Array<{ show_id: string; billing: string | null }>),
+      billing: billingBreakdown(lineup),
       shows,
       releases: releases ?? [],
       releasesUnavailable: Boolean(releasesError),

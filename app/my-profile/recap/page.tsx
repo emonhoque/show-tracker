@@ -221,12 +221,13 @@ export default function RecapPage() {
               <ul>
                 <li>A show counts as attended once it has started and the member is Going. Maybe, Not Going and upcoming shows never count.</li>
                 <li>Years are Eastern calendar years. Every show counts on its own, including each date of a series.</li>
-                <li>Artists: the headline count is artists with an artist page, counted by identity, so two artists sharing a name stay apart. Older billed names not yet linked to a page are listed separately, marked “not linked”, and never merged into a page by name. An artist listed twice on one lineup counts once.</li>
-                <li>Venues: every venue counts, by its page when it has one, otherwise by its name and city (marked “not linked”). Placeholder venues such as TBA are not venues.</li>
+                <li>Artists counts each distinct artist once across your attended shows. Rankings count each artist once per attended show.</li>
+                <li>Venues: every recorded venue counts. Placeholder venues such as TBA are excluded.</li>
                 <li>Per month divides your shows by the months the year covers: 12 for a finished year, January through the current month for the year so far.</li>
                 <li>Rankings use shared ranks: equal totals share a rank (marked =), and the order inside a tie implies nothing.</li>
                 <li>Imported history not yet claimed by an account appears under its original name, without a profile link.</li>
                 <li>Spending is yours alone and comes from the expenses you recorded; it is never part of the community figures, your story or the copied summary.</li>
+                <li>Per artist attendance divides attended spending by the artists recorded at each attended show, estimating one artist for a show with no lineup. That estimate affects spending only.</li>
               </ul>
             </details>
           </div>

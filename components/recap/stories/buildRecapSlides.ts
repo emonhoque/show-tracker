@@ -58,8 +58,7 @@ export function toStoryRecap(
       key: artist.key, name: artist.disambiguation ? `${artist.name} (${artist.disambiguation})` : artist.name, count: artist.count, rank: artist.rank, imageUrl: artist.imageUrl,
       tied: personal.artists.ranking.filter((other) => other.rank === artist.rank).length > 1,
     })),
-    uniqueArtists: personal.artists.unique.confirmed,
-    unresolvedArtistNames: personal.artists.unique.unresolvedNames,
+    uniqueArtists: personal.artists.unique.total,
     uniqueVenues: personal.venues.unique.total,
     rank: personal.rank,
     leaderboard: community.leaderboard.map((entry) => ({
@@ -150,11 +149,10 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
 
   if (recap.topArtists.length > 1) {
     const rest = recap.topArtists.slice(1, 5)
-    const unlinked = recap.unresolvedArtistNames > 0 ? `, plus ${plural(recap.unresolvedArtistNames, 'unlinked name')}` : ''
     slides.push({
       id: 'top-artists', kind: 'list', tone: tone(), icon: 'mic', durationMs: 8000,
       title: getTopArtistsCopy().title,
-      subtext: `${plural(recap.uniqueArtists, 'artist')} with artist pages${unlinked}`,
+      subtext: plural(recap.uniqueArtists, 'artist'),
       items: rest.map((artist) => ({ key: artist.key, label: artist.name, value: plural(artist.count, 'show'), rank: `${artist.tied ? '=' : ''}${artist.rank}`, imageUrl: artist.imageUrl })),
       srText: `More top artists: ${rest.map((artist) => `${artist.name}, ${plural(artist.count, 'show')}`).join('; ')}.`,
     })

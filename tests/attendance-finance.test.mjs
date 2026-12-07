@@ -24,9 +24,17 @@ const cid = (n) => `40000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 let store
 let calls
+let failedTable = null
+let failedMethod = null
+let responseCap = 1000
+const inArguments = new Map()
 const resetStore = () => {
-  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [] }
+  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [], releases: [] }
   calls = []
+  failedTable = null
+  failedMethod = null
+  responseCap = 1000
+  inArguments.clear()
 }
 resetStore()
 
@@ -35,7 +43,10 @@ function cond(actual, value) {
   const [, negated, op, arg] = /^(not\.)?(\w+)\.(.*)$/.exec(value)
   let result
   if (op === 'eq') result = String(actual) === arg
-  else if (op === 'in') result = arg.slice(1, -1).split(',').includes(String(actual))
+  else if (op === 'in') {
+    if (!inArguments.has(arg)) inArguments.set(arg, new Set(arg.slice(1, -1).split(',')))
+    result = inArguments.get(arg).has(String(actual))
+  }
   else if (op === 'gte') result = Date.parse(actual) >= Date.parse(arg)
   else if (op === 'lt') result = Date.parse(actual) < Date.parse(arg)
   else if (op === 'is') result = arg === 'null' ? actual == null : false
@@ -48,12 +59,19 @@ function filtered(table, params) {
   const own = []
   for (const [key, value] of params) {
     if (CONTROL.has(key)) continue
+    if (key.startsWith('show_ticket_private.')) continue
     if (key.startsWith('rsvps.')) embedded.push([key.slice(6), value])
     else own.push([key, value])
   }
   let rows = store[table].filter((row) => own.every(([key, value]) => cond(row[key], value)))
   if (table === 'shows' && select.includes('rsvps')) {
-    rows = rows.map((row) => ({ ...row, rsvps: store.rsvps.filter((r) => r.show_id === row.id).map(({ name, status, user_id }) => ({ name, status, user_id })) }))
+    const byShow = new Map()
+    for (const { show_id, name, status, user_id } of store.rsvps) {
+      const entries = byShow.get(show_id) ?? []
+      entries.push({ name, status, user_id })
+      byShow.set(show_id, entries)
+    }
+    rows = rows.map((row) => ({ ...row, rsvps: byShow.get(row.id) ?? [] }))
     if (select.includes('rsvps!inner')) {
       rows = rows.filter((row) => row.rsvps.some((r) => embedded.every(([key, value]) => cond(r[key], value))))
     }
@@ -74,12 +92,12 @@ function filtered(table, params) {
   return rows
 }
 const UNIQUE = { rsvps: ['show_id', 'user_id'], user_badges: ['user_id', 'badge_key', 'scope_year'] }
-const respond = (rows, status, accept) => {
+const respond = (rows, status, accept, total = rows.length) => {
   if (accept.includes('vnd.pgrst.object')) {
     if (rows.length === 1) return Response.json(rows[0], { status })
     return Response.json({ code: 'PGRST116', details: `The result contains ${rows.length} rows`, hint: null, message: 'Cannot coerce the result to a single JSON object' }, { status: 406 })
   }
-  return Response.json(rows, { status, headers: { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${rows.length}` } })
+  return Response.json(rows, { status, headers: { 'Content-Range': `0-${Math.max(rows.length - 1, 0)}/${total}` } })
 }
 const handler = async (url, init) => {
   const table = url.pathname.replace('/rest/v1/', '')
@@ -94,6 +112,8 @@ const handler = async (url, init) => {
     if (input.p_status === 'not_going') store.show_ticket_status = store.show_ticket_status.filter((r) => !(r.show_id === input.p_show_id && r.user_id === viewer))
     return Response.json(row)
   }
+  if (table === 'rpc/member_badges') return Response.json([])
+  if (table === failedTable && (!failedMethod || failedMethod === (init?.method ?? 'GET'))) return Response.json({ code: 'XX000', message: 'synthetic read failure' }, { status: 500 })
   if (!(table in store)) throw new Error(`fake PostgREST: unknown table ${table}`)
   const method = init?.method ?? 'GET'
   const headers = new Headers(init?.headers)
@@ -102,7 +122,12 @@ const handler = async (url, init) => {
   const body = init?.body ? JSON.parse(init.body) : undefined
   calls.push({ method, table, params: url.searchParams, body })
   const wantsRows = prefer.includes('return=representation')
-  if (method === 'GET') return respond(filtered(table, url.searchParams), 200, accept)
+  if (method === 'GET') {
+    const rows = filtered(table, url.searchParams)
+    const from = Number(url.searchParams.get('offset') ?? 0)
+    const limit = Math.min(Number(url.searchParams.get('limit') ?? responseCap), responseCap)
+    return respond(rows.slice(from, from + limit), 200, accept, rows.length)
+  }
   if (method === 'POST') {
     const created = []
     for (const input of Array.isArray(body) ? body : [body]) {
@@ -209,7 +234,7 @@ const addShow = (n, dateTime, extra = {}) => {
   store.shows.push({ id: sid(n), title: `Show ${n}`, date_time: dateTime, venue: 'Venue', city: 'City', poster_url: null, show_artists: [], time_local: '20:00', ...extra })
   return sid(n)
 }
-const rsvp = (showId, userId, status) => store.rsvps.push({ show_id: showId, user_id: userId, name: null, status })
+const rsvp = (showId, userId, status) => store.rsvps.push({ id: crypto.randomUUID(), show_id: showId, user_id: userId, name: null, status })
 const cost = (n, showId, cents, userId = A, category = 'ticket') =>
   store.show_costs.push({ id: cid(n), show_id: showId, user_id: userId, category, amount_minor: cents, currency: 'USD', note: null, created_at: `2026-01-0${n % 9 + 1}T00:00:00Z` })
 const json = async (response) => response.json()
@@ -450,7 +475,12 @@ function seedAttendance() {
   return { going1, going2, maybe, notGoing, none, upcoming, lastYear }
 }
 const home = async () => (await fetchAttendance(client, A, new Date(NOW)))
-const recap = async (year) => (await json(await getRecap(req(`/api/recap?year=${year}`))))
+const recap = async (year) => {
+  const data = await json(await getRecap(req(`/api/recap?year=${year}`)))
+  // Drain the route's fire-and-forget evaluation before the next fixture replaces its database.
+  await new Promise((resolve) => setImmediate(resolve))
+  return data
+}
 
 test('B-44: Home, My Shows and Recap agree on attended counts, in every server time zone', async () => {
   await withTimeZones(SERVER_ZONES, async (zone) => {
@@ -621,6 +651,7 @@ test('financial definitions: per-artist spending uses attended spending over att
   const lineup = [{ artist: 'One', position: 'Headliner' }, { artist: 'Two', position: 'Support' }]
   const a = addShow(1, '2026-03-10T00:00:00Z', { show_artists: lineup }); rsvp(a, A, 'going'); cost(1, a, 6000)
   const c = addShow(2, '2026-05-10T00:00:00Z', { show_artists: [{ artist: 'Three', position: 'Headliner' }] }); cost(2, c, 9000)
+  store.show_lineup.push(...lineup.map((entry, slot) => ({ show_id: a, slot, artist_id: null, billed_name: entry.artist, billing: entry.position })))
   await withNow(NOW, async () => assert.equal((await summary()).cost_per_artist, 30))
 })
 
@@ -869,4 +900,256 @@ test('source: no application code reads a badge year, month or weekday in UTC, a
     assert.ok(!/new Date\(\)\.getFullYear\(\)/.test(source), `${path} must not use the server's year`)
   }
   assert.ok(!/status.{0,12}!==\s*'going'/.test(read('app/api/costs/[costId]/route.ts')))
+})
+
+// ---- MAINT-09.3a: the original discovery fixture through application functions -------------------------------
+
+const { artistsAtShow, artistAttendanceTotals, normalizedArtistName } = await import('../lib/artist-attendance.ts')
+const { memberAttendanceStats } = await import('../lib/entity-stats.ts')
+const { readMemberProfile } = await import('../lib/member-profile-read.ts')
+const { readAll, readLineups } = await import('../lib/statistics-read.ts')
+const { GET: getArtistPage } = await import('../app/api/artists/[id]/route.ts')
+const { toStoryRecap, buildRecapSlides } = await import('../components/recap/stories/buildRecapSlides.ts')
+const { generateCopySummary } = await import('../components/recap/stories/recapCopy.ts')
+const { recapArtworkInput } = await import('../lib/artwork/recap/input.ts')
+const artistId = (n) => `60000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const spotifyId = (n) => String(n).repeat(22)
+function discoveryFixture() {
+  resetStore()
+  signInAs(A)
+  const names = ['Aurora Vale', 'Kit Marlow', 'Echo', 'Echo', 'DJ Nova', 'Glass Pilot']
+  store.artists = names.map((artist_name, i) => ({ id: artistId(i + 1), artist_name,
+    spotify_id: i === 1 ? null : spotifyId(i + 1), disambiguation: i === 2 ? 'Boston' : i === 3 ? 'Berlin' : null, image_url: null }))
+  store.profiles.push({ id: A, display_name: 'Member A', username: null, avatar_url: null, bio: null }, { id: B, display_name: 'Member B' })
+  const add = (n, entries) => {
+    addShow(n, `2026-0${n}-10T01:00:00Z`, { venue_id: `venue-${n % 3}`, show_artists: entries.map(([name, id, billing]) => ({ artist: name, artist_id: id ? artistId(id) : null, position: billing, spotify_id: id ? spotifyId(id) : null })) })
+    store.show_lineup.push(...entries.map(([billed_name, id, billing], slot) => ({ show_id: sid(n), slot, billed_name, artist_id: id ? artistId(id) : null, billing })))
+    rsvp(sid(n), A, 'going')
+    cost(n, sid(n), 6000)
+  }
+  add(1, [['Aurora Vale', 1, 'Headliner'], ['The Larks', null, 'Support'], ['Kit Marlow', 2, 'Local']])
+  add(2, [['Aurora Vale', 1, 'Headliner'], ['Echo', 3, 'Support'], ['DJ Nova', 5, 'Support']])
+  add(3, [['Aurora Vale', 1, 'Headliner'], ['Aurora Vale', 1, 'Support'], ['dj nova', null, 'Local']])
+  add(4, [['Echo', 4, 'Headliner'], ['Glass Pilot', 6, 'Headliner'], ['Aurora Vale', 1, 'Support'], ['D.J. Nova', null, 'Support'], ['The Larks', null, 'Support'], ['Kit Marlow', 2, 'Local'], ['Kit Marlow b2b DJ Nova', null, 'Local']])
+  addShow(6, '2026-05-10T01:00:00Z', { show_artists: [{ artist: 'Aurora Vale', artist_id: artistId(1), position: 'Headliner', spotify_id: spotifyId(1) }, { artist: 'Glass Pilot', position: 'Support' }] })
+  rsvp(sid(6), A, 'going'); cost(6, sid(6), 6000)
+  addShow(5, '2026-08-10T01:00:00Z'); rsvp(sid(5), A, 'going')
+  store.show_lineup.push({ show_id: sid(5), slot: 0, billed_name: 'Aurora Vale', artist_id: artistId(1), billing: 'Headliner' })
+  rsvp(sid(2), B, 'going'); rsvp(sid(4), B, 'going')
+  store.rsvps.push({ id: crypto.randomUUID(), show_id: sid(1), user_id: null, name: 'Old Friend', status: 'going' })
+  store.venues = [0, 1, 2].map((n) => ({ id: `venue-${n}`, name: `Venue ${n}`, city: 'City', image_url: null }))
+  store.secret_badge_definitions.push({ key: 'secret_aurora', spotify_id: spotifyId(1), name: 'Aurora fixture', description: 'Synthetic', scope: 'year' })
+}
+
+test('MAINT-09 B-79: one shared artist total across Home, profiles, Recap, story, summary and all artwork inputs', async () => {
+  discoveryFixture()
+  await withNow(NOW, async () => {
+    const h = await home()
+    const profile = await readMemberProfile(client, A, new Date(NOW))
+    const data = await recap(2026)
+    const story = toStoryRecap(data, { id: A, displayName: 'Member A' }, [])
+    const artwork = recapArtworkInput(data, { displayName: 'Member A', includeName: false, now: new Date(NOW) })
+    const artistPageResponse = await getArtistPage(req('/api/artists/' + artistId(1)), { params: Promise.resolve({ id: artistId(1) }) })
+    assert.equal(artistPageResponse.status, 200)
+    const artistPage = await artistPageResponse.json()
+    assert.equal(profile.status, 'ok')
+    assert.deepEqual(profile.data.unavailable, [])
+    assert.deepEqual([h.thisYear.uniqueArtists, profile.data.stats.byYear[2026].uniqueArtists, data.personal.artists.unique.total, story.uniqueArtists, Number(artwork.totals[1].value)], [10, 10, 10, 10, 10])
+    assert.equal(data.personal.artists.ranking.length, 10)
+    assert.equal(data.personal.totalShows, 5, 'missing lineup still counts as show attendance')
+    assert.equal(data.personal.artistDiversity, 2)
+    assert.match(generateCopySummary(story), /Artists seen: 10/)
+    assert.doesNotMatch(JSON.stringify(buildRecapSlides(story)), /unlinked|with artist pages|other billed/i)
+    assert.doesNotMatch(JSON.stringify(artwork), /unlinked|other billed/i)
+    assert.deepEqual([artistPage.stats.personal.attended, artistPage.stats.community.attendances, data.community.artists.ranking.find((a) => a.artistId === artistId(1)).count], [4, 7, 7])
+    assert.deepEqual(artistPage.billing, { Headliner: 4, Support: 1, Local: 0, Unspecified: 0 }, 'event billing includes the upcoming show; duplicate billing uses highest category')
+    assert.equal(data.community.artists.ranking.reduce((sum, a) => sum + a.count, 0), 28)
+    const summaryData = await summary()
+    assert.equal(summaryData.attended_spend, 300)
+    assert.equal(summaryData.cost_per_artist, 18.75, '300 recorded dollars / (15 recorded artist credits + 1 missing-lineup spending estimate)')
+    await evaluate()
+    assert.ok(store.user_badges.some((row) => row.badge_key === 'diverse_taste_5'))
+    assert.ok(!store.user_badges.some((row) => row.badge_key === 'artist_devotee'), 'normalized history has four Aurora shows, not five JSON appearances')
+    assert.ok(store.user_badges.some((row) => row.badge_key === 'secret_aurora'))
+  })
+})
+
+test('MAINT-09: conservative normalization, aliases, same-name identities, duplicate billing and missing lineups', () => {
+  const entry = (billed_name, artist_id = null, billing = 'Support') => ({ billed_name, artist_id, billing })
+  assert.equal(normalizedArtistName('  DJ\t  NOVA  '), 'dj nova')
+  assert.equal(normalizedArtistName('Cafe\u0301'), normalizedArtistName('Caf\u00e9'))
+  const entries = [entry('Echo', artistId(3)), entry('Echo', artistId(4)), entry(' ECHO '), entry('echo'), entry('D.J. Nova'), entry('DJ Nova'), entry('DJ Nova', artistId(5)), entry('DJ Nova', artistId(5), 'Headliner'), entry('')]
+  assert.equal(artistsAtShow(entries).length, 6)
+  assert.equal(artistsAtShow(entries).find((a) => a.artistId === artistId(5)).billing, 'Headliner')
+  assert.deepEqual(artistAttendanceTotals([{ lineup: entries }, { lineup: entries }, { lineup: [] }]), { uniqueArtists: 6, credits: 12 })
+  assert.equal(memberAttendanceStats([{ id: 'x', date_time: NOW, venue_id: null, lineup: entries }]).allTime.uniqueArtists, 6)
+})
+
+test('MAINT-09: identity linking corrects counts without extra credits; claims transfer attendance without duplication', async () => {
+  discoveryFixture()
+  await withNow(NOW, async () => {
+    const before = await recap(2026)
+    const linked = store.show_lineup.find((row) => row.billed_name === 'dj nova')
+    linked.artist_id = artistId(5)
+    const after = await recap(2026)
+    assert.deepEqual([before.personal.artists.unique.total, after.personal.artists.unique.total], [10, 9])
+    assert.equal(after.personal.artists.ranking.find((row) => row.artistId === artistId(5)).count, 2)
+    // The existing claim RPC transfers ownership; the statistics engine consumes that result, not name guesses.
+    store.rsvps.find((row) => row.name === 'Old Friend').user_id = '20000000-0000-4000-8000-00000000000c'
+    const claimed = await recap(2026)
+    assert.equal(claimed.community.attendances, before.community.attendances)
+    assert.equal(claimed.community.artists.ranking.find((row) => row.artistId === artistId(1)).count, 7)
+    assert.equal(claimed.community.attendees, before.community.attendees)
+  })
+})
+
+test('MAINT-09: current identity Spotify IDs govern new secret eligibility; system corrections preserve earned badges', async () => {
+  discoveryFixture()
+  store.user_badges.push({ user_id: A, badge_key: 'artist_devotee', scope_year: null, unlocked_at: '2026-01-01T00:00:00Z' })
+  store.artists[0].spotify_id = 'Z'.repeat(22)
+  store.secret_badge_definitions.push({ key: 'secret_current', spotify_id: 'Z'.repeat(22), name: 'Current fixture', description: 'Synthetic', scope: 'year' })
+  const earned = structuredClone(store.user_badges[0])
+  await evaluate()
+  assert.ok(!store.user_badges.some((row) => row.badge_key === 'secret_aurora'), 'stale JSON Spotify ID grants nothing')
+  assert.ok(store.user_badges.some((row) => row.badge_key === 'secret_current'))
+  assert.deepEqual(store.user_badges.find((row) => row.badge_key === 'artist_devotee'), earned)
+  assert.ok(calls.filter((call) => call.table === 'user_badges').every((call) => ['GET', 'POST'].includes(call.method)), 'no revocation or rewriting')
+})
+
+test('MAINT-09: missing lineup estimates one financial credit only; no positive spend stays unavailable', async () => {
+  resetStore(); signInAs(A)
+  const id = addShow(1, '2026-01-10T01:00:00Z'); rsvp(id, A, 'going'); cost(1, id, 6000)
+  await withNow(NOW, async () => {
+    assert.equal((await summary()).cost_per_artist, 60)
+    store.show_lineup.push({ show_id: id, slot: 0, billed_name: 'One', artist_id: null, billing: 'Headliner' })
+    store.show_costs = []
+    assert.equal((await summary()).cost_per_artist, null)
+  })
+})
+
+test('MAINT-09: paged reads exceed response caps for years of attendance and 200-artist lineups', async (t) => {
+  resetStore(); signInAs(A); responseCap = 137
+  store.profiles.push({ id: A, display_name: 'Member A', username: null, avatar_url: null, bio: null })
+  store.artists.push({ id: artistId(1), artist_name: 'Scale fixture', spotify_id: spotifyId(1), image_url: null })
+  store.secret_badge_definitions.push({ key: 'secret_scale', name: 'Scale badge', description: 'Synthetic', spotify_id: spotifyId(1), scope: 'year' })
+  for (let n = 1; n <= 3205; n++) {
+    const id = addShow(n, `${n <= 5 ? '2025' : '2026'}-01-10T01:00:00Z`); rsvp(id, A, 'going')
+    store.show_lineup.push(...Array.from({ length: n <= 6 ? 200 : 1 }, (_, slot) => ({ show_id: id, slot, artist_id: slot === 0 ? artistId(1) : null, billed_name: `Act ${slot}`, billing: 'Support' })))
+  }
+  for (let n = 1; n <= 1005; n++) {
+    const userId = `70000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+    store.profiles.push({ id: userId, display_name: `Scale member ${n}`, username: null, avatar_url: null })
+    rsvp(sid(6), userId, 'going')
+  }
+  const started = performance.now()
+  await withNow(NOW, async () => {
+    const h = await home()
+    assert.deepEqual(h.allTime, { pastShows: 3205, uniqueArtists: 200 })
+    assert.deepEqual(h.thisYear, { pastShows: 3200, uniqueArtists: 200 })
+    const data = await recap(2026)
+    assert.equal(data.personal.totalShows, 3200)
+    assert.equal(data.personal.artists.unique.total, 200)
+    assert.equal(data.community.attendances, 4205)
+    assert.equal(data.community.leaderboard.length, 1006)
+    assert.ok(data.community.leaderboard.every((entry) => entry.displayName !== 'Member'), 'every community name loads beyond ordinary response caps')
+    const profile = await readMemberProfile(client, A, new Date(NOW))
+    assert.deepEqual(profile.data.unavailable, [])
+    assert.equal(profile.data.stats.allTime.uniqueArtists, 200)
+    await evaluate()
+    assert.ok(store.user_badges.some((row) => row.badge_key === 'shows_100'))
+    assert.ok(store.user_badges.some((row) => row.badge_key === 'secret_scale'))
+    const artistResponse = await getArtistPage(req('/api/artists/' + artistId(1)), { params: Promise.resolve({ id: artistId(1) }) })
+    assert.equal(artistResponse.status, 200)
+    const artist = await artistResponse.json()
+    assert.equal(artist.stats.personal.attended, 3205)
+    assert.equal(artist.stats.community.attendances, 4210)
+    assert.equal(artist.stats.community.membersAttended, 1006)
+    assert.ok(calls.some((call) => call.params.get('offset') > 0))
+    assert.equal((await readLineups(client, store.shows.map((show) => show.id))).length, 4399)
+  })
+  t.diagnostic(`Scale: 3,205 shows, 4,399 lineup rows, 1,006 attendees; 137-row response cap; ${Math.round(performance.now() - started)} ms; ${calls.filter((call) => call.method === 'GET').length} synthetic GET requests across Home, Recap, profile, badges, artist page and lineup verification (includes automatic badge evaluation).`)
+})
+
+test('MAINT-09: read failures produce unavailable statistics and never award badges from incomplete history', async () => {
+  discoveryFixture(); failedTable = 'show_lineup'
+  await assert.rejects(home(), /complete statistics/)
+  const response = await getRecap(req('/api/recap?year=2026'))
+  assert.equal(response.status, 500)
+  assert.equal((await getSummary(req('/api/costs/summary?year=2026'))).status, 500)
+  const profile = await readMemberProfile(client, A, new Date(NOW))
+  assert.deepEqual(profile.data.unavailable, ['shows'])
+  await assert.rejects(evaluate(), /Could not evaluate badges/)
+  assert.deepEqual(store.user_badges, [])
+  await assert.rejects(readAll(async () => ({ data: [], count: 2, error: null }), (row) => row.id), /Incomplete/)
+  await assert.rejects(readAll(async () => ({ data: [], count: null, error: null }), (row) => row.id), /complete/)
+  let page = 0
+  await assert.rejects(readAll(async () => ({ data: [{ id: String(page) }], count: ++page === 1 ? 3 : 4, error: null }), (row) => row.id), /changed/)
+})
+
+test('audit corrections: $300 / (4 + 3 + one missing-lineup estimate) = $37.50 without fictional artists', async () => {
+  resetStore(); signInAs(A)
+  for (const [index, count, amount] of [[1,4,10000],[2,3,15000],[3,0,5000]]) {
+    const show = addShow(index, `2026-0${index}-10T01:00:00Z`)
+    rsvp(show,A,'going'); cost(index,show,amount)
+    for(let slot=0;slot<count;slot++) store.show_lineup.push({show_id:show,slot,billed_name:`Act ${index}-${slot}`,artist_id:null,billing:'Support'})
+  }
+  store.show_lineup.push({...store.show_lineup[0],slot:4,billing:'Headliner'})
+  await withNow(NOW,async()=>{
+    assert.equal((await summary()).cost_per_artist,37.5)
+    assert.equal((await home()).thisYear.uniqueArtists,7)
+    const data=await recap(2026)
+    assert.equal(data.personal.artists.ranking.reduce((n,a)=>n+a.count,0),7)
+    assert.equal(data.personal.totalShows,3)
+  })
+})
+
+test('audit corrections: profiles and Recap count the same canonical and historical venues, excluding placeholders', async () => {
+  discoveryFixture()
+  const venueId=(n)=>`d0000000-0000-4000-8000-${String(n).padStart(12,'0')}`
+  store.venues=[1,2,3].map((n)=>({id:venueId(n),name:`Venue ${n}`,city:'City',image_url:null}))
+  for(const [i,n] of [1,2,3,1].entries()) Object.assign(store.shows[i],{venue_id:venueId(n),venue:`Venue ${n}`,city:'City'})
+  Object.assign(store.shows.find(s=>s.id===sid(6)),{venue_id:null,venue:' Historical Hall ',city:' City '})
+  await withNow(NOW,async()=>{
+    const p=await readMemberProfile(client,A,new Date(NOW)); const r=await recap(2026)
+    assert.deepEqual([p.data.stats.byYear[2026].uniqueVenues,r.personal.venues.unique.total],[4,4])
+    const base={date_time:'2026-01-10T01:00:00Z',lineup:[]}
+    const rows=[{...base,id:'a',venue_id:venueId(1),venue:'Same'}, {...base,id:'b',venue_id:venueId(2),venue:'Same'},
+      {...base,id:'c',venue_id:null,venue:'Same',city:'C'}, {...base,id:'d',venue_id:null,venue:'Same',city:'D'},
+      ...['TBA','unknown','-','?',''].map((venue,i)=>({...base,id:`p${i}`,venue_id:null,venue,city:'C'}))]
+    assert.equal(memberAttendanceStats(rows).allTime.uniqueVenues,4,'distinct identities, no inferred name links, historical city distinction')
+  })
+})
+
+test('audit corrections: backfill pages exact multiples, distinguishes zero awards and fails on reads or persistence', async () => {
+  const {backfillAllUsers}=await import('../lib/badges.ts')
+  const {POST:backfill}=await import('../app/api/badges/backfill/route.ts')
+  discoveryFixture(); responseCap=2
+  const saved=process.env.CRON_SECRET
+  process.env.CRON_SECRET='synthetic-backfill'
+  const request=()=>new NextRequest('http://localhost/api/badges/backfill',{method:'POST',headers:{authorization:'Bearer synthetic-backfill'}})
+  try {
+    await withNow(NOW,async()=>{
+      const result=await backfillAllUsers()
+      assert.deepEqual([result.processed,result.failed],[2,0])
+      assert.ok(calls.some(c=>c.table==='rsvps'&&Number(c.params.get('offset'))>0))
+      assert.deepEqual(await backfillAllUsers(),{processed:2,failed:0,totalNewBadges:0,details:[]})
+      assert.equal((await backfill(request())).status,200)
+      store.user_badges=[]; failedTable='user_badges'; failedMethod='POST'
+      const failure=await backfill(request())
+      assert.equal(failure.status,500)
+      const payload=await failure.json()
+      assert.deepEqual([payload.processed,payload.failed,payload.totalNewBadges],[0,2,0])
+      assert.deepEqual(store.user_badges,[])
+      failedTable='rsvps'; failedMethod='GET'
+      const incomplete=await backfill(request())
+      assert.equal(incomplete.status,500)
+      assert.deepEqual(await incomplete.json(),{error:'Internal server error'})
+      assert.equal((await backfill(req('/api/badges/backfill','POST'))).status,401)
+    })
+    let pages=0
+    const exact=await readAll(async(from)=>{pages++;return {data:Array.from({length:500},(_,i)=>({id:String(from+i)})),count:1000,error:null}},row=>row.id)
+    assert.equal(exact.length,1000);assert.equal(pages,2)
+    const source={code:'42501',message:'permission denied for table show_lineup'}
+    await assert.rejects(readAll(async()=>({data:null,count:null,error:source}),row=>row.id),e=>e.cause===source)
+  } finally {if(saved===undefined)delete process.env.CRON_SECRET;else process.env.CRON_SECRET=saved}
 })

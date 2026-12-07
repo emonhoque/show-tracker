@@ -51,19 +51,10 @@ export function firstName(displayName: string): string | null {
 const count = (value: number, one: string, note = ''): ArtworkStat =>
   ({ value: value.toLocaleString('en-US'), label: value === 1 ? one : `${one}s`, note })
 
-/**
- * The year's headline figures, worded as the Recap counts them today: the artist figure is linked identities, with
- * billed names not linked to one stated beside it and never folded in. This is the one place that wording lives,
- * so a later change to artist statistics (MAINT-09) does not touch a layout.
- */
+/** The member's unified artist totals, copied from Recap without recalculating statistics. */
 function headline(me: RecapData['personal']): ArtworkStat[] {
-  const { confirmed, unresolvedNames } = me.artists.unique
   const stats = [count(me.totalShows, 'show')]
-  if (confirmed > 0) {
-    stats.push(count(confirmed, 'artist', unresolvedNames > 0 ? `+${unresolvedNames.toLocaleString('en-US')} other billed ${unresolvedNames === 1 ? 'name' : 'names'}` : ''))
-  } else if (unresolvedNames > 0) {
-    stats.push(count(unresolvedNames, 'billed name'))
-  }
+  if (me.artists.unique.total > 0) stats.push(count(me.artists.unique.total, 'artist'))
   if (me.venues.unique.total > 0) stats.push(count(me.venues.unique.total, 'venue'))
   return stats
 }

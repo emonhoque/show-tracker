@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
 import { backfillAllUsers } from '@/lib/badges'
+import { logStatisticsError } from '@/lib/statistics-read'
 
 /**
  * POST /api/badges/backfill
@@ -22,9 +23,9 @@ export async function POST(request: NextRequest) {
 
     const result = await backfillAllUsers()
 
-    return NextResponse.json(result)
+    return NextResponse.json(result, { status: result.failed > 0 ? 500 : 200, headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
-    console.error('Backfill error:', error)
+    logStatisticsError('badge backfill', error)
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 },

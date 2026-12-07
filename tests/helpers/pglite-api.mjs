@@ -1,0 +1,85 @@
+// A deliberately small SQL adapter for application query-path tests. This is NOT PostgREST or GoTrue.
+// supabase-js builds real requests; PostgreSQL enforces the migration-derived grants, columns and RLS.
+import { createClient } from '@supabase/supabase-js'
+
+export function pgliteApi(db, { cap = 2 } = {}) {
+  let pending = Promise.resolve()
+  const requests = []
+  const ident = (s) => {
+    if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error(`Unsupported test identifier: ${s}`)
+    return `"${s}"`
+  }
+  const client = (role, userId) => createClient('http://localhost:54321', 'synthetic', { global: { fetch: (input, init = {}) => {
+    const task = pending.then(async () => {
+      const url = new URL(input)
+      const table = url.pathname.split('/').at(-1)
+      const method = init.method ?? 'GET'
+      requests.push({ role, table, method, params: url.searchParams })
+      const params = []
+      const bind = (v) => { params.push(v); return `$${params.length}` }
+      await db.exec('begin')
+      try {
+        await db.exec(`set local role ${ident(role)}`)
+        await db.query("select set_config('request.jwt.claim.sub', $1, true)", [userId ?? ''])
+        let rows, count
+        if (url.pathname.includes('/rpc/')) {
+          const args = JSON.parse(init.body)
+          const result = await db.query(`select * from public.${ident(table)}(${Object.entries(args).map(([k, v]) => `${ident(k)} => ${bind(v)}`).join(',')})`, params)
+          rows = result.rows; count = rows.length
+        } else if (method === 'POST') {
+          const row = JSON.parse(init.body)
+          await db.query(`insert into public.${ident(table)} (${Object.keys(row).map(ident).join(',')}) values (${Object.values(row).map((v) => bind(v && typeof v === 'object' ? JSON.stringify(v) : v)).join(',')})`, params)
+          await db.exec('commit')
+          return new Response(null, { status: 201 })
+        } else {
+          const filters = (alias, embedded) => {
+            const result = []
+            for (const [field, value] of url.searchParams) {
+              if (['select', 'order', 'limit', 'offset'].includes(field) || field.startsWith('rsvps.') !== embedded) continue
+              const col = `${alias}.${ident(embedded ? field.slice(6) : field)}`
+              const [, negation, op, arg] = /^(not\.)?(\w+)\.(.*)$/.exec(value)
+              let clause
+              if (op === 'in') clause = `${col} in (${arg.slice(1, -1).split(',').map((v) => bind(v.replace(/^"|"$/g, ''))).join(',')})`
+              else if (op === 'is' && arg === 'null') clause = `${col} is null`
+              else if (['eq', 'lt', 'gte'].includes(op)) clause = `${col} ${{ eq: '=', lt: '<', gte: '>=' }[op]} ${bind(arg)}`
+              else throw new Error(`Unsupported test operator: ${op}`)
+              result.push(negation ? `not (${clause})` : clause)
+            }
+            return result
+          }
+          const selection = url.searchParams.get('select') ?? '*'
+          const where = filters('t', false)
+          const projection = selection.split(/,(?![^()]*\))/).map((field) => {
+            if (field.startsWith('rsvps')) {
+              const inner = filters('r', true)
+              const predicate = ['r.show_id = t.id', ...inner].join(' and ')
+              if (field.includes('!inner')) where.push(`exists (select 1 from public.rsvps r where ${predicate})`)
+              const cols = field.match(/\((.*)\)/)[1].split(',')
+              return `(select coalesce(jsonb_agg(jsonb_build_object(${cols.flatMap((c) => [`'${c}'`, `r.${ident(c)}`]).join(',')})), '[]') from public.rsvps r where ${predicate}) as rsvps`
+            }
+            if (field.startsWith('artists(')) return `(select jsonb_build_object('spotify_id', a.spotify_id, 'image_url', a.image_url) from public.artists a where a.id = t.artist_id) as artists`
+            return field === '*' ? 't.*' : `t.${ident(field)}`
+          }).join(',')
+          const predicate = where.length ? `where ${where.join(' and ')}` : ''
+          count = Number((await db.query(`select count(*) as n from public.${ident(table)} t ${predicate}`, params)).rows[0].n)
+          const order = url.searchParams.get('order')?.split(',').map((s) => {
+            const [column, direction, nulls] = s.split('.')
+            return `t.${ident(column)} ${direction === 'desc' ? 'desc' : 'asc'} ${nulls === 'nullsfirst' ? 'nulls first' : 'nulls last'}`
+          }).join(',')
+          const limit = Math.min(cap, Number(url.searchParams.get('limit') ?? cap))
+          const offset = Number(url.searchParams.get('offset') ?? 0)
+          rows = (await db.query(`select ${projection} from public.${ident(table)} t ${predicate} ${order ? `order by ${order}` : ''} limit ${bind(limit)} offset ${bind(offset)}`, params)).rows
+        }
+        await db.exec('commit')
+        const single = new Headers(init.headers).get('accept')?.includes('vnd.pgrst.object')
+        return Response.json(single ? rows[0] ?? null : rows, { headers: { 'Content-Range': `0-${Math.max(0, rows.length - 1)}/${count}` } })
+      } catch (error) {
+        await db.exec('rollback')
+        return Response.json({ code: error.code, message: error.message, details: null, hint: null }, { status: 400 })
+      }
+    })
+    pending = task.catch(() => {})
+    return task
+  } } })
+  return { client, requests, idle: () => pending }
+}

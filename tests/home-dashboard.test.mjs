@@ -257,11 +257,16 @@ test('a failed read is reported as a failure, never as an empty result', async (
 
 test('attendance: own past Going shows; unique artists are case-insensitive; years use the show time zone', async () => {
   const rows = [
-    { date_time: '2026-06-01T02:00:00Z', show_artists: [{ artist: 'Aurora ' }, { artist: 'Bex' }] },
-    { date_time: '2026-01-01T03:00:00Z', show_artists: [{ artist: 'aurora' }, { artist: '  ' }, null] },
-    { date_time: '2025-08-01T02:00:00Z', show_artists: 'not an array' },
+    { id: 'one', date_time: '2026-06-01T02:00:00Z' },
+    { id: 'two', date_time: '2026-01-01T03:00:00Z' },
+    { id: 'three', date_time: '2025-08-01T02:00:00Z' },
   ]
-  const { db, calls } = mockDb(() => ({ data: rows, error: null, count: 3 }))
+  const lineup = [
+    { show_id: 'one', slot: 0, artist_id: null, billed_name: 'Aurora ', billing: 'Headliner' },
+    { show_id: 'one', slot: 1, artist_id: null, billed_name: 'Bex', billing: 'Support' },
+    { show_id: 'two', slot: 0, artist_id: null, billed_name: 'aurora', billing: 'Headliner' },
+  ]
+  const { db, calls } = mockDb((call) => ({ data: call.table === 'shows' ? rows : lineup, error: null, count: 3 }))
   const stats = await queries.fetchAttendance(db, USER, NOW)
   const [call] = calls
   assert.ok(has(call, 'eq', 'rsvps.user_id', USER) && has(call, 'eq', 'rsvps.status', 'going'))
@@ -273,8 +278,8 @@ test('attendance: own past Going shows; unique artists are case-insensitive; yea
 })
 
 test('attendance and badges refuse to truncate silently', async () => {
-  const over = mockDb(() => ({ data: [{ date_time: '2026-01-02T12:00:00Z', show_artists: [] }], error: null, count: 1001 })).db
-  await assert.rejects(queries.fetchAttendance(over, USER, NOW), /row cap/)
+  const over = mockDb(() => ({ data: [{ id: 'one', date_time: '2026-01-02T12:00:00Z' }], error: null, count: 1001 })).db
+  await assert.rejects(queries.fetchAttendance(over, USER, NOW), /changed while loading/)
   const badges = mockDb(() => ({ data: [], error: null, count: 1001 })).db
   await assert.rejects(queries.fetchEarnedBadges(badges, USER), /row cap/)
 })

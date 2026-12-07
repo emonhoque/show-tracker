@@ -173,5 +173,5 @@ export interface CostsSummary {
     title: string
     total: number // dollars
   } | null
-  cost_per_artist: number | null // dollars: attended spend per artist at attended shows, only if artist data exists
+  cost_per_artist: number | null // attended dollars / spending credits (distinct artists/show; estimate one for missing lineup); null without divisor/positive spend
 }

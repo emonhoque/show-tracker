@@ -229,7 +229,7 @@ test('lineups link identities in member order; unresolved entries never link to 
   assert.doesNotMatch(html, /evil\.example/, 'untrusted artwork is not rendered')
 })
 
-test('statistics: attendance is a past Going RSVP, each show once, confirmed identities only', () => {
+test('statistics: attendance is a past Going RSVP, each show once, canonical and unresolved artists', () => {
   const now = new Date('2026-06-01T12:00:00Z')
   const shows = [
     { id: 'a', date_time: '2026-01-01T03:00:00Z', rsvps: [{ user_id: me, status: 'going' }, { user_id: other, status: 'going' }, { user_id: me, status: 'going' }] },
@@ -247,12 +247,12 @@ test('statistics: attendance is a past Going RSVP, each show once, confirmed ide
 
   // 2026-01-01T03:00Z is still 2025 in Eastern time.
   const member = stats.memberAttendanceStats([
-    { id: 'a', date_time: '2026-01-01T03:00:00Z', venue_id: 'v1', lineup: [{ artist_id: 'x' }, { artist_id: null }] },
-    { id: 'b', date_time: '2026-03-01T00:00:00Z', venue_id: null, lineup: [{ artist_id: 'x' }, { artist_id: 'y' }] },
-    { id: 'b', date_time: '2026-03-01T00:00:00Z', venue_id: null, lineup: [{ artist_id: 'x' }, { artist_id: 'y' }] },
+    { id: 'a', date_time: '2026-01-01T03:00:00Z', venue_id: 'd0000000-0000-4000-8000-000000000001', lineup: [{ artist_id: 'x', billed_name: 'X' }, { artist_id: null, billed_name: 'Loose' }] },
+    { id: 'b', date_time: '2026-03-01T00:00:00Z', venue_id: null, lineup: [{ artist_id: 'x', billed_name: 'X' }, { artist_id: 'y', billed_name: 'Y' }] },
+    { id: 'b', date_time: '2026-03-01T00:00:00Z', venue_id: null, lineup: [{ artist_id: 'x', billed_name: 'X' }, { artist_id: 'y', billed_name: 'Y' }] },
   ])
   assert.deepEqual(member.years, [2026, 2025])
-  assert.deepEqual(member.allTime, { shows: 2, uniqueArtists: 2, uniqueVenues: 1, unlinkedArtistEntries: 1, showsWithoutVenue: 1 })
+  assert.deepEqual(member.allTime, { shows: 2, uniqueArtists: 3, uniqueVenues: 1, showsWithoutVenue: 1 })
   assert.equal(member.byYear[2025].shows, 1)
 })
 

@@ -31,17 +31,17 @@ export function ShowLink({ show }: { show: ShowRef }) {
 export const artistLabel = (artist: Pick<ArtistStat, 'name' | 'disambiguation'>) =>
   artist.disambiguation ? `${artist.name} (${artist.disambiguation})` : artist.name
 
-/** A confirmed identity links to its page; an unresolved billed name is plain text marked "not linked". */
+/** A confirmed identity links to its page; an unresolved billed name is plain text. */
 export function ArtistName({ artist }: { artist: ArtistStat }) {
   return artist.artistId
     ? <Link href={artistPath(artist.artistId)} className="recap-link">{artistLabel(artist)}</Link>
-    : <span>{artistLabel(artist)} <span className="recap-unlinked">not linked</span></span>
+    : <span>{artistLabel(artist)}</span>
 }
 
 export function VenueName({ venue }: { venue: VenueStat }) {
   return venue.venueId
     ? <Link href={venuePath(venue.venueId)} className="recap-link">{venue.name}</Link>
-    : <span>{venue.name} <span className="recap-unlinked">not linked</span></span>
+    : <span>{venue.name}</span>
 }
 
 /** Compact marker for imported history not yet claimed by an account (explained once beside the leaderboard). */

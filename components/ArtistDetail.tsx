@@ -107,7 +107,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           )}
         </div>
 
-        <EntityStats stats={stats} extra={billingRows} />
+        <EntityStats stats={stats} extra={billingRows} includeHistorical />
 
         <section aria-labelledby="artist-releases" className="series-section">
           <h2 id="artist-releases" className="series-section-title">Recent releases</h2>

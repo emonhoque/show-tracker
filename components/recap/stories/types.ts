@@ -106,10 +106,8 @@ export interface StoryRecap {
   /** `tied`: another entry of the full ranking shares the rank (shown as "=4"). */
   topVenues: Array<{ key: string; name: string; city: string | null; count: number; rank: number; tied: boolean; imageUrl: string | null }>
   topArtists: Array<{ key: string; name: string; count: number; rank: number; tied: boolean; imageUrl: string | null }>
-  /** Artists with an artist page (the headline count). */
+  /** Unified artist identities seen (canonical and unresolved). */
   uniqueArtists: number
-  /** Billed names not yet linked to an artist page, reported beside the headline count. */
-  unresolvedArtistNames: number
   uniqueVenues: number
   rank: { position: number; total: number; tiedWith: number } | null
   leaderboard: Array<{ key: string; displayName: string; totalShows: number; rank: number; isCurrentUser: boolean }>

@@ -23,6 +23,8 @@
 // ---------------------------------------------------------------------------
 
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { artistsAtShow, type AttendedArtist } from '@/lib/artist-attendance'
+import { idChunks, readAll, readLineups, lineupsByShow, logStatisticsError } from '@/lib/statistics-read'
 import { showMonth, showWeekday, showYear } from '@/lib/show-calendar'
 
 let badgeClient: ReturnType<typeof createSupabaseAdminClient> | null = null
@@ -47,12 +49,7 @@ interface AttendedShow {
   time_local: string
   venue: string
   city: string
-  show_artists: Array<{
-    artist: string
-    position: 'Headliner' | 'Support' | 'Local'
-    spotify_id?: string
-    image_url?: string
-  }>
+  artists: Array<AttendedArtist & { spotify_id: string | null; image_url?: string }>
 }
 
 interface CoAttendance {
@@ -63,45 +60,40 @@ interface CoAttendance {
 /**
  * Fetch all attended shows: past (stored start before `now`) with the user's Going RSVP.
  */
+async function fetchAttendedShowRows(userId: string, now: Date) {
+  const shows = await readAll<Omit<AttendedShow, 'artists'>>((from, to) => db().from('shows')
+    .select('id, date_time, time_local, venue, city, rsvps!inner(status)', { count: 'exact' })
+    .eq('rsvps.user_id', userId).eq('rsvps.status', 'going').lt('date_time', now.toISOString())
+    .order('date_time').order('id').range(from, to), (row) => row.id)
+  return shows
+}
+
 async function fetchAttendedShows(userId: string, now: Date = new Date()): Promise<AttendedShow[]> {
-  const { data: rsvpData, error: rsvpError } = await db()
-    .from('rsvps')
-    .select('show_id')
-    .eq('user_id', userId)
-    .eq('status', 'going')
-
-  if (rsvpError || !rsvpData) return []
-
-  const showIds = rsvpData.map((r) => r.show_id)
-  if (showIds.length === 0) return []
-
-  const { data: shows, error: showsError } = await db()
-    .from('shows')
-    .select('id, date_time, time_local, venue, city, show_artists')
-    .lt('date_time', now.toISOString())
-    .in('id', showIds)
-    .order('date_time', { ascending: true })
-
-  if (showsError || !shows) return []
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return shows.map((s: any) => ({
-    ...s,
-    show_artists: Array.isArray(s.show_artists) ? s.show_artists : [],
-  }))
+  const shows = await fetchAttendedShowRows(userId, now)
+  const lineup = await readLineups(db(), shows.map((show) => show.id))
+  const byShow = lineupsByShow(lineup)
+  const identities = new Map<string, { id: string; spotify_id: string | null; image_url: string | null }>()
+  for (const ids of idChunks([...new Set(lineup.flatMap((row) => row.artist_id ? [row.artist_id] : []))])) {
+    const rows = await readAll<{ id: string; spotify_id: string | null; image_url: string | null }>((from, to) => db()
+      .from('artists').select('id, spotify_id, image_url', { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)
+    for (const row of rows) identities.set(row.id, row)
+    if (rows.length !== ids.length) throw new Error('Incomplete artist identities')
+  }
+  return shows.map((show) => ({ ...show, artists: artistsAtShow(byShow.get(show.id) ?? []).map((artist) => {
+    const identity = artist.artistId ? identities.get(artist.artistId) : undefined
+    return { ...artist, spotify_id: identity?.spotify_id ?? null, image_url: identity?.image_url ?? undefined }
+  }) }))
 }
 
 async function fetchCoAttendance(showIds: string[]): Promise<CoAttendance[]> {
   if (showIds.length === 0) return []
-  const { data, error } = await db()
-    .from('rsvps')
-    .select('show_id, user_id')
-    .in('show_id', showIds)
-    .eq('status', 'going')
-    .not('user_id', 'is', null)
-
-  if (error || !data) return []
-  return data as CoAttendance[]
+  const rows: CoAttendance[] = []
+  for (const ids of idChunks(showIds)) {
+    rows.push(...await readAll<CoAttendance & { id: string }>((from, to) => db().from('rsvps')
+      .select('id, show_id, user_id', { count: 'exact' }).in('show_id', ids).eq('status', 'going')
+      .not('user_id', 'is', null).order('id').range(from, to), (row) => row.id))
+  }
+  return rows
 }
 
 // ---------------------------------------------------------------------------
@@ -123,12 +115,11 @@ interface MerchForBadges {
 }
 
 async function fetchMerchItems(userId: string): Promise<MerchForBadges[]> {
-  const { data, error } = await db()
+  const data = await readAll<Record<string, unknown> & { id: string }>((from, to) => db()
     .from('merch_items')
-    .select('id, artist_name, category, is_signed, is_limited_edition, is_custom, purchase_price_minor, purchase_date, show_id, artists(spotify_id, image_url)')
-    .eq('user_id', userId)
+    .select('id, artist_name, category, is_signed, is_limited_edition, is_custom, purchase_price_minor, purchase_date, show_id, artists(spotify_id, image_url)', { count: 'exact' })
+    .eq('user_id', userId).order('id').range(from, to), (row) => row.id)
 
-  if (error || !data) return []
   return (data as Record<string, unknown>[]).map((row) => {
     const artist = row.artists as { spotify_id: string; image_url: string | null } | null
     return {
@@ -153,13 +144,11 @@ async function fetchMerchItems(userId: string): Promise<MerchForBadges[]> {
 async function fetchUnlockedBadges(
   userId: string,
 ): Promise<Map<string, UnlockedBadge>> {
-  const { data, error } = await db()
-    .from('user_badges')
-    .select('badge_key, scope_year, unlocked_at, metadata')
-    .eq('user_id', userId)
-
+  const data = await readAll<UnlockedBadge>((from, to) => db().from('user_badges')
+    .select('badge_key, scope_year, unlocked_at, metadata', { count: 'exact' }).eq('user_id', userId)
+    .order('badge_key').order('scope_year', { nullsFirst: true }).range(from, to),
+    (row) => unlockKey(row.badge_key, row.scope_year))
   const map = new Map<string, UnlockedBadge>()
-  if (error || !data) return map
 
   for (const row of data) {
     const key = unlockKey(row.badge_key, row.scope_year)
@@ -213,7 +202,7 @@ interface BadgeGrant {
 export interface SecretArtistBadge {
   /** Unique badge key stored in DB, e.g. "secret_excision" */
   key: string
-  /** Spotify artist ID — matched against show_artists[].spotify_id */
+  /** Spotify artist ID — matched against the current canonical identity through show_lineup */
   spotify_id: string
   /** Display name shown when unlocked */
   name: string
@@ -230,13 +219,9 @@ export interface SecretArtistBadge {
  * These are managed via the admin UI at /my-profile/settings/admin/badges.
  */
 export async function fetchSecretArtistBadges(): Promise<SecretArtistBadge[]> {
-  const { data, error } = await db()
-    .from('secret_badge_definitions')
-    .select('key, spotify_id, name, description, image_url, scope')
-    .order('created_at', { ascending: true })
-
-  if (error || !data) return []
-  return data as SecretArtistBadge[]
+  return readAll<SecretArtistBadge>((from, to) => db().from('secret_badge_definitions')
+    .select('key, spotify_id, name, description, image_url, scope', { count: 'exact' })
+    .order('key').range(from, to), (row) => row.key)
 }
 
 /**
@@ -284,8 +269,8 @@ function computeLifetimeBadges(ctx: EvalContext): BadgeGrant[] {
   const allArtists = new Set<string>()
   for (const s of shows) {
     const seenInShow = new Set<string>()
-    for (const a of s.show_artists) {
-      const name = a.artist.toLowerCase().trim()
+    for (const a of s.artists) {
+      const name = a.key
       allArtists.add(name)
       if (!seenInShow.has(name)) {
         seenInShow.add(name)
@@ -448,14 +433,14 @@ function computeYearBadges(ctx: EvalContext, year: number): BadgeGrant[] {
   for (const s of shows) {
     const seenInShow = new Set<string>()
     let hasLocal = false
-    for (const a of s.show_artists) {
-      const name = a.artist.toLowerCase().trim()
+    for (const a of s.artists) {
+      const name = a.key
       if (!seenInShow.has(name)) {
         seenInShow.add(name)
         artistShowCount.set(name, (artistShowCount.get(name) ?? 0) + 1)
       }
-      if (a.position === 'Headliner') headliners.add(name)
-      if (a.position === 'Local') hasLocal = true
+      if (a.billing === 'Headliner') headliners.add(name)
+      if (a.billing === 'Local') hasLocal = true
     }
     if (hasLocal) showsWithLocal++
   }
@@ -603,9 +588,9 @@ function computeSecretArtistBadges(
     const year = showYear(s.date_time)
     if (!seenByYear.has(year)) seenByYear.set(year, new Map())
     const yearMap = seenByYear.get(year)!
-    for (const a of s.show_artists) {
+    for (const a of s.artists) {
       if (!a.spotify_id) continue
-      const info = { artist_name: a.artist, image_url: a.image_url }
+      const info = { artist_name: a.name, image_url: a.image_url }
       if (!seenAllTime.has(a.spotify_id)) seenAllTime.set(a.spotify_id, info)
       if (!yearMap.has(a.spotify_id)) yearMap.set(a.spotify_id, info)
     }
@@ -714,7 +699,7 @@ async function persistBadges(
 
     // Silently ignore unique-violation (badge already unlocked)
     if (error && error.code !== '23505') {
-      console.error('[badges] insert failed:', error)
+      throw new Error('Could not persist badges', { cause: error })
     }
   }
 }
@@ -799,8 +784,8 @@ export async function evaluateAndUnlockBadges(
       g.scope_year ? `${g.key}:${g.scope_year}` : g.key,
     )
   } catch (err) {
-    console.error('[badges] Evaluation failed for user:', userId, err)
-    return []
+    logStatisticsError('badge evaluation', err)
+    throw new Error('Could not evaluate badges')
   }
 }
 
@@ -841,15 +826,8 @@ export async function getUserBadgesGrouped(userId: string): Promise<{
   attendedYears: number[]
 }> {
   const [unlockedData, allShows, secretDefs] = await Promise.all([
-    (async () => {
-      const { data, error } = await db()
-        .from('user_badges')
-        .select('badge_key, scope_year, unlocked_at, metadata')
-        .eq('user_id', userId)
-      if (error || !data) return []
-      return data as UnlockedBadge[]
-    })(),
-    fetchAttendedShows(userId),
+    fetchUnlockedBadges(userId).then((rows) => [...rows.values()]),
+    fetchAttendedShowRows(userId, new Date()),
     fetchSecretArtistBadges(),
   ])
 
@@ -949,30 +927,28 @@ export async function getUserBadgesGrouped(userId: string): Promise<{
  */
 export async function backfillAllUsers(): Promise<{
   processed: number
+  failed: number
   totalNewBadges: number
   details: Array<{ user_id: string; newBadges: string[] }>
 }> {
-  const { data: users, error } = await db()
-    .from('rsvps')
-    .select('user_id')
-    .eq('status', 'going')
-    .not('user_id', 'is', null)
-
-  if (error || !users) {
-    return { processed: 0, totalNewBadges: 0, details: [] }
-  }
+  const users = await readAll<{ id: string; user_id: string }>((from, to) => db()
+    .from('rsvps').select('id, user_id', { count: 'exact' }).eq('status', 'going')
+    .not('user_id', 'is', null).order('id').range(from, to), (row) => row.id)
 
   const uniqueUsers = [...new Set(users.map((u) => u.user_id as string))]
   const details: Array<{ user_id: string; newBadges: string[] }> = []
   let totalNew = 0
+  let failed = 0
 
   for (const userId of uniqueUsers) {
-    const newBadges = await evaluateAndUnlockBadges(userId)
-    if (newBadges.length > 0) {
-      details.push({ user_id: userId, newBadges })
-      totalNew += newBadges.length
-    }
+    try {
+      const newBadges = await evaluateAndUnlockBadges(userId)
+      if (newBadges.length > 0) {
+        details.push({ user_id: userId, newBadges })
+        totalNew += newBadges.length
+      }
+    } catch { failed++ }
   }
 
-  return { processed: uniqueUsers.length, totalNewBadges: totalNew, details }
+  return { processed: uniqueUsers.length - failed, failed, totalNewBadges: totalNew, details }
 }

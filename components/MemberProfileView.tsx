@@ -29,8 +29,6 @@ const BADGE_ICONS: Record<BadgeCategory, React.ReactNode> = {
   merch: <ShoppingBag className="w-6 h-6" />,
 }
 
-const count = (value: number, one: string, many = `${one}s`) => `${value} ${value === 1 ? one : many}`
-
 function ShowRow({ show, status }: { show: MemberProfileShow; status?: 'going' | 'maybe' }) {
   return (
     <li className="member-show">
@@ -54,10 +52,7 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
   const shownHistory = period === 'all' ? history : history.filter((show) => show.year === period)
   const showsUnavailable = unavailable.includes('shows')
   const periodLabel = period === 'all' ? 'all time' : String(period)
-  const notes = [
-    selected.unlinkedArtistEntries > 0 && `${count(selected.unlinkedArtistEntries, 'billed artist')} not yet linked to an artist page ${selected.unlinkedArtistEntries === 1 ? 'is' : 'are'} not counted.`,
-    selected.showsWithoutVenue > 0 && `${count(selected.showsWithoutVenue, 'show')} without a linked venue ${selected.showsWithoutVenue === 1 ? 'is' : 'are'} not counted as venues.`,
-  ].filter(Boolean)
+
 
   return (
     <main id="main-content" tabIndex={-1} className="show-page member-page">
@@ -97,7 +92,6 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
                 <div><dt>Artists</dt><dd>{selected.uniqueArtists}</dd></div>
                 <div><dt>Venues</dt><dd>{selected.uniqueVenues}</dd></div>
               </dl>
-              {notes.length > 0 && <p className="text-xs text-muted-foreground">{notes.join(' ')}</p>}
             </>
           )}
         </section>

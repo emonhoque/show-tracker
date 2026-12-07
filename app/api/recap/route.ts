@@ -1,25 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { fetchRsvpMemberIdentities } from '@/lib/rsvp-display'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
+import { idChunks as chunks, readAll, readLineups, readShowRsvps, readAttendanceMembers, logStatisticsError } from '@/lib/statistics-read'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
 import {
   buildRecap,
   FIRST_RECAP_YEAR,
   showAttendees,
   type RecapArtistRow,
-  type RecapLineupRow,
   type RecapMemberRow,
   type RecapShowRow,
   type RecapVenueRow,
 } from '@/lib/recap-stats'
 
 export type { RecapData } from '@/lib/recap-stats'
-
-// PostgREST `in` filters travel in the URL: 100 ids keep each request well under URL limits.
-const CHUNK = 100
-const chunks = <T,>(items: readonly T[]): T[][] =>
-  Array.from({ length: Math.ceil(items.length / CHUNK) }, (_, i) => items.slice(i * CHUNK, (i + 1) * CHUNK))
 
 /**
  * GET /api/recap?year=YYYY — the signed-in member's Recap for one Eastern calendar year (Phase 8).
@@ -48,47 +42,39 @@ export async function GET(request: NextRequest) {
     const { start: yearStart, end: yearEnd } = showYearBounds(year)
     const windowEnd = now < yearEnd ? now : yearEnd
 
-    const { data: showData, error: showsError } = await supabase
-      .from('shows')
-      .select('id, title, date_time, venue, city, venue_id, show_artists, poster_url, rsvps(name, status, user_id)')
-      .gte('date_time', yearStart.toISOString())
-      .lt('date_time', windowEnd.toISOString())
-      .order('date_time', { ascending: true })
-    if (showsError) {
-      console.error('Recap shows error:', showsError)
-      return NextResponse.json({ error: 'Could not load recap data' }, { status: 500 })
+    const shows = await readAll<RecapShowRow>((from, to) => supabase.from('shows')
+      .select('id, title, date_time, venue, city, venue_id, show_artists, poster_url', { count: 'exact' })
+      .gte('date_time', yearStart.toISOString()).lt('date_time', windowEnd.toISOString())
+      .order('date_time').order('id').range(from, to), (row) => row.id)
+    const rsvps = await readShowRsvps(supabase, shows.map((show) => show.id))
+    const byShow = new Map<string, typeof rsvps>()
+    for (const rsvp of rsvps) {
+      const rows = byShow.get(rsvp.show_id) ?? []
+      rows.push(rsvp)
+      byShow.set(rsvp.show_id, rows)
     }
-    const shows = (showData ?? []) as RecapShowRow[]
-
-    // Only shows with at least one attendee contribute artist and venue figures.
+    for (const show of shows) show.rsvps = byShow.get(show.id) ?? []
     const attendedShows = shows.filter((show) => showAttendees(show, now).length > 0)
-    const attendedIds = attendedShows.map((show) => show.id)
-    const venueIds = [...new Set(attendedShows.map((show) => show.venue_id).filter((id): id is string => !!id))]
-    const attendeeRows = shows.flatMap((show) => (show.rsvps ?? []).filter((rsvp) => rsvp.status === 'going'))
-
-    const [lineupResults, venueResults, members] = await Promise.all([
-      Promise.all(chunks(attendedIds).map((ids) =>
-        supabase.from('show_lineup').select('show_id, slot, billed_name, billing, artist_id').in('show_id', ids))),
-      Promise.all(chunks(venueIds).map((ids) =>
-        supabase.from('venues').select('id, name, city, image_url').in('id', ids))),
-      fetchRsvpMemberIdentities(supabase, attendeeRows.map((rsvp) => ({
-        name: rsvp.name, user_id: rsvp.user_id, status: rsvp.status as 'going',
-      }))),
+    const [lineup, venueRows, members] = await Promise.all([
+      readLineups(supabase, attendedShows.map((show) => show.id)),
+      (async () => {
+        const venues: RecapVenueRow[] = []
+        for (const ids of chunks([...new Set(attendedShows.flatMap((show) => show.venue_id ? [show.venue_id] : []))])) {
+          const rows = await readAll<RecapVenueRow>((from, to) => supabase.from('venues')
+            .select('id, name, city, image_url', { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)
+          if (rows.length !== ids.length) throw new Error('Incomplete venues')
+          venues.push(...rows)
+        }
+        return venues
+      })(),
+      readAttendanceMembers(supabase, rsvps.filter((rsvp) => rsvp.status === 'going')),
     ])
-    const failed = [...lineupResults, ...venueResults].find((result) => result.error)
-    if (failed) {
-      console.error('Recap lineup or venue error:', failed.error)
-      return NextResponse.json({ error: 'Could not load recap data' }, { status: 500 })
-    }
-    const lineup = lineupResults.flatMap((result) => (result.data ?? []) as RecapLineupRow[])
-
-    const artistIds = [...new Set(lineup.map((row) => row.artist_id).filter((id): id is string => !!id))]
-    const artistResults = await Promise.all(chunks(artistIds).map((ids) =>
-      supabase.from('artists').select('id, artist_name, disambiguation, image_url').in('id', ids)))
-    const artistFailed = artistResults.find((result) => result.error)
-    if (artistFailed) {
-      console.error('Recap artist error:', artistFailed.error)
-      return NextResponse.json({ error: 'Could not load recap data' }, { status: 500 })
+    const artistRows: RecapArtistRow[] = []
+    for (const ids of chunks([...new Set(lineup.flatMap((row) => row.artist_id ? [row.artist_id] : []))])) {
+      const rows = await readAll<RecapArtistRow>((from, to) => supabase.from('artists')
+        .select('id, artist_name, disambiguation, image_url', { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)
+      if (rows.length !== ids.length) throw new Error('Incomplete artists')
+      artistRows.push(...rows)
     }
 
     const recap = buildRecap({
@@ -97,8 +83,8 @@ export async function GET(request: NextRequest) {
       now,
       shows,
       lineup,
-      artists: new Map(artistResults.flatMap((result) => (result.data ?? []) as RecapArtistRow[]).map((row) => [row.id, row])),
-      venues: new Map(venueResults.flatMap((result) => (result.data ?? []) as RecapVenueRow[]).map((row) => [row.id, row])),
+      artists: new Map(artistRows.map((row) => [row.id, row])),
+      venues: new Map(venueRows.map((row) => [row.id, row])),
       members: members as ReadonlyMap<string, RecapMemberRow>,
     })
 
@@ -111,7 +97,7 @@ export async function GET(request: NextRequest) {
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {
-    console.error('API error:', error)
+    logStatisticsError('Recap API', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }
