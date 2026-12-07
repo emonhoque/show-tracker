@@ -45,7 +45,9 @@ import { matchesSearch } from '@/lib/search'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { afterRsvp, noTicket, type MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, SeriesRef, Show } from '@/lib/types'
-import { syntheticAttendanceScenarios, syntheticAttendees, syntheticMerch, syntheticRsvps, syntheticShow } from './kit-data'
+import { AuditEntry } from '@/components/audit/AuditEntry'
+import { auditDays } from '@/lib/audit'
+import { syntheticAttendanceScenarios, syntheticAttendees, syntheticAuditEvents, syntheticMerch, syntheticRsvps, syntheticShow } from './kit-data'
 import type { FrameName } from './frame-names'
 import '@/app/shows/shows.css'
 import '@/app/music/music.css'
@@ -597,11 +599,29 @@ function SettingsFrame() {
           <Card className="settings-card settings-appearance"><AppearancePicker headingId="appearance-heading" /></Card>
         ) : (
           <SettingsPanel section={shown} title={[...settingsSections, ...administrationSections].find(({ id }) => id === shown)!.label}
-            description={shown === 'administration' ? 'Manage who can join and the secret badges.' : 'This preview has no account, so the category has no controls.'}>
+            description={shown === 'administration' ? 'Manage who can join and the secret badges, and review changes.' : 'This preview has no account, so the category has no controls.'}>
             {shown === 'administration' && <AdminLinks />}
           </SettingsPanel>
         )}
       </SettingsLayout>
+    </main>
+  )
+}
+
+/** Audit log entries inside the admin content container, so the narrow comparison layout applies at phone width. */
+function AuditLogFrame() {
+  return (
+    <main className="p-3">
+      <div className="settings-admin-content">
+        {auditDays(syntheticAuditEvents, new Date(Date.UTC(2027, 2, 6, 23))).map((day) => (
+          <section key={day.day}>
+            <h3 className="audit-day">{day.label}</h3>
+            <ul className="audit-events">
+              {day.events.map((event) => <AuditEntry key={event.id} event={event} defaultOpen={event.id === 4} onShowRecord={() => {}} />)}
+            </ul>
+          </section>
+        ))}
+      </div>
     </main>
   )
 }
@@ -617,6 +637,7 @@ const frames: Record<FrameName, () => ReactNode> = {
   'show-cards': ShowCardsFrame,
   'series-card': SeriesCardFrame,
   'show-calendar': ShowCalendarFrame,
+  'audit-log': AuditLogFrame,
   'dialog-form': DialogFormFrame,
   'dialog-confirm': DialogConfirmFrame,
   'theme-workshop': ThemeWorkshopFrame,

@@ -7,13 +7,14 @@ export const settingsSections = [
   { id: 'appearance', label: 'Appearance', summary: 'Theme and light or dark mode' },
   { id: 'privacy', label: 'Privacy', summary: 'Expense amount visibility' },
   /** Listed for administrators only. Visibility is not authorization: every destination checks on the server. */
-  { id: 'administration', label: 'Administration', summary: 'Registration, invitations and secret badges', adminOnly: true },
+  { id: 'administration', label: 'Administration', summary: 'Registration, invitations, secret badges and the audit log', adminOnly: true },
 ] as const
 
 export const administrationSections = [
   { id: 'registration', label: 'Registration settings', summary: 'Choose who can create a Show Tracker account.', href: '/my-profile/settings/admin/registration' },
   { id: 'invitations', label: 'Invitations', summary: 'Invite members and approve access to their historical show records.', href: '/my-profile/settings/admin/invitations' },
   { id: 'secret-badges', label: 'Secret badges', summary: 'Create and maintain secret artist badges.', href: '/my-profile/settings/admin/badges' },
+  { id: 'audit-log', label: 'Audit log', summary: 'See who changed shows, lineups, groups, artists and venues.', href: '/my-profile/settings/admin/audit' },
 ] as const
 
 export type AdministrationSection = (typeof administrationSections)[number]['id']

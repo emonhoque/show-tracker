@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
       .single()
     const createdBy = profile?.display_name || null
 
-    const catalog = createSupabaseAdminClient()
+    const catalog = createSupabaseAdminClient({ auditActorId: user.id })
 
     // An identity with this Spotify ID may already exist (from a lineup, or tracked before): track that identity,
     // never a second one, so its shows, releases and history stay together.

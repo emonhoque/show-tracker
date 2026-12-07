@@ -1,0 +1,331 @@
+// Administrative audit log (MAINT-11, MIG-039). The database records and reduces the values; this turns a stored event
+// into the sentences and comparisons the admin page shows. Pure and client-safe, shared with the read route.
+
+import { z } from 'zod'
+import { fromZonedTime } from 'date-fns-tz'
+import { ADMIN_TIME_ZONE, formatAdminTimestamp } from '@/lib/admin-time'
+import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { SERIES_TYPE_LABELS } from '@/lib/series'
+import { getTicketProvider } from '@/lib/ticket-providers'
+
+export const AUDIT_RECORDS = [['show', 'Shows'], ['group', 'Groups'], ['artist', 'Artists'], ['venue', 'Venues']] as const
+export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
+
+export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue'
+export type AuditOperation = 'created' | 'updated' | 'deleted'
+
+export interface AuditLineupEntry {
+  id: string; name: string; billing: string | null; artist_id: string | null; artist: string | null
+  /** Only an entry with no artist profile has its own artwork and Spotify link. */
+  spotify_id?: string; spotify_url?: string; image?: string
+}
+export interface AuditPerson { id: string; name: string; username: string | null }
+export interface AuditChange {
+  entity_type: AuditEntityType
+  entity_id: string
+  entity_label: string
+  entity_detail: string | null
+  operation: AuditOperation
+  changes: Record<string, unknown>
+  replaced: { from: string; to: string }[] | null
+}
+export interface AuditEvent {
+  id: number
+  occurred_at: string
+  actor_kind: 'member' | 'system' | 'operator' | 'migration'
+  actor_id: string | null
+  actor_name: string | null
+  actor_username: string | null
+  actor_is_admin: boolean
+  summary: { label: string; counts: Record<string, Partial<Record<AuditOperation, number>>> } | null
+  changes: AuditChange[]
+}
+export interface AuditPage { events: AuditEvent[]; more: boolean; actors?: AuditPerson[] }
+
+// -- Filters ------------------------------------------------------------------------------------------------------
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+  const date = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
+}, 'Not a date')
+
+export const auditQuerySchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue']).optional(),
+  action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
+  actor: z.string().uuid().optional(),
+  from: day.optional(),
+  to: day.optional(),
+  entity: z.string().uuid().optional(),
+  before_at: z.string().datetime({ offset: true }).optional(),
+  before_id: z.string().regex(/^\d{1,15}$/).optional(),
+}).strict().refine((q) => !q.before_at === !q.before_id, 'A page position needs both parts')
+
+export type AuditQuery = z.infer<typeof auditQuerySchema>
+
+/** The database filter. Dates are whole days in the application's time zone; the end day is included. */
+export function auditFilter({ from, to, ...rest }: AuditQuery): Record<string, string> {
+  const startOf = (value: string) => fromZonedTime(`${value}T00:00:00`, ADMIN_TIME_ZONE).toISOString()
+  const nextDay = (value: string) => new Date(Date.parse(`${value}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
+  const filter: Record<string, string> = {}
+  for (const [key, value] of Object.entries(rest)) if (value) filter[key] = value
+  if (from) filter.from = startOf(from)
+  if (to) filter.to = startOf(nextDay(to))
+  return filter
+}
+
+// -- Wording ------------------------------------------------------------------------------------------------------
+
+const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, string>> = {
+  // Listed in the order they are shown.
+  show: {
+    title: 'Title', date_time: 'Starts', time_local: 'Listed time', venue: 'Venue', venue_id: 'Linked venue', city: 'City',
+    series_id: 'Group', ticket_provider: 'Ticket provider', ticket_url: 'Ticket link', spotify_url: 'Spotify link',
+    apple_music_url: 'Apple Music link', google_photos_url: 'Photo album', poster_url: 'Poster', notes: 'Notes',
+  },
+  group: { name: 'Name', type: 'Type', description: 'Description', artwork_url: 'Artwork' },
+  artist: {
+    artist_name: 'Name', disambiguation: 'Disambiguation', spotify_id: 'Spotify ID', spotify_url: 'Spotify link',
+    image_url: 'Image', is_active: 'Release tracking',
+  },
+  venue: { name: 'Name', city: 'City', address: 'Address', image_url: 'Image' },
+}
+const NOUN: Record<AuditEntityType, string> = { show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue' }
+const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
+const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
+const LINK_FIELDS = new Set(['ticket_url', 'spotify_url', 'apple_music_url', 'google_photos_url'])
+
+const quoted = (label: string) => `“${label}”`
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
+
+/** A show's calendar day, already computed in the application's time zone. */
+export function formatAuditShowDate(value: string | null): string {
+  if (!value) return ''
+  return new Date(`${value}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' })
+}
+
+/** A member chooses their display name, so the unique username always goes with it: no name can pass for another. */
+export function auditPersonLabel(name: string | null, username: string | null): string {
+  return `${name || 'Unnamed member'} ${username ? `(@${username})` : '(no username)'}`
+}
+
+export function auditActorName(event: AuditEvent): string {
+  if (event.actor_kind === 'migration') return 'Migration'
+  if (event.actor_kind === 'operator') return 'Database operator'
+  if (event.actor_kind === 'system') return 'System'
+  return auditPersonLabel(event.actor_name, event.actor_username)
+}
+
+type Ref = { id: string; name: string }
+const refName = (value: unknown) => (value && typeof value === 'object' ? (value as Ref).name : null)
+const groupChange = (change: AuditChange) => change.changes.series_id as { from?: Ref; to?: Ref } | undefined
+const onlyFields = (change: AuditChange, field: string) => change.operation === 'updated' && Object.keys(change.changes).join() === field
+
+/** The record a change belongs to: a lineup belongs to its show. */
+export const recordKey = (change: AuditChange) => `${change.entity_type === 'lineup' ? 'show' : change.entity_type}:${change.entity_id}`
+
+export type AuditKind = 'created' | 'updated' | 'deleted' | 'import'
+export interface AuditHeadline { title: string; detail: string; kind: AuditKind }
+
+/** The one-line summary of an event: what happened, in words, and what it touched. */
+export function auditHeadline(event: AuditEvent): AuditHeadline {
+  if (event.actor_kind === 'migration' && event.summary) {
+    return { title: event.summary.label, detail: importCounts(event.summary), kind: 'import' }
+  }
+  const of = (type: AuditEntityType) => event.changes.filter((change) => change.entity_type === type)
+  const shows = of('show')
+  const lineups = of('lineup')
+  const records = new Set(event.changes.map(recordKey))
+  const group = of('group')[0]
+  const moves = shows.filter((change) => onlyFields(change, 'series_id'))
+
+  if (group) {
+    const released = moves.filter((change) => !groupChange(change)?.to).length
+    return {
+      title: `${VERB[group.operation]} group ${quoted(group.entity_label)}`,
+      detail: group.operation === 'deleted' && released ? `${plural(released, 'show')} removed from the group`
+        : group.operation === 'updated' ? fieldSummary(group) : '',
+      kind: group.operation,
+    }
+  }
+  if (moves.length && moves.length === event.changes.length) {
+    const from = refName(groupChange(moves[0])?.from)
+    const to = refName(groupChange(moves[0])?.to)
+    const subject = moves.length === 1 ? quoted(moves[0].entity_label) : plural(moves.length, 'show')
+    const title = to && from ? `Moved ${subject} from ${quoted(from)} to ${quoted(to)}`
+      : to ? `Added ${subject} to ${quoted(to)}` : `Removed ${subject} from ${quoted(from ?? 'a group')}`
+    return { title, detail: moves.length > 1 ? 'One action' : '', kind: 'updated' }
+  }
+  if (records.size > 1) {
+    return { title: `Changed ${records.size} records`, detail: 'One action', kind: 'updated' }
+  }
+
+  const show = shows[0]
+  const lineup = lineups[0]
+  if (show || lineup) {
+    const subject = show ?? lineup
+    const date = formatAuditShowDate(subject.entity_detail)
+    const named = `${quoted(subject.entity_label)}${date && subject.operation !== 'updated' ? ` (${date})` : ''}`
+    if (!show) {
+      return { title: `Updated lineup of ${quoted(lineup.entity_label)}`, detail: date, kind: 'updated' }
+    }
+    const entries = lineup ? ((show.operation === 'deleted' ? lineup.changes.from : lineup.changes.to) as AuditLineupEntry[]).length : 0
+    const detail = show.operation === 'updated' ? fieldSummary(show, lineup ? ['Lineup'] : [])
+      : entries ? `${plural(entries, 'lineup entry', 'lineup entries')} ${show.operation === 'deleted' ? 'removed' : 'added'}` : ''
+    return { title: `${VERB[show.operation]} show ${named}`, detail, kind: show.operation }
+  }
+
+  const change = event.changes[0]
+  if (change.entity_type === 'artist' && onlyFields(change, 'is_active')) {
+    const on = (change.changes.is_active as { to?: boolean }).to === true
+    return { title: `${on ? 'Started' : 'Stopped'} release tracking for ${quoted(change.entity_label)}`, detail: '', kind: 'updated' }
+  }
+  return {
+    title: `${VERB[change.operation]} ${NOUN[change.entity_type]} ${quoted(change.entity_label)}`,
+    detail: change.operation === 'updated' ? fieldSummary(change) : '',
+    kind: change.operation,
+  }
+}
+
+function orderedFields(change: AuditChange): [string, string][] {
+  if (change.entity_type === 'lineup') return []
+  return Object.entries(FIELD_LABELS[change.entity_type]).filter(([field]) => field in change.changes)
+}
+
+function fieldSummary(change: AuditChange, extra: string[] = []): string {
+  const fields = orderedFields(change)
+  const names = fields.filter(([field]) => !(field === 'venue_id' && 'venue' in change.changes)).map(([, label]) => label)
+  return [...names, ...extra].map((label, i) => (i === 0 || /^(Spotify|Apple)/.test(label) ? label : label.toLowerCase())).join(', ')
+}
+
+function importCounts(summary: NonNullable<AuditEvent['summary']>): string {
+  const names: [string, string, string?][] = [['shows', 'show'], ['show_lineup', 'lineup entry', 'lineup entries'],
+    ['show_series', 'group'], ['artists', 'artist'], ['venues', 'venue']]
+  return names.flatMap(([table, one, many]) => {
+    const counts = summary.counts[table]
+    return counts ? [plural(Object.values(counts).reduce((sum, n) => sum + (n ?? 0), 0), one, many)] : []
+  }).join(', ')
+}
+
+/** Rows of an import's counts table. */
+export function auditImportRows(summary: NonNullable<AuditEvent['summary']>) {
+  const names: Record<string, string> = { shows: 'Shows', show_lineup: 'Lineup entries', show_series: 'Groups', artists: 'Artists', venues: 'Venues' }
+  return Object.entries(names).filter(([table]) => summary.counts[table]).map(([table, label]) => ({
+    label,
+    created: summary.counts[table].created ?? 0,
+    updated: summary.counts[table].updated ?? 0,
+    deleted: summary.counts[table].deleted ?? 0,
+  }))
+}
+
+// -- Field comparisons ---------------------------------------------------------------------------------------------
+
+export type AuditValue = { text: string } | { image: string } | null
+export interface AuditFieldRow { field: string; label: string; before: AuditValue; after: AuditValue; note: string | null; long: boolean }
+
+/** Images are drawn only from the hosts the application already trusts; anything else is shown as text. */
+export function isAuditImage(url: string): boolean {
+  return isTrustedBlobUrl(url) || /^https:\/\/i\.scdn\.co\/[^\s]+$/.test(url)
+}
+
+function fieldValue(field: string, value: unknown): AuditValue {
+  if (value === undefined || value === null) return null
+  if (typeof value === 'boolean') return { text: value ? 'On' : 'Off' }
+  if (typeof value === 'object') return { text: refName(value) ?? 'Unknown' }
+  const text = String(value)
+  if (IMAGE_FIELDS.has(field) && isAuditImage(text)) return { image: text }
+  if (field === 'date_time') return { text: formatAdminTimestamp(text, text) }
+  if (field === 'ticket_provider') return { text: getTicketProvider(text)?.name ?? text }
+  if (field === 'type') return { text: SERIES_TYPE_LABELS[text as keyof typeof SERIES_TYPE_LABELS] ?? text }
+  return { text }
+}
+
+/** One row per recorded field of a show, group, artist or venue. */
+export function auditFieldRows(change: AuditChange): AuditFieldRow[] {
+  return orderedFields(change).map(([field, label]) => {
+    const stored = change.changes[field] as { from?: unknown; to?: unknown; redacted?: boolean }
+    if (stored.redacted) {
+      const verb = stored.from === 'empty' ? 'Added' : stored.to === 'empty' ? 'Removed' : 'Edited'
+      return { field, label, before: null, after: null, note: `${verb}. Note text is not kept.`, long: false }
+    }
+    const before = fieldValue(field, stored.from)
+    const after = fieldValue(field, stored.to)
+    const hidden = (LINK_FIELDS.has(field) || IMAGE_FIELDS.has(field)) && stored.from !== undefined && stored.from === stored.to
+    const long = [before, after].some((value) => value !== null && 'text' in value && value.text.length > 24)
+    return { field, label, before, after, note: hidden ? 'Changed only in a part that is not kept.' : null, long }
+  })
+}
+
+// -- Lineups -------------------------------------------------------------------------------------------------------
+
+/** A sentence in parts, so the page can mark what left and what arrived without parsing text. */
+export type AuditPart = string | { was: string } | { now: string }
+export interface AuditLineupLine { key: string; parts: AuditPart[] }
+
+export function auditLineupLines(change: AuditChange): AuditLineupLine[] {
+  const before = (change.changes.from ?? []) as AuditLineupEntry[]
+  const after = (change.changes.to ?? []) as AuditLineupEntry[]
+  const old = new Map(before.map((entry) => [entry.id, entry]))
+  const current = new Map(after.map((entry) => [entry.id, entry]))
+  const replaced = new Map((change.replaced ?? []).map((pair) => [pair.to, pair.from]))
+  const left = new Set(replaced.values())
+  const billing = (entry: AuditLineupEntry) => (entry.billing ? ` (${entry.billing})` : '')
+  const lines: AuditLineupLine[] = []
+  const add = (key: string, ...parts: AuditPart[]) => lines.push({ key, parts })
+
+  for (const entry of after) {
+    const previous = old.get(entry.id)
+    const source = old.get(replaced.get(entry.id) ?? '')
+    if (source) add(`replaced-${entry.id}`, 'Replaced ', { was: source.name }, ' with ', { now: entry.name }, billing(entry))
+    else if (!previous) add(`added-${entry.id}`, 'Added ', { now: entry.name }, billing(entry))
+    if (!previous) continue
+    if (previous.name !== entry.name) add(`name-${entry.id}`, 'Spelling corrected: ', { was: previous.name }, ' → ', { now: entry.name })
+    if (previous.artist_id !== entry.artist_id) {
+      if (!previous.artist_id) add(`artist-${entry.id}`, `Linked ${entry.name} to the artist profile `, { now: entry.artist ?? 'Unknown' })
+      else if (!entry.artist_id) add(`artist-${entry.id}`, `Unlinked ${entry.name} from the artist profile `, { was: previous.artist ?? 'Unknown' })
+      else add(`artist-${entry.id}`, `Artist profile corrected for ${entry.name}: `, { was: previous.artist ?? 'Unknown' }, ' → ', { now: entry.artist ?? 'Unknown' })
+    }
+    if (previous.billing !== entry.billing) {
+      add(`billing-${entry.id}`, `Billing changed for ${entry.name}: `, { was: previous.billing ?? 'None' }, ' → ', { now: entry.billing ?? 'None' })
+    }
+    // Compared only while the entry has no profile on both sides; linking and unlinking are already said above.
+    if (previous.artist_id || entry.artist_id) continue
+    if (previous.image !== entry.image) add(`image-${entry.id}`, `Artwork changed for ${entry.name}`)
+    if (previous.spotify_id !== entry.spotify_id || previous.spotify_url !== entry.spotify_url) {
+      add(`spotify-${entry.id}`, `Spotify link changed for ${entry.name}: `,
+        { was: previous.spotify_url ?? previous.spotify_id ?? 'None' }, ' → ', { now: entry.spotify_url ?? entry.spotify_id ?? 'None' })
+    }
+  }
+  for (const entry of before) {
+    if (!current.has(entry.id) && !left.has(entry.id)) add(`removed-${entry.id}`, 'Removed ', { was: entry.name }, billing(entry))
+  }
+  const kept = (list: AuditLineupEntry[], other: Map<string, AuditLineupEntry>) => list.filter((entry) => other.has(entry.id))
+  const oldOrder = kept(before, current)
+  const newOrder = kept(after, old)
+  if (oldOrder.map((e) => e.id).join() !== newOrder.map((e) => e.id).join()) {
+    add('order', 'Order changed from ', { was: oldOrder.map((e) => e.name).join(', ') }, ' to ', { now: newOrder.map((e) => e.name).join(', ') })
+  }
+  return lines
+}
+
+// -- Days ----------------------------------------------------------------------------------------------------------
+
+const eastern = new Intl.DateTimeFormat('en-CA', { timeZone: ADMIN_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' })
+const clock = new Intl.DateTimeFormat('en-US', { timeZone: ADMIN_TIME_ZONE, hour: 'numeric', minute: '2-digit' })
+
+export const formatAuditClock = (value: string) => clock.format(new Date(value))
+
+/** Events under their day, newest first, in the application's time zone. */
+export function auditDays(events: AuditEvent[], now = new Date()) {
+  const today = eastern.format(now)
+  const yesterday = eastern.format(new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000))
+  const days: { day: string; label: string; events: AuditEvent[] }[] = []
+  for (const event of events) {
+    const key = eastern.format(new Date(event.occurred_at))
+    if (days.at(-1)?.day !== key) {
+      days.push({ day: key, label: key === today ? 'Today' : key === yesterday ? 'Yesterday' : formatAuditShowDate(key), events: [] })
+    }
+    days.at(-1)!.events.push(event)
+  }
+  return days
+}

@@ -146,7 +146,8 @@ const ROUTINES = {
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
     'public.set_my_expense_visibility(boolean)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
-    'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)'],
+    'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
+    'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()'],
@@ -287,7 +288,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.badge_input_epoch', 'private.registration_policy', 'private.registration_policy_audit']))
+    JSON.stringify(['private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_input_epoch', 'private.registration_policy', 'private.registration_policy_audit']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -1117,6 +1118,95 @@ psql(`delete from public.shows where id = '${AS}';`)
 psql(`delete from public.shows where id = '${supportingShow}'; delete from public.artists where id = '${raceArtist}';`)
 
 psql('delete from public.user_badges; delete from public.member_attendance_state')
+
+// MAINT-11 (MIG-039): the audit log through the real gateway, request roles, headers and commit.
+const auditMark = () => Number(psql('select coalesce(max(id), 0) from private.audit_events'))
+const auditSince = (m) => rows(`select e.actor_kind, e.actor_id, e.actor_name, e.actor_is_admin,
+    (select json_agg(json_build_object('type', c.entity_type, 'op', c.operation, 'changes', c.changes, 'replaced', c.replaced) order by c.id)
+       from private.audit_changes c where c.event_id = e.id) changes
+  from private.audit_events e where e.id > ${m} order by e.id`)
+const adminId = adm.signIn.id
+let auditAt = auditMark()
+const auditVenue = await rest('/venues', { method: 'POST', body: { name: 'Audit Fixture Hall', city: 'Boston' }, token: uM.token, headers: { ...prefer, 'x-audit-actor': adminId } })
+const auditArtist = await rest('/artists', { method: 'POST', body: { artist_name: 'Audit Fixture Act', spotify_id: 'AuditFixture0000000000', is_active: false }, token: uM.token, headers: prefer })
+const auditShow = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Audit Fixture Show', now() + interval '60 days', 'V', '20:00') returning id`).split('\n')[0]
+const setup = auditSince(auditAt)
+auditAt = auditMark()
+const direct = await rest(`/shows?id=eq.${auditShow}`, { method: 'PATCH', body: { notes: 'AUDIT-PRIVATE-NOTE', ticket_url: 'https://tickets.example/order/AUDIT-SECRET?token=AUDIT-SECRET' }, token: uM.token, headers: { ...prefer, 'x-audit-actor': adminId } })
+const directEvents = auditSince(auditAt)
+rec('LR-78', 'audit: direct Data API writes are recorded for the signed-in member even when the request names another actor; note text and link secrets are not stored; operator SQL is the database operator',
+  auditVenue.status === 201 && auditArtist.status === 201 && direct.status === 200 &&
+  setup.map((e) => `${e.actor_kind}:${e.actor_id === uM.id}`).join() === 'member:true,member:true,operator:false' &&
+  directEvents.length === 1 && directEvents[0].actor_id === uM.id && directEvents[0].actor_is_admin === false &&
+  directEvents[0].changes[0].changes.ticket_url.to === 'https://tickets.example/\u2026' &&
+  Number(psql("select count(*) from private.audit_changes where changes::text like '%AUDIT-%'")) === 0,
+  `venue ${auditVenue.status}, patch ${direct.status}, actors ${setup.map((e) => e.actor_kind).join()}/${directEvents.map((e) => e.actor_kind).join()}`)
+
+// The application's own secret-key client and tracking route name the verified member.
+auditAt = auditMark()
+const auditHook = registerHooks({ resolve(specifier, context, next) {
+  return stubResolution({
+    'server-only': '',
+    '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.localAuditSession',
+    './project-guard': `export const getSupabaseServerEnv = () => ({ url: ${JSON.stringify(API)}, secretKey: globalThis.localAuditKey })`,
+  }, specifier) ?? next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
+} })
+let tracked, anonymousServer
+try {
+  globalThis.localAuditSession = { user: { id: uM.id } }
+  globalThis.localAuditKey = SEC
+  psql(`update public.artists set is_active = true where id = '${auditArtist.json[0].id}'`)
+  auditAt = auditMark()
+  const { DELETE } = await import('../../app/api/artists/[id]/tracking/route.ts')
+  tracked = await DELETE(new Request(API, { method: 'DELETE' }), { params: Promise.resolve({ id: auditArtist.json[0].id }) })
+  const { createSupabaseAdminClient } = await import('../../lib/supabase/admin.ts')
+  anonymousServer = await createSupabaseAdminClient().from('artists').update({ is_active: true }).eq('id', auditArtist.json[0].id)
+} finally {
+  delete globalThis.localAuditSession
+  delete globalThis.localAuditKey
+  auditHook.deregister()
+}
+const serverEvents = auditSince(auditAt)
+rec('LR-79', 'audit: a secret-key write from the application names the verified member through the gateway; without a named member it is System',
+  tracked.status === 200 && !anonymousServer.error && serverEvents.length === 2 && serverEvents[0].actor_kind === 'member' && serverEvents[0].actor_id === uM.id &&
+  serverEvents[1].actor_kind === 'system' && serverEvents[1].actor_id === null,
+  `route ${tracked.status}, actors ${serverEvents.map((e) => e.actor_kind).join()}`)
+
+// Lineups and deletion across a real commit.
+const auditLineup = (list, revision) => rpc('set_show_lineup', { p_show_id: auditShow, p_lineup: list, p_expected_revision: revision }, uM.token)
+const auditRevision = () => Number(psql(`select lineup_revision from public.shows where id = '${auditShow}'`))
+const auditEntries = () => rows(`select id, billed_name from public.show_lineup where show_id = '${auditShow}' order by slot`)
+await auditLineup([{ name: 'First Act', position: 'Headliner' }], null)
+const wasEntry = auditEntries()[0].id
+auditAt = auditMark()
+const same = await auditLineup([{ entry_id: wasEntry, name: 'First Act', position: 'Headliner' }], auditRevision())
+const noopEvents = auditSince(auditAt)
+const swapAct = await auditLineup([{ entry_id: wasEntry, name: 'Second Act', position: 'Headliner' }], auditRevision())
+const swapEvents = auditSince(auditAt)
+const nowEntry = auditEntries()[0].id
+auditAt = auditMark()
+const removed = await rest(`/shows?id=eq.${auditShow}`, { method: 'DELETE', token: T, headers: prefer })
+const removedEvents = auditSince(auditAt)
+rec('LR-80', 'audit: an unchanged lineup leaves nothing, a replacement is tied to the real entries, and an administrator delete keeps the show and lineup',
+  same.status === 200 && noopEvents.length === 0 && swapAct.status === 200 && swapEvents.length === 1 && nowEntry !== wasEntry &&
+  swapEvents[0].changes[0].replaced?.length === 1 && swapEvents[0].changes[0].replaced[0].from === wasEntry && swapEvents[0].changes[0].replaced[0].to === nowEntry &&
+  removed.status === 200 && removedEvents.length === 1 && removedEvents[0].actor_is_admin === true &&
+  removedEvents[0].changes.map((c) => `${c.type}:${c.op}`).sort().join() === 'lineup:deleted,show:deleted',
+  `noop ${noopEvents.length}, replace ${swapEvents.length}, delete ${removed.status}/${JSON.stringify(removedEvents[0]?.changes?.map((c) => c.type))}`)
+
+const auditReadAdmin = await rpc('admin_audit_log', { p_filter: { record: 'show', search: 'Audit Fixture' } }, T)
+const auditReadPeople = await rpc('admin_audit_actors', {}, T)
+const auditReadMember = await rpc('admin_audit_log', {}, uM.token)
+const auditReadAnon = await rpc('admin_audit_log', {})
+const auditReadServer = await rest('/rpc/admin_audit_log', { method: 'POST', body: {}, key: SEC })
+const auditReadTable = await rest('/audit_events', { token: T })
+const auditReadSchema = await rest('/audit_events', { token: T, headers: { 'Accept-Profile': 'private' } })
+const auditStartImport = await rest('/rpc/audit_begin_import', { method: 'POST', body: { p_label: 'x' }, token: T, headers: { 'Content-Profile': 'private' } })
+rec('LR-81', 'audit: only an administrator reads the log; the tables and import mode are unreachable through the Data API',
+  auditReadAdmin.status === 200 && auditReadAdmin.json.events.length > 0 && auditReadPeople.status === 200 && auditReadPeople.json.some((a) => a.id === uM.id) &&
+  auditReadMember.status === 403 && auditReadAnon.status >= 400 && auditReadServer.status >= 400 && auditReadTable.status >= 400 && auditReadSchema.status >= 400 && auditStartImport.status >= 400,
+  `admin ${auditReadAdmin.status}, member ${auditReadMember.status}, anon ${auditReadAnon.status}, secret ${auditReadServer.status}, table ${auditReadTable.status}/${auditReadSchema.status}, import ${auditStartImport.status}`)
+psql(`delete from public.artists where id = '${auditArtist.json?.[0]?.id}'; delete from public.venues where id = '${auditVenue.json?.[0]?.id}';`)
 
 // ---------------------------------------------------------------- Open
 const toOpen = await setMode(T, 'open', settings0.json.revision)

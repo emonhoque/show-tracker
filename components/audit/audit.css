@@ -1,0 +1,82 @@
+/* Audit log (MAINT-11). Theme tokens only. Narrow layouts follow the admin content width, not the window. */
+
+.audit-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.audit-filter-fields { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.audit-filter-fields:not([data-open]) { display: none; }
+.audit-search-label { display: none; font-size: 0.875rem; font-weight: 500; line-height: 1.375; }
+@container settings-admin (min-width: 34rem) {
+  .audit-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container settings-admin (min-width: 50rem) {
+  .audit-filters { grid-template-columns: minmax(0, 1fr); }
+  .audit-filter-toggle { display: none; }
+  .audit-filter-fields, .audit-filter-fields:not([data-open]) { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+/* Wide enough for one row: search beside the five filters, as approved. */
+@container settings-admin (min-width: 58rem) {
+  .audit-filters { grid-template-columns: minmax(0, 1.5fr) repeat(5, minmax(0, 1fr)); }
+  .audit-filter-fields, .audit-filter-fields:not([data-open]) { display: contents; }
+  .audit-search-label { display: block; }
+}
+
+.audit-day { margin: 16px 0 6px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted-foreground); }
+.audit-events { display: grid; gap: 8px; }
+.audit-event { border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); }
+
+.audit-summary {
+  display: grid; width: 100%; min-height: var(--control-height); cursor: pointer; gap: 4px 12px; padding: 12px 14px; text-align: start;
+  grid-template-columns: minmax(0, 1fr) 1rem;
+  grid-template-areas: 'text chevron' 'badge .' 'time .';
+  border-radius: var(--radius-card);
+}
+.audit-time { grid-area: time; font-size: 0.875rem; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+.audit-text { grid-area: text; display: grid; min-width: 0; overflow-wrap: anywhere; }
+.audit-title { font-size: 0.875rem; font-weight: 600; color: var(--foreground); }
+.audit-meta { font-size: 0.8125rem; color: var(--muted-foreground); }
+.audit-badge { grid-area: badge; justify-self: start; align-self: start; }
+.audit-chevron { grid-area: chevron; width: 1rem; height: 1rem; color: var(--muted-foreground); transition: transform 150ms; }
+.audit-summary[aria-expanded='true'] .audit-chevron { transform: rotate(180deg); }
+.audit-detail { border-top: 1px solid var(--border); padding: 12px 14px 14px; font-size: 0.875rem; }
+.audit-detail[hidden] { display: none; }
+.audit-record + .audit-record { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.audit-record h4 { margin-bottom: 4px; font-size: 0.8125rem; font-weight: 700; overflow-wrap: anywhere; }
+.audit-record h4:not(:first-child) { margin-top: 14px; }
+.audit-history { min-height: var(--control-height); text-decoration: underline; }
+
+/* Comparisons: field, before, after. Long values stack on narrow screens instead of wrapping into thin columns. */
+.audit-field { display: grid; grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr)); gap: 2px 8px; padding: 6px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.audit-fields[data-sides='1'] .audit-field { grid-template-columns: 5.5rem minmax(0, 1fr); }
+.audit-field dt { color: var(--muted-foreground); }
+.audit-field-head { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); }
+.audit-field dd { min-width: 0; white-space: pre-line; }
+.audit-field dd[data-side='after'] { font-weight: 600; }
+.audit-field .audit-empty { font-weight: 400; color: var(--muted-foreground); }
+.audit-note { grid-column: 2 / -1; color: var(--muted-foreground); }
+.audit-side { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@container settings-admin (max-width: 33.99rem) {
+  .audit-field[data-long] { grid-template-columns: minmax(0, 1fr); }
+  .audit-fields[data-sides] .audit-field[data-long] { grid-template-columns: minmax(0, 1fr); }
+  .audit-field[data-long] .audit-note { grid-column: 1; }
+  .audit-field[data-long] dd[data-side] + dd[data-side] { margin-top: 4px; }
+  .audit-field[data-long] .audit-side { position: static; display: block; width: auto; height: auto; clip-path: none; font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); }
+}
+
+.audit-lineup li { padding: 4px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.audit-lineup del { color: var(--muted-foreground); }
+.audit-lineup ins { font-weight: 600; text-decoration: none; }
+
+.audit-counts { width: 100%; border-collapse: collapse; }
+.audit-counts th, .audit-counts td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--border); text-align: start; font-variant-numeric: tabular-nums; }
+.audit-counts thead th { font-size: 0.75rem; color: var(--muted-foreground); }
+.audit-counts tbody th { font-weight: 500; }
+
+@container settings-admin (min-width: 34rem) {
+  .audit-summary { grid-template-columns: 4.75rem minmax(0, 1fr) auto 1rem; grid-template-areas: 'time text badge chevron'; }
+  .audit-detail { padding-left: calc(14px + 4.75rem + 12px); }
+  .audit-field { grid-template-columns: 8rem repeat(2, minmax(0, 1fr)); }
+  .audit-fields[data-sides='1'] .audit-field { grid-template-columns: 8rem minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audit-chevron { transition: none; }
+}

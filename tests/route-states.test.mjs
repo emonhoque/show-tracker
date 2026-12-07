@@ -570,6 +570,7 @@ test('Server-authorized administrator content: loading, empty and error states w
   const pages = [
     { path: 'app/my-profile/invitations/admin/InvitationsAdmin.tsx', api: '/api/invitations/admin', loading: /Loading invitations/, empty: /No invitations yet/, failed: /Could not load invitations/, ok: { invitations: [] } },
     { path: 'app/my-profile/badges/admin/BadgesAdmin.tsx', api: '/api/badges/admin', loading: /Loading badge catalog/, empty: /No secret badges yet/, failed: /Could not load badges/, ok: { definitions: [] } },
+    { path: 'components/audit/AuditLog.tsx', api: '/api/audit/admin', loading: /Loading the audit log/, empty: /No changes recorded since the log began/, failed: /Could not load the audit log/, ok: { events: [], more: false, actors: [] } },
   ]
   for (const entry of pages) {
     await mount(t, adminPage(entry.path), { '/api/profile': admin, [entry.api]: pending }, async (view) => {
@@ -1610,7 +1611,7 @@ test('Dialogs from a menu return focus to its button; a confirmation declared be
 
 function adminPage(path) {
   return async () => {
-    const id = path.includes('/invitations/') ? 'invitations' : 'secret-badges'
+    const id = path.includes('/invitations/') ? 'invitations' : path.includes('/audit/') ? 'audit-log' : 'secret-badges'
     const { settingsHref } = await import(new URL('lib/settings-sections.ts', root).href)
     window.history.replaceState(null, '', settingsHref(id))
     const Workspace = (await page('components/settings/SettingsWorkspace.tsx')()).default
@@ -1622,7 +1623,7 @@ const settingsPage = async () => { if (window.location.pathname === '/') window.
 const memberProfile = { ...profile, username: 'fixture', bio: 'Synthetic bio.' }
 const adminProfile = { ...memberProfile, is_admin: true }
 const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/profile/expense-visibility': json({ show_expenses_by_default: false }) })
-const adminHrefs = ['/my-profile/settings/admin/registration', '/my-profile/settings/admin/invitations', '/my-profile/settings/admin/badges']
+const adminHrefs = ['/my-profile/settings/admin/registration', '/my-profile/settings/admin/invitations', '/my-profile/settings/admin/badges', '/my-profile/settings/admin/audit']
 
 const categoryLinks = (view) => [...view.container.querySelectorAll('.settings-nav-link')].map((link) => link.dataset.section)
 const visibleHeadings = (view) => [...view.container.querySelectorAll('h2')].filter((heading) => !heading.closest('[hidden]')).map((heading) => heading.textContent)
@@ -1699,7 +1700,7 @@ test('Settings: the canonical Account includes identity, read-only community row
 })
 
 test('Integrated administration pages authorize on the server before returning management components', async () => {
-  for (const path of ['app/my-profile/settings/admin/page.tsx', 'app/my-profile/settings/admin/registration/page.tsx', 'app/my-profile/settings/admin/invitations/page.tsx', 'app/my-profile/settings/admin/badges/page.tsx', 'app/my-profile/settings/registration/page.tsx', 'app/my-profile/invitations/admin/page.tsx', 'app/my-profile/badges/admin/page.tsx']) {
+  for (const path of ['app/my-profile/settings/admin/page.tsx', 'app/my-profile/settings/admin/registration/page.tsx', 'app/my-profile/settings/admin/invitations/page.tsx', 'app/my-profile/settings/admin/badges/page.tsx', 'app/my-profile/settings/admin/audit/page.tsx', 'app/my-profile/settings/registration/page.tsx', 'app/my-profile/invitations/admin/page.tsx', 'app/my-profile/badges/admin/page.tsx']) {
     const Page = (await import(new URL(path, root).href)).default
     for (const status of [401, 403]) {
       globalThis.routeStatesAccess = { ok: false, response: { status } }
@@ -1756,7 +1757,7 @@ test('Settings: Administration is one mobile directory row or one desktop disclo
       if (who.is_admin) {
         await follow(view, category('administration'))
         assert.equal(view.window.location.pathname, '/my-profile/settings/admin')
-        assert.equal(view.container.querySelectorAll('.settings-rows > li').length, 3)
+        assert.equal(view.container.querySelectorAll('.settings-rows > li').length, 4)
         await follow(view, 'a.settings-back')
         assert.equal(view.window.location.pathname, '/my-profile/settings')
       }
@@ -2000,7 +2001,7 @@ test('Account: global sign-out decisions are confirmed explicitly and pending re
 
 test('Settings routes: all canonical paths round-trip; legacy redirects preserve repeated legitimate query values', async () => {
   const { settingsHref, settingsSectionFromPath, settingsRedirectHref } = await import(new URL('lib/settings-sections.ts', root).href)
-  const mapping = [[null, '/my-profile/settings'], ['account', '/my-profile/settings/account'], ['appearance', '/my-profile/settings/appearance'], ['privacy', '/my-profile/settings/privacy'], ['administration', '/my-profile/settings/admin'], ['registration', '/my-profile/settings/admin/registration'], ['invitations', '/my-profile/settings/admin/invitations'], ['secret-badges', '/my-profile/settings/admin/badges']]
+  const mapping = [[null, '/my-profile/settings'], ['account', '/my-profile/settings/account'], ['appearance', '/my-profile/settings/appearance'], ['privacy', '/my-profile/settings/privacy'], ['administration', '/my-profile/settings/admin'], ['registration', '/my-profile/settings/admin/registration'], ['invitations', '/my-profile/settings/admin/invitations'], ['secret-badges', '/my-profile/settings/admin/badges'], ['audit-log', '/my-profile/settings/admin/audit']]
   for (const [id, path] of mapping) {
     assert.equal(settingsHref(id), path)
     assert.equal(settingsSectionFromPath(path), id)
@@ -2025,13 +2026,52 @@ test('Settings workspace: normal and administrative path changes retain the shel
     await type(view, view.container.querySelector('#settings-bio'), 'Retain through canonical paths')
     const shell = view.container.querySelector('.settings')
     await view.click('Administration')
-    for (const id of ['privacy', 'registration', 'invitations', 'secret-badges', 'appearance', 'account']) {
+    for (const id of ['privacy', 'registration', 'invitations', 'secret-badges', 'audit-log', 'appearance', 'account']) {
       await follow(view, category(id))
       assert.equal(view.container.querySelector('.settings'), shell)
       assert.equal(view.container.querySelector('#settings-bio').value, 'Retain through canonical paths')
       assert.ok(!view.window.document.querySelector('[role="dialog"]'), 'a mounted draft needs no discard prompt')
     }
     assert.equal(view.requests.filter((path) => path === '/api/profile').length, 1)
+  }, {}, 1440)
+})
+
+test('Audit log: an entry opens to its values, older pages append, and one record can be followed', async (t) => {
+  const venueChange = (id, label) => ({
+    id, occurred_at: `2027-03-0${id}T15:00:00+00:00`, actor_kind: 'member', actor_id: 'p', actor_name: 'Alex Rivera', actor_username: 'alex', actor_is_admin: false, summary: null,
+    changes: [{ entity_type: 'venue', entity_id: `venue-${id}`, entity_label: label, entity_detail: null, operation: 'updated', replaced: null,
+      changes: { address: { from: '1 Old Street', to: '<img src=x onerror=alert(1)> https://example.com/new' } } }],
+  })
+  const asked = []
+  const log = (_init, url) => {
+    asked.push(url.search)
+    return json(url.searchParams.has('before_id') ? { events: [venueChange(1, 'First Hall')], more: false }
+      : { events: [venueChange(3, 'Lantern Room')], more: true, actors: [{ id: 'p', name: 'Alex Rivera', username: 'alex' }] })
+  }
+  await mount(t, adminPage('components/audit/AuditLog.tsx'), { '/api/profile': json(adminProfile), '/api/audit/admin': log }, async (view) => {
+    const toggle = view.container.querySelector('.audit-summary')
+    assert.match(toggle.textContent, /Updated venue “Lantern Room”.*Alex Rivera \(@alex\) · Address/)
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+    assert.doesNotMatch(view.text(), /1 Old Street/, 'values stay closed until asked for')
+    await act(async () => toggle.click())
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+    assert.match(view.text(), /1 Old Street/)
+    const detail = view.window.document.getElementById(toggle.getAttribute('aria-controls'))
+    assert.equal(detail.querySelector('img, a'), null, 'logged text is never markup or a link')
+
+    await view.click('Load older changes')
+    await view.settle()
+    assert.equal(view.container.querySelectorAll('.audit-event').length, 2)
+    assert.match(asked.at(-1), /before_at=2027-03-03T15%3A00%3A00%2B00%3A00&before_id=3/)
+    assert.doesNotMatch(view.text(), /Load older changes/)
+
+    await view.click('All changes to this venue')
+    await view.settle()
+    assert.equal(asked.at(-1), '?entity=venue-3')
+    assert.match(view.text(), /Showing changes to Lantern Room/)
+    await view.click('Show all')
+    await view.settle()
+    assert.equal(asked.at(-1), '')
   }, {}, 1440)
 })
 

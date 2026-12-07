@@ -91,7 +91,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
         )
       case 'administration':
         return (
-          <SettingsPanel section={id} title="Administration" description="Manage who can join and the secret badges.">
+          <SettingsPanel section={id} title="Administration" description="Manage who can join and the secret badges, and review changes.">
             {needsProfile((own) => (own.is_admin ? <AdminLinks /> : null))}
           </SettingsPanel>
         )

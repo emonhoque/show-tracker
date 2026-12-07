@@ -17,6 +17,7 @@ import { identityDiagnosticChecks } from '../helpers/identity-diagnostics.mjs'
 import { attendanceDatabaseChecks, attendanceUpgradeChecks } from '../helpers/attendance-database.mjs'
 import { attendanceApplicationChecks } from '../helpers/attendance-application.mjs'
 import { searchDatabaseChecks } from '../helpers/search-database.mjs'
+import { auditLogChecks } from '../helpers/audit-log.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -1060,11 +1061,11 @@ ok('shows.series_id is a nullable uuid whose foreign key detaches (ON DELETE SET
   JSON.stringify(await q(`select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'series_id'`)) === '[{"data_type":"uuid","is_nullable":"YES"}]' &&
   (await q(`select confdeltype d from pg_constraint where conname = 'shows_series_id_fkey'`))[0].d === 'n' &&
   (await q(`select indexdef from pg_indexes where indexname = 'idx_shows_series_id'`))[0].indexdef.includes('WHERE (series_id IS NOT NULL)'))
-ok('RLS is on, anon and service_role hold nothing on show_series, and there is no function or trigger for it',
+ok('RLS is on, anon and service_role hold nothing on show_series, and its only functions and triggers belong to the audit log',
   (await q(`select relrowsecurity r from pg_class where oid = 'public.show_series'::regclass`))[0].r === true &&
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
-  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal`))[0].c === 0 &&
-  (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%'`))[0].c === 0)
+  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete')`))[0].c === 0 &&
+  (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_'))`))[0].c === 0)
 const seriesWritePrivileges = await q(`select privilege_type, array_agg(column_name order by column_name) columns
   from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series'
   and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE') group by privilege_type order by privilege_type`)
@@ -1201,8 +1202,9 @@ const BADGE_READ = '20261207051159_badge_lineup_read.sql'
 const MAINT09 = ['20261207120000_lineup_entry_ids.sql', '20261207130000_attendance_selections.sql']
 const SEARCH = '20261207140000_global_search.sql'
 const EVENT_GROUP_TYPE = '20261207162728_event_group_type.sql'
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE]
-ok('the Event Groups migration follows the immutable chain in order',
+const AUDIT_LOG = '20261207174410_audit_log.sql'
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG]
+ok('the audit log migration follows the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -1973,6 +1975,25 @@ await U.exec(readFileSync(join(dir, EVENT_GROUP_TYPE), 'utf8'))
 ok('the group upgrade preserves IDs, metadata and the existing show link and date, without classifying from the name',
   await groupUpgradeSnapshot() === beforeGroupUpgrade &&
   (await U.query('select type from public.show_series where id = $1', [legacySeries])).rows[0].type === null)
+// MIG-039 on the upgraded database: all or nothing, no data change, nothing recorded for the past.
+const auditSql = readFileSync(join(dir, AUDIT_LOG), 'utf8')
+const auditedData = async () => JSON.stringify(await Promise.all(['shows', 'show_lineup', 'show_series', 'artists', 'venues']
+  .map(async (table) => (await U.query(`select to_jsonb(t) r from public.${table} t order by 1`)).rows)))
+const beforeAudit = [await auditedData(), await fingerprint(U, SCHEMA_DIGEST)]
+let auditAborted = false
+try { await U.exec(auditSql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { auditAborted = /division by zero/.test(e.message) }
+await U.exec('rollback').catch(() => {})
+ok('a failure at the end of the audit log migration rolls everything back',
+  auditAborted && await auditedData() === beforeAudit[0] && await fingerprint(U, SCHEMA_DIGEST) === beforeAudit[1])
+await U.exec(auditSql)
+ok('the audit log upgrade changes no audited row and starts with an empty log',
+  await auditedData() === beforeAudit[0] && (await U.query('select count(*)::int c from private.audit_events')).rows[0].c === 0)
+const appliedAudit = await fingerprint(U, SCHEMA_DIGEST)
+let auditRerun = ''
+try { await U.exec(auditSql) } catch (e) { auditRerun = e.message }
+await U.exec('rollback').catch(() => {})
+ok('running the audit log migration a second time is refused and changes nothing',
+  /already exists/.test(auditRerun) && await auditedData() === beforeAudit[0] && await fingerprint(U, SCHEMA_DIGEST) === appliedAudit, auditRerun)
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2003,6 +2024,13 @@ await search.exec(STUBS)
 for (const file of files) await search.exec(readFileSync(join(dir, file), 'utf8'))
 await searchDatabaseChecks(search, ok)
 await search.close()
+
+console.log('Administrative audit log (MIG-039)')
+const auditLog = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await auditLog.exec(STUBS)
+for (const file of files) await auditLog.exec(readFileSync(join(dir, file), 'utf8'))
+await auditLogChecks(auditLog, ok)
+await auditLog.close()
 
 // The read-only identity report (MAINT-09.3b) against its own synthetic database.
 console.log('Identity reconciliation report')

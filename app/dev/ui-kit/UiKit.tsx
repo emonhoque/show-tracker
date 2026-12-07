@@ -691,6 +691,13 @@ export function UiKit() {
           defaultViewport="820"
         />
         <ResponsiveFrame
+          name="audit-log"
+          title="Audit log entries"
+          description="Administrator history: expandable entries with before-and-after values and lineup lines. At the phone width long values stack. Invented data."
+          height={900}
+          defaultViewport="1180"
+        />
+        <ResponsiveFrame
           name="dialog-form"
           title="Form dialog"
           description="Header, two-column field grid collapsing to one column on phones, validation message, action footer."

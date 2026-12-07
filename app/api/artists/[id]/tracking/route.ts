@@ -18,7 +18,7 @@ export async function DELETE(
     const parsedId = uuidParam.safeParse((await params).id)
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
 
-    const { data, error } = await createSupabaseAdminClient()
+    const { data, error } = await createSupabaseAdminClient({ auditActorId: user.id })
       .from('artists')
       .update({ is_active: false })
       .eq('id', parsedId.data)

@@ -1,6 +1,7 @@
 import { memberIdentityKey } from '@/lib/rsvp-attendance'
 import type { TicketStatus } from '@/lib/tickets'
 import type { MemberIdentity, MerchItem, MerchStats, RSVPSummary, Show } from '@/lib/types'
+import type { AuditChange, AuditEvent } from '@/lib/audit'
 
 /* Synthetic data for the dev-only UI Kit. Nothing here is real or private. */
 
@@ -124,3 +125,44 @@ export const syntheticAttendees: MemberIdentity[] = Array.from(new Map(
   syntheticAttendanceScenarios.flatMap(({ rsvps }) => Object.values(rsvps).flat())
     .map((member) => [memberIdentityKey(member), member]),
 ).values()).slice(0, 8)
+
+const lineupEntry = (id: string, name: string, billing: string, artist: string | null = null) =>
+  ({ id, name, billing, artist, artist_id: artist ? `artist-${artist}` : null })
+const auditEvent = (id: number, hoursAgo: number, actor: string | null, changes: AuditChange[], extra: Partial<AuditEvent> = {}): AuditEvent => ({
+  id, occurred_at: new Date(Date.UTC(2027, 2, 6, 21) - hoursAgo * 3_600_000).toISOString(), actor_kind: 'member',
+  actor_id: actor, actor_name: actor, actor_username: actor?.toLowerCase().replace(/ /g, '_') ?? null, actor_is_admin: false, summary: null, changes, ...extra,
+})
+
+/** Invented audit events: an edit with a lineup, a bulk group change, a deletion and an import summary. */
+export const syntheticAuditEvents: AuditEvent[] = [
+  auditEvent(4, 0, 'Alex Rivera', [
+    {
+      entity_type: 'show', entity_id: 'show-1', entity_label: 'Night Signals at Town Hall', entity_detail: '2027-03-05', operation: 'updated', replaced: null,
+      changes: {
+        venue: { from: 'Town Hall', to: 'Lantern Room' },
+        ticket_url: { from: 'https://www.axs.com/events/412345/night-signals-tickets', to: 'https://tix.example.net/…' },
+        notes: { redacted: true, from: 'set', to: 'set' },
+      },
+    },
+    {
+      entity_type: 'lineup', entity_id: 'show-1', entity_label: 'Night Signals at Town Hall', entity_detail: '2027-03-05', operation: 'updated',
+      replaced: [{ from: 'a', to: 'e' }],
+      changes: {
+        from: [lineupEntry('a', 'The Paper Kites Club', 'Support'), lineupEntry('b', 'Mira Vale', 'Support'), lineupEntry('c', 'Neon Orchard', 'Local')],
+        to: [lineupEntry('e', 'Glass Harbor', 'Support'), lineupEntry('b', 'Mira Vail', 'Support'), lineupEntry('c', 'Neon Orchard', 'Local', 'Neon Orchard'), lineupEntry('d', 'Sunday Static', 'Local')],
+      },
+    },
+  ]),
+  auditEvent(3, 3, 'Sam Okafor', ['Harbor Night One', 'Harbor Night Two', 'Harbor Night Three'].map((title, i) => ({
+    entity_type: 'show' as const, entity_id: `show-${i + 2}`, entity_label: title, entity_detail: '2027-06-12', operation: 'updated' as const, replaced: null,
+    changes: { series_id: { to: { id: 'group-1', name: 'Harbor Lights 2027' } } },
+  }))),
+  auditEvent(2, 26, 'Jordan Lee', [{
+    entity_type: 'show', entity_id: 'show-9', entity_label: 'Old Wharf Opening', entity_detail: '2025-06-12', operation: 'deleted', replaced: null,
+    changes: { title: { from: 'Old Wharf Opening' }, venue: { from: 'Old Wharf' } },
+  }], { actor_is_admin: true }),
+  auditEvent(1, 60, null, [], {
+    actor_kind: 'migration',
+    summary: { label: 'V1 data import', counts: { shows: { created: 214 }, show_lineup: { created: 388 }, artists: { created: 142 }, venues: { created: 51 } } },
+  }),
+]

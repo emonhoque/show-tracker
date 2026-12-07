@@ -10,6 +10,7 @@ export const frameNames = [
   'show-cards',
   'series-card',
   'show-calendar',
+  'audit-log',
   'dialog-form',
   'dialog-confirm',
   'theme-workshop',
