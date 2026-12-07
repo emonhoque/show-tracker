@@ -87,7 +87,7 @@ export function IdentitySpecimens() {
         <Card><CardContent><ArtistsSeen showId="kit-show" needsReview request={kitAttendance} /></CardContent></Card>
       </Specimen>
 
-      <Specimen label="Artist selector (Add and Edit Show): billing, order, billed names, link and unlink" className="max-w-2xl">
+      <Specimen label="Artist selector (Add and Edit Show): billing and remove on the row; names, artist profile and order in its menu" className="max-w-2xl">
         <ShowArtistsManager showArtists={lineup} onArtistsChange={setLineup} />
       </Specimen>
 

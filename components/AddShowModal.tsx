@@ -271,7 +271,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
                 <Input
                   value={formData.title}
                   onChange={(e) => handleChange('title', e.target.value)}
-                  placeholder="Show title"
+                  placeholder="SABAI & Hoang: Second Chance Tour"
                   required
               />
               </Field>
@@ -334,6 +334,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
             
             <ImageDropzone
                 id="poster-upload"
+                replaceLabel="Drop to replace poster"
                 label="Poster"
                 hint="JPEG, PNG, WebP (max 10MB)"
                 previewUrl={previewUrl}

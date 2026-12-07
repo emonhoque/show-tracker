@@ -20,7 +20,7 @@ export function TicketProviderField({ value, ticketUrl, onChange }: {
   const suggestion = !value ? suggestTicketProvider(ticketUrl) : null
   return (
     <div className="grid gap-1.5">
-      <Field label="Ticketing provider" description="Optional. Members who hold a ticket can open this provider’s site from the show.">
+      <Field label="Ticketing provider" description="Optional. Members with tickets can access the ticketing provider directly from the show card.">
         <MenuSelect value={known ? value : ''} onValueChange={onChange} groups={groups} />
       </Field>
       {suggestion && (

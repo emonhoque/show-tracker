@@ -2,9 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import Image from 'next/image'
-import { ArrowDown, ArrowUp, Link2, Link2Off, Music, Plus, Search, Trash2, UserPlus } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { ArrowDown, ArrowUp, GripVertical, MoreHorizontal, Music, Pencil, Plus, Search, Trash2, UserPlus, UserSearch, UserX } from 'lucide-react'
 import { Button, IconButton } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/ui/form'
 import { SearchField } from '@/components/ui/search-field'
@@ -13,11 +13,14 @@ import { useToast } from '@/components/ui/toast'
 import type { ShowArtist } from '@/lib/types'
 import { LINEUP_MAX, artistIdentityLabel, isTrustedArtworkUrl, needsSameActAnswer, type ArtistIdentity } from '@/lib/entities'
 import { matchesSearch } from '@/lib/search'
+import { cn } from '@/lib/utils'
 
 // The lineup editor of Add and Edit Show (Phase 6, DEC-137). Every artist a member adds is an artist identity: an
 // existing one, one created from a Spotify result, or a new one without Spotify (local and support acts). Billing and
 // order are the member's; the billed name stays as entered even when the identity is renamed later. Entries saved
 // before identities existed stay unresolved until a member links them; nothing is matched by name automatically.
+// A row shows the artist, the billing control and Remove. Everything else is in its menu, where members read an
+// identity as an "artist profile"; the drag handle is a pointer shortcut for Move up and Move down.
 
 interface ShowArtistsManagerProps {
   showArtists: ShowArtist[]
@@ -73,6 +76,13 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
   const [createError, setCreateError] = useState('')
   const searchRef = useRef<HTMLInputElement | null>(null)
   const [filter, setFilter] = useState('')
+  /** Index of the entry whose billed name is being typed. */
+  const [editing, setEditing] = useState<number | null>(null)
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
+  const listRef = useRef<HTMLOListElement | null>(null)
+  /** Where focus goes when a row menu closes, instead of back to its button. */
+  const focusAfterMenu = useRef<(() => void) | null>(null)
+  const pointer = useRef<{ y: number; scroller: HTMLElement | null; timer: number } | null>(null)
 
   // Community identities, searched as the member types (this application's own data, no Spotify quota).
   useEffect(() => {
@@ -117,7 +127,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
     setQuery(showArtists[index]?.artist ?? '')
     setSpotifyResults(null)
     setCreating(false)
-    setTimeout(() => searchRef.current?.focus(), 0)
+    focusAfterMenu.current = () => searchRef.current?.focus()
   }
 
   const pickIdentity = (identity: ArtistIdentity) => {
@@ -128,7 +138,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
       onArtistsChange(showArtists.map((entry, i) => (i === linkingIndex
         ? { ...entryFromIdentity(identity, current.artist, current.position), ...(current.entry_id ? { entry_id: current.entry_id } : {}) }
         : entry)))
-      showToast({ title: 'Artist linked', description: `"${current.artist}" now links to ${identity.artist_name}.`, type: 'success', duration: 3000 })
+      showToast({ title: 'Artist profile set', description: `"${current.artist}" now uses the profile for ${identity.artist_name}.`, type: 'success', duration: 3000 })
     } else {
       if (showArtists.length >= LINEUP_MAX) {
         showToast({ title: 'Lineup is full', description: `A lineup can list at most ${LINEUP_MAX} artists.`, type: 'error', duration: 4000 })
@@ -186,6 +196,9 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
 
   const removeArtist = (index: number) => {
     const removed = showArtists[index]
+    setEditing(null)
+    // The artist search below is aimed at a row by its position, which a removal changes.
+    if (linkingIndex !== null) close()
     onArtistsChange(showArtists.filter((_, i) => i !== index))
     showToast({ title: 'Artist removed', description: `"${removed.artist}" has been removed from the lineup.`, type: 'success', duration: 3000 })
   }
@@ -196,13 +209,87 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
       : entry)))
   }
 
-  const move = (index: number, delta: -1 | 1) => {
-    const target = index + delta
-    if (target < 0 || target >= showArtists.length) return
+  const move = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= showArtists.length) return
     const next = [...showArtists]
-    ;[next[index], next[target]] = [next[target], next[index]]
+    next.splice(to, 0, ...next.splice(from, 1))
+    setEditing(null)
+    if (linkingIndex !== null) close()
     onArtistsChange(next)
   }
+
+  const focusRowMenu = (index: number) => listRef.current?.querySelector<HTMLElement>(`[data-row-menu="${index}"]`)?.focus()
+
+  const moveFromMenu = (from: number, to: number) => {
+    move(from, to)
+    focusAfterMenu.current = () => focusRowMenu(to)
+  }
+
+  const editName = (index: number) => {
+    setEditing(index)
+    focusAfterMenu.current = () => document.getElementById(`${panelId}-billed-${index}`)?.focus()
+  }
+
+  const onMenuClosed = (event: Event) => {
+    const next = focusAfterMenu.current
+    if (!next) return
+    focusAfterMenu.current = null
+    event.preventDefault()
+    next()
+  }
+
+  // Dragging only marks where the entry would go; the lineup changes once, on release.
+  const dragOver = () => {
+    const state = pointer.current
+    const list = listRef.current
+    if (!state || !list) return
+    const rows = [...list.children]
+    const under = rows.findIndex((row) => state.y < row.getBoundingClientRect().bottom)
+    const to = under === -1 ? rows.length - 1 : under
+    setDrag((current) => (current && current.to !== to ? { ...current, to } : current))
+  }
+
+  const stopDragging = () => {
+    if (pointer.current) window.clearInterval(pointer.current.timer)
+    pointer.current = null
+    setDrag(null)
+  }
+
+  const startDrag = (event: React.PointerEvent<HTMLElement>, index: number) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    let scroller = listRef.current?.parentElement ?? null
+    while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement
+    // A long lineup scrolls while the pointer rests near the top or bottom of the dialog.
+    const timer = window.setInterval(() => {
+      const state = pointer.current
+      if (!state?.scroller) return
+      const box = state.scroller.getBoundingClientRect()
+      const step = state.y < box.top + 56 ? -12 : state.y > box.bottom - 56 ? 12 : 0
+      if (!step) return
+      state.scroller.scrollTop += step
+      dragOver()
+    }, 30)
+    pointer.current = { y: event.clientY, scroller, timer }
+    setDrag({ from: index, to: index })
+  }
+
+  const moveDrag = (event: React.PointerEvent) => {
+    if (!pointer.current) return
+    pointer.current.y = event.clientY
+    dragOver()
+  }
+
+  const endDrag = () => {
+    const done = drag
+    stopDragging()
+    if (done) move(done.from, done.to)
+  }
+
+  const cancelDrag = stopDragging
+
+  useEffect(() => () => { if (pointer.current) window.clearInterval(pointer.current.timer) }, [])
 
   const setPosition = (index: number, position: ShowArtist['position']) =>
     onArtistsChange(showArtists.map((entry, i) => (i === index ? { ...entry, position } : entry)))
@@ -237,7 +324,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
       {open && (
         <div id={panelId} className="space-y-3 rounded-card border bg-muted/50 p-3">
           <p className="text-sm font-medium">
-            {linkingName ? <>Link &ldquo;{linkingName}&rdquo; to an artist</> : 'Add an artist'}
+            {linkingName ? <>Choose the artist profile for &ldquo;{linkingName}&rdquo;</> : 'Add an artist'}
           </p>
           <div className="flex gap-2">
             <SearchField
@@ -283,8 +370,8 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
                         </p>
                       </div>
                       <Button type="button" size="sm" onClick={() => pickIdentity(identity)} disabled={already || busy}
-                        aria-label={`${linkingIndex !== null ? 'Link to' : 'Add'} ${identity.artist_name}${identity.disambiguation ? ` (${identity.disambiguation})` : ''}`}>
-                        {already ? 'Added' : linkingIndex !== null ? 'Link' : 'Add'}
+                        aria-label={`${linkingIndex !== null ? 'Use' : 'Add'} ${identity.artist_name}${identity.disambiguation ? ` (${identity.disambiguation})` : ''}`}>
+                        {already ? 'Added' : linkingIndex !== null ? 'Use' : 'Add'}
                       </Button>
                     </li>
                   )
@@ -304,8 +391,8 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">{artist.name}</span>
                     <Button type="button" size="sm" disabled={busy}
                       onClick={() => void createIdentity({ artist_name: artist.name, spotify_id: artist.id })}
-                      aria-label={`${linkingIndex !== null ? 'Link to' : 'Add'} ${artist.name} from Spotify`}>
-                      {linkingIndex !== null ? 'Link' : 'Add'}
+                      aria-label={`${linkingIndex !== null ? 'Use' : 'Add'} ${artist.name} from Spotify`}>
+                      {linkingIndex !== null ? 'Use' : 'Add'}
                     </Button>
                   </li>
                 ))}
@@ -337,7 +424,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
               </Field>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" size="sm" onClick={() => setCreating(false)}>Cancel</Button>
-                <Button type="button" size="sm" disabled={busy} onClick={submitNew}>{busy ? 'Saving…' : linkingIndex !== null ? 'Create and link' : 'Create and add'}</Button>
+                <Button type="button" size="sm" disabled={busy} onClick={submitNew}>{busy ? 'Saving…' : linkingIndex !== null ? 'Create and use' : 'Create and add'}</Button>
               </div>
             </div>
           )}
@@ -359,44 +446,76 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
       )}
 
       {showArtists.length > 0 && (
-        <ol className="space-y-2" aria-label="Lineup order">
+        <ol ref={listRef} className="space-y-2" aria-label="Lineup order">
           {showArtists.map((entry, index) => {
             const before = entry.entry_id ? saved.get(entry.entry_id) : undefined
             const asks = needsSameActAnswer(before, entry)
             if (filtering && !asks && !matchesSearch([entry.artist], filter)) return null
+            const naming = editing === index || !entry.artist.trim()
+            const dropEdge = drag && drag.to === index && drag.from !== index ? (drag.to < drag.from ? 'above' : 'below') : undefined
             return (
-            <li key={entry.entry_id ?? `new-${index}`} className="flex flex-col gap-3 rounded border bg-background p-3 sm:flex-row sm:flex-wrap sm:items-start">
-              <div className="flex min-w-0 flex-1 gap-3">
+            <li key={entry.entry_id ?? `new-${index}`} data-drop={dropEdge}
+              className={cn(
+                'relative grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-2 rounded-card border bg-background p-2',
+                "[grid-template-areas:'grip_art_name_remove'_'seg_seg_seg_more']",
+                "sm:grid-cols-[auto_auto_minmax(0,1fr)_auto_auto] sm:p-3 sm:[grid-template-areas:'grip_art_name_more_remove'_'grip_art_seg_more_remove']",
+                drag?.from === index && 'opacity-50',
+                dropEdge === 'above' && 'before:absolute before:inset-x-0 before:-top-1.5 before:h-0.5 before:rounded-full before:bg-primary',
+                dropEdge === 'below' && 'after:absolute after:inset-x-0 after:-bottom-1.5 after:h-0.5 after:rounded-full after:bg-primary',
+              )}>
+              {/* Pointer-only: keyboard and screen reader users reorder with Move up and Move down in the menu. */}
+              {showArtists.length > 1 && !filtering && (
+                <span aria-hidden="true" data-slot="drag-handle" title="Drag to reorder"
+                  className="-mx-1 flex h-11 w-7 cursor-grab touch-none select-none items-center justify-center text-muted-foreground [grid-area:grip] active:cursor-grabbing max-[359px]:hidden"
+                  onPointerDown={(event) => startDrag(event, index)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={cancelDrag}>
+                  <GripVertical className="size-4" />
+                </span>
+              )}
+              <div className="[grid-area:art]">
                 <ArtistThumb name={entry.artist} imageUrl={entry.image_url ?? null} size={48} />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
+              </div>
+              <div className="min-w-0 [grid-area:name]">
+                {naming ? (
+                  <>
                     <label className="sr-only" htmlFor={`${panelId}-billed-${index}`}>Billed name for artist {index + 1}</label>
-                    <Input id={`${panelId}-billed-${index}`} value={entry.artist} maxLength={200}
-                      onChange={(event) => setBilledName(index, event.target.value)} className="h-9 min-w-0 flex-1" />
-                    {entry.artist_id
-                      ? <Badge variant="success">Linked</Badge>
-                      : <Badge variant="outline">Not linked</Badge>}
-                  </div>
-                  <SegmentedControl
-                    label={`Billing for ${entry.artist}`}
-                    value={entry.position}
-                    onValueChange={(position) => setPosition(index, position)}
-                    options={[...POSITIONS]}
-                    className="h-9"
-                  />
-                </div>
-              </div>
-              <div className="flex shrink-0 flex-wrap gap-1 sm:justify-end">
-                <IconButton type="button" label={`Move ${entry.artist} up`} variant="outline" onClick={() => move(index, -1)} disabled={filtering || index === 0}><ArrowUp /></IconButton>
-                <IconButton type="button" label={`Move ${entry.artist} down`} variant="outline" onClick={() => move(index, 1)} disabled={filtering || index === showArtists.length - 1}><ArrowDown /></IconButton>
-                <IconButton type="button" label={entry.artist_id ? `Change the artist ${entry.artist} links to` : `Link ${entry.artist} to an artist`} variant="outline" onClick={() => startLinking(index)}><Link2 /></IconButton>
-                {entry.artist_id && (
-                  <IconButton type="button" label={`Unlink ${entry.artist}`} variant="outline" onClick={() => unlink(index)}><Link2Off /></IconButton>
+                    <Input id={`${panelId}-billed-${index}`} value={entry.artist} maxLength={200} className="min-w-0"
+                      onChange={(event) => setBilledName(index, event.target.value)}
+                      onFocus={() => setEditing(index)}
+                      onBlur={() => setEditing(null)}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter') return
+                        event.preventDefault()
+                        setEditing(null)
+                        setTimeout(() => focusRowMenu(index), 0)
+                      }} />
+                  </>
+                ) : (
+                  <p className="text-base font-medium leading-snug text-foreground [overflow-wrap:anywhere]">{entry.artist}</p>
                 )}
-                <IconButton type="button" label={`Remove ${entry.artist}`} variant="outline" onClick={() => removeArtist(index)} className="text-danger hover:bg-danger/10"><Trash2 /></IconButton>
               </div>
+              <SegmentedControl
+                label={`Billing for ${entry.artist}`}
+                value={entry.position}
+                onValueChange={(position) => setPosition(index, position)}
+                options={[...POSITIONS]}
+                className="w-full min-w-0 [grid-area:seg] [&>label]:px-1.5 sm:h-9 sm:w-fit sm:[&>label]:px-3.5"
+              />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <IconButton type="button" label={`More options for ${entry.artist}`} data-row-menu={index} className="justify-self-end [grid-area:more]"><MoreHorizontal /></IconButton>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" collisionPadding={8} onCloseAutoFocus={onMenuClosed}>
+                  <DropdownMenuItem onSelect={() => editName(index)}><Pencil />Edit name</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => startLinking(index)}><UserSearch />{entry.artist_id ? 'Change artist profile' : 'Choose artist profile'}</DropdownMenuItem>
+                  {entry.artist_id && <DropdownMenuItem onSelect={() => unlink(index)}><UserX />Disconnect artist profile</DropdownMenuItem>}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem disabled={filtering || index === 0} onSelect={() => moveFromMenu(index, index - 1)}><ArrowUp />Move up</DropdownMenuItem>
+                  <DropdownMenuItem disabled={filtering || index === showArtists.length - 1} onSelect={() => moveFromMenu(index, index + 1)}><ArrowDown />Move down</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <IconButton type="button" label={`Remove ${entry.artist}`} variant="outline" onClick={() => removeArtist(index)} className="text-danger [grid-area:remove] hover:bg-danger/10"><Trash2 /></IconButton>
               {asks && before && (
-                <div className="space-y-1.5 rounded-control border border-warning p-2 sm:basis-full">
+                <div className="col-span-full space-y-1.5 rounded-control border border-warning p-2">
                   <p className="text-sm [overflow-wrap:anywhere]">Is this still the same act as &ldquo;{before.artist}&rdquo;?</p>
                   <SegmentedControl<'' | 'same' | 'different'>
                     label={`Is ${entry.artist} the same act as ${before.artist}?`}

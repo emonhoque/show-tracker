@@ -1,13 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { ChevronDown } from "lucide-react"
+import { ChevronDown, ChevronRight } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { fieldClasses } from "@/components/ui/input"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -58,6 +59,11 @@ interface MenuSelectGroup {
   /** Visible group heading. Omit for an unlabelled group. */
   label?: string
   options: readonly MenuSelectOption[]
+  /**
+   * Makes the heading a show/hide control that leaves the list open. The
+   * caller owns the state and passes only the options to list right now.
+   */
+  toggle?: { label: string; open: boolean; onToggle: () => void }
 }
 
 /**
@@ -94,6 +100,8 @@ function MenuSelect({
   wrapperClassName?: string
 }) {
   const selected = groups.flatMap((group) => group.options).find((option) => option.value === value)
+  // Stable, so it runs when the list opens and not again when a section is toggled.
+  const scrollToSelected = React.useCallback((node: HTMLDivElement | null) => node?.scrollIntoView({ block: "nearest" }), [])
   return (
     <div data-slot="select" className={cn("relative min-w-0", wrapperClassName)}>
       <DropdownMenu>
@@ -121,7 +129,16 @@ function MenuSelect({
             {groups.map((group, index) => (
               <React.Fragment key={group.label ?? index}>
                 {index > 0 && <DropdownMenuSeparator />}
-                {group.label && (
+                {group.toggle ? (
+                  <DropdownMenuItem
+                    aria-expanded={group.toggle.open}
+                    className="min-h-[var(--control-height)] text-xs font-medium text-muted-foreground"
+                    onSelect={(event) => { event.preventDefault(); group.toggle?.onToggle() }}
+                  >
+                    <ChevronRight aria-hidden="true" className={cn("transition-transform", group.toggle.open && "rotate-90")} />
+                    {group.toggle.label}
+                  </DropdownMenuItem>
+                ) : group.label && (
                   <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">{group.label}</DropdownMenuLabel>
                 )}
                 {group.options.map((option) => (
@@ -130,7 +147,7 @@ function MenuSelect({
                     value={option.value}
                     className="min-h-[var(--control-height)] text-base md:text-sm"
                     // A long list opens scrolled to the current option.
-                    ref={option.value === value ? (node) => node?.scrollIntoView({ block: "nearest" }) : undefined}
+                    ref={option.value === value ? scrollToSelected : undefined}
                   >
                     {option.label}
                   </DropdownMenuRadioItem>

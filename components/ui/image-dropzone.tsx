@@ -2,17 +2,18 @@
 
 import * as React from 'react'
 import Image from 'next/image'
-import { ImagePlus, X } from 'lucide-react'
+import { ImagePlus } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { Button, IconButton } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 
 /**
  * Image upload area shared by the Add/Edit Show dialogs. With no image it is
  * a dashed drop target whose file input is a real, focusable control (the
  * whole area is its label, so click, Enter/Space and drag-and-drop all work);
- * with an image it shows a contained preview plus Change and Remove actions.
- * The caller owns the file state and validation.
+ * with an image it shows a contained preview plus Change and Remove actions,
+ * and dropping another file on it replaces the image, announced by an overlay
+ * while the file is held over it. The caller owns the file state and validation.
  */
 function ImageDropzone({
   id,
@@ -25,6 +26,7 @@ function ImageDropzone({
   dragHandlers,
   className,
   previewAlt = 'Poster preview',
+  replaceLabel = 'Drop to replace image',
 }: {
   /** Unique id for the file input (two dropzones may exist on a page). */
   id: string
@@ -34,11 +36,30 @@ function ImageDropzone({
   hasImage: boolean
   onSelect: (event: React.ChangeEvent<HTMLInputElement>) => void
   onRemove: () => void
-  dragHandlers: Pick<React.ComponentProps<'label'>, 'onDragOver' | 'onDragEnter' | 'onDragLeave' | 'onDrop'>
+  dragHandlers: Pick<React.HTMLAttributes<HTMLElement>, 'onDragOver' | 'onDragEnter' | 'onDragLeave' | 'onDrop'>
   className?: string
   /** Accessible description of the preview image. */
   previewAlt?: string
+  /** Shown over the current image while a file is dragged over it. */
+  replaceLabel?: string
 }) {
+  const [dragging, setDragging] = React.useState(false)
+  const replaceHandlers: typeof dragHandlers = {
+    onDragOver: dragHandlers.onDragOver,
+    onDragEnter: (event) => {
+      if (event.dataTransfer?.types.includes('Files')) setDragging(true)
+      dragHandlers.onDragEnter?.(event)
+    },
+    onDragLeave: (event) => {
+      // Moving between the preview and its buttons is not leaving.
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+      dragHandlers.onDragLeave?.(event)
+    },
+    onDrop: (event) => {
+      setDragging(false)
+      dragHandlers.onDrop?.(event)
+    },
+  }
   return (
     <div className={cn('grid gap-1.5', className)}>
       <span className="text-sm font-medium text-foreground">{label}</span>
@@ -54,20 +75,15 @@ function ImageDropzone({
           <span className="text-xs">{hint}</span>
         </label>
       ) : (
-        <div className="grid gap-2">
+        <div {...replaceHandlers} className="relative grid gap-2">
           {previewUrl && (
-            <div className="relative">
-              <Image
-                src={previewUrl}
-                alt={previewAlt}
-                width={400}
-                height={128}
-                className="max-h-32 w-full rounded-control bg-muted object-contain"
-              />
-              <IconButton label="Remove image" size="icon-sm" variant="secondary" onClick={onRemove} className="absolute right-2 top-2">
-                <X />
-              </IconButton>
-            </div>
+            <Image
+              src={previewUrl}
+              alt={previewAlt}
+              width={400}
+              height={128}
+              className="max-h-32 w-full rounded-control bg-muted object-contain"
+            />
           )}
           <div className="flex gap-2">
             <input id={`${id}-change`} type="file" accept="image/*" onChange={onSelect} className="sr-only peer" />
@@ -78,6 +94,12 @@ function ImageDropzone({
               Remove
             </Button>
           </div>
+          {dragging && (
+            <div data-slot="drop-overlay" className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 rounded-control border-2 border-dashed border-primary bg-background/90 text-sm font-medium text-foreground">
+              <ImagePlus aria-hidden="true" className="size-5" />
+              {replaceLabel}
+            </div>
+          )}
         </div>
       )}
     </div>

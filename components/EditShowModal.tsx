@@ -205,10 +205,11 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
 
   const removeFile = () => {
     setSelectedFile(null)
-    if (previewUrl && !show?.poster_url) {
+    if (previewUrl?.startsWith('blob:')) {
       URL.revokeObjectURL(previewUrl)
     }
-    setPreviewUrl(show?.poster_url || null)
+    // Saving now stores no poster, so the preview must not fall back to the saved one.
+    setPreviewUrl(null)
     setFormData(prev => ({ ...prev, poster_url: '' }))
   }
 
@@ -275,7 +276,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
                 <Input
                   value={formData.title}
                   onChange={(e) => handleChange('title', e.target.value)}
-                  placeholder="Show title"
+                  placeholder="SABAI & Hoang: Second Chance Tour"
                   required
               />
               </Field>
@@ -355,6 +356,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
             {!isPast && (
               <ImageDropzone
                 id="poster-upload-edit"
+                replaceLabel="Drop to replace poster"
                 label="Poster"
                 hint="JPEG, PNG, WebP (max 10MB)"
                 previewUrl={previewUrl}

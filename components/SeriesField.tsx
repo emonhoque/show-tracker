@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/form'
 import { MenuSelect, type MenuSelectGroup } from '@/components/ui/select'
 import { SeriesDialog } from '@/components/SeriesDialog'
@@ -24,9 +23,9 @@ interface SeriesOption extends SeriesRef {
  * stacked dialog). Series are member-managed and empty ones stay selectable ("no dates yet") so a series created
  * and then abandoned is never lost.
  *
- * Archived series (every date has started, derived from the dates) are left out of the list until the member asks
- * for them with the small "Show archived series" link; the show's own series and the current selection always stay
- * listed, so editing a historical show never loses or hides its series.
+ * Archived series (every date has started, derived from the dates) sit in a closed "Archived series" section at the
+ * end of the list; the show's own series and the current selection stay listed while it is closed, so editing a
+ * historical show never loses or hides its series.
  */
 export function SeriesField({ value, onChange, onCreated, disabled, current }: {
   value: string
@@ -74,27 +73,25 @@ export function SeriesField({ value, onChange, onCreated, disabled, current }: {
       ...active.map(toOption),
       ...(currentUnlisted ? [{ value: current.id, label: current.name }] : []),
     ] }] : []),
-    ...(archivedListed.length > 0 ? [{ label: 'Archived', options: archivedListed.map(toOption) }] : []),
+    ...(archived.length > 0 ? [{
+      label: 'Archived',
+      options: archivedListed.map(toOption),
+      // Nothing to open or close when every archived series is already listed because it is in use.
+      toggle: archivedHidden > 0 || showArchived
+        ? { label: `Archived series (${archived.length})`, open: showArchived, onToggle: () => setShowArchived((open) => !open) }
+        : undefined,
+    }] : []),
     { options: [{ value: CREATE, label: 'Create new series…' }] },
   ]
 
   return (
     <>
-      <div className="grid gap-1.5">
-        <Field label="Series" description={loadFailed
-          ? 'Series could not be loaded. You can still save the show without one.'
-          : 'Optional. Group related dates, such as a tour or a festival.'}>
-          <MenuSelect value={value} groups={groups} disabled={disabled}
-            onValueChange={(next) => (next === CREATE ? setCreating(true) : onChange(next))} />
-        </Field>
-        {(archivedHidden > 0 || showArchived) && archived.length > 0 && (
-          <p className="text-xs text-muted-foreground">
-            <Button type="button" variant="link" className="text-xs" disabled={disabled} onClick={() => setShowArchived((open) => !open)}>
-              {showArchived ? 'Hide archived series' : `Show archived series (${archivedHidden})`}
-            </Button>
-          </p>
-        )}
-      </div>
+      <Field label="Series" description={loadFailed
+        ? 'Series could not be loaded. You can still save the show without one.'
+        : 'Optional. Group related dates, such as a tour or a festival.'}>
+        <MenuSelect value={value} groups={groups} disabled={disabled}
+          onValueChange={(next) => (next === CREATE ? setCreating(true) : onChange(next))} />
+      </Field>
       <SeriesDialog open={creating} onOpenChange={setCreating}
         onSaved={(series) => {
           setOptions((current) => [...current, { ...series, show_count: 0, first_date: null, last_date: null, archived: false }]

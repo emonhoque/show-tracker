@@ -584,7 +584,10 @@ export function UiKit() {
             hasImage={dropImage !== null}
             onSelect={(e) => { const f = e.target.files?.[0]; if (f) setDropImage(URL.createObjectURL(f)) }}
             onRemove={() => setDropImage(null)}
-            dragHandlers={{ onDragOver: (e) => e.preventDefault() }}
+            dragHandlers={{
+              onDragOver: (e) => e.preventDefault(),
+              onDrop: (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) setDropImage(URL.createObjectURL(f)) },
+            }}
           />
         </Specimen>
 

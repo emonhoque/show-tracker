@@ -1098,27 +1098,30 @@ test('Series field: archived series (every date started) stay out of the list un
     await view.settle()
   }
   const close = async (view) => { await act(async () => { doc().dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Escape', bubbles: true })) }); await view.settle() }
-  const toggle = (view) => [...view.container.querySelectorAll('button')].find((button) => /archived series/.test(button.textContent))
+  // The show/hide control is an item inside the open list.
+  const toggle = () => [...doc().querySelectorAll('[role="menuitem"]')].find((item) => /^Archived series/.test(item.textContent.trim()))
+  const press = async (view, element) => {
+    await act(async () => { element.dispatchEvent(new (win().MouseEvent)('click', { bubbles: true, cancelable: true })) })
+    await view.settle()
+  }
 
-  // Default view (Add Show): active and empty series only; the archived ones are behind an unobtrusive link with a count.
+  // Default view (Add Show): active and empty series only; the archived ones are in a closed section with a count.
   await mount(t, field({}), routes([ACTIVE, EMPTY, OLD_A, OLD_B]), async (view) => {
-    assert.equal(toggle(view).textContent.trim(), 'Show archived series (2)')
+    assert.ok(![...view.container.querySelectorAll('button')].some((button) => /archived/i.test(button.textContent)), 'nothing under the field')
     await open(view)
+    assert.equal(toggle().textContent.trim(), 'Archived series (2)')
+    assert.equal(toggle().getAttribute('aria-expanded'), 'false')
     const shown = labels()
     assert.ok(shown.some((label) => /^Spring Run/.test(label)), 'a series with an upcoming date is active')
     assert.ok(shown.some((label) => /^Planned Tour \(no dates yet\)/.test(label)), 'a series with no shows is active')
     assert.ok(!shown.some((label) => /Old Tour|Last Year Festival/.test(label)), 'archived series are hidden by default')
     assert.ok(shown.includes('None') && shown.some((label) => /Create new series/.test(label)))
-    await close(view)
 
-    await view.click('Show archived series (2)')
-    assert.equal(toggle(view).textContent.trim(), 'Hide archived series')
-    await open(view)
+    await press(view, toggle())
+    assert.ok(doc().querySelector('[role="menu"]'), 'opening the section leaves the list open')
+    assert.equal(toggle().getAttribute('aria-expanded'), 'true')
     assert.ok(labels().some((label) => /^Old Tour/.test(label)) && labels().some((label) => /^Last Year Festival/.test(label)), 'revealed on request')
-    assert.match(doc().querySelector('[role="menu"]').textContent, /Archived/, 'under their own heading')
-    await close(view)
-    await view.click('Hide archived series')
-    await open(view)
+    await press(view, toggle())
     assert.ok(!labels().some((label) => /Old Tour/.test(label)), 'hidden again')
     await close(view)
   })
@@ -1126,8 +1129,8 @@ test('Series field: archived series (every date started) stay out of the list un
   // Edit Show of a historical show: its own archived series stays listed and selected without revealing the rest.
   await mount(t, field({ value: OLD_A.id, current: { id: OLD_A.id, name: OLD_A.name, description: null, artwork_url: null } }), routes([ACTIVE, OLD_A, OLD_B]), async (view) => {
     assert.match(view.container.querySelector('[data-slot="select-control"]').textContent, /Old Tour/, 'the assigned series is still the selected value')
-    assert.equal(toggle(view).textContent.trim(), 'Show archived series (1)', 'only the other archived series is counted as hidden')
     await open(view)
+    assert.equal(toggle().textContent.trim(), 'Archived series (2)')
     assert.ok(labels().some((label) => /^Old Tour/.test(label)), 'the current series is listed')
     assert.ok(!labels().some((label) => /Last Year Festival/.test(label)))
     await close(view)
@@ -1137,26 +1140,195 @@ test('Series field: archived series (every date started) stay out of the list un
   await mount(t, field({ value: OLD_A.id, current: { id: OLD_A.id, name: OLD_A.name, description: null, artwork_url: null } }), { '/api/series': () => failure() }, async (view) => {
     await open(view)
     assert.ok(labels().includes('Old Tour'))
-    assert.ok(!toggle(view))
+    assert.ok(!toggle())
   })
 
   // Add date on an archived series (series page): the preselected archived series is listed and selected.
   await mount(t, field({ value: OLD_B.id }), routes([ACTIVE, OLD_A, OLD_B]), async (view) => {
     assert.match(view.container.querySelector('[data-slot="select-control"]').textContent, /Last Year Festival/)
-    assert.equal(toggle(view).textContent.trim(), 'Show archived series (1)')
+    await open(view)
+    assert.ok(labels().some((label) => /^Last Year Festival/.test(label)) && !labels().some((label) => /^Old Tour/.test(label)))
+    await close(view)
+  })
+
+  // An archived series that is the only one and in use has nothing to open or close.
+  await mount(t, field({ value: OLD_A.id }), routes([ACTIVE, OLD_A]), async (view) => {
+    await open(view)
+    assert.ok(!toggle())
+    assert.match(doc().querySelector('[role="menu"]').textContent, /Archived/, 'still under its own heading')
+    await close(view)
   })
 
   // Choosing a revealed archived series reports it; no archived series means no link at all.
   let chosen = null
   await mount(t, field({ onChange: (id) => { chosen = id } }), routes([ACTIVE, OLD_A]), async (view) => {
-    await view.click('Show archived series (1)')
     await open(view)
+    await press(view, toggle())
     const item = [...doc().querySelectorAll('[role="menuitemradio"]')].find((entry) => /^Old Tour/.test(entry.textContent.trim()))
     await act(async () => { item.dispatchEvent(new (win().MouseEvent)('click', { bubbles: true })) })
     await view.settle()
     assert.equal(chosen, OLD_A.id)
   })
-  await mount(t, field({}), routes([ACTIVE, EMPTY]), async (view) => assert.ok(!toggle(view), 'nothing archived: no extra control'))
+  await mount(t, field({}), routes([ACTIVE, EMPTY]), async (view) => {
+    await open(view)
+    assert.ok(!toggle() && !/Archived/.test(doc().querySelector('[role="menu"]').textContent), 'nothing archived: no section')
+    await close(view)
+  })
+})
+
+test('Image dropzone: a file dropped on an existing image reaches the drop handler', async (t) => {
+  const { ImageDropzone } = await import(new URL('components/ui/image-dropzone.tsx', root).href)
+  for (const hasImage of [false, true]) {
+    const seen = []
+    const props = {
+      id: 'fixture-poster', label: 'Poster', hint: 'Synthetic hint', hasImage, previewUrl: null, onSelect() {}, onRemove() {},
+      dragHandlers: { onDragOver: (e) => { e.preventDefault(); seen.push('over') }, onDrop: (e) => { e.preventDefault(); seen.push('drop') } },
+    }
+    await mount(t, async () => ({ default: () => createElement(ImageDropzone, props) }), {}, async (view) => {
+      const target = hasImage
+        ? [...view.container.querySelectorAll('button')].find((button) => button.textContent.trim() === 'Remove')
+        : view.container.querySelector('label')
+      for (const type of ['dragover', 'drop']) {
+        await act(async () => { target.dispatchEvent(new view.window.Event(type, { bubbles: true, cancelable: true })) })
+      }
+      assert.deepEqual(seen, ['over', 'drop'], hasImage ? 'with an image' : 'with no image')
+
+      assert.ok(!view.container.querySelector('[aria-label="Remove image"]'), 'one Remove, no second X')
+      if (!hasImage) return
+      const overlay = () => view.container.querySelector('[data-slot="drop-overlay"]')
+      const drag = async (type, relatedTarget = null) => {
+        const event = new view.window.MouseEvent(type, { bubbles: true, cancelable: true, relatedTarget })
+        Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'], files: [] } })
+        await act(async () => { target.dispatchEvent(event) })
+      }
+      await drag('dragenter')
+      assert.equal(overlay().textContent.trim(), 'Drop to replace image')
+      await drag('dragleave', target.parentElement)
+      assert.ok(overlay(), 'moving between the preview and its buttons keeps it')
+      await drag('dragleave', view.window.document.body)
+      assert.ok(!overlay(), 'leaving removes it')
+      await drag('dragenter')
+      await drag('drop')
+      assert.ok(!overlay(), 'dropping removes it')
+    })
+  }
+})
+
+// ---- Lineup editor rows (MAINT-09.7) --------------------------------------------------------------------------------
+
+const lineupId = (n) => `50000000-0000-4000-8000-00000000000${n}`
+const savedLineup = [
+  { artist: 'Linked Headliner', position: 'Headliner', artist_id: lineupId(1), entry_id: lineupId(4), image_url: 'https://i.scdn.co/image/fixture', spotify_id: '', spotify_url: '' },
+  { artist: 'Unmatched Support', position: 'Support', artist_id: null, entry_id: lineupId(5) },
+  { artist: 'Unmatched Local', position: 'Local', artist_id: null, entry_id: lineupId(6) },
+]
+
+async function lineupEditor(t, routes, run, initial = savedLineup) {
+  const state = { list: initial }
+  // Imported inside the loader: a menu library first loaded without a DOM never opens.
+  const load = async () => {
+    const { ShowArtistsManager } = await import(new URL('components/ShowArtistsManager.tsx', root).href)
+    const { ToastProvider } = await import(new URL('components/ui/toast.tsx', root).href)
+    const { useState } = await import('react')
+    const Editor = () => {
+      const [list, setList] = useState(initial)
+      state.list = list
+      return createElement(ShowArtistsManager, { showArtists: list, onArtistsChange: setList, savedArtists: initial })
+    }
+    return { default: () => createElement(ToastProvider, null, createElement(Editor)) }
+  }
+  await mount(t, load, routes, async (view) => {
+    const doc = view.window.document
+    const send = async (element, event) => { await act(async () => { element.dispatchEvent(event) }); await view.settle() }
+    const named = (label) => view.container.querySelector(`[aria-label="${label}"]`)
+    const press = (element) => send(element, new view.window.MouseEvent('click', { bubbles: true, cancelable: true }))
+    const openMenu = (artist) => send(named(`More options for ${artist}`), new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    const items = () => [...doc.querySelectorAll('[role="menuitem"]')]
+    const choose = async (artist, label) => { await openMenu(artist); await press(items().find((item) => item.textContent.trim() === label)) }
+    const rows = () => [...view.container.querySelectorAll('ol[aria-label="Lineup order"] > li')]
+    await run({ view, state, named, press, send, openMenu, items, choose, rows })
+  })
+}
+
+test('Lineup rows: the full name, billing and Remove are on the row; identity and order actions are in one menu', async (t) => {
+  await lineupEditor(t, {}, async ({ view, openMenu, items, send, rows }) => {
+    assert.ok(!/Linked$|Not linked/m.test(view.text()), 'no permanent link badge')
+    assert.deepEqual(rows().map((row) => row.querySelector('p').textContent), savedLineup.map((entry) => entry.artist), 'names are text, which wraps')
+    assert.equal(view.container.querySelectorAll('ol input:not([type="radio"])').length, 0)
+    assert.ok(rows()[0].querySelector('img'), 'artist image kept')
+    for (const row of rows()) {
+      const labels = [...row.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'))
+      assert.equal(labels.length, 2, 'only the menu and Remove')
+      assert.match(labels.join('|'), /More options for .*\|Remove /)
+      assert.equal(row.querySelectorAll('[role="radiogroup"] input').length, 3, 'segmented billing control')
+    }
+    await openMenu('Linked Headliner')
+    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Edit name', 'Change artist profile', 'Disconnect artist profile', 'Move up', 'Move down'])
+    assert.ok(items()[3].hasAttribute('data-disabled'), 'the first entry cannot move up')
+    await send(view.window.document, new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await openMenu('Unmatched Local')
+    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Edit name', 'Choose artist profile', 'Move up', 'Move down'])
+    assert.ok(items()[3].hasAttribute('data-disabled'), 'the last entry cannot move down')
+  })
+})
+
+test('Lineup menu: moving, disconnecting and renaming keep the entry ids; a changed name still asks about the same act', async (t) => {
+  await lineupEditor(t, {}, async ({ view, state, choose, named, press, send }) => {
+    await choose('Linked Headliner', 'Move down')
+    assert.deepEqual(state.list.map((entry) => entry.entry_id), [lineupId(5), lineupId(4), lineupId(6)])
+    assert.equal(view.window.document.activeElement.getAttribute('aria-label'), 'More options for Linked Headliner', 'focus follows the entry')
+
+    await choose('Linked Headliner', 'Disconnect artist profile')
+    assert.deepEqual([state.list[1].artist_id, state.list[1].entry_id, state.list[1].artist], [null, lineupId(4), 'Linked Headliner'])
+    assert.ok(!/same act as/.test(view.text()), 'disconnecting alone does not ask')
+
+    await choose('Unmatched Local', 'Edit name')
+    const input = view.container.querySelector('ol input:not([type="radio"])')
+    assert.equal(view.window.document.activeElement, input)
+    const setter = Object.getOwnPropertyDescriptor(view.window.HTMLInputElement.prototype, 'value').set
+    await act(async () => { setter.call(input, 'Another Act'); input.dispatchEvent(new view.window.Event('input', { bubbles: true })) })
+    await send(input, new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    assert.equal(view.container.querySelectorAll('ol input:not([type="radio"])').length, 0, 'Enter finishes the name')
+    assert.equal(state.list[2].entry_id, lineupId(6))
+    assert.match(view.text(), /Is this still the same act as “Unmatched Local”\?/)
+
+    await press(named('Remove Unmatched Support'))
+    assert.deepEqual(state.list.map((entry) => entry.entry_id), [lineupId(4), lineupId(6)])
+  })
+})
+
+test('Lineup menu: choosing another artist profile keeps the entry and asks whether it is the same act', async (t) => {
+  const identity = { id: lineupId(2), artist_name: 'Replacement Act', disambiguation: null, spotify_id: null, spotify_url: null, image_url: null, is_active: true }
+  await lineupEditor(t, { '/api/artists/identities': () => json({ artists: [identity] }) }, async ({ view, state, choose, named, press }) => {
+    await choose('Linked Headliner', 'Change artist profile')
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)) })
+    assert.match(view.text(), /Choose the artist profile for “Linked Headliner”/)
+    await press(named('Use Replacement Act'))
+    assert.deepEqual([state.list[0].artist_id, state.list[0].entry_id, state.list[0].artist], [identity.id, lineupId(4), 'Linked Headliner'])
+    assert.match(view.text(), /same act as “Linked Headliner”/)
+  })
+})
+
+test('Lineup drag handle: releasing over another row moves the entry there once, keeping its id; cancelling does nothing', async (t) => {
+  await lineupEditor(t, {}, async ({ view, state, send, rows }) => {
+    rows().forEach((row, index) => { row.getBoundingClientRect = () => ({ top: index * 100, bottom: index * 100 + 100 }) })
+    const handle = () => rows()[0].querySelector('[data-slot="drag-handle"]')
+    const pointer = (type, clientY) => send(handle(), new view.window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientY }))
+    const order = () => state.list.map((entry) => entry.entry_id)
+
+    await pointer('pointerdown', 50)
+    await pointer('pointermove', 250)
+    assert.deepEqual(order(), [lineupId(4), lineupId(5), lineupId(6)], 'nothing moves while dragging')
+    assert.equal(rows()[2].dataset.drop, 'below')
+    await pointer('pointercancel', 250)
+    assert.deepEqual(order(), [lineupId(4), lineupId(5), lineupId(6)])
+
+    await pointer('pointerdown', 50)
+    await pointer('pointermove', 250)
+    await pointer('pointerup', 250)
+    assert.deepEqual(order(), [lineupId(5), lineupId(6), lineupId(4)])
+    assert.equal(handle().getAttribute('aria-hidden'), 'true', 'a pointer shortcut; the menu is the accessible way')
+  })
 })
 
 // ---- Settings categories (MAINT-08.3) --------------------------------------------------------------------------------
