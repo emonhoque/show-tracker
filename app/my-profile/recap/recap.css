@@ -619,6 +619,15 @@
   break-inside: avoid;
 }
 
+/* A member's own lists have no rank column; the most seen are marked on their count instead. */
+.recap-rank-list[data-unranked] .recap-rank-row {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+}
+
+.recap-rank-list[data-unranked] .recap-rank-row[data-top] .recap-rank-count {
+  color: var(--primary);
+}
+
 .recap-board-row[data-you] {
   border-radius: var(--radius-control, 8px);
   background: color-mix(in srgb, var(--primary) 10%, transparent);

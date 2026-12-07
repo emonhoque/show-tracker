@@ -205,9 +205,9 @@ export function CommunityTab({ data, viewerId }: { data: RecapData; viewerId: st
       )}
       <GroupHighlights data={data} />
       <div className="recap-pair">
-        <ArtistRanking id="recap-group-artists" heading="Group artists" ranking={group.artists.ranking}
-          unit={(count) => plural(count, 'time seen', 'times seen')} note={<ArtistNote stats={group.artists} />} />
-        <VenueRanking id="recap-group-venues" heading="Group venues" ranking={group.venues.ranking}
+        <ArtistRanking id="recap-group-artists" ranked heading="Group artists" ranking={group.artists.ranking}
+          unit={(count) => plural(count, 'time seen', 'times seen')} note={<ArtistNote ranked stats={group.artists} />} />
+        <VenueRanking id="recap-group-venues" ranked heading="Group venues" ranking={group.venues.ranking}
           unit={(count) => plural(count, 'visit')} note={<VenueNote stats={group.venues} />} />
       </div>
     </div>

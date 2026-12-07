@@ -16,8 +16,9 @@
 //     text (TBA, Unknown and the like, the MIG-030 list) and empty text are not a venue;
 //   * the distinct-artist headline includes canonical and unresolved artists. Member-facing totals do not disclose
 //     linkage status. Distinct venues keep their existing identity-or-text definition;
-//   * rankings are complete (every artist or venue of the year) and carry competition ranks: equal counts share a
-//     rank (1, 2, 2, 4). The order inside a tie is deterministic but implies nothing;
+//   * rankings are complete (every artist or venue of the year). The order inside a tie is the shared presentation
+//     order (lib/attendance-order.ts) and never changes a count. Competition ranks (1, 2, 2, 4) are carried for the
+//     community lists; personal lists show counts only;
 //   * per month divides by the months the year covers: 12 for a finished year, January through the current Eastern
 //     month (counted whole) for the current year.
 // No expense, ticket, badge or authentication data is read or returned here: spending stays in the owner-only costs
@@ -26,6 +27,7 @@ import { hasShowStarted, isAttended } from '@/lib/attendance'
 import { showDay, showMonth, showWeekday, showYear } from '@/lib/show-calendar'
 import { venueAttendanceKey, isTrustedArtworkUrl, type LineupPosition } from '@/lib/entities'
 import { artistsAtShow, attendeeKey } from '@/lib/artist-attendance'
+import { compareArtistAttendance, compareVenueAttendance } from '@/lib/attendance-order'
 export { attendeeKey } from '@/lib/artist-attendance'
 
 /** The first year with recorded shows; Recap offers this year through the current Eastern year. */
@@ -90,10 +92,11 @@ export interface ArtistStat {
   count: number
   /** Competition rank in the list it appears in: equal counts share a rank. */
   rank: number
-  /** Billed as a headliner at least once (the first tie-break of the All view). */
-  headlined: boolean
   /** Shows (or, for the community, sightings) per billing, for the Headliners, Support and Local views. */
   positions: Record<LineupPosition, number>
+  /** Start of the most recent counted show (milliseconds), overall and per billing; 0 when never. Tie order only. */
+  lastSeen: number
+  lastSeenAs: Record<LineupPosition, number>
   /** Set only for a confirmed identity: the artist page link. */
   artistId: string | null
   imageUrl: string | null
@@ -107,6 +110,8 @@ export interface VenueStat {
   count: number
   /** Competition rank: equal counts share a rank. */
   rank: number
+  /** Start of the most recent counted visit (milliseconds). Tie order only. */
+  lastSeen: number
   /** Set only for a confirmed venue identity: the venue page link. */
   venueId: string | null
   imageUrl: string | null
@@ -223,18 +228,27 @@ export function competitionRanks<T>(sorted: readonly T[], value: (item: T) => nu
 }
 
 /**
- * An artist ranking for one view: All (by shows, then ever headlined, then name) or one billing (by shows in that
- * billing, then name). Ties keep a deterministic order (name, then key) and share a competition rank.
+ * An artist ranking for one view: All, or one billing. Both follow the shared order; in a billing view every figure,
+ * tie-breaks included, comes from the appearances in that billing alone.
  */
 export function rankArtists(ranking: readonly ArtistStat[], position: LineupPosition | null = null): ArtistStat[] {
-  const count = (artist: ArtistStat) => (position ? artist.positions[position] : artist.count)
+  const facts = (artist: ArtistStat) => {
+    const count = position ? artist.positions[position] : artist.count
+    return {
+      key: artist.key,
+      name: artist.name,
+      count,
+      headlined: position ? (position === 'Headliner' ? count : 0) : artist.positions.Headliner,
+      supported: position ? (position === 'Support' ? count : 0) : artist.positions.Support,
+      lastSeen: position ? artist.lastSeenAs[position] : artist.lastSeen,
+    }
+  }
   const sorted = ranking
-    .filter((artist) => count(artist) > 0)
-    .sort((a, b) => count(b) - count(a)
-      || (position ? 0 : Number(b.headlined) - Number(a.headlined))
-      || a.name.localeCompare(b.name) || a.key.localeCompare(b.key))
-  const ranks = competitionRanks(sorted, count)
-  return sorted.map((artist, index) => ({ ...artist, count: count(artist), rank: ranks[index] }))
+    .map((artist) => ({ artist, facts: facts(artist) }))
+    .filter((entry) => entry.facts.count > 0)
+    .sort((a, b) => compareArtistAttendance(a.facts, b.facts))
+  const ranks = competitionRanks(sorted, (entry) => entry.facts.count)
+  return sorted.map(({ artist, facts }, index) => ({ ...artist, count: facts.count, rank: ranks[index] }))
 }
 
 /** Series colours for the community trend chart, stable per attendee key. */
@@ -281,14 +295,22 @@ function showVenueOf(show: RecapShowRow, venues: ReadonlyMap<string, RecapVenueR
   return { key, name, city, venueId: null }
 }
 
-/** Ranks artist counts: count, then ever-headlined, then name (the original Recap order), then key. */
+interface ArtistTally {
+  artist: ShowArtist
+  count: number
+  positions: Record<LineupPosition, number>
+  lastSeen: number
+  lastSeenAs: Record<LineupPosition, number>
+}
+
+/** Ranks artist counts in the shared order. */
 function artistSummary(
-  counts: ReadonlyMap<string, { artist: ShowArtist; count: number; headlined: boolean; positions: Record<LineupPosition, number> }>,
+  counts: ReadonlyMap<string, ArtistTally>,
   artists: ReadonlyMap<string, RecapArtistRow>,
   unresolvedEntries: number,
 ): ArtistSummary {
   const entries = [...counts.values()]
-  const ranking = rankArtists(entries.map(({ artist, count, headlined, positions }): ArtistStat => {
+  const ranking = rankArtists(entries.map(({ artist, count, positions, lastSeen, lastSeenAs }): ArtistStat => {
     const identity = artist.artistId ? artists.get(artist.artistId) : undefined
     const identityImage = identity && isTrustedArtworkUrl(identity.image_url) ? identity.image_url : null
     return {
@@ -297,8 +319,9 @@ function artistSummary(
       disambiguation: identity?.disambiguation ?? null,
       count,
       rank: 0,
-      headlined,
       positions: { ...positions },
+      lastSeen,
+      lastSeenAs: { ...lastSeenAs },
       artistId: artist.artistId,
       imageUrl: identityImage ?? artist.jsonImage,
       confirmed: artist.artistId !== null,
@@ -314,15 +337,17 @@ function artistSummary(
   }
 }
 
+interface VenueTally { venue: ShowVenue; count: number; lastSeen: number }
+
 function venueSummary(
-  counts: ReadonlyMap<string, { venue: ShowVenue; count: number; first: number }>,
+  counts: ReadonlyMap<string, VenueTally>,
   venues: ReadonlyMap<string, RecapVenueRow>,
   showsWithoutVenue: number,
 ): VenueSummary {
-  // Order inside a tie: the venue attended first in the year, as in the original Recap; the tie still shares a rank.
-  const ranked = [...counts.values()].sort((a, b) => b.count - a.count || a.first - b.first || a.venue.key.localeCompare(b.venue.key))
+  const facts = ({ venue, count, lastSeen }: VenueTally) => ({ key: venue.key, name: venue.name, count, lastSeen })
+  const ranked = [...counts.values()].sort((a, b) => compareVenueAttendance(facts(a), facts(b)))
   const ranks = competitionRanks(ranked, (entry) => entry.count)
-  const stat = ({ venue, count }: { venue: ShowVenue; count: number }, index: number): VenueStat => {
+  const stat = ({ venue, count, lastSeen }: VenueTally, index: number): VenueStat => {
     const identity = venue.venueId ? venues.get(venue.venueId) : undefined
     return {
       key: venue.key,
@@ -330,6 +355,7 @@ function venueSummary(
       city: venue.city,
       count,
       rank: ranks[index],
+      lastSeen,
       venueId: venue.venueId,
       imageUrl: identity && isTrustedArtworkUrl(identity.image_url) ? identity.image_url : null,
       confirmed: venue.venueId !== null,
@@ -347,30 +373,36 @@ function venueSummary(
 
 /** Artist and venue counts over a set of shows, each show weighted (1 for one member; attendees for the community). */
 function tally(
-  shows: ReadonlyArray<{ show: RecapShowRow; weight: number; order: number }>,
+  shows: ReadonlyArray<{ show: RecapShowRow; weight: number }>,
   lineupByShow: ReadonlyMap<string, RecapLineupRow[]>,
   venues: ReadonlyMap<string, RecapVenueRow>,
 ) {
-  const artistCounts = new Map<string, { artist: ShowArtist; count: number; headlined: boolean; positions: Record<LineupPosition, number> }>()
-  const venueCounts = new Map<string, { venue: ShowVenue; count: number; first: number }>()
+  const artistCounts = new Map<string, ArtistTally>()
+  const venueCounts = new Map<string, VenueTally>()
   let unresolvedEntries = 0
   let showsWithoutVenue = 0
-  for (const { show, weight, order } of shows) {
+  for (const { show, weight } of shows) {
+    const when = Date.parse(show.date_time)
     for (const artist of showArtistsOf(show, lineupByShow)) {
       if (!artist.artistId) unresolvedEntries++
-      const entry = artistCounts.get(artist.key)
-        ?? { artist, count: 0, headlined: false, positions: { Headliner: 0, Support: 0, Local: 0 } }
+      const entry = artistCounts.get(artist.key) ?? {
+        artist, count: 0, positions: { Headliner: 0, Support: 0, Local: 0 }, lastSeen: 0, lastSeenAs: { Headliner: 0, Support: 0, Local: 0 },
+      }
       entry.count += weight
-      if (artist.billing === 'Headliner') entry.headlined = true
-      if (artist.billing === 'Headliner' || artist.billing === 'Support' || artist.billing === 'Local') entry.positions[artist.billing] += weight
+      entry.lastSeen = Math.max(entry.lastSeen, when)
+      if (artist.billing === 'Headliner' || artist.billing === 'Support' || artist.billing === 'Local') {
+        entry.positions[artist.billing] += weight
+        entry.lastSeenAs[artist.billing] = Math.max(entry.lastSeenAs[artist.billing], when)
+      }
       if (!entry.artist.jsonImage && artist.jsonImage) entry.artist = { ...entry.artist, jsonImage: artist.jsonImage }
       artistCounts.set(artist.key, entry)
     }
     const venue = showVenueOf(show, venues)
     if (!venue) { showsWithoutVenue++; continue }
     if (!venue.venueId) showsWithoutVenue++
-    const entry = venueCounts.get(venue.key) ?? { venue, count: 0, first: order }
+    const entry = venueCounts.get(venue.key) ?? { venue, count: 0, lastSeen: 0 }
     entry.count += weight
+    entry.lastSeen = Math.max(entry.lastSeen, when)
     venueCounts.set(venue.key, entry)
   }
   return { artistCounts, venueCounts, unresolvedEntries, showsWithoutVenue }
@@ -403,7 +435,7 @@ export function buildRecap(input: RecapInput): RecapData {
   const { year, viewerId, now, venues, artists, members } = input
   const shows = [...new Map(input.shows.map((show) => [show.id, show])).values()]
     .filter((show) => hasShowStarted(show.date_time, now))
-    .sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
+    .sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
   const lineupByShow = new Map<string, RecapLineupRow[]>()
   for (const row of input.lineup) lineupByShow.set(row.show_id, [...(lineupByShow.get(row.show_id) ?? []), row])
 
@@ -473,7 +505,7 @@ export function buildRecap(input: RecapInput): RecapData {
   }
   const myWeekdays = new Array<number>(7).fill(0)
   for (const show of mine) myWeekdays[showWeekday(show.date_time)]++
-  const myTally = tally(mine.map((show, order) => ({ show, weight: 1, order })), lineupByShow, venues)
+  const myTally = tally(mine.map((show) => ({ show, weight: 1 })), lineupByShow, venues)
   const myArtists = artistSummary(myTally.artistCounts, artists, myTally.unresolvedEntries)
   const myEntry = leaderboard.find((entry) => entry.key === viewerId)
   const currentYear = showYear(now)
@@ -490,7 +522,7 @@ export function buildRecap(input: RecapInput): RecapData {
     groupWeekdays[showWeekday(show.date_time)] += people
   }
   const groupTally = tally(
-    attended.map((show, order) => ({ show, weight: attendeesByShow.get(show.id)!.length, order })),
+    attended.map((show) => ({ show, weight: attendeesByShow.get(show.id)!.length })),
     lineupByShow,
     venues,
   )

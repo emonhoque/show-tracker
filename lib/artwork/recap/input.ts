@@ -4,7 +4,7 @@
 import type { RecapData } from '../../recap-stats'
 import type { ArtworkFlyer } from './flyers'
 
-export interface ArtworkArtist { name: string; count: number; rank: number }
+export interface ArtworkArtist { name: string; count: number }
 export interface ArtworkVenue { name: string; count: number }
 /** A headline figure, already worded. Layouts print it and never build their own. */
 export interface ArtworkStat { value: string; label: string; note: string }
@@ -22,9 +22,9 @@ export interface RecapArtworkInput {
   /** Shows, then artists, then venues; a figure of zero is left out. */
   totals: ArtworkStat[]
   monthly: number[]
-  /** Every artist of the year in the Recap's own order, with its competition rank. */
+  /** Every artist of the year in the Recap's own order (lib/attendance-order.ts). No rank: counts only. */
   lineup: ArtworkArtist[]
-  /** Every venue sharing first place. */
+  /** Every venue sharing first place, in the Recap's own order. */
   topVenues: ArtworkVenue[]
   /** Flyers of attended shows, oldest first, each address once. */
   flyers: ArtworkFlyer[]
@@ -64,8 +64,9 @@ export function recapArtworkInput(recap: RecapData, options: RecapArtworkOptions
   const me = recap.personal
   if (me.totalShows <= 0) return null
 
-  // A disambiguation is printed only where two entries would otherwise read as the same artist.
-  const key = (name: string) => tidy(name).toLocaleUpperCase('en-US')
+  // A disambiguation is printed only where two entries would otherwise read as the same artist. Entries stay apart
+  // either way: where an artist has no stored note, both are printed under the same name rather than merged.
+  const key = (name: string) => tidy(name.normalize('NFC')).toLocaleUpperCase('en-US')
   const uses = new Map<string, number>()
   for (const artist of me.artists.ranking) uses.set(key(artist.name), (uses.get(key(artist.name)) ?? 0) + 1)
 
@@ -84,9 +85,9 @@ export function recapArtworkInput(recap: RecapData, options: RecapArtworkOptions
     lineup: me.artists.ranking.map((artist) => ({
       name: tidy(artist.disambiguation && uses.get(key(artist.name))! > 1 ? `${artist.name} (${artist.disambiguation})` : artist.name),
       count: artist.count,
-      rank: artist.rank,
     })).filter((artist) => artist.name),
-    topVenues: me.venues.ranking.filter((venue) => venue.rank === 1).map((venue) => ({ name: tidy(venue.name), count: venue.count })),
+    topVenues: me.venues.ranking.filter((venue) => venue.count === me.venues.ranking[0].count)
+      .map((venue) => ({ name: tidy(venue.name), count: venue.count })),
     flyers,
     showsWithFlyer: flyers.reduce((sum, flyer) => sum + flyer.shows, 0),
   }

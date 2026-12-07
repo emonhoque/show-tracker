@@ -64,8 +64,8 @@ const poster = (n) => `https://${blobHostForStore(TRUSTED_BLOB_STORE_IDS[0])}/po
 const id = (prefix, n) => `${prefix}0000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const act_ = (n) => `Act ${String.fromCharCode(65 + (n % 26))}${String.fromCharCode(65 + ((n / 26) | 0) % 26)} ${n}`
 
-/** `lineups[i]` is show i's billed names; every show is attended by the viewer and one other member. */
-function year(lineups, { posters = true, venue = (i) => `Hall ${i % 3}`, when = 2025 } = {}) {
+/** `lineups[i]` is show i's billed names (or `{ name, artist }` for an identity); every show is attended by two members. */
+function year(lineups, { posters = true, venue = (i) => `Hall ${i % 3}`, when = 2025, identities = [] } = {}) {
   const shows = lineups.map((_, i) => ({
     id: id('2', i), title: `PRIVATE-TITLE ${i}`, venue: venue(i), city: 'Boston', venue_id: null, show_artists: [],
     date_time: new Date(Date.UTC(when, i % 12, 1 + (i % 27), 23)).toISOString(), poster_url: posters ? poster(i) : null,
@@ -73,8 +73,10 @@ function year(lineups, { posters = true, venue = (i) => `Hall ${i % 3}`, when = 
   }))
   return buildRecap({
     year: when, viewerId: ME, now: NOW, shows,
-    lineup: lineups.flatMap((names, i) => names.map((billed_name, slot) => ({ show_id: shows[i].id, slot, billed_name, billing: 'Headliner', artist_id: null }))),
-    artists: new Map(), venues: new Map(),
+    lineup: lineups.flatMap((names, i) => names.map((entry, slot) => ({
+      show_id: shows[i].id, slot, billed_name: entry.name ?? entry, billing: 'Headliner', artist_id: entry.artist ?? null,
+    }))),
+    artists: new Map(identities.map((artist) => [artist.id, artist])), venues: new Map(),
     members: new Map([[ME, { display_name: 'Avery' }], [OTHER, { display_name: 'PRIVATE-FRIEND' }]]),
   })
 }
@@ -86,6 +88,24 @@ const YEARS = {
   long: year([['The Unreasonably Long Orchestra of the Northern Hemisphere and Their Occasional Friends'], ['Antidisestablishmentarianismophonicsoundsystem'], ['Åsa & 東京']],
     { venue: () => 'The Grand Metropolitan Performing Arts Pavilion and Waterfront Amphitheatre at Union Wharf' }),
   unlisted: year([[], []], { venue: () => 'TBA' }),
+  // One act seen four times and seven seen twice: the second group is wider than any list.
+  partial: year(Array.from({ length: 14 }, (_, i) => [...(i < 4 ? ['Vela'] : []), act_(i % 7)]), { venue: (i) => `Room ${i}` }),
+  // Forty-eight acts all seen twice, and twelve venues all visited twice.
+  tied: year(Array.from({ length: 24 }, (_, i) => Array.from({ length: i < 12 ? 4 : 0 }, (_, n) => act_(i * 4 + n))
+    .concat(Array.from({ length: i >= 12 ? 4 : 0 }, (_, n) => act_((i - 12) * 4 + n)))), { venue: (i) => `Room ${i % 12}` }),
+  venueTie: year(Array.from({ length: 9 }, (_, i) => ['Vela', act_(i)]), { venue: (i) => ['The Palladium', 'Big Night Live', 'Roadrunner'][i % 3] }),
+  longVenueTie: year(Array.from({ length: 8 }, (_, i) => ['Vela', act_(i)]),
+    { venue: (i) => `The Grand Metropolitan Performing Arts Pavilion Number ${i % 4} at Union Wharf` }),
+  // Same display name, different artists: two identities with notes, then an identity and an unresolved billing.
+  twins: year([
+    [{ name: 'Echo', artist: id('4', 1) }, { name: 'DJ Nova', artist: id('4', 3) }],
+    [{ name: 'Echo', artist: id('4', 2) }, 'dj nova'],
+  ], { identities: [
+    { id: id('4', 1), artist_name: 'Echo', disambiguation: 'Boston band', image_url: null },
+    { id: id('4', 2), artist_name: 'Echo', disambiguation: 'DJ', image_url: null },
+    { id: id('4', 3), artist_name: 'DJ Nova', disambiguation: null, image_url: null },
+  ] }),
+  current: year(Array.from({ length: 30 }, (_, i) => ['Vela', act_(i)]), { when: 2026 }),
 }
 const inputFor = (recap, extra = {}) => recapArtworkInput(recap, { displayName: 'Avery', includeName: true, now: NOW, ...extra })
 
@@ -109,7 +129,7 @@ test('input: an allow-list with no other member, title, id, rank, spending or ba
   const input = inputFor({ ...recap, spending: 'PRIVATE-AMOUNT', personal: { ...recap.personal, secret: 'PRIVATE-BADGE' } })
   assert.deepEqual(Object.keys(input).sort(), ['complete', 'flyers', 'lineup', 'monthly', 'monthsCovered', 'name', 'shows',
     'showsWithFlyer', 'through', 'topVenues', 'totals', 'year'])
-  for (const artist of input.lineup) assert.deepEqual(Object.keys(artist).sort(), ['count', 'name', 'rank'])
+  for (const artist of input.lineup) assert.deepEqual(Object.keys(artist).sort(), ['count', 'name'])
   for (const flyer of input.flyers) assert.deepEqual(Object.keys(flyer).sort(), ['shows', 'url'])
   assert.doesNotMatch(JSON.stringify(input), /PRIVATE|0000-4000/)
 })
@@ -206,12 +226,77 @@ test('Poster Wall: whole flyers at their own ratios, within the maximum for the 
   assert.match(unavailable('wall', input, 0), /could not be loaded/)
 })
 
-test('Year in Numbers: every month is labelled, and nothing is added about artists left off the list', () => {
+const NO_RANK = /^=\d+$|^\d+=$/
+
+test('Year in Numbers: every month is labelled, and no rank notation or "Next:" note is printed', () => {
   for (const format of ARTWORK_FORMATS) {
     const { words, joined } = draw(inputFor(YEARS.typical), 'numbers', format.id)
     for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']) assert.ok(words.includes(month), `${format.id} ${month}`)
     assert.doesNotMatch(joined, /Next:/)
   }
+  for (const recap of Object.values(YEARS)) {
+    for (const style of ['numbers', 'lineup']) for (const format of ARTWORK_FORMATS) {
+      if (unavailable(style, inputFor(recap), 1)) continue
+      assert.deepEqual(draw(inputFor(recap), style, format.id).words.filter((word) => NO_RANK.test(word)), [])
+    }
+  }
+})
+
+test('Year in Numbers: a group of equal counts is listed as far as it fits and the rest of it counted exactly', () => {
+  const input = inputFor(YEARS.partial)
+  assert.deepEqual(input.lineup.map((artist) => artist.count), [4, 2, 2, 2, 2, 2, 2, 2])
+  for (const format of ARTWORK_FORMATS) {
+    const { report, words, joined } = draw(input, 'numbers', format.id)
+    const listed = input.lineup.filter((artist) => words.includes(artist.name))
+    assert.deepEqual(listed, input.lineup.slice(0, report.artistsShown), `${format.id}: a prefix of the shared order`)
+    assert.ok(report.artistsShown > 1, `${format.id}: the tied group is not dropped whole`)
+    const rest = 8 - report.artistsShown
+    assert.equal(report.artistsOmitted, rest, format.id)
+    if (rest) assert.ok(joined.includes(`+${rest} more ${rest === 1 ? 'artist' : 'artists'} at 2 shows`), `${format.id}: ${joined}`)
+    assert.ok(words.includes('MOST SEEN'), format.id)
+  }
+})
+
+test('Year in Numbers: a first place too wide to list is named under one frequency heading, with the rest counted', () => {
+  const input = inputFor(YEARS.tied)
+  for (const format of ARTWORK_FORMATS) {
+    const { report, words, joined } = draw(input, 'numbers', format.id)
+    assert.ok(words.includes('MOST SEEN · 2 SHOWS EACH'), `${format.id}: ${joined}`)
+    assert.equal(input.lineup.filter((artist) => words.includes(artist.name)).length, report.artistsShown)
+    assert.equal(report.artistsShown + report.artistsOmitted, 48)
+    assert.ok(report.artistsShown > 0, format.id)
+    if (report.artistsOmitted) assert.ok(words.includes(`+${report.artistsOmitted} more artists`), `${format.id}: ${joined}`)
+    assert.doesNotMatch(joined, /artists tied/i)
+  }
+})
+
+test('Year in Numbers: tied venues are named, as many as fit, and the others counted', () => {
+  for (const format of ARTWORK_FORMATS) {
+    const three = draw(inputFor(YEARS.venueTie), 'numbers', format.id)
+    assert.ok(three.words.includes('MOST VISITED · 3 VISITS EACH'), `${format.id}: ${three.joined}`)
+    for (const name of ['The Palladium', 'Big Night Live', 'Roadrunner']) assert.ok(three.words.includes(name), `${format.id}: ${name}`)
+    assert.doesNotMatch(three.joined, /more venue| \/ /i)
+
+    for (const recap of [YEARS.tied, YEARS.longVenueTie]) {
+      const input = inputFor(recap)
+      const { joined } = draw(input, 'numbers', format.id)
+      // A long name is set over several lines, so it is looked for in the running text ("Room 1" is not "Room 11").
+      const named = input.topVenues.filter((venue) => new RegExp(`${venue.name}(?![0-9])`).test(joined)).length
+      const rest = Number(/\+(\d+) more venues?/.exec(joined)?.[1] ?? 0)
+      assert.equal(named + rest, input.topVenues.length, `${format.id}: ${joined}`)
+      assert.ok(named > 0, `${format.id}: ${joined}`)
+    }
+  }
+})
+
+test('artwork keeps artists who share a display name apart, with their stored notes where there are any', () => {
+  const input = inputFor(YEARS.twins)
+  assert.deepEqual(input.lineup.map((artist) => artist.name).sort(), ['DJ Nova', 'Echo (Boston band)', 'Echo (DJ)', 'dj nova'])
+  for (const format of ARTWORK_FORMATS) {
+    const { report } = draw(input, 'lineup', format.id)
+    assert.deepEqual([report.artistsShown, report.artistsOmitted], [4, 0])
+  }
+  assert.doesNotMatch(JSON.stringify(input), /linked|unresolved/i)
 })
 
 test('Festival Lineup: equal counts share a tier, and omitted artists are counted exactly with no qualifier', () => {

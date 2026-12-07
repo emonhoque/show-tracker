@@ -1,8 +1,9 @@
 'use client'
 
-// Artist and venue rankings (Phase 8 refinement). One list style for both: the competition rank (equal counts share a
-// rank and say so), artwork or a fallback tile, the linked name and its count with a proportional bar. Lists start
-// with the same number of rows and grow in steps, so the complete ranking is reachable without one very long page.
+// Artist and venue lists (Phase 8 refinement). One list style for both: artwork or a fallback tile, the linked name
+// and its count with a proportional bar. Community lists (`ranked`) also carry the competition rank, which equal counts
+// share and say so; a member's own lists show counts only (MAINT-09.3c). Lists start with the same number of rows and
+// grow in steps, so the complete list is reachable without one very long page.
 import { useState, type ReactNode } from 'react'
 import { MapPin, Music } from 'lucide-react'
 import { rankArtists, type ArtistStat, type VenueStat } from '@/lib/recap-stats'
@@ -25,8 +26,9 @@ interface Row {
   sub?: ReactNode
 }
 
-function RankingList({ rows, label, unit, round, fallback, empty }: {
+function RankingList({ rows, ranked, label, unit, round, fallback, empty }: {
   rows: Row[]
+  ranked: boolean
   label: string
   unit: (count: number) => string
   round: boolean
@@ -38,17 +40,20 @@ function RankingList({ rows, label, unit, round, fallback, empty }: {
   const max = Math.max(1, rows[0].count)
   const tiedRanks = new Set(rows.filter((row, i) => rows.findIndex((other) => other.rank === row.rank) !== i).map((row) => row.rank))
   const remaining = rows.length - shown
+  const List = ranked ? 'ol' : 'ul'
   return (
     <>
-      <ol className="recap-rank-list" aria-label={label}>
+      <List className="recap-rank-list" aria-label={label} data-unranked={ranked ? undefined : ''}>
         {rows.slice(0, shown).map((row) => {
           const tied = tiedRanks.has(row.rank)
           return (
             <li key={row.key} className="recap-rank-row" data-top={row.rank === 1 ? '' : undefined}>
-              <span className="recap-rank-pos">
-                <span aria-hidden="true">{tied ? `=${row.rank}` : row.rank}</span>
-                <span className="sr-only">{tied ? `Tied ${row.rank}` : `Rank ${row.rank}`}</span>
-              </span>
+              {ranked && (
+                <span className="recap-rank-pos">
+                  <span aria-hidden="true">{tied ? `=${row.rank}` : row.rank}</span>
+                  <span className="sr-only">{tied ? `Tied ${row.rank}` : `Rank ${row.rank}`}</span>
+                </span>
+              )}
               <span className={`recap-rank-art${round ? ' recap-rank-art-round' : ''}`} aria-hidden="true">
                 <Thumb key={row.art} src={row.art} size={48} fallback={fallback} />
               </span>
@@ -61,7 +66,7 @@ function RankingList({ rows, label, unit, round, fallback, empty }: {
             </li>
           )
         })}
-      </ol>
+      </List>
       {rows.length > RANKING_INITIAL && (
         <div className="recap-more">
           {remaining > 0 && (
@@ -88,9 +93,10 @@ const VIEWS: Array<{ value: 'all' | LineupPosition; label: string; empty: string
   })),
 ]
 
-/** Ranked artists with the All, Headliners, Support and Local views. */
-export function ArtistRanking({ id, heading, ranking, unit, note }: {
+/** Artists with the All, Headliners, Support and Local views. */
+export function ArtistRanking({ id, heading, ranking, unit, note, ranked = false }: {
   id: string
+  ranked?: boolean
   heading: string
   ranking: readonly ArtistStat[]
   unit: (count: number) => string
@@ -113,6 +119,7 @@ export function ArtistRanking({ id, heading, ranking, unit, note }: {
       {/* Re-keyed per view, so a new view starts collapsed again. */}
       <RankingList
         key={view}
+        ranked={ranked}
         label={`${heading}, ${current.label}`}
         rows={list.map((artist) => ({
           key: artist.key, rank: artist.rank, count: artist.count, art: artist.imageUrl, name: <ArtistName artist={artist} />,
@@ -127,8 +134,9 @@ export function ArtistRanking({ id, heading, ranking, unit, note }: {
   )
 }
 
-export function VenueRanking({ id, heading, ranking, unit, note }: {
+export function VenueRanking({ id, heading, ranking, unit, note, ranked = false }: {
   id: string
+  ranked?: boolean
   heading: string
   ranking: readonly VenueStat[]
   unit: (count: number) => string
@@ -141,6 +149,7 @@ export function VenueRanking({ id, heading, ranking, unit, note }: {
         <span className="recap-panel-count">{plural(ranking.length, 'venue')}</span>
       </div>
       <RankingList
+        ranked={ranked}
         label={heading}
         rows={ranking.map((venue) => ({
           key: venue.key, rank: venue.rank, count: venue.count, art: venue.imageUrl, name: <VenueName venue={venue} />, sub: venue.city,

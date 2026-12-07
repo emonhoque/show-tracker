@@ -511,17 +511,6 @@
   border-bottom: 1px solid rgb(255 255 255 / 0.12);
 }
 
-.story-list-rank {
-  flex: none;
-  width: 2.25rem;
-  color: var(--story-accent);
-  font-size: 1.75rem;
-  font-weight: 900;
-  letter-spacing: -0.04em;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
 .story-list-art {
   display: grid;
   flex: none;

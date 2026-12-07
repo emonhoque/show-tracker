@@ -48,6 +48,8 @@ export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
   const { personal: me, year, complete, monthsCovered } = data
   const artwork = me.artists.ranking.filter((artist) => artist.imageUrl).slice(0, 5)
   const lead = artwork[0]
+  // The caption names the most seen artist, so it appears only when the leading picture is theirs.
+  const leadIsMostSeen = lead !== undefined && lead.key === me.artists.ranking[0]?.key
   const empty = me.totalShows === 0
   // The current year runs to today (Eastern); a finished year is the whole calendar year.
   const span = complete ? `January 1 to December 31, ${year}` : `January 1 to ${formatInTimeZone(new Date(), SHOW_TIME_ZONE, 'MMMM d, yyyy')}`
@@ -108,10 +110,12 @@ export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
               <Thumb key={artist.imageUrl} src={artist.imageUrl} size={index === 0 ? 320 : 160} eager={index === 0} fallback={<span className="recap-hero-art-missing"><Music /></span>} />
             </span>
           ))}
-          <span className="recap-hero-caption">
-            <span>Most seen</span>
-            {artistLabel(lead)}
-          </span>
+          {leadIsMostSeen && (
+            <span className="recap-hero-caption">
+              <span>Most seen</span>
+              {artistLabel(lead)}
+            </span>
+          )}
         </div>
       )}
     </section>
@@ -352,12 +356,8 @@ export function PersonalTab({ data, hero, spending, badges }: {
   )
 }
 
-export function ArtistNote({ stats }: { stats: RecapData['personal']['artists'] }) {
-  return (
-    <>
-      {plural(stats.unique.total, 'artist')} · equal counts share a rank (=)
-    </>
-  )
+export function ArtistNote({ stats, ranked = false }: { stats: RecapData['personal']['artists']; ranked?: boolean }) {
+  return <>{plural(stats.unique.total, 'artist')}{ranked ? ' · equal counts share a rank (=)' : ''}</>
 }
 
 export function VenueNote({ stats }: { stats: RecapData['personal']['venues'] }) {

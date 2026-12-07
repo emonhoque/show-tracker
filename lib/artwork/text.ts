@@ -166,6 +166,8 @@ export interface FlowOptions {
   keepAll?: boolean
   /** Used when not even one name fits: "+4 support acts". */
   noun?: string
+  /** The closing count when some names are left out; "+4 more" by default. */
+  more?: (omitted: number) => string
 }
 
 const flowGap = (size: number) => size * 0.9
@@ -202,7 +204,7 @@ function arrange(pen: Pen, items: Omit<FlowItem, 'width'>[], width: number, size
 
 /** Names flowing in rows. Names that cannot fit are counted in a visible "+N more", never dropped silently. */
 export function fitFlow(pen: Pen, names: string[], options: FlowOptions): Flow {
-  const { width, weight, max, min, maxHeight, lead, leading = 1.35, keepAll = false, noun = 'more' } = options
+  const { width, weight, max, min, maxHeight, lead, leading = 1.35, keepAll = false, noun = 'more', more = (omitted: number) => `+${omitted} more` } = options
   const label = lead ? [{ text: lead, lead: true }] : []
   const result = (rows: Flow['rows'], size: number, omitted = 0): Flow =>
     ({ rows, size, weight, lineHeight: size * leading, height: rows.length * size * leading, omitted })
@@ -224,7 +226,7 @@ export function fitFlow(pen: Pen, names: string[], options: FlowOptions): Flow {
 
   const maxRows = Math.max(1, Math.floor(maxHeight / (min * leading)))
   for (let count = names.length - 1; count > 0; count--) {
-    rows = at([...label, ...names.slice(0, count).map((text) => ({ text })), { text: `+${names.length - count} more` }], min)
+    rows = at([...label, ...names.slice(0, count).map((text) => ({ text })), { text: more(names.length - count) }], min)
     if (rows.length <= maxRows) return result(rows, min, names.length - count)
   }
   return result(at([{ text: `+${names.length} ${noun}` }], min), min, names.length)

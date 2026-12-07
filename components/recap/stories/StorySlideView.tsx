@@ -152,12 +152,11 @@ function ListSlideView({ slide }: { slide: ListSlide }) {
     <div className="story-slide story-slide-list">
       <h2 className="story-anim story-eyebrow" style={step(0)}>{slide.title}</h2>
       {slide.subtext && <p className="story-anim story-subtext" style={step(1)}>{slide.subtext}</p>}
-      <ol className="story-list">
+      <ul className="story-list">
         {slide.items.map((item, index) => {
           const ItemIcon = item.icon ? ICONS[item.icon] : null
           return (
             <li key={item.key} className="story-anim story-list-item" style={step(2 + index)}>
-              <span className="story-list-rank" aria-hidden="true">{item.rank ?? String(index + 1)}</span>
               <Artwork src={item.imageUrl} size={56} className="story-list-art"
                 fallback={ItemIcon ? <ItemIcon aria-hidden="true" className="story-list-icon" /> : <Mic aria-hidden="true" className="story-list-icon" />} />
               <span className="story-list-text">
@@ -168,7 +167,7 @@ function ListSlideView({ slide }: { slide: ListSlide }) {
             </li>
           )
         })}
-      </ol>
+      </ul>
     </div>
   )
 }
@@ -225,7 +224,7 @@ function OutroSlideView({ slide }: { slide: OutroSlide }) {
       <p className="story-anim story-outro-headline" style={step(2)}>{slide.headline}</p>
       <dl className="story-anim story-card" style={step(3)}>
         {slide.facts.map((fact) => (
-          <div key={fact.label} data-wide={/^=?\d+(st|nd|rd|th)?$/.test(fact.value) ? undefined : ''}>
+          <div key={fact.label} data-wide={/^(Tied )?\d+(st|nd|rd|th)?$/.test(fact.value) ? undefined : ''}>
             <dt>{fact.label}</dt>
             <dd>{fact.value}</dd>
           </div>

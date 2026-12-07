@@ -346,7 +346,7 @@ test('Recap tabs: switching views keeps the year and fetches nothing; changing t
   })
 })
 
-test('Recap rankings and badges: ties share a marked rank, views filter by billing, lists and badges expand and collapse', async (t) => {
+test('Recap rankings and badges: own lists show counts without ranks, community lists share ranks, lists and badges expand and collapse', async (t) => {
   const { buildRecap, year } = await recapTools()
   const { me, artist } = recapIds
   const sid = (n) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -369,7 +369,7 @@ test('Recap rankings and badges: ties share a marked rank, views filter by billi
   }, async (view) => {
     const panel = () => view.container.querySelector('[aria-labelledby="recap-artists"]')
     const rows = () => [...panel().querySelectorAll('.recap-rank-row')]
-    const ranks = () => rows().map((row) => row.querySelector('.recap-rank-pos [aria-hidden="true"]').textContent)
+    const counts = () => rows().map((row) => row.querySelector('.recap-rank-count').textContent)
     const clickIn = async (scope, label) => {
       const button = [...scope.querySelectorAll('button')].find((b) => b.textContent.trim() === label)
       assert.ok(button, `no "${label}" in: ${scope.textContent.slice(0, 200)}`)
@@ -379,8 +379,9 @@ test('Recap rankings and badges: ties share a marked rank, views filter by billi
     }
     assert.match(panel().textContent, /30 artists/)
     assert.equal(rows().length, 6, 'every ranking starts with the same short list')
-    assert.deepEqual(ranks(), ['1', '=2', '=2', '=4', '=4', '=4'], 'competition ranks, ties marked')
-    assert.match(rows()[1].textContent, /Tied 2/, 'a tie is announced to screen readers')
+    assert.deepEqual(counts(), ['3 shows', '2 shows', '2 shows', '1 show', '1 show', '1 show'])
+    assert.equal(panel().querySelector('.recap-rank-pos'), null, 'a member\'s own list has no rank column')
+    assert.doesNotMatch(panel().textContent, /=\d|\d=|Tied \d|share a rank/)
     assert.ok(rows()[0].querySelector('a[href^="/artists/"]'), 'a linked artist links to its page')
     assert.ok(!rows()[3].querySelector('a') && !/not linked/.test(rows()[3].textContent), 'an unresolved artist is plain text without an identity disclosure')
     assert.match(panel().textContent, /6 of 30/)
@@ -394,13 +395,13 @@ test('Recap rankings and badges: ties share a marked rank, views filter by billi
 
     await selectTab(view, 'Support', panel())
     assert.equal(selectedTab(view, panel()), 'Support')
-    assert.deepEqual(rows().map((row) => row.querySelector('.recap-rank-name').textContent.replace(/not linked/, '').trim()), ['Ash', 'Beck'])
-    assert.deepEqual(ranks(), ['=1', '=1'])
+    assert.deepEqual(rows().map((row) => row.querySelector('.recap-rank-name').textContent.trim()), ['Beck', 'Ash'], 'the most recent first')
+    assert.deepEqual(counts(), ['2 shows', '2 shows'])
     await selectTab(view, 'Local', panel())
     assert.equal(rows().length, 6, 'a new view starts collapsed')
     assert.match(panel().textContent, /27 artists/)
     await selectTab(view, 'Headliners', panel())
-    assert.deepEqual(ranks(), ['1'])
+    assert.deepEqual(counts(), ['3 shows'])
     assert.equal(selectedTab(view), 'Personal', 'the billing views do not change the Recap view')
 
     const venues = view.container.querySelector('[aria-labelledby="recap-venues"]')

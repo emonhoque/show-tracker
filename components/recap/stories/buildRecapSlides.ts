@@ -51,12 +51,12 @@ export function toStoryRecap(
       ? { name: personal.venues.topVenue.name, city: personal.venues.topVenue.city, count: personal.venues.topVenue.count, imageUrl: personal.venues.topVenue.imageUrl, tiedWith: personal.venues.topVenue.tiedWith }
       : null,
     topVenues: personal.venues.ranking.slice(0, STORY_LIST).map((venue) => ({
-      key: venue.key, name: venue.name, city: venue.city, count: venue.count, rank: venue.rank, imageUrl: venue.imageUrl,
-      tied: personal.venues.ranking.filter((other) => other.rank === venue.rank).length > 1,
+      key: venue.key, name: venue.name, city: venue.city, count: venue.count, imageUrl: venue.imageUrl,
+      tied: personal.venues.ranking.filter((other) => other.count === venue.count).length > 1,
     })),
     topArtists: personal.artists.ranking.slice(0, STORY_LIST).map((artist) => ({
-      key: artist.key, name: artist.disambiguation ? `${artist.name} (${artist.disambiguation})` : artist.name, count: artist.count, rank: artist.rank, imageUrl: artist.imageUrl,
-      tied: personal.artists.ranking.filter((other) => other.rank === artist.rank).length > 1,
+      key: artist.key, name: artist.disambiguation ? `${artist.name} (${artist.disambiguation})` : artist.name, count: artist.count, imageUrl: artist.imageUrl,
+      tied: personal.artists.ranking.filter((other) => other.count === artist.count).length > 1,
     })),
     uniqueArtists: personal.artists.unique.total,
     uniqueVenues: personal.venues.unique.total,
@@ -153,7 +153,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
       id: 'top-artists', kind: 'list', tone: tone(), icon: 'mic', durationMs: 8000,
       title: getTopArtistsCopy().title,
       subtext: plural(recap.uniqueArtists, 'artist'),
-      items: rest.map((artist) => ({ key: artist.key, label: artist.name, value: plural(artist.count, 'show'), rank: `${artist.tied ? '=' : ''}${artist.rank}`, imageUrl: artist.imageUrl })),
+      items: rest.map((artist) => ({ key: artist.key, label: artist.name, value: plural(artist.count, 'show'), imageUrl: artist.imageUrl })),
       srText: `More top artists: ${rest.map((artist) => `${artist.name}, ${plural(artist.count, 'show')}`).join('; ')}.`,
     })
   }
@@ -174,7 +174,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
     slides.push({
       id: 'top-venues', kind: 'list', tone: tone(), icon: 'map-pin', durationMs: 7000,
       title: 'Favorite venues', subtext: `${plural(recap.uniqueVenues, 'venue')} this year`,
-      items: top.map((venue) => ({ key: venue.key, label: venue.name, detail: venue.city ?? undefined, value: plural(venue.count, 'visit'), rank: `${venue.tied ? '=' : ''}${venue.rank}`, imageUrl: venue.imageUrl, icon: 'map-pin' as const })),
+      items: top.map((venue) => ({ key: venue.key, label: venue.name, detail: venue.city ?? undefined, value: plural(venue.count, 'visit'), imageUrl: venue.imageUrl, icon: 'map-pin' as const })),
       srText: `Your favorite venues: ${top.map((venue) => `${venue.name}, ${plural(venue.count, 'visit')}`).join('; ')}.`,
     })
   }
@@ -212,7 +212,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
     { label: recap.complete ? 'Shows' : 'Shows so far', value: String(recap.totalShows) },
     { label: 'Artists', value: String(recap.uniqueArtists) },
     { label: 'Venues', value: String(recap.uniqueVenues) },
-    ...(recap.rank ? [{ label: 'Rank', value: `${recap.rank.tiedWith > 0 ? '=' : ''}${ordinal(recap.rank.position)}` }] : []),
+    ...(recap.rank ? [{ label: 'Rank', value: `${recap.rank.tiedWith > 0 ? 'Tied ' : ''}${ordinal(recap.rank.position)}` }] : []),
     ...(leadArtist ? [{ label: 'Most seen', value: leadArtist.name }] : []),
     ...(recap.topVenue ? [{ label: 'Top venue', value: recap.topVenue.name }] : []),
     ...(recap.busiestMonth ? [{ label: 'Busiest month', value: recap.busiestMonth.month }] : []),

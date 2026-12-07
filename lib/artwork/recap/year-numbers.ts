@@ -21,15 +21,15 @@ export const editionFor = (year: number): Edition => EDITIONS[year % EDITIONS.le
 const SIZES = {
   square: {
     kicker: 32, year: 170, big: 124, side: 58, sideName: 30, gap: 14, chartMin: 140, chartMax: 200, month: 22, value: 22,
-    rows: 4, rowMin: 44, rowMax: 52, first: 32, name: 28, count: 24, venue: 44, flow: 34,
+    rows: 4, rowMin: 44, rowMax: 52, first: 32, name: 28, count: 24, venue: 44, venueTie: 34, venueLines: 2, flow: 34,
   },
   portrait: {
     kicker: 34, year: 242, big: 166, side: 70, sideName: 32, gap: 20, chartMin: 170, chartMax: 300, month: 24, value: 24,
-    rows: 5, rowMin: 46, rowMax: 62, first: 36, name: 32, count: 26, venue: 48, flow: 40,
+    rows: 5, rowMin: 46, rowMax: 62, first: 36, name: 32, count: 26, venue: 48, venueTie: 38, venueLines: 3, flow: 40,
   },
   story: {
     kicker: 38, year: 240, big: 160, side: 74, sideName: 36, gap: 24, chartMin: 220, chartMax: 380, month: 28, value: 30,
-    rows: 6, rowMin: 54, rowMax: 76, first: 44, name: 38, count: 30, venue: 54, flow: 48,
+    rows: 6, rowMin: 54, rowMax: 76, first: 44, name: 38, count: 30, venue: 54, venueTie: 44, venueLines: 4, flow: 48,
   },
 } as const
 type Size = (typeof SIZES)[keyof typeof SIZES]
@@ -43,6 +43,22 @@ const label = (pen: Pen, text: string, x: number, y: number, color: string, widt
   drawBlock(pen, fit(pen, upper(text), { width, weight: 900, max: 24, min: 24, tracking: 0.12 }), x, y, color)
 
 /**
+ * Tied venues side by side in the band's own number of lines. When names are so long that not even one would fit
+ * beside the count of the rest, the band grows by a line at a time rather than print a count with no venue.
+ */
+function venueTieFlow(pen: Pen, names: string[], width: number, size: Size) {
+  let lines: number = size.venueLines
+  for (;;) {
+    const flow = fitFlow(pen, names, {
+      width, weight: 900, max: size.venueTie, min: 28, maxHeight: lines * 28 * 1.3 + 1, leading: 1.3,
+      noun: 'venues', more: (omitted) => `+${number(omitted)} more ${plural(omitted, 'venue')}`,
+    })
+    if (flow.omitted < names.length || lines >= size.venueLines + 3) return flow
+    lines++
+  }
+}
+
+/**
  * The venue band across the foot. It runs to the edge, except on a story, where it ends just below its words so that
  * the space left for the platform's controls does not become a slab of colour.
  */
@@ -54,23 +70,25 @@ function venueBand(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, wa
   const count = venues[0]?.count ?? 0
   const once = count === 1
   const width = format.width - PAD * 2 - 240
-  // Ties are named together or counted; a venue is never picked out of a tie.
+  // A tie is listed by name, as many as the band holds, and the rest counted; a venue is never picked out of it.
   const several = venues.length > 1
-  const headline = !venues.length ? '' : venues.length <= 2 ? venues.map((venue) => venue.name).join(' / ')
-    : `${number(venues.length)} venues`
   // "Most visited" says nothing when every venue was visited once.
   const heading = once ? (several ? 'One visit each' : 'Venue')
-    : `${several ? 'Most visited, tied' : 'Most visited'}  ·  ${number(count)} visits${several ? ' each' : ''}`
-  const name = headline ? fit(pen, upper(headline), { width, weight: 900, max: size.venue, min: 30, floor: 24, lines: 3, tracking: -0.01, leading: 1.02 }) : null
-  const kicker = name ? fit(pen, upper(heading), { width, weight: 900, max: 24, min: 24, tracking: 0.08, lines: 2 }) : null
-  const textHeight = name ? kicker!.height + 8 + name.height : 30
+    : `Most visited  ·  ${number(count)} visits${several ? ' each' : ''}`
+  const name = venues.length === 1
+    ? fit(pen, upper(venues[0].name), { width, weight: 900, max: size.venue, min: 30, floor: 24, lines: 3, tracking: -0.01, leading: 1.02 })
+    : null
+  const tie = several ? venueTieFlow(pen, venues.map((venue) => venue.name), width, size) : null
+  const kicker = venues.length ? fit(pen, upper(heading), { width, weight: 900, max: 24, min: 24, tracking: 0.08, lines: 2 }) : null
+  const textHeight = kicker ? kicker.height + 8 + (name ?? tie!).height : 30
   const inner = story ? 34 : 24
   const top = bottom - textHeight - inner - 6
   const end = story ? bottom + 28 : format.height
   rect(pen, 0, top, format.width, end - top, way.ink)
-  if (name) {
-    const y = drawBlock(pen, kicker!, PAD, top + inner, way.onBand)
-    drawBlock(pen, name, PAD, y + 8, way.paper)
+  if (kicker) {
+    const y = drawBlock(pen, kicker, PAD, top + inner, way.onBand)
+    if (name) drawBlock(pen, name, PAD, y + 8, way.paper)
+    else drawFlow(pen, tie!, PAD, y + 8, { text: way.paper, dot: way.onBand })
   }
   brand(pen, format.width - PAD, bottom - 6, way.paper)
   // A story closes the page with the masthead's colour at the very edge.
@@ -168,37 +186,51 @@ function monthChart(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, w
   })
 }
 
-/** How many artists can be listed one per row without splitting a group of equal counts. */
-function wholeGroups(lineup: RecapArtworkInput['lineup'], rows: number): number {
-  let shown = 0
-  while (shown < lineup.length) {
-    let end = shown
-    while (end < lineup.length && lineup[end].count === lineup[shown].count) end++
-    if (end > rows) break
-    shown = end
-  }
-  return shown
+const HEADING = 40
+/** The line under the list that counts the rest of a group of equal counts. */
+const REMAINDER = 38
+
+type Lineup = RecapArtworkInput['lineup']
+
+/** Artists left off a list of `rows` who were seen as often as the last one on it. */
+export function unlistedAtSameCount(lineup: Lineup, rows: number): number {
+  if (rows <= 0 || rows >= lineup.length) return 0
+  const count = lineup[rows - 1].count
+  let end = rows
+  while (end < lineup.length && lineup[end].count === count) end++
+  return end - rows
 }
 
-const HEADING = 40
+/**
+ * How many artists to list one per row, in the shared order, in `space` pixels. A group of equal counts may be listed
+ * in part (the rest is counted below it), except the first: when not everyone sharing first place has a row, the
+ * answer is 0 and that group is set side by side instead.
+ */
+function listedRows(lineup: Lineup, maxRows: number, space: number, rowHeight: number): number {
+  let rows = Math.min(maxRows, lineup.length)
+  while (rows > 0 && rows * rowHeight + (unlistedAtSameCount(lineup, rows) ? REMAINDER : 0) > space) rows--
+  const first = lineup.filter((artist) => artist.count === lineup[0]?.count).length
+  return rows < first ? 0 : rows
+}
 
 /**
  * What the artist section will really list when the chart is at its smallest, and the height that takes at the
- * tightest row. The chart gets the rest: a tall chart never costs the list a group of tied artists, and no height is
- * held for rows that a tie keeps empty.
+ * tightest row. The chart gets the rest: a tall chart never costs the list a row, and no height is held for rows that
+ * a tie keeps empty.
  */
-function listPlan(pen: Pen, lineup: RecapArtworkInput['lineup'], size: Size, room: number, width: number): { rows: number; height: number } {
-  const fits = Math.max(0, Math.min(size.rows, Math.floor((room - HEADING - 4) / size.rowMin)))
-  const rows = lineup.length && lineup[0].count > 1 ? wholeGroups(lineup, fits) : 0
+function listPlan(pen: Pen, lineup: Lineup, size: Size, room: number, width: number): { rows: number; height: number } {
+  const rows = lineup.length && lineup[0].count > 1 ? listedRows(lineup, size.rows, room - HEADING - 4, size.rowMin) : 0
   // A name too long for one line needs a second, so its row is counted taller.
-  const long = lineup.slice(0, rows).filter((artist) => measure(pen, artist.name, 700, 24) > width - size.count * 9).length
-  if (rows) return { rows, height: HEADING + rows * size.rowMin + long * 14 + 4 }
+  const long = lineup.slice(0, rows).filter((artist) => measure(pen, artist.name, 700, 24) > width - size.count * 7).length
+  const remainder = unlistedAtSameCount(lineup, rows) ? REMAINDER : 0
+  if (rows) return { rows, height: HEADING + rows * size.rowMin + long * 14 + remainder + 4 }
   return { rows, height: lineup.length > 12 ? HEADING + size.rows * size.rowMin : HEADING + 160 }
 }
 
 /**
- * Most seen, in the Recap's order. Only whole groups of equal counts are listed one per row; a group that does not
- * fit is left off, or, when it is first place, set side by side so that no one in it outranks another.
+ * Most seen, in the Recap's order, one artist a row with the number of shows and no rank. A group of equal counts that
+ * runs past the last row is counted under it. When even first place cannot all have rows, that group is set side by
+ * side, so that no one in it reads as placed above another.
  */
 function mostSeen(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: Edition, box: Box, maxRows: number): Report {
   const { x, y, w, h } = box
@@ -206,57 +238,58 @@ function mostSeen(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way
   const lineup = input.lineup
   if (!lineup.length) return { artistsShown: 0, artistsOmitted: 0 }
   const space = h - HEADING - 2
-  const wanted = wholeGroups(lineup, maxRows)
-  const long = lineup.slice(0, wanted).filter((artist) => measure(pen, artist.name, 700, 24) > w - size.count * 9).length
-  const rowHeight = Math.max(size.rowMin, Math.min(size.rowMax, Math.floor((space - long * 14) / Math.max(1, wanted))))
-  const rows = Math.max(0, Math.min(maxRows, Math.floor(space / rowHeight)))
-  const shown = wholeGroups(lineup, rows)
-  // Repeat visits make a ranking; a year of single sightings is a list of names.
-  if (shown === 0 || lineup[0].count === 1) {
-    const top = lineup[0].count
+  const top = lineup[0].count
+  const shown = top > 1 ? listedRows(lineup, maxRows, space, size.rowMin) : 0
+  // Repeat visits make a list with counts; a year of single sightings is a list of names.
+  if (shown === 0) {
     const group = lineup.filter((artist) => artist.count === top)
-    const title = top === 1
-      ? (group.length === lineup.length ? (lineup.length === 1 ? 'Seen live' : `Seen live, once each`) : 'Seen once each')
-      : `${number(group.length)} artists tied at ${number(top)} shows`
+    const title = top === 1 ? (lineup.length === 1 ? 'Seen live' : 'Seen live  ·  once each')
+      : `Most seen  ·  ${number(top)} shows each`
     const head = label(pen, title, x, y, way.accent, w)
     const room = y + h - head - 14
     const flow = fitFlow(pen, group.map((artist) => artist.name), {
       width: w, weight: 900, max: group.length <= 4 ? size.flow + 16 : size.flow, min: 28, maxHeight: room, leading: 1.3,
+      noun: 'artists', more: (omitted) => `+${number(omitted)} more ${plural(omitted, 'artist')}`,
     })
     drawFlow(pen, flow, x, head + 14, { text: way.ink, dot: way.accent })
     const printed = group.length - flow.omitted
     return { artistsShown: printed, artistsOmitted: lineup.length - printed }
   }
 
+  const remainder = unlistedAtSameCount(lineup, shown)
+  const foot = remainder ? REMAINDER : 0
+  const long = lineup.slice(0, shown).filter((artist) => measure(pen, artist.name, 700, 24) > w - size.count * 7).length
+  const rowHeight = Math.max(size.rowMin, Math.min(size.rowMax, Math.floor((space - foot - long * 14) / shown)))
   let at = label(pen, 'Most seen', x, y, way.accent, w) + 12
   const listed = lineup.slice(0, shown)
   listed.forEach((artist, index) => {
-    const tied = lineup.filter((other) => other.rank === artist.rank).length > 1
-    const first = artist.rank === 1
+    const first = artist.count === top
     const count = `${number(artist.count)} ${plural(artist.count, 'show')}`
     const countWidth = measure(pen, count, 700, size.count)
-    const rankWidth = size.count * 2.4
-    const nameWidth = w - rankWidth - countWidth - 28
+    const nameWidth = w - countWidth - 28
     const weight = first ? 900 : 700
     let name = fit(pen, artist.name, { width: nameWidth, weight, max: first ? size.first : size.name, min: 24 })
     // A long name takes a second line in its row before anything is cut.
     if (name.truncated) {
       const two = fit(pen, artist.name, { width: nameWidth, weight, max: 24, min: 22, lines: 2, leading: 1.02 })
-      if (at + two.height + 8 + (listed.length - index - 1) * rowHeight <= y + h) name = two
+      if (at + two.height + 8 + (listed.length - index - 1) * rowHeight + foot <= y + h) name = two
     }
     // A two-line name makes its own row taller, so the rules never cross it.
     const row = Math.max(rowHeight, Math.ceil(name.height) + 8)
     rect(pen, x, at, w, 2, way.muted)
     const mid = at + 2 + (row - 2 - name.height) / 2
-    drawBlock(pen, name, x + rankWidth, mid, way.ink)
+    drawBlock(pen, name, x, mid, way.ink)
     const baseline = mid + name.baselines[0]
-    setType(pen, 900, size.count)
-    write(pen, `${artist.rank}${tied ? '=' : ''}`, x, baseline, way.muted)
     setType(pen, 700, size.count)
     write(pen, count, x + w - countWidth, baseline, first ? way.accent : way.muted)
     at += row
   })
   rect(pen, x, at, w, 2, way.muted)
+  if (remainder) {
+    const each = lineup[shown - 1].count
+    const text = `+${number(remainder)} more ${plural(remainder, 'artist')} at ${number(each)} ${plural(each, 'show')}`
+    drawBlock(pen, fit(pen, text, { width: w, weight: 700, max: 24, min: 24 }), x, at + 12, way.muted)
+  }
   return { artistsShown: shown, artistsOmitted: lineup.length - shown }
 }
 

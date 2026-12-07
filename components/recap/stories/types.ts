@@ -61,8 +61,8 @@ export interface ListSlide extends BaseSlide {
   kind: 'list'
   subtext?: string
   icon?: StoryIcon
-  /** Each item shows its artwork, else its icon, else its rank. */
-  items: Array<{ key: string; label: string; detail?: string; value: string; rank?: string; badge?: string; imageUrl?: string | null; icon?: StoryIcon }>
+  /** Each item shows its artwork, else its icon. The member's own lists carry counts and no rank. */
+  items: Array<{ key: string; label: string; detail?: string; value: string; badge?: string; imageUrl?: string | null; icon?: StoryIcon }>
 }
 
 /** The year's badges as a wall of medals (names only; spend badges never appear). */
@@ -103,9 +103,9 @@ export interface StoryRecap {
   monthlyCounts: number[]
   busiestMonth: { month: string; count: number; tiedWith: number } | null
   topVenue: { name: string; city: string | null; count: number; imageUrl: string | null; tiedWith: number } | null
-  /** `tied`: another entry of the full ranking shares the rank (shown as "=4"). */
-  topVenues: Array<{ key: string; name: string; city: string | null; count: number; rank: number; tied: boolean; imageUrl: string | null }>
-  topArtists: Array<{ key: string; name: string; count: number; rank: number; tied: boolean; imageUrl: string | null }>
+  /** The first entries of the Recap's own order. `tied`: another entry of the full list has the same count. */
+  topVenues: Array<{ key: string; name: string; city: string | null; count: number; tied: boolean; imageUrl: string | null }>
+  topArtists: Array<{ key: string; name: string; count: number; tied: boolean; imageUrl: string | null }>
   /** Unified artist identities seen (canonical and unresolved). */
   uniqueArtists: number
   uniqueVenues: number

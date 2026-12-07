@@ -282,9 +282,11 @@ export function generateCopySummary(recap: StoryRecap): string {
   lines.push(`I went to ${recap.totalShows} show${recap.totalShows !== 1 ? 's' : ''} (avg ${recap.avgPerMonth.toFixed(1)}/month over ${recap.monthsCovered} month${recap.monthsCovered !== 1 ? 's' : ''})`)
   if (recap.uniqueArtists > 0) lines.push(`Artists seen: ${recap.uniqueArtists}`)
   if (recap.uniqueVenues > 0) lines.push(`Venues: ${recap.uniqueVenues}`)
-  if (recap.topArtists[0]) lines.push(`Most seen artist: ${recap.topArtists[0].name}`)
+  const times = (count: number, one: string, tied: boolean) => ` (${count} ${one}${count === 1 ? '' : 's'}${tied ? ', tied' : ''})`
+  const artist = recap.topArtists[0]
+  if (artist) lines.push(`Most seen artist: ${artist.name}${times(artist.count, 'show', artist.tied)}`)
   if (recap.busiestMonth) lines.push(`Busiest month: ${recap.busiestMonth.month}`)
-  if (recap.topVenue) lines.push(`Top venue: ${recap.topVenue.name}`)
+  if (recap.topVenue) lines.push(`Top venue: ${recap.topVenue.name}${times(recap.topVenue.count, 'visit', recap.topVenue.tiedWith > 0)}`)
   if (recap.rank) lines.push(`Ranked ${ordinal(recap.rank.position)}${recap.rank.tiedWith > 0 ? ' (tied)' : ''} out of ${recap.rank.total} attendees`)
   return lines.join('\n')
 }

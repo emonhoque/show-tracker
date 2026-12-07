@@ -12,6 +12,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { badgePermissionChecks } from '../helpers/badge-permissions.mjs'
+import { identityDiagnosticChecks } from '../helpers/identity-diagnostics.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
@@ -1945,6 +1946,14 @@ ok('fresh install, upgrade and the main test database produce the same applicati
   await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(U, SCHEMA_DIGEST) && await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(db, SCHEMA_DIGEST), await fingerprint(fresh, SCHEMA_DIGEST))
 await fresh.close()
 await U.close()
+
+// The read-only identity report (MAINT-09.3b) against its own synthetic database.
+console.log('Identity reconciliation report')
+const diagnostics = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
+await diagnostics.exec(STUBS)
+for (const file of files) await diagnostics.exec(readFileSync(join(dir, file), 'utf8'))
+await identityDiagnosticChecks(diagnostics, ok)
+await diagnostics.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
