@@ -38,6 +38,7 @@ const applied = {
   '20261207140000_global_search.sql': '53938f76c33ae9b2c1cc36b463f35f6b3e4bf3e74cde059cd034f77f0fa4e949',
   '20261207162728_event_group_type.sql': '820c29cf30ddde4de71911805e708ad57b5c48af9f95cf12731fe159c98ae24a',
   '20261207174410_audit_log.sql': '4f712f5cf810ff184410fdd16eec4387b04bdbf43df86c4fd717d73e7b35a476',
+  '20261207230000_badge_redesign.sql': '8a554aaf13cf9c49eb3c94274f18d92c616c91b47f2fa654e792e036b7c3e738',
 }
 
 const digest = (name) => createHash('sha256')
