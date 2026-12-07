@@ -1,10 +1,11 @@
 'use client'
 
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
+import { settingsHref } from '@/lib/settings-sections'
 import { useActionState, useState, startTransition } from 'react'
 import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { SearchField } from '@/components/ui/search-field'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
@@ -15,8 +16,11 @@ import { formatAdminTimestamp } from '@/lib/admin-time'
 
 const providerLabels = { email: 'Email', google: 'Google', discord: 'Discord' }
 
-function pageHref(page: number) {
-  return page === 1 ? '/my-profile/settings/registration#members' : `?page=${page}#members`
+function pageHref(page: number, search: string) {
+  const query = new URLSearchParams(search)
+  if (page === 1) query.delete('page')
+  else query.set('page', String(page))
+  return settingsHref('registration') + (query.size ? `?${query}` : '') + '#members'
 }
 
 export function RegistrationMembers({ list, page, pageSize }: {
@@ -24,6 +28,7 @@ export function RegistrationMembers({ list, page, pageSize }: {
   page: number
   pageSize: number
 }) {
+  const search = useSearchParams()
   const [query, setQuery] = useState('')
   const [searchPage, setSearchPage] = useState(1)
   const [searchList, loadSearchList, loading] = useActionState(loadMembersForSearch, null)
@@ -47,7 +52,7 @@ export function RegistrationMembers({ list, page, pageSize }: {
   return (
     <section id="members" aria-labelledby="registration-members" className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id="registration-members" className="text-lg font-semibold">Members</h2>
+        <h3 id="registration-members" className="text-lg font-semibold">Members</h3>
         {matches && <p role="status" className="text-sm tabular-nums text-muted-foreground">{matches.length} {matches.length === 1 ? 'match' : 'matches'}</p>}
       </div>
       {!list ? (
@@ -64,11 +69,10 @@ export function RegistrationMembers({ list, page, pageSize }: {
           ) : members?.length === 0 ? (
             <p className="text-sm text-muted-foreground">No members on this page.</p>
           ) : members && (
-            <Card className="gap-0 p-0">
               <ul className="divide-y divide-border">
                 {members.map((member, index) => (
-                  <li key={`${member.joined_at}-${index}`} className="space-y-2 p-4">
-                    <h3 className="font-semibold wrap-anywhere">{member.display_name}</h3>
+                  <li key={`${member.joined_at}-${index}`} className="space-y-2 py-4">
+                    <h4 className="font-semibold wrap-anywhere">{member.display_name}</h4>
                     <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
                       <div><dt className="text-muted-foreground">Role</dt><dd>{member.is_admin ? 'Administrator' : 'Member'}</dd></div>
                       <div><dt className="text-muted-foreground">Joined</dt><dd><time dateTime={member.joined_at}>{formatAdminTimestamp(member.joined_at)}</time></dd></div>
@@ -84,17 +88,16 @@ export function RegistrationMembers({ list, page, pageSize }: {
                   </li>
                 ))}
               </ul>
-            </Card>
           )}
           {(currentPage > 1 || hasMore) && (
             <nav aria-label="Member pages" className="flex flex-wrap items-center gap-3">
               {currentPage > 1 && (searching
                 ? <Button variant="outline" onClick={() => setSearchPage(searchPage - 1)}>Previous</Button>
-                : <Button asChild variant="outline"><Link href={pageHref(page - 1)}>Previous</Link></Button>)}
+                : <Button asChild variant="outline"><Link href={pageHref(page - 1, search.toString())}>Previous</Link></Button>)}
               <span className="text-sm text-muted-foreground">Page {currentPage}</span>
               {hasMore && (searching
                 ? <Button variant="outline" onClick={() => setSearchPage(searchPage + 1)}>Next</Button>
-                : <Button asChild variant="outline"><Link href={pageHref(page + 1)}>Next</Link></Button>)}
+                : <Button asChild variant="outline"><Link href={pageHref(page + 1, search.toString())}>Next</Link></Button>)}
             </nav>
           )}
         </>

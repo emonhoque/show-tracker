@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type Ref } from 'react'
 import { Check, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { USERNAME_HELP, normalizeUsername, type UsernameAvailability } from '@/lib/username'
@@ -10,6 +10,7 @@ import { USERNAME_HELP, normalizeUsername, type UsernameAvailability } from '@/l
 // decides on save; this is guidance.
 
 export interface UsernameFieldProps {
+  ref?: Ref<HTMLInputElement>
   value: string
   onChange: (value: string) => void
   /** The member's current username, so keeping it reads as fine rather than taken. */
@@ -21,7 +22,7 @@ export interface UsernameFieldProps {
   onAvailability?: (status: UsernameAvailability | 'checking' | null) => void
 }
 
-export function UsernameField({ value, onChange, current, name, disabled, error, label = 'Username', onAvailability }: UsernameFieldProps) {
+export function UsernameField({ ref, value, onChange, current, name, disabled, error, label = 'Username', onAvailability }: UsernameFieldProps) {
   const id = useId()
   const [answer, setAnswer] = useState<{ q: string; status: UsernameAvailability; message: string } | null>(null)
   const local = normalizeUsername(value)
@@ -63,6 +64,7 @@ export function UsernameField({ value, onChange, current, name, disabled, error,
       <div className="relative">
         <span aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground">@</span>
         <Input
+          ref={ref}
           id={id}
           name={name}
           value={value}

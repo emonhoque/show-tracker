@@ -1,6 +1,7 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
+import { flushSync } from 'react-dom'
 import Link from 'next/link'
 import { LogOut, Palette, Settings, User } from 'lucide-react'
 import { signOut } from '@/app/auth/actions'
@@ -14,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { settingsHref } from '@/lib/settings-sections'
+import { requestUnsavedExitDecision } from '@/lib/confirm-unsaved-exit'
 import { cn } from '@/lib/utils'
 
 const itemClass = 'min-h-[var(--control-height)] px-3'
@@ -29,14 +31,27 @@ export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassNa
   avatarSize: number
   triggerClassName?: string
 }) {
-  const [signOutError, signOutAction, signingOut] = useActionState(signOut, '')
+  const [open, setOpen] = useState(false)
+  const [signOutError, signOutAction, signingOut] = useActionState(async () => {
+    let decision: Promise<boolean> | null = null
+    // A form action is a Transition. Commit its confirmation and close the popup before awaiting the decision,
+    // otherwise React can defer the confirmation itself until the still-pending action finishes.
+    flushSync(() => {
+      decision = requestUnsavedExitDecision()
+      if (decision) setOpen(false)
+    })
+    if (decision && !(await decision)) return ''
+    const error = await signOut()
+    if (error) setOpen(true)
+    return error
+  }, '')
   const known = Boolean(displayName || avatarUrl)
 
   return (
     // Non-modal: Radix's default modal menu locks body scroll (overflow:hidden), which removes the document
     // scrollbar and shifts the layout sideways while the menu is open (MAINT-05 acceptance finding). Escape,
     // outside-click dismissal, keyboard navigation and focus return do not depend on the lock.
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"

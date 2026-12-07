@@ -4,7 +4,6 @@ import { useRef, useState, useTransition, type SubmitEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Field } from '@/components/ui/form'
 import { NativeSelect } from '@/components/ui/select'
@@ -56,9 +55,9 @@ export function RegistrationForm({ initial }: { initial: RegistrationSettings })
   }
 
   return (
-    <Card className="max-w-xl gap-5 p-4 sm:p-6">
+    <section aria-label="Registration policy" className="grid min-w-0 gap-5">
       <div className="space-y-1 border-b border-border pb-4">
-        <h2 className="font-semibold">Current mode · {registrationModes[current.mode].label}</h2>
+        <h3 className="font-semibold">Current mode · {registrationModes[current.mode].label}</h3>
         <p className="text-sm text-muted-foreground">
           Last modified <time dateTime={current.updated_at}>{formatAdminTimestamp(current.updated_at)}</time>
           {' by '}{current.changed_by_name ?? 'the initial configuration'}
@@ -113,6 +112,6 @@ export function RegistrationForm({ initial }: { initial: RegistrationSettings })
         error={confirming ? error : undefined}
         onConfirm={() => save(true)}
       />
-    </Card>
+    </section>
   )
 }

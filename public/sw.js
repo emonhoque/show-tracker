@@ -1,4 +1,4 @@
-const VERSION = 'v2026-12-04T00-28-31-0da1826';
+const VERSION = 'v2026-12-07T00-34-36-c2cb7b0';
 const CACHE = 'show-tracker-assets-' + VERSION;
 const ICONS = [
   '/assets/android-chrome-192x192.png',

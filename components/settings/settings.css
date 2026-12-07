@@ -15,7 +15,6 @@
 .settings-nav nav { width: 100%; }
 .settings-admin-toggle, .settings-admin-children { display: none; }
 .settings-admin-content { min-width: 0; container: settings-admin / inline-size; }
-.settings-admin-header { margin-bottom: 20px; }
 .settings-admin-columns { display: grid; align-items: start; gap: 24px; }
 @container settings-admin (min-width: 50rem) {
   .settings-admin-columns { grid-template-columns: minmax(17rem, 0.42fr) minmax(0, 1fr); }
@@ -149,22 +148,43 @@
 }
 
 .settings-name {
-  color: var(--foreground);
-  font-size: 1.0625rem;
-  font-weight: 750;
-  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
-.settings-role {
-  padding: 2px 8px;
-  border-radius: var(--radius-chip, 6px);
-  background: var(--palette-raised);
-  color: var(--muted-foreground);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+.settings-account-group {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.settings-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px;
+}
+
+.settings-field-value {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-editor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-width: 34rem;
+}
+
+.settings-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .settings-signout {
@@ -177,15 +197,9 @@
   border-top: 1px solid var(--border);
 }
 
-.settings-signout-text p {
-  color: var(--foreground);
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-
-.settings-signout-text span {
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
+.settings-signout-text {
+  display: grid;
+  gap: 4px;
 }
 
 .settings-error {

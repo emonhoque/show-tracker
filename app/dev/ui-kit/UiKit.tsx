@@ -641,7 +641,7 @@ export function UiKit() {
         <ResponsiveFrame
           name="settings"
           title="Settings categories"
-          description="A directory of categories on phones, a sidebar beside one category from 760px (MAINT-08.3)."
+            description="A mobile directory and 224px desktop sidebar with expandable Administration. Categories share one bordered content card; Account uses read-only rows with explicit editing (MAINT-08.3)."
           height={720}
         />
         <ResponsiveFrame

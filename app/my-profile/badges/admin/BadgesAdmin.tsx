@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import { Award, Music, Pencil, Plus, Trash2 } from 'lucide-react'
-import { AdminColumns, AdminRecordsLoading, AdminWorkspace } from '@/components/AdminWorkspace'
+import { AdminColumns, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
@@ -83,9 +83,9 @@ function badgeFields(form: HTMLFormElement) {
 
 export default function BadgesAdminPage() {
   return (
-    <AdminWorkspace section="secret-badges" title="Secret badges" description="Manage the badges members unlock by seeing selected artists live.">
+    <AdminWorkspaceLayout section="secret-badges" title="Secret badges" description="Manage the badges members unlock by seeing selected artists live.">
       <BadgeWorkspace />
-    </AdminWorkspace>
+    </AdminWorkspaceLayout>
   )
 }
 
@@ -247,8 +247,8 @@ function BadgeWorkspace() {
 
   return (
     <AdminColumns>
-      <section aria-labelledby="create-badge" className="min-w-0 rounded-card border border-border bg-card p-4 lg:p-5">
-        <h2 id="create-badge" className="text-lg font-bold">Create a secret badge</h2>
+      <section aria-labelledby="create-badge" className="min-w-0">
+        <h3 id="create-badge" className="text-lg font-bold">Create a secret badge</h3>
         {!selectedArtist ? (
           <>
             <p className="mt-1 text-sm text-muted-foreground">Find the artist on Spotify to start a badge.</p>
@@ -299,7 +299,7 @@ function BadgeWorkspace() {
 
       <section aria-labelledby="badge-records" className="min-w-0">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h2 id="badge-records" className="text-lg font-bold">Badge catalog</h2>
+          <h3 id="badge-records" className="text-lg font-bold">Badge catalog</h3>
           {definitions.length > 0 && <p className="text-sm tabular-nums text-muted-foreground">{definitions.length} {definitions.length === 1 ? 'badge' : 'badges'}</p>}
         </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_9.5rem]">
@@ -322,13 +322,13 @@ function BadgeWorkspace() {
             />
           )}
           {records.length > 0 && (
-            <ul className="divide-y divide-border rounded-card border border-border bg-card">
+            <ul className="divide-y divide-border">
               {records.map((definition) => (
-                <li key={definition.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:px-4">
+                <li key={definition.id} className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
                   <ArtistArtwork url={definition.image_url} />
                   <div>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <h3 className="font-bold [overflow-wrap:anywhere]">{definition.name}</h3>
+                      <h4 className="font-bold [overflow-wrap:anywhere]">{definition.name}</h4>
                       <Badge variant={definition.scope === 'year' ? 'info' : 'neutral'}>{definition.scope === 'year' ? 'Yearly' : 'Lifetime'}</Badge>
                     </div>
                     <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{definition.description}</p>

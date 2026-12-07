@@ -227,7 +227,7 @@ export interface SecretArtistBadge {
 
 /**
  * Fetch secret artist badge definitions from the database.
- * These are managed via the admin UI at /my-profile/badges/admin.
+ * These are managed via the admin UI at /my-profile/settings/admin/badges.
  */
 export async function fetchSecretArtistBadges(): Promise<SecretArtistBadge[]> {
   const { data, error } = await db()

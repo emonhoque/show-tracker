@@ -1,10 +1,8 @@
 import { redirect } from 'next/navigation'
-import { requireAdmin } from '@/lib/admin'
-import InvitationsAdmin from './InvitationsAdmin'
+import { requireSettingsAdmin } from '@/lib/settings-admin.server'
+import { settingsRedirectHref, type SettingsSearch } from '@/lib/settings-sections'
 
-export default async function InvitationsAdminPage() {
-  const access = await requireAdmin()
-  if (!access.ok) redirect(access.response.status === 401
-    ? '/auth/login?next=/my-profile/invitations/admin' : '/my-profile/settings')
-  return <InvitationsAdmin />
+export default async function InvitationsAdminPage({ searchParams }: { searchParams: Promise<SettingsSearch> }) {
+  await requireSettingsAdmin('invitations')
+  redirect(settingsRedirectHref('invitations', await searchParams))
 }

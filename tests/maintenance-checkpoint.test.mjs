@@ -481,11 +481,11 @@ test('the account menu replaces the direct Settings link in the desktop navigati
   for (const file of ['../app/shows/page.tsx', '../app/music/page.tsx', '../components/ui/page-title-bar.tsx', '../components/ProfileTabs.tsx']) {
     assert.doesNotMatch(read(file), /AccountMenu/, `${file}: no account menu on other mobile headers`)
   }
-  assert.match(read('../app/my-profile/settings/page.tsx'), /<section aria-labelledby="appearance-heading">/)
+  assert.match(read('../components/settings/SettingsWorkspace.tsx'), /<section aria-labelledby="appearance-heading">/)
 })
 
 test('the account menu is non-modal so opening it keeps the document scrollbar and does not shift the layout', () => {
-  assert.match(read('../components/AccountMenu.tsx'), /<DropdownMenu modal=\{false\}>/)
+  assert.match(read('../components/AccountMenu.tsx'), /<DropdownMenu modal=\{false\}(?:\s|>)/)
   // Scoped to this instance: the shared wrapper and the other menus keep Radix's default behaviour, and no
   // scrollbar-compensation CSS is involved.
   assert.doesNotMatch(read('../components/ui/dropdown-menu.tsx'), /modal/)

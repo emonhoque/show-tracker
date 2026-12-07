@@ -7,6 +7,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { settingsHref } from '@/lib/settings-sections'
 import { ArrowLeft, Building2, Flame, Handshake, Music, Pencil, ShoppingBag, Ticket } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -75,7 +76,7 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
         </header>
         {isOwner && (
           <div className="series-actions">
-            <ActionButton asChild><Link href="/my-profile/settings"><Pencil aria-hidden="true" />Edit profile in Settings</Link></ActionButton>
+            <ActionButton asChild><Link href={settingsHref('account')}><Pencil aria-hidden="true" />Edit profile in Settings</Link></ActionButton>
           </div>
         )}
 

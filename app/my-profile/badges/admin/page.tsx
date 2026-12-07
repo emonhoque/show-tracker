@@ -1,10 +1,8 @@
 import { redirect } from 'next/navigation'
-import { requireAdmin } from '@/lib/admin'
-import BadgesAdmin from './BadgesAdmin'
+import { requireSettingsAdmin } from '@/lib/settings-admin.server'
+import { settingsRedirectHref, type SettingsSearch } from '@/lib/settings-sections'
 
-export default async function BadgesAdminPage() {
-  const access = await requireAdmin()
-  if (!access.ok) redirect(access.response.status === 401
-    ? '/auth/login?next=/my-profile/badges/admin' : '/my-profile/settings')
-  return <BadgesAdmin />
+export default async function BadgesAdminPage({ searchParams }: { searchParams: Promise<SettingsSearch> }) {
+  await requireSettingsAdmin('secret-badges')
+  redirect(settingsRedirectHref('secret-badges', await searchParams))
 }

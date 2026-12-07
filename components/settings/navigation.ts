@@ -1,55 +1,35 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { settingsSidebarQuery } from '@/components/settings/SettingsLayout'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
-import { isAdministrationSection, isSettingsSection, settingsHref, type SettingsSection } from '@/lib/settings-sections'
+import { isAdministrationSection, isSettingsPath, settingsHref, settingsPath, settingsSectionFromPath, type SettingsSection } from '@/lib/settings-sections'
+import { unsavedExitEvent, type UnsavedExitDetail } from '@/lib/confirm-unsaved-exit'
 
-// URL-backed category navigation (MAINT-08.3). Categories change with the History API, which Next.js reflects in
-// useSearchParams without a server request, so the page stays mounted and keeps unsaved input.
-
-/** Marks a history entry opened from the directory, so "All settings" can step back to it. */
-const FROM_DIRECTORY = 'settingsFromDirectory'
-
-/**
- * The category named by the URL. An unknown value, or Administration for a non-administrator, resolves to the
- * directory and is removed from the address. `isAdmin` is null until the member's profile has loaded.
- */
+/** The path is authoritative. Next's nested layout keeps the workspace and editors mounted across these routes. */
 export function useSettingsSection(isAdmin: boolean | null) {
   const router = useRouter()
+  const pathname = usePathname()
   const sidebar = useMediaQuery(settingsSidebarQuery)
-  const raw = useSearchParams().get('section')
-  const canonical = raw === 'community-profile' ? 'account' : raw
-  const refused = canonical !== null && (!isSettingsSection(canonical) || ((canonical === 'administration' || isAdministrationSection(canonical)) && isAdmin === false))
-  const section = !refused && isSettingsSection(canonical) ? canonical : null
+  const section = settingsSectionFromPath(pathname) ?? null
 
   useEffect(() => {
-    // Links saved before categories existed point at #appearance.
-    const legacy = raw === null && window.location.hash === '#appearance'
-    if (isAdmin && (isAdministrationSection(section) || (section === 'administration' && sidebar))) {
-      router.replace(settingsHref(isAdministrationSection(section) ? section : 'registration'))
+    if (pathname === settingsPath && window.location.hash === '#appearance') {
+      router.replace(settingsHref('appearance') + window.location.search)
       return
     }
-    if (!legacy && !refused && raw !== 'community-profile') return
-    // Deferred: on first load Next.js starts observing history after this component's effects have run.
-    const timer = setTimeout(() => window.history.replaceState(null, '', settingsHref(legacy ? 'appearance' : raw === 'community-profile' ? 'account' : null)), 0)
-    return () => clearTimeout(timer)
-  }, [raw, refused, section, isAdmin, router, sidebar])
+    if (isAdmin === false && (section === 'administration' || isAdministrationSection(section))) {
+      router.replace(settingsPath)
+    } else if (isAdmin && section === 'administration' && sidebar) {
+      router.replace(settingsHref('registration') + window.location.search)
+    }
+  }, [pathname, section, isAdmin, sidebar, router])
 
   const navigate = useCallback((target: SettingsSection | null) => {
-    if (target === section) return
-    if (isAdministrationSection(target)) {
-      router.push(settingsHref(target))
-      return
-    }
-    if (target === null && window.history.state?.[FROM_DIRECTORY]) {
-      window.history.back()
-      return
-    }
-    window.history.pushState({ [FROM_DIRECTORY]: section === null }, '', settingsHref(target))
-    window.scrollTo?.(0, 0)
-  }, [section, router])
+    const href = settingsHref(target)
+    if (href !== pathname) router.push(href)
+  }, [pathname, router])
 
   return { section, navigate }
 }
@@ -77,12 +57,14 @@ export function useSettingsFocus(section: SettingsSection | null) {
 }
 
 /**
- * Keeps unsaved input from being dropped silently when the member leaves Settings: closing or reloading the tab asks
- * through the browser, and following a link to another page asks first. Moving between categories loses nothing, so
- * it never asks. The browser's Back button to a different page cannot be intercepted.
+ * Links leaving Settings and the global sign-out action ask first. Normal category changes keep the editors
+ * mounted. beforeunload requests the browser's reload/close prompt where supported. App Router has no supported
+ * cross-browser blocker for Back/Forward traversals to another route; do not manufacture history entries to trap it.
  */
 export function useUnsavedGuard(unsaved: boolean) {
-  const [leavingTo, setLeavingTo] = useState<string | null>(null)
+  const router = useRouter()
+  const [leaving, setLeaving] = useState<{ href: string } | { decide: (allowed: boolean) => void } | null>(null)
+  const decision = useRef<((allowed: boolean) => void) | null>(null)
 
   useEffect(() => {
     if (!unsaved) return
@@ -95,17 +77,43 @@ export function useUnsavedGuard(unsaved: boolean) {
       const link = (event.target as Element | null)?.closest?.('a[href]')
       if (!link || link.getAttribute('target') === '_blank' || link.hasAttribute('download')) return
       const url = new URL(link.getAttribute('href')!, window.location.href)
-      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return
+      if (url.origin !== window.location.origin || isSettingsPath(url.pathname)) return
       event.preventDefault() // next/link leaves a prevented click alone
-      setLeavingTo(`${url.pathname}${url.search}${url.hash}`)
+      setLeaving({ href: `${url.pathname}${url.search}${url.hash}` })
+    }
+    const confirmExit = (event: Event) => {
+      const request = event as CustomEvent<UnsavedExitDetail>
+      decision.current?.(false)
+      request.detail.decision = new Promise<boolean>((decide) => {
+        decision.current = decide
+        setLeaving({ decide })
+      })
     }
     window.addEventListener('beforeunload', beforeUnload)
     window.addEventListener('click', click, true)
+    window.addEventListener(unsavedExitEvent, confirmExit)
     return () => {
       window.removeEventListener('beforeunload', beforeUnload)
       window.removeEventListener('click', click, true)
+      window.removeEventListener(unsavedExitEvent, confirmExit)
+      decision.current?.(false)
+      decision.current = null
     }
   }, [unsaved])
 
-  return { leavingTo, stay: useCallback(() => setLeavingTo(null), []) }
+  const leave = useCallback(() => {
+    setLeaving(null)
+    if (!leaving) return
+    if ('href' in leaving) router.push(leaving.href)
+    else leaving.decide(true)
+    decision.current = null
+  }, [leaving, router])
+
+  const stay = useCallback(() => {
+    decision.current?.(false)
+    decision.current = null
+    setLeaving(null)
+  }, [])
+
+  return { pending: leaving !== null, leave, stay }
 }

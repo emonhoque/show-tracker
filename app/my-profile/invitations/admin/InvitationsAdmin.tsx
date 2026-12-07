@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Ban, Check, ChevronDown, Copy, Mail, Plus } from 'lucide-react'
-import { AdminColumns, AdminRecordsLoading, AdminWorkspace } from '@/components/AdminWorkspace'
+import { AdminColumns, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -36,9 +36,9 @@ interface Invitation {
 
 export default function InvitationsAdminPage() {
   return (
-    <AdminWorkspace section="invitations" title="Invitations" description="Invite members and approve access to their historical show records.">
+    <AdminWorkspaceLayout section="invitations" title="Invitations" description="Invite members and approve access to their historical show records.">
       <InvitationWorkspace />
-    </AdminWorkspace>
+    </AdminWorkspaceLayout>
   )
 }
 
@@ -156,8 +156,8 @@ function InvitationWorkspace() {
 
   return (
     <AdminColumns>
-      <section aria-labelledby="invite-member" className="min-w-0 rounded-card border border-border bg-card p-4 lg:p-5">
-        <h2 id="invite-member" className="text-lg font-bold">Invite a member</h2>
+      <section aria-labelledby="invite-member" className="min-w-0">
+        <h3 id="invite-member" className="text-lg font-bold">Invite a member</h3>
         <p className="mt-1 text-sm text-muted-foreground">Create a single-use signup link for their email address.</p>
         <form className="mt-5 grid gap-4" onSubmit={(event) => {
           event.preventDefault()
@@ -197,7 +197,7 @@ function InvitationWorkspace() {
 
       <section aria-labelledby="invitation-records" className="min-w-0">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h2 id="invitation-records" className="text-lg font-bold">Invitation history</h2>
+          <h3 id="invitation-records" className="text-lg font-bold">Invitation history</h3>
           {invitations.length > 0 && <p className="text-sm tabular-nums text-muted-foreground">{pendingCount} pending · {invitations.length} total</p>}
         </div>
         <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_9.5rem]">
@@ -222,9 +222,9 @@ function InvitationWorkspace() {
             />
           )}
           {visibleInvitations.length > 0 && (
-            <ul className="divide-y divide-border rounded-card border border-border bg-card">
+            <ul className="divide-y divide-border">
               {visibleInvitations.map((invitation) => (
-                <li key={invitation.id} className="p-3 sm:px-4">
+                <li key={invitation.id} className="py-4">
                   <div className="grid items-center gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

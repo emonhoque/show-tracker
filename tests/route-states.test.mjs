@@ -19,9 +19,10 @@ const stubs = {
   'server-only': '',
   'next/navigation': `
     import { useSyncExternalStore } from ${reactUrl}
-    const router = { push(path) { (globalThis.routeStatesPushed ??= []).push(path) }, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path) }, refresh() {}, back() {}, prefetch() {} } // stable, like Next's: pages list it as an effect dependency
+    const follow = (path) => { if (window.location.pathname.startsWith('/my-profile/settings') && path.startsWith('/my-profile/settings')) window.history.pushState(null, '', path) };
+    const router = { push(path) { (globalThis.routeStatesPushed ??= []).push(path); follow(path) }, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path); follow(path) }, refresh() {}, back() {}, prefetch() {} } // stable, like Next's: pages list it as an effect dependency
     export const useRouter = () => router
-    export const usePathname = () => '/'
+    export const usePathname = () => useSyncExternalStore(subscribe, () => window.location.pathname, () => '/')
     // Like Next's: history.pushState, replaceState and popstate re-render the readers of the query string.
     const subscribe = (change) => {
       for (const method of ['pushState', 'replaceState']) {
@@ -32,7 +33,7 @@ const stubs = {
       return () => window.removeEventListener('popstate', change)
     }
     export const useSearchParams = () => new URLSearchParams(useSyncExternalStore(subscribe, () => globalThis.routeStatesSearch ?? window.location.search))
-    export const redirect = () => { throw new Error('redirect') }`,
+    export const redirect = (path) => { throw new Error('redirect:' + path) }`,
   'next/link': `import { createElement } from ${reactUrl}
     export default function Link({ href, children, prefetch, onNavigate, onClick, ...rest }) {
       const click = (event) => {
@@ -84,6 +85,7 @@ const pending = () => new Promise(() => {})
 async function mount(t, loadPage, routes, run, storage = {}) {
   const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true })
   const { window } = dom
+  window.HTMLElement.prototype.scrollIntoView ??= () => {}
   for (const [key, value] of Object.entries(storage)) window.localStorage.setItem(key, value)
   class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return [] } }
   const globals = {
@@ -554,15 +556,15 @@ test('Administrator pages: access check, loading, empty and error states with a 
     { path: 'app/my-profile/badges/admin/BadgesAdmin.tsx', api: '/api/badges/admin', loading: /Loading badge catalog/, empty: /No secret badges yet/, failed: /Could not load badges/, ok: { definitions: [] } },
   ]
   for (const entry of pages) {
-    await mount(t, page(entry.path), { '/api/profile': admin, [entry.api]: pending }, async (view) => {
+    await mount(t, adminPage(entry.path), { '/api/profile': admin, [entry.api]: pending }, async (view) => {
       assert.match(view.container.querySelector('[role="status"]')?.textContent ?? '', entry.loading)
     })
-    await mount(t, page(entry.path), { '/api/profile': admin, [entry.api]: json(entry.ok) }, async (view) => {
+    await mount(t, adminPage(entry.path), { '/api/profile': admin, [entry.api]: json(entry.ok) }, async (view) => {
       assert.match(view.text(), entry.empty)
       assert.ok(!view.has('[role="alert"]'))
     })
     let working = false
-    await mount(t, page(entry.path), { '/api/profile': admin, [entry.api]: () => (working ? json(entry.ok) : failure()) }, async (view) => {
+    await mount(t, adminPage(entry.path), { '/api/profile': admin, [entry.api]: () => (working ? json(entry.ok) : failure()) }, async (view) => {
       assert.match(alertText(view), entry.failed)
       assert.doesNotMatch(view.text(), entry.empty, 'a failed load is not shown as an empty list')
       working = true
@@ -571,8 +573,8 @@ test('Administrator pages: access check, loading, empty and error states with a 
       assert.ok(!view.has('[role="alert"]'))
     })
     // The access check itself failing is an error with a retry, not a blank page.
-    await mount(t, page(entry.path), { '/api/profile': failure, [entry.api]: json(entry.ok) }, async (view) => {
-      assert.match(alertText(view), /Could not check administrator access/)
+    await mount(t, adminPage(entry.path), { '/api/profile': failure, [entry.api]: json(entry.ok) }, async (view) => {
+      assert.match(alertText(view), /Your profile could not be loaded/)
       assert.ok(!view.has('[data-slot="state-panel"]:not([role="alert"])'), 'no list is rendered without access')
     })
   }
@@ -580,7 +582,7 @@ test('Administrator pages: access check, loading, empty and error states with a 
 
 test('a failed profile request is an error with a retry on every page that needs the profile, never an endless spinner (D-09)', async (t) => {
   const pages = ['app/shows/page.tsx', 'app/my-profile/page.tsx', 'app/my-profile/merch/page.tsx', 'app/my-profile/badges/page.tsx',
-    'app/my-profile/recap/page.tsx', 'app/my-profile/settings/page.tsx']
+    'app/my-profile/recap/page.tsx', 'components/settings/SettingsWorkspace.tsx']
   for (const path of pages) {
     let working = false
     const routes = { '/api/profile': () => (working ? json(profile) : failure()), '/api/badges': failure, '/api/recap': failure }
@@ -602,7 +604,7 @@ test('a failed profile request is an error with a retry on every page that needs
 
 test('Registration Settings shows error panels, not blank columns, when its data cannot be loaded', async () => {
   const { prerender } = await import('react-dom/static')
-  const Page = (await import(new URL('app/my-profile/settings/registration/page.tsx', root).href)).default
+  const Page = (await import(new URL('app/my-profile/settings/admin/registration/page.tsx', root).href)).default
   const render = async () => {
     const { prelude } = await prerender(await Page({ searchParams: Promise.resolve({}) }))
     return (await new Response(prelude).text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
@@ -683,7 +685,7 @@ test('the Skip to content link is the first stop in the app shell and every shel
     assert.equal(source.match(/<main\b/g)?.length, 1, `${file} has one main landmark`)
     assert.match(source, /<main id="main-content" tabIndex=\{-1\}/, `${file} main is the skip-link target`)
   }
-  assert.match(readFileSync(new URL('components/AdminWorkspace.tsx', root), 'utf8'), /<ProfileShell/, 'administration inherits the same main landmark and skip target')
+  assert.match(readFileSync(new URL('components/settings/SettingsWorkspace.tsx', root), 'utf8'), /<ProfileShell/, 'administration inherits the same main landmark and skip target')
 })
 
 // --- MAINT-03: device-local Detailed/Compact (DEC-106) ---------------------------------------------------------
@@ -1142,11 +1144,21 @@ test('Series field: archived series (every date started) stay out of the list un
 
 // ---- Settings categories (MAINT-08.3) --------------------------------------------------------------------------------
 
-const settingsPage = page('app/my-profile/settings/page.tsx')
+function adminPage(path) {
+  return async () => {
+    const id = path.includes('/invitations/') ? 'invitations' : 'secret-badges'
+    const { settingsHref } = await import(new URL('lib/settings-sections.ts', root).href)
+    window.history.replaceState(null, '', settingsHref(id))
+    const Workspace = (await page('components/settings/SettingsWorkspace.tsx')()).default
+    const Content = (await page(path)()).default
+    return { default: () => createElement(Workspace, null, createElement(Content)) }
+  }
+}
+const settingsPage = async () => { if (window.location.pathname === '/') window.history.replaceState(null, '', '/my-profile/settings'); return page('components/settings/SettingsWorkspace.tsx')() }
 const memberProfile = { ...profile, username: 'fixture', bio: 'Synthetic bio.' }
 const adminProfile = { ...memberProfile, is_admin: true }
 const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/profile/expense-visibility': json({ show_expenses_by_default: false }) })
-const adminHrefs = ['/my-profile/settings/registration', '/my-profile/invitations/admin', '/my-profile/badges/admin']
+const adminHrefs = ['/my-profile/settings/admin/registration', '/my-profile/settings/admin/invitations', '/my-profile/settings/admin/badges']
 
 const categoryLinks = (view) => [...view.container.querySelectorAll('.settings-nav-link')].map((link) => link.dataset.section)
 const visibleHeadings = (view) => [...view.container.querySelectorAll('h2')].filter((heading) => !heading.closest('[hidden]')).map((heading) => heading.textContent)
@@ -1163,30 +1175,27 @@ async function go(view, query) {
   await view.settle()
 }
 async function type(view, field, value) {
-  const setter = Object.getOwnPropertyDescriptor(view.window.HTMLTextAreaElement.prototype, 'value').set
+  const prototype = field.tagName === 'TEXTAREA' ? view.window.HTMLTextAreaElement.prototype : view.window.HTMLInputElement.prototype
+  const setter = Object.getOwnPropertyDescriptor(prototype, 'value').set
   await act(async () => {
     setter.call(field, value)
     field.dispatchEvent(new view.window.Event('input', { bubbles: true }))
   })
 }
 
-test('Settings: each category has a URL; the directory shows no category in the address; unknown values are dropped', async (t) => {
+test('Settings: each category has a canonical path and the base route remains the responsive directory', async (t) => {
   await mount(t, settingsPage, settingsRoutes(memberProfile), async (view) => {
     assert.deepEqual(categoryLinks(view), ['account', 'appearance', 'privacy'])
     assert.equal(view.container.querySelector('.settings').dataset.view, 'directory')
     assert.deepEqual(visibleHeadings(view), ['Account'])
     for (const [id, title] of [['appearance', 'Appearance'], ['privacy', 'Privacy'], ['account', 'Account']]) {
       await follow(view, category(id))
-      assert.equal(view.window.location.search, '?section=' + id)
+      assert.equal(view.window.location.pathname, '/my-profile/settings/' + id)
       assert.equal(view.container.querySelector('.settings').dataset.view, 'category')
       assert.deepEqual(visibleHeadings(view), [title])
     }
-    for (const query of ['?section=nonsense', '?section=']) {
-      await go(view, query)
-      assert.equal(view.window.location.search, '', query + ' is removed')
-      assert.equal(view.container.querySelector('.settings').dataset.view, 'directory')
-    }
-    await go(view, '?section=privacy')
+
+    await go(view, '/privacy')
     assert.deepEqual(visibleHeadings(view), ['Privacy'])
     assert.match(view.text(), /Other members never see your expenses/)
   })
@@ -1198,33 +1207,35 @@ test('Settings: a saved #appearance link opens Appearance', async (t) => {
     return settingsPage()
   }
   await mount(t, bookmarked, settingsRoutes(memberProfile), async (view) => {
-    assert.equal(view.window.location.search + view.window.location.hash, '?section=appearance')
+    assert.equal(view.window.location.pathname, '/my-profile/settings/appearance')
     assert.deepEqual(visibleHeadings(view), ['Appearance'])
   })
 })
 
-test('Settings: legacy Community profile links open the consolidated Account with identity, editing, visibility and sign out', async (t) => {
+test('Settings: the canonical Account includes identity, read-only community rows, visibility and sign out', async (t) => {
   await mount(t, async () => {
-    window.history.replaceState(null, '', '/my-profile/settings?section=community-profile')
+    window.history.replaceState(null, '', '/my-profile/settings/account')
     return settingsPage()
   }, settingsRoutes(memberProfile), async (view) => {
-    assert.equal(view.window.location.search, '?section=account')
+    assert.equal(view.window.location.pathname, '/my-profile/settings/account')
     assert.deepEqual(visibleHeadings(view), ['Account'])
-    assert.ok(view.has('#settings-bio'))
+    assert.ok(!view.has('#settings-bio'))
+    assert.match(view.text(), /@fixture/)
+    assert.match(view.text(), /Synthetic bio/)
     assert.match(view.text(), /Fixture Member/)
-    assert.match(view.text(), /Never your email, tickets or expenses/)
+    assert.match(view.text(), /never your email, tickets or expenses/)
     assert.doesNotMatch(view.text(), /Your name and photo are changed under/)
-    for (const label of ['Edit profile', 'Save username', 'Save bio', 'Sign out']) {
-      assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === label), label)
+    for (const label of ['Edit profile', 'Edit username', 'Edit bio', 'Sign out']) {
+      assert.ok([...view.container.querySelectorAll('button')].some((button) => (button.getAttribute('aria-label') ?? button.textContent.trim()) === label), label)
     }
     assert.ok(view.has('a[href="/members/fixture"]'))
     const account = view.container.querySelector('.settings-card')
-    assert.ok(account.querySelector('#settings-bio').compareDocumentPosition(account.querySelector('.settings-signout')) & view.window.Node.DOCUMENT_POSITION_FOLLOWING)
+    assert.ok(account.querySelector('.settings-account-group').compareDocumentPosition(account.querySelector('.settings-signout')) & view.window.Node.DOCUMENT_POSITION_FOLLOWING)
   })
 })
 
 test('Integrated administration pages authorize on the server before returning management components', async () => {
-  for (const path of ['app/my-profile/settings/registration/page.tsx', 'app/my-profile/invitations/admin/page.tsx', 'app/my-profile/badges/admin/page.tsx']) {
+  for (const path of ['app/my-profile/settings/admin/page.tsx', 'app/my-profile/settings/admin/registration/page.tsx', 'app/my-profile/settings/admin/invitations/page.tsx', 'app/my-profile/settings/admin/badges/page.tsx', 'app/my-profile/settings/registration/page.tsx', 'app/my-profile/invitations/admin/page.tsx', 'app/my-profile/badges/admin/page.tsx']) {
     const Page = (await import(new URL(path, root).href)).default
     for (const status of [401, 403]) {
       globalThis.routeStatesAccess = { ok: false, response: { status } }
@@ -1240,7 +1251,7 @@ test('Integrated administration keeps the shared Settings and Profile navigation
     ['BadgesAdmin', 'secret-badges', '/api/badges/admin', { definitions: [] }],
   ]) {
     const folder = id === 'invitations' ? 'invitations' : 'badges'
-    await mount(t, page(`app/my-profile/${folder}/admin/${file}.tsx`), { '/api/profile': json(adminProfile), [api]: json(data) }, async (view) => {
+    await mount(t, adminPage(`app/my-profile/${folder}/admin/${file}.tsx`), { '/api/profile': json(adminProfile), [api]: json(data) }, async (view) => {
       assert.equal(view.container.querySelectorAll('main#main-content').length, 1)
       assert.ok(view.has('nav[aria-label="Profile"]'))
       assert.equal(view.container.querySelector(`${category(id)}[aria-current="page"]`)?.textContent, id === 'invitations' ? 'Invitations' : 'Secret badges')
@@ -1252,9 +1263,9 @@ test('Integrated administration keeps the shared Settings and Profile navigation
       assert.ok(view.container.querySelector('#settings-admin-navigation').hidden)
       await act(async () => toggle.click())
       assert.equal(toggle.getAttribute('aria-expanded'), 'true')
-      assert.equal(view.container.querySelector('a.settings-back').getAttribute('href'), '/my-profile/settings?section=administration')
+      assert.equal(view.container.querySelector('a.settings-back').getAttribute('href'), '/my-profile/settings/admin')
     })
-    await mount(t, page(`app/my-profile/${folder}/admin/${file}.tsx`), { '/api/profile': json(memberProfile), [api]: () => assert.fail('a member must never request administrative records') }, async (view) => {
+    await mount(t, adminPage(`app/my-profile/${folder}/admin/${file}.tsx`), { '/api/profile': json(memberProfile), [api]: () => assert.fail('a member must never request administrative records') }, async (view) => {
       assert.doesNotMatch(view.text(), /Create invitation|Search artists|Badge catalog|Invitation history/)
       assert.equal(view.container.querySelector('.settings-admin-toggle'), null)
     })
@@ -1263,18 +1274,18 @@ test('Integrated administration keeps the shared Settings and Profile navigation
 
 test('Settings: Administration is listed and rendered for administrators only, also by direct URL', async (t) => {
   const direct = async () => {
-    window.history.replaceState(null, '', '/my-profile/settings?section=administration')
+    window.history.replaceState(null, '', '/my-profile/settings/admin')
     return settingsPage()
   }
   await mount(t, direct, settingsRoutes(memberProfile), async (view) => {
     assert.ok(!categoryLinks(view).includes('administration'))
-    assert.equal(view.window.location.search, '', 'a member is returned to the directory')
+    assert.equal(view.window.location.pathname, '/my-profile/settings', 'a member is returned to the directory')
     assert.deepEqual(adminLinks(view), [])
     assert.doesNotMatch(view.text(), /Registration settings|Secret badges/)
   })
   await mount(t, direct, settingsRoutes(adminProfile), async (view) => {
     assert.ok(categoryLinks(view).includes('administration'))
-    assert.equal(view.window.location.search, '?section=administration')
+    assert.equal(view.window.location.pathname, '/my-profile/settings/admin')
     assert.ok(adminHrefs.every((href) => adminLinks(view).includes(href)))
   })
   // Nothing administrative appears while the role is unknown.
@@ -1298,6 +1309,7 @@ test('Settings: unsaved Account edits survive switching categories and are confi
     }
     await follow(view, category('account'))
     assert.ok(!marked())
+    await view.click('Edit bio')
     await type(view, bio(), 'A draft that is not saved.')
     assert.ok(marked())
     await follow(view, category('privacy'))
@@ -1310,11 +1322,11 @@ test('Settings: unsaved Account edits survive switching categories and are confi
     await press('Keep editing')
     assert.ok(!leaving())
     assert.equal(bio().value, 'A draft that is not saved.')
-    assert.deepEqual(globalThis.routeStatesPushed, [])
+    assert.deepEqual(globalThis.routeStatesPushed.filter((path) => !path.startsWith('/my-profile/settings')), [])
 
     await follow(view, 'a[href="/members/fixture"]')
     await press('Discard changes')
-    assert.deepEqual(globalThis.routeStatesPushed, ['/members/fixture'])
+    assert.deepEqual(globalThis.routeStatesPushed.filter((path) => !path.startsWith('/my-profile/settings')), ['/members/fixture'])
 
     await type(view, bio(), 'Synthetic bio.')
     assert.ok(!marked(), 'typing back the saved value is not a change')
@@ -1331,8 +1343,9 @@ test('Account: drafts are protected before administration and sign-out; bio fail
   } }
   await mount(t, settingsPage, routes, async (view) => {
     await follow(view, category('account'))
+    await view.click('Edit bio')
     await type(view, view.container.querySelector('#settings-bio'), 'My saved bio.')
-    await follow(view, 'a[href="/my-profile/settings/registration"]')
+    await follow(view, 'a[href="/members/fixture"]')
     assert.match(view.window.document.querySelector('[role="dialog"]').textContent, /Discard unsaved changes/)
     const keepEditing = async () => {
       const button = [...view.window.document.querySelectorAll('[role="dialog"] button')].find((entry) => entry.textContent.trim() === 'Keep editing')
@@ -1353,5 +1366,178 @@ test('Account: drafts are protected before administration and sign-out; bio fail
     assert.match(view.text(), /Bio saved/)
     assert.doesNotMatch(view.container.querySelector(category('account')).textContent, /Unsaved/)
     assert.deepEqual(writes, [{ bio: 'My saved bio.' }, { bio: 'My saved bio.' }])
+  })
+})
+
+test('Account: read-only rows show saved values or an empty bio, without editor controls or availability requests', async (t) => {
+  for (const bio of ['Synthetic bio.', null]) {
+    await mount(t, settingsPage, settingsRoutes({ ...memberProfile, bio }), async (view) => {
+      assert.match(view.text(), /@fixture/)
+      assert.ok(view.text().includes(bio ?? 'No bio added.'))
+      assert.ok(!view.has('.settings-editor input, .settings-editor textarea, #settings-bio-count'))
+      assert.ok(!view.requests.includes('/api/profile/username'))
+      assert.ok(!view.has('button[aria-label="Save username"], button[aria-label="Save bio"]'))
+      assert.match(view.text(), /Community profile.*Session/s)
+      assert.doesNotMatch(view.text(), /Your sign-in on this device/)
+    })
+  }
+})
+
+test('Account: Edit focuses and prepopulates each control; Cancel discards only that draft, returns focus and never writes', async (t) => {
+  await mount(t, settingsPage, settingsRoutes(memberProfile), async (view) => {
+    await view.click('Edit username')
+    const username = view.container.querySelector('.settings-editor input')
+    assert.equal(username.value, 'fixture')
+    assert.equal(view.window.document.activeElement, username)
+    await type(view, username, 'username_draft')
+    await view.click('Edit bio')
+    const bio = view.container.querySelector('#settings-bio')
+    assert.equal(bio.value, memberProfile.bio)
+    assert.equal(view.window.document.activeElement, bio)
+    await type(view, bio, 'Bio draft')
+    await view.click('Cancel username editing')
+    assert.equal(view.container.querySelector('#settings-bio').value, 'Bio draft')
+    assert.equal(view.window.document.activeElement.getAttribute('aria-label'), 'Edit username')
+    await view.click('Edit username')
+    assert.equal(view.container.querySelector('.settings-editor input').value, 'fixture')
+    await view.click('Cancel bio editing')
+    assert.equal(view.window.document.activeElement.getAttribute('aria-label'), 'Edit bio')
+    assert.ok(view.has('.settings-editor input'), 'the other editor remains open')
+    await view.click('Edit bio')
+    assert.equal(view.container.querySelector('#settings-bio').value, memberProfile.bio)
+    assert.ok(!view.requests.includes('/api/profile/bio'), 'opening and cancelling do not save')
+  })
+})
+
+test('Account: username validation and availability gate saving; failures retain both drafts and saving one returns only that row to read-only', async (t) => {
+  let fail = true
+  const writes = []
+  await mount(t, settingsPage, {
+    ...settingsRoutes(memberProfile),
+    '/api/profile/username': (init, url) => {
+      if (init?.method !== 'POST') return json({ status: url.searchParams.get('u') === 'taken_name' ? 'taken' : 'available', message: 'Availability checked.' })
+      writes.push(JSON.parse(init.body))
+      return fail ? json({ error: 'Username save failed' }, 500) : json({ username: 'new_fixture' })
+    },
+  }, async (view) => {
+    await view.click('Edit username')
+    const input = () => view.container.querySelector('.settings-editor input')
+    const save = () => view.container.querySelector('button[aria-label="Save username"]')
+    await type(view, input(), 'ab')
+    assert.ok(save().disabled, 'too short')
+    await type(view, input(), 'taken_name')
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 420)))
+    assert.ok(save().disabled, 'taken')
+    await type(view, input(), 'new_fixture')
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 420)))
+    assert.ok(!save().disabled, 'available')
+    await view.click('Edit bio')
+    await type(view, view.container.querySelector('#settings-bio'), 'Keep this other draft')
+    await view.click('Save username')
+    assert.match(alertText(view), /Username save failed/)
+    assert.equal(input().value, 'new_fixture')
+    assert.equal(view.container.querySelector('#settings-bio').value, 'Keep this other draft')
+    fail = false
+    await view.click('Save username')
+    assert.ok(!input(), 'only the saved editor closes')
+    assert.match(view.text(), /@new_fixture/)
+    assert.ok(view.has('a[href="/members/new_fixture"]'))
+    assert.equal(view.container.querySelector('#settings-bio').value, 'Keep this other draft')
+    assert.match(view.container.querySelector(category('account')).textContent, /Unsaved/)
+    assert.deepEqual(writes, [{ username: 'new_fixture' }, { username: 'new_fixture' }])
+  })
+})
+
+test('Account: the bio limit blocks saving; an in-flight save cannot submit twice or cancel, then returns to the saved row', async (t) => {
+  let release
+  let writes = 0
+  await mount(t, settingsPage, { ...settingsRoutes(memberProfile), '/api/profile/bio': () => {
+    writes++
+    return new Promise((resolve) => { release = () => resolve(json({ bio: 'Saved once' })) })
+  } }, async (view) => {
+    await view.click('Edit bio')
+    const bio = view.container.querySelector('#settings-bio')
+    await type(view, bio, 'x'.repeat(281))
+    assert.equal(bio.getAttribute('aria-invalid'), 'true')
+    assert.ok(view.container.querySelector('button[aria-label="Save bio"]').disabled)
+    assert.match(view.container.querySelector('#settings-bio-count').textContent, /281 \/ 280/)
+    await type(view, bio, 'Saved once')
+    const form = bio.closest('form')
+    await act(async () => {
+      for (let i = 0; i < 2; i++) form.dispatchEvent(new view.window.Event('submit', { bubbles: true, cancelable: true }))
+    })
+    assert.equal(writes, 1)
+    assert.ok(view.container.querySelector('button[aria-label="Cancel bio editing"]').disabled)
+    await act(async () => release())
+    await view.settle()
+    assert.ok(!view.has('#settings-bio'))
+    assert.match(view.text(), /Saved once/)
+    assert.doesNotMatch(view.container.querySelector(category('account')).textContent, /Unsaved/)
+  })
+})
+
+test('Account: global sign-out decisions are confirmed explicitly and pending requests are cancelled on unmount', async (t) => {
+  const { requestUnsavedExitDecision } = await import(new URL('lib/confirm-unsaved-exit.ts', root).href)
+  await mount(t, settingsPage, settingsRoutes(memberProfile), async (view) => {
+    assert.equal(requestUnsavedExitDecision(), null, 'clean Settings does not block sign-out')
+    await view.click('Edit bio')
+    await type(view, view.container.querySelector('#settings-bio'), 'Dirty draft')
+    let decision
+    await act(async () => { decision = requestUnsavedExitDecision() })
+    const press = async (label) => {
+      const button = [...view.window.document.querySelectorAll('[role="dialog"] button')].find((entry) => entry.textContent.trim() === label)
+      await act(async () => button.click())
+      await view.settle()
+    }
+    await press('Keep editing')
+    assert.equal(await decision, false)
+    assert.equal(view.container.querySelector('#settings-bio').value, 'Dirty draft')
+    await act(async () => { decision = requestUnsavedExitDecision() })
+    await press('Discard changes')
+    assert.equal(await decision, true)
+  })
+  let outstanding
+  await mount(t, settingsPage, settingsRoutes(memberProfile), async (view) => {
+    await view.click('Edit bio')
+    await type(view, view.container.querySelector('#settings-bio'), 'Dirty draft')
+    await act(async () => { outstanding = requestUnsavedExitDecision() })
+  })
+  assert.equal(await outstanding, false, 'unmount never authorizes a pending sign-out')
+})
+
+
+test('Settings routes: all canonical paths round-trip; legacy redirects preserve repeated legitimate query values', async () => {
+  const { settingsHref, settingsSectionFromPath, settingsRedirectHref } = await import(new URL('lib/settings-sections.ts', root).href)
+  const mapping = [[null, '/my-profile/settings'], ['account', '/my-profile/settings/account'], ['appearance', '/my-profile/settings/appearance'], ['privacy', '/my-profile/settings/privacy'], ['administration', '/my-profile/settings/admin'], ['registration', '/my-profile/settings/admin/registration'], ['invitations', '/my-profile/settings/admin/invitations'], ['secret-badges', '/my-profile/settings/admin/badges']]
+  for (const [id, path] of mapping) {
+    assert.equal(settingsHref(id), path)
+    assert.equal(settingsSectionFromPath(path), id)
+  }
+  assert.equal(settingsSectionFromPath('/my-profile/settings/not-a-section'), undefined)
+  assert.equal(settingsRedirectHref('registration', { section: 'administration', page: '2', filter: ['a', 'b'] }), '/my-profile/settings/admin/registration?page=2&filter=a&filter=b')
+  const Base = (await import(new URL('app/my-profile/settings/page.tsx', root).href)).default
+  assert.equal(await Base({ searchParams: Promise.resolve({}) }), null)
+  for (const [section, target] of [['account', 'account'], ['community-profile', 'account'], ['appearance', 'appearance'], ['privacy', 'privacy'], ['administration', 'admin'], ['registration', 'admin/registration'], ['invitations', 'admin/invitations'], ['secret-badges', 'admin/badges']]) {
+    await assert.rejects(() => Base({ searchParams: Promise.resolve({ section, page: '2', filter: ['a', 'b'] }) }), { message: 'redirect:/my-profile/settings/' + target + '?page=2&filter=a&filter=b' })
+  }
+  for (const [file, target] of [['app/my-profile/settings/registration/page.tsx', 'registration'], ['app/my-profile/invitations/admin/page.tsx', 'invitations'], ['app/my-profile/badges/admin/page.tsx', 'badges']]) {
+    const Page = (await import(new URL(file, root).href)).default
+    await assert.rejects(() => Page({ searchParams: Promise.resolve({ page: '2', filter: ['a', 'b'] }) }), { message: 'redirect:/my-profile/settings/admin/' + target + '?page=2&filter=a&filter=b' })
+  }
+})
+
+test('Settings workspace: normal and administrative path changes retain the shell, Account draft and one profile request', async (t) => {
+  await mount(t, settingsPage, settingsRoutes(adminProfile), async (view) => {
+    await follow(view, category('account'))
+    await view.click('Edit bio')
+    await type(view, view.container.querySelector('#settings-bio'), 'Retain through canonical paths')
+    const shell = view.container.querySelector('.settings')
+    for (const id of ['privacy', 'registration', 'invitations', 'secret-badges', 'appearance', 'account']) {
+      await follow(view, category(id))
+      assert.equal(view.container.querySelector('.settings'), shell)
+      assert.equal(view.container.querySelector('#settings-bio').value, 'Retain through canonical paths')
+      assert.ok(!view.window.document.querySelector('[role="dialog"]'), 'a mounted draft needs no discard prompt')
+    }
+    assert.equal(view.requests.filter((path) => path === '/api/profile').length, 1)
   })
 })
