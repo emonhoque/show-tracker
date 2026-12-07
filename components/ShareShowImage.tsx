@@ -8,6 +8,7 @@ import { useToast } from '@/components/ui/toast'
 import { createArtwork } from '@/lib/artwork/create'
 import { ARTWORK_FORMATS, type ArtworkFormatId } from '@/lib/artwork/formats'
 import { artworkFileName, artworkInput, type ArtworkSource } from '@/lib/artwork/input'
+import { shareOrDownload } from '@/lib/artwork/share'
 
 interface ShareShowImageProps {
   show: ArtworkSource
@@ -15,32 +16,6 @@ interface ShareShowImageProps {
 }
 
 const FLYER_NOTE = 'The flyer could not be loaded, so the image shows the lineup instead.'
-
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  // Revoking at once can cancel the download in some browsers.
-  setTimeout(() => URL.revokeObjectURL(url), 30_000)
-}
-
-/** Phones get the share sheet when it accepts files; everyone else, and a failed share, gets a download. */
-async function shareOrDownload(blob: Blob, name: string): Promise<'shared' | 'cancelled' | 'downloaded'> {
-  const file = new File([blob], name, { type: 'image/png' })
-  const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
-  if (isMobile && navigator.share && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] })
-      return 'shared'
-    } catch (error) {
-      if ((error as Error).name === 'AbortError') return 'cancelled'
-    }
-  }
-  download(blob, name)
-  return 'downloaded'
-}
 
 /** The card's Download action: choose a format, and the layout follows from the show. */
 export function ShareShowImage({ show, className }: ShareShowImageProps) {

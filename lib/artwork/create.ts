@@ -21,7 +21,7 @@ function within<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 /** The application's own Satoshi (next/font), loaded at the weights the layouts use before anything is measured. */
-async function loadFontFamily(): Promise<string> {
+export async function loadFontFamily(): Promise<string> {
   const satoshi = getComputedStyle(document.body).getPropertyValue('--font-satoshi').trim()
   if (!satoshi || !document.fonts) return FALLBACK_FAMILY
   try {

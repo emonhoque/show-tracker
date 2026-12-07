@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
-  Award, Building2, CalendarDays, CalendarRange, Check, Copy, Flame, Handshake, Hourglass, MapPin, Mic, Moon, Music, Play,
+  Award, Building2, CalendarDays, CalendarRange, Check, Copy, Download, Flame, Handshake, Hourglass, MapPin, Mic, Moon, Music, Play,
   RefreshCw, Repeat, ShoppingBag, Sparkles, Ticket, User, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
@@ -38,11 +38,12 @@ export const BADGES_INITIAL = 12
 
 // ---- Hero ----------------------------------------------------------------------------------------------------------
 
-export function RecapHero({ data, copied, onPlay, onCopy }: {
+export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
   data: RecapData
   copied: boolean
   onPlay: () => void
   onCopy: () => void
+  onDownload: () => void
 }) {
   const { personal: me, year, complete, monthsCovered } = data
   const artwork = me.artists.ranking.filter((artist) => artist.imageUrl).slice(0, 5)
@@ -103,6 +104,7 @@ export function RecapHero({ data, copied, onPlay, onCopy }: {
             {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
             {copied ? 'Copied' : 'Copy summary'}
           </Button>
+          {!empty && <Button variant="outline" onClick={onDownload}><Download aria-hidden="true" />Download artwork</Button>}
         </div>
       </div>
       {lead && (

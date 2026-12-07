@@ -384,6 +384,22 @@ test('privacy: a recap carries no amount, expense, ticket, badge, email or authe
   for (const key of keys) assert.doesNotMatch(key, /cost|spend|amount|price|ticket|badge|email|auth|role|admin/i, key)
 })
 
+test('artwork flyers: only the member\x27s own attended shows, trusted addresses, oldest first', async () => {
+  const { blobHostForStore, TRUSTED_BLOB_STORE_IDS } = await import('../lib/blob-store.ts')
+  const poster = (n) => `https://${blobHostForStore(TRUSTED_BLOB_STORE_IDS[0])}/posters/${n}.jpg`
+  const data = recap([
+    show(1, '2026-03-10T01:00:00Z', [going(ME)], { poster_url: poster('march') }),
+    show(2, '2026-01-10T01:00:00Z', [going(ME), going(OTHER)], { poster_url: poster('january') }),
+    show(3, '2026-02-10T01:00:00Z', [going(OTHER)], { poster_url: poster('not-mine') }),
+    show(4, '2026-02-11T01:00:00Z', [{ user_id: ME, name: null, status: 'maybe' }], { poster_url: poster('maybe') }),
+    show(5, '2026-07-10T01:00:00Z', [going(ME)], { poster_url: poster('upcoming') }),
+    show(6, '2026-04-10T01:00:00Z', [going(ME)], { poster_url: 'https://example.com/untrusted.jpg' }),
+    show(7, '2026-05-10T01:00:00Z', [going(ME)]),
+  ])
+  assert.deepEqual(data.personal.flyers, [poster('january'), poster('march')])
+  assert.doesNotMatch(JSON.stringify(data.community), /posters/)
+})
+
 // ---- Story ---------------------------------------------------------------------------------------------------------
 
 const storyFixture = (overrides = {}) => {

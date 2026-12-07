@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
 
     const { data: showData, error: showsError } = await supabase
       .from('shows')
-      .select('id, title, date_time, venue, city, venue_id, show_artists, rsvps(name, status, user_id)')
+      .select('id, title, date_time, venue, city, venue_id, show_artists, poster_url, rsvps(name, status, user_id)')
       .gte('date_time', yearStart.toISOString())
       .lt('date_time', windowEnd.toISOString())
       .order('date_time', { ascending: true })

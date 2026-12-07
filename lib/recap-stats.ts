@@ -45,6 +45,8 @@ export interface RecapShowRow {
   venue_id: string | null
   /** The lineup JSON, used only for artwork and for a show that has no normalized lineup rows. */
   show_artists: unknown
+  /** The show's flyer. Only the member's own attended shows' trusted addresses are returned, for Recap artwork. */
+  poster_url?: string | null
   rsvps: RecapRsvpRow[] | null
 }
 export interface RecapLineupRow { show_id: string; slot: number; billed_name: string; billing: string | null; artist_id: string | null }
@@ -160,6 +162,8 @@ export interface RecapData {
     artistDiversity: number
     artists: ArtistSummary
     venues: VenueSummary
+    /** One trusted flyer address per attended show that has one, oldest first (MAINT-08.4). */
+    flyers: string[]
   }
   community: {
     showsHeld: number
@@ -555,6 +559,7 @@ export function buildRecap(input: RecapInput): RecapData {
       artistDiversity: mine.length > 0 ? myArtists.unique.total / mine.length : 0,
       artists: myArtists,
       venues: venueSummary(myTally.venueCounts, venues, myTally.showsWithoutVenue),
+      flyers: mine.map((show) => show.poster_url).filter(isTrustedArtworkUrl),
     },
     community: {
       showsHeld: shows.length,

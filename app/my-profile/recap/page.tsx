@@ -15,6 +15,7 @@ import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { RecapStoryPlayer, generateCopySummary, toStoryRecap } from '@/components/recap/stories'
+import { RecapArtworkDialog } from '@/components/recap/RecapArtworkDialog'
 import { BadgeGallery, PersonalTab, RecapHero, SpendingPanel, type Load, type YearBadge } from '@/components/recap/RecapPersonal'
 import { CommunityTab } from '@/components/recap/RecapCommunity'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -64,6 +65,7 @@ export default function RecapPage() {
   const [badges, setBadges] = useState<Load<OwnBadges>>({ state: 'loading' })
   const [copySuccess, setCopySuccess] = useState(false)
   const [showStoryPlayer, setShowStoryPlayer] = useState(false)
+  const [showArtwork, setShowArtwork] = useState(false)
   // The tab survives a year change: switching years keeps the member on the view they were reading.
   const [tab, setTab] = useState<RecapTab>('personal')
 
@@ -201,7 +203,7 @@ export default function RecapPage() {
                     ) : (
                       <PersonalTab
                         data={recapData}
-                        hero={<RecapHero data={recapData} copied={copySuccess} onPlay={() => setShowStoryPlayer(true)} onCopy={handleCopySummary} />}
+                        hero={<RecapHero data={recapData} copied={copySuccess} onPlay={() => setShowStoryPlayer(true)} onCopy={handleCopySummary} onDownload={() => setShowArtwork(true)} />}
                         badges={badgePanel}
                         spending={spendingPanel}
                       />
@@ -230,6 +232,10 @@ export default function RecapPage() {
           </div>
         </FinancialPrivacyProvider>
       </ProfileShell>
+
+      {recapData && recapData.personal.totalShows > 0 && (
+        <RecapArtworkDialog open={showArtwork} onOpenChange={setShowArtwork} recap={recapData} displayName={profile.display_name} />
+      )}
 
       {showStoryPlayer && storyRecap && (
         <RecapStoryPlayer recap={storyRecap} onClose={() => setShowStoryPlayer(false)} />

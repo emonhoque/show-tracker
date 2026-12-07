@@ -69,6 +69,7 @@ import { COST_CATEGORIES } from '@/lib/costs'
 import { MERCH_CATEGORIES, PURCHASE_SOURCES } from '@/lib/merch'
 import { matchesSearch } from '@/lib/search'
 import { IdentitySpecimens } from './IdentitySpecimens'
+import { RecapArtworkSpecimen } from './RecapArtworkSpecimen'
 import { ResponsiveFrame } from './ResponsiveFrame'
 import { ThemeWorkshop } from './ThemeWorkshop'
 import { searchSample, syntheticMerch, syntheticStats } from './kit-data'
@@ -594,6 +595,10 @@ export function UiKit() {
 
         <Specimen label="Edit profile (local preview)">
           <ProfileEditorSpecimen />
+        </Specimen>
+
+        <Specimen label="Recap artwork export (made-up year, painted flyers, no requests)">
+          <RecapArtworkSpecimen />
         </Specimen>
 
         <Specimen label="Appearance picker (Settings layout)" className="max-w-3xl">
