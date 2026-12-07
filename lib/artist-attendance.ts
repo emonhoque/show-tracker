@@ -76,6 +76,5 @@ export function artistAttendanceTotals(shows: ReadonlyArray<{ lineup: readonly A
 /** Accounts and unclaimed historical names remain separate; claiming is handled by the existing ownership transfer. */
 export function attendeeKey(row: { user_id: string | null; name?: string | null }): string | null {
   if (row.user_id) return row.user_id
-  const name = row.name?.trim()
-  return name ? `legacy:${name}` : null
+  return row.name?.trim() ? `legacy:${row.name}` : null
 }

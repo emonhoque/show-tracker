@@ -111,7 +111,7 @@ const allow = (k, o, g, privs, into = ALLOW) => into.add(`${k} ${o} ${g} ${[...p
 const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follows', 'discord_release_posts', 'discord_rsvps', 'discord_user_mapping', 'merch_item_images', 'merch_items',
   'presale_guild_settings', 'presale_reminder_subscribers', 'presale_reminders', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
-for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', 'arwd') // trusted server operations; the private tables get nothing
+for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', t === 'user_badges' ? 'r' : 'arwd')
 allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inputs; no writes (MAINT-09.3a)
 // Artist attendance (MAINT-09): readable under row level security, written only by two server functions.
 const ATTENDANCE_TABLES = ['show_attendance_selections', 'show_attendance_entries', 'member_attendance_state']
@@ -145,9 +145,11 @@ const ROUTINES = {
   authenticated: ['public.get_registration_mode()', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
-    'public.set_my_expense_visibility(boolean)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])'],
+    'public.set_my_expense_visibility(boolean)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
+    'public.attendance_review_shows(uuid[])'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
-    'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, bigint, jsonb)', 'public.award_badges(uuid, bigint, jsonb)'],
+    'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
+    'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
@@ -283,7 +285,9 @@ const aclFactsBase = aclFacts(aclBase)
 rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pre-authentication registration-mode lookup, Auth runs only the hook, and the private tables are granted to no role',
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'anon').map((f) => f.text)) === JSON.stringify(['fn public.get_registration_mode() anon X']) &&
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
-  !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) && aclBase.rels.filter((r) => r.name.startsWith('private.')).length === 2)
+  !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
+  JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
+    JSON.stringify(['private.badge_input_epoch', 'private.registration_policy', 'private.registration_policy_audit']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -904,14 +908,19 @@ rec('LR-70', 'lineup writes through the Data API (MIG-034): 200 entries save and
   `first ${first.status}, 201 ${tooMany.status}, stale ${staleWrite.status}/${staleSame.status}, direct ${directInsert.status}/${directDelete.status}/${directJson.status}, admin ${adminDelete.status}`)
 
 psql(`insert into public.rsvps (show_id, user_id, status) values ('${AS}', '${siA.id}', 'going'), ('${AS}', '${uM.id}', 'going')`)
-const counters = (user) => rows(`select version, award_version from public.member_attendance_state where user_id = '${user}'`)[0] ?? { version: 0, award_version: 0 }
-const saveBody = (user, entryIds, over = {}) => ({ p_user: user, p_show_id: AS, p_custom: true, p_entry_ids: entryIds, p_lineup_revision: asRevision(), p_state_version: counters(user).version, p_award_version: counters(user).award_version, p_revoke: [], ...over })
+const counters = (user) => rows(`select version from public.member_attendance_state where user_id = '${user}'`)[0] ?? { version: 0 }
+const badgeEpoch = () => psql('select public.read_badge_input_epoch()')
+const saveBody = (user, entryIds, over = {}) => ({
+  p_user: user, p_show_id: AS, p_custom: true, p_entry_ids: entryIds, p_lineup_revision: asRevision(),
+  p_state_version: counters(user).version, p_badge_epoch: badgeEpoch(), p_evaluated_at: new Date().toISOString(),
+  p_revoke: [], ...over,
+})
 const serverRpc = (fn, body) => rest('/rpc/' + fn, { method: 'POST', body, key: SEC })
 const chosen = (user) => rows(`select entry_id from public.show_attendance_entries where user_id = '${user}' and show_id = '${AS}' order by entry_id`).map((r) => r.entry_id)
 const attempts = []
 for (const [who, token] of [['owner', siA.token], ['another member', uM.token], ['administrator', T], ['anonymous', undefined]]) {
   attempts.push([who, await rpc('save_attendance_selection', saveBody(siA.id, ids.slice(0, 1)), token)])
-  attempts.push([who, await rpc('award_badges', { p_user: siA.id, p_state_version: 0, p_awards: [{ badge_key: 'shows_100' }] }, token)])
+  attempts.push([who, await rpc('award_badges', { p_user: siA.id, p_badge_epoch: badgeEpoch(), p_awards: [{ badge_key: 'shows_100' }] }, token)])
   attempts.push([who, await rest('/show_attendance_selections', { method: 'POST', token, body: { user_id: siA.id, show_id: AS, reviewed_revision: 1 } })])
   attempts.push([who, await rest('/show_attendance_entries', { method: 'POST', token, body: { user_id: siA.id, show_id: AS, entry_id: ids[0] } })])
 }
@@ -947,21 +956,16 @@ rec('LR-72', 'conflicts and simultaneous requests: stale attendance and stale li
   `stale ${staleState.status}/${staleLineup.status}/${staleNoop.status}, saves ${racedSaves.map((r) => r.status).join()}, lineups ${racedLineups.map((r) => r.status).join()}`)
 
 // One side holds its transaction open on its own database session while the other runs through the Data API.
-const asServerSql = (body) => `begin; set local role service_role; ${body} select pg_sleep(1.5); commit;`
 const holdServer = async (body, apiCall) => {
-  const hold = psqlAsync(asServerSql(body))
-  await pause(500)
-  const started = Date.now()
-  const res = await apiCall()
-  const waited = Date.now() - started
-  await hold
-  return { res, waited }
+  const { observed, result } = await atBadgeWriteBoundary('set local role service_role; ' + body, apiCall)
+  return { res: result, blocked: observed }
 }
-const sqlSave = (b) => `select public.save_attendance_selection('${b.p_user}', '${b.p_show_id}', ${b.p_custom}, '{${b.p_entry_ids.join()}}', ${b.p_lineup_revision}, ${b.p_state_version}, ${b.p_award_version}, '${JSON.stringify(b.p_revoke)}');`
+const sqlSave = (b) => `select public.save_attendance_selection('${b.p_user}', '${b.p_show_id}', ${b.p_custom}, '{${b.p_entry_ids.join()}}', ${b.p_lineup_revision}, ${b.p_state_version}, '${b.p_badge_epoch}', '${b.p_evaluated_at}', '${JSON.stringify(b.p_revoke)}');`
 const kept = () => asEntries().map((e) => e.id)
 // (1) A lineup edit is in flight: a selection save made against the old lineup waits, then is refused.
-let inFlight = saveBody(siA.id, [kept()[1]])
-const editFirst = await holdWhile(uM.id, `select public.set_show_lineup('${AS}', '${JSON.stringify([...sent(), { name: 'Added While Choosing', position: 'Local' }])}', ${asRevision()});`,
+let inFlight = saveBody(siA.id, [kept()[1], kept()[2]])
+const editFirst = await atBadgeWriteBoundary(`set local role authenticated; select set_config('request.jwt.claim.sub', '${uM.id}', true);
+  select public.set_show_lineup('${AS}', '${JSON.stringify([...sent(), { name: 'Added While Choosing', position: 'Local' }])}', ${asRevision()});`,
   () => serverRpc('save_attendance_selection', inFlight))
 // (2) A selection save is in flight: a lineup edit waits for it, then applies; removing the chosen entry removes it from the selection.
 inFlight = saveBody(siA.id, [kept()[1]])
@@ -973,19 +977,137 @@ inFlight = saveBody(siA.id, [kept()[0]])
 const twoSaves = await holdServer(sqlSave(inFlight), () => serverRpc('save_attendance_selection', { ...inFlight, p_entry_ids: [kept()[2]] }))
 // (4) A badge is awarded while a removal list is being applied: the save waits, then must work the list out again.
 inFlight = saveBody(siA.id, [kept()[3]])
-const awardHeld = await holdServer(`select public.award_badges('${siA.id}', ${inFlight.p_state_version}, '[{"badge_key":"artist_fan","scope_year":2026}]');`,
+const awardHeld = await holdServer(`select public.award_badges('${siA.id}', '${inFlight.p_badge_epoch}', '[{"badge_key":"artist_fan","scope_year":2026}]');`,
   () => serverRpc('save_attendance_selection', inFlight))
 // (5) A selection is saved while an evaluation is awarding: the awards computed from the old selection are not written.
 inFlight = saveBody(siA.id, [kept()[3]])
-const lateAward = await holdServer(sqlSave(inFlight), () => serverRpc('award_badges', { p_user: siA.id, p_state_version: inFlight.p_state_version, p_awards: [{ badge_key: 'diverse_taste_5' }] }))
+const lateAward = await holdServer(sqlSave(inFlight), () => serverRpc('award_badges', { p_user: siA.id, p_badge_epoch: inFlight.p_badge_epoch, p_awards: [{ badge_key: 'diverse_taste_5' }] }))
 rec('LR-73', 'concurrency between real database sessions: a lineup edit makes a selection save wait and be refused; a selection save makes a lineup edit wait; a second save of the same member waits and is refused; a new award makes a save recompute its removals; a new selection makes an evaluation write nothing',
-  editFirst.res.status === 409 && message(editFirst.res) === 'lineup_changed' && editFirst.waited > 700 &&
-  saveHeld.res.status === 200 && saveHeld.waited > 700 && afterDrop.length === 0 &&
-  twoSaves.res.status === 409 && message(twoSaves.res) === 'attendance_changed' && twoSaves.waited > 700 &&
-  awardHeld.res.status === 409 && message(awardHeld.res) === 'badges_changed' && awardHeld.waited > 700 &&
-  lateAward.res.status === 200 && lateAward.res.json === false && lateAward.waited > 700 && Number(psql(`select count(*) from public.user_badges where badge_key = 'diverse_taste_5'`)) === 0,
-  `edit first ${editFirst.res.status} ${editFirst.waited} ms, save first ${saveHeld.res.status} ${saveHeld.waited} ms (left ${afterDrop.length}), two saves ${twoSaves.res.status}, award first ${awardHeld.res.status} ${message(awardHeld.res)}, late award ${lateAward.res.json}`)
-psql(`delete from public.shows where id = '${AS}'; delete from public.user_badges; delete from public.member_attendance_state`)
+  editFirst.result.status === 409 && message(editFirst.result) === 'lineup_changed' && editFirst.observed &&
+  saveHeld.res.status === 200 && saveHeld.blocked && afterDrop.length === 0 &&
+  twoSaves.res.status === 409 && message(twoSaves.res) === 'attendance_changed' && twoSaves.blocked &&
+  awardHeld.res.status === 409 && message(awardHeld.res) === 'badges_changed' && awardHeld.blocked &&
+  lateAward.res.status === 200 && lateAward.res.json === false && lateAward.blocked && Number(psql(`select count(*) from public.user_badges where badge_key = 'diverse_taste_5'`)) === 0,
+  `edit first ${editFirst.result.status}, save first ${saveHeld.res.status} (left ${afterDrop.length}), two saves ${twoSaves.res.status}, award first ${awardHeld.res.status} ${message(awardHeld.res)}, late award ${lateAward.res.json}`)
+const oldAward = await rest('/user_badges', { method: 'POST', key: SEC, body: { user_id: siA.id, badge_key: 'diverse_taste_5' } })
+rec('LR-74', 'the retired badge writer is refused through the real Data API after a customized selection',
+  oldAward.status === 403 && oldAward.json?.code === '42501' && Number(psql("select count(*) from public.user_badges where badge_key = 'diverse_taste_5'")) === 0,
+  `old insert ${oldAward.status}`)
+
+// Hold the exact transaction until PostgreSQL confirms the competing Data API session is blocked.
+async function atBadgeWriteBoundary(change, competing, finish = 'commit') {
+  const child = spawn('docker', ['exec', '-i', DB, 'psql', '-U', 'postgres', '-d', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1'])
+  let output = ''
+  let error = ''
+  const stopped = new Promise((resolve) => child.on('close', resolve))
+  child.stderr.on('data', (chunk) => { error += chunk })
+  const pid = new Promise((resolve, reject) => {
+    child.stdout.on('data', (chunk) => {
+      output += chunk
+      const match = /ready:(\d+)/.exec(output)
+      if (match) resolve(Number(match[1]))
+    })
+    child.once('error', reject)
+    stopped.then((code) => reject(new Error(`Badge transaction exited prematurely (${code})`)))
+  })
+  child.stdin.write(`begin; ${change} select 'ready:' || pg_backend_pid();\n`)
+  let pending
+  let observed = false
+  try {
+    const holder = await pid
+    pending = competing()
+    for (let i = 0; i < 50; i++) {
+      const waiters = psql(`select count(*) from pg_stat_activity a where ${holder} = any(pg_blocking_pids(a.pid))`)
+      if (Number(waiters) > 0) { observed = true; break }
+      await pause(50)
+    }
+  } finally {
+    child.stdin.end(`${finish};\n`)
+    if (await stopped !== 0) throw new Error('Badge transaction fixture failed: ' + error.slice(0, 220))
+  }
+  return { observed, result: await pending }
+}
+
+const supportingShow = 'd3400000-0000-4000-8000-000000000001'
+const raceArtist = 'd3400000-0000-4000-8000-000000000002'
+psql(`insert into public.shows(id, title, date_time, time_local, venue, city) values
+      ('${supportingShow}', 'Other Support Fixture', now() - interval '4 days', '20:00', 'Hall', 'City');
+    insert into public.rsvps(show_id, user_id, status) values ('${supportingShow}', '${siA.id}', 'not_going');
+    insert into public.artists(id, artist_name, spotify_id, is_active) values
+      ('${raceArtist}', 'Synthetic Badge Artist', '${'A'.repeat(22)}', false);
+    insert into public.user_badges(user_id, badge_key, unlocked_at, metadata) values
+      ('${siA.id}', 'diverse_taste_5', '2024-02-01T00:00Z', '{"preserve":true}');`)
+const earnedFixture = () => rows(`select * from public.user_badges where user_id = '${siA.id}' order by badge_key`)
+const originalAwards = JSON.stringify(earnedFixture())
+const originalSelection = chosen(siA.id).join()
+const proposedSave = () => saveBody(siA.id, [kept()[4]], { p_revoke: [{ badge_key: 'diverse_taste_5', scope_year: null }] })
+const writeRsvp = `update public.rsvps set status = 'going' where show_id = '${supportingShow}';`
+const writeSpotify = `update public.artists set spotify_id = '${'B'.repeat(22)}' where id = '${raceArtist}';`
+const retryable = saveBody(siA.id, [kept()[5]])
+const rollbackWrite = await atBadgeWriteBoundary(writeSpotify, () => serverRpc('save_attendance_selection', retryable), 'rollback')
+const afterRollback = chosen(siA.id).join()
+const inputRaces = []
+for (const write of [writeRsvp, writeSpotify, `update public.shows set date_time = now() where id = '${supportingShow}';`,
+  `insert into public.show_lineup(show_id, slot, billed_name, billing) values ('${supportingShow}', 0, 'Other Act', 'Headliner');`]) {
+  const proposed = proposedSave()
+  inputRaces.push(await atBadgeWriteBoundary(write, () => serverRpc('save_attendance_selection', proposed)))
+}
+const preserved = JSON.stringify(earnedFixture()) === originalAwards && chosen(siA.id).join() === afterRollback
+const reverseSave = saveBody(siA.id, [kept()[6]])
+const reversed = await atBadgeWriteBoundary(sqlSave(reverseSave), () => serverRpc('award_badges', {
+  p_user: siA.id, p_badge_epoch: reverseSave.p_badge_epoch, p_awards: [{ badge_key: 'artist_devotee' }],
+}))
+rec('LR-75', 'full-history writes are observed blocking the save; committed inputs invalidate it, a rolled-back input allows it, and selection first invalidates an award',
+  rollbackWrite.observed && rollbackWrite.result.status === 200 && afterRollback !== originalSelection && preserved &&
+  inputRaces.every(({ observed, result }) => observed && result.status === 409 && message(result) === 'badges_changed') &&
+  reversed.observed && reversed.result.json === false && JSON.stringify(earnedFixture()) === originalAwards,
+  `rollback ${rollbackWrite.result.status}, committed ${inputRaces.map(({ result }) => result.status)}, reverse ${reversed.result.json}`)
+const canonicalEntry = kept()[6]
+const linkArtist = await writeAs(uM.token, [
+  ...sent().map((entry) => entry.entry_id === canonicalEntry ? { ...entry, artist_id: raceArtist, same_act: true } : entry),
+  { name: 'Extra Review Fixture', position: 'Local' },
+], asRevision())
+const seriesFixture = 'd3400000-0000-4000-8000-000000000003'
+psql(`insert into public.show_series(id, name) values ('${seriesFixture}', 'Synthetic Series');
+  update public.shows set series_id = '${seriesFixture}' where id = '${AS}';
+  insert into public.legacy_identities(legacy_name, user_id, claimed_at) values ('Claim Fixture Alias', '${uM.id}', now());
+  insert into public.rsvps(show_id, name, status) values ('${AS}', 'Claim Fixture Alias', 'going');
+  insert into public.show_ticket_private(show_id, user_id, question_state, access_method) values
+    ('${AS}', '${siA.id}', 'answered', 'physical'), ('${AS}', '${uM.id}', 'answered', 'guest_list');`)
+const { createClient } = await import('@supabase/supabase-js')
+const { registerHooks } = await import('node:module')
+await import('../helpers/load-app-typescript.mjs')
+const { stubResolution } = await import('../helpers/tsx-loader.mjs')
+const localHook = registerHooks({ resolve(specifier, context, next) {
+  return stubResolution({
+    'server-only': '',
+    '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.localArtistSession',
+  }, specifier) ?? next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
+} })
+try {
+  globalThis.localArtistSession = { user: { id: siA.id }, supabase: createClient(API, PUB, {
+    auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: 'Bearer ' + siA.token } },
+  }) }
+  const { GET } = await import('../../app/api/artists/[id]/route.ts')
+  const response = await GET(new Request(API), { params: Promise.resolve({ id: raceArtist }) })
+  const body = await response.json()
+  const showCard = body.shows?.[0]
+  const other = await rpc('attendance_review_shows', { p_show_ids: [AS] }, uM.token)
+  rec('LR-76', 'artist detail uses real PostgREST relations and a real Auth session, shares claimed RSVP counts, and keeps ticket and review data owner-only',
+    linkArtist.status === 200 && response.status === 200 && response.headers.get('cache-control') === 'private, no-store' &&
+    body.stats?.personal.attended === 1 && body.stats?.community.attendances === 2 && showCard?.rsvps.going.length === 2 &&
+    showCard.series?.id === seriesFixture && showCard.myTicket.accessMethod === 'physical' && showCard.artistsSeenReview === true &&
+    !JSON.stringify(body).includes('guest_list') && other.status === 200 && other.json.length === 0,
+    `lineup ${linkArtist.status}, artist ${response.status}, other member review rows ${other.json?.length}`)
+} finally {
+  delete globalThis.localArtistSession
+  localHook.deregister()
+}
+psql(`delete from public.legacy_identities where legacy_name = 'Claim Fixture Alias'; delete from public.show_series where id = '${seriesFixture}';`)
+psql(`delete from public.shows where id = '${AS}';`)
+psql(`delete from public.shows where id = '${supportingShow}'; delete from public.artists where id = '${raceArtist}';`)
+
+psql('delete from public.user_badges; delete from public.member_attendance_state')
 
 // ---------------------------------------------------------------- Open
 const toOpen = await setMode(T, 'open', settings0.json.revision)

@@ -423,28 +423,35 @@ test('attendance feeds resolve every member identity with one restricted profile
   const claimed = uuid(1), duplicate = uuid(2), other = uuid(3)
   const photo = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/current.webp'
   let profileRequests = 0
+  const claimedDuplicate = uuid(90)
   handleRequest = (url, init) => {
+    if (url.pathname === '/rest/v1/rpc/claimed_duplicate_rsvps') {
+      return Response.json([{ rsvp_id: claimedDuplicate }], { headers: { 'Content-Range': '0-0/1' } })
+    }
     assert.equal(init.method, 'GET')
     if (url.pathname === '/rest/v1/shows') {
       return Response.json([
-        { id: show, title: 'One', rsvps: [
-          { user_id: claimed, name: 'historical claimed name', status: 'going' },
-          { user_id: duplicate, name: null, status: 'going' },
-          { user_id: null, name: 'legacy member', status: 'maybe' },
-          { user_id: member, name: null, status: 'not_going' },
-        ] },
-        { id: showTwo, title: 'Two', rsvps: [
-          { user_id: claimed, name: null, status: 'maybe' },
-          { user_id: other, name: null, status: 'going' },
-          { user_id: null, name: 'legacy member', status: 'going' },
-        ] },
-        { id: '10000000-0000-4000-8000-000000000010', title: 'Empty', rsvps: [] },
+        { id: show, title: 'One' }, { id: showTwo, title: 'Two' },
+        { id: '10000000-0000-4000-8000-000000000010', title: 'Empty' },
       ])
+    }
+    if (url.pathname === '/rest/v1/rsvps') {
+      const rows = [
+        { show_id: show, user_id: claimed, name: null, status: 'going' },
+        { show_id: show, user_id: duplicate, name: null, status: 'going' },
+        { show_id: show, user_id: null, name: 'historical claimed name', status: 'going', id: claimedDuplicate },
+        { show_id: show, user_id: null, name: 'legacy member', status: 'maybe' },
+        { show_id: show, user_id: member, name: null, status: 'not_going' },
+        { show_id: showTwo, user_id: claimed, name: null, status: 'maybe' },
+        { show_id: showTwo, user_id: other, name: null, status: 'going' },
+        { show_id: showTwo, user_id: null, name: 'legacy member', status: 'going' },
+      ].map((row, i) => ({ id: uuid(50 + i), ...row }))
+      return Response.json(rows, { headers: { 'Content-Range': '0-7/8' } })
     }
     assert.equal(url.pathname, '/rest/v1/profiles')
     profileRequests++
     // Only the attendance fields are requested, for the distinct UUIDs of every show at once.
-    assert.equal(url.searchParams.get('select'), 'id,display_name,avatar_url,username')
+    assert.equal(url.searchParams.get('select'), 'id,display_name,username,avatar_url')
     assert.deepEqual(url.searchParams.get('id').match(/^in\.\((.*)\)$/)[1].split(',').sort(),
       [claimed, duplicate, member, other].sort())
     // Even if the database returned more, none of it reaches the response.
@@ -453,7 +460,7 @@ test('attendance feeds resolve every member identity with one restricted profile
       { id: duplicate, display_name: 'Sam', avatar_url: null, email: 'leak@example.test' },
       { id: member, display_name: 'Viewer', avatar_url: null },
       { id: other, display_name: 'Pat', avatar_url: null },
-    ])
+    ], { headers: { 'Content-Range': '0-3/4' } })
   }
   const response = await getUpcomingShows()
   assert.equal(response.status, 200)
@@ -497,8 +504,11 @@ test('UI Kit attendance fixtures are synthetic and cover each presentation case'
 
 test('attendance feeds skip the profile lookup when no response belongs to a member', async () => {
   handleRequest = (url) => {
-    assert.equal(url.pathname, '/rest/v1/shows')
-    return Response.json([{ id: show, rsvps: [{ user_id: null, name: 'legacy member', status: 'going' }] }])
+    if (url.pathname === '/rest/v1/shows') return Response.json([{ id: show }])
+    if (url.pathname === '/rest/v1/rpc/claimed_duplicate_rsvps') return Response.json([], { headers: { 'Content-Range': '*/0' } })
+    assert.equal(url.pathname, '/rest/v1/rsvps')
+    return Response.json([{ id: uuid(80), show_id: show, user_id: null, name: 'legacy member', status: 'going' }],
+      { headers: { 'Content-Range': '0-0/1' } })
   }
   const [only] = await (await getUpcomingShows()).json()
   assert.deepEqual(only.rsvps.going, [identity('Legacy Member')])
@@ -879,14 +889,17 @@ test('profile edits reject unauthenticated, foreign-owner, role, and invalid nam
 })
 
 test('renaming a profile keeps the existing avatar and existing RSVP ownership and display casing', async () => {
+  globalThis.routeTestSession.supabase = client
   let current = { display_name: 'Fixture Member', avatar_url: 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/photo.webp' }
   handleRequest = (url, init) => {
+    if (url.pathname === '/rest/v1/rpc/claimed_duplicate_rsvps') return Response.json([], { headers: { 'Content-Range': '*/0' } })
+    if (url.pathname === '/rest/v1/show_ticket_status') return Response.json([])
     if (url.pathname.endsWith('/rsvps')) {
       assert.equal(init.method, 'GET')
       return Response.json([
-        { user_id: member, name: 'historical name', status: 'going' },
-        { user_id: null, name: 'legacy member', status: 'maybe' },
-      ])
+        { id: uuid(80), show_id: show, user_id: member, name: 'historical name', status: 'going' },
+        { id: uuid(81), show_id: show, user_id: null, name: 'legacy member', status: 'maybe' },
+      ], { headers: { 'Content-Range': '0-1/2' } })
     }
     assert.equal(url.pathname, '/rest/v1/profiles')
     if (url.searchParams.get('id') === 'in.(' + member + ')') {

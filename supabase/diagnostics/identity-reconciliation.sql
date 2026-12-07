@@ -45,13 +45,14 @@ strings as (
   union select raw from legacy_names
   union select display_name from public.profiles
 ),
--- `key` is the application's own name key (lib/artist-attendance.ts: NFC, trim, collapse whitespace, lowercase).
+-- `key` mirrors the application (NFC, JavaScript whitespace, ASCII case) on both sides of the MIG-034 upgrade.
 -- `loose` also drops punctuation and spaces; it only ever produces ambiguous findings.
 keys as (
   select raw, key, translate(key, ' !"#$%&''()*+,-./:;<=>?@[\]^_`{|}~‘’“”–—·•', '') as loose
     from (
-      select raw, lower(btrim(regexp_replace(normalize(raw, NFC),
-               '[\t\n\v\f\r    -     　﻿]+', ' ', 'g'))) as key
+      select raw, translate(btrim(regexp_replace(normalize(raw, NFC) collate "C",
+               '[\t\n\v\f\r    -     　﻿]+', ' ', 'g')),
+               'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') collate "C" as key
         from strings
        where raw is not null
     ) normalized

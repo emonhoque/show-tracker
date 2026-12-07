@@ -58,6 +58,8 @@ export async function attendanceApplicationChecks(db, ok) {
   const { POST: previewRoute } = await import('../../app/api/shows/[id]/attendance/preview/route.ts')
   const { GET: recap } = await import('../../app/api/recap/route.ts')
   const { GET: summary } = await import('../../app/api/costs/summary/route.ts')
+  const { GET: artistRoute } = await import('../../app/api/artists/[id]/route.ts')
+  const { GET: pastRoute } = await import('../../app/api/shows/past/route.ts')
   const { fetchAttendance } = await import('../../lib/dashboard/queries.ts')
   const { readMemberProfile } = await import('../../lib/member-profile-read.ts')
   const { evaluateAndUnlockBadges } = await import('../../lib/badges.ts')
@@ -178,7 +180,7 @@ export async function attendanceApplicationChecks(db, ok) {
       assert.deepEqual([refused.status, refused.body.reason, refused.body.badges.map((b) => b.key).sort()], [409, 'badges', removed])
     }
     assert.deepEqual(await held(), earned)
-    assert.equal((await put(4, { ...empty, acknowledged })).status, 200)
+    assert.equal((await put(4, { ...empty, acknowledged, confirmation: warned.body.confirmation })).status, 200)
     const after = await held()
     assert.deepEqual(after, earned.filter((k) => !removed.includes(k)))
     await evaluateAndUnlockBadges(ALEX)
@@ -215,7 +217,119 @@ export async function attendanceApplicationChecks(db, ok) {
     const grown = (await getSheet(2)).body
     assert.deepEqual(grown.artists.filter((a) => a.isNew).map((a) => a.name), ['Late Addition'])
     assert.ok(!grown.artists.find((a) => a.name === 'Late Addition').selected)
-    ok('an artist added after a customization is shown as new and does not count', true)
+    const pastCard = async (n) => (await read(await pastRoute(request('/api/shows/past')))).body.shows.find((row) => row.id === show(n))
+    assert.equal((await pastCard(2)).artistsSeenReview, true)
+    assert.equal((await pastCard(4)).artistsSeenReview, undefined, 'default attendance needs no review')
+    signIn(BEA)
+    assert.equal((await pastCard(2)).artistsSeenReview, undefined, 'the indicator is owner only')
+    signIn(ALEX)
+    assert.equal((await put(2, { ...(await choose(2, [], false)), acknowledged: [] })).status, 200)
+    assert.equal((await pastCard(2)).artistsSeenReview, undefined)
+    ok('a later artist addition marks the owner action and sheet; default, other users and Reset have no marker', true)
+
+    // -- A competing full-history write after the real removal calculation but before the write RPC -----------------
+    await db.query(`insert into shows(id, title, date_time, time_local, venue, city) values
+      ($1, 'Fixture Supporting Show', '2026-05-01T01:00:00Z', '21:00', 'Hall', 'City')`, [show(5)])
+    await db.query("insert into show_lineup(show_id, slot, billed_name, billing, artist_id) values ($1, 0, 'Act 1', 'Headliner', $2)", [show(5), artist(4)])
+    await db.query("insert into rsvps(show_id, user_id, status) values ($1, $2, 'not_going')", [show(5), ALEX])
+    await db.query(`update user_badges set unlocked_at = '2024-01-01T00:00:00Z', metadata = '{"preserve":true}'
+      where user_id = $1 and badge_key = 'secret_big_fx'`, [ALEX])
+    const awardRow = () => q("select * from user_badges where user_id = $1 and badge_key = 'secret_big_fx'", [ALEX])
+    const originalAward = await awardRow()
+    assert.equal(originalAward.length, 1)
+    const service = globalThis.permissionAdmin
+    const oldWriter = await service.from('user_badges').insert({ user_id: ALEX, badge_key: 'shows_100' })
+    assert.equal(oldWriter.error?.code, '42501')
+    const raceSave = async (mutate, changedAward = false) => {
+      const initialSelection = await selections()
+      const proposal = await choose(4, [])
+      const warning = (await preview(4, proposal)).body
+      assert.ok(warning.badges.some((badge) => badge.key === 'secret_big_fx'))
+      let fenced = false
+      let attempted = false
+      let protectedAward
+      globalThis.permissionAdmin = {
+        from: (...args) => service.from(...args),
+        rpc: async (name, ...args) => {
+          if (name !== 'save_attendance_selection' || attempted) return service.rpc(name, ...args)
+          attempted = true
+          await api.idle()
+          await mutate()
+          protectedAward = await awardRow()
+          const result = await service.rpc(name, ...args)
+          fenced = result.error?.message === 'badges_changed'
+          assert.deepEqual(await awardRow(), protectedAward, 'the stale RPC must not delete even transiently')
+          return result
+        },
+      }
+      try {
+        const result = await put(4, {
+          ...proposal, confirmation: warning.confirmation,
+          acknowledged: warning.badges.map(({ key, scope_year }) => ({ key, scope_year })),
+        })
+        assert.deepEqual([result.status, result.body.reason, fenced], [409, 'badges', true])
+        assert.equal(result.body.badges.some((badge) => badge.key === 'secret_big_fx'), changedAward)
+        if (changedAward) assert.notEqual(result.body.confirmation, warning.confirmation)
+        assert.equal(await selections(), initialSelection)
+        assert.deepEqual(await awardRow(), protectedAward)
+        if (!changedAward) assert.deepEqual(protectedAward, originalAward)
+      } finally { globalThis.permissionAdmin = service }
+    }
+    await raceSave(() => db.query('update artists set spotify_id = $2 where id = $1', [artist(4), 'C'.repeat(22)]))
+    await db.query('update artists set spotify_id = $2 where id = $1', [artist(4), 'S'.repeat(22)])
+    await raceSave(() => db.query("update rsvps set status = 'going' where show_id = $1", [show(5)]))
+    await db.query("update rsvps set status = 'not_going' where show_id = $1", [show(5)])
+    await raceSave(() => db.query("update secret_badge_definitions set spotify_id = $1 where key = 'secret_big_fx'", ['D'.repeat(22)]))
+    await db.query("update secret_badge_definitions set spotify_id = $1 where key = 'secret_big_fx'", ['S'.repeat(22)])
+    await db.query("update rsvps set status = 'going' where show_id = $1", [show(5)])
+    await db.query("update show_lineup set artist_id = null where show_id = $1", [show(5)])
+    await raceSave(() => db.query('update show_lineup set artist_id = $2 where show_id = $1', [show(5), artist(4)]))
+    await db.query("update shows set date_time = '2099-05-01T01:00:00Z' where id = $1", [show(5)])
+    await raceSave(() => db.query("update shows set date_time = '2026-05-01T01:00:00Z' where id = $1", [show(5)]))
+    await db.query('delete from shows where id = $1', [show(5)])
+    await raceSave(() => db.query(`update user_badges set unlocked_at = '2024-02-01T00:00:00Z', metadata = '{"revised":true}'
+      where user_id = $1 and badge_key = 'secret_big_fx'`, [ALEX]), true)
+    ok('concurrent Spotify, RSVP, definition, other lineup/date and award changes preserve the actual earned row and require fresh consent', true)
+
+    // -- Confirmed identity projection through artist stats and the actual returned cards ----------------------------
+    await db.query(`insert into legacy_identities(legacy_name, user_id, claimed_at) values
+      ('Earlier Fixture Alias', $1, now()), ('Other Fixture Alias', $1, now()), ('True Unclaimed', null, null)`, [BEA])
+    await db.query(`insert into rsvps(show_id, name, status) values
+      ($1, 'Earlier Fixture Alias', 'going'), ($1, 'Other Fixture Alias', 'going'),
+      ($1, 'Fixture 1', 'going'), ($1, 'True Unclaimed', 'going')`, [show(1)])
+    const artistPage = async () => read(await artistRoute(request('/api/artists/fixture'), params(artist(1))))
+    const first = await artistPage()
+    assert.equal(first.status, 200, JSON.stringify(logs.slice(-2)))
+    assert.deepEqual([first.body.stats.community.attendances, first.body.shows[0].rsvps.going.length], [4, 4])
+    assert.equal(first.body.stats.personal.attended, 1)
+    assert.equal(first.body.shows[0].rsvps.going.filter((r) => r.displayName === 'Fixture 1').length, 2)
+    await db.query("update rsvps set status = 'maybe' where show_id = $1 and user_id = $2", [show(1), BEA])
+    const conflicting = await artistPage()
+    assert.deepEqual([conflicting.body.stats.community.attendances, conflicting.body.shows[0].rsvps.going.length, conflicting.body.shows[0].rsvps.maybe.length], [3, 3, 1])
+    assert.equal((await pastCard(1)).rsvps.going.length, 3)
+    ok('artist statistics and show cards share the confirmed-identity projection; conflicting account status wins', true)
+
+    await db.query(`insert into shows(id, title, date_time, time_local, venue, city)
+      values ($1, 'Unicode Fixture', '2026-05-02T01:00:00Z', '21:00', 'Hall', 'City')`, [show(6)])
+    await db.query(`insert into show_lineup(show_id, slot, billed_name, billing) values
+      ($1, 0, 'ΟΣ', 'Headliner'), ($1, 1, 'οσ', 'Support'), ($1, 2, 'ος', 'Support'),
+      ($1, 3, 'İ', 'Support'), ($1, 4, 'i̇', 'Support'),
+      ($1, 5, 'Café  A', 'Local'), ($1, 6, 'Café A', 'Local')`, [show(6)])
+    await db.query("insert into rsvps(show_id, user_id, status) values ($1, $2, 'going')", [show(6), ALEX])
+    const unicode = (await getSheet(6)).body
+    assert.equal(unicode.artists.length, 6, 'NFC and whitespace agree without merging different sigma or dotted-I variants')
+    assert.equal(unicode.artists.find((artist) => artist.name === 'ΟΣ').entryIds.length, 1)
+    const beforeUnicode = (await figures()).unique
+    assert.equal((await put(6, { ...(await choose(6, unicode.artists[0].entryIds)), acknowledged: [] })).status, 200)
+    assert.deepEqual((await figures()).unique, beforeUnicode.map((n) => n - 5))
+    const { readLineups, readOverrides, readSelections } = await import('../../lib/statistics-read.ts')
+    const { entriesSeen } = await import('../../lib/artist-attendance.ts')
+    const lineup = await readLineups(service, [show(6)])
+    const fromPublic = (await readOverrides(globalThis.permissionSession.supabase, [show(6)])).get(show(6)).get(ALEX)
+    const fromBadgeEvaluator = (await readSelections(service, ALEX)).get(show(6))
+    assert.deepEqual(entriesSeen(lineup, fromPublic).map((row) => row.billed_name), ['ΟΣ'])
+    assert.deepEqual(entriesSeen(lineup, fromBadgeEvaluator), entriesSeen(lineup, fromPublic))
+    ok('explicit Unicode partial selection stays partial in PostgreSQL and private badge, Home, Recap and member readers', true)
 
     // -- Years of history ------------------------------------------------------------------------------------------
     await db.exec(`insert into shows(id, title, date_time, time_local, venue, city)

@@ -389,8 +389,10 @@ test('leaderboard: members link by account; unclaimed history and members withou
   assert.equal(byName.Member.userId, null, 'an account without a profile is not linked')
   assert.equal(byName['Legacy Lee'].userId, null)
   assert.equal(byName['Legacy Lee'].historical, true)
-  assert.equal(byName['Legacy Lee'].totalShows, 1, 'the same legacy name twice on one show is one attendance')
-  assert.equal(data.community.attendees, 4)
+  assert.equal(byName['Legacy Lee'].totalShows, 1)
+  assert.equal(data.community.leaderboard.filter((entry) => entry.displayName === 'Legacy Lee').length, 2,
+    'different stored historical identities can have identical display text')
+  assert.equal(data.community.attendees, 5)
 })
 
 test('community: streaks, solos and diversity follow each member; the trend chart lists at most eight', () => {

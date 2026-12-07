@@ -101,7 +101,7 @@ test('the Artists Seen sheet', async (t) => {
   const checked = () => [...document.querySelectorAll('[role="dialog"] input[type="checkbox"]')].filter((el) => el.checked).length
 
   /** Renders the action and answers the routes from `script`, recording every request. */
-  const mount = async ({ sheet = () => sheetOf(), preview = () => ({ badges: [] }), save = () => ({ stateVersion: 6 }) } = {}) => {
+  const mount = async ({ needsReview, sheet = () => sheetOf(), preview = () => ({ badges: [] }), save = () => ({ stateVersion: 6 }) } = {}) => {
     const sent = []
     const request = async (url, init = {}) => {
       const method = init.method ?? 'GET'
@@ -113,7 +113,7 @@ test('the Artists Seen sheet', async (t) => {
     }
     const container = document.getElementById('root')
     const reactRoot = createRoot(container)
-    await act(async () => reactRoot.render(createElement(ArtistsSeen, { showId: 'show-1', request })))
+    await act(async () => reactRoot.render(createElement(ArtistsSeen, { showId: 'show-1', request, needsReview })))
     return {
       sent,
       open: () => click(button('Artists Seen')),
@@ -128,6 +128,26 @@ test('the Artists Seen sheet', async (t) => {
       assert.equal(view.sent.length, 0)
       await view.open()
       assert.match(text(), /Which artists did you see\?/)
+      await view.unmount()
+    })
+
+    await t.test('a new artist marks the closed action with an accessible description until saved', async () => {
+      const view = await mount({
+        needsReview: true,
+        sheet: () => sheetOf({ custom: true, artists: [artist('Late Addition', 1, { selected: false, isNew: true })] }),
+      })
+      const action = button('Artists Seen')
+      action.focus()
+      assert.equal(document.activeElement, action)
+      assert.match(document.getElementById(action.getAttribute('aria-describedby')).textContent, /Lineup changed/)
+      assert.equal(action.querySelectorAll('svg[aria-hidden=true]').length, 2)
+      assert.equal(view.sent.length, 0)
+      await view.open()
+      assert.match(text(), /added to this lineup/)
+      await click(row('Late Addition'))
+      await click(button('Save'))
+      assert.equal(action.getAttribute('aria-describedby'), null)
+      assert.equal(action.querySelectorAll('svg').length, 1)
       await view.unmount()
     })
 
@@ -203,7 +223,8 @@ test('the Artists Seen sheet', async (t) => {
 
     await t.test('badge removals are shown first, and only the shown list is accepted', async () => {
       const badges = [{ key: 'diverse_taste_5', scope_year: null, name: 'Sample Taste', description: 'See 5 artists' }, { key: 'artist_fan', scope_year: 2025, name: 'Sample Fan', description: '' }]
-      const view = await mount({ preview: () => ({ badges }) })
+      const confirmation = 'a'.repeat(64)
+      const view = await mount({ preview: () => ({ badges, confirmation }) })
       await view.open()
       await click(button('Clear all'))
       await click(button('Save'))
@@ -215,6 +236,7 @@ test('the Artists Seen sheet', async (t) => {
       await click(button('Save and remove badges'))
       const put = view.sent.find((s) => s.method === 'PUT')
       assert.deepEqual(put.body.acknowledged, [{ key: 'diverse_taste_5', scope_year: null }, { key: 'artist_fan', scope_year: 2025 }])
+      assert.equal(put.body.confirmation, confirmation)
       assert.deepEqual([put.body.custom, put.body.entryIds], [true, []])
       await view.unmount()
     })

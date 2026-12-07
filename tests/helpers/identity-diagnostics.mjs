@@ -79,7 +79,7 @@ export async function identityDiagnosticChecks(db, ok) {
     JSON.stringify(found('unresolved_artist').map((row) => row.subject)))
   const larks = one('artist_spelling_variants', 'info', 'the larks')
   ok('spelling variants keep every original billed name', JSON.stringify([...larks.original_names].sort()) === '["THE LARKS","The   Larks","The Larks"]')
-  ok('composed and decomposed spellings are reported as one name', one('artist_spelling_variants', 'info', 'åsa berg')?.original_names.length === 2)
+  ok('composed and decomposed spellings are reported as one name', one('artist_spelling_variants', 'info', 'Åsa berg')?.original_names.length === 2)
   ok('a stored Spotify ID makes an unresolved match confirmed, whatever the billed name',
     one('unresolved_matches_identity', 'confirmed', 'billed otherwise')?.refs[0].includes(artist(4)))
   ok('one identity with the same name is a candidate only', one('unresolved_matches_identity', 'candidate', 'aurora vale') &&

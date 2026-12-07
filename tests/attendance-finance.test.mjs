@@ -114,7 +114,8 @@ const handler = async (url, init) => {
   }
   if (table === 'rpc/member_badges') return Response.json([])
   // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
-  if (table === 'rpc/claimed_duplicate_rsvps') return respond([], 200, '')
+  if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows') return respond([], 200, '', 0)
+  if (table === 'rpc/read_badge_input_epoch') return Response.json('0')
   if (table === 'rpc/attendance_overrides') {
     const wanted = new Set(JSON.parse(init.body).p_show_ids)
     const rows = store.show_attendance_selections

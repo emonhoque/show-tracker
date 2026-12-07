@@ -48,8 +48,10 @@ export function pgliteApi(db, { cap = 2 } = {}) {
           const filters = (alias, embedded) => {
             const result = []
             for (const [field, value] of url.searchParams) {
-              if (['select', 'order', 'limit', 'offset'].includes(field) || field.startsWith('rsvps.') !== embedded) continue
-              const col = `${alias}.${ident(embedded ? field.slice(6) : field)}`
+              if (['select', 'order', 'limit', 'offset'].includes(field)) continue
+              const [relation, column] = field.split('.')
+              if (column ? relation !== embedded : embedded) continue
+              const col = `${alias}.${ident(column ?? relation)}`
               const [, negation, op, arg] = /^(not\.)?(\w+)\.(.*)$/.exec(value)
               let clause
               if (op === 'in') clause = `${col} in (${arg.slice(1, -1).split(',').map((v) => bind(v.replace(/^"|"$/g, ''))).join(',')})`
@@ -61,20 +63,34 @@ export function pgliteApi(db, { cap = 2 } = {}) {
             return result
           }
           const selection = url.searchParams.get('select') ?? '*'
-          const where = filters('t', false)
+          const where = filters('t', null)
           const projection = selection.split(/,(?![^()]*\))/).map((field) => {
             if (field.startsWith('rsvps')) {
-              const inner = filters('r', true)
+              const inner = filters('r', 'rsvps')
               const predicate = ['r.show_id = t.id', ...inner].join(' and ')
               if (field.includes('!inner')) where.push(`exists (select 1 from public.rsvps r where ${predicate})`)
               const cols = field.match(/\((.*)\)/)[1].split(',')
               return `(select coalesce(jsonb_agg(jsonb_build_object(${cols.flatMap((c) => [`'${c}'`, `r.${ident(c)}`]).join(',')})), '[]') from public.rsvps r where ${predicate}) as rsvps`
             }
             if (field.startsWith('artists(')) return `(select jsonb_build_object('spotify_id', a.spotify_id, 'image_url', a.image_url) from public.artists a where a.id = t.artist_id) as artists`
+            if (field.startsWith('series:show_series(')) {
+              const cols = field.match(/\((.*)\)/)[1].split(',')
+              return `(select to_jsonb(s) from (select ${cols.map(ident).join(',')} from public.show_series where id = t.series_id) s) as series`
+            }
+            const related = /^(show_ticket_status|show_ticket_private)\((.+)\)$/.exec(field)
+            if (related) {
+              const [, relation, columns] = related
+              const where = ['r.show_id = t.id', ...filters('r', relation)].join(' and ')
+              return `(select coalesce(jsonb_agg(to_jsonb(tickets)), '[]') from (
+                select ${columns.split(',').map(ident).join(',')} from public.${ident(relation)} r where ${where}
+              ) tickets) as ${ident(relation)}`
+            }
             return field === '*' ? 't.*' : `t.${ident(field)}`
           }).join(',')
           const predicate = where.length ? `where ${where.join(' and ')}` : ''
-          count = Number((await db.query(`select count(*) as n from public.${ident(table)} t ${predicate}`, params)).rows[0].n)
+          count = Number((await db.query(`select count(*) as n from (
+            select ${projection} from public.${ident(table)} t ${predicate}
+          ) selected`, params)).rows[0].n)
           const order = url.searchParams.get('order')?.split(',').map((s) => {
             const [column, direction, nulls] = s.split('.')
             return `t.${ident(column)} ${direction === 'desc' ? 'desc' : 'asc'} ${nulls === 'nullsfirst' ? 'nulls first' : 'nulls last'}`

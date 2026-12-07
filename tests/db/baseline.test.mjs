@@ -1001,7 +1001,7 @@ await as('authenticated', BOB, async () => {
 await as('authenticated', MAL, async () => { await fails('a non-member cannot record attendance on a past show', 'select public.set_my_rsvp($1, $2)', [PAST, 'going'], /Show not found|P0002/) })
 await as('anon', null, async () => { await expectError('anon cannot call set_my_rsvp for a past show', `select public.set_my_rsvp('${PAST}', 'going')`, /permission denied/) })
 ok('no RSVP or ticket row exists for a non-member', (await tcount('rsvps', `show_id = '${PAST}' and user_id = '${MAL}'`)) === 0)
-// Documented boundary: direct table writes are not validated by the function (no trigger, no definer bypass).
+// Direct table writes are outside the function's status validation; the statement trigger only guards badge inputs.
 await as('authenticated', ALEX, async () => {
   await db.query(`update public.rsvps set status = 'maybe' where show_id = $1 and user_id = auth.uid()`, [PAST])
   ok('documented limit: a direct table write is outside the function guarantee (the app never writes RSVPs directly)', await myRsvp(PAST) === '[{"status":"maybe"}]')
@@ -1009,7 +1009,8 @@ await as('authenticated', ALEX, async () => {
 })
 ok('set_my_rsvp remains SECURITY INVOKER with a fixed search_path after the validation change',
   JSON.stringify(await q(`select prosecdef, proconfig from pg_proc where oid = 'public.set_my_rsvp(uuid,text)'::regprocedure`)) === JSON.stringify([{ prosecdef: false, proconfig: ['search_path=""'] }]) &&
-  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.rsvps'::regclass and not tgisinternal`))[0].c === 0)
+  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.rsvps'::regclass
+    and not tgisinternal and tgfoid <> 'private.bump_badge_input_epoch()'::regprocedure`))[0].c === 0)
 
 // -- Show and account deletion; show duplication shape
 await as('authenticated', ALEX, async () => { await save(T2, 'secured') })

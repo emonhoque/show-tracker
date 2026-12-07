@@ -27,6 +27,16 @@ export async function attendanceUpgradeChecks(db, migrations, fingerprint, ok) {
   })
   const before = await records()
   const lineupRows = (await q('select count(*)::int c from public.show_lineup'))[0].c
+  const [first] = (await db.query('select show_id, slot, billed_name from public.show_lineup order by show_id, slot limit 1')).rows
+  await db.query("update public.show_lineup set billed_name = 'Mismatched Upgrade Fixture' where show_id = $1 and slot = $2", [first.show_id, first.slot])
+  const refused = await db.exec(migrations[0].sql).then(() => false, (error) => error.code === '23514' && /align by slot/.test(error.message))
+  await db.exec('rollback').catch(() => {})
+  await db.query('update public.show_lineup set billed_name = $3 where show_id = $1 and slot = $2', [first.show_id, first.slot, first.billed_name])
+  ok('MIG-034 refuses billing/lineup drift before assigning IDs, leaving the pre-upgrade schema intact', refused && await records() === before)
+  await db.exec('begin; set local role service_role')
+  const oldAward = await db.exec("insert into public.user_badges(user_id, badge_key) select id, 'upgrade_fixture' from public.profiles limit 1")
+  await db.exec('rollback')
+  ok('the prior schema permits the retired direct award writer, with rollback of the test fixture', Boolean(oldAward))
   for (const { file, sql } of migrations) {
     const schema = await fingerprint()
     let aborted = false
@@ -411,6 +421,11 @@ export async function attendanceDatabaseChecks(db, ok) {
   ok('the account RSVP takes precedence for all claimed spellings, even with a conflicting status; unclaimed and display-name matches stay distinct',
     sorted(duplicates.map((r) => r.rsvp_id)) === sorted([named.claimed, named.alias, named.conflict]))
   ok('nothing is changed or deleted', JSON.stringify(await q('select * from rsvps order by id')) === rsvpsBefore)
+  await db.query('delete from public.rsvps where show_id = $1 and user_id = $2', [show(7), ALEX])
+  await db.query("update public.rsvps set status = 'maybe' where id = $1", [named.alias])
+  const aliasOnly = await member(BEA, () => q('select * from public.claimed_duplicate_rsvps($1)', [[show(7)]]))
+  ok('with only claimed aliases on that show the Going row takes precedence without publishing the claim',
+    aliasOnly.length === 1 && aliasOnly[0].rsvp_id === named.alias)
   ok('an account without a profile gets no duplicate list', (await member(OUTSIDER, () => q('select * from public.claimed_duplicate_rsvps($1)', [[show(7)]]))).length === 0)
 
   // -- Deletion and configuration ----------------------------------------------------------------------------------

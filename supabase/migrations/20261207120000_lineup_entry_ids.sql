@@ -20,6 +20,29 @@
 
 begin;
 
+-- Entry IDs are copied into billing by slot. Refuse a drifted upgrade before assigning any IDs by position.
+lock table public.shows, public.show_lineup in share row exclusive mode;
+do $$
+begin
+  if exists (
+    with billed as (
+      select s.id as show_id, e.pos - 1 as slot, btrim(e.value ->> 'artist') as name,
+             nullif(e.value ->> 'artist_id', '') as artist_id
+        from public.shows s
+       cross join lateral jsonb_array_elements(case when jsonb_typeof(s.show_artists) = 'array'
+         then s.show_artists else '[]'::jsonb end) with ordinality e(value, pos)
+       where jsonb_typeof(e.value) = 'object' and btrim(e.value ->> 'artist') <> ''
+    )
+    select 1 from billed b full join public.show_lineup l on l.show_id = b.show_id and l.slot = b.slot
+     where b.show_id is null or l.show_id is null
+        or b.name collate "C" is distinct from btrim(l.billed_name) collate "C"
+        or b.artist_id is distinct from l.artist_id::text
+  ) then
+    raise exception using errcode = '23514', message = 'Normalized lineups and billing must align by slot before assigning entry IDs.';
+  end if;
+end;
+$$;
+
 alter table public.shows add column lineup_revision integer not null default 0;
 comment on column public.shows.lineup_revision is
   'Increases on every change to the lineup. A save that changes the lineup must name the current value.';
