@@ -90,7 +90,7 @@ async function mount(t, loadPage, routes, run, storage = {}, viewportWidth = 390
   class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return [] } }
   const mediaListeners = new Set()
   const globals = {
-    window, document: window.document, Element: window.Element, HTMLElement: window.HTMLElement, Node: window.Node,
+    window, document: window.document, Element: window.Element, HTMLElement: window.HTMLElement, Node: window.Node, NodeFilter: window.NodeFilter,
     IS_REACT_ACT_ENVIRONMENT: true, getComputedStyle: window.getComputedStyle.bind(window),
     requestAnimationFrame: window.requestAnimationFrame.bind(window), cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
     matchMedia: (query) => ({
@@ -1328,6 +1328,125 @@ test('Lineup drag handle: releasing over another row moves the entry there once,
     await pointer('pointerup', 250)
     assert.deepEqual(order(), [lineupId(5), lineupId(6), lineupId(4)])
     assert.equal(handle().getAttribute('aria-hidden'), 'true', 'a pointer shortcut; the menu is the accessible way')
+  })
+})
+
+// ---- Edit Show opening, Cancel and reopening (MAINT-09.7) ------------------------------------------------------------
+
+const editId = '60000000-0000-4000-8000-000000000001'
+const editSeries = { id: '60000000-0000-4000-8000-000000000002', name: 'Fixture Tour', show_count: 1, first_date: '2099-01-01T00:00:00Z', last_date: '2099-01-01T00:00:00Z' }
+const persistedShow = {
+  id: editId, title: 'Saved Title', date_time: '2099-06-10T00:00:00Z', time_local: '20:00', city: 'Saved City', venue: 'Saved Venue', venue_id: null,
+  ticket_url: 'https://example.test/tickets', ticket_provider: null, google_photos_url: null, poster_url: 'https://blob.example.test/saved.png',
+  notes: 'Saved notes', series_id: null, series: null, lineup_revision: 3, show_artists: savedLineup,
+}
+
+async function showEditor(t, extraRoutes, run, listCopy = { ...persistedShow, title: 'Older list copy' }) {
+  // As on the real pages, every click hands over the list's same object, which can be older than what is saved.
+  const server = { show: persistedShow, writes: [] }
+  const load = async () => {
+    const { useShowManagement } = await import(new URL('components/ShowManagement.tsx', root).href)
+    const Host = () => {
+      const management = useShowManagement({ onChanged() {} })
+      return createElement('div', null,
+        createElement('button', { type: 'button', onClick: () => management.editShow(listCopy) }, 'Open editor'),
+        management.dialogs)
+    }
+    return { default: Host }
+  }
+  await mount(t, load, {
+    [`/api/shows/${editId}`]: (init) => {
+      if (init?.method && init.method !== 'GET') server.writes.push(init.method)
+      return json(server.show)
+    },
+    '/api/series': () => json({ series: [editSeries] }),
+    '/api/upload-poster': () => { server.writes.push('upload'); return json({ url: 'https://blob.example.test/new.png' }) },
+    ...extraRoutes,
+  }, async (view) => {
+    const { window } = view
+    const doc = window.document
+    const send = async (element, event) => { await act(async () => { element.dispatchEvent(event) }); await view.settle() }
+    const press = (element) => send(element, new window.MouseEvent('click', { bubbles: true, cancelable: true }))
+    const dialog = () => doc.querySelector('[role="dialog"]')
+    const button = (text) => [...doc.querySelectorAll('button')].find((candidate) => candidate.textContent.trim() === text || candidate.getAttribute('aria-label') === text)
+    const field = (label) => {
+      const node = [...dialog().querySelectorAll('label')].find((candidate) => candidate.textContent.replace('*', '').trim() === label)
+      assert.ok(node, `no "${label}" field`)
+      return doc.getElementById(node.htmlFor)
+    }
+    const type = async (label, value) => {
+      const input = field(label)
+      const prototype = Object.getPrototypeOf(input)
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, value)
+        input.dispatchEvent(new window.Event(input.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
+      })
+    }
+    const values = () => ({
+      ...Object.fromEntries(['Title', 'Date', 'Time', 'Venue', 'City', 'Ticket URL', 'Notes'].map((label) => [label, field(label).value])),
+      series: field('Series').textContent,
+      poster: dialog().querySelector('img[src*="blob"]')?.getAttribute('src') ?? null,
+      lineup: [...dialog().querySelectorAll('ol[aria-label="Lineup order"] > li p')].map((node) => node.textContent),
+    })
+    await run({ view, server, send, press, dialog, button, field, type, values, open: () => press(button('Open editor')) })
+  })
+}
+
+test('Edit Show: Cancel, Escape and Close discard every unsaved change, and reopening shows what is saved', async (t) => {
+  t.mock.method(URL, 'createObjectURL', () => 'blob:replacement')
+  t.mock.method(URL, 'revokeObjectURL', () => {})
+  await showEditor(t, {}, async ({ view, server, send, press, dialog, button, field, type, values, open }) => {
+    await open()
+    const saved = values()
+    assert.deepEqual(saved, {
+      Title: 'Saved Title', Date: '2099-06-09', Time: '20:00', Venue: 'Saved Venue', City: 'Saved City',
+      'Ticket URL': 'https://example.test/tickets', Notes: 'Saved notes', series: 'None',
+      poster: 'https://blob.example.test/saved.png', lineup: savedLineup.map((entry) => entry.artist),
+    })
+
+    const changeEverything = async () => {
+      for (const [label, value] of [['Title', 'Unsaved'], ['Date', '2099-07-01'], ['Time', '22:00'], ['Venue', 'Unsaved Venue'], ['City', 'Unsaved City'], ['Ticket URL', 'https://example.test/other'], ['Notes', 'Unsaved notes']]) await type(label, value)
+      await send(field('Series'), new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      await press([...view.window.document.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent.startsWith('Fixture Tour')))
+      await press(button('Remove Unmatched Support'))
+    }
+    const exits = {
+      'Cancel after removing the poster': async () => { await press(button('Remove')); await press(button('Cancel')) },
+      'Escape after replacing the poster': async () => {
+        const drop = new view.window.MouseEvent('drop', { bubbles: true, cancelable: true })
+        Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [{ name: 'new.png', type: 'image/png', size: 10 }] } })
+        await send(dialog().querySelector('img[src*="blob"]'), drop)
+        assert.equal(values().poster, 'blob:replacement')
+        await send(view.window.document.activeElement, new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      },
+      'the close button': async () => { await press(button('Close')) },
+    }
+    for (const [name, leave] of Object.entries(exits)) {
+      await changeEverything()
+      assert.equal(values().Title, 'Unsaved', name)
+      assert.match(values().series, /Fixture Tour/, name)
+      assert.equal(values().lineup.length, 2, name)
+      await leave()
+      assert.ok(!dialog(), `${name} closes`)
+      await open()
+      assert.deepEqual(values(), saved, name)
+    }
+    assert.deepEqual(server.writes, [], 'nothing was saved or uploaded')
+
+    // Another member saves in between: the next opening shows it.
+    await press(button('Cancel'))
+    server.show = { ...persistedShow, title: 'Changed by another member', lineup_revision: 4, show_artists: savedLineup.slice(0, 1) }
+    await open()
+    assert.deepEqual([values().Title, values().lineup], ['Changed by another member', ['Linked Headliner']])
+  })
+})
+
+test('Edit Show: when the saved show cannot be read, no editor opens and the member is told', async (t) => {
+  await showEditor(t, { [`/api/shows/${editId}`]: () => failure() }, async ({ dialog, open }) => {
+    globalThis.routeStatesToasts = []
+    await open()
+    assert.ok(!dialog())
+    assert.equal(globalThis.routeStatesToasts.at(-1)?.title, 'Could not open the show')
   })
 })
 

@@ -147,6 +147,26 @@ export async function badgePermissionChecks(db, migration, ok) {
     assert.deepEqual([result.processed,result.failed],[2,0])
     assert.deepEqual(await backfillAllUsers(),{processed:2,failed:0,totalNewBadges:0,details:[]})
     assert.equal((await backfill(request('/api/badges/backfill'))).status,401)
+    // MAINT-09.7: the same job through the real session proxy, with no session, against the real award permissions.
+    {
+      const { throughBoundary } = await import('./app-boundary.mjs')
+      const job = (authorization, method = 'POST') => throughBoundary({ POST: backfill },
+        new NextRequest('http://localhost/api/badges/backfill', { method, headers: authorization ? { authorization } : {} }))
+      const awards = async () => JSON.stringify(await q('select * from user_badges order by user_id, badge_key, scope_year'))
+      await db.query("delete from user_badges where user_id=$1 and badge_key='first_show'", [A])
+      const missingOne = await awards(), asked = api.requests.length
+      for (const authorization of [null, 'Bearer wrong', 'synthetic-permission-test']) assert.equal((await job(authorization)).status, 401)
+      assert.equal((await job('Bearer synthetic-permission-test', 'GET')).status, 405)
+      assert.equal(await awards(), missingOne)
+      assert.equal(api.requests.length, asked, 'a refused request reads and writes nothing')
+      const allowed = await job('Bearer synthetic-permission-test')
+      assert.equal(allowed.status, 200)
+      assert.deepEqual(await allowed.json(), { processed: 2, failed: 0, totalNewBadges: 1 })
+      assert.equal((await q("select count(*)::int n from user_badges where user_id=$1 and badge_key='first_show'", [A]))[0].n, 1)
+      assert.equal(JSON.stringify(await q("select * from user_badges where user_id=$1 and badge_key='artist_devotee'", [A])), earned)
+      await drain()
+      ok('MAINT-09.7 backfill through the session proxy: refused requests write nothing; the secret alone restores a missing award and keeps earned ones', true)
+    }
     assert.ok(api.requests.some((r) => r.table==='rsvps' && Number(r.params.get('offset'))>0))
     ok('MIG-033 application paths: artist and non-artist awards, earned retention, Badges 200, Recap + badge data, paged backfill + zero awards',true)
     ok('Independent SQL B-79: 10 unique / 15 actual credits / 28 community credits / Aurora 4 and 7 / 5 shows / 4 venues / $300 ÷ 16 = $18.75',true)

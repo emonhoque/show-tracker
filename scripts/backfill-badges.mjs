@@ -7,6 +7,7 @@
 //
 // Calls the POST /api/badges/backfill endpoint using the CRON_SECRET
 // from the .env file. Requires the Next.js dev server to be running.
+// Prints totals only; the endpoint returns no member details.
 // ---------------------------------------------------------------------------
 
 // Node 24 built-in loader (dotenv is not a declared dependency).
@@ -40,15 +41,6 @@ async function main() {
 
   console.log(`Processed ${result.processed} user(s).`)
   console.log(`Total new badges unlocked: ${result.totalNewBadges}`)
-
-  if (result.details && result.details.length > 0) {
-    console.log('\nDetails:')
-    for (const d of result.details) {
-      console.log(`  ${d.user_id}: ${d.newBadges.join(', ')}`)
-    }
-  } else {
-    console.log('No new badges to unlock.')
-  }
 
   console.log('\nDone.')
 }

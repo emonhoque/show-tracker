@@ -1,20 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { timingSafeEqual } from 'node:crypto'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { refreshArtistReleases } from '@/lib/release-refresh'
-
-function isAuthorizedCronRequest(request: NextRequest): boolean {
-  const cronSecret = process.env.CRON_SECRET
-  if (!cronSecret) {
-    // Fail closed: this route is exempt from session auth, so a missing
-    // secret must never leave it open.
-    console.error('CRON_SECRET is not configured; rejecting cron request')
-    return false
-  }
-  const provided = Buffer.from(request.headers.get('authorization') ?? '')
-  const expected = Buffer.from(`Bearer ${cronSecret}`)
-  return provided.length === expected.length && timingSafeEqual(provided, expected)
-}
+import { isAuthorizedCronRequest } from '@/lib/cron-auth'
 
 export async function GET(request: NextRequest) {
   try {

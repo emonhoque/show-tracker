@@ -5,7 +5,7 @@
 // supplies what to refresh afterwards. Authorization is unchanged: any member edits, only administrators see
 // Delete (and the route and database enforce it).
 
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { AddMerchModal } from '@/components/AddMerchModal'
 import { DeleteConfirmDialog } from '@/components/DeleteConfirmDialog'
 import { EditShowModal } from '@/components/EditShowModal'
@@ -30,8 +30,33 @@ export function useShowManagement({ onChanged, onDeleted }: {
   const { showToast } = useToast()
   const [editing, setEditing] = useState<Show | null>(null)
   const [editOpen, setEditOpen] = useState(false)
+  /** Each opening is a new form, so nothing left unsaved in an earlier one survives it. */
+  const [editSession, setEditSession] = useState(0)
+  /** The latest request to edit, so a slower, earlier one never opens over it. */
+  const editRequest = useRef(0)
   const [deleting, setDeleting] = useState<Pick<Show, 'id' | 'title'> | null>(null)
   const [merch, setMerch] = useState<Show | null>(null)
+
+  // The editor starts from the show as it is saved now: the host's copy can predate another member's change, or a
+  // lineup this member reloaded after a conflict and then cancelled.
+  const editShow = async (show: Show) => {
+    const request = ++editRequest.current
+    let saved: Show | null = null
+    try {
+      const response = await fetch(`/api/shows/${show.id}`, { cache: 'no-store' })
+      if (response.ok) saved = await response.json() as Show
+    } catch (error) {
+      console.error('Error loading show:', error)
+    }
+    if (request !== editRequest.current) return
+    if (!saved) {
+      showToast({ title: 'Could not open the show', description: 'Check your connection and try again.', type: 'error', duration: 5000 })
+      return
+    }
+    setEditing(saved)
+    setEditSession(request)
+    setEditOpen(true)
+  }
 
   const confirmDelete = async () => {
     if (!deleting) return
@@ -59,6 +84,7 @@ export function useShowManagement({ onChanged, onDeleted }: {
   const dialogs = (
     <>
       <EditShowModal
+        key={editSession}
         open={editOpen}
         onOpenChange={setEditOpen}
         show={editing}
@@ -89,7 +115,7 @@ export function useShowManagement({ onChanged, onDeleted }: {
   )
 
   return {
-    editShow: (show) => { setEditing(show); setEditOpen(true) },
+    editShow: (show) => void editShow(show),
     requestDelete: setDeleting,
     addMerch: setMerch,
     dialogs,
