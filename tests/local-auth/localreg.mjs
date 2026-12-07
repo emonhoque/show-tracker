@@ -894,7 +894,7 @@ rec('LR-68', 'expense preference through the Data API (MIG-032): an existing acc
   prefInitial.status === 200 && prefInitial.json.length === 0 && prefOn.status === 200 && prefOn.json === true &&
   prefAsM.status === 200 && prefAsM.json.every((r) => r.user_id === uM.id) && prefPatchM.status < 300 && prefPatchM.json?.length === 0 &&
   prefForge.status >= 400 && prefMOwn.status === 200 && prefMOwn.json === false && prefAnon.status >= 400 && prefAnonSet.status >= 400 &&
-  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true }]) &&
+  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null }]) &&
   prefOff.status === 200 && prefOff.json === false && one(`select show_expenses_by_default v from public.member_preferences where user_id = '${siA.id}'`).v === false,
   `initial ${prefInitial.json?.length}, on ${prefOn.json}, as other ${prefAsM.json?.length}, patch ${prefPatchM.json?.length}, forge ${prefForge.status}, anon ${prefAnon.status}/${prefAnonSet.status}`)
 psql('delete from public.member_preferences')
