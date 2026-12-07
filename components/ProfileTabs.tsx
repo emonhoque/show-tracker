@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Ticket, BarChart3, Trophy, ShoppingBag, Settings } from 'lucide-react'
+import { revealTabbed } from '@/lib/reveal-tabbed'
 
 const TABS = [
   { href: '/my-profile', label: 'My Shows', icon: Ticket },
@@ -27,7 +28,7 @@ export function ProfileTabs({ preview }: { preview?: { activePath: string; onSel
   }, [pathname])
 
   return (
-    <nav aria-label="Profile" className="profile-tabs app-page-header">
+    <nav aria-label="Profile" className="profile-tabs app-page-header" onKeyUp={revealTabbed}>
       {TABS.map(({ href, label, icon: Icon }) => {
         const isActive = href === '/my-profile'
           ? pathname === '/my-profile'

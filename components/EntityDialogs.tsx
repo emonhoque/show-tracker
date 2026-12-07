@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldError } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import type { ArtistIdentity, VenueIdentity } from '@/lib/entities'
@@ -126,7 +126,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
               Changes apply everywhere this artist is linked. Names already billed on shows stay as they were.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4 flex-1 overflow-y-auto overflow-x-hidden">
+          <DialogBody className="space-y-4">
             <Field label="Name" required>
               <Input value={name} maxLength={200} onChange={(event) => setName(event.target.value)} required />
             </Field>
@@ -138,7 +138,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
             </Field>
             {artwork.dropzone('artist-artwork-upload', 'Artwork', 'Optional. JPEG, PNG, WebP (max 10MB).')}
             {(error || artwork.error) && <FieldError>{error || artwork.error}</FieldError>}
-          </div>
+          </DialogBody>
           <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>
             <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving…' : 'Save artist'}</Button>
@@ -199,7 +199,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
               The venue and city saved on each show stay as they were until that show is edited.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4 flex-1 overflow-y-auto overflow-x-hidden">
+          <DialogBody className="space-y-4">
             <Field label="Name" required>
               <Input value={name} maxLength={200} onChange={(event) => setName(event.target.value)} required />
             </Field>
@@ -211,7 +211,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
             </Field>
             {artwork.dropzone('venue-artwork-upload', 'Artwork', 'Optional. JPEG, PNG, WebP (max 10MB).')}
             {(error || artwork.error) && <FieldError>{error || artwork.error}</FieldError>}
-          </div>
+          </DialogBody>
           <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>
             <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving…' : 'Save venue'}</Button>

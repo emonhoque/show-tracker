@@ -115,11 +115,6 @@
   cursor: pointer;
 }
 
-.release-art > button:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .release-art-missing {
   display: grid;
   place-items: center;
@@ -229,11 +224,10 @@
 /* Artist links and tracklists (Phase 6). */
 .release-artist-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
 .release-artist-link:hover { color: var(--foreground); text-decoration-color: currentColor; }
-.release-artist-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+.release-artist-link:focus-visible { border-radius: 4px; }
 .release-tracklist { grid-column: 1 / -1; min-width: 0; }
 .release-tracklist-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding-inline: 4px; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; cursor: pointer; border-radius: var(--radius-control, 8px); }
 .release-tracklist-toggle:hover { color: var(--foreground); }
-.release-tracklist-toggle:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .release-tracklist-toggle svg { transition: transform 150ms ease; }
 .release-tracklist-toggle svg[data-open] { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .release-tracklist-toggle svg { transition: none; } }
@@ -243,4 +237,4 @@
 .release-track-number, .release-track-time { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .release-track-name { min-width: 0; overflow-wrap: anywhere; }
 .release-track-name a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
-.release-track-name a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+.release-track-name a:focus-visible { border-radius: 4px; }

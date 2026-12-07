@@ -119,8 +119,6 @@
 .settings-text-link:focus-visible,
 .settings-inline-link:focus-visible {
   border-radius: 4px;
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 /* The header link must not make the heading row taller than the other categories'. */
@@ -241,9 +239,8 @@
   background: var(--muted);
 }
 
-.settings-row:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
+.settings-row {
+  --focus-ring-offset: -2px;
 }
 
 .settings-row-icon {

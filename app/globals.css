@@ -11,6 +11,23 @@
   }
 }
 
+/* Rings drawn inside the control: fields, and groups whose rounded box clips its segments. */
+@utility focus-inset {
+  --focus-ring-offset: -2px;
+}
+/* The same for stacked rows in a clipping box; the end rows follow its corners. */
+@utility focus-inset-stack {
+  --focus-ring-offset: -2px;
+  & > :first-child {
+    border-start-start-radius: inherit;
+    border-start-end-radius: inherit;
+  }
+  & > :last-child {
+    border-end-start-radius: inherit;
+    border-end-end-radius: inherit;
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -145,7 +162,7 @@ html[data-appearance="dark"] {
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   /* The canvas takes the theme colour from the first frame, even before <body> exists or while it scrolls past its end. */
   html {
@@ -153,6 +170,26 @@ html[data-appearance="dark"] {
   }
   body {
     @apply bg-background text-foreground leading-body;
+  }
+
+  /* The one keyboard focus indicator. Components and stylesheets do not restate it: a control sits in a 2px ring 2px
+     outside it, and sets --focus-ring-offset: -2px (focus-inset) where the ring belongs on its own edge. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: var(--focus-ring-offset, 2px);
+  }
+  /* A text link has no shape of its own; its ring still has rounded corners. */
+  :where(a:focus-visible) {
+    border-radius: 4px;
+  }
+  /* The same ring on a row or card that stands in for a hidden or small input inside it. */
+  [data-focus-proxy]:has(:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: var(--focus-ring-offset, 2px);
+  }
+  /* Scrolling a focused control into view leaves room for its ring. */
+  :where(a, button, input, label, select, summary, textarea, [tabindex]) {
+    scroll-margin: 8px;
   }
 
   /* The skip link moves focus to <main id="main-content">; the landmark is not a control, so it gets no ring. */
@@ -382,5 +419,5 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
 /* Member name linking to the community profile (Phase 6A): quiet until hovered or focused. */
 .member-identity-link { color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color 120ms ease; }
 .member-identity-link:hover { text-decoration-color: currentColor; }
-.member-identity-link:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; text-decoration-color: currentColor; }
+.member-identity-link:focus-visible { border-radius: 4px; text-decoration-color: currentColor; }
 @media (prefers-reduced-motion: reduce) { .member-identity-link { transition: none; } }

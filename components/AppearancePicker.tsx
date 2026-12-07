@@ -60,7 +60,7 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
           const palette = resolvePalette(choice.value, resolvedAppearance)
           const selected = preferences.theme_id === choice.value
           return (
-            <label key={choice.value} className="theme-option" data-selected={selected} data-current={followingDefault && choice.isDefault}>
+            <label key={choice.value} className="theme-option" data-focus-proxy="" data-selected={selected} data-current={followingDefault && choice.isDefault}>
               <input
                 type="radio"
                 name={`${groupName}-theme`}

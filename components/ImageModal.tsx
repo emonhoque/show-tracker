@@ -101,7 +101,7 @@ export function ImageModal({ open, onOpenChange, src, alt, images, trigger }: Im
           Image viewer for {alt}. Use the close button or press escape to close this modal.
         </DialogDescription>
         <div 
-          className="relative w-full h-full flex items-center justify-center"
+          className="relative w-full h-full flex items-center justify-center [--ring:#fff]"
           onClick={() => onOpenChange(false)}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}

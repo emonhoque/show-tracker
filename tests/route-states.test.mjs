@@ -693,7 +693,7 @@ test('the Skip to content link is the first stop in the app shell and every shel
     assert.ok(view.container.querySelector('#main-content'), 'the target exists')
     assert.match(first.className, /\bsr-only\b/, 'hidden until focused')
     assert.match(first.className, /focus:not-sr-only/, 'shown when focused')
-    assert.match(first.className, /focus-visible:outline-solid/, 'uses the solid focus ring convention (D-01)')
+    assert.doesNotMatch(first.className, /outline-(none|hidden)/, 'draws the shared focus ring (D-01)')
     assert.ok(view.container.querySelector('nav[aria-label="Primary"]'), 'the navigation still follows it')
   })
   // Each page rendered inside the shell names its own <main>, so each must carry the anchor target.

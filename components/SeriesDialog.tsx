@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldError } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { SERIES_DESCRIPTION_MAX, SERIES_NAME_MAX } from '@/lib/series'
@@ -97,7 +97,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
               A series groups related dates, such as a tour or a festival. It does not change how shows are counted.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4 flex-1 overflow-y-auto overflow-x-hidden">
+          <DialogBody className="space-y-4">
             <Field label="Name" required>
               <Input value={name} maxLength={SERIES_NAME_MAX} onChange={(event) => setName(event.target.value)} placeholder="Series name" required />
             </Field>
@@ -122,7 +122,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
               }}
             />
             {error && <FieldError>{error}</FieldError>}
-          </div>
+          </DialogBody>
           <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>
             <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving…' : series ? 'Save series' : 'Create series'}</Button>

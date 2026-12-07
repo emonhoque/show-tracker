@@ -172,7 +172,7 @@ function ArtworkExport({ recap, displayName, load }: Props) {
                 {RECAP_STYLES.map((option) => {
                   const blank = reason(option.id) ? 'Not available' : option.id === 'wall' && !assets ? 'Loading flyers…' : ''
                   return (
-                    <label key={option.id} className="recap-export-style" title={option.line}>
+                    <label key={option.id} className="recap-export-style" data-focus-proxy="" title={option.line}>
                       <input type="radio" name="recap-artwork-style" value={option.id} checked={style === option.id}
                         disabled={Boolean(reason(option.id))} onChange={() => setPicked(option.id)} />
                       <canvas ref={(node) => { if (node) thumbnails.current.set(option.id, node) }} width={216} height={270} hidden={Boolean(blank)} aria-hidden="true" />

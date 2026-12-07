@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CheckboxField, FieldError } from '@/components/ui/form'
 import { SearchField } from '@/components/ui/search-field'
 import { formatUserTime } from '@/lib/time'
@@ -92,7 +92,7 @@ function Form({ open, onOpenChange, seriesId, seriesName, onAdded }: Props) {
           <DialogDescription className="text-sm">Shows that are not in a series yet can join “{seriesName}”.</DialogDescription>
         </DialogHeader>
         <SearchField value={query} onValueChange={setQuery} label="Search shows to add" placeholder="Title, venue or city" />
-        <div className="flex-1 min-h-0 overflow-y-auto" aria-live="polite">
+        <DialogBody className="py-1" aria-live="polite">
           {loadFailed ? (
             <p role="alert" className="text-sm text-muted-foreground">Could not load shows. Change the search to try again.</p>
           ) : candidates === null ? (
@@ -110,7 +110,7 @@ function Form({ open, onOpenChange, seriesId, seriesName, onAdded }: Props) {
               ))}
             </ul>
           )}
-        </div>
+        </DialogBody>
         {error && <FieldError>{error}</FieldError>}
         <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { createClient } from '@supabase/supabase-js'
@@ -1554,28 +1553,6 @@ test('theme accents and body text keep AA contrast on every surface they are dra
     }
   }
   assert.deepEqual(failures, [])
-})
-
-test('every focus-visible outline sets a solid style, so Tailwind outline-none cannot hide the focus ring', async () => {
-  // `outline-none` sets --tw-outline-style: none, and `focus-visible:outline-2` takes its style from
-  // that variable. Without `focus-visible:outline-solid` the 2px ring is drawn with no style, i.e. not at all.
-  const { readdirSync } = await import('node:fs')
-  const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const next = new URL(entry.name + (entry.isDirectory() ? '/' : ''), dir)
-    return entry.isDirectory() ? walk(next) : /\.tsx$/.test(entry.name) ? [next] : []
-  })
-  const missing = []
-  let checked = 0
-  for (const dir of ['app/', 'components/']) {
-    for (const file of walk(new URL(dir, root))) {
-      for (const match of readFileSync(file, 'utf8').matchAll(/(["'`])((?:(?!\1)[^\n])*focus-visible:outline-2(?:(?!\1)[^\n])*)\1/g)) {
-        checked += 1
-        if (!match[2].includes('focus-visible:outline-solid')) missing.push(file.pathname.split('/show-tracker/').pop() + ': ' + match[2].slice(0, 80))
-      }
-    }
-  }
-  assert.ok(checked >= 10, 'expected to find the shared focus-ring class strings, found ' + checked)
-  assert.deepEqual(missing, [])
 })
 
 test('avatar URLs are limited to the trusted Blob store and Google photos, and untrusted ones never reach other members (L-01)', async () => {

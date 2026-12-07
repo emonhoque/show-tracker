@@ -153,7 +153,7 @@ export function ArtistsListModal({ onArtistRemoved }: ArtistsListModalProps) {
           />
         )}
 
-        <div className="min-h-0 max-h-[60dvh] overflow-y-auto pe-1">
+        <div className="-mx-1 min-h-0 max-h-[60dvh] overflow-y-auto px-1">
           {isLoading ? (
             <div className="text-center py-8">
               <Spinner size="lg" className="mx-auto" />

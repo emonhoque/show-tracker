@@ -56,7 +56,7 @@ export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassNa
         <button
           type="button"
           aria-label="Account menu"
-          className={cn('rounded-full focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring', triggerClassName)}
+          className={cn('rounded-full', triggerClassName)}
         >
           {known
             ? <Avatar name={displayName ?? ''} url={avatarUrl} size={avatarSize} className="text-xs" />

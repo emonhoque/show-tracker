@@ -83,8 +83,6 @@
 
 .recap-link:focus-visible {
   border-radius: 2px;
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 /* A plain-text name with no page (an artist or venue not yet linked) or a secret badge. */
@@ -1287,8 +1285,6 @@
 
 .recap-method summary:focus-visible {
   border-radius: 4px;
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .recap-method ul {
@@ -1408,11 +1404,6 @@
   border-color: var(--primary);
   background: var(--accent);
   box-shadow: inset 0 0 0 1px var(--primary);
-}
-
-.recap-export-style:has(input:focus-visible) {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 .recap-export-style:has(input:disabled) {

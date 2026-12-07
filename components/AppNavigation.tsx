@@ -25,7 +25,7 @@ export function AppNavigation({ member, children }: { member: AccountIdentity | 
       {/* First stop for keyboard and screen-reader users (WCAG 2.4.1). Every page's <main> carries id="main-content". */}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-chip focus:bg-primary-fill focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-chip focus:bg-primary-fill focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground"
       >
         Skip to content
       </a>
@@ -50,7 +50,7 @@ export function PrimaryNavigation({ pathname, member }: { pathname: string; memb
               href={href}
               aria-current={isCurrent ? 'page' : isActive ? 'location' : undefined}
               className={cn(
-                'flex min-h-[52px] min-w-0 flex-1 items-center justify-center px-1 text-[0.6875rem] font-medium text-text-subtle focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring lg:min-h-10 lg:rounded-chip lg:text-[0.8125rem]',
+                'focus-inset flex min-h-[52px] min-w-0 flex-1 items-center justify-center px-1 text-[0.6875rem] font-medium text-text-subtle lg:min-h-10 lg:rounded-chip lg:text-[0.8125rem]',
                 isActive ? 'font-semibold text-primary lg:text-selected-foreground' : 'hover:text-foreground',
               )}
             >

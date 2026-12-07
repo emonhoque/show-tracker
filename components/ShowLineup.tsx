@@ -15,7 +15,7 @@ const roles = [
 ] as const
 
 const artistClass = 'inline-flex min-w-0 items-center gap-1.5 rounded-chip bg-muted px-2 py-1 text-sm font-medium'
-const linkClass = `${artistClass} hover:bg-accent focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring`
+const linkClass = `${artistClass} hover:bg-accent`
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** A longer lineup (up to 200) shows this many names, headliners first, until the reader asks for all of them. */

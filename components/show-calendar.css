@@ -58,7 +58,9 @@ tbody tr:first-child .cal-cell { border-top: 0; }
 span.cal-day { color: var(--muted-foreground); font-weight: 500; }
 button.cal-day { cursor: pointer; }
 button.cal-day:hover { background: var(--accent); }
-button.cal-day:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+button.cal-day { --focus-ring-offset: -2px; }
+.cal-grid tr:last-child > :first-child .cal-day { border-end-start-radius: 13px; }
+.cal-grid tr:last-child > :last-child .cal-day { border-end-end-radius: 13px; }
 button.cal-day[aria-pressed="true"] { background: var(--accent); box-shadow: inset 0 0 0 2px var(--primary); }
 
 /* Today: an outlined cell (a shape, so it never relies on colour alone) plus aria-current="date". */
@@ -92,5 +94,5 @@ button.cal-day[aria-pressed="true"] { background: var(--accent); box-shadow: ins
 .cal-row-title { font-size: 1rem; font-weight: 800; overflow-wrap: anywhere; }
 .cal-row-title a { color: inherit; text-decoration: none; }
 .cal-row-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.cal-row-title a:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+.cal-row-title a:focus-visible { border-radius: 4px; }
 .cal-row-venue { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }

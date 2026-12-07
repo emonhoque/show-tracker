@@ -15,7 +15,7 @@ export function PasswordInput({ className, disabled, visibilityLabel = 'password
       <Input {...props} disabled={disabled} type={visible ? 'text' : 'password'} autoCapitalize="none" spellCheck={false}
         className={cn('pe-11 [&::-ms-reveal]:hidden', className)} />
       <IconButton type="button" label={(visible ? 'Hide ' : 'Show ') + visibilityLabel} disabled={disabled}
-        className="absolute end-0 top-0 text-muted-foreground focus-visible:-outline-offset-2"
+        className="absolute end-0 top-0 focus-inset text-muted-foreground"
         onClick={() => setVisible((current) => !current)}>
         {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
       </IconButton>

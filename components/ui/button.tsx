@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils"
  * - Height: 44px (`--action-control-size`) is the standard; `sm` (36px) is for
  *   dense inline rows only. Icon-only buttons are square at the same heights.
  * - Corner radius: `--radius-control` (8px). Icons: 16px. Label: 13px / 500.
- * - Focus: 2px `--ring` outline with a 2px offset (same on every control).
+ * - Focus: the shared ring from globals.css; no control restates it.
  * - Disabled: 50% opacity, no pointer events. Loading: spinner + aria-busy.
  * - `data-variant` names the variant for theme materials (app/themes/prism.css).
  * - Toggle buttons (`aria-pressed="true"`) take the selected fill and, for the
@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils"
  *   destructive are not toggles.)
  */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-[0.8125rem] font-medium transition-colors cursor-pointer select-none outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress shrink-0 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[var(--action-icon-size)]",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-control text-[0.8125rem] font-medium transition-colors cursor-pointer select-none disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress shrink-0 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[var(--action-icon-size)]",
   {
     variants: {
       variant: {

@@ -6,11 +6,11 @@ import { cn } from "@/lib/utils"
 
 /** Shared look of a segmented group; also used by the Tabs primitive. */
 export const segmentedListClasses =
-  "inline-flex h-[var(--control-height)] w-fit items-stretch overflow-hidden rounded-control border border-border bg-transparent"
+  "focus-inset inline-flex h-[var(--control-height)] w-fit items-stretch overflow-hidden rounded-control border border-border bg-transparent"
 
 /** Shared look of one segment (works for buttons, tab triggers and radio labels). */
 export const segmentClasses =
-  "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 px-3.5 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 not-first:border-s not-first:border-border"
+  "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 px-3.5 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 not-first:border-s not-first:border-border first:rounded-s-[calc(var(--radius-control)-1px)] last:rounded-e-[calc(var(--radius-control)-1px)]"
 
 export const segmentActiveClasses = "bg-accent text-selected-foreground hover:text-selected-foreground"
 
@@ -53,6 +53,7 @@ function SegmentedControl<T extends string>({
       {options.map((option) => (
         <label
           key={option.value}
+          data-focus-proxy=""
           className={cn(segmentClasses, "relative", value === option.value && segmentActiveClasses)}
         >
           <input
@@ -62,11 +63,10 @@ function SegmentedControl<T extends string>({
             checked={value === option.value}
             aria-label={option.ariaLabel}
             onChange={() => onValueChange(option.value)}
-            className="peer absolute inset-0 size-full cursor-pointer opacity-0"
+            className="absolute inset-0 size-full cursor-pointer opacity-0"
           />
           {option.icon}
           <span className={cn(hideLabelOnMobile && "max-sm:sr-only")}>{option.label}</span>
-          <span aria-hidden="true" className="pointer-events-none absolute inset-0 peer-focus-visible:outline-2 focus-visible:outline-solid peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-ring" />
         </label>
       ))}
     </div>

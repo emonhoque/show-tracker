@@ -67,7 +67,8 @@ function ImageDropzone({
         <label
           htmlFor={id}
           {...dragHandlers}
-          className="flex cursor-pointer flex-col items-center gap-1.5 rounded-control border-2 border-dashed border-border p-4 text-center text-sm text-muted-foreground transition-colors hover:border-primary hover:bg-accent hover:text-foreground has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring"
+          data-focus-proxy=""
+          className="flex cursor-pointer flex-col items-center gap-1.5 rounded-control border-2 border-dashed border-border p-4 text-center text-sm text-muted-foreground transition-colors hover:border-primary hover:bg-accent hover:text-foreground"
         >
           <input id={id} type="file" accept="image/*" onChange={onSelect} className="sr-only" />
           <ImagePlus aria-hidden="true" className="size-5" />
@@ -86,9 +87,11 @@ function ImageDropzone({
             />
           )}
           <div className="flex gap-2">
-            <input id={`${id}-change`} type="file" accept="image/*" onChange={onSelect} className="sr-only peer" />
-            <Button asChild variant="outline" className="flex-1 peer-focus-visible:outline-2 focus-visible:outline-solid peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
-              <label htmlFor={`${id}-change`}>Change image</label>
+            <Button asChild variant="outline" className="relative flex-1">
+              <label htmlFor={`${id}-change`} data-focus-proxy="">
+                <input id={`${id}-change`} type="file" accept="image/*" onChange={onSelect} className="sr-only" />
+                Change image
+              </label>
             </Button>
             <Button type="button" variant="outline" onClick={onRemove} className="text-danger hover:bg-danger/10">
               Remove

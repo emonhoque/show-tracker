@@ -265,10 +265,10 @@ function BadgeWorkspace() {
             {searchFailed && <Alert tone="danger" className="mt-3">Could not search Spotify. Try searching again.</Alert>}
             {searchResults?.length === 0 && <p role="status" className="mt-3 text-sm text-muted-foreground">No artists found. Try another name.</p>}
             {Boolean(searchResults?.length) && (
-              <ul aria-label="Spotify results" className="mt-3 max-h-72 divide-y divide-border overflow-y-auto rounded-card border border-border">
+              <ul aria-label="Spotify results" className="focus-inset-stack mt-3 max-h-72 divide-y divide-border overflow-y-auto rounded-card border border-border">
                 {searchResults?.map((artist) => (
                   <li key={artist.id}>
-                    <Button type="button" variant="ghost" className="h-auto min-h-11 w-full justify-start gap-3 whitespace-normal px-2 py-1.5 text-left focus-visible:-outline-offset-2"
+                    <Button type="button" variant="ghost" className="h-auto min-h-11 w-full justify-start gap-3 whitespace-normal px-2 py-1.5 text-left"
                       onClick={() => {
                         setSelectedArtist(artist)
                         setSearchResults(null)

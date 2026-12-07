@@ -56,12 +56,6 @@
   border-radius: 50%;
 }
 
-.home-brand:focus-visible,
-.home-account:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 .home-intro { order: 0; display: grid; gap: 12px; }
 
 .home-shortcuts {
@@ -366,11 +360,6 @@
 .home-row .home-art { grid-area: art; justify-self: center; }
 .home-row-status { grid-area: status; align-self: end; }
 .home-row > .home-row-body { grid-area: body; align-self: start; }
-
-.home-row:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
 
 @media (hover: hover) {
   .home-row:hover { border-color: color-mix(in srgb, var(--border), var(--foreground) 18%); }

@@ -177,7 +177,7 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
               )}
 
               {searchResults.length > 0 && !isSearching && (
-                <ul className="max-h-60 divide-y divide-border overflow-y-auto">
+                <ul className="-mx-1 max-h-60 divide-y divide-border overflow-y-auto px-1">
                   {searchResults.map((artist) => (
                     <li key={artist.id} className="flex items-center gap-3 py-2">
                       {artist.images?.[0] && (

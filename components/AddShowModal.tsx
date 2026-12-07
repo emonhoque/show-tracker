@@ -12,7 +12,7 @@ import {
 } from '@/lib/validation'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
 import { Field, FieldError } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
@@ -266,7 +266,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
             </DialogDescription>
           </DialogHeader>
           
-          <div className="space-y-4 py-4 flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+          <DialogBody className="space-y-4 scrollbar-thin" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
             <Field label="Title" required>
                 <Input
                   value={formData.title}
@@ -357,7 +357,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
             {error && (
               <FieldError>{error}</FieldError>
             )}
-          </div>
+          </DialogBody>
           
           <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
             <Button

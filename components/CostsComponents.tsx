@@ -505,7 +505,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
 
   return (
     <>
-      <div className="bg-card rounded-card border border-border overflow-hidden">
+      <div className="focus-inset-stack bg-card rounded-card border border-border overflow-hidden">
         <button
           onClick={() => setExpanded(!expanded)}
           className="w-full flex items-center gap-3 p-4 text-left hover:bg-muted/30 transition-colors"

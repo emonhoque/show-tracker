@@ -75,7 +75,7 @@ function SearchField({
         className={cn("ps-9 pe-11 [&::-webkit-search-cancel-button]:appearance-none", className)}
       />
       {value && (
-        <IconButton label="Clear search" type="button" onClick={clear} className="absolute end-0 top-0">
+        <IconButton label="Clear search" type="button" onClick={clear} className="focus-inset absolute end-0 top-0">
           <X />
         </IconButton>
       )}

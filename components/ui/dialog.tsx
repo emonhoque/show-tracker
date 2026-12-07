@@ -6,6 +6,7 @@ import { XIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { lastMenuTrigger } from "@/lib/menu-trigger"
+import { revealTabbed } from "@/lib/reveal-tabbed"
 
 function Dialog({
   ...props
@@ -81,6 +82,7 @@ function DialogContent({
   showCloseButton = true,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  onKeyUp,
   ...props
 }: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "ref"> & {
   showCloseButton?: boolean
@@ -118,13 +120,17 @@ function DialogContent({
           event.preventDefault()
           target.focus()
         }}
+        onKeyUp={(event) => {
+          onKeyUp?.(event)
+          revealTabbed(event)
+        }}
         {...props}
       >
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="absolute end-3 top-3 inline-flex size-[var(--control-height)] items-center justify-center rounded-control text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            className="absolute end-3 top-3 inline-flex size-[var(--control-height)] items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">Close</span>
@@ -132,6 +138,17 @@ function DialogContent({
         )}
       </DialogPrimitive.Content>
     </DialogPortal>
+  )
+}
+
+/** The scrolling part of a dialog. Its side padding, cancelled by the margin, holds the rings of full-width controls. */
+function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="dialog-body"
+      className={cn("-mx-1 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1 py-4", className)}
+      {...props}
+    />
   )
 }
 
@@ -186,6 +203,7 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,

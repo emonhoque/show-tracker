@@ -1,6 +1,9 @@
+"use client"
+
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
+import { revealTabbed } from "@/lib/reveal-tabbed"
 
 /**
  * Filter chips: the canonical pill-shaped toggle for narrowing a list
@@ -28,7 +31,7 @@ function FilterChip({
       data-slot="filter-chip"
       aria-pressed={selected}
       className={cn(
-        "inline-flex h-[var(--chip-height)] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-selected-foreground aria-pressed:hover:text-selected-foreground [&_svg]:size-3.5 [&_svg]:shrink-0",
+        "inline-flex h-[var(--chip-height)] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-selected-foreground aria-pressed:hover:text-selected-foreground [&_svg]:size-3.5 [&_svg]:shrink-0",
         className,
       )}
       {...props}
@@ -61,10 +64,11 @@ function ChipGroup({
       className={cn(
         "flex gap-1.5",
         scroll
-          ? "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          ? "-mx-4 -my-1 overflow-x-auto px-4 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           : "flex-wrap",
         className,
       )}
+      onKeyUp={revealTabbed}
       {...props}
     />
   )

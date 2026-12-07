@@ -182,6 +182,12 @@
   cursor: zoom-in;
 }
 
+/* The photo button fills the top of the clipping card, so its ring sits inside and follows the corners. */
+button.merch-card-media {
+  --focus-ring-offset: -2px;
+  border-radius: calc(var(--radius-card, 14px) - 1px) calc(var(--radius-card, 14px) - 1px) 0 0;
+}
+
 .merch-card-media-static {
   cursor: default;
 }

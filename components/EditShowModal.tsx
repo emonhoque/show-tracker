@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
 import { Field, FieldError } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
@@ -271,7 +271,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
             </DialogDescription>
           </DialogHeader>
           
-          <div className="space-y-4 py-4 flex-1 overflow-y-auto overflow-x-hidden scrollbar-thin" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
+          <DialogBody className="space-y-4 scrollbar-thin" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
             <Field label="Title" required>
                 <Input
                   value={formData.title}
@@ -388,7 +388,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
                 </Button>
               </Alert>
             )}
-          </div>
+          </DialogBody>
           
           <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
             <Button

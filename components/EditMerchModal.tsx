@@ -380,7 +380,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                     </Button>
                   </div>
                   {artistResults.length > 0 && (
-                    <div className="max-h-40 overflow-y-auto border border-border rounded-control divide-y divide-border">
+                    <div className="focus-inset-stack max-h-40 overflow-y-auto border border-border rounded-control divide-y divide-border">
                       {artistResults.map(a => (
                         <button
                           key={a.id}
@@ -495,7 +495,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                         placeholder="Search past shows…"
                       />
                       {showDropdownOpen && (
-                        <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-control shadow-lg max-h-48 overflow-auto">
+                        <div className="focus-inset-stack absolute z-50 w-full mt-1 bg-popover border border-border rounded-control shadow-lg max-h-48 overflow-auto">
                           {shows
                             .filter(s => {
                               if (!showSearch) return true
@@ -507,9 +507,10 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                               const artists = (s.show_artists as ShowArtist[] | undefined) || []
                               const artistStr = artists.map(a => a.artist).join(', ')
                               return (
-                                <div
+                                <button
+                                  type="button"
                                   key={s.id}
-                                  className="px-3 py-2 text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground transition-colors"
+                                  className="block w-full text-left px-3 py-2 text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground transition-colors"
                                   onClick={() => {
                                     setSelectedShowId(s.id)
                                     setShowSearch('')
@@ -520,7 +521,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                                   }}
                                 >
                                   <Ticket aria-hidden="true" className="mr-1 inline size-4 text-muted-foreground" />{s.title} · {s.venue} ({new Date(s.date_time).toLocaleDateString()}){artistStr ? ` · ${artistStr}` : ''}
-                                </div>
+                                </button>
                               )
                             })}
                           {shows.filter(s => {
@@ -576,7 +577,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                         <button
                           type="button"
                           onClick={() => removeExistingImage(i)}
-                          className="absolute top-0.5 right-0.5 rounded-full bg-foreground/70 p-0.5 text-background before:absolute before:-inset-2 before:content-[''] hover:bg-foreground/90"
+                          className="absolute top-1 right-1 rounded-full bg-foreground/70 p-0.5 text-background before:absolute before:-inset-2 before:content-[''] hover:bg-foreground/90"
                           aria-label={`Remove image ${i + 1}`}
                         >
                           <X className="w-3 h-3" />
@@ -589,7 +590,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
                         <button
                           type="button"
                           onClick={() => removeNewImage(i)}
-                          className="absolute top-0.5 right-0.5 rounded-full bg-foreground/70 p-0.5 text-background before:absolute before:-inset-2 before:content-[''] hover:bg-foreground/90"
+                          className="absolute top-1 right-1 rounded-full bg-foreground/70 p-0.5 text-background before:absolute before:-inset-2 before:content-[''] hover:bg-foreground/90"
                           aria-label={`Remove new image ${i + 1}`}
                         >
                           <X className="w-3 h-3" />
