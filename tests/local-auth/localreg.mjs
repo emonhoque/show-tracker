@@ -146,7 +146,7 @@ const ROUTINES = {
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
     'public.set_my_expense_visibility(boolean)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
-    'public.attendance_review_shows(uuid[])'],
+    'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()'],
@@ -433,6 +433,15 @@ rec('LR-11b', 'a member reads only their own badge rows through the Data API (ot
   Number(psql('select count(*) from public.user_badges')) === 4,
   `A sees ${badgesA.json?.length}, M sees ${badgesM.json?.length}, A reading M's rows ${badgesOther.json?.length}, write ${badgeWrite.status}`)
 psql('delete from public.user_badges')
+
+// Phase 8A.1: global search through the real Data API, on the platform image's own unaccent extension.
+psql(`insert into public.shows (title, date_time, venue, time_local) values ('Tiësto Search Fixture', now() + interval '15 days', 'V', '20:00')`)
+const found = await rpc('global_search', { p_query: 'tiesto search' }, uM.token)
+const searchAnon = await rpc('global_search', { p_query: 'tiesto search' })
+rec('LR-77', 'global search through the Data API: a member finds an accented title with a plain query; a signed-out caller is refused',
+  found.status === 200 && found.json.shows.length === 1 && found.json.shows[0].title === 'Tiësto Search Fixture' && searchAnon.status >= 400,
+  `member ${found.status}, anon ${searchAnon.status}`)
+psql("delete from public.shows where title like '% Search Fixture'")
 
 // Phase 4A: ticket status through the real Data API as two real members (privacy is enforced by the database).
 const TS = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Ticket Fixture', now() + interval '20 days', 'V', '20:00') returning id`).split('\n')[0]

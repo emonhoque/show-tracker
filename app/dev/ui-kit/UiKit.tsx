@@ -68,6 +68,7 @@ import { YearSelector } from '@/components/ui/year-selector'
 import { COST_CATEGORIES } from '@/lib/costs'
 import { MERCH_CATEGORIES, PURCHASE_SOURCES } from '@/lib/merch'
 import { matchesSearch } from '@/lib/search'
+import { GlobalSearchSpecimen } from './GlobalSearchSpecimen'
 import { IdentitySpecimens } from './IdentitySpecimens'
 import { RecapArtworkSpecimen } from './RecapArtworkSpecimen'
 import { ResponsiveFrame } from './ResponsiveFrame'
@@ -598,6 +599,10 @@ export function UiKit() {
 
         <Specimen label="Edit profile (local preview)">
           <ProfileEditorSpecimen />
+        </Specimen>
+
+        <Specimen label="Global search (made-up results, no requests)">
+          <GlobalSearchSpecimen />
         </Specimen>
 
         <Specimen label="Recap artwork export (made-up year, painted flyers, no requests)">

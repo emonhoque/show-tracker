@@ -1,0 +1,109 @@
+// Global search (Phase 8A.1): the limits, and what a database answer becomes on the way to the browser. Shared by the
+// route and the search component, so it imports nothing server-only. Matching and ranking are in public.global_search.
+import { formatInTimeZone } from 'date-fns-tz'
+import { z } from 'zod'
+import { trustedAvatarUrl } from '@/lib/avatar-url'
+import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { artistPath, isTrustedArtworkUrl, memberPath, venuePath } from '@/lib/entities'
+import { seriesPath, showPath } from '@/lib/show-share'
+
+export const SEARCH_MIN = 2
+export const SEARCH_MAX = 60
+export const SEARCH_PER_GROUP = 5
+
+export const globalSearchQuery = z.string().trim().min(SEARCH_MIN).max(SEARCH_MAX)
+
+/** The tie order of the groups; a group with a better match moves ahead of it. */
+const GROUPS = [
+  ['shows', 'Shows'], ['artists', 'Artists'], ['venues', 'Venues'], ['series', 'Series'], ['members', 'Members'],
+] as const
+export type SearchGroupType = (typeof GROUPS)[number][0]
+
+export interface SearchResult {
+  id: string
+  name: string
+  context: string
+  imageUrl: string | null
+  href: string
+}
+export interface SearchGroup {
+  type: SearchGroupType
+  label: string
+  results: SearchResult[]
+  /** There are matches beyond the ones listed. */
+  more: boolean
+}
+
+type Row = { id: string; rank: number; image_url?: string | null }
+export interface SearchRows {
+  shows: Array<Row & { title: string; venue: string; city: string; date_time: string; poster_url: string | null }>
+  artists: Array<Row & { name: string; disambiguation: string | null; on_spotify: boolean; show_count: number }>
+  venues: Array<Row & { name: string; city: string; show_count: number }>
+  series: Array<Row & { name: string; show_count: number }>
+  members: Array<Row & { name: string; username: string }>
+}
+
+const shows = (count: number) => (count === 0 ? 'No shows yet' : count === 1 ? '1 show' : `${count} shows`)
+const when = (value: string) => formatInTimeZone(value, 'America/New_York', 'EEE MMM d, yyyy')
+const line = (...parts: Array<string | null | undefined>) => parts.filter(Boolean).join(' · ')
+
+/** Display fields only: a name, one line of context, a trusted image and where it leads. */
+export function searchGroups(rows: SearchRows): SearchGroup[] {
+  // Two artists listed under one name need telling apart even without a note.
+  const names = new Map<string, number>()
+  for (const artist of rows.artists) names.set(artist.name.toLowerCase(), (names.get(artist.name.toLowerCase()) ?? 0) + 1)
+
+  const results: Record<SearchGroupType, () => SearchResult[]> = {
+    shows: () => rows.shows.map((show) => ({
+      id: show.id,
+      name: show.title,
+      context: line(when(show.date_time), [show.venue, show.city].filter(Boolean).join(', ')),
+      imageUrl: isTrustedBlobUrl(show.poster_url) ? show.poster_url : null,
+      href: showPath(show.id),
+    })),
+    artists: () => rows.artists.map((artist) => ({
+      id: artist.id,
+      name: artist.name,
+      context: line(
+        artist.disambiguation,
+        (names.get(artist.name.toLowerCase()) ?? 0) > 1 ? (artist.on_spotify ? 'Spotify' : 'No Spotify profile') : null,
+        shows(artist.show_count),
+      ),
+      imageUrl: isTrustedArtworkUrl(artist.image_url) ? artist.image_url : null,
+      href: artistPath(artist.id),
+    })),
+    venues: () => rows.venues.map((venue) => ({
+      id: venue.id,
+      name: venue.name,
+      context: line(venue.city, shows(venue.show_count)),
+      imageUrl: isTrustedBlobUrl(venue.image_url) ? venue.image_url! : null,
+      href: venuePath(venue.id),
+    })),
+    series: () => rows.series.map((series) => ({
+      id: series.id,
+      name: series.name,
+      context: shows(series.show_count),
+      imageUrl: isTrustedBlobUrl(series.image_url) ? series.image_url! : null,
+      href: seriesPath(series.id),
+    })),
+    members: () => rows.members.map((member) => ({
+      id: member.id,
+      name: member.name,
+      context: `@${member.username}`,
+      imageUrl: trustedAvatarUrl(member.image_url),
+      href: memberPath({ userId: member.id, username: member.username }),
+    })),
+  }
+
+  return GROUPS
+    .filter(([type]) => rows[type].length > 0)
+    // Rows arrive best first, so the first one is the group's best match. The sort is stable.
+    .map(([type, label]) => ({ type, label, best: rows[type][0].rank }))
+    .sort((a, b) => a.best - b.best)
+    .map(({ type, label }) => ({
+      type,
+      label,
+      results: results[type]().slice(0, SEARCH_PER_GROUP),
+      more: rows[type].length > SEARCH_PER_GROUP,
+    }))
+}

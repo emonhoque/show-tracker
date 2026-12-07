@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { AccountMenu } from '@/components/AccountMenu'
+import { GlobalSearchButton } from '@/components/GlobalSearch'
 
 /**
  * Mobile-only branded header (Concept E2). It is the shared `.app-page-header` standard (sticky,
@@ -12,7 +13,10 @@ export function HomeHeader({ displayName, avatarUrl }: { displayName: string | n
     <header className="app-page-header home-header">
       <Link href="/" className="home-brand">Show Tracker</Link>
       {/* The same account menu as the desktop navigation. Home is the only mobile page header that carries it. */}
-      <AccountMenu displayName={displayName} avatarUrl={avatarUrl} avatarSize={32} triggerClassName="home-account" />
+      <div className="flex shrink-0 items-center gap-2">
+        <GlobalSearchButton />
+        <AccountMenu displayName={displayName} avatarUrl={avatarUrl} avatarSize={32} triggerClassName="home-account" />
+      </div>
     </header>
   )
 }

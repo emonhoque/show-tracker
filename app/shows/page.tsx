@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { ShowsToolbar } from '@/components/ShowsToolbar'
+import { GlobalSearchButton } from '@/components/GlobalSearch'
 import { ShowCard } from '@/components/ShowCard'
 import { SeriesCard } from '@/components/SeriesCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
@@ -453,7 +454,11 @@ export default function ShowsPage() {
     <main id="main-content" tabIndex={-1} className="show-page">
       <PageTitleBar
         title="Shows"
-        actions={<Button type="button" onClick={() => setShowAddModal(true)}><Plus aria-hidden="true" />Add show</Button>}
+        actions={<>
+          {/* Phones and tablets: from 1024px the top navigation carries the search. */}
+          <GlobalSearchButton className="lg:hidden" />
+          <Button type="button" onClick={() => setShowAddModal(true)}><Plus aria-hidden="true" />Add show</Button>
+        </>}
       />
       {isOffline && <p role="status" className="mb-3 text-sm text-rsvp-maybe">You’re offline. Some features may be unavailable.</p>}
 

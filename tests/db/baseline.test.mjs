@@ -8,6 +8,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp'
+import { unaccent } from '@electric-sql/pglite/contrib/unaccent'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -15,9 +16,10 @@ import { badgePermissionChecks } from '../helpers/badge-permissions.mjs'
 import { identityDiagnosticChecks } from '../helpers/identity-diagnostics.mjs'
 import { attendanceDatabaseChecks, attendanceUpgradeChecks } from '../helpers/attendance-database.mjs'
 import { attendanceApplicationChecks } from '../helpers/attendance-application.mjs'
+import { searchDatabaseChecks } from '../helpers/search-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
-const db = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
+const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 let pass = 0, fail = 0
 const ok = (name, cond, detail = '') => {
   if (cond) { pass++; console.log('  PASS', name) } else { fail++; console.log('  FAIL', name, detail) }
@@ -1153,7 +1155,7 @@ ok('valid trusted URLs are accepted by BOTH sides, including the 2048-character 
   artworkRows.find((r) => r.url === artworkMatrix[7] && !r.app && !r.db) !== undefined)
 
 // -- Upgrade path: the two migrations applied to a database that already holds data (compatibility, recovery)
-const db2 = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
+const db2 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await db2.exec(STUBS)
 for (const file of files.filter((f) => f <= '20261205120000_user_badges_own_rows.sql')) await db2.exec(readFileSync(join(dir, file), 'utf8'))
 await db2.exec(`insert into public.shows (id, title, date_time, venue, time_local, ticket_url) values ('${S1}', 'Legacy', now() - interval '3 days', 'V', '20:00', 'https://example.test/t');
@@ -1187,7 +1189,8 @@ const PHASE6 = ['20261206000000_artist_identities.sql', '20261206010000_venue_id
 const MAINT07 = ['20261206040000_member_badges_unlocked_secrets.sql', '20261206050000_member_preferences.sql']
 const BADGE_READ = '20261207051159_badge_lineup_read.sql'
 const MAINT09 = ['20261207120000_lineup_entry_ids.sql', '20261207130000_attendance_selections.sql']
-ok('MIG-024 through MIG-035 follow the immutable baseline chain in order', files.slice(-13).join() === [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09].join(), files.slice(-13).join())
+const SEARCH = '20261207140000_global_search.sql'
+ok('MIG-024 through MIG-036 follow the immutable baseline chain in order', files.slice(-14).join() === [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH].join(), files.slice(-14).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
 // `contype <> 'n'` filter only hides NOT NULL constraints, which PGlite lists in pg_constraint and the hosted Postgres does not.
@@ -1246,7 +1249,7 @@ const SCHEMA_DIGEST = `select k, md5(string_agg(x, '|' order by x)) h, count(*):
 ) s group by k order by k`
 const fingerprint = async (conn, sql = TICKET_FINGERPRINT) => JSON.stringify((await conn.query(sql)).rows)
 
-const U = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
+const U = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await U.exec(STUBS)
 const asOn = async (conn, role, sub, fn) => {
   await conn.exec(`set role ${role}`)
@@ -1943,7 +1946,8 @@ ok('rerunning MIG-032 by mistake is refused and changes nothing', m07Rerun && aw
 await U.exec(readFileSync(join(dir, BADGE_READ), 'utf8'))
 console.log('MAINT-09 upgrade from the fifteen applied migrations')
 await attendanceUpgradeChecks(U, MAINT09.map((f) => ({ file: f, sql: readFileSync(join(dir, f), 'utf8') })), () => fingerprint(U, SCHEMA_DIGEST), ok)
-const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
+await U.exec(readFileSync(join(dir, SEARCH), 'utf8'))
+const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
 await badgePermissionChecks(fresh, readFileSync(join(dir, BADGE_READ), 'utf8'), ok)
@@ -1955,21 +1959,28 @@ await U.close()
 
 // Lineup entry identity, artist attendance, its authorization boundaries and badge writes (MAINT-09 Batch 2).
 console.log('Lineup entries and artist attendance (MIG-034, MIG-035)')
-const attendance = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
+const attendance = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await attendance.exec(STUBS)
 for (const file of files) await attendance.exec(readFileSync(join(dir, file), 'utf8'))
 await attendanceDatabaseChecks(attendance, ok)
 await attendance.close()
 console.log('Artist attendance through the application (MAINT-09)')
-const applied = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
+const applied = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await applied.exec(STUBS)
 for (const file of files) await applied.exec(readFileSync(join(dir, file), 'utf8'))
 await attendanceApplicationChecks(applied, ok)
 await applied.close()
 
+console.log('Global search (MIG-036)')
+const search = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await search.exec(STUBS)
+for (const file of files) await search.exec(readFileSync(join(dir, file), 'utf8'))
+await searchDatabaseChecks(search, ok)
+await search.close()
+
 // The read-only identity report (MAINT-09.3b) against its own synthetic database.
 console.log('Identity reconciliation report')
-const diagnostics = new PGlite({ extensions: { pgcrypto, uuid_ossp } })
+const diagnostics = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await diagnostics.exec(STUBS)
 for (const file of files) await diagnostics.exec(readFileSync(join(dir, file), 'utf8'))
 await identityDiagnosticChecks(diagnostics, ok)

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CalendarDays, House, Music, User } from 'lucide-react'
 import { AccountMenu } from '@/components/AccountMenu'
+import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
 import type { AccountIdentity } from '@/lib/auth/account'
 import { isUiKitPath } from '@/lib/supabase/public-paths'
 import { cn } from '@/lib/utils'
@@ -21,6 +22,7 @@ export function AppNavigation({ member, children }: { member: AccountIdentity | 
   if (isUiKitPath(pathname)) return children
 
   return (
+    <GlobalSearchProvider>
     <div className="app-shell">
       {/* First stop for keyboard and screen-reader users (WCAG 2.4.1). Every page's <main> carries id="main-content". */}
       <a
@@ -32,6 +34,7 @@ export function AppNavigation({ member, children }: { member: AccountIdentity | 
       <PrimaryNavigation pathname={pathname} member={member} />
       {children}
     </div>
+    </GlobalSearchProvider>
   )
 }
 
@@ -64,6 +67,7 @@ export function PrimaryNavigation({ pathname, member }: { pathname: string; memb
             </Link>
           )
         })}
+        <GlobalSearchButton className="ml-2 hidden shrink-0 self-center lg:inline-flex" />
         <AccountMenu
           displayName={member?.displayName ?? null}
           avatarUrl={member?.avatarUrl ?? null}

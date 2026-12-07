@@ -1977,3 +1977,147 @@ test('Settings workspace: normal and administrative path changes retain the shel
     assert.equal(view.requests.filter((path) => path === '/api/profile').length, 1)
   }, {}, 1440)
 })
+
+// --- Phase 8A.1: global search -------------------------------------------------------------------------------
+
+const searchShell = async () => {
+  const { AppNavigation } = await import(new URL('components/AppNavigation.tsx', root).href)
+  const { Dialog, DialogContent, DialogTitle } = await import(new URL('components/ui/dialog.tsx', root).href)
+  return {
+    default: () => createElement(AppNavigation, { member: null },
+      createElement('main', { id: 'main-content', tabIndex: -1 }, 'Page content'),
+      globalThis.searchOtherDialog
+        ? createElement(Dialog, { open: true }, createElement(DialogContent, null, createElement(DialogTitle, null, 'Edit show')))
+        : null),
+  }
+}
+const result = (name, href) => ({ id: href, name, context: 'Context', imageUrl: null, href })
+const searchAnswer = (...names) => json({ groups: [{ type: 'shows', label: 'Shows', more: false, results: names.map((name, index) => result(name, `/shows/${name}-${index}`)) }] })
+
+async function searchPage(t, handler, run) {
+  const asked = []
+  const routes = { '/api/search': (init, url) => { asked.push(url.searchParams.get('q')); return handler(url.searchParams.get('q'), asked.length) } }
+  await mount(t, searchShell, routes, async (view) => {
+    const doc = view.window.document
+    const wait = (ms = 350) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)) })
+    const dialog = () => doc.querySelector('[role="dialog"]')
+    const input = () => dialog().querySelector('input[type="search"]')
+    const type = async (value, ms) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(view.window.HTMLInputElement.prototype, 'value').set.call(input(), value)
+        input().dispatchEvent(new view.window.Event('input', { bubbles: true }))
+      })
+      await wait(ms)
+    }
+    const key = async (target, name, extra = {}) => {
+      const event = new view.window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...extra })
+      await act(async () => { target.dispatchEvent(event) })
+      await view.settle()
+      return event
+    }
+    const links = () => [...(dialog()?.querySelectorAll('a[data-search-result]') ?? [])]
+    const text = () => dialog()?.textContent.replace(/\s+/g, ' ') ?? ''
+    await run({ view, doc, wait, dialog, input, type, key, links, text, asked })
+  })
+}
+
+test('Search: Ctrl+K and Command+K open it, typing is debounced, and results are grouped links', async (t) => {
+  await searchPage(t, () => searchAnswer('Alpha', 'Beta'), async ({ view, doc, dialog, input, type, key, links, text, asked }) => {
+    assert.ok(dialog() === null)
+    assert.ok((await key(view.window, 'k', { ctrlKey: true })).defaultPrevented)
+    assert.ok(doc.activeElement === input(), `the field has focus, not ${doc.activeElement?.outerHTML.slice(0, 200)}`)
+    await type('a')
+    assert.deepEqual(asked, [], 'one character asks nothing')
+    assert.match(text(), /Type at least 2 characters/)
+    await type('al', 50)
+    await type('alp')
+    assert.deepEqual(asked, ['alp'], 'only the settled query is sent')
+    assert.deepEqual(links().map((link) => link.getAttribute('href')), ['/shows/Alpha-0', '/shows/Beta-1'])
+    assert.equal(dialog().querySelector('h3').textContent, 'Shows')
+    assert.match(dialog().querySelector('[role="status"]').textContent, /2 results/)
+
+    await key(input(), 'ArrowDown')
+    assert.ok(doc.activeElement === links()[0], 'first result')
+    await key(links()[0], 'ArrowDown')
+    assert.ok(doc.activeElement === links()[1], 'second result')
+    await key(links()[1], 'ArrowUp')
+    await key(links()[0], 'ArrowUp')
+    assert.ok(doc.activeElement === input(), 'back in the field')
+
+    await key(input(), 'Escape')
+    assert.equal(input().value, '', 'the first Escape empties the field')
+    await key(input(), 'Escape')
+    assert.ok(dialog() === null, 'the second closes')
+    await key(view.window, 'k', { metaKey: true })
+    assert.ok(dialog())
+    assert.equal(input().value, '', 'a new search starts empty')
+  })
+})
+
+test('Search: a slow answer to an older query never replaces a newer one', async (t) => {
+  let late
+  const handler = (query) => query === 'old' ? new Promise((resolve) => { late = () => resolve(searchAnswer('Stale')) }) : searchAnswer('Fresh')
+  await searchPage(t, handler, async ({ view, wait, type, key, links }) => {
+    await key(view.window, 'k', { ctrlKey: true })
+    await type('old')
+    await type('newer')
+    await act(async () => { late() })
+    await wait()
+    assert.deepEqual(links().map((link) => link.getAttribute('href')), ['/shows/Fresh-0'])
+  })
+})
+
+test('Search: no matches and a failed request are stated, and Try again asks again', async (t) => {
+  const handler = (query, count) => query === 'none' ? json({ groups: [] }) : count === 2 ? json({ error: 'Search failed' }, 500) : searchAnswer('Found')
+  await searchPage(t, handler, async ({ view, wait, dialog, type, key, links, text, asked }) => {
+    await key(view.window, 'k', { ctrlKey: true })
+    await type('none')
+    assert.match(text(), /No matches/)
+    await type('broken')
+    assert.match(text(), /Search didn’t work/)
+    const retry = [...dialog().querySelectorAll('button')].find((button) => button.textContent === 'Try again')
+    await act(async () => { retry.click() })
+    await wait()
+    assert.deepEqual(asked, ['none', 'broken', 'broken'])
+    assert.equal(links().length, 1)
+  })
+})
+
+test('Search: Enter follows the first result and arriving there closes the search; the desktop button opens it', async (t) => {
+  await searchPage(t, () => searchAnswer('Alpha'), async ({ view, doc, dialog, input, type, key, links }) => {
+    const button = doc.querySelector('nav[aria-label="Primary"] button[aria-label="Search everything"]')
+    await act(async () => { button.click() })
+    await view.settle()
+    await type('alpha')
+    let followed
+    links()[0].addEventListener('click', (event) => { followed = links()[0].getAttribute('href'); event.preventDefault() })
+    await key(input(), 'Enter')
+    assert.equal(followed, '/shows/Alpha-0')
+    await act(async () => { view.window.history.pushState(null, '', followed) })
+    await view.settle()
+    assert.ok(dialog() === null)
+  })
+})
+
+test('Search: the shortcut stays out of the way while another dialog is open', async (t) => {
+  globalThis.searchOtherDialog = true
+  try {
+    await searchPage(t, () => searchAnswer('Alpha'), async ({ view, doc, key }) => {
+      const event = await key(view.window, 'k', { ctrlKey: true })
+      assert.equal(event.defaultPrevented, false)
+      assert.equal(doc.querySelectorAll('[role="dialog"]').length, 1)
+    })
+  } finally {
+    delete globalThis.searchOtherDialog
+  }
+})
+
+test('Search: the entry points are the desktop navigation and the mobile Home and Shows headings only (D2)', () => {
+  const source = (file) => readFileSync(new URL(file, root), 'utf8')
+  assert.match(source('components/home/HomeHeader.tsx'), /<GlobalSearchButton \/>/)
+  assert.match(source('app/shows/page.tsx'), /<GlobalSearchButton className="lg:hidden" \/>/)
+  assert.match(source('components/AppNavigation.tsx'), /<GlobalSearchButton className="[^"]*hidden[^"]*lg:inline-flex[^"]*" \/>/)
+  for (const file of ['components/ReleasesFeed.tsx', 'components/ProfileShell.tsx', 'components/ui/page-title-bar.tsx']) {
+    assert.doesNotMatch(source(file), /GlobalSearch/, file)
+  }
+})
