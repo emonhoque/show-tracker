@@ -402,6 +402,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* An award not yet celebrated (MAINT-12 §8): text, not colour alone. */
+.home-badge-new {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--primary-fill);
+  color: var(--primary-foreground);
+  font-size: 0.6875rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+  text-transform: uppercase;
+  vertical-align: 0.1em;
+}
+
 .home-badge-row .home-row-date,
 .home-row-venue {
   color: var(--muted-foreground);

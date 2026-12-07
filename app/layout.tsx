@@ -6,6 +6,7 @@ import { AppSpeedInsights } from "@/components/AppSpeedInsights";
 import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ui/toast";
+import { UnlockToast } from "@/components/achievements/UnlockToast";
 import { getAccountIdentity } from "@/lib/auth/account";
 import { appearanceCookieName, defaultThemeId, defaultThemePreferences, parseAppearanceCookie, themeStyleSheet } from "@/lib/theme-registry";
 import "./globals.css";
@@ -91,7 +92,7 @@ export default async function RootLayout({
       <body className={`${satoshi.variable} font-sans antialiased`}>
         <ThemeProvider initialPreferences={account?.preferences ?? null}>
           <AppNavigation member={member}>
-            <ToastProvider>{children}</ToastProvider>
+            <ToastProvider>{children}{member && <UnlockToast />}</ToastProvider>
           </AppNavigation>
         </ThemeProvider>
         <ServiceWorkerRegistration />

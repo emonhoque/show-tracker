@@ -46,9 +46,9 @@ export async function auditLogChecks(db, ok) {
 
   // -- Coverage and privileges -----------------------------------------------------------------------------------
   const columns = await q(`select table_name || '.' || column_name c from information_schema.columns
-    where table_schema = 'public' and table_name in ('shows', 'show_lineup', 'show_series', 'artists', 'venues') order by 1`)
+    where table_schema = 'public' and table_name in ('shows', 'show_lineup', 'show_series', 'artists', 'venues', 'secret_badge_definitions') order by 1`)
   const rules = await q("select table_name || '.' || column_name c from private.audit_rules() order by 1")
-  ok('every column of the five audited tables has exactly one field rule, so a new column cannot be skipped silently',
+  ok('every column of the six audited tables (secret achievements since MIG-040) has exactly one field rule, so a new column cannot be skipped silently',
     columns.map((r) => r.c).sort().join() === rules.map((r) => r.c).sort().join(),
     JSON.stringify({ unruled: columns.filter((c) => !rules.some((r) => r.c === c.c)), stale: rules.filter((r) => !columns.some((c) => c.c === r.c)) }))
   ok('no API role holds any privilege on the audit tables or their sequences', (await one(`
@@ -376,6 +376,6 @@ export async function auditLogChecks(db, ok) {
   for (const trigger of triggers) await db.exec(`drop trigger ${trigger.tgname} on ${trigger.t}`)
   const entry = await one('select id from show_lineup where show_id = $1', [night])
   events = await recorded(() => bill([{ entry_id: entry.id, name: 'Second Act', position: 'Headliner' }]))
-  ok('with the eleven audit triggers dropped, a lineup replacement still saves and records nothing',
-    triggers.length === 11 && events.length === 0 && (await one('select billed_name from show_lineup where show_id = $1', [night])).billed_name === 'Second Act')
+  ok('with the thirteen audit triggers dropped (two on secret achievements since MIG-040), a lineup replacement still saves and records nothing',
+    triggers.length === 13 && events.length === 0 && (await one('select billed_name from show_lineup where show_id = $1', [night])).billed_name === 'Second Act')
 }

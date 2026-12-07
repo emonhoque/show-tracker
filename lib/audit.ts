@@ -1,4 +1,4 @@
-// Administrative audit log (MAINT-11, MIG-039). The database records and reduces the values; this turns a stored event
+// Administrative audit log (MAINT-11, MIG-039; secret badges and badge backfills since MAINT-12, MIG-040). The database records and reduces the values; this turns a stored event
 // into the sentences and comparisons the admin page shows. Pure and client-safe, shared with the read route.
 
 import { z } from 'zod'
@@ -8,10 +8,13 @@ import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { SERIES_TYPE_LABELS } from '@/lib/series'
 import { getTicketProvider } from '@/lib/ticket-providers'
 
-export const AUDIT_RECORDS = [['show', 'Shows'], ['group', 'Groups'], ['artist', 'Artists'], ['venue', 'Venues']] as const
+export const AUDIT_RECORDS = [
+  ['show', 'Shows'], ['group', 'Groups'], ['artist', 'Artists'], ['venue', 'Venues'], ['secret_badge', 'Secret badges'],
+  ['badge_backfill', 'Badge backfills'],
+] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
-export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue'
+export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -51,7 +54,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
   from: day.optional(),
@@ -89,8 +92,17 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
     image_url: 'Image', is_active: 'Release tracking',
   },
   venue: { name: 'Name', city: 'City', address: 'Address', image_url: 'Image' },
+  secret_badge: {
+    name: 'Name', description: 'Description', spotify_id: 'Spotify artist ID', scope: 'Unlock type', image_url: 'Artwork',
+    archived_at: 'Archived',
+  },
+  // Counts only: no member or award is named (MAINT-12 §11.2).
+  badge_backfill: { members: 'Members evaluated', awards: 'Awards added', failures: 'Members that failed' },
 }
-const NOUN: Record<AuditEntityType, string> = { show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue' }
+const NOUN: Record<AuditEntityType, string> = {
+  show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge',
+  badge_backfill: 'badge backfill',
+}
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
 const LINK_FIELDS = new Set(['ticket_url', 'spotify_url', 'apple_music_url', 'google_photos_url'])
@@ -176,6 +188,20 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
   }
 
   const change = event.changes[0]
+  if (change.entity_type === 'badge_backfill') {
+    const count = (field: string) => Number((change.changes[field] as { to?: number } | undefined)?.to ?? 0)
+    const failures = count('failures')
+    return {
+      title: 'Ran the badge backfill',
+      detail: [plural(count('members'), 'member'), `${plural(count('awards'), 'award')} added`,
+        ...(failures ? [`${plural(failures, 'failure')}`] : [])].join(', '),
+      kind: 'created',
+    }
+  }
+  if (change.entity_type === 'secret_badge' && onlyFields(change, 'archived_at')) {
+    const archived = (change.changes.archived_at as { to?: string }).to !== undefined
+    return { title: `${archived ? 'Archived' : 'Restored'} secret badge ${quoted(change.entity_label)}`, detail: '', kind: 'updated' }
+  }
   if (change.entity_type === 'artist' && onlyFields(change, 'is_active')) {
     const on = (change.changes.is_active as { to?: boolean }).to === true
     return { title: `${on ? 'Started' : 'Stopped'} release tracking for ${quoted(change.entity_label)}`, detail: '', kind: 'updated' }
@@ -237,16 +263,18 @@ function fieldValue(field: string, value: unknown): AuditValue {
   if (field === 'date_time') return { text: formatAdminTimestamp(text, text) }
   if (field === 'ticket_provider') return { text: getTicketProvider(text)?.name ?? text }
   if (field === 'type') return { text: SERIES_TYPE_LABELS[text as keyof typeof SERIES_TYPE_LABELS] ?? text }
+  if (field === 'scope') return { text: text === 'year' ? 'Yearly' : text === 'lifetime' ? 'Lifetime' : text }
+  if (field === 'archived_at') return { text: formatAdminTimestamp(text, text) }
   return { text }
 }
 
-/** One row per recorded field of a show, group, artist or venue. */
+/** One row per recorded field of a show, group, artist, venue, secret badge or backfill summary. */
 export function auditFieldRows(change: AuditChange): AuditFieldRow[] {
   return orderedFields(change).map(([field, label]) => {
     const stored = change.changes[field] as { from?: unknown; to?: unknown; redacted?: boolean }
     if (stored.redacted) {
       const verb = stored.from === 'empty' ? 'Added' : stored.to === 'empty' ? 'Removed' : 'Edited'
-      return { field, label, before: null, after: null, note: `${verb}. Note text is not kept.`, long: false }
+      return { field, label, before: null, after: null, note: `${verb}. ${field === 'notes' ? 'Note' : label} text is not kept.`, long: false }
     }
     const before = fieldValue(field, stored.from)
     const after = fieldValue(field, stored.to)

@@ -18,6 +18,7 @@ import { attendanceDatabaseChecks, attendanceUpgradeChecks } from '../helpers/at
 import { attendanceApplicationChecks } from '../helpers/attendance-application.mjs'
 import { searchDatabaseChecks } from '../helpers/search-database.mjs'
 import { auditLogChecks } from '../helpers/audit-log.mjs'
+import { badgeRedesignChecks } from '../helpers/badge-redesign.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -91,7 +92,7 @@ await db.exec(`
   insert into public.merch_items (legacy_user_name, artist_name, name) values ('Alex', 'Artist', 'Shirt');
   insert into public.user_artists (legacy_user_name, artist_id) values ('Alex', '${A1}'), ('alex', '${A1}');
   insert into public.secret_badge_definitions (key, spotify_id, name, description)
-    values ('secret1', 'sp-secret', 'Secret', 'Hidden');
+    values ('secret_one', 'sp-secret', 'Secret', 'Hidden');
 `)
 ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
 
@@ -1061,10 +1062,12 @@ ok('shows.series_id is a nullable uuid whose foreign key detaches (ON DELETE SET
   JSON.stringify(await q(`select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'series_id'`)) === '[{"data_type":"uuid","is_nullable":"YES"}]' &&
   (await q(`select confdeltype d from pg_constraint where conname = 'shows_series_id_fkey'`))[0].d === 'n' &&
   (await q(`select indexdef from pg_indexes where indexname = 'idx_shows_series_id'`))[0].indexdef.includes('WHERE (series_id IS NOT NULL)'))
-ok('RLS is on, anon and service_role hold nothing on show_series, and its only functions and triggers belong to the audit log',
+ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log and the badge epoch',
   (await q(`select relrowsecurity r from pg_class where oid = 'public.show_series'::regclass`))[0].r === true &&
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
-  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete')`))[0].c === 0 &&
+  JSON.stringify(await q(`select grantee, privilege_type p, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC') order by 1, 2, 3`)) ===
+    JSON.stringify([{ grantee: 'service_role', p: 'SELECT', c: 'id' }, { grantee: 'service_role', p: 'SELECT', c: 'type' }]) &&
+  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed')`))[0].c === 0 &&
   (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_'))`))[0].c === 0)
 const seriesWritePrivileges = await q(`select privilege_type, array_agg(column_name order by column_name) columns
   from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series'
@@ -1203,8 +1206,9 @@ const MAINT09 = ['20261207120000_lineup_entry_ids.sql', '20261207130000_attendan
 const SEARCH = '20261207140000_global_search.sql'
 const EVENT_GROUP_TYPE = '20261207162728_event_group_type.sql'
 const AUDIT_LOG = '20261207174410_audit_log.sql'
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG]
-ok('the audit log migration follows the immutable chain in order',
+const BADGE_REDESIGN = '20261207230000_badge_redesign.sql'
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN]
+ok('the badge redesign migration follows the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -1822,12 +1826,19 @@ await as('authenticated', MAL, async () => {
 await as('anon', null, async () => {
   await expectError('anonymous callers cannot call the badge projection', `select * from public.member_badges('${BOB}')`, /permission denied/)
 })
-const BADGE_SOURCE = readFileSync(new URL('../../lib/badge-definitions.ts', import.meta.url), 'utf8')
+// MAINT-12 replaced lib/badge-definitions.ts with lib/achievements/catalogue.ts and MIG-040's private.badge_registry().
+// The applied allowlists stay as they were; the guard now checks that MIG-031 kept MIG-026's list and that MIG-040
+// classifies every key either list ever projected, with the spend-threshold badges still never projected.
 const allowlistOf = (file) => [...readFileSync(join(dir, file), 'utf8').match(/any \(array\[([\s\S]*?)\]::text\[\]\)/)[1].matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]).sort()
-const registryKeys = [...BADGE_SOURCE.matchAll(/key: '([a-z0-9_]+)'/g)].map((m) => m[1]).filter((k) => !['merch_big_spender', 'merch_whale'].includes(k)).sort()
-const projected = [...readFileSync(join(dir, PHASE6[3]), 'utf8').match(/any \(array\[([\s\S]*?)\]::text\[\]\)/)[1].matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]).sort()
-ok('the projection allowlist is exactly the badge registry minus the two spend-threshold badges (drift guard)', JSON.stringify(projected) === JSON.stringify(registryKeys), `${projected.length} vs ${registryKeys.length}`)
-ok('MIG-031 keeps the same registry allowlist: still the registry minus the two spend-threshold badges (drift guard)', JSON.stringify(allowlistOf(MAINT07[0])) === JSON.stringify(registryKeys))
+const registryRows = [...readFileSync(join(dir, BADGE_REDESIGN), 'utf8').matchAll(/\('([a-z0-9_]+)', '(active|superseded|retired)', '[a-z0-9_]+', (?:'(?:lifetime|year)'|null)\)/g)].map((m) => [m[1], m[2]])
+const registryStatus = new Map(registryRows)
+const projected = allowlistOf(PHASE6[3])
+ok('MIG-040 registry: 59 active, 3 superseded and 7 retired keys, each listed once', registryRows.length === 69 && registryStatus.size === 69 &&
+  ['active', 'superseded', 'retired'].map((s) => registryRows.filter(([, status]) => status === s).length).join() === '59,3,7')
+ok('every key the MIG-026 projection allowlist names is classified by the MIG-040 registry (drift guard)', projected.every((key) => registryStatus.has(key)), projected.filter((key) => !registryStatus.has(key)).join())
+ok('the spend-threshold badges were never projected, and MIG-040 retires them', !projected.some((key) => ['merch_big_spender', 'merch_whale'].includes(key)) &&
+  registryStatus.get('merch_big_spender') === 'retired' && registryStatus.get('merch_whale') === 'retired')
+ok('MIG-031 keeps the same registry allowlist as MIG-026 (drift guard)', JSON.stringify(allowlistOf(MAINT07[0])) === JSON.stringify(projected))
 
 // -- MAINT-07 (MIG-031, MIG-032) ------------------------------------------------------------------------------------
 console.log('MAINT-07.2: unlocked secret badges in the community projection (MIG-031)')
@@ -1994,6 +2005,69 @@ try { await U.exec(auditSql) } catch (e) { auditRerun = e.message }
 await U.exec('rollback').catch(() => {})
 ok('running the audit log migration a second time is refused and changes nothing',
   /already exists/.test(auditRerun) && await auditedData() === beforeAudit[0] && await fingerprint(U, SCHEMA_DIGEST) === appliedAudit, auditRerun)
+
+// MIG-040 on the upgraded database, populated with the history it must keep: a superseded award next to its successor,
+// a retired award, an earned yearly secret and its merch twin, an orphan secret award, a definition never awarded and
+// a legacy definition whose key is another key's merch twin. All or nothing; no award row changes; nothing is news.
+const badgeSql = readFileSync(join(dir, BADGE_REDESIGN), 'utf8')
+const HIST = 'a5000000-0000-4000-8000-000000000001'
+await U.query("insert into invitations(email, token_hash, expires_at) values ('history@example.test', encode(extensions.digest('history', 'sha256'), 'hex'), now() + interval '7 days')")
+await U.query(`insert into auth.users(id, email, raw_app_meta_data, raw_user_meta_data) values ($1, 'history@example.test', '{"provider":"email"}', '{"invite_token":"history","display_name":"History Member"}')`, [HIST])
+await U.exec(`
+  insert into public.secret_badge_definitions (key, spotify_id, name, description, scope) values
+    ('secret_hist_fx', 'spHistFxAAAAAAAAAAAAAA', 'History Secret', 'Synthetic.', 'year'),
+    ('secret_quiet_fx', 'spQuietFxAAAAAAAAAAAAA', 'Quiet Secret', 'Synthetic.', 'lifetime'),
+    ('secret_merch_clash_fx', 'spClashFxAAAAAAAAAAAAA', 'Legacy Clash', 'Synthetic.', 'lifetime');
+  insert into public.user_badges (user_id, badge_key, scope_year, unlocked_at, metadata) values
+    ('${HIST}', 'back_to_back', 2024, '2024-05-01T00:00:00Z', null),
+    ('${HIST}', 'back_to_back_v2', 2024, '2025-05-01T00:00:00Z', '{"legacy":true}'),
+    ('${HIST}', 'merch_whale', null, '2024-06-01T00:00:00Z', null),
+    ('${HIST}', 'yearly_warrior', 2024, '2025-01-02T00:00:00Z', null),
+    ('${HIST}', 'secret_hist_fx', 2025, '2025-04-01T00:00:00Z', '{"artist_name":"History Artist"}'),
+    ('${HIST}', 'secret_merch_hist_fx', null, '2025-02-01T00:00:00Z', null),
+    ('${HIST}', 'secret_orphan_fx', null, '2024-01-01T00:00:00Z', null);
+`)
+const badgeData = async () => JSON.stringify(await Promise.all(['user_badges', 'member_preferences'].map(async (t) =>
+  (await U.query(`select * from public.${t} x order by x::text`)).rows)))
+const badgeAuditCount = async () => (await U.query('select count(*)::int c from private.audit_changes')).rows[0].c
+const beforeBadges = [await badgeData(), await fingerprint(U, SCHEMA_DIGEST), await badgeAuditCount(),
+  JSON.stringify((await U.query('select * from public.secret_badge_definitions order by key')).rows)]
+let badgeAborted = false
+try { await U.exec(badgeSql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { badgeAborted = /division by zero/.test(e.message) }
+await U.exec('rollback').catch(() => {})
+ok('a failure at the end of the badge redesign migration rolls everything back',
+  badgeAborted && await badgeData() === beforeBadges[0] && await fingerprint(U, SCHEMA_DIGEST) === beforeBadges[1] &&
+  JSON.stringify((await U.query('select * from public.secret_badge_definitions order by key')).rows) === beforeBadges[3])
+await U.exec(badgeSql)
+const upgradedDefinitions = Object.fromEntries((await U.query('select key, archived_at, first_awarded_at from public.secret_badge_definitions')).rows.map((r) => [r.key, r]))
+ok('the badge redesign upgrade keeps every award row and preference as it was and records no audit change',
+  await badgeData() === beforeBadges[0] && await badgeAuditCount() === beforeBadges[2] &&
+  (await U.query('select count(*)::int c from public.member_preferences where badges_acknowledged_through is not null')).rows[0].c === 0)
+ok('the upgrade dates each awarded secret by its first award, the key or its merch twin, and leaves the rest unawarded and active',
+  upgradedDefinitions.secret_hist_fx.first_awarded_at?.toISOString() === '2025-02-01T00:00:00.000Z' &&
+  upgradedDefinitions.secret_quiet_fx.first_awarded_at === null && upgradedDefinitions.secret_merch_clash_fx.first_awarded_at === null &&
+  Object.values(upgradedDefinitions).every((d) => d.archived_at === null))
+const upgradeRefusal = async (sql) => { try { await U.query(sql); return null } catch (e) { await U.exec('rollback').catch(() => {}); return e.message } }
+ok('after the upgrade, history reserves its keys: an orphan key, a legacy twin collision and an awarded artist are refused',
+  await upgradeRefusal("insert into public.secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_orphan_fx', 'spOrphanAAAAAAAAAAAAAA', 'Orphan', 'Synthetic.', 'lifetime')") === 'secret_key_reserved' &&
+  await upgradeRefusal("insert into public.secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_clash_fx', 'spClashBBBBBBBBBBBBBBB', 'Clash', 'Synthetic.', 'lifetime')") === 'secret_key_collision' &&
+  await upgradeRefusal("update public.secret_badge_definitions set spotify_id = 'spHistFxBBBBBBBBBBBBBB' where key = 'secret_hist_fx'") === 'secret_badge_locked' &&
+  await upgradeRefusal("update public.secret_badge_definitions set spotify_id = 'spQuietFxBBBBBBBBBBBBB' where key = 'secret_quiet_fx'") === null)
+await U.exec("set role authenticated; select set_config('request.jwt.claim.sub', 'a5000000-0000-4000-8000-000000000001', false)")
+const historyClaim = (await U.query('select public.claim_badge_notifications() c')).rows[0].c
+const historyProjection = (await U.query(`select badge_key from public.member_badges('${HIST}') order by 1`)).rows.map((r) => r.badge_key)
+await U.exec("reset role; select set_config('request.jwt.claim.sub', '', false)")
+ok('history is never news: the first claim after the upgrade delivers nothing and leaves the watermark unset',
+  historyClaim.items.length === 0 && historyClaim.through === null &&
+  (await U.query('select badges_acknowledged_through t from public.member_preferences where user_id = $1', [HIST])).rows[0]?.t === null)
+ok('the upgraded projection shows the superseded and successor awards and the earned secret and twin, never the retired or orphan rows',
+  JSON.stringify(historyProjection) === JSON.stringify(['back_to_back', 'back_to_back_v2', 'secret_hist_fx', 'secret_merch_hist_fx', 'yearly_warrior']), JSON.stringify(historyProjection))
+const appliedBadges = await fingerprint(U, SCHEMA_DIGEST)
+let badgeRerun = ''
+try { await U.exec(badgeSql) } catch (e) { badgeRerun = e.message }
+await U.exec('rollback').catch(() => {})
+ok('running the badge redesign migration a second time is refused and changes nothing',
+  /already exists/.test(badgeRerun) && await fingerprint(U, SCHEMA_DIGEST) === appliedBadges, badgeRerun)
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2024,6 +2098,13 @@ await search.exec(STUBS)
 for (const file of files) await search.exec(readFileSync(join(dir, file), 'utf8'))
 await searchDatabaseChecks(search, ok)
 await search.close()
+
+console.log('Achievements (MIG-040)')
+const redesign = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await redesign.exec(STUBS)
+for (const file of files) await redesign.exec(readFileSync(join(dir, file), 'utf8'))
+await badgeRedesignChecks(redesign, ok)
+await redesign.close()
 
 console.log('Administrative audit log (MIG-039)')
 const auditLog = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

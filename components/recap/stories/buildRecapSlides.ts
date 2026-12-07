@@ -1,4 +1,5 @@
 import type { RecapData } from '@/lib/recap-stats'
+import { FINANCIAL_KEYS } from '@/lib/achievements/visibility'
 import type { StoryRecap, StorySlide, StoryTone } from './types'
 import {
   getIntroCopy,
@@ -15,12 +16,10 @@ import {
   ordinal,
 } from './recapCopy'
 
-/** Badges that describe spending: never placed on a story slide, even the member's own (DEC-143, B-59). */
-const FINANCIAL_BADGES = new Set(['merch_big_spender', 'merch_whale'])
 
 /** Rows the story lists and keeps from each ranking. */
 const STORY_LIST = 5
-/** Medals on the badge slide. */
+/** Medals on the badge slide, highest tiers first (the caller orders them: lib/achievements/present.ts recapAwards). */
 const STORY_BADGES = 9
 
 const MONTH_LABELS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
@@ -33,7 +32,7 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 export function toStoryRecap(
   recap: RecapData,
   viewer: { id: string; displayName: string },
-  badges: ReadonlyArray<{ key: string; name: string; description: string; secret?: boolean }> = [],
+  badges: ReadonlyArray<{ key: string; name: string; description: string; secret?: boolean; artworkKey?: string }> = [],
 ): StoryRecap {
   const { personal, community } = recap
   return {
@@ -68,8 +67,9 @@ export function toStoryRecap(
       rank: entry.rank,
       isCurrentUser: entry.key === viewer.id,
     })),
-    badges: badges.filter((badge) => !FINANCIAL_BADGES.has(badge.key))
-      .map(({ key, name, description, secret }) => ({ key, name, description, secret: secret === true })),
+    // Badges that describe spending never reach a story slide, even the member's own (DEC-143, B-59, M12-D4).
+    badges: badges.filter((badge) => !FINANCIAL_KEYS.has(badge.key.split('|')[0]))
+      .map(({ key, name, description, secret, artworkKey }) => ({ key, name, description, secret: secret === true, artworkKey: artworkKey ?? key.split('|')[0] })),
   }
 }
 
@@ -187,7 +187,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
       title: 'Badges earned',
       subtext: more > 0 ? `${plural(recap.badges.length, 'badge')} this year, ${more} more in your Badges` : `${plural(recap.badges.length, 'badge')} this year`,
       // Badge artwork may live on any configured host, so slides draw medals rather than load it.
-      items: shown.map((badge) => ({ key: badge.key, name: badge.name, secret: badge.secret })),
+      items: shown.map((badge) => ({ key: badge.key, name: badge.name, secret: badge.secret, artworkKey: badge.artworkKey })),
       srText: `You earned ${plural(recap.badges.length, 'badge')} in ${recap.year}: ${recap.badges.map((badge) => badge.name).join(', ')}.`,
     })
   }

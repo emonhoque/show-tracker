@@ -2,6 +2,7 @@
 
 import { memo, useState, type CSSProperties, type ReactNode } from 'react'
 import Image from 'next/image'
+import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { Award, CalendarDays, Flame, MapPin, Mic, Sparkles, Ticket, Trophy, type LucideIcon } from 'lucide-react'
 import type {
   BadgesSlide, ChartSlide, ComparisonSlide, IntroSlide, ListSlide, OutroSlide, SpotlightSlide, StatSlide, StoryIcon, StorySlide,
@@ -182,7 +183,9 @@ function BadgesSlideView({ slide }: { slide: BadgesSlide }) {
       <ul className="story-medals">
         {slide.items.map((badge, index) => (
           <li key={badge.key} className="story-anim story-medal" data-secret={badge.secret ? '' : undefined} style={step(3 + index)}>
-            <span className="story-medal-face" aria-hidden="true">{badge.secret ? <Sparkles /> : <Award />}</span>
+            {badge.secret
+              ? <AchievementMedal secret="earned" size={56} bundled loading="eager" />
+              : <AchievementMedal artKey={badge.artworkKey} size={56} bundled loading="eager" />}
             <span className="story-medal-name">{badge.name}</span>
           </li>
         ))}

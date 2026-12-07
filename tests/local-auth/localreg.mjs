@@ -113,6 +113,9 @@ const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follo
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
 for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', t === 'user_badges' ? 'r' : 'arwd')
 allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inputs; no writes (MAINT-09.3a)
+// MAINT-12 (MIG-040): the evaluator reads venue city and group type, nothing else of either table.
+for (const c of ['id', 'city']) allow('col', `public.venues.${c}`, 'service_role', 'r')
+for (const c of ['id', 'type']) allow('col', `public.show_series.${c}`, 'service_role', 'r')
 // Artist attendance (MAINT-09): readable under row level security, written only by two server functions.
 const ATTENDANCE_TABLES = ['show_attendance_selections', 'show_attendance_entries', 'member_attendance_state']
 for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', 'r')
@@ -147,10 +150,10 @@ const ROUTINES = {
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
     'public.set_my_expense_visibility(boolean)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
     'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
-    'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()'],
+    'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()', 'public.claim_badge_notifications()'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
-    'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()'],
+    'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
@@ -869,7 +872,10 @@ rec('LR-67', 'unlocked secret badges through the Data API (MIG-031): another mem
   secretAsM.json.map((b) => b.badge_key).sort().join() === 'secret_lr_earned,shows_5' &&
   secretAnon.status >= 400 && secretDirect.status === 200 && secretDirect.json.length === 0 && secretDefs.status >= 400,
   `projection ${secretAsM.status} ${secretAsM.json?.map?.((b) => b.badge_key).join(',')}, anon ${secretAnon.status}, direct ${secretDirect.json?.length}, definitions ${secretDefs.status}`)
-psql(`delete from public.user_badges; delete from public.secret_badge_definitions where key like 'secret_lr_%'`)
+// An awarded definition can never be deleted (MIG-040); fixture cleanup bypasses that rule only here.
+psql(`delete from public.user_badges; alter table public.secret_badge_definitions disable trigger secret_badge_lifecycle;
+  delete from public.secret_badge_definitions where key like 'secret_lr_%';
+  alter table public.secret_badge_definitions enable trigger secret_badge_lifecycle`)
 
 // MAINT-07.3 (MIG-032): the expense preference is private to its owner, saved through the owner's own session, and a missing row
 // means the default (hidden).
@@ -1003,6 +1009,30 @@ const oldAward = await rest('/user_badges', { method: 'POST', key: SEC, body: { 
 rec('LR-74', 'the retired badge writer is refused through the real Data API after a customized selection',
   oldAward.status === 403 && oldAward.json?.code === '42501' && Number(psql("select count(*) from public.user_badges where badge_key = 'diverse_taste_5'")) === 0,
   `old insert ${oldAward.status}`)
+
+// MAINT-12 (MIG-040, R-13): unlock notifications are claimed once per member across real sessions, and a claim never moves its
+// watermark past an award still being written.
+const v1Meta = (on) => JSON.stringify({ v: 1, achievedOn: on, evidence: {}, rule: 1, origin: 'badges' })
+psql(`delete from public.user_badges where user_id = '${siA.id}' and badge_key in ('new_years_eve', 'doubleheader');
+  insert into public.member_preferences (user_id, badges_acknowledged_through) values ('${siA.id}', now())
+    on conflict (user_id) do update set badges_acknowledged_through = now();`)
+const awardInFlight = await atBadgeWriteBoundary(`set local role service_role; select public.award_badges('${siA.id}', '${badgeEpoch()}', '[{"badge_key":"new_years_eve","scope_year":2026,"metadata":${v1Meta('2026-12-31')}}]');`,
+  () => rpc('claim_badge_notifications', {}, siA.token))
+const afterFlight = await rpc('claim_badge_notifications', {}, siA.token)
+psql(`insert into public.user_badges (user_id, badge_key, scope_year, metadata) values ('${siA.id}', 'doubleheader', 2025, '${v1Meta('2025-06-01')}')`)
+const claimHeld = await atBadgeWriteBoundary(`set local role authenticated; select set_config('request.jwt.claim.sub', '${siA.id}', true); select public.claim_badge_notifications();`,
+  () => rpc('claim_badge_notifications', {}, siA.token))
+const claimMark = psql(`select badges_acknowledged_through = (select unlocked_at from public.user_badges where user_id = '${siA.id}' and badge_key = 'doubleheader')
+  from public.member_preferences where user_id = '${siA.id}'`)
+const anonNotify = await rpc('claim_badge_notifications', {})
+const serverNotify = await serverRpc('claim_badge_notifications', {})
+rec('LR-82', 'unlock notification claims between real sessions (MIG-040): a claim waits for an award being written and then delivers it; it is delivered once; a second session claiming at the same moment waits and receives nothing already delivered; anonymous and secret-key callers cannot claim',
+  awardInFlight.observed && awardInFlight.result.status === 200 && awardInFlight.result.json?.items?.map((i) => i.badge_key).join() === 'new_years_eve' &&
+  afterFlight.status === 200 && afterFlight.json?.items?.length === 0 &&
+  claimHeld.observed && claimHeld.result.status === 200 && claimHeld.result.json?.items?.length === 0 && claimMark === 't' &&
+  anonNotify.status >= 400 && serverNotify.status >= 400,
+  `in flight ${awardInFlight.observed} ${awardInFlight.result.status} ${JSON.stringify(awardInFlight.result.json)?.slice(0, 160)}, after ${afterFlight.json?.items?.length}, held ${claimHeld.observed} ${claimHeld.result.json?.items?.length} mark ${claimMark}, anon ${anonNotify.status}, server ${serverNotify.status}`)
+psql(`delete from public.user_badges where user_id = '${siA.id}' and badge_key in ('new_years_eve', 'doubleheader')`)
 
 // Hold the exact transaction until PostgreSQL confirms the competing Data API session is blocked.
 async function atBadgeWriteBoundary(change, competing, finish = 'commit') {

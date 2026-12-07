@@ -20,7 +20,9 @@ const KIND: Record<AuditKind, { label: string; variant: 'success' | 'neutral' | 
   deleted: { label: 'Deleted', variant: 'danger' },
   import: { label: 'Import', variant: 'warning' },
 }
-const RECORD_NOUN = { show: 'show', lineup: 'show', group: 'group', artist: 'artist', venue: 'venue' } as const
+const RECORD_NOUN = {
+  show: 'show', lineup: 'show', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge', badge_backfill: 'backfill',
+} as const
 
 export interface AuditRecordRef { id: string; label: string }
 
@@ -120,7 +122,7 @@ function Detail({ event, onShowRecord }: { event: AuditEvent; onShowRecord?: (re
                 {change.entity_type === 'lineup' ? <Lineup change={change} /> : <Fields change={change} />}
               </Fragment>
             ))}
-            {onShowRecord && (
+            {onShowRecord && first.entity_type !== 'badge_backfill' && (
               <Button variant="link" className="audit-history justify-self-start px-0" onClick={() => onShowRecord({ id: first.entity_id, label: first.entity_label })}>
                 All changes to this {noun}
               </Button>

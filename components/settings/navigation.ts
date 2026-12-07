@@ -92,7 +92,10 @@ export function useUnsavedGuard(unsaved: boolean) {
     window.addEventListener('beforeunload', beforeUnload)
     window.addEventListener('click', click, true)
     window.addEventListener(unsavedExitEvent, confirmExit)
+    // Read by the unlock notification, which waits while a form has unsaved changes (MAINT-12 §10).
+    document.documentElement.dataset.unsavedChanges = 'true'
     return () => {
+      delete document.documentElement.dataset.unsavedChanges
       window.removeEventListener('beforeunload', beforeUnload)
       window.removeEventListener('click', click, true)
       window.removeEventListener(unsavedExitEvent, confirmExit)

@@ -116,6 +116,11 @@ const handler = async (url, init) => {
   // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
   if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows') return respond([], 200, '', 0)
   if (table === 'rpc/read_badge_input_epoch') return Response.json('0')
+  // MIG-040: the backfill's audit summary (counts only).
+  if (table === 'rpc/record_badge_backfill') {
+    calls.push({ method: 'POST', table, params: url.searchParams, body: JSON.parse(init.body) })
+    return Response.json(null)
+  }
   if (table === 'rpc/attendance_overrides') {
     const wanted = new Set(JSON.parse(init.body).p_show_ids)
     const rows = store.show_attendance_selections
@@ -912,9 +917,10 @@ test('financial privacy: Reveal shows amounts, Hide conceals them again, on ever
 const read = (path) => readFileSync(new URL(path, root), 'utf8')
 
 test('source: no application code reads a badge year, month or weekday in UTC, and no cost route requires a Going RSVP', () => {
-  const badges = read('lib/badges.ts')
-  assert.ok(!/getUTCDay|getUTCMonth/.test(badges))
-  assert.deepEqual(badges.match(/getUTCFullYear/g), ['getUTCFullYear', 'getUTCFullYear'], 'only the two date-only merch purchase_date reads remain')
+  // MAINT-12: the rules work on Eastern calendar dates; the one UTC read is the weekday of a date-only day number.
+  assert.ok(!/getUTC/.test(read('lib/badges.ts')))
+  assert.deepEqual(read('lib/achievements/rules.ts').match(/getUTC\w+/g), ['getUTCDay'])
+  assert.ok(/const weekdayOf = \(date: string\) => new Date\(dayNumber\(date\) \* 86_400_000\)\.getUTCDay\(\)/.test(read('lib/achievements/rules.ts')))
   assert.ok(!/getUTCFullYear/.test(read('app/api/rsvp/route.ts')))
   for (const path of ['app/api/costs/[costId]/route.ts', 'app/api/shows/[id]/costs/route.ts', 'app/api/costs/summary/route.ts', 'app/api/costs/shows/route.ts', 'app/api/recap/route.ts']) {
     const source = read(path)
@@ -1154,7 +1160,8 @@ test('audit corrections: backfill pages exact multiples, distinguishes zero awar
       const result=await backfillAllUsers()
       assert.deepEqual([result.processed,result.failed],[2,0])
       assert.ok(calls.some(c=>c.table==='rsvps'&&Number(c.params.get('offset'))>0))
-      assert.deepEqual(await backfillAllUsers(),{processed:2,failed:0,totalNewBadges:0,details:[]})
+      assert.deepEqual(await backfillAllUsers(),{processed:2,failed:0,totalNewBadges:0})
+      assert.deepEqual(calls.filter(c=>c.table==='rpc/record_badge_backfill').at(-1).body,{p_summary:{members:2,failures:0,awards:0}},'the audit records counts only')
       assert.equal((await backfill(request())).status,200)
       store.user_badges=[]; failedTable='user_badges'; failedMethod='POST'
       const failure=await backfill(request())

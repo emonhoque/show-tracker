@@ -11,6 +11,7 @@ import { useIsClient } from '@/lib/hooks/browser-state'
 import { showYear } from '@/lib/show-calendar'
 import type { CostsSummary } from '@/lib/costs'
 import { FIRST_RECAP_YEAR, type RecapData } from '@/lib/recap-stats'
+import { accomplishment, artworkKeyOf, recapAwards, type Award } from '@/lib/achievements/present'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
@@ -30,12 +31,8 @@ interface Profile {
   display_name: string
 }
 
-/** The member's own badges as /api/badges returns them (owner-only; secret ones are theirs alone). */
-interface OwnBadge { key: string; name: string; description: string; category?: string; unlocked: boolean; image_url: string | null }
-interface OwnBadges {
-  years?: Array<{ year: number; badges: OwnBadge[] }>
-  secretArtists?: Array<OwnBadge & { scope: 'lifetime' | 'year'; scope_year: number | null }>
-}
+/** The member's own awards as /api/badges returns them (owner-only; secret ones are theirs alone). */
+interface OwnBadges { awards?: Award[] }
 
 type RecapTab = 'personal' | 'community'
 
@@ -98,7 +95,8 @@ export default function RecapPage() {
   const fetchBadges = useCallback(async () => {
     setBadges({ state: 'loading' })
     try {
-      setBadges({ state: 'ready', data: await getJson<OwnBadges>('/api/badges') })
+      // Recap reads the collection without acknowledging new awards: they are still celebrated elsewhere.
+      setBadges({ state: 'ready', data: await getJson<OwnBadges>('/api/badges?acknowledge=false') })
     } catch {
       setBadges({ state: 'error' })
     }
@@ -116,18 +114,14 @@ export default function RecapPage() {
 
   const yearBadges: Load<YearBadge[]> = useMemo(() => {
     if (badges.state !== 'ready') return badges
-    const standard = (badges.data.years ?? []).find((entry) => entry.year === selectedYear)?.badges ?? []
-    const secret = (badges.data.secretArtists ?? []).filter((badge) => badge.scope === 'year' && badge.scope_year === selectedYear)
+    // That year's editions, lifetime awards achieved that year and the year's earned secrets, highest tiers first
+    // (MAINT-12 §8). A lifetime award is never placed in a year by its recorded date.
     return {
       state: 'ready',
-      data: [
-        ...standard.filter((badge) => badge.unlocked).map((badge) => ({
-          key: badge.key, name: badge.name, description: badge.description, category: badge.category ?? null, imageUrl: badge.image_url, secret: false,
-        })),
-        ...secret.filter((badge) => badge.unlocked).map((badge) => ({
-          key: `${badge.key}:${selectedYear}`, name: badge.name, description: badge.description, category: null, imageUrl: badge.image_url, secret: true,
-        })),
-      ],
+      data: recapAwards(badges.data.awards ?? [], selectedYear).map((award) => ({
+        key: award.id, name: award.name, description: accomplishment(award), artworkKey: artworkKeyOf(award),
+        imageUrl: award.secret?.imageUrl ?? null, secret: !!award.secret,
+      })),
     }
   }, [badges, selectedYear])
 

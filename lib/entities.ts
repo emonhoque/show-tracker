@@ -22,6 +22,17 @@ export function venueAttendanceKey(show: { venue_id?: string | null; venue?: str
   return !name || isPlaceholderVenueText(name) ? null : `text:${name}|${show.city?.trim() || ''}`
 }
 
+/**
+ * The city a show counts toward (MAINT-12 R-08): the venue identity's city when the show is linked to one, otherwise
+ * the show's own city text. Unicode NFKC, case-insensitive, trimmed, inner whitespace collapsed and periods removed.
+ * Empty and placeholder text is no city. No aliases: "Boston" and "Boston, MA" stay distinct.
+ */
+export function cityAttendanceKey(show: { city?: string | null }, venueCity?: string | null): string | null {
+  const raw = (venueCity?.trim() ? venueCity : show.city) ?? ''
+  const city = raw.normalize('NFKC').replace(/\./g, '').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('en-US')
+  return !city || isPlaceholderVenueText(city) ? null : `city:${city}`
+}
+
 const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/
 export const isSpotifyArtistId = (value: unknown): value is string => typeof value === 'string' && SPOTIFY_ID.test(value)
 export const spotifyArtistUrl = (spotifyId: string) => `https://open.spotify.com/artist/${spotifyId}`

@@ -1,0 +1,132 @@
+'use client'
+
+import { useState } from 'react'
+import { AchievementCard } from '@/components/achievements/AchievementCard'
+import { AchievementDetail, type DetailSubject } from '@/components/achievements/AchievementDetail'
+import { AchievementMedal } from '@/components/achievements/AchievementMedal'
+import { EditionChips } from '@/components/achievements/EditionChips'
+import { TrackCard } from '@/components/achievements/TrackCard'
+import { UnlockNotice } from '@/components/achievements/UnlockToast'
+import '@/components/achievements/achievements.css'
+import { Button } from '@/components/ui/button'
+import { conceptViews, notificationItems, toAwards, type AwardRow } from '@/lib/achievements/present'
+import type { EvidenceLabels } from '@/lib/achievements/evidence'
+import type { ProgressFigures } from '@/lib/achievements/rules'
+
+/*
+ * MAINT-12 achievements with made-up awards: the real medal, cards, edition chips, detail and unlock notice. Nothing here
+ * calls an API or reads a member's records. The secret shown is a placeholder, never a real secret definition.
+ */
+
+const SHOW_A = '00000000-0000-4000-8000-00000000000a'
+const SHOW_B = '00000000-0000-4000-8000-00000000000b'
+const VENUE = '00000000-0000-4000-8000-00000000000c'
+
+const v1 = (achievedOn: string, evidence: Record<string, unknown> = {}) => ({ v: 1, achievedOn, evidence, rule: 1, origin: 'badges' })
+
+const rows: AwardRow[] = [
+  { badge_key: 'first_show', scope_year: null, unlocked_at: '2024-03-02T03:10:00Z' },
+  { badge_key: 'shows_5', scope_year: null, unlocked_at: '2024-08-11T02:00:00Z' },
+  { badge_key: 'shows_10', scope_year: null, unlocked_at: '2026-04-19T03:00:00Z', metadata: v1('2026-04-18', { shows: [SHOW_A] }) },
+  { badge_key: 'venue_regular', scope_year: 2025, unlocked_at: '2025-10-04T03:00:00Z', metadata: v1('2025-10-03', { venue: VENUE, shows: [SHOW_A, SHOW_B] }) },
+  { badge_key: 'venue_regular', scope_year: 2026, unlocked_at: '2026-06-21T03:00:00Z', metadata: v1('2026-06-20', { venue: VENUE }) },
+  { badge_key: 'back_to_back', scope_year: 2024, unlocked_at: '2024-09-01T03:00:00Z' },
+  { badge_key: 'night_owl', scope_year: 2026, unlocked_at: '2026-11-08T05:00:00Z', metadata: v1('2026-11-08', { shows: [SHOW_B] }) },
+]
+const awards = toAwards(rows)
+
+const figures: ProgressFigures = {
+  shows: 17, artists: 31, venues: 9, cities: 4, bestPair: 3, crew: 4, bestArtist: 3, merchItems: 2, signedItems: 0, merchArtists: 2,
+  year: { year: 2026, shows: 9, bestArtist: 2, headliners: 6, localShows: 3, bestVenue: 5, cities: 2, bestCity: 6, weekendShows: 2, months: 7, members: 3 },
+}
+const concepts = conceptViews(awards, figures)
+const concept = (id: string) => concepts.find((c) => c.id === id)!
+
+const evidence: EvidenceLabels = {
+  [SHOW_A]: { label: 'Example Artist at The Sample Room', detail: '2025-10-03', href: '#' },
+  [SHOW_B]: { label: 'Another Artist at The Sample Room', detail: '2026-11-08', href: '#' },
+  [VENUE]: { label: 'The Sample Room', href: '#' },
+}
+
+const secretAwards = toAwards(
+  [{ badge_key: 'secret_kit_placeholder', scope_year: null, unlocked_at: '2026-05-01T02:00:00Z', metadata: v1('2026-04-30') }],
+  new Map([['secret_kit_placeholder', { kind: 'artist' as const, name: 'Placeholder Secret', description: 'Saw the made-up artist live.', imageUrl: null }]]),
+)
+
+const notices = notificationItems(awards.filter((award) => award.achievedOn))
+
+export function AchievementSpecimens() {
+  const [subject, setSubject] = useState<DetailSubject | null>(null)
+  const [noticeCount, setNoticeCount] = useState<1 | 3 | 0>(1)
+  const sizes = [40, 48, 72, 160] as const
+
+  return (
+    <div className="grid gap-6">
+      <div className="grid gap-3">
+        <p className="text-sm text-muted-foreground">Medal states at 40, 48, 72 and 160 px: earned tier, locked tier, earned secret and the anonymous locked secret. The artwork is identical in every theme.</p>
+        {sizes.map((size) => (
+          <div key={size} className="flex flex-wrap items-end gap-4">
+            <span className="w-14 text-xs text-muted-foreground">{size} px</span>
+            <AchievementMedal artKey="shows_10" size={size} label="Double Digits, earned" />
+            <AchievementMedal artKey="shows_100" state="locked" size={size} label="Century, locked" />
+            <AchievementMedal artKey="diverse_taste_1000" size={size} label="Sound Archivist, earned" />
+            <AchievementMedal secret="earned" size={size} label="Earned secret" />
+            <AchievementMedal secret="locked" size={size} label="Secret, still hidden" />
+          </div>
+        ))}
+      </div>
+
+      <div className="ach-tracks">
+        <TrackCard concept={concept('show_attendance')} isNew onOpen={() => setSubject({ kind: 'concept', concept: concept('show_attendance') })} />
+        <TrackCard concept={concept('venue_exploration')} onOpen={() => setSubject({ kind: 'concept', concept: concept('venue_exploration') })} />
+      </div>
+
+      <ul className="ach-grid">
+        {['venue_regular', 'back_to_back', 'night_owl', 'artist_devotee'].map((id) => (
+          <li key={id}>
+            <AchievementCard concept={concept(id)} isNew={id === 'night_owl'} onOpen={() => setSubject({ kind: 'concept', concept: concept(id) })} />
+          </li>
+        ))}
+        <li>
+          <button type="button" className="ach-card ach-tile" aria-haspopup="dialog" onClick={() => setSubject({ kind: 'secret', awards: secretAwards })}>
+            <AchievementMedal secret="earned" size={96} />
+            <span className="ach-text">
+              <span className="ach-name">{secretAwards[0].name}</span>
+              <span className="ach-state" data-earned="">Earned</span>
+            </span>
+          </button>
+        </li>
+        <li>
+          <div className="ach-card ach-tile ach-static">
+            <AchievementMedal secret="locked" size={96} />
+            <span className="ach-text">
+              <span className="ach-name">4 still hidden</span>
+              <span className="ach-meta">Keep going to shows and collecting to find them.</span>
+            </span>
+          </div>
+        </li>
+      </ul>
+
+      <div className="grid gap-2">
+        <p className="text-sm text-muted-foreground">Edition chips: one per year a yearly achievement was earned.</p>
+        <EditionChips editions={concept('venue_regular').editions} label="Regular: earned years" />
+      </div>
+
+      <div className="grid gap-3">
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" onClick={() => setNoticeCount(1)}>One award</Button>
+          <Button size="sm" variant="outline" onClick={() => setNoticeCount(3)}>Several awards</Button>
+        </div>
+        {noticeCount > 0 && (
+          <UnlockNotice
+            items={noticeCount === 1 ? notices.slice(0, 1) : notices}
+            onView={() => setNoticeCount(0)}
+            onDismiss={() => setNoticeCount(0)}
+          />
+        )}
+      </div>
+
+      <AchievementDetail subject={subject} evidence={evidence} onClose={() => setSubject(null)} />
+    </div>
+  )
+}

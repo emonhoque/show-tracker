@@ -1,4 +1,3 @@
-import type { BadgeCategory } from '@/lib/badge-definitions'
 import type { MyTicket } from '@/lib/tickets'
 
 /**
@@ -52,19 +51,29 @@ export interface EarnedBadgeRow {
   badge_key: string
   scope_year: number | null
   unlocked_at: string
+  metadata?: Record<string, unknown> | null
 }
 
 export interface DashboardBadge {
+  /** `key|year`, unique per member. */
   key: string
   name: string
-  category: BadgeCategory
-  /** The full `unlocked_at` timestamp, as stored. Orders badges; `key` breaks ties. */
+  /** "250 shows", or the description. */
+  accomplishment: string
+  /** The full `unlocked_at` timestamp, as stored: when the award was recorded. */
   unlockedAt: string
-  /** Calendar date unlocked in the show time zone, `YYYY-MM-DD`. Presentation only. */
+  /** Calendar date recorded in the show time zone, `YYYY-MM-DD`. Presentation only. */
   earnedAt: string
+  /** Eastern date of the accomplishment, recorded with new awards only. */
+  achievedOn: string | null
+  /** Medal artwork key (a superseded version uses its successor's medal). */
+  artworkKey: string
+  /** An earned secret's artwork (through the image proxy). */
   imageUrl: string | null
-  /** An unlocked secret badge (MAINT-07.2): artwork through the image proxy, secret medal style. */
+  /** An earned secret achievement (MAINT-07.2): secret medal. */
   secret?: boolean
+  /** Recorded after the notification watermark and not yet celebrated. */
+  isNew?: boolean
 }
 
 export interface BadgeCounts {

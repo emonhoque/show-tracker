@@ -8,26 +8,16 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { settingsHref } from '@/lib/settings-sections'
-import { ArrowLeft, Building2, Flame, Handshake, Music, Pencil, ShoppingBag, Ticket } from 'lucide-react'
+import { ArrowLeft, Pencil } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { ActionButton } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
-import { BadgeMedal } from '@/components/BadgeMedal'
+import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { venuePath } from '@/lib/entities'
 import { showPath } from '@/lib/show-share'
 import { formatUserTime } from '@/lib/time'
-import type { BadgeCategory } from '@/lib/badge-definitions'
 import type { MemberProfileData, MemberProfileShow } from '@/lib/member-profile-read'
-
-const BADGE_ICONS: Record<BadgeCategory, React.ReactNode> = {
-  attendance: <Ticket className="w-6 h-6" />,
-  streaks: <Flame className="w-6 h-6" />,
-  venues: <Building2 className="w-6 h-6" />,
-  artists: <Music className="w-6 h-6" />,
-  social: <Handshake className="w-6 h-6" />,
-  merch: <ShoppingBag className="w-6 h-6" />,
-}
 
 function ShowRow({ show, status }: { show: MemberProfileShow; status?: 'going' | 'maybe' }) {
   return (
@@ -113,16 +103,18 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
         <section aria-labelledby="member-badges" className="series-section">
           <h2 id="member-badges" className="series-section-title">Badges</h2>
           {unavailable.includes('badges') ? <p className="text-sm text-muted-foreground">Badges could not be loaded right now.</p>
-            : badges.length === 0 ? <p className="text-sm text-muted-foreground">No badges unlocked yet.</p>
+            : badges.length === 0 ? <p className="text-sm text-muted-foreground">No badges earned yet.</p>
             : (
               <ul className="member-badges">
                 {badges.map((badge) => (
-                  <li key={`${badge.key}-${badge.scopeYear ?? 'lifetime'}`} className="member-badge">
-                    <BadgeMedal state="unlocked" compact secret={badge.secret} proxy={badge.secret} imageUrl={badge.imageUrl}
-                      fallback={BADGE_ICONS[badge.category]} />
+                  <li key={badge.id} className="member-badge">
+                    {badge.secret
+                      ? <AchievementMedal secret="earned" imageUrl={badge.imageUrl} size={48} />
+                      : <AchievementMedal artKey={badge.artworkKey} size={48} />}
                     <div className="min-w-0">
-                      <p className="member-badge-name">{badge.name}{badge.scopeYear ? <span className="tabular-nums"> · {badge.scopeYear}</span> : null}</p>
+                      <p className="member-badge-name">{badge.name}</p>
                       <p className="member-badge-desc">{badge.description}</p>
+                      {badge.years.length > 0 && <p className="member-badge-desc tabular-nums">{badge.years.join(' · ')}</p>}
                     </div>
                   </li>
                 ))}

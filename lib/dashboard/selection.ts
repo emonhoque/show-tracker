@@ -1,6 +1,7 @@
-import type { DashboardBadge, DashboardShow } from './types'
+import type { DashboardShow } from './types'
 
 export const COMING_UP_LIMIT = 4
+/** Home's recent badges; chosen by lib/achievements/present.ts recentAwards (highest tier per track). */
 export const RECENT_BADGE_LIMIT = 3
 
 const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
@@ -30,16 +31,4 @@ export function selectUpcomingShows(shows: readonly DashboardShow[], today: stri
     null
   const comingUp = upcoming.filter((show) => show !== featured).slice(0, COMING_UP_LIMIT)
   return { featured, comingUp }
-}
-
-/**
- * The most recently unlocked badges, newest first. Ordered by the full unlock timestamp, then by the
- * badge's identity (`key`: badge key and scope year, unique per member) so equal timestamps resolve
- * the same way whatever order the rows arrive in. Anything without a valid timestamp is dropped.
- */
-export function selectRecentBadges(badges: readonly DashboardBadge[]) {
-  return badges
-    .filter((badge) => Number.isFinite(Date.parse(badge.unlockedAt)))
-    .sort((a, b) => Date.parse(b.unlockedAt) - Date.parse(a.unlockedAt) || compareText(a.key, b.key))
-    .slice(0, RECENT_BADGE_LIMIT)
 }

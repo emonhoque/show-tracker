@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
     })
 
     // Fire-and-forget badge evaluation scoped to the recap year (insert-only; never revokes, B-47).
-    evaluateAndUnlockBadges(user.id, [year], now).catch((err) =>
+    evaluateAndUnlockBadges(user.id, [year], now, 'recap').catch((err) =>
       console.error('[badges] async eval in recap failed:', err),
     )
 

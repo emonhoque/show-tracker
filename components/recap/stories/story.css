@@ -589,26 +589,9 @@
   min-width: 0;
 }
 
-.story-medal-face {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  color: var(--story-ink);
-  background: var(--story-accent);
-  box-shadow: 0 0 0 4px rgb(255 255 255 / 0.1), 0 0 28px var(--story-glow-soft);
-}
-
-.story-medal[data-secret] .story-medal-face {
-  color: var(--story-text);
-  background: rgb(255 255 255 / 0.08);
-  box-shadow: 0 0 0 2px var(--story-accent), 0 0 28px var(--story-glow);
-}
-
-.story-medal-face svg {
-  width: 24px;
-  height: 24px;
+/* The medal is the bundled achievement artwork (theme-independent); a soft glow sits behind it. */
+.story-medal .achievement-medal {
+  filter: drop-shadow(0 0 14px var(--story-glow-soft));
 }
 
 .story-medal-name {

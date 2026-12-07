@@ -18,7 +18,7 @@ export function ActivityStats({ year, thisYear, allTime }: { year: number; thisY
   const items = [
     { label: 'Past shows', value: values.pastShows },
     { label: 'Unique artists', value: values.uniqueArtists },
-    { label: 'Badges unlocked', value: values.badgesUnlocked },
+    { label: 'Badges earned', value: values.badgesUnlocked },
   ]
 
   return (
@@ -43,7 +43,7 @@ export function ActivityStats({ year, thisYear, allTime }: { year: number; thisY
         ))}
       </dl>
       <p className="home-quiet home-stats-note">
-        {period === 'year' ? `Since January ${year}. ` : ''}Past shows are the ones you marked Went. Badges count by unlock date.
+        {period === 'year' ? `Since January ${year}. ` : ''}Past shows are the ones you marked Went. Badges count by the year they were achieved.
       </p>
     </section>
   )

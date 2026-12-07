@@ -68,6 +68,7 @@ import { YearSelector } from '@/components/ui/year-selector'
 import { COST_CATEGORIES } from '@/lib/costs'
 import { MERCH_CATEGORIES, PURCHASE_SOURCES } from '@/lib/merch'
 import { matchesSearch } from '@/lib/search'
+import { AchievementSpecimens } from './AchievementSpecimens'
 import { GlobalSearchSpecimen } from './GlobalSearchSpecimen'
 import { IdentitySpecimens } from './IdentitySpecimens'
 import { RecapArtworkSpecimen } from './RecapArtworkSpecimen'
@@ -94,6 +95,7 @@ const sections = [
   ['privacy', 'Financial privacy'],
   ['domain', 'Domain components'],
   ['identities', 'Artists, venues & members'],
+  ['achievements', 'Achievements'],
   ['compositions', 'Compositions'],
 ] as const
 
@@ -622,6 +624,10 @@ export function UiKit() {
 
       <Section id="identities" title="Artists, venues & members" description="Identity components (Phase 6, MAINT-01, Phase 6A). Linked names open the artist, venue or member page; unresolved names stay plain text, never a dead link. The selector, venue field and username field call their APIs only after typing, and the tracklist only when expanded.">
         <IdentitySpecimens />
+      </Section>
+
+      <Section id="achievements" title="Achievements" description="MAINT-12. The bundled medal artwork in every state and the four review sizes, track and standalone cards, edition chips, the detail (a bottom sheet on phones) and the unlock notice. Made-up awards and a placeholder secret; nothing here makes a request.">
+        <AchievementSpecimens />
       </Section>
 
       {/* ───────────── Compositions ───────────── */}

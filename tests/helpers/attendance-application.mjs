@@ -168,6 +168,8 @@ export async function attendanceApplicationChecks(db, ok) {
     ok('saving as another member changes only their own selection; a show they did not attend is refused', true)
 
     // -- Badges ----------------------------------------------------------------------------------------------------
+    // R-10 (MIG-040): the correction applies to an archived secret as to any other; archiving never bypasses it.
+    await db.query("update secret_badge_definitions set archived_at = now() where key = 'secret_big_fx'")
     const empty = await choose(4, [])
     const warned = await preview(4, empty)
     const removed = warned.body.badges.map((b) => b.key).sort()
@@ -195,6 +197,13 @@ export async function attendanceApplicationChecks(db, ok) {
     ok('an explicit empty selection counts the show, no artists and no estimated credit', true)
 
     assert.equal((await put(4, { ...(await choose(4, [], false)), acknowledged: [] })).status, 200)
+    await drain()
+    const whileArchived = await held()
+    assert.ok(whileArchived.includes('diverse_taste_100') && !whileArchived.includes('secret_big_fx'), 'a revoked archived secret is not earned again while archived')
+    await db.query("update secret_badge_definitions set archived_at = null where key = 'secret_big_fx'")
+    await evaluateAndUnlockBadges(ALEX)
+    await drain()
+    ok('R-10: an archived secret award is revoked by a selection correction and earned again only after the definition is restored', true)
     const again = await held()
     assert.ok(['diverse_taste_100', 'secret_big_fx'].every((k) => again.includes(k)), 'earned again on reset')
     assert.deepEqual((await figures()).unique, [203, 203, 203, 203])
@@ -279,8 +288,9 @@ export async function attendanceApplicationChecks(db, ok) {
     await db.query('update artists set spotify_id = $2 where id = $1', [artist(4), 'S'.repeat(22)])
     await raceSave(() => db.query("update rsvps set status = 'going' where show_id = $1", [show(5)]))
     await db.query("update rsvps set status = 'not_going' where show_id = $1", [show(5)])
-    await raceSave(() => db.query("update secret_badge_definitions set spotify_id = $1 where key = 'secret_big_fx'", ['D'.repeat(22)]))
-    await db.query("update secret_badge_definitions set spotify_id = $1 where key = 'secret_big_fx'", ['S'.repeat(22)])
+    // MIG-040: an awarded secret's artist can no longer change, so that race cannot happen (the archived revocation is
+    // checked in the badge flow above).
+    await assert.rejects(db.query("update secret_badge_definitions set spotify_id = $1 where key = 'secret_big_fx'", ['D'.repeat(22)]), /secret_badge_locked/)
     await db.query("update rsvps set status = 'going' where show_id = $1", [show(5)])
     await db.query("update show_lineup set artist_id = null where show_id = $1", [show(5)])
     await raceSave(() => db.query('update show_lineup set artist_id = $2 where show_id = $1', [show(5), artist(4)]))

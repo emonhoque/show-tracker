@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { NativeSelect } from '@/components/ui/select'
 import { CheckboxField, Field } from '@/components/ui/form'
 import { useToast } from '@/components/ui/toast'
+import { requestAchievementCheck } from '@/lib/achievements/client'
 import {
   validateMerchName,
   validateArtistName,
@@ -341,6 +342,7 @@ export function AddMerchModal({
       imagePreviews.forEach(url => URL.revokeObjectURL(url))
 
       showToast({ title: 'Item added to merch', type: 'success' })
+      requestAchievementCheck('merch')
       onItemAdded()
       onOpenChange(false)
     } catch (err) {

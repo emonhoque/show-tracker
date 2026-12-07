@@ -69,7 +69,7 @@ export interface ListSlide extends BaseSlide {
 export interface BadgesSlide extends BaseSlide {
   kind: 'badges'
   subtext: string
-  items: Array<{ key: string; name: string; secret: boolean }>
+  items: Array<{ key: string; name: string; secret: boolean; artworkKey: string }>
 }
 
 export interface ComparisonSlide extends BaseSlide {
@@ -111,7 +111,7 @@ export interface StoryRecap {
   uniqueVenues: number
   rank: { position: number; total: number; tiedWith: number } | null
   leaderboard: Array<{ key: string; displayName: string; totalShows: number; rank: number; isCurrentUser: boolean }>
-  badges: Array<{ key: string; name: string; description: string; secret: boolean }>
+  badges: Array<{ key: string; name: string; description: string; secret: boolean; artworkKey: string }>
 }
 
 export type RecapStoryPlayerProps = {

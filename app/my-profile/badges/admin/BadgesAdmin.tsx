@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
-import { Award, Music, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Award, Lock, Music, Pencil, Plus, Trash2 } from 'lucide-react'
 import { AdminColumns, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -25,6 +25,10 @@ interface BadgeDefinition {
   description: string
   image_url: string | null
   scope: BadgeScope
+  /** Archived: no new awards; earned ones stay with their holders. */
+  archived_at: string | null
+  /** Ever awarded: the artist and unlock type are fixed, and the badge can be archived but not deleted. */
+  locked: boolean
 }
 
 interface SpotifyArtist {
@@ -48,11 +52,12 @@ function ArtistArtwork({ url }: { url: string | null }) {
   )
 }
 
-function BadgeFields({ name, description, scope = 'lifetime', nameRef }: {
+function BadgeFields({ name, description, scope = 'lifetime', nameRef, scopeLocked = false }: {
   name: string
   description: string
   scope?: BadgeScope
   nameRef?: React.Ref<HTMLInputElement>
+  scopeLocked?: boolean
 }) {
   return (
     <>
@@ -62,8 +67,10 @@ function BadgeFields({ name, description, scope = 'lifetime', nameRef }: {
       <Field label="Description" required>
         <Textarea name="description" defaultValue={description} required maxLength={300} rows={2} />
       </Field>
-      <Field label="Unlock type" description="Lifetime badges unlock once. Yearly badges can unlock each year the artist is seen.">
-        <NativeSelect name="scope" defaultValue={scope}>
+      <Field label="Unlock type" description={scopeLocked
+        ? 'Locked because members have earned this badge.'
+        : 'Lifetime badges unlock once. Yearly badges can unlock each year the artist is seen.'}>
+        <NativeSelect name="scope" defaultValue={scope} disabled={scopeLocked}>
           <option value="lifetime">Lifetime</option>
           <option value="year">Yearly</option>
         </NativeSelect>
@@ -77,13 +84,14 @@ function badgeFields(form: HTMLFormElement) {
   return {
     name: String(data.get('name') ?? '').trim(),
     description: String(data.get('description') ?? '').trim(),
-    scope: data.get('scope') === 'year' ? 'year' : 'lifetime',
+    // A disabled (locked) unlock type is not submitted, so it is not sent as a change.
+    ...(data.has('scope') ? { scope: data.get('scope') === 'year' ? 'year' : 'lifetime' } : {}),
   }
 }
 
 export default function BadgesAdminPage() {
   return (
-    <AdminWorkspaceLayout section="secret-badges" title="Secret badges" description="Manage the badges members unlock by seeing selected artists live.">
+    <AdminWorkspaceLayout section="secret-badges" title="Secret badges" description="Manage the badges members unlock by seeing selected artists live or owning their merch.">
       <BadgeWorkspace />
     </AdminWorkspaceLayout>
   )
@@ -96,6 +104,8 @@ function BadgeWorkspace() {
   const [loadFailed, setLoadFailed] = useState(false)
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState('all')
+  const [status, setStatus] = useState('active')
+  const [archiving, setArchiving] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<SpotifyArtist[] | null>(null)
   const [searching, setSearching] = useState(false)
@@ -213,7 +223,8 @@ function BadgeWorkspace() {
         body: JSON.stringify({ id: deleteTarget.id }),
       })
       if (!response.ok) {
-        setDeleteError('Could not delete badge. Try again.')
+        const data = await response.json().catch(() => ({}))
+        setDeleteError(data.error || 'Could not delete badge. Try again.')
         return
       }
       setDefinitions((current) => current.filter((definition) => definition.id !== deleteTarget.id))
@@ -225,6 +236,33 @@ function BadgeWorkspace() {
       setDeleteError('Could not delete badge. Check your connection and try again.')
     } finally {
       setDeleting(false)
+    }
+  }
+
+  async function setArchived(definition: BadgeDefinition, archived: boolean) {
+    if (archiving) return
+    setArchiving(definition.id)
+    try {
+      const response = await fetch('/api/badges/admin', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: definition.id, archived }),
+      })
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}))
+        showToast({ title: archived ? 'Could not archive badge' : 'Could not restore badge', description: data.error, type: 'error' })
+        return
+      }
+      showToast({
+        title: archived ? 'Badge archived' : 'Badge restored',
+        description: archived ? 'Members keep it if they earned it; nobody new can.' : 'Members can earn it again.',
+        type: 'success',
+      })
+      void fetchDefinitions()
+    } catch {
+      showToast({ title: 'Could not update badge', description: 'Check your connection and try again.', type: 'error' })
+    } finally {
+      setArchiving(null)
     }
   }
 
@@ -243,6 +281,7 @@ function BadgeWorkspace() {
   const searchTerm = query.trim().toLowerCase()
   const records = definitions.filter((definition) =>
     (scope === 'all' || definition.scope === scope) &&
+    (status === 'all' || (status === 'archived') === (definition.archived_at !== null)) &&
     (definition.name.toLowerCase().includes(searchTerm) || definition.key.toLowerCase().includes(searchTerm)))
 
   return (
@@ -302,12 +341,17 @@ function BadgeWorkspace() {
           <h3 id="badge-records" className="text-lg font-bold">Badge catalog</h3>
           {definitions.length > 0 && <p className="text-sm tabular-nums text-muted-foreground">{definitions.length} {definitions.length === 1 ? 'badge' : 'badges'}</p>}
         </div>
-        <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_9.5rem]">
+        <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_9.5rem_9.5rem]">
           <SearchField ref={recordsSearch} label="Search badge catalog" placeholder="Search names or keys" value={query} onValueChange={setQuery} />
           <NativeSelect aria-label="Filter by unlock type" value={scope} onChange={(event) => setScope(event.target.value)}>
             <option value="all">All unlock types</option>
             <option value="lifetime">Lifetime</option>
             <option value="year">Yearly</option>
+          </NativeSelect>
+          <NativeSelect aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="active">Active</option>
+            <option value="archived">Archived</option>
+            <option value="all">All statuses</option>
           </NativeSelect>
         </div>
         <div className="mt-3 grid gap-3" aria-busy={loading}>
@@ -316,9 +360,9 @@ function BadgeWorkspace() {
           {!loading && !loadFailed && records.length === 0 && (
             <EmptyState icon={Award}
               title={definitions.length === 0 ? 'No secret badges yet' : 'No matching badges'}
-              description={definitions.length === 0 ? 'Search for an artist to create the first badge.' : 'Try another name, key, or unlock type.'}
+              description={definitions.length === 0 ? 'Search for an artist to create the first badge.' : 'Try another name, key, unlock type or status.'}
               actionLabel={definitions.length ? 'Clear filters' : undefined}
-              onAction={() => { setQuery(''); setScope('all'); recordsSearch.current?.focus() }}
+              onAction={() => { setQuery(''); setScope('all'); setStatus('all'); recordsSearch.current?.focus() }}
             />
           )}
           {records.length > 0 && (
@@ -330,9 +374,16 @@ function BadgeWorkspace() {
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <h4 className="font-bold [overflow-wrap:anywhere]">{definition.name}</h4>
                       <Badge variant={definition.scope === 'year' ? 'info' : 'neutral'}>{definition.scope === 'year' ? 'Yearly' : 'Lifetime'}</Badge>
+                      {definition.archived_at && <Badge variant="warning">Archived</Badge>}
                     </div>
                     <p className="mt-1 text-sm text-muted-foreground [overflow-wrap:anywhere]">{definition.description}</p>
                     <p className="mt-1 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{definition.key}</p>
+                    {definition.locked && (
+                      <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Lock aria-hidden="true" className="size-3.5 shrink-0" />
+                        Artist and unlock type are locked because members have earned this.
+                      </p>
+                    )}
                   </div>
                   <div className="col-start-2 flex gap-1 sm:col-start-auto">
                     <IconButton type="button" size="icon-sm" variant="outline" label={'Edit ' + definition.name}
@@ -343,14 +394,22 @@ function BadgeWorkspace() {
                       }}>
                       <Pencil aria-hidden="true" />
                     </IconButton>
-                    <IconButton type="button" size="icon-sm" className="text-danger hover:bg-danger/10" label={'Delete ' + definition.name}
-                      onClick={(event) => {
-                        actionTrigger.current = event.currentTarget
-                        setDeleteError('')
-                        setDeleteTarget(definition)
-                      }}>
-                      <Trash2 aria-hidden="true" />
+                    <IconButton type="button" size="icon-sm" variant="outline" loading={archiving === definition.id}
+                      label={(definition.archived_at ? 'Restore ' : 'Archive ') + definition.name}
+                      onClick={() => void setArchived(definition, !definition.archived_at)}>
+                      {definition.archived_at ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
                     </IconButton>
+                    {/* A badge members have earned is archived instead (MIG-040 refuses its deletion). */}
+                    {!definition.locked && (
+                      <IconButton type="button" size="icon-sm" className="text-danger hover:bg-danger/10" label={'Delete ' + definition.name}
+                        onClick={(event) => {
+                          actionTrigger.current = event.currentTarget
+                          setDeleteError('')
+                          setDeleteTarget(definition)
+                        }}>
+                        <Trash2 aria-hidden="true" />
+                      </IconButton>
+                    )}
                   </div>
                 </li>
               ))}
@@ -367,7 +426,8 @@ function BadgeWorkspace() {
           </DialogHeader>
           {editTarget && (
             <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); void saveBadge(event.currentTarget, true) }}>
-              <BadgeFields nameRef={editName} name={editTarget.name} description={editTarget.description} scope={editTarget.scope} />
+              <BadgeFields nameRef={editName} name={editTarget.name} description={editTarget.description} scope={editTarget.scope}
+                scopeLocked={editTarget.locked} />
               {editError && <Alert tone="danger">{editError}</Alert>}
               <DialogFooter>
                 <Button type="button" variant="outline" disabled={saving} onClick={() => setEditTarget(null)}>Cancel</Button>

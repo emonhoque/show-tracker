@@ -221,7 +221,7 @@ export async function saveSelection(
     })
     if (!error) {
       // Anything newly earned is awarded as usual. The selection is saved whether or not that succeeds.
-      await evaluateAndUnlockBadges(userId).catch(() => {})
+      await evaluateAndUnlockBadges(userId, undefined, new Date(), 'selection').catch(() => {})
       return { ok: true, stateVersion: Number(data) }
     }
     if ((error.code === 'PT409' && error.message === 'badges_changed') || error.code === '40001' || error.code === '40P01') continue

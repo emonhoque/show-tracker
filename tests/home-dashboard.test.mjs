@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import './helpers/load-app-typescript.mjs'
 
-const { selectUpcomingShows, selectRecentBadges } = await import('../lib/dashboard/selection.ts')
+const { selectUpcomingShows } = await import('../lib/dashboard/selection.ts')
 const { calendarDaysUntil, countdownFor, firstName, formatClock, validTicketUrl } = await import('../lib/dashboard/format.ts')
 const queries = await import('../lib/dashboard/queries.ts')
 
@@ -61,14 +61,18 @@ test('clock and ticket helpers reject unusable input', () => {
   for (const bad of [null, '', 'javascript:alert(1)', 'not a url', 'ftp://example.com']) assert.equal(validTicketUrl(bad), null, String(bad))
 })
 
-const badge = (key, unlockedAt) => ({ key, name: key, category: 'attendance', unlockedAt, earnedAt: unlockedAt.slice(0, 10), imageUrl: null })
+// ---- MAINT-12: Home's recent badges come from the shared award presentation (lib/achievements/present.ts) ----
 
-test('recent badges: newest three unlocked, nothing without a valid timestamp', () => {
-  const picked = selectRecentBadges([
-    badge('a', '2026-01-01T12:00:00Z'), badge('b', '2026-11-01T12:00:00Z'), badge('c', ''),
-    badge('d', '2026-06-01T12:00:00Z'), badge('e', '2026-12-01T12:00:00Z'),
+const row = (badge_key, unlocked_at, scope_year = null, metadata = null) => ({ badge_key, scope_year, unlocked_at, metadata })
+const v1 = (achievedOn, origin = 'badges') => ({ v: 1, achievedOn, evidence: {}, rule: 1, origin })
+const recent = (rows, watermark) => queries.recentBadgesFrom(queries.dashboardAwards(rows), watermark)
+
+test('recent badges: newest three recorded; retired, financial and unknown keys never appear', () => {
+  const picked = recent([
+    row('then_and_now', '2026-01-01T12:00:00Z'), row('moved_up', '2026-11-01T12:00:00Z'), row('merch_whale', '2026-12-03T12:00:00Z'),
+    row('festival_debut', '2026-06-01T12:00:00Z'), row('the_crew', '2026-12-01T12:00:00Z'), row('not_a_real_badge', '2026-12-02T12:00:00Z'),
   ])
-  assert.deepEqual(picked.map((b) => b.key), ['e', 'b', 'd'])
+  assert.deepEqual(picked.map((b) => b.key), ['the_crew|', 'moved_up|', 'festival_debut|'])
 })
 
 // ---- B-19: chronology is the stored instant, never the displayed time ----
@@ -125,46 +129,67 @@ test('B-19: the repeated hour when daylight saving ends keeps the real order', (
 
 // ---- B-20: recent badges are deterministic when timestamps are equal ----
 
-test('B-20: equal unlock timestamps resolve by badge identity; reversing the input changes nothing', () => {
+test('B-20: equal recorded timestamps resolve by prestige, then identity; reversing the input changes nothing', () => {
   const stamp = '2026-12-01T12:00:00Z'
-  const tied = ['k5', 'k3', 'k1', 'k4', 'k2'].map((key) => badge(key, stamp))
-  const forward = selectRecentBadges(tied).map((b) => b.key)
-  assert.deepEqual(forward, ['k1', 'k2', 'k3'])
-  assert.deepEqual(selectRecentBadges([...tied].reverse()).map((b) => b.key), forward)
-  // A newer badge still leads; the tie only decides the remaining places.
-  const mixed = [...tied, badge('older', '2026-11-30T12:00:00Z'), badge('newest', '2026-12-02T08:00:00Z')]
-  assert.deepEqual(selectRecentBadges(mixed).map((b) => b.key), ['newest', 'k1', 'k2'])
-  assert.deepEqual(selectRecentBadges([...mixed].reverse()).map((b) => b.key), ['newest', 'k1', 'k2'])
+  const tied = ['then_and_now', 'moved_up', 'festival_debut', 'the_crew', 'artist_devotee'].map((key) => row(key, stamp))
+  const forward = recent(tied).map((b) => b.key)
+  assert.deepEqual(forward, ['artist_devotee|', 'festival_debut|', 'moved_up|'])
+  assert.deepEqual(recent([...tied].reverse()).map((b) => b.key), forward)
+  // A higher tier recorded at the same moment leads; a newer award leads everything.
+  const tier = row('inseparable', stamp)
+  assert.deepEqual(recent([...tied, tier]).map((b) => b.key), ['inseparable|', 'artist_devotee|', 'festival_debut|'])
+  const mixed = [...tied, row('dynamic_duo', '2026-11-30T12:00:00Z'), row('first_show', '2026-12-02T08:00:00Z')]
+  assert.deepEqual(recent(mixed).map((b) => b.key), ['first_show|', 'artist_devotee|', 'festival_debut|'])
+  assert.deepEqual(recent([...mixed].reverse()).map((b) => b.key), ['first_show|', 'artist_devotee|', 'festival_debut|'])
 })
 
 test('B-20: the full timestamp orders badges that fall on the same Boston day', () => {
-  const morning = badge('morning', '2026-12-01T15:00:00Z')
-  const evening = badge('evening', '2026-12-01T23:00:00Z')
-  assert.equal(morning.earnedAt, evening.earnedAt, 'same calendar date')
+  const morning = row('then_and_now', '2026-12-01T15:00:00Z')
+  const evening = row('moved_up', '2026-12-01T23:00:00Z')
   for (const input of [[morning, evening], [evening, morning]]) {
-    assert.deepEqual(selectRecentBadges(input).map((b) => b.key), ['evening', 'morning'])
+    const picked = recent(input)
+    assert.deepEqual(picked.map((b) => b.key), ['moved_up|', 'then_and_now|'])
+    assert.equal(picked[0].earnedAt, picked[1].earnedAt, 'same calendar date')
   }
 })
 
-test('B-20: recentBadgesFrom keeps secret filtering and breaks ties by badge key and scope year', () => {
+test('B-20 and MAINT-12: tiers recorded together show only the highest; yearly editions separate by year', () => {
   const stamp = '2026-12-01T12:00:00.000+00:00'
   const rows = [
-    { badge_key: 'yearly_warrior', scope_year: 2026, unlocked_at: stamp },
-    { badge_key: 'secret_hidden', scope_year: null, unlocked_at: stamp },
-    { badge_key: 'yearly_warrior', scope_year: 2025, unlocked_at: stamp },
-    { badge_key: 'shows_5', scope_year: null, unlocked_at: stamp },
-    { badge_key: 'first_show', scope_year: null, unlocked_at: stamp },
-    { badge_key: 'shows_10', scope_year: null, unlocked_at: stamp },
+    row('yearly_warrior', stamp, 2026), row('secret_hidden', stamp), row('yearly_warrior', stamp, 2025),
+    row('shows_5', stamp), row('first_show', stamp), row('shows_10', stamp),
   ]
-  const forward = queries.recentBadgesFrom(rows)
-  assert.deepEqual(forward.map((b) => b.key), ['first_show|', 'shows_10|', 'shows_5|'])
-  assert.deepEqual(queries.recentBadgesFrom([...rows].reverse()).map((b) => b.key), forward.map((b) => b.key))
-  // Year-scoped rows of one badge separate by scope year (older year first for equal timestamps).
-  const scoped = rows.filter((row) => row.badge_key === 'yearly_warrior')
-  assert.deepEqual(queries.recentBadgesFrom(scoped).map((b) => b.key), ['yearly_warrior|2025', 'yearly_warrior|2026'])
+  const forward = recent(rows)
+  assert.deepEqual(forward.map((b) => b.key), ['shows_10|', 'yearly_warrior|2025', 'yearly_warrior|2026'])
+  assert.deepEqual(recent([...rows].reverse()).map((b) => b.key), forward.map((b) => b.key))
+  assert.deepEqual(forward.map((b) => b.name), ['Double Digits', 'Year Warrior (2025)', 'Year Warrior (2026)'])
   assert.ok(forward.every((b) => b.unlockedAt === stamp), 'the full timestamp is preserved')
+  assert.ok(!forward.some((b) => b.key.startsWith('secret_')), 'a secret row without its projection is never listed')
 })
 
+test('MAINT-12: Achieved date when recorded, otherwise Recorded; New only after the watermark and never for a backfill', () => {
+  const rows = [
+    row('then_and_now', '2026-12-03T05:00:00Z', null, v1('2026-12-03')),
+    row('moved_up', '2026-12-02T05:00:00Z', null, v1('2026-12-01', 'backfill')),
+    row('festival_debut', '2026-11-02T05:00:00Z'),
+  ]
+  const picked = recent(rows, { through: '2026-12-01T00:00:00Z' })
+  assert.deepEqual(picked.map((b) => [b.key, b.achievedOn, !!b.isNew]), [
+    ['then_and_now|', '2026-12-03', true], ['moved_up|', '2026-12-01', false], ['festival_debut|', null, false],
+  ])
+  assert.ok(!recent(rows, null).some((b) => b.isNew), 'no watermark row, nothing marked New')
+  assert.ok(!recent(rows, { through: '2026-12-04T00:00:00Z' }).some((b) => b.isNew), 'everything acknowledged')
+  assert.ok(recent(rows, { through: null })[0].isNew, 'a null watermark acknowledges nothing; history without metadata is never New')
+  const superseded = recent([row('back_to_back', '2024-01-01T00:00:00Z', 2023)])
+  assert.equal(superseded[0].artworkKey, 'back_to_back_v2', 'a superseded version uses its successor\'s medal')
+})
+
+test('MAINT-12: an earned secret appears with its projection, a locked one never', () => {
+  const rows = [row('secret_one', '2026-12-01T12:00:00Z'), row('secret_two', '2026-12-02T12:00:00Z')]
+  const projection = [{ badge_key: 'secret_one', scope_year: null, unlocked_at: '2026-12-01T12:00:00Z', secret_kind: 'artist', secret_name: 'Example', secret_description: 'Saw them.', secret_image_url: null }]
+  const picked = queries.recentBadgesFrom(queries.dashboardAwards(rows, projection))
+  assert.deepEqual(picked.map((b) => [b.key, b.secret]), [['secret_one|', true]])
+})
 
 // ---- Reads ----
 
@@ -286,35 +311,39 @@ test('attendance and badges refuse to truncate silently', async () => {
   await assert.rejects(queries.fetchEarnedBadges(badges, USER), /row cap/)
 })
 
-test('badges: own rows only; counts by unlock year; recent list names only public badges', async () => {
+test('badges: own rows only; counts exclude retired, financial, unknown and hidden secret rows', async () => {
   const rows = [
-    { badge_key: 'secret_hidden', scope_year: null, unlocked_at: '2026-12-01T12:00:00Z' },
-    { badge_key: 'first_show', scope_year: null, unlocked_at: '2026-11-20T12:00:00Z' },
-    { badge_key: 'shows_10', scope_year: null, unlocked_at: '2025-05-01T12:00:00Z' },
-    { badge_key: 'not_a_real_badge', scope_year: null, unlocked_at: '2026-12-02T12:00:00Z' },
+    row('secret_hidden', '2026-12-01T12:00:00Z'),
+    row('first_show', '2026-11-20T12:00:00Z', null, v1('2026-11-19')),
+    row('then_and_now', '2025-05-01T12:00:00Z'),
+    row('not_a_real_badge', '2026-12-02T12:00:00Z'),
+    row('merch_big_spender', '2026-12-02T12:00:00Z'),
+    row('first_concert', '2026-12-02T12:00:00Z'),
   ]
-  const { db, calls } = mockDb(() => ({ data: rows, error: null, count: 4 }))
+  const { db, calls } = mockDb(() => ({ data: rows, error: null, count: rows.length }))
   const earned = await queries.fetchEarnedBadges(db, USER)
   assert.equal(calls[0].table, 'user_badges')
   assert.ok(has(calls[0], 'eq', 'user_id', USER))
-  assert.deepEqual(queries.countBadges(earned, NOW), { allTime: 4, thisYear: 3 })
-  const recent = queries.recentBadgesFrom(earned)
-  assert.deepEqual(recent.map((b) => b.earnedAt), ['2026-11-20', '2025-05-01'])
-  assert.ok(recent.every((b) => b.name && b.category), 'secret and unknown keys are not listed')
+  assert.deepEqual(op(calls[0], 'select'), ['select', 'badge_key, scope_year, unlocked_at, metadata', { count: 'exact' }])
+  const awards = queries.dashboardAwards(earned)
+  assert.deepEqual(queries.countBadges(awards, NOW), { allTime: 2, thisYear: 1 })
+  assert.deepEqual(queries.recentBadgesFrom(awards).map((b) => b.earnedAt), ['2026-11-20', '2025-05-01'])
 })
 
-test('B-17: badges unlocked count by unlock date, lifetime and year-scoped records alike', () => {
+test('B-17 and M12-D8: the year figure counts awards by achievement year, never the recorded date', () => {
   const rows = [
-    { badge_key: 'first_show', scope_year: null, unlocked_at: '2026-03-01T12:00:00Z' },
-    { badge_key: 'yearly_warrior', scope_year: 2024, unlocked_at: '2026-12-01T12:00:00Z' }, // old year, evaluated this year
-    { badge_key: 'yearly_warrior', scope_year: 2026, unlocked_at: '2025-12-31T12:00:00Z' }, // scope_year is not the basis
-    { badge_key: 'yearly_warrior', scope_year: 2025, unlocked_at: '2026-01-01T03:00:00Z' }, // still Dec 31, 2025 in Boston
-    { badge_key: 'secret_hidden', scope_year: null, unlocked_at: '2026-06-01T12:00:00Z' },
+    row('first_show', '2026-03-01T12:00:00Z', null, v1('2026-02-28')),
+    row('yearly_warrior', '2026-12-01T12:00:00Z', 2024), // old year, evaluated this year
+    row('yearly_warrior', '2025-12-31T12:00:00Z', 2026), // the edition year decides
+    row('yearly_warrior', '2026-01-01T03:00:00Z', 2025),
+    row('then_and_now', '2026-06-01T12:00:00Z'), // historical: no achievement date, not counted this year
+    row('moved_up', '2027-01-01T03:00:00Z', null, v1('2026-12-31')), // Dec 31 in Boston
   ]
-  assert.deepEqual(queries.countBadges(rows, NOW), { allTime: 5, thisYear: 3 })
+  assert.deepEqual(queries.countBadges(queries.dashboardAwards(rows), NOW), { allTime: 6, thisYear: 3 })
   const source = readFileSync(new URL('../components/home/ActivityStats.tsx', import.meta.url), 'utf8')
-  assert.match(source, /Badges unlocked/)
-  assert.doesNotMatch(source, /Badges earned/)
+  assert.match(source, /Badges earned/)
+  assert.match(source, /Badges count by the year they were achieved/)
+  assert.doesNotMatch(source, /Badges unlocked'/)
 })
 
 test('B-18: the grid follows the visual order where supported, from one DOM, with no focus scripting', () => {
@@ -347,7 +376,7 @@ test('profile read is scoped to the session user', async () => {
 
 test('Home reads use the member session only and ship no synthetic data', () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
-  const sources = [read('../app/page.tsx'), read('../lib/dashboard/queries.ts'), read('../lib/badge-definitions.ts')]
+  const sources = [read('../app/page.tsx'), read('../lib/dashboard/queries.ts'), read('../lib/achievements/catalogue.ts'), read('../lib/achievements/present.ts')]
   for (const source of sources) {
     assert.doesNotMatch(source, /supabase\/admin|lib\/db|SUPABASE_SECRET|synthetic/i)
   }

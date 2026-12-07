@@ -1,0 +1,486 @@
+/* Achievements (MAINT-12): the Badges page, its detail view and the unlock notification. Cards, text and controls use
+   theme tokens; the medals themselves are theme-independent artwork (AchievementMedal). State is never carried by
+   colour or artwork alone: every card says Earned, Locked or the edition years in text. */
+
+.achievement-medal {
+  position: relative;
+  display: block;
+  flex: none;
+}
+
+.achievement-medal-art,
+.achievement-medal-art > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* An earned secret's photo fills the medal face (radius 42 of the 120 unit drawing), inside the gold ring. */
+.achievement-medal-photo {
+  position: absolute;
+  inset: 15%;
+  inline-size: 70%;
+  block-size: 70%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.ach-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  container-type: inline-size;
+}
+
+.ach-section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ach-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.ach-section-head h2 {
+  color: var(--foreground);
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.ach-section-head p {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+/* ---- Overview: four plain measures, never a percentage ---- */
+.ach-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+@container (min-width: 40rem) {
+  .ach-overview {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.ach-overview > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 14px);
+  background: var(--card);
+}
+
+.ach-overview dt {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.ach-overview dd {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 1.5rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.ach-overview dd small {
+  margin-inline-start: 2px;
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+/* ---- Recently earned ---- */
+.ach-recent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container (min-width: 36rem) {
+  .ach-recent {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 60rem) {
+  .ach-recent {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.ach-recent-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 14px);
+  background: var(--card);
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+
+.ach-recent-item:hover {
+  background: var(--muted);
+}
+
+.ach-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ach-name {
+  color: var(--foreground);
+  font-size: 0.9375rem;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.ach-meta {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ach-new {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--primary-fill);
+  color: var(--primary-foreground);
+  font-size: 0.6875rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+
+/* ---- Filters ---- */
+.ach-filters {
+  display: grid;
+  gap: 10px;
+}
+
+@container (min-width: 44rem) {
+  .ach-filters-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .ach-filters-row > :first-child {
+    flex: 1;
+  }
+}
+
+.ach-filters-row {
+  display: grid;
+  gap: 10px;
+}
+
+/* ---- Track cards ---- */
+.ach-tracks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+@container (min-width: 44rem) {
+  .ach-tracks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ach-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  inline-size: 100%;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 14px);
+  background: var(--card);
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms;
+}
+
+.ach-card:hover {
+  border-color: color-mix(in srgb, var(--foreground) 22%, var(--border));
+}
+
+.ach-static {
+  cursor: default;
+}
+
+.ach-static:hover {
+  border-color: var(--border);
+}
+
+.ach-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ach-tiers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ach-progress {
+  display: grid;
+  gap: 4px;
+}
+
+.ach-progress-text {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ach-state {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.ach-state[data-earned] {
+  color: var(--foreground);
+}
+
+/* ---- Achievement cards ---- */
+.ach-group {
+  display: grid;
+  gap: 8px;
+}
+
+.ach-group h3 {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ach-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@container (min-width: 36rem) {
+  .ach-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 56rem) {
+  .ach-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.ach-grid > li {
+  display: grid;
+}
+
+.ach-tile {
+  justify-items: center;
+  text-align: center;
+  padding: 14px 10px 12px;
+}
+
+.ach-tile .ach-text {
+  align-items: center;
+}
+
+.ach-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ach-chips li {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+.ach-empty {
+  padding: 24px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card, 14px);
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+/* ---- Detail (dialog on wide screens, bottom sheet on phones) ---- */
+.ach-detail-hero {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.ach-detail-section {
+  display: grid;
+  gap: 8px;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--border);
+}
+
+.ach-detail-section h3 {
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+
+.ach-detail-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ach-detail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ach-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.ach-facts dt {
+  color: var(--muted-foreground);
+}
+
+.ach-facts dd {
+  margin: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.ach-facts a {
+  color: var(--foreground);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* ---- Unlock notification ---- */
+.ach-toast-region {
+  position: fixed;
+  inset-inline: 16px;
+  inset-block-end: calc(16px + var(--app-nav-bottom, 0px));
+  z-index: 60;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+@media (min-width: 640px) {
+  .ach-toast-region {
+    inset-inline: auto 16px;
+    justify-content: flex-end;
+  }
+}
+
+.ach-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: min(100%, 24rem);
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 14px);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+  pointer-events: auto;
+  animation: ach-reveal 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ach-toast-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+@keyframes ach-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ach-toast {
+    animation: none;
+  }
+
+  .ach-card,
+  .ach-recent-item {
+    transition: none;
+  }
+}

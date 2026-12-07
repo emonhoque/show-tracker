@@ -470,7 +470,7 @@ test('story: spend badges never reach a slide; other badges do', () => {
   const badges = buildRecapSlides(story).find((s) => s.id === 'badges')
   assert.deepEqual(badges.items.map((i) => i.name), ['First Show'])
   const secret = toStoryRecap(recap([]), { id: ME, displayName: 'Avery' }, [{ key: 'night_owl', name: 'Night Owl', description: 'x', secret: true }])
-  assert.deepEqual(secret.badges, [{ key: 'night_owl', name: 'Night Owl', description: 'x', secret: true }], 'the owner\'s own secret badge is marked, not hidden')
+  assert.deepEqual(secret.badges, [{ key: 'night_owl', name: 'Night Owl', description: 'x', secret: true, artworkKey: 'night_owl' }], 'the owner\'s own secret badge is marked, not hidden')
 })
 
 test('story: slide order, artwork with a fallback, and optional slides only with data behind them', () => {

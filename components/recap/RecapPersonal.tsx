@@ -6,14 +6,14 @@
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
-  Award, Building2, CalendarDays, CalendarRange, Check, Copy, Download, Flame, Handshake, Hourglass, MapPin, Mic, Moon, Music, Play,
+  CalendarDays, CalendarRange, Check, Copy, Download, Flame, Hourglass, MapPin, Mic, Moon, Music, Play,
   RefreshCw, Repeat, ShoppingBag, Sparkles, Ticket, User, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
 import { formatMinorUnits, type CostsSummary } from '@/lib/costs'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { MONTH_NAMES, type RecapData } from '@/lib/recap-stats'
-import { BadgeMedal } from '@/components/BadgeMedal'
+import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { PrivacyToggle, PrivateBarFill, PrivateValue } from '@/components/FinancialPrivacy'
 import { ordinal } from '@/components/recap/stories'
@@ -27,11 +27,8 @@ import {
 } from './RecapParts'
 
 export type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ready'; data: T }
-export interface YearBadge { key: string; name: string; description: string; category: string | null; imageUrl: string | null; secret: boolean }
+export interface YearBadge { key: string; name: string; description: string; artworkKey: string; imageUrl: string | null; secret: boolean }
 
-const CATEGORY_ICONS: Record<string, LucideIcon> = {
-  attendance: Ticket, streaks: Flame, venues: Building2, artists: Mic, social: Handshake, merch: ShoppingBag,
-}
 const dollars = (amount: number) => formatMinorUnits(Math.round(amount * 100))
 /** Badges shown before Show all: one row on wide screens, two to four rows on narrower ones. */
 export const BADGES_INITIAL = 12
@@ -298,11 +295,11 @@ export function BadgeGallery({ year, load, onRetry }: { year: number; load: Load
         <>
           <ul className="recap-badge-grid" aria-label={`Badges earned in ${year}`}>
             {list.map((badge) => {
-              const Icon = badge.secret ? Sparkles : CATEGORY_ICONS[badge.category ?? ''] ?? Award
               return (
                 <li key={badge.key} className="recap-badge" title={badge.description}>
-                  <BadgeMedal state="unlocked" compact secret={badge.secret} imageUrl={badge.imageUrl} proxy={badge.secret}
-                    fallback={<Icon className="size-6" />} />
+                  {badge.secret
+                    ? <AchievementMedal secret="earned" imageUrl={badge.imageUrl} size={48} />
+                    : <AchievementMedal artKey={badge.artworkKey} size={48} />}
                   <span className="recap-badge-name">{badge.name}</span>
                   {badge.secret && <span className="recap-unlinked">secret</span>}
                   <span className="sr-only">: {badge.description}</span>

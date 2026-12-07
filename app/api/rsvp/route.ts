@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
 
     // Fire-and-forget badge evaluation so it does not delay the response. The qualification year is
     // the show's Eastern calendar year (B-42), not its UTC year.
-    evaluateAndUnlockBadges(user.id, [showYear(show.date_time)]).catch(
+    evaluateAndUnlockBadges(user.id, [showYear(show.date_time)], new Date(), 'rsvp').catch(
       (err) => console.error('[badges] async eval failed:', err),
     )
 

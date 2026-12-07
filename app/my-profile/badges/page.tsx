@@ -1,179 +1,79 @@
 'use client'
 
-import { useState, useEffect, useCallback, useId, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { useIsClient } from '@/lib/hooks/browser-state'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
-import { BadgeMedal } from '@/components/BadgeMedal'
-import { Lock, Sparkles, Ticket, Flame, MapPin, Mic, Users, Music, Building2, Handshake, ShoppingBag, ChevronDown, Check, HelpCircle } from 'lucide-react'
-import type { BadgeCategory } from '@/lib/badges'
-import type { ReactNode } from 'react'
+import { AchievementMedal } from '@/components/achievements/AchievementMedal'
+import { AchievementCard } from '@/components/achievements/AchievementCard'
+import { TrackCard } from '@/components/achievements/TrackCard'
+import { EditionChips } from '@/components/achievements/EditionChips'
+import { AchievementDetail, type DetailSubject } from '@/components/achievements/AchievementDetail'
+import { awardDateLine } from '@/components/achievements/format'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
-import { ProgressBar } from '@/components/ui/progress'
-import { useIsClient } from '@/lib/hooks/browser-state'
+import { SearchField } from '@/components/ui/search-field'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Spinner } from '@/components/ui/spinner'
-import { Button } from '@/components/ui/button'
-import { EmptyState, ErrorState } from '@/components/ui/state-panel'
-import './badges.css'
+import { ErrorState } from '@/components/ui/state-panel'
+import { CATEGORY_LABELS, CATEGORY_ORDER, DEFINITIONS, type AchievementCategory } from '@/lib/achievements/catalogue'
+import { artworkKeyOf, accomplishment, type Award, type CollectionTotals, type ConceptView } from '@/lib/achievements/present'
+import type { EvidenceLabels } from '@/lib/achievements/evidence'
+import '@/components/achievements/achievements.css'
 
 interface Profile {
   display_name: string
-  is_admin: boolean
-}
-
-// ---- Types matching the grouped API response ----
-
-interface BadgeResponse {
-  key: string
-  name: string
-  description: string
-  category: BadgeCategory
-  scope: 'lifetime' | 'year'
-  criteria: string
-  threshold?: number
-  unlocked: boolean
-  unlocked_at: string | null
-  scope_year: number | null
-  metadata: Record<string, unknown> | null
-  image_url: string | null
-}
-
-interface SecretArtistBadge {
-  key: string
-  name: string
-  description: string
-  scope: 'lifetime' | 'year'
-  scope_year: number | null
-  unlocked: boolean
-  unlocked_at: string | null
-  image_url: string | null
-  artist_name: string | null
-}
-
-interface YearGroup {
-  year: number
-  badges: BadgeResponse[]
-}
-
-/** Locked secret badges, anonymously: counts only, never a key, name, description or artwork (MAINT-07.2). */
-interface LockedSecrets {
-  lifetime: number
-  years: Array<{ year: number; count: number }>
 }
 
 interface BadgesPayload {
-  lifetime: BadgeResponse[]
-  years: YearGroup[]
-  /** Unlocked secret badges only. */
-  secretArtists: SecretArtistBadge[]
-  lockedSecrets: LockedSecrets
-  attendedYears: number[]
-  newlyUnlocked: string[]
-  summary: {
-    totalDefinitions: number
-    totalSecretArtists: number
-    lifetimeUnlocked: number
-    lifetimeTotal: number
-    unlockedByYear: Array<{ year: number; unlocked: number; total: number }>
-  }
+  totals: CollectionTotals
+  recent: Award[]
+  concepts: ConceptView[]
+  secrets: { earned: Award[]; hidden: number }
+  awards: Award[]
+  evidence: EvidenceLabels
+  newIds: string[]
+  currentYear: number
 }
 
-// ---- Category display helpers ----
-// Icons share the theme accent (var(--primary)) rather than a hardcoded hue per
-// category, so every theme and appearance stays coherent.
+type StatusFilter = 'all' | 'earned' | 'locked'
 
-const CATEGORY_META: Record<BadgeCategory, { label: string; icon: ReactNode }> = {
-  attendance: { label: 'Attendance', icon: <Ticket className="w-4 h-4" /> },
-  streaks: { label: 'Streaks & Timing', icon: <Flame className="w-4 h-4" /> },
-  venues: { label: 'Venues & Cities', icon: <MapPin className="w-4 h-4" /> },
-  artists: { label: 'Artists', icon: <Mic className="w-4 h-4" /> },
-  social: { label: 'Social', icon: <Users className="w-4 h-4" /> },
-  merch: { label: 'Merch', icon: <ShoppingBag className="w-4 h-4" /> },
-}
+const STATUS_OPTIONS = [
+  { value: 'all', label: 'All' },
+  { value: 'earned', label: 'Earned' },
+  { value: 'locked', label: 'Locked' },
+] as const
 
-const CATEGORY_ORDER: BadgeCategory[] = [
-  'attendance',
-  'streaks',
-  'venues',
-  'artists',
-  'social',
-  'merch',
-]
+const normalize = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en-US')
 
-// ---- Placeholder badge icon by category ----
-
-const PLACEHOLDER_ICONS: Record<BadgeCategory, ReactNode> = {
-  attendance: <Ticket className="w-7 h-7" />,
-  streaks: <Flame className="w-7 h-7" />,
-  venues: <Building2 className="w-7 h-7" />,
-  artists: <Music className="w-7 h-7" />,
-  social: <Handshake className="w-7 h-7" />,
-  merch: <ShoppingBag className="w-7 h-7" />,
-}
-
-function formatDate(iso: string): string {
-  const d = new Date(iso)
-  return d.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
-}
-
-/** Group badges by category, preserving category order */
-function groupByCategory(
-  badges: BadgeResponse[],
-): Array<{ category: BadgeCategory; badges: BadgeResponse[] }> {
-  const map = new Map<BadgeCategory, BadgeResponse[]>()
-  for (const b of badges) {
-    if (!map.has(b.category)) map.set(b.category, [])
-    map.get(b.category)!.push(b)
-  }
-  return CATEGORY_ORDER.filter((c) => map.has(c)).map((c) => ({
-    category: c,
-    badges: map.get(c)!,
-  }))
-}
-
-// ---- Tab definitions ----
-
-type TabId = 'overview' | 'lifetime' | 'secret' | number
-
-interface TabDef {
-  id: TabId
-  label: string
-  icon?: ReactNode
-  count?: string
-}
-
-// ---- Page component ----
-
+/**
+ * Badges (MAINT-12 §8): the member's achievement collection. Overview measures, recently earned, the milestone tracks,
+ * every achievement by category with search and an Earned / Locked filter, and the secret achievements they have
+ * discovered beside one anonymous count of those still hidden. Retired achievements never appear; nothing is a
+ * percentage of the catalogue. Opening the page acknowledges unseen awards (they are marked New here).
+ */
 export default function BadgesPage() {
   const mounted = useIsClient()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   const [data, setData] = useState<BadgesPayload | null>(null)
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
-  const [activeTab, setActiveTab] = useState<TabId>('overview')
-  const activeNavRef = useRef<HTMLButtonElement>(null)
-  const focusScope = useRef(false)
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState<AchievementCategory | 'all'>('all')
+  const [status, setStatus] = useState<StatusFilter>('all')
+  const [subject, setSubject] = useState<DetailSubject | null>(null)
 
-
-  // Load the signed-in member's own profile (replaces the old localStorage
-  // identity gate, P1-APP-10). is_admin comes from the verified app_admins
-  // check in /api/profile, never a client-side name comparison.
   const fetchBadges = useCallback(async () => {
     if (!profile) return
     setLoading(true)
     setLoadError(false)
     try {
-      const res = await fetch('/api/badges')
-      if (!res.ok) throw new Error('Could not load badges')
-      const json: BadgesPayload = await res.json()
-      setData(json)
+      const res = await fetch('/api/badges', { cache: 'no-store' })
+      if (!res.ok) throw new Error('Could not load achievements')
+      setData(await res.json())
     } catch (err) {
-      console.error('Error fetching badges:', err)
+      console.error('Error fetching achievements:', err)
       setLoadError(true)
     } finally {
       setLoading(false)
@@ -181,27 +81,44 @@ export default function BadgesPage() {
   }, [profile])
 
   useEffect(() => {
-    if (profile) {
-      queueMicrotask(() => fetchBadges())
-    }
+    if (profile) queueMicrotask(() => fetchBadges())
   }, [profile, fetchBadges])
 
-  // Keep the selected section in view when the pill row scrolls (many years,
-  // or a narrow screen).
+  // A notification's "View" links here with ?achievement=<key>: open that achievement once the collection is loaded.
   useEffect(() => {
-    if (focusScope.current) {
-      activeNavRef.current?.focus({ preventScroll: true })
-      focusScope.current = false
+    if (!data) return
+    const params = new URLSearchParams(window.location.search)
+    const key = params.get('achievement')
+    if (!key) return
+    params.delete('achievement')
+    window.history.replaceState(null, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`)
+    queueMicrotask(() => setSubject(subjectForKey(data, key)))
+  }, [data])
+
+  const newIds = useMemo(() => new Set(data?.newIds ?? []), [data])
+
+  const { tracks, groups } = useMemo(() => {
+    if (!data) return { tracks: [], groups: [] }
+    const needle = normalize(query.trim())
+    const matches = (concept: ConceptView) =>
+      (category === 'all' || concept.category === category) &&
+      (status === 'all' || (status === 'earned') === concept.earned) &&
+      (!needle || normalize(concept.name).includes(needle) ||
+        (concept.tiers ?? []).some((tier) => normalize(tier.name).includes(needle)))
+    const visible = data.concepts.filter(matches)
+    return {
+      tracks: visible.filter((concept) => concept.kind === 'track'),
+      groups: CATEGORY_ORDER
+        .map((id) => ({ id, concepts: visible.filter((concept) => concept.kind === 'standalone' && concept.category === id) }))
+        .filter((group) => group.concepts.length),
     }
-    activeNavRef.current?.scrollIntoView({ block: 'nearest', inline: 'center' })
-  }, [activeTab, data])
+  }, [data, query, category, status])
 
-  function openScope(tab: TabId) {
-    focusScope.current = true
-    setActiveTab(tab)
-  }
-
-  // ---- Guards ----
+  const secretGroups = useMemo(() => {
+    const byKey = new Map<string, Award[]>()
+    for (const award of data?.secrets.earned ?? []) byKey.set(award.key, [...(byKey.get(award.key) ?? []), award])
+    return [...byKey.values()].sort((a, b) => a[0].name.localeCompare(b[0].name))
+  }, [data])
 
   if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
@@ -216,683 +133,178 @@ export default function BadgesPage() {
     )
   }
 
-  // ---- Derived data ----
-  const lifetimeSecrets = data
-    ? data.secretArtists.filter((s) => s.scope === 'lifetime')
-    : []
-  const secretUnlocked = lifetimeSecrets.filter((s) => s.unlocked).length
-  const yearlySecretUnlocked = data
-    ? data.secretArtists.filter((s) => s.scope === 'year' && s.unlocked).length
-    : 0
-  const totalUnlocked = data
-    ? data.summary.lifetimeUnlocked +
-      data.summary.unlockedByYear.reduce((s, y) => s + y.unlocked, 0) +
-      secretUnlocked +
-      yearlySecretUnlocked
-    : 0
-  const totalBadges = data
-    ? data.summary.lifetimeTotal +
-      data.summary.unlockedByYear.reduce((s, y) => s + y.total, 0) +
-      secretUnlocked +
-      yearlySecretUnlocked
-    : 0
-
-  const lockedLifetime = data?.lockedSecrets?.lifetime ?? 0
-  const lockedForYear = (year: number) => data?.lockedSecrets?.years.find((entry) => entry.year === year)?.count ?? 0
-  const hasSecrets = !!data && (data.secretArtists.length > 0 || lockedLifetime > 0 || (data.lockedSecrets?.years.length ?? 0) > 0)
-
-  // Build tab list
-  const tabs: TabDef[] = [
-    { id: 'overview', label: 'Overview' },
-    {
-      id: 'lifetime',
-      label: 'Lifetime',
-      count: data ? `${data.summary.lifetimeUnlocked}/${data.summary.lifetimeTotal}` : undefined,
-    },
-    ...(data?.years.map((yg) => {
-      const stat = data.summary.unlockedByYear.find((u) => u.year === yg.year)
-      return {
-        id: yg.year as TabId,
-        label: String(yg.year),
-        count: stat ? `${stat.unlocked}/${stat.total}` : undefined,
-      }
-    }) ?? []),
-    ...(hasSecrets
-      ? [{ id: 'secret' as TabId, label: 'Secret', icon: <Lock className="w-3.5 h-3.5" aria-hidden="true" /> }]
-      : []),
-  ]
-
-  // Collect all badges + secrets for the overview
-  const allBadges: BadgeResponse[] = data
-    ? [...data.lifetime, ...data.years.flatMap((y) => y.badges)]
-    : []
-
-  // Recently unlocked: prioritize newly unlocked this session, then by date descending
-  const newlySet = new Set(data?.newlyUnlocked ?? [])
-  const recentlyUnlocked = allBadges
-    .filter((b) => b.unlocked && b.unlocked_at)
-    .sort((a, b) => {
-      const aNew = newlySet.has(a.key) ? 1 : 0
-      const bNew = newlySet.has(b.key) ? 1 : 0
-      if (bNew !== aNew) return bNew - aNew
-      return new Date(b.unlocked_at!).getTime() - new Date(a.unlocked_at!).getTime()
-    })
-    .slice(0, 5)
-
-  // Also include recently unlocked secret badges
-  const recentSecrets = (data?.secretArtists ?? [])
-    .filter((s) => s.unlocked && s.unlocked_at)
-    .map((s) => ({ ...s, _isSecret: true as const }))
-
-  // Merge standard + secret recently unlocked, sort by session-new first then date desc
-  const allRecentlyUnlocked = [
-    ...recentlyUnlocked.map((b) => ({ ...b, _isSecret: false as const })),
-    ...recentSecrets,
-  ]
-    .sort((a, b) => {
-      const aNew = newlySet.has(a.key) ? 1 : 0
-      const bNew = newlySet.has(b.key) ? 1 : 0
-      if (bNew !== aNew) return bNew - aNew
-      return new Date(b.unlocked_at!).getTime() - new Date(a.unlocked_at!).getTime()
-    })
-    .slice(0, 8)
-
-  // Category progress across ALL scopes (lifetime + all years)
-  const categoryProgress = CATEGORY_ORDER.map((cat) => {
-    const catBadges = allBadges.filter((b) => b.category === cat)
-    return {
-      category: cat,
-      unlocked: catBadges.filter((b) => b.unlocked).length,
-      total: catBadges.length,
-    }
-  }).filter((c) => c.total > 0)
-
-  const overallPct = totalBadges > 0 ? Math.round((totalUnlocked / totalBadges) * 100) : 0
-  const secretTotalUnlocked = secretUnlocked + yearlySecretUnlocked
+  const isNew = (concept: ConceptView) =>
+    concept.editions.some((award) => newIds.has(award.id)) || (concept.tiers ?? []).some((tier) => tier.award && newIds.has(tier.award.id))
+  const filtering = query.trim() !== '' || category !== 'all' || status !== 'all'
+  const showSecrets = !!data && (secretGroups.length > 0 || data.secrets.hidden > 0) && !filtering
 
   return (
     <ProfileShell title="Badges">
-      {/* ---- Loading skeleton ---- */}
       {loading && !data && (
-        <div className="badges-layout" aria-hidden="true">
-          <Skeleton className="h-36 rounded-card" />
+        <div className="ach-layout" aria-hidden="true">
+          <Skeleton className="h-24 rounded-card" />
           <Skeleton className="h-10" />
-          <div className="badge-grid">
-            {[...Array(6)].map((_, j) => (
-              <Skeleton key={j} className="h-40 rounded-card" />
-            ))}
+          <div className="ach-grid">
+            {[...Array(8)].map((_, j) => <Skeleton key={j} className="h-44 rounded-card" />)}
           </div>
         </div>
       )}
 
-      {loadError && !data && <ErrorState description="Your badges could not be loaded." onRetry={fetchBadges} />}
+      {loadError && !data && <ErrorState description="Your achievements could not be loaded." onRetry={fetchBadges} />}
 
       {data && (
-        <div className="badges-layout">
-          {/* ---- Section navigation ---- */}
-          <ChipGroup label="Badge sections" scroll className="badges-nav">
-            {tabs.map((tab) => (
-              <FilterChip
-                key={String(tab.id)}
-                ref={activeTab === tab.id ? activeNavRef : undefined}
-                selected={activeTab === tab.id}
-                icon={tab.icon}
-                count={tab.count}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                {tab.label}
-              </FilterChip>
-            ))}
-          </ChipGroup>
-
-          {/* ===== OVERVIEW ===== */}
-          {activeTab === 'overview' && (
-            <div className="badges-overview">
-              <div className="badges-overview-main">
-                {totalBadges > 0 && (
-                  <section className="badges-hero" aria-label="Overall progress">
-                    <ProgressRing percent={overallPct} />
-                    <div className="badges-hero-summary">
-                      <p className="badges-hero-count">
-                        <strong>{totalUnlocked}</strong>
-                        <span> / {totalBadges} unlocked</span>
-                      </p>
-                      <p className="badges-hero-note">
-                        {totalUnlocked >= totalBadges
-                          ? 'Every badge unlocked. Nicely done.'
-                          : 'Go to more shows to earn more badges.'}
-                      </p>
-                    </div>
-                    <dl className="badges-hero-stats">
-                        <div>
-                          <dt>Lifetime</dt>
-                          <dd>{data.summary.lifetimeUnlocked}/{data.summary.lifetimeTotal}</dd>
-                        </div>
-                        {data.secretArtists.length > 0 && (
-                          <div>
-                            <dt>Secret</dt>
-                            <dd>{secretTotalUnlocked}</dd>
-                          </div>
-                        )}
-                        <div>
-                          <dt>Categories</dt>
-                          <dd>{categoryProgress.length}</dd>
-                        </div>
-                    </dl>
-                  </section>
-                )}
-
-                {allRecentlyUnlocked.length > 0 && (
-                  <section aria-labelledby="badges-recent-heading" className="badges-recent">
-                    <h2 id="badges-recent-heading" className="badges-heading">
-                      <Sparkles aria-hidden="true" className="w-4 h-4" />
-                      Recently unlocked
-                    </h2>
-                    <ul className="badges-showcase">
-                      {allRecentlyUnlocked.map((badge) => {
-                        const isNew = newlySet.has(badge.key)
-                        const yearLabel =
-                          'scope' in badge && badge.scope === 'year' && 'scope_year' in badge && badge.scope_year
-                            ? ` [${badge.scope_year}]`
-                            : ''
-                        return (
-                          <li
-                            key={`${badge.key}-${('scope_year' in badge ? badge.scope_year : undefined) ?? 'secret'}`}
-                            className="badges-showcase-item"
-                          >
-                            <BadgeMedal
-                              state="unlocked"
-                              secret={badge._isSecret}
-                              compact
-                              imageUrl={badge.image_url}
-                              proxy={badge._isSecret}
-                              fallback={
-                                badge._isSecret ? (
-                                  <Mic className="w-7 h-7" />
-                                ) : (
-                                  PLACEHOLDER_ICONS[('category' in badge ? badge.category : 'artists') as BadgeCategory]
-                                )
-                              }
-                            />
-                            <div className="badges-showcase-text">
-                              <p className="badges-showcase-name">
-                                {badge.name}
-                                {yearLabel}
-                              </p>
-                              {badge.unlocked_at && (
-                                <p className="badges-showcase-date">{formatDate(badge.unlocked_at)}</p>
-                              )}
-                              {isNew && <span className="badge-new">New</span>}
-                            </div>
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </section>
-                )}
-                {allRecentlyUnlocked.length === 0 && (
-                  <EmptyState icon={Sparkles} title="No recent unlocks"
-                    description="Badges you earn will appear here." />
-                )}
+        <div className="ach-layout">
+          <section className="ach-section" aria-labelledby="ach-overview-heading">
+            <h2 id="ach-overview-heading" className="sr-only">Overview</h2>
+            <dl className="ach-overview">
+              <div>
+                <dt>Achievements discovered</dt>
+                <dd>{data.totals.discovered}<small>/{data.totals.conceptTotal}</small></dd>
               </div>
+              <div>
+                <dt>Awards earned</dt>
+                <dd>{data.totals.awards}</dd>
+              </div>
+              <div>
+                <dt>Milestone tiers</dt>
+                <dd>{data.totals.tiers}<small>/{data.totals.tierTotal}</small></dd>
+              </div>
+              <div>
+                <dt>Secrets discovered</dt>
+                <dd>{data.totals.secretsDiscovered}</dd>
+              </div>
+            </dl>
+          </section>
 
-              <aside className="badges-overview-aside">
-                {categoryProgress.length > 0 && (
-                  <section aria-labelledby="badges-cat-heading">
-                    <h2 id="badges-cat-heading" className="badges-heading">By category</h2>
-                    <ul className="badge-cat-grid">
-                      {categoryProgress.map(({ category, unlocked, total }) => {
-                        const meta = CATEGORY_META[category]
-                        const pct = total > 0 ? (unlocked / total) * 100 : 0
-                        return (
-                          <li key={category} className="badge-cat-tile">
-                            <span className="badge-cat-icon" aria-hidden="true">{meta.icon}</span>
-                            <span className="badge-cat-label">{meta.label}</span>
-                            <span className="badge-cat-count">{unlocked}/{total}</span>
-                            <ProgressBar decorative value={pct} size="sm" className="badge-cat-bar" />
-                          </li>
-                        )
-                      })}
-                    </ul>
-                  </section>
-                )}
+          {data.recent.length > 0 && (
+            <section className="ach-section" aria-labelledby="ach-recent-heading">
+              <div className="ach-section-head">
+                <h2 id="ach-recent-heading">Recently earned</h2>
+              </div>
+              <ul className="ach-recent">
+                {data.recent.map((award) => (
+                  <li key={award.id}>
+                    <button type="button" className="ach-recent-item" aria-haspopup="dialog"
+                      onClick={() => setSubject(subjectForAward(data, award))}>
+                      {award.secret
+                        ? <AchievementMedal secret="earned" imageUrl={award.secret.imageUrl} size={48} loading="eager" />
+                        : <AchievementMedal artKey={artworkKeyOf(award)} size={48} loading="eager" />}
+                      <span className="ach-text">
+                        <span className="ach-name">{award.name}</span>
+                        <span className="ach-meta">{accomplishment(award)}</span>
+                        <span className="ach-meta">{awardDateLine(award)}</span>
+                        {newIds.has(award.id) && <span className="ach-new">New</span>}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-                <section aria-labelledby="badges-scope-heading">
-                  <h2 id="badges-scope-heading" className="badges-heading">Lifetime and years</h2>
-                  <div className="badge-scope-grid">
-                    <ScopeTile
-                      label="Lifetime"
-                      unlocked={data.summary.lifetimeUnlocked}
-                      total={data.summary.lifetimeTotal}
-                      onClick={() => openScope('lifetime')}
-                    />
-                    {data.summary.unlockedByYear.map(({ year, unlocked, total }) => (
-                      <ScopeTile
-                        key={year}
-                        label={String(year)}
-                        unlocked={unlocked}
-                        total={total}
-                        onClick={() => openScope(year)}
-                      />
-                    ))}
-                  </div>
-                </section>
-                {hasSecrets && (
-                  <section aria-labelledby="badges-secret-heading">
-                    <h2 id="badges-secret-heading" className="badges-heading">
-                      <Lock aria-hidden="true" className="size-4" /> Secret badges
-                    </h2>
-                    <ScopeTile label="Secret badges" unlocked={secretTotalUnlocked} total={null}
-                      onClick={() => openScope('secret')} />
-                  </section>
-                )}
-              </aside>
+          <section className="ach-section" aria-labelledby="ach-browse-heading">
+            <div className="ach-section-head">
+              <h2 id="ach-browse-heading">All achievements</h2>
             </div>
-          )}
+            <div className="ach-filters">
+              <div className="ach-filters-row">
+                <SearchField value={query} onValueChange={setQuery} label="Search achievements" placeholder="Search by achievement or tier" />
+                <SegmentedControl options={STATUS_OPTIONS} value={status} onValueChange={setStatus} label="Show" />
+              </div>
+              <ChipGroup label="Category" scroll>
+                <FilterChip selected={category === 'all'} onClick={() => setCategory('all')}>All</FilterChip>
+                {CATEGORY_ORDER.map((id) => (
+                  <FilterChip key={id} selected={category === id} onClick={() => setCategory(id)}>{CATEGORY_LABELS[id]}</FilterChip>
+                ))}
+              </ChipGroup>
+            </div>
 
-          {/* ===== LIFETIME TAB ===== */}
-          {activeTab === 'lifetime' && (
-            <BadgeGrid
-              key="lifetime"
-              badges={data.lifetime}
-              sectionLabel="Lifetime"
-              unlocked={data.summary.lifetimeUnlocked}
-              total={data.summary.lifetimeTotal}
-              secretBadges={lifetimeSecrets}
-              lockedSecrets={lockedLifetime}
-            />
-          )}
+            {tracks.length > 0 && (
+              <div className="ach-group">
+                <h3>Milestone tracks</h3>
+                <div className="ach-tracks">
+                  {tracks.map((concept) => (
+                    <TrackCard key={concept.id} concept={concept} isNew={isNew(concept)}
+                      onOpen={() => setSubject({ kind: 'concept', concept })} />
+                  ))}
+                </div>
+              </div>
+            )}
 
-          {/* ===== YEAR TABS ===== */}
-          {typeof activeTab === 'number' && (() => {
-            const yg = data.years.find((y) => y.year === activeTab)
-            if (!yg) return null
-            const yearStats = data.summary.unlockedByYear.find(
-              (u) => u.year === activeTab,
-            )
-            const yearSecrets = data.secretArtists.filter(
-              (s) => s.scope === 'year' && s.scope_year === activeTab,
-            )
-            return (
-              <BadgeGrid
-                key={activeTab}
-                badges={yg.badges}
-                sectionLabel={String(activeTab)}
-                unlocked={yearStats?.unlocked ?? 0}
-                total={yearStats?.total ?? yg.badges.length}
-                secretBadges={yearSecrets}
-                lockedSecrets={lockedForYear(activeTab)}
-              />
-            )
-          })()}
+            {groups.map((group) => (
+              <div key={group.id} className="ach-group">
+                <h3>{CATEGORY_LABELS[group.id]}</h3>
+                <ul className="ach-grid">
+                  {group.concepts.map((concept) => (
+                    <li key={concept.id}>
+                      <AchievementCard concept={concept} isNew={isNew(concept)} onOpen={() => setSubject({ kind: 'concept', concept })} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
 
-          {/* ===== SECRET TAB ===== */}
-          {activeTab === 'secret' && (
-            <SecretBadgesTab badges={data.secretArtists} locked={data.lockedSecrets ?? { lifetime: 0, years: [] }} />
+            {!tracks.length && !groups.length && (
+              <p className="ach-empty" role="status">No achievements match. Clear the search or choose another filter.</p>
+            )}
+          </section>
+
+          {showSecrets && (
+            <section className="ach-section" aria-labelledby="ach-secret-heading">
+              <div className="ach-section-head">
+                <h2 id="ach-secret-heading">Secret achievements</h2>
+                <p>Hidden until you earn them.</p>
+              </div>
+              <ul className="ach-grid">
+                {secretGroups.map((awards) => (
+                  <li key={awards[0].key}>
+                    <button type="button" className="ach-card ach-tile" aria-haspopup="dialog"
+                      onClick={() => setSubject({ kind: 'secret', awards })}>
+                      <AchievementMedal secret="earned" imageUrl={awards[0].secret?.imageUrl} size={96} />
+                      <span className="ach-text">
+                        <span className="ach-name">{awards[0].name}</span>
+                        {awards.some((award) => newIds.has(award.id)) && <span className="ach-new">New</span>}
+                        <span className="ach-state" data-earned="">Earned</span>
+                      </span>
+                      {awards[0].scope === 'year' && <EditionChips editions={awards} label={`${awards[0].name}: earned years`} />}
+                    </button>
+                  </li>
+                ))}
+                {data.secrets.hidden > 0 && (
+                  <li>
+                    <div className="ach-card ach-tile ach-static">
+                      <AchievementMedal secret="locked" size={96} />
+                      <span className="ach-text">
+                        <span className="ach-name">{data.secrets.hidden} still hidden</span>
+                        <span className="ach-meta">Keep going to shows and collecting to find them.</span>
+                      </span>
+                    </div>
+                  </li>
+                )}
+              </ul>
+            </section>
           )}
         </div>
       )}
+
+      <AchievementDetail subject={subject} evidence={data?.evidence ?? {}} onClose={() => setSubject(null)} />
     </ProfileShell>
   )
 }
 
-// ---- Shared presentational pieces ----
-
-function ProgressRing({ percent }: { percent: number }) {
-  const r = 42
-  const c = 2 * Math.PI * r
-  return (
-    <div className="badges-ring" aria-hidden="true">
-      <svg viewBox="0 0 100 100">
-        <circle className="badges-ring-track" cx="50" cy="50" r={r} />
-        <circle
-          className="badges-ring-value"
-          cx="50"
-          cy="50"
-          r={r}
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - percent / 100)}
-        />
-      </svg>
-      <span>{percent}%</span>
-    </div>
-  )
+/** The detail for an award: its concept card, or every edition of a secret. */
+function subjectForAward(data: BadgesPayload, award: Award): DetailSubject | null {
+  if (award.secret) return { kind: 'secret', awards: data.secrets.earned.filter((other) => other.key === award.key) }
+  const concept = data.concepts.find((c) => c.id === award.concept)
+  return concept ? { kind: 'concept', concept } : null
 }
 
-function ScopeTile({
-  label,
-  unlocked,
-  total,
-  onClick,
-}: {
-  label: string
-  unlocked: number
-  total: number | null
-  onClick: () => void
-}) {
-  const pct = total && total > 0 ? (unlocked / total) * 100 : 0
-  return (
-    <Button type="button" variant="outline" onClick={onClick} className="badge-scope-tile">
-      <span className="badge-scope-label">{total === null ? 'View secret badges' : label}</span>
-      <span className="badge-scope-value">
-        {unlocked}
-        <span>/{total ?? '?'}</span>
-      </span>
-      {total !== null && (
-        <ProgressBar decorative value={pct} size="sm" />
-      )}
-    </Button>
-  )
-}
-
-// ---- Badge grid (used for Lifetime and Year tabs) ----
-
-function BadgeGrid({
-  badges,
-  sectionLabel,
-  unlocked,
-  total,
-  secretBadges = [],
-  lockedSecrets = 0,
-}: {
-  badges: BadgeResponse[]
-  sectionLabel: string
-  unlocked: number
-  total: number
-  secretBadges?: SecretArtistBadge[]
-  /** How many secret badges in this collection are still locked (anonymous). */
-  lockedSecrets?: number
-}) {
-  const grouped = groupByCategory(badges)
-  const pct = total > 0 ? (unlocked / total) * 100 : 0
-  const hasSecrets = secretBadges.length > 0 || lockedSecrets > 0
-  const [filter, setFilter] = useState<BadgeCategory | 'secret' | 'all'>('all')
-  const showGroup = (c: BadgeCategory | 'secret') => filter === 'all' || filter === c
-  const chipCount = grouped.length + (hasSecrets ? 1 : 0)
-
-  return (
-    <div className="badges-section">
-      {/* Section header with progress */}
-      <header className="badges-section-head">
-        <div className="badges-section-title">
-          <h2>{sectionLabel}</h2>
-          <span>{unlocked}/{total} unlocked</span>
-        </div>
-        <ProgressBar decorative value={pct} size="lg" />
-      </header>
-
-      {/* Category navigation */}
-      {chipCount > 1 && (
-        <ChipGroup label="Filter by category" scroll className="badges-filter">
-          <FilterChip selected={filter === 'all'} onClick={() => setFilter('all')}>
-            All
-          </FilterChip>
-          {grouped.map(({ category }) => (
-            <FilterChip key={category} selected={filter === category} onClick={() => setFilter(category)}>
-              {CATEGORY_META[category].label}
-            </FilterChip>
-          ))}
-          {hasSecrets && (
-            <FilterChip selected={filter === 'secret'} icon={<Lock aria-hidden="true" />} onClick={() => setFilter('secret')}>
-              Secret
-            </FilterChip>
-          )}
-        </ChipGroup>
-      )}
-
-      {/* Category groups */}
-      {chipCount === 0 && <EmptyState icon={Ticket} title="No badges in this collection" />}
-      {grouped.filter(({ category }) => showGroup(category)).map(({ category, badges: catBadges }) => {
-        const meta = CATEGORY_META[category]
-        const unlockedInCat = catBadges.filter((b) => b.unlocked).length
-
-        return (
-          <CollapsibleSection
-            key={category}
-            icon={meta.icon}
-            label={meta.label}
-            count={`${unlockedInCat}/${catBadges.length}`}
-            pct={(unlockedInCat / catBadges.length) * 100}
-          >
-            <div className="badge-grid">
-              {catBadges.map((badge) => (
-                <BadgeCard
-                  key={`${badge.key}-${badge.scope_year ?? 'lt'}`}
-                  badge={badge}
-                />
-              ))}
-            </div>
-          </CollapsibleSection>
-        )
-      })}
-
-      {/* Year-scoped secret badges inside year tab */}
-      {hasSecrets && showGroup('secret') && (
-        <CollapsibleSection
-          icon={<Lock className="w-4 h-4" />}
-          label="Secret"
-          count={`${secretBadges.length}/?`}
-        >
-          <div className="badge-grid">
-            {secretBadges.map((badge) => (
-              <SecretArtistCard
-                key={`${badge.key}-${badge.scope_year}`}
-                badge={badge}
-              />
-            ))}
-            {lockedSecrets > 0 && <LockedPlaceholderCard />}
-          </div>
-        </CollapsibleSection>
-      )}
-    </div>
-  )
-}
-
-// ---- Collapsible section ----
-
-function CollapsibleSection({
-  icon,
-  label,
-  count,
-  pct,
-  children,
-  defaultOpen = true,
-}: {
-  icon: ReactNode
-  label: string
-  count: string
-  pct?: number
-  children: ReactNode
-  defaultOpen?: boolean
-}) {
-  const [open, setOpen] = useState(defaultOpen)
-  const contentId = useId()
-
-  return (
-    <section className="badges-group">
-      <h3>
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-          aria-controls={contentId}
-          className="badges-group-head"
-        >
-          <span className="badge-cat-icon" aria-hidden="true">{icon}</span>
-          <span className="badges-group-label">{label}</span>
-          <span className="badges-group-count">{count}</span>
-          {pct !== undefined && (
-            <ProgressBar decorative value={pct} size="sm" className="badges-group-bar" />
-          )}
-          <ChevronDown
-            aria-hidden="true"
-            className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${open ? '' : '-rotate-90'}`}
-          />
-        </Button>
-      </h3>
-      <div id={contentId} hidden={!open}>{open && children}</div>
-    </section>
-  )
-}
-
-// ---- Badge card ----
-
-function BadgeCard({ badge }: { badge: BadgeResponse }) {
-  const placeholder = PLACEHOLDER_ICONS[badge.category]
-  const state = badge.unlocked ? 'unlocked' : 'locked'
-
-  return (
-    <article className={`badge-card badge-card-${state}`}>
-      <BadgeMedal
-        state={state}
-        imageUrl={badge.image_url}
-        fallback={badge.unlocked ? placeholder : <Lock className="w-6 h-6" />}
-      />
-      <h4 className="badge-card-name">{badge.name}</h4>
-      <p className="badge-card-desc">{badge.description}</p>
-      <p className="badge-card-status">
-        {badge.unlocked && badge.unlocked_at ? (
-          <>
-            <Check aria-hidden="true" className="w-3 h-3" />
-            Unlocked {formatDate(badge.unlocked_at)}
-          </>
-        ) : badge.unlocked ? (
-          <>
-            <Check aria-hidden="true" className="w-3 h-3" />
-            Unlocked
-          </>
-        ) : (
-          <>
-            <Lock aria-hidden="true" className="w-3 h-3" />
-            Locked
-          </>
-        )}
-      </p>
-    </article>
-  )
-}
-
-// ---- Secret badges tab ----
-
-function SecretBadgesTab({ badges, locked }: { badges: SecretArtistBadge[]; locked: LockedSecrets }) {
-  const lifetimeSecrets = badges.filter((s) => s.scope === 'lifetime')
-  const yearlySecrets = badges.filter((s) => s.scope === 'year')
-
-  // Group yearly by year, including years whose secret badges are all still locked
-  const yearGroups = new Map<number, SecretArtistBadge[]>()
-  for (const { year } of locked.years) yearGroups.set(year, [])
-  for (const s of yearlySecrets) {
-    if (s.scope_year) {
-      if (!yearGroups.has(s.scope_year)) yearGroups.set(s.scope_year, [])
-      yearGroups.get(s.scope_year)!.push(s)
-    }
+/** The detail for a stored key (a notification's View link). Unknown, retired and other members' keys open nothing. */
+function subjectForKey(data: BadgesPayload, key: string): DetailSubject | null {
+  if (key.startsWith('secret_')) {
+    const awards = data.secrets.earned.filter((award) => award.key === key)
+    return awards.length ? { kind: 'secret', awards } : null
   }
-  const sortedYears = [...yearGroups.keys()].sort((a, b) => b - a)
-  const lockedIn = (year: number) => locked.years.find((entry) => entry.year === year)?.count ?? 0
-
-  const allUnlocked = badges.length
-  const hasLocked = locked.lifetime > 0 || locked.years.some((entry) => entry.count > 0)
-
-  return (
-    <div className="badges-section">
-      <header className="badges-section-head">
-        <div className="badges-section-title">
-          <h2>Secret badges</h2>
-          <span>{allUnlocked} unlocked{hasLocked ? '. The rest stay hidden until you unlock them.' : ''}</span>
-        </div>
-      </header>
-
-      {/* Lifetime secrets */}
-      {(lifetimeSecrets.length > 0 || locked.lifetime > 0) && (
-        <CollapsibleSection
-          icon={<Lock className="w-4 h-4" />}
-          label="Lifetime"
-          count={`${lifetimeSecrets.length}/?`}
-        >
-          <div className="badge-grid">
-            {lifetimeSecrets.map((badge) => (
-              <SecretArtistCard key={badge.key} badge={badge} />
-            ))}
-            {locked.lifetime > 0 && (
-              <LockedPlaceholderCard />
-            )}
-          </div>
-        </CollapsibleSection>
-      )}
-
-      {/* Year-scoped secrets */}
-      {sortedYears.map((year) => {
-        const yearBadges = yearGroups.get(year)!
-        return (
-          <CollapsibleSection
-            key={year}
-            icon={<Lock className="w-4 h-4" />}
-            label={String(year)}
-            count={`${yearBadges.length}/?`}
-          >
-            <div className="badge-grid">
-              {yearBadges.map((badge) => (
-                <SecretArtistCard
-                  key={`${badge.key}-${badge.scope_year}`}
-                  badge={badge}
-                />
-              ))}
-              {lockedIn(year) > 0 && (
-                <LockedPlaceholderCard />
-              )}
-            </div>
-          </CollapsibleSection>
-        )
-      })}
-
-      {/* If no secrets at all yet but there are locked ones */}
-      {allUnlocked === 0 && hasLocked && (
-        <div className="badges-empty">
-          <Lock aria-hidden="true" className="w-8 h-8" />
-          <p>No secret badges unlocked yet.</p>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ---- Locked placeholder card ----
-
-function LockedPlaceholderCard() {
-  return (
-    <article className="badge-card badge-card-locked badge-card-secret-locked">
-      <span aria-hidden="true" className="badge-medal badge-medal-locked badge-medal-hidden">
-        <span className="badge-medal-face"><HelpCircle className="w-6 h-6" /></span>
-      </span>
-      <h4 className="badge-card-name">???</h4>
-      <p className="badge-card-desc">Hidden until you unlock it</p>
-      <p className="badge-card-status">
-        <Lock aria-hidden="true" className="w-3 h-3" />
-        Secret
-      </p>
-    </article>
-  )
-}
-
-// ---- Secret artist card ----
-
-function SecretArtistCard({ badge }: { badge: SecretArtistBadge }) {
-  return (
-    <article className="badge-card badge-card-unlocked badge-card-secret">
-      <BadgeMedal
-        state="unlocked"
-        secret
-        imageUrl={badge.image_url}
-        proxy
-        fallback={<Mic className="w-6 h-6" />}
-      />
-      <h4 className="badge-card-name">{badge.name}</h4>
-      <p className="badge-card-desc">{badge.description}</p>
-      <p className="badge-card-status">
-        <Check aria-hidden="true" className="w-3 h-3" />
-        {badge.unlocked_at ? `Unlocked ${formatDate(badge.unlocked_at)}` : 'Unlocked'}
-      </p>
-    </article>
-  )
+  const concept = DEFINITIONS[key] && data.concepts.find((c) => c.id === DEFINITIONS[key].concept)
+  return concept ? { kind: 'concept', concept } : null
 }

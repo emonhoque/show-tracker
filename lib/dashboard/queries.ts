@@ -1,12 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { BADGE_MAP, getBadgeImageUrl, projectedBadges, type ProjectedBadgeRow } from '@/lib/badge-definitions'
+import {
+  accomplishment, artworkKeyOf, collectionTotals, countAchievedIn, recentAwards, toAwards, type Award, type AwardRow,
+} from '@/lib/achievements/present'
 import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
 import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { Release } from '@/lib/types'
 import { artistAttendanceTotals, entriesSeen } from '@/lib/artist-attendance'
 import { readAll, readLineups, lineupsByShow, readOverrides } from '@/lib/statistics-read'
 import { validTicketUrl } from './format'
-import { selectRecentBadges, selectUpcomingShows } from './selection'
+import { RECENT_BADGE_LIMIT, selectUpcomingShows } from './selection'
 import type {
   AttendanceStats, BadgeCounts, DashboardBadge, DashboardPlans, DashboardShow, EarnedBadgeRow, Loaded,
 } from './types'
@@ -161,10 +163,10 @@ export async function fetchAttendance(db: Db, userId: string, now: Date): Promis
   }
 }
 
-/** The member's own earned badge rows. Evaluation (which writes) happens elsewhere; Home only reads. */
+/** The member's own earned badge rows with their metadata. Evaluation (which writes) happens elsewhere; Home only reads. */
 export async function fetchEarnedBadges(db: Db, userId: string): Promise<EarnedBadgeRow[]> {
   const result = await db.from('user_badges')
-    .select('badge_key, scope_year, unlocked_at', { count: 'exact' })
+    .select('badge_key, scope_year, unlocked_at, metadata', { count: 'exact' })
     .eq('user_id', userId)
     .order('unlocked_at', { ascending: false })
     .range(0, ROW_CAP - 1)
@@ -175,51 +177,63 @@ export async function fetchEarnedBadges(db: Db, userId: string): Promise<EarnedB
 }
 
 /**
- * Badges unlocked in the current calendar year and in total, by the recorded `unlocked_at` (not the
- * qualification year in `scope_year`). Every owned unlock record counts, lifetime and year-scoped,
- * secret artist badges included. Historical timestamps are used as stored.
+ * The member's notification watermark (MIG-040): awards recorded after it have not been celebrated yet and are marked
+ * New. Missing row or column: null. A failed read marks nothing New rather than failing the section.
  */
-export function countBadges(rows: readonly EarnedBadgeRow[], now: Date): BadgeCounts {
-  const year = showDay(now).slice(0, 4)
-  return { allTime: rows.length, thisYear: rows.filter((row) => showDay(row.unlocked_at).startsWith(year)).length }
+export async function fetchBadgeWatermark(db: Db, userId: string): Promise<{ through: string | null } | null> {
+  const { data, error } = await db.from('member_preferences').select('badges_acknowledged_through').eq('user_id', userId).maybeSingle()
+  if (error) return null
+  return { through: (data as { badges_acknowledged_through: string | null } | null)?.badges_acknowledged_through ?? null }
 }
 
 /**
- * Display fields of the member's own unlocked secret badges. Their definitions are service-role-only, so they come
- * from the community projection (public.member_badges, MIG-031), which names an earned secret badge and never a
- * locked one. Called only when an earned row has no registry definition; a failure leaves those badges unnamed (they
- * still count above) rather than failing the section.
+ * Display fields of the member's own earned secret achievements. Their definitions are service-role-only, so they come
+ * from the community projection (public.member_badges), which names an earned secret and never a locked one. Called
+ * only when a secret row exists; a failure leaves those awards out rather than failing the section.
  */
-export async function fetchSecretBadgeRows(db: Db, userId: string, rows: readonly EarnedBadgeRow[]): Promise<ProjectedBadgeRow[]> {
-  if (rows.every((row) => BADGE_MAP[row.badge_key])) return []
+export async function fetchSecretBadgeRows(db: Db, userId: string, rows: readonly EarnedBadgeRow[]): Promise<AwardRow[]> {
+  if (!rows.some((row) => row.badge_key.startsWith('secret_'))) return []
   const { data, error } = await db.rpc('member_badges', { p_member: userId })
   if (error || !Array.isArray(data)) return []
-  return (data as ProjectedBadgeRow[]).filter((row) => row.secret_kind)
+  return (data as AwardRow[]).filter((row) => row.secret_kind)
+}
+
+/** Stored rows → visible awards, with the projection's display fields on earned secrets (MAINT-12 present.ts). */
+export function dashboardAwards(rows: readonly EarnedBadgeRow[], secrets: readonly AwardRow[] = []): Award[] {
+  const projected = new Map(secrets.map((row) => [`${row.badge_key}|${row.scope_year ?? ''}`, row]))
+  return toAwards(rows.map((row) => {
+    const secret = projected.get(`${row.badge_key}|${row.scope_year ?? ''}`)
+    return secret ? { ...secret, ...row } : row
+  }))
 }
 
 /**
- * The three most recently earned badges. Registry badges are named from their definition; an unlocked secret badge is
- * named from `secrets` (fetchSecretBadgeRows), and without it is counted above but not listed.
+ * Home's badge figures (MAINT-12 §8, M12-D8): this year counts awards achieved this year (yearly editions by their
+ * year, lifetime awards by their achievement date); all time counts every visible award. Retired, financial, unknown
+ * and orphaned rows never count; two versions of one edition count once.
  */
-export function recentBadgesFrom(rows: readonly EarnedBadgeRow[], secrets: readonly ProjectedBadgeRow[] = []): DashboardBadge[] {
-  const secretByKey = new Map(projectedBadges(secrets).filter((badge) => badge.secret).map((badge) => [`${badge.key}|${badge.scopeYear ?? ''}`, badge]))
-  const named = rows.flatMap((row): DashboardBadge[] => {
-    const key = `${row.badge_key}|${row.scope_year ?? ''}`
-    const definition = BADGE_MAP[row.badge_key]
-    const secret = definition ? undefined : secretByKey.get(key)
-    if (!definition && !secret) return []
-    const name = definition?.name ?? secret!.name
-    return [{
-      key,
-      name: row.scope_year ? `${name} (${row.scope_year})` : name,
-      category: definition?.category ?? secret!.category,
-      unlockedAt: row.unlocked_at,
-      earnedAt: showDay(row.unlocked_at),
-      imageUrl: definition ? getBadgeImageUrl(row.badge_key) : secret!.imageUrl,
-      ...(secret ? { secret: true } : {}),
-    }]
-  })
-  return selectRecentBadges(named)
+export function countBadges(awards: readonly Award[], now: Date): BadgeCounts {
+  return { allTime: collectionTotals(awards).awards, thisYear: countAchievedIn(awards, showYear(now)) }
+}
+
+/**
+ * The three most recently recorded awards, with the highest tier only when several tiers of a track arrived together.
+ * An award recorded after the watermark is New (it has not been celebrated yet).
+ */
+export function recentBadgesFrom(awards: readonly Award[], watermark: { through: string | null } | null = null): DashboardBadge[] {
+  const through = watermark?.through ? Date.parse(watermark.through) : -Infinity
+  return recentAwards(awards, RECENT_BADGE_LIMIT).map((award) => ({
+    key: award.id,
+    name: award.scopeYear !== null ? `${award.name} (${award.scopeYear})` : award.name,
+    accomplishment: accomplishment(award),
+    unlockedAt: award.recordedAt,
+    earnedAt: showDay(award.recordedAt),
+    achievedOn: award.achievedOn,
+    artworkKey: artworkKeyOf(award),
+    imageUrl: award.secret?.imageUrl ?? null,
+    ...(award.secret ? { secret: true } : {}),
+    ...(watermark && award.origin && award.origin !== 'backfill' && Date.parse(award.recordedAt) > through ? { isNew: true } : {}),
+  }))
 }
 
 const releaseColumns =
