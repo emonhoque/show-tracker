@@ -781,7 +781,7 @@ test('the density hook returns the saved value on its very first render (no Deta
 })
 
 // ---- Phase 5C: series on the Shows list (grouping, Filters > Display options, legacy links, past completion) ----------
-const SERIES_A = { id: '30000000-0000-4000-8000-00000000000a', name: 'Winter Tour', description: null, artwork_url: null }
+const SERIES_A = { id: '30000000-0000-4000-8000-00000000000a', name: 'Winter Tour', type: 'tour', description: null, artwork_url: null }
 const listShow = (id, title, day, extra = {}) => ({
   id, title, date_time: `2099-01-${day}T01:00:00Z`, time_local: '20:00', city: 'Boston', venue: 'Hall', myStatus: null,
   rsvps: { going: [], maybe: [], not_going: [] }, ...extra,
@@ -832,15 +832,28 @@ test('Shows: shows of one series are one collapsed card, the count is still of s
     assert.deepEqual(cards(view), ['Loose Show'], 'the grouped dates are not rendered while collapsed')
     const toggle = view.container.querySelector('section.series-card button[aria-expanded]')
     assert.equal(toggle.getAttribute('aria-expanded'), 'false')
-    assert.equal(toggle.getAttribute('aria-label'), 'Expand Winter Tour, 2 dates')
+    assert.equal(toggle.getAttribute('aria-label'), 'Expand Winter Tour, 2 stops')
     assert.ok(view.container.querySelector('section.series-card a[href="/series/' + SERIES_A.id + '"]'), 'the series name links to its page')
-    await view.click('Expand Winter Tour, 2 dates')
+    await view.click('Expand Winter Tour, 2 stops')
     assert.equal(view.container.querySelector('section.series-card button[aria-expanded]').getAttribute('aria-expanded'), 'true')
     assert.deepEqual(cards(view).sort(), ['Loose Show', 'Night One', 'Night Two'])
     assert.equal(view.container.querySelector('section.series-card .series-card-body').querySelectorAll('article').length, 2)
     assert.match(view.text(), /3 upcoming shows/)
-    await view.click('Collapse Winter Tour, 2 dates')
+    await view.click('Collapse Winter Tour, 2 stops')
     assert.deepEqual(cards(view), ['Loose Show'])
+    const input = view.container.querySelector('input[type="search"]')
+    const search = async (query) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(view.window.HTMLInputElement.prototype, 'value').set.call(input, query)
+        input.dispatchEvent(new view.window.Event('input', { bubbles: true }))
+      })
+    }
+    await search('Night')
+    assert.match(seriesCards(view)[0].textContent, /Tour · 2 stops shown/)
+    assert.match(view.text(), /2 upcoming shows/, 'the list total remains individual matching shows')
+    await search('Night One')
+    assert.equal(seriesCards(view).length, 0)
+    assert.deepEqual(cards(view), ['Night One'])
   })
 })
 
@@ -904,16 +917,16 @@ test('Shows: the Past tab completes series cards from the extra dates, counts lo
     await openPast(view)
     assert.match(view.text(), /3 past shows loaded/, 'more pages exist, so the count says loaded; it counts shows inside the series card')
     assert.equal(seriesCards(view).length, 1)
-    assert.match(seriesCards(view)[0].textContent, /2 dates/, 'the card is completed with the extra past date')
+    assert.match(seriesCards(view)[0].textContent, /2 stops/, 'the card is completed with the extra past date')
     assert.deepEqual(cards(view), ['Old Loose'])
-    await view.click('Expand Winter Tour, 2 dates')
+    await view.click('Expand Winter Tour, 2 stops')
     assert.deepEqual(cards(view).sort(), ['Old Loose', 'Old Night One', 'Old Night Two'], 'one card per show, none repeated')
   })
   await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json({ shows: onPage, seriesShows: [], seriesShowsTruncated: true, pagination }) }, async (view) => {
     await openPast(view)
     assert.equal(seriesCards(view).length, 0, 'never a silently incomplete series card')
     assert.match(view.text(), /2 past shows loaded/)
-    assert.match(view.text(), /too many past dates to group/)
+    assert.match(view.text(), /too many past shows to display together/)
   })
   await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json([]), '/api/shows/past': json({ shows: onPage, seriesShows: extras, seriesShowsTruncated: false, pagination }) }, async (view) => {
     await openPast(view)
@@ -982,13 +995,13 @@ test('Show page: loading, missing, error with retry, and the Detailed card as th
 
 test('Series page: missing and empty states, chronological dates split into Past and Upcoming, per-date removal, admin-only delete', async (t) => {
   const seriesUrl = `/api/series/${SERIES_A.id}`
-  await mount(t, seriesPageComponent, { [seriesUrl]: json({ error: 'Series not found' }, 404) }, async (view) => {
-    assert.match(view.text(), /This series doesn.t exist/)
+  await mount(t, seriesPageComponent, { [seriesUrl]: json({ error: 'Group not found' }, 404) }, async (view) => {
+    assert.match(view.text(), /This group doesn.t exist/)
   })
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: [] }) }, async (view) => {
     assert.equal(view.container.querySelector('h1').textContent, 'Winter Tour')
-    assert.match(view.text(), /No dates yet/)
-    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Add date'))
+    assert.match(view.text(), /No shows yet/)
+    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Add show'))
     assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Add existing shows'))
   })
   const dates = [
@@ -997,23 +1010,23 @@ test('Series page: missing and empty states, chronological dates split into Past
   ]
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }) }, async (view) => {
     const headings = [...view.container.querySelectorAll('h2.series-section-title')].map((node) => node.textContent)
-    assert.deepEqual(headings, ['Past dates', 'Upcoming dates'], 'past first, then upcoming: one chronological order')
+    assert.deepEqual(headings, ['Past shows', 'Upcoming shows'], 'past first, then upcoming: one chronological order')
     assert.deepEqual(cards(view), ['Opening Night', 'Closing Night'])
-    assert.match(view.text(), /2 dates · 1 upcoming, 1 past/)
+    assert.match(view.text(), /Tour · 2 stops · 1 upcoming show, 1 past show/)
     assert.match(view.text(), /You attended 1/)
     assert.match(view.text(), /Tickets secured for 1 of 1/)
     assert.ok(!view.has('.series-date, .series-date-actions'), 'no standalone Remove button or spacing wrapper beneath the cards')
-    assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Remove from series/.test(button.textContent)), 'the action lives in each card\'s overflow menu')
-    assert.ok(![...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Delete series'), 'delete is for administrators only')
+    assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Remove from group/.test(button.textContent)), 'the action lives in each card\'s overflow menu')
+    assert.ok(![...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Delete group'), 'delete is for administrators only')
     assert.ok(![...view.container.querySelectorAll('a.show-series-link')].length, 'the page itself already names the series')
   })
   const adminProfile = json({ ...profile, is_admin: true })
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), '/api/profile': adminProfile }, async (view) => {
-    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Delete series'))
+    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Delete group'))
   })
 })
 
-test('Series page: Remove from series lives in the card overflow menu (past and upcoming), detaches without deleting, and cancel or failure keeps the show', async (t) => {
+test('Series page: Remove from group lives in the card overflow menu (past and upcoming), detaches without deleting, and cancel or failure keeps the show', async (t) => {
   const seriesUrl = `/api/series/${SERIES_A.id}`
   const pastId = '10000000-0000-4000-8000-000000000f01', upcomingId = '10000000-0000-4000-8000-000000000f02'
   const dates = [
@@ -1030,7 +1043,7 @@ test('Series page: Remove from series lives in the card overflow menu (past and 
     await view.settle()
     return [...doc().querySelectorAll('[role="menu"] [role="menuitem"]')]
   }
-  const removeItem = (items) => items.find((item) => item.textContent.trim() === 'Remove from series')
+  const removeItem = (items) => items.find((item) => item.textContent.trim() === 'Remove from group')
   const press = async (view, node) => { await act(async () => { node.dispatchEvent(new (win().MouseEvent)('click', { bubbles: true })) }); await view.settle() }
   const dialogButton = (label) => [...doc().querySelectorAll('[role="dialog"] button')].find((button) => button.textContent.trim() === label)
 
@@ -1040,11 +1053,11 @@ test('Series page: Remove from series lives in the card overflow menu (past and 
     for (const title of ['Opening Night', 'Closing Night']) {
       const items = await openMenu(view, title)
       const item = removeItem(items)
-      assert.ok(item, `${title}: Remove from series is in the menu`)
+      assert.ok(item, `${title}: Remove from group is in the menu`)
       assert.ok(item.querySelector('svg'), 'with an icon')
       assert.notEqual(item.getAttribute('data-variant'), 'destructive', 'not styled as Delete')
       const labels = items.map((entry) => entry.textContent.trim())
-      assert.ok(labels.indexOf('Remove from series') < labels.indexOf('Delete'), 'kept apart from, and before, the destructive Delete')
+      assert.ok(labels.indexOf('Remove from group') < labels.indexOf('Delete'), 'kept apart from, and before, the destructive Delete')
       assert.equal(items.find((entry) => entry.textContent.trim() === 'Delete').getAttribute('data-variant'), 'destructive')
       await act(async () => { doc().dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Escape', bubbles: true })) })
       await view.settle()
@@ -1060,7 +1073,7 @@ test('Series page: Remove from series lives in the card overflow menu (past and 
   }
   await mount(t, seriesPageComponent, routes, async (view) => {
     await press(view, removeItem(await openMenu(view, 'Opening Night')))
-    assert.match(doc().querySelector('[role="dialog"]').textContent, /Remove from series\?.*Opening Night.*stays in Shows/s)
+    assert.match(doc().querySelector('[role="dialog"]').textContent, /Remove from group\?.*Opening Night.*stays in Shows/s)
     await press(view, dialogButton('Cancel'))
     assert.deepEqual(requests, [], 'Cancel sends no request')
     assert.deepEqual(cards(view), ['Opening Night', 'Closing Night'])
@@ -1084,7 +1097,7 @@ test('Series page: Remove from series lives in the card overflow menu (past and 
   })
 })
 
-test('Remove from series is offered only where a card is on its own series page', async (t) => {
+test('Remove from group is offered only where a card is on its own series page', async (t) => {
   // The Shows list renders series dates and loose shows, and ShowActions without the callback has no such item.
   const { ShowActions } = await import(new URL('components/ShowActions.tsx', root).href)
   const show = { id: 'fixture-show', title: 'Fixture Show', date_time: '2099-01-01T01:00:00Z', time_local: '20:00', venue: 'Fixture Hall', city: 'Fixture City' }
@@ -1095,11 +1108,11 @@ test('Remove from series is offered only where a card is on its own series page'
       await act(async () => { trigger.dispatchEvent(new globalThis.document.defaultView.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
       await view.settle()
       const labels = [...globalThis.document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent.trim())
-      assert.equal(labels.includes('Remove from series'), expected)
+      assert.equal(labels.includes('Remove from group'), expected)
     })
   }
   await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
-    assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Remove from series/.test(button.textContent)))
+    assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Remove from group/.test(button.textContent)))
     const source = readFileSync(new URL('app/shows/page.tsx', root), 'utf8')
     assert.ok(!/onRemoveFromSeries/.test(source), 'the Shows list never passes the callback')
   })
@@ -1110,9 +1123,11 @@ test('Remove from series is offered only where a card is on its own series page'
 
 test('Series field: archived series (every date started) stay out of the list until asked for, and the show\'s own series is never lost', async (t) => {
   const { SeriesField } = await import(new URL('components/SeriesField.tsx', root).href)
-  const row = (id, name, count, first, last) => ({ id, name, description: null, artwork_url: null, show_count: count, first_date: first, last_date: last })
-  const ACTIVE = row('30000000-0000-4000-8000-0000000000a1', 'Spring Run', 2, '2020-01-05T01:00:00Z', '2099-01-05T01:00:00Z')
+  const row = (id, name, count, first, last, type = null) => ({ id, name, type, description: null, artwork_url: null, show_count: count, first_date: first, last_date: last })
+  const ACTIVE = row('30000000-0000-4000-8000-0000000000a1', 'Spring Run', 2, '2020-01-05T01:00:00Z', '2099-01-05T01:00:00Z', 'tour')
   const EMPTY = row('30000000-0000-4000-8000-0000000000a2', 'Planned Tour', 0, null, null)
+  const FESTIVAL = row('30000000-0000-4000-8000-0000000000a5', 'Harbor Lights', 0, null, null, 'festival')
+  const OTHER = row('30000000-0000-4000-8000-0000000000a6', 'Warehouse Residency', 0, null, null, 'other')
   const OLD_A = row('30000000-0000-4000-8000-0000000000a3', 'Old Tour', 3, '2019-01-05T01:00:00Z', '2019-02-05T01:00:00Z')
   const OLD_B = row('30000000-0000-4000-8000-0000000000a4', 'Last Year Festival', 1, '2020-06-05T01:00:00Z', '2020-06-05T01:00:00Z')
   const doc = () => globalThis.document
@@ -1128,23 +1143,25 @@ test('Series field: archived series (every date started) stay out of the list un
   }
   const close = async (view) => { await act(async () => { doc().dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Escape', bubbles: true })) }); await view.settle() }
   // The show/hide control is an item inside the open list.
-  const toggle = () => [...doc().querySelectorAll('[role="menuitem"]')].find((item) => /^Archived series/.test(item.textContent.trim()))
+  const toggle = () => [...doc().querySelectorAll('[role="menuitem"]')].find((item) => /^Archived groups/.test(item.textContent.trim()))
   const press = async (view, element) => {
     await act(async () => { element.dispatchEvent(new (win().MouseEvent)('click', { bubbles: true, cancelable: true })) })
     await view.settle()
   }
 
   // Default view (Add Show): active and empty series only; the archived ones are in a closed section with a count.
-  await mount(t, field({}), routes([ACTIVE, EMPTY, OLD_A, OLD_B]), async (view) => {
+  await mount(t, field({}), routes([ACTIVE, EMPTY, FESTIVAL, OTHER, OLD_A, OLD_B]), async (view) => {
     assert.ok(![...view.container.querySelectorAll('button')].some((button) => /archived/i.test(button.textContent)), 'nothing under the field')
     await open(view)
-    assert.equal(toggle().textContent.trim(), 'Archived series (2)')
+    assert.deepEqual([...doc().querySelectorAll('[data-slot="dropdown-menu-label"]')].map((node) => node.textContent),
+      ['Tours', 'Festivals', 'Other groups', 'Groups'])
+    assert.equal(toggle().textContent.trim(), 'Archived groups (2)')
     assert.equal(toggle().getAttribute('aria-expanded'), 'false')
     const shown = labels()
     assert.ok(shown.some((label) => /^Spring Run/.test(label)), 'a series with an upcoming date is active')
-    assert.ok(shown.some((label) => /^Planned Tour \(no dates yet\)/.test(label)), 'a series with no shows is active')
+    assert.ok(shown.some((label) => /^Planned Tour \(no shows yet\)/.test(label)), 'a series with no shows is active')
     assert.ok(!shown.some((label) => /Old Tour|Last Year Festival/.test(label)), 'archived series are hidden by default')
-    assert.ok(shown.includes('None') && shown.some((label) => /Create new series/.test(label)))
+    assert.ok(shown.includes('None') && shown.some((label) => /Create group/.test(label)))
 
     await press(view, toggle())
     assert.ok(doc().querySelector('[role="menu"]'), 'opening the section leaves the list open')
@@ -1159,7 +1176,7 @@ test('Series field: archived series (every date started) stay out of the list un
   await mount(t, field({ value: OLD_A.id, current: { id: OLD_A.id, name: OLD_A.name, description: null, artwork_url: null } }), routes([ACTIVE, OLD_A, OLD_B]), async (view) => {
     assert.match(view.container.querySelector('[data-slot="select-control"]').textContent, /Old Tour/, 'the assigned series is still the selected value')
     await open(view)
-    assert.equal(toggle().textContent.trim(), 'Archived series (2)')
+    assert.equal(toggle().textContent.trim(), 'Archived groups (2)')
     assert.ok(labels().some((label) => /^Old Tour/.test(label)), 'the current series is listed')
     assert.ok(!labels().some((label) => /Last Year Festival/.test(label)))
     await close(view)
@@ -1413,7 +1430,7 @@ async function showEditor(t, extraRoutes, run, listCopy = { ...persistedShow, ti
     }
     const values = () => ({
       ...Object.fromEntries(['Title', 'Date', 'Time', 'Venue', 'City', 'Ticket URL', 'Notes'].map((label) => [label, field(label).value])),
-      series: field('Series').textContent,
+      series: field('Part of').textContent,
       poster: dialog().querySelector('img[src*="blob"]')?.getAttribute('src') ?? null,
       lineup: [...dialog().querySelectorAll('ol[aria-label="Lineup order"] > li p')].map((node) => node.textContent),
     })
@@ -1435,7 +1452,7 @@ test('Edit Show: Cancel, Escape and Close discard every unsaved change, and reop
 
     const changeEverything = async () => {
       for (const [label, value] of [['Title', 'Unsaved'], ['Date', '2099-07-01'], ['Time', '22:00'], ['Venue', 'Unsaved Venue'], ['City', 'Unsaved City'], ['Ticket URL', 'https://example.test/other'], ['Notes', 'Unsaved notes']]) await type(label, value)
-      await send(field('Series'), new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+      await send(field('Part of'), new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
       await press([...view.window.document.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent.startsWith('Fixture Tour')))
       await press(button('Remove Unmatched Support'))
     }
@@ -1485,8 +1502,13 @@ const contents = (doc) => [...doc.querySelectorAll('[data-slot="dialog-content"]
 const overlays = (doc) => [...doc.querySelectorAll('[data-slot="dialog-overlay"]')]
 
 test('Series dialog over Edit Show: narrower and lifted; Escape and Cancel close only it, keep the form and return focus', async (t) => {
-  const created = { id: '60000000-0000-4000-8000-000000000003', name: 'Brand New Tour' }
-  await showEditor(t, { '/api/series': (init) => (init?.method === 'POST' ? json({ series: created }, 201) : json({ series: [editSeries] })) },
+  const created = { id: '60000000-0000-4000-8000-000000000003', name: 'Brand New Tour', type: 'tour' }
+  let createBody
+  await showEditor(t, { '/api/series': (init) => {
+    if (init?.method !== 'POST') return json({ series: [editSeries] })
+    createBody = JSON.parse(init.body)
+    return json({ series: created }, 201)
+  } },
     async ({ view, send, press, button, field, type, values, open }) => {
       const { window } = view
       const doc = window.document
@@ -1494,10 +1516,10 @@ test('Series dialog over Edit Show: narrower and lifted; Escape and Cancel close
       await open()
       assert.ok(!contents(doc)[0].hasAttribute('data-nested'), 'a single dialog is ordinary')
       await type('Title', 'Typed but not saved')
-      const select = field('Series')
+      const select = field('Part of')
       const openChild = async () => {
         await send(select, new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-        await press([...doc.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent.startsWith('Create new series')))
+        await press([...doc.querySelectorAll('[role="menuitemradio"]')].find((item) => item.textContent.startsWith('Create group')))
         assert.equal(contents(doc).length, 2)
       }
       const parentTitle = () => contents(doc)[0].querySelector('input').value
@@ -1524,12 +1546,18 @@ test('Series dialog over Edit Show: narrower and lifted; Escape and Cancel close
 
       await openChild()
       const name = contents(doc)[1].querySelector('input')
+      const typeControl = contents(doc)[1].querySelector('select')
+      assert.equal(typeControl.value, '')
+      assert.equal(typeControl.required, true)
       await act(async () => {
         Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(name, created.name)
         name.dispatchEvent(new window.Event('input', { bubbles: true }))
+        typeControl.value = 'tour'
+        typeControl.dispatchEvent(new window.Event('change', { bubbles: true }))
       })
-      await press([...contents(doc)[1].querySelectorAll('button')].find((node) => node.textContent.trim() === 'Create series'))
+      await press([...contents(doc)[1].querySelectorAll('button')].find((node) => node.textContent.trim() === 'Create group'))
       closed('Create')
+      assert.equal(createBody.type, 'tour')
       assert.match(values().series, /Brand New Tour/)
       assert.ok(button('Save changes'))
     })

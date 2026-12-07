@@ -73,6 +73,7 @@ test('search: results carry a name, one line, a trusted image and a canonical ad
   const { groups } = await response.json()
   // Best match first; equal matches keep the listed order; the show matched only by its venue comes last.
   assert.deepEqual(groups.map((group) => group.type), ['artists', 'venues', 'series', 'members', 'shows'])
+  assert.equal(groups.find((group) => group.type === 'series').label, 'Groups')
   assert.deepEqual(Object.fromEntries(groups.map((group) => [group.type, group.results[0]])), {
     shows: { id: 's1', name: 'Night', context: 'Sat Mar 7, 2026 · Hall, Boston', imageUrl: null, href: '/shows/s1' },
     artists: { id: 'a1', name: 'Nova', context: 'UK · 1 show', imageUrl: 'https://i.scdn.co/image/x', href: '/artists/a1' },

@@ -679,8 +679,8 @@ export function UiKit() {
         />
         <ResponsiveFrame
           name="series-card"
-          title="Series card"
-          description="Shows of one series become one collapsed card with artwork (its own, or a poster from one of the dates), a link to the series page, the number of matching dates, their span and place, and your own attendance. The chevron expands it to the real show cards. A long name wraps."
+          title="Event group card"
+          description="Expand a grouped card to see its individual shows. The festival example has two matching shows on one Eastern calendar day."
           height={620}
         />
         <ResponsiveFrame

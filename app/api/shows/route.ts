@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
 
     // Optional series (Phase 5C): assigned only when the member chose one; never inferred.
     const seriesValidation = showSeriesIdSchema.safeParse(body.series_id ?? null)
-    if (!seriesValidation.success) return NextResponse.json({ error: 'Invalid series' }, { status: 400 })
+    if (!seriesValidation.success) return NextResponse.json({ error: 'Invalid group' }, { status: 400 })
 
     // Validate and sanitize all inputs
     const titleValidation = validateTitle(title)

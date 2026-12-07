@@ -145,20 +145,32 @@ test('series: archived means every show has started, by the show-start boundary,
 })
 
 test('series validation: names, descriptions and artwork follow the database rules', () => {
-  assert.equal(series.seriesCreateSchema.safeParse({ name: '  Tour  ' }).data.name, 'Tour')
-  assert.equal(series.seriesCreateSchema.safeParse({ name: 'T', description: '', artwork_url: '' }).data.description, null)
+  assert.equal(series.seriesCreateSchema.safeParse({ name: '  Tour  ', type: 'tour' }).data.name, 'Tour')
+  assert.equal(series.seriesCreateSchema.safeParse({ name: 'T', type: 'tour', description: '', artwork_url: '' }).data.description, null)
   for (const bad of [{ name: '   ' }, { name: 'x'.repeat(121) }, { name: 'T', description: 'd'.repeat(2001) },
     { name: 'T', artwork_url: 'https://example.com/a.png' }, { name: 'T', artwork_url: 'https://otherstore.public.blob.vercel-storage.com/a.png' },
     { name: 'T', artwork_url: 'http://dorosdstv5ifoevu.public.blob.vercel-storage.com/a.png' }, { name: 'T', id: SERIES }, { name: 'T', created_at: 'now' }]) {
-    assert.equal(series.seriesCreateSchema.safeParse(bad).success, false, JSON.stringify(bad))
+    assert.equal(series.seriesCreateSchema.safeParse({ type: 'tour', ...bad }).success, false, JSON.stringify(bad))
   }
-  assert.equal(series.seriesCreateSchema.safeParse({ name: 'T', artwork_url: STORE_URL }).success, true)
+  assert.equal(series.seriesCreateSchema.safeParse({ name: 'T', type: 'tour', artwork_url: STORE_URL }).success, true)
   assert.equal(series.seriesPatchSchema.safeParse({}).success, false, 'an edit must change something')
   assert.equal(series.seriesPatchSchema.safeParse({ description: null }).success, true)
   assert.deepEqual(series.seriesPatchSchema.safeParse({ name: 'Renamed' }).data, { name: 'Renamed' }, 'an edit that omits the description and artwork leaves them alone')
   assert.deepEqual(series.seriesPatchSchema.safeParse({ description: '', artwork_url: '' }).data, { description: null, artwork_url: null }, 'empty text clears them')
   assert.equal(series.showSeriesIdSchema.safeParse('not-a-uuid').success, false)
   assert.equal(series.showSeriesIdSchema.safeParse('').success, true)
+})
+
+test('event group labels distinguish tour records, Eastern festival days and legacy groups', () => {
+  const shows = ['2027-06-12T23:00:00Z', '2027-06-13T02:00:00Z', '2027-06-13T23:00:00Z']
+    .map((date_time) => ({ date_time }))
+  assert.equal(series.seriesCountLabel('festival', shows), '2 days')
+  assert.equal(series.seriesCountLabel('festival', shows.slice(0, 2), true), '1 day shown')
+  assert.equal(series.seriesCountLabel('tour', shows), '3 stops')
+  assert.equal(series.seriesCountLabel('tour', shows.slice(0, 1)), '1 stop')
+  assert.equal(series.seriesCountLabel('other', shows, true), '3 shows shown')
+  assert.equal(series.seriesCountLabel(null, shows), '3 shows')
+  assert.equal(series.seriesTypeLabel(null), 'Group')
 })
 
 test('grouping preference: on unless the exact saved value is off; links are canonical UUID paths', () => {
@@ -188,7 +200,7 @@ test('show page route: signed-out, malformed and missing ids, and the member dat
   const response = await showRoute.GET(new Request('http://x'), ctx({ id: SHOW }))
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
-  assert.match(select, /series:show_series\(id,name,description,artwork_url\)/)
+  assert.match(select, /series:show_series\(id,name,description,artwork_url,type\)/)
   assert.match(select, /show_ticket_private/)
 })
 
@@ -218,7 +230,7 @@ test('Add Show and Edit Show: series_id is validated, optional on edit, cleared 
   }
   for (const refused of [await showRoute.PUT(json('PUT', { ...body, series_id: 'not-a-uuid' }), ctx({ id: SHOW })), await showsRoute.POST(json('POST', { ...body, series_id: 'not-a-uuid' }))]) {
     assert.equal(refused.status, 400)
-    assert.deepEqual(await refused.json(), { error: 'Invalid series' })
+    assert.deepEqual(await refused.json(), { error: 'Invalid group' })
   }
   assert.equal(writes.length, 0, 'an invalid series never reaches the database')
 
@@ -238,7 +250,7 @@ test('Add Show and Edit Show: series_id is validated, optional on edit, cleared 
   handleRequest = () => Response.json({ code: '23503', message: 'violates foreign key constraint "shows_series_id_fkey"' }, { status: 409 })
   const missing = await showRoute.PUT(json('PUT', { ...body, series_id: SERIES }), ctx({ id: SHOW }))
   assert.equal(missing.status, 400)
-  assert.deepEqual(await missing.json(), { error: 'That series no longer exists' })
+  assert.deepEqual(await missing.json(), { error: 'That group no longer exists' })
   assert.equal((await showsRoute.POST(json('POST', { ...body, series_id: SERIES }))).status, 400)
 })
 
@@ -322,10 +334,14 @@ test('series routes: malformed ids and invalid bodies are refused before the dat
   assert.equal((await seriesShows.POST(json('POST', { show_ids: [SHOW] }), ctx({ id: 'nope' }))).status, 400)
   assert.equal((await seriesShow.DELETE(new Request('http://x'), ctx({ id: SERIES, showId: 'nope' }))).status, 400)
   assert.equal((await candidates.GET(new Request('http://x'), ctx({ id: 'nope' }))).status, 400)
-  for (const body of [{ name: '' }, { name: 'T', artwork_url: 'https://example.com/a.png' }, { name: 'T', id: SERIES }, { name: 'x'.repeat(121) }]) {
+  for (const body of [{ name: 'T' }, { name: 'T', type: null }, { name: 'T', type: 'residency' },
+    { name: '', type: 'tour' }, { name: 'T', type: 'tour', artwork_url: 'https://example.com/a.png' },
+    { name: 'T', type: 'tour', id: SERIES }, { name: 'x'.repeat(121), type: 'tour' }]) {
     assert.equal((await seriesList.POST(json('POST', body))).status, 400, JSON.stringify(body))
   }
   assert.equal((await seriesOne.PATCH(json('PATCH', {}), ctx({ id: SERIES }))).status, 400)
+  assert.equal((await seriesOne.PATCH(json('PATCH', { type: null }), ctx({ id: SERIES }))).status, 400)
+  assert.equal((await seriesOne.PATCH(json('PATCH', { type: 'residency' }), ctx({ id: SERIES }))).status, 400)
   assert.equal((await seriesShows.POST(json('POST', { show_ids: [] }), ctx({ id: SERIES }))).status, 400)
   assert.equal((await seriesShows.POST(json('POST', { show_ids: ['nope'] }), ctx({ id: SERIES }))).status, 400)
   assert.equal((await seriesList.POST(new Request('http://x', { method: 'POST', body: '{' }))).status, 400)
@@ -336,18 +352,40 @@ test('series routes: create and list use the member session, count empty series 
   handleRequest = (url, init) => {
     assert.equal(url.pathname, '/rest/v1/show_series')
     inserted = JSON.parse(init.body)
-    return Response.json({ id: SERIES, name: 'Tour', description: null, artwork_url: STORE_URL })
+    return Response.json({ id: SERIES, name: 'Tour', description: null, artwork_url: STORE_URL, type: 'tour' })
   }
-  const created = await seriesList.POST(json('POST', { name: ' Tour ', artwork_url: STORE_URL }))
+  const created = await seriesList.POST(json('POST', { name: ' Tour ', artwork_url: STORE_URL, type: 'tour' }))
   assert.equal(created.status, 201)
-  assert.deepEqual(inserted, { name: 'Tour', artwork_url: STORE_URL })
+  assert.deepEqual(inserted, { name: 'Tour', artwork_url: STORE_URL, type: 'tour' })
+  assert.equal((await created.json()).series.type, 'tour')
   handleRequest = () => Response.json([
-    { id: SERIES, name: 'Tour', description: null, artwork_url: null, shows: [{ date_time: '2027-01-03T01:00:00Z' }, { date_time: '2027-01-01T01:00:00Z' }] },
-    { id: other.id, name: 'Empty', description: null, artwork_url: null, shows: [] },
+    { id: SERIES, name: 'Tour', description: null, artwork_url: null, type: 'tour', shows: [{ date_time: '2027-01-03T01:00:00Z' }, { date_time: '2027-01-01T01:00:00Z' }] },
+    { id: other.id, name: 'Empty', description: null, artwork_url: null, type: null, shows: [] },
   ])
   const list = await (await seriesList.GET()).json()
-  assert.deepEqual(list.series.map((s) => [s.name, s.show_count, s.first_date, s.last_date]),
-    [['Tour', 2, '2027-01-01T01:00:00Z', '2027-01-03T01:00:00Z'], ['Empty', 0, null, null]], 'an empty series stays discoverable')
+  assert.deepEqual(list.series.map((s) => [s.name, s.type, s.show_count, s.first_date, s.last_date]),
+    [['Tour', 'tour', 2, '2027-01-01T01:00:00Z', '2027-01-03T01:00:00Z'], ['Empty', null, 0, null, null]], 'an empty legacy group stays discoverable')
+})
+
+test('group PATCH changes only submitted fields and preserves the legacy group ID', async () => {
+  let stored = { id: SERIES, name: 'Legacy group', type: null }
+  const patches = []
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/show_series')
+    assert.equal(read(url).get('id'), `eq.${SERIES}`)
+    const patch = JSON.parse(init.body)
+    patches.push(patch)
+    stored = { ...stored, ...patch }
+    return Response.json([stored])
+  }
+  for (const [patch, type] of [[{ name: 'Renamed' }, null], [{ type: 'other' }, 'other'], [{ type: 'festival' }, 'festival'], [{ description: 'Edited' }, 'festival']]) {
+    const response = await seriesOne.PATCH(json('PATCH', patch), ctx({ id: SERIES }))
+    assert.equal(response.status, 200)
+    const { series } = await response.json()
+    assert.equal(series.id, SERIES)
+    assert.equal(series.type, type)
+    assert.deepEqual(patches.at(-1), patch)
+  }
 })
 
 test('series page route: a missing series is 404; shows come back in date order with only the caller\'s own ticket data', async () => {

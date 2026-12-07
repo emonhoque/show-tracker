@@ -10,7 +10,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = uuidParam.safeParse((await params).id)
-    if (!id.success) return NextResponse.json({ error: 'Invalid series ID' }, { status: 400 })
+    if (!id.success) return NextResponse.json({ error: 'Invalid group ID' }, { status: 400 })
 
     // Strip characters that are syntax in a PostgREST filter list or an ilike pattern.
     const q = (new URL(request.url).searchParams.get('q') ?? '').replace(/[^\p{L}\p{N} '’.-]/gu, ' ').trim().slice(0, 60)

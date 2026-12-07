@@ -40,7 +40,7 @@ interface ShowActionsProps {
   onEditTicket?: () => void
   /** The canonical show page; adds "Open show page" to the menu. Omit on the show page itself. */
   detailHref?: string
-  /** Adds "Remove from series" to the menu. Passed only where the card is listed on its own series page. */
+  /** Adds "Remove from group" to the menu. Passed only where the card is listed on its own series page. */
   onRemoveFromSeries?: (show: Show) => void
 }
 
@@ -82,7 +82,7 @@ export function ShowActionsMenu({
           <DropdownMenu.DropdownMenuItem onSelect={() => onAddMerch(show)}><ShoppingBag />Add merch</DropdownMenu.DropdownMenuItem>
         )}
         {onRemoveFromSeries && (
-          <DropdownMenu.DropdownMenuItem onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from series</DropdownMenu.DropdownMenuItem>
+          <DropdownMenu.DropdownMenuItem onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from group</DropdownMenu.DropdownMenuItem>
         )}
         {isAdmin && onDelete && (
           <DropdownMenu.DropdownMenuItem variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />Delete</DropdownMenu.DropdownMenuItem>

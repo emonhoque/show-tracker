@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { SERIES_COLUMNS, seriesCreateSchema } from '@/lib/series'
+import type { SeriesRef } from '@/lib/types'
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
 
-type SeriesRow = { id: string; name: string; description: string | null; artwork_url: string | null; shows: { date_time: string }[] | null }
+type SeriesRow = SeriesRef & { shows: { date_time: string }[] | null }
 
-/** Every series, with how many dates it has and its first/last date, for the Series field. Empty series are included. */
+/** Every series, with how many dates it has and its first/last date, for the Part of field. Empty series are included. */
 export async function GET() {
   try {
     const { supabase, user } = await getAuthenticatedUser()
@@ -19,7 +20,7 @@ export async function GET() {
       .order('id', { ascending: true })
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Could not load series' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load groups' }, { status: 500 })
     }
 
     const series = ((data ?? []) as unknown as SeriesRow[]).map(({ shows, ...row }) => {
@@ -49,12 +50,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
     }
     const parsed = seriesCreateSchema.safeParse(body)
-    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid series' }, { status: 400 })
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid group' }, { status: 400 })
 
     const { data: series, error } = await supabase.from('show_series').insert(parsed.data).select(SERIES_COLUMNS).single()
     if (error || !series) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Could not create series' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not create the group' }, { status: 500 })
     }
     return NextResponse.json({ series }, { status: 201, headers: PRIVATE })
   } catch (error) {

@@ -162,7 +162,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
       const message = error instanceof Error ? error.message : 'Could not create show'
       // A series made from this form already exists even though the show did not save: say so, and keep it selected.
       setError(createdSeries && createdSeries.id === formData.series_id
-        ? `${message} The series “${createdSeries.name}” was created and is still selected, so saving again adds this show to it.`
+        ? `${message} The group “${createdSeries.name}” was created and is still selected, so saving again adds this show to it.`
         : message)
     } finally {
       setSaving(false)
@@ -262,7 +262,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
           <DialogHeader className="flex-shrink-0">
             <DialogTitle className="text-lg">Add show</DialogTitle>
             <DialogDescription className="text-sm">
-              Create a new show for the group. All fields marked with * are required.
+              Create a new show. All fields marked with * are required.
             </DialogDescription>
           </DialogHeader>
           

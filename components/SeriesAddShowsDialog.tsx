@@ -89,7 +89,7 @@ function Form({ open, onOpenChange, seriesId, seriesName, onAdded }: Props) {
       <DialogContent className="w-[95vw] max-w-md mx-auto max-h-[90vh] flex flex-col">
         <DialogHeader className="flex-shrink-0">
           <DialogTitle className="text-lg">Add existing shows</DialogTitle>
-          <DialogDescription className="text-sm">Shows that are not in a series yet can join “{seriesName}”.</DialogDescription>
+          <DialogDescription className="text-sm">Choose ungrouped shows to add to “{seriesName}”.</DialogDescription>
         </DialogHeader>
         <SearchField value={query} onValueChange={setQuery} label="Search shows to add" placeholder="Title, venue or city" />
         <DialogBody className="py-1" aria-live="polite">
@@ -98,7 +98,7 @@ function Form({ open, onOpenChange, seriesId, seriesName, onAdded }: Props) {
           ) : candidates === null ? (
             <p className="text-sm text-muted-foreground">Loading shows…</p>
           ) : candidates.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{query ? 'No shows without a series match that search.' : 'Every show already belongs to a series.'}</p>
+            <p className="text-sm text-muted-foreground">{query ? 'No ungrouped shows match that search.' : 'Every show already belongs to a group.'}</p>
           ) : (
             <ul className="grid gap-0.5">
               {candidates.map((show) => (

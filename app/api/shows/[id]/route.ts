@@ -131,7 +131,7 @@ export async function PUT(
     // The series is changed only when the request names it (Edit Show always does). A request without the key leaves
     // the show's series exactly as it is, so no other caller can detach a show by omission.
     const seriesValidation = showSeriesIdSchema.safeParse(body.series_id ?? null)
-    if (!seriesValidation.success) return NextResponse.json({ error: 'Invalid series' }, { status: 400 })
+    if (!seriesValidation.success) return NextResponse.json({ error: 'Invalid group' }, { status: 400 })
 
 
     // Validate and sanitize all inputs

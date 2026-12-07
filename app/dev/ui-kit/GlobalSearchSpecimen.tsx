@@ -14,7 +14,7 @@ const groups: SearchGroup[] = [
   },
   { type: 'artists', label: 'Artists', more: false, results: [{ id: 'a1', name: 'Tiësto', context: '3 shows', imageUrl: null, href: '/artists/example' }] },
   { type: 'venues', label: 'Venues', more: false, results: [{ id: 'v1', name: 'Café Étoile', context: 'Montréal · 12 shows', imageUrl: null, href: '/venues/example' }] },
-  { type: 'series', label: 'Series', more: false, results: [{ id: 'g1', name: 'Prismatic Tour', context: '4 shows', imageUrl: null, href: '/series/example' }] },
+  { type: 'series', label: 'Groups', more: false, results: [{ id: 'g1', name: 'Prismatic Tour', context: '4 shows', imageUrl: null, href: '/series/example' }] },
   { type: 'members', label: 'Members', more: false, results: [{ id: 'm1', name: 'Sample Member', context: '@sample', imageUrl: null, href: '/members/sample' }] },
 ]
 

@@ -1052,8 +1052,10 @@ const seriesRecords = async () => JSON.stringify({
 })
 const seriesBefore = await seriesRecords()
 const seriesColumns = await q(`select column_name, data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'show_series' order by ordinal_position`)
-ok('show_series holds exactly id, name, description, artwork_url and created_at (no creator, no counts, no dates)',
-  JSON.stringify(seriesColumns.map((c) => c.column_name)) === '["id","name","description","artwork_url","created_at"]' && seriesColumns[0].is_nullable === 'NO' && seriesColumns[1].is_nullable === 'NO')
+ok('show_series keeps its existing columns and adds a nullable text type',
+  JSON.stringify(seriesColumns.map((c) => c.column_name)) === '["id","name","description","artwork_url","created_at","type"]' &&
+  seriesColumns[0].is_nullable === 'NO' && seriesColumns[1].is_nullable === 'NO' &&
+  seriesColumns.at(-1).data_type === 'text' && seriesColumns.at(-1).is_nullable === 'YES')
 ok('shows.series_id is a nullable uuid whose foreign key detaches (ON DELETE SET NULL), with a partial index',
   JSON.stringify(await q(`select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'series_id'`)) === '[{"data_type":"uuid","is_nullable":"YES"}]' &&
   (await q(`select confdeltype d from pg_constraint where conname = 'shows_series_id_fkey'`))[0].d === 'n' &&
@@ -1063,18 +1065,24 @@ ok('RLS is on, anon and service_role hold nothing on show_series, and there is n
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
   (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal`))[0].c === 0 &&
   (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%'`))[0].c === 0)
-ok('members may write only name, description and artwork_url; created_at and id are not writable',
-  JSON.stringify((await q(`select privilege_type t, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE') and column_name in ('id', 'created_at') `))) === '[]')
+const seriesWritePrivileges = await q(`select privilege_type, array_agg(column_name order by column_name) columns
+  from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series'
+  and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE') group by privilege_type order by privilege_type`)
+ok('only name, description, artwork and type are writable under authenticated member policies',
+  JSON.stringify(seriesWritePrivileges) === JSON.stringify(['INSERT', 'UPDATE'].map((privilege_type) => ({
+    privilege_type, columns: ['artwork_url', 'description', 'name', 'type'],
+  }))))
 await as('anon', null, async () => {
   await expectError('anon cannot read series', 'select * from public.show_series', /permission denied/)
 })
 await as('authenticated', MAL, async () => {
   ok('a signed-in account without a profile reads no series and cannot create one', (await db.query('select * from public.show_series')).rows.length === 0)
-  await expectError('a non-member cannot insert a series', `insert into public.show_series (name) values ('Nope')`, /row-level security/)
+  await expectError('a non-member cannot create a typed group', `insert into public.show_series (name, type) values ('Nope', 'tour')`, /row-level security/)
 })
 await as('authenticated', ALEX, async () => {
-  SER1 = (await db.query(`insert into public.show_series (name, description) values ('  Tour 2027  ', 'Three nights') returning id`)).rows[0].id
-  ok('a member creates a series', (await db.query('select name from public.show_series where id = $1', [SER1])).rows.length === 1)
+  SER1 = (await db.query(`insert into public.show_series (name, description, type) values ('  Tour 2027  ', 'Three nights', 'tour') returning id`)).rows[0].id
+  ok('a member creates a typed group', (await db.query('select type from public.show_series where id = $1', [SER1])).rows[0].type === 'tour')
+  await expectError('an unknown type is refused by the database', `update public.show_series set type = 'residency' where id = '${SER1}'`, /show_series_type_check/)
   await expectError('a name must have text', `insert into public.show_series (name) values ('   ')`, /show_series_name_length/)
   await expectError('a name is limited to 120 characters', `insert into public.show_series (name) values ('${'x'.repeat(121)}')`, /show_series_name_length/)
   await expectError('a description is limited to 2000 characters', `insert into public.show_series (name, description) values ('Ok', '${'d'.repeat(2001)}')`, /show_series_description_length/)
@@ -1088,13 +1096,15 @@ await as('authenticated', ALEX, async () => {
   ok('assigning shows to a series is an ordinary show update', (await db.query(`update public.shows set series_id = $1 where id in ($2, $3, $4)`, [SER1, SA, SB, SC])).affectedRows === 3)
 })
 await as('authenticated', BOB, async () => {
-  ok('a second member sees and edits the first member\'s series', (await db.query(`update public.show_series set description = 'Edited by Bob' where id = $1`, [SER1])).affectedRows === 1)
+  ok('a second member can edit and reclassify the first member\'s group',
+    (await db.query(`update public.show_series set description = 'Edited by Bob', type = 'festival' where id = $1 returning type`, [SER1])).rows[0].type === 'festival')
   ok('a second member detaches a show', (await db.query(`update public.shows set series_id = null where id = $1`, [SB])).affectedRows === 1)
   ok('a second member re-attaches it', (await db.query(`update public.shows set series_id = $1 where id = $2`, [SER1, SB])).affectedRows === 1)
   ok('a member cannot delete a series (administrators only)', (await db.query('delete from public.show_series where id = $1', [SER1])).affectedRows === 0)
   await expectError('a show cannot point at a series that does not exist', `update public.shows set series_id = '30000000-0000-0000-0000-0000000000ff' where id = '${SA}'`, /shows_series_id_fkey/)
 })
 await as('authenticated', MAL, async () => {
+  ok('an account without a profile cannot reclassify a group', (await db.query(`update public.show_series set type = 'other' where id = $1`, [SER1])).affectedRows === 0)
   ok('an account without a profile cannot assign a show to a series', (await db.query(`update public.shows set series_id = null where id = $1`, [SA])).affectedRows === 0)
 })
 ok('assigning shows to a series, and editing the series, changed no RSVP, attendance, expense, badge, ticket record or show detail', await seriesRecords() === seriesBefore)
@@ -1190,7 +1200,10 @@ const MAINT07 = ['20261206040000_member_badges_unlocked_secrets.sql', '202612060
 const BADGE_READ = '20261207051159_badge_lineup_read.sql'
 const MAINT09 = ['20261207120000_lineup_entry_ids.sql', '20261207130000_attendance_selections.sql']
 const SEARCH = '20261207140000_global_search.sql'
-ok('MIG-024 through MIG-036 follow the immutable baseline chain in order', files.slice(-14).join() === [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH].join(), files.slice(-14).join())
+const EVENT_GROUP_TYPE = '20261207162728_event_group_type.sql'
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE]
+ok('the Event Groups migration follows the immutable chain in order',
+  files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
 // `contype <> 'n'` filter only hides NOT NULL constraints, which PGlite lists in pg_constraint and the hosted Postgres does not.
@@ -1947,6 +1960,19 @@ await U.exec(readFileSync(join(dir, BADGE_READ), 'utf8'))
 console.log('MAINT-09 upgrade from the fifteen applied migrations')
 await attendanceUpgradeChecks(U, MAINT09.map((f) => ({ file: f, sql: readFileSync(join(dir, f), 'utf8') })), () => fingerprint(U, SCHEMA_DIGEST), ok)
 await U.exec(readFileSync(join(dir, SEARCH), 'utf8'))
+console.log('Event Groups upgrade from the existing series schema')
+const legacySeries = (await U.query(`insert into public.show_series (name) values ('Legacy Festival') returning id`)).rows[0].id
+const legacyShow = (await U.query(`insert into public.shows (title, date_time, venue, time_local, series_id)
+  values ('Legacy Festival Show', '2020-06-05T01:00:00Z', 'Fixture Hall', '20:00', $1) returning id`, [legacySeries])).rows[0].id
+const groupUpgradeSnapshot = async () => JSON.stringify([
+  (await U.query(`select to_jsonb(g) - 'type' from public.show_series g where id = $1`, [legacySeries])).rows,
+  (await U.query('select * from public.shows where id = $1', [legacyShow])).rows,
+])
+const beforeGroupUpgrade = await groupUpgradeSnapshot()
+await U.exec(readFileSync(join(dir, EVENT_GROUP_TYPE), 'utf8'))
+ok('the group upgrade preserves IDs, metadata and the existing show link and date, without classifying from the name',
+  await groupUpgradeSnapshot() === beforeGroupUpgrade &&
+  (await U.query('select type from public.show_series where id = $1', [legacySeries])).rows[0].type === null)
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))

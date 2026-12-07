@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ChevronDown } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { SeriesArtwork } from '@/components/SeriesArtwork'
-import { seriesArtwork, summarizeSeries } from '@/lib/series'
+import { seriesArtwork, seriesCountLabel, seriesTypeLabel, summarizeSeries } from '@/lib/series'
 import { seriesPath } from '@/lib/show-share'
 import type { SeriesRef, Show } from '@/lib/types'
 
@@ -18,21 +18,25 @@ interface SeriesCardProps {
   /** Renders one date: the Shows page passes its normal interactive ShowCard, so no card logic is repeated here. */
   renderShow: (show: Show) => ReactNode
   isPast: boolean
+  filtered?: boolean
 }
 
 /**
  * A collapsed-by-default card for a series with two or more matching dates on the Shows list (DEC-130). The header
  * names the series (a link to its page), summarises its matching dates and expands to the existing show cards.
  */
-export function SeriesCard({ series, shows, expanded, onExpandedChange, renderShow, isPast }: SeriesCardProps) {
+export function SeriesCard({ series, shows, expanded, onExpandedChange, renderShow, isPast, filtered }: SeriesCardProps) {
   const bodyId = useId()
   const summary = summarizeSeries(shows)
-  const yours = isPast
-    ? summary.attended > 0 ? `You attended ${summary.attended}` : null
-    : summary.goingUpcoming > 0 ? `You’re going to ${summary.goingUpcoming}` : null
-  const meta = [`${summary.count} dates`, summary.span, summary.places, yours].filter(Boolean).join(' · ')
+  const personalCount = isPast ? summary.attended : summary.goingUpcoming
+  const yours = personalCount > 0
+    ? `${isPast ? 'You attended' : 'You’re going to'} ${personalCount} show${personalCount === 1 ? '' : 's'}`
+    : null
+  const typeLabel = seriesTypeLabel(series.type)
+  const countLabel = seriesCountLabel(series.type, shows, filtered)
+  const meta = [typeLabel, countLabel, summary.span, summary.places, yours].filter(Boolean).join(' · ')
   return (
-    <section className="series-card" aria-label={`${series.name}, series`} id={`series-${series.id}`} data-expanded={expanded ? '' : undefined}>
+    <section className="series-card" aria-label={`${series.name}, ${typeLabel.toLowerCase()}`} id={`series-${series.id}`} data-expanded={expanded ? '' : undefined}>
       <div className="series-card-header">
         <SeriesArtwork src={seriesArtwork(series, shows)} />
         <div className="min-w-0">
@@ -42,7 +46,7 @@ export function SeriesCard({ series, shows, expanded, onExpandedChange, renderSh
           <p className="series-card-meta">{meta}</p>
         </div>
         <ActionButton type="button" iconOnly aria-expanded={expanded} aria-controls={bodyId}
-          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${series.name}, ${summary.count} dates`}
+          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${series.name}, ${countLabel}`}
           onClick={() => onExpandedChange(!expanded)}>
           <ChevronDown aria-hidden="true" className={expanded ? 'rotate-180' : undefined} />
         </ActionButton>

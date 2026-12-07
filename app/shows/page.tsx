@@ -510,11 +510,12 @@ export default function ShowsPage() {
             <>
               <p role="status" className="show-result">{countText}</p>
               {viewingPast && grouped && pastSeriesTruncated && (
-                <p className="show-result">Some series have too many past dates to group here, so past shows are listed one by one.</p>
+                <p className="show-result">Some groups have too many past shows to display together, so past shows are listed one by one.</p>
               )}
               <div className="show-list">
                 {items.map(item => item.kind === 'series' ? (
                   <SeriesCard key={`series-${item.series.id}`} series={item.series} shows={item.shows} isPast={viewingPast}
+                    filtered={filtersActive || searchQuery.trim().length > 0}
                     expanded={expandedSeries.has(`${activeTab}:${item.series.id}`)}
                     onExpandedChange={(expanded) => toggleSeries(`${activeTab}:${item.series.id}`, expanded)}
                     renderShow={(show) => renderCard(show, true)} />

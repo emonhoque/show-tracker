@@ -148,7 +148,7 @@ export function ShowsToolbar({
             <div className="shows-display-row">
               <span id={groupedLabelId}>
                 Group related shows
-                <span className="shows-display-hint">Shows in the same series appear as one card. Saved on this device.</span>
+                <span className="shows-display-hint">Shows in the same group appear as one card. Saved on this device.</span>
               </span>
               <Switch checked={grouped} onCheckedChange={onGroupedChange} aria-labelledby={groupedLabelId} />
             </div>

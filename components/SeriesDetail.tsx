@@ -26,7 +26,7 @@ import { hasShowStarted } from '@/lib/attendance'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
-import { seriesArtwork, summarizeSeries } from '@/lib/series'
+import { seriesArtwork, seriesCountLabel, seriesTypeLabel, summarizeSeries } from '@/lib/series'
 import { fetchShowRsvps } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
 import { afterRsvp, type MyTicket } from '@/lib/tickets'
@@ -62,7 +62,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
       if (signal?.aborted) return
       if (response.status === 401) { router.push('/auth/login'); return }
       if (response.status === 404) { setState({ phase: 'missing' }); return }
-      if (!response.ok) throw new Error('Could not load series')
+      if (!response.ok) throw new Error('Could not load the group')
       const body = await response.json() as { series: SeriesRef; shows: LoadedShow[] }
       if (!signal?.aborted) setState({ phase: 'ready', series: body.series, shows: body.shows })
     } catch (error) {
@@ -96,7 +96,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     try {
       const response = await fetch(`/api/series/${seriesId}/shows/${removing.id}`, { method: 'DELETE' })
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Could not remove the show')
-      showToast({ title: 'Removed from series', description: `“${removing.title}” is no longer in this series.`, type: 'success', duration: 4000 })
+      showToast({ title: 'Removed from group', description: `“${removing.title}” is no longer in this group.`, type: 'success', duration: 4000 })
       setRemoving(null)
       reload()
     } catch (error) {
@@ -109,11 +109,11 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     setDeleteBusy(true)
     try {
       const response = await fetch(`/api/series/${seriesId}`, { method: 'DELETE' })
-      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Could not delete the series')
-      showToast({ title: 'Series deleted', description: 'Its shows were kept.', type: 'success', duration: 4000 })
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Could not delete the group')
+      showToast({ title: 'Group deleted', description: 'Its shows were kept.', type: 'success', duration: 4000 })
       router.replace('/shows')
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Could not delete the series')
+      setDeleteError(error instanceof Error ? error.message : 'Could not delete the group')
     } finally {
       setDeleteBusy(false)
     }
@@ -130,29 +130,30 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   let content
   let dialogs = null
   if (!mounted || state.phase === 'loading') {
-    content = <div aria-label="Loading series"><ShowCardSkeleton /></div>
+    content = <div aria-label="Loading group"><ShowCardSkeleton /></div>
   } else if (state.phase === 'missing') {
     content = (
-      <EmptyState icon={Layers} title="This series doesn’t exist"
+      <EmptyState icon={Layers} title="This group doesn’t exist"
         description="It may have been deleted, or the link is wrong."
         actionLabel="Back to shows" onAction={() => router.push('/shows')} />
     )
   } else if (state.phase === 'error') {
-    content = <ErrorState title="Could not load this series" onRetry={() => { setState({ phase: 'loading' }); reload() }} />
+    content = <ErrorState title="Could not load this group" onRetry={() => { setState({ phase: 'loading' }); reload() }} />
   } else {
     const { series, shows } = state
     const summary = summarizeSeries(shows)
     const past = shows.filter(show => hasShowStarted(show.date_time))
     const upcoming = shows.filter(show => !hasShowStarted(show.date_time))
     const facts = [
-      `${summary.count} date${summary.count === 1 ? '' : 's'}`,
-      summary.count > 0 && `${summary.upcoming} upcoming, ${summary.past} past`,
+      seriesTypeLabel(series.type),
+      seriesCountLabel(series.type, shows),
+      summary.count > 0 && `${summary.upcoming} upcoming show${summary.upcoming === 1 ? '' : 's'}, ${summary.past} past show${summary.past === 1 ? '' : 's'}`,
       summary.span,
       summary.places,
     ].filter(Boolean).join(' · ')
     const yours = [
-      summary.goingUpcoming > 0 && `You’re going to ${summary.goingUpcoming} upcoming`,
-      summary.attended > 0 && `You attended ${summary.attended}`,
+      summary.goingUpcoming > 0 && `You’re going to ${summary.goingUpcoming} show${summary.goingUpcoming === 1 ? '' : 's'}`,
+      summary.attended > 0 && `You attended ${summary.attended} show${summary.attended === 1 ? '' : 's'}`,
       summary.goingUpcoming > 0 && `Tickets secured for ${summary.ticketsSecured} of ${summary.goingUpcoming}`,
     ].filter(Boolean).join(' · ')
 
@@ -186,30 +187,30 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
             {yours && <p className="series-facts">{yours}</p>}
           </div>
         </header>
-        <div className="series-actions" role="group" aria-label="Series actions">
-          <ActionButton type="button" onClick={() => setAddDate({ key: Date.now(), startFrom: shows.at(-1) ?? null })}><Plus aria-hidden="true" />Add date</ActionButton>
+        <div className="series-actions" role="group" aria-label="Group actions">
+          <ActionButton type="button" onClick={() => setAddDate({ key: Date.now(), startFrom: shows.at(-1) ?? null })}><Plus aria-hidden="true" />Add show</ActionButton>
           <ActionButton type="button" onClick={() => setAddingExisting(true)}><ListPlus aria-hidden="true" />Add existing shows</ActionButton>
-          <ActionButton type="button" onClick={() => setEditingSeries(true)}><Pencil aria-hidden="true" />Edit series</ActionButton>
+          <ActionButton type="button" onClick={() => setEditingSeries(true)}><Pencil aria-hidden="true" />Edit group</ActionButton>
           {profile?.is_admin && (
             <ActionButton type="button" variant="outline" className="text-danger hover:bg-danger/10" onClick={() => { setDeleteError(''); setDeletingSeries(true) }}>
-              <Trash2 aria-hidden="true" />Delete series
+              <Trash2 aria-hidden="true" />Delete group
             </ActionButton>
           )}
         </div>
         {shows.length === 0 ? (
-          <EmptyState icon={Layers} title="No dates yet"
-            description="Add a new date, or add shows that already exist." />
+          <EmptyState icon={Layers} title="No shows yet"
+            description="Add a new show, or add shows that already exist." />
         ) : (
           <>
             {past.length > 0 && (
               <section aria-labelledby="series-past" className="series-section">
-                <h2 id="series-past" className="series-section-title">Past dates</h2>
+                <h2 id="series-past" className="series-section-title">Past shows</h2>
                 <div className="show-list">{past.map(card)}</div>
               </section>
             )}
             {upcoming.length > 0 && (
               <section aria-labelledby="series-upcoming" className="series-section">
-                <h2 id="series-upcoming" className="series-section-title">Upcoming dates</h2>
+                <h2 id="series-upcoming" className="series-section-title">Upcoming shows</h2>
                 <div className="show-list">{upcoming.map(card)}</div>
               </section>
             )}
@@ -227,18 +228,18 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           <AddShowModal key={addDate.key} open onOpenChange={(open) => { if (!open) setAddDate(null) }}
             startFrom={addDate.startFrom} seriesId={series.id}
             onShowAdded={() => {
-              showToast({ title: 'Show added', description: 'The new date was added to this series.', type: 'success', duration: 4000 })
+              showToast({ title: 'Show added', description: 'The new show was added to this group.', type: 'success', duration: 4000 })
               reload()
             }} />
         )}
         <ConfirmDialog open={removing !== null} onOpenChange={(open) => { if (!open) setRemoving(null) }}
-          title="Remove from series?"
+          title="Remove from group?"
           description={removing ? `“${removing.title}” stays in Shows. It just stops being part of “${series.name}”. RSVPs, tickets and expenses are not affected.` : ''}
           confirmLabel="Remove" tone="default" error={removeError} onConfirm={() => void removeFromSeries()} />
         <ConfirmDialog open={deletingSeries} onOpenChange={setDeletingSeries}
-          title="Delete this series?"
+          title="Delete this group?"
           description={`“${series.name}” will be deleted. Its ${shows.length} show${shows.length === 1 ? ' is' : 's are'} kept, and attendance, expenses, badges and show counts do not change.`}
-          confirmLabel="Delete series" loadingLabel="Deleting…" loading={deleteBusy} error={deleteError}
+          confirmLabel="Delete group" loadingLabel="Deleting…" loading={deleteBusy} error={deleteError}
           onConfirm={() => void deleteSeries()} />
       </>
     )

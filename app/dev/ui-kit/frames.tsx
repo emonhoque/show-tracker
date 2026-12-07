@@ -44,7 +44,7 @@ import { showMonthOf } from '@/lib/show-calendar'
 import { matchesSearch } from '@/lib/search'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { afterRsvp, noTicket, type MyTicket } from '@/lib/tickets'
-import type { RSVPSummary, Show } from '@/lib/types'
+import type { RSVPSummary, SeriesRef, Show } from '@/lib/types'
 import { syntheticAttendanceScenarios, syntheticAttendees, syntheticMerch, syntheticRsvps, syntheticShow } from './kit-data'
 import type { FrameName } from './frame-names'
 import '@/app/shows/shows.css'
@@ -352,22 +352,26 @@ function ShowCardsFrame() {
   )
 }
 
-const kitSeries = { id: 'kit-series', name: 'Sample Festival Weekend', description: null, artwork_url: null }
-const kitLongSeries = { id: 'kit-series-long', name: 'An Exceptionally Long Series Name That Must Wrap Instead Of Overflowing Its Card On A Narrow Phone', description: null, artwork_url: null }
+const kitSeries: SeriesRef = { id: 'kit-series', name: 'Sample Festival Weekend', type: 'festival' }
+const kitLongSeries: SeriesRef = { id: 'kit-series-long', name: 'An Exceptionally Long Group Name That Must Wrap Instead Of Overflowing Its Card On A Narrow Phone', type: null }
 
 /** The series card of the Shows list: collapsed by default, expanding to the real show cards (here the kit card). */
 function SeriesCardFrame() {
   const [open, setOpen] = useState<Record<string, boolean>>({ 'kit-series-long': false, 'kit-series': false })
-  const dates = (prefix: string, series: typeof kitSeries): Show[] => [12, 13].map((day) => ({
-    ...syntheticShow, id: `${prefix}-${day}`, title: `${syntheticShow.title} · night ${day - 11}`,
-    date_time: `2027-06-${day}T23:00:00Z`, series_id: series.id, series,
-  }))
+  const dates = (series: SeriesRef): Show[] => {
+    const times = series.type === 'festival'
+      ? ['2027-06-12T23:00:00Z', '2027-06-13T02:00:00Z']
+      : ['2027-06-12T23:00:00Z', '2027-06-13T23:00:00Z']
+    return times.map((time, index) => ({
+      ...syntheticShow, id: `${series.id}-${index}`, title: `${syntheticShow.title} · show ${index + 1}`,
+      date_time: time, series_id: series.id, series,
+    }))
+  }
   return (
     <main className="show-page grid gap-4 py-4">
-      <p className="text-sm text-muted-foreground">A series with two or more matching dates is one card, collapsed by default. Expand it to reach each date&apos;s own card.</p>
       <div className="show-list">
         {[kitSeries, kitLongSeries].map((series) => (
-          <SeriesCard key={series.id} series={series} shows={dates(series.id, series)} isPast={false}
+          <SeriesCard key={series.id} series={series} shows={dates(series)} isPast={false} filtered={series.type === 'festival'}
             expanded={open[series.id] ?? false} onExpandedChange={(expanded) => setOpen((current) => ({ ...current, [series.id]: expanded }))}
             renderShow={(show) => <KitShowCard show={show} rsvps={syntheticRsvps} compact />} />
         ))}

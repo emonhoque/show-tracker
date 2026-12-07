@@ -119,7 +119,7 @@ for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', '
 for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', member_usernames: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])) })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
 const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'ticket_provider']
-const SERIES = ['name', 'description', 'artwork_url']
+const SERIES = ['name', 'description', 'artwork_url', 'type']
 // Column grants (authenticated): [insert columns, update columns]
 for (const [t, [ins, upd]] of Object.entries({
   profiles: [[], ['display_name', 'avatar_url', 'theme_id', 'appearance_mode', 'username', 'bio']],
@@ -610,7 +610,7 @@ psql(`insert into public.rsvps (show_id, user_id, status) values ('${SS1}', '${s
 const serviceRecords = () => JSON.stringify([rows('select * from public.rsvps order by show_id, user_id'), rows('select * from public.show_costs order by show_id, user_id, category'), rows('select * from public.user_badges order by 1, 2')])
 const seriesBefore = serviceRecords()
 const prefer = { Prefer: 'return=representation' }
-const mkSeries = await rest('/show_series', { method: 'POST', body: { name: 'Fixture Tour', description: 'Two nights' }, token: siA.token, headers: prefer })
+const mkSeries = await rest('/show_series', { method: 'POST', body: { name: 'Fixture Tour', description: 'Two nights', type: 'tour' }, token: siA.token, headers: prefer })
 const serId = mkSeries.json?.[0]?.id
 const forgedId = await rest('/show_series', { method: 'POST', body: { id: '30000000-0000-4000-8000-000000000001', name: 'Forged id' }, token: siA.token, headers: prefer })
 const badArtwork = await rest('/show_series', { method: 'POST', body: { name: 'Bad art', artwork_url: 'https://example.com/a.png' }, token: siA.token, headers: prefer })
@@ -618,8 +618,8 @@ const otherStoreArtwork = await rest('/show_series', { method: 'POST', body: { n
 const emptyName = await rest('/show_series', { method: 'POST', body: { name: '   ' }, token: siA.token, headers: prefer })
 const anonSeries = await rest('/show_series?select=*')
 const assign = await rest(`/shows?id=in.(${SS1},${SS2})`, { method: 'PATCH', body: { series_id: serId }, token: siA.token, headers: prefer })
-const serEmbed = await rest(`/shows?select=id,series_id,series:show_series(id,name,description,artwork_url)&series_id=eq.${serId}&order=date_time`, { token: uM.token })
-const mEdit = await rest(`/show_series?id=eq.${serId}`, { method: 'PATCH', body: { name: 'Fixture Tour (edited by member two)' }, token: uM.token, headers: prefer })
+const serEmbed = await rest(`/shows?select=id,series_id,series:show_series(id,name,description,artwork_url,type)&series_id=eq.${serId}&order=date_time`, { token: uM.token })
+const mEdit = await rest(`/show_series?id=eq.${serId}`, { method: 'PATCH', body: { name: 'Fixture Tour (edited by member two)', type: 'festival' }, token: uM.token, headers: prefer })
 const mDelete = await rest(`/show_series?id=eq.${serId}`, { method: 'DELETE', token: uM.token, headers: prefer })
 const mDetach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: null }, token: uM.token, headers: prefer })
 const mReattach = await rest(`/shows?id=eq.${SS2}`, { method: 'PATCH', body: { series_id: serId }, token: uM.token, headers: prefer })
@@ -627,10 +627,10 @@ const ghostSeries = await rest(`/shows?id=eq.${SS1}`, { method: 'PATCH', body: {
 const serAssigned = serviceRecords() === seriesBefore
 const aDelete = await rest(`/show_series?id=eq.${serId}`, { method: 'DELETE', token: T, headers: prefer })
 rec('LR-11j', 'series through the Data API: a member creates one (id, bad artwork host, another Blob store and an empty name are refused; anonymous cannot read), assigns shows, a second member sees it embedded, edits it and detaches and re-attaches a show; a member cannot delete it; an administrator can, which detaches the shows and changes no RSVP, expense or badge',
-  mkSeries.status === 201 && Boolean(serId) && forgedId.status >= 400 && badArtwork.status >= 400 && otherStoreArtwork.status >= 400 && emptyName.status >= 400 && anonSeries.status >= 400 &&
+  mkSeries.status === 201 && mkSeries.json?.[0]?.type === 'tour' && Boolean(serId) && forgedId.status >= 400 && badArtwork.status >= 400 && otherStoreArtwork.status >= 400 && emptyName.status >= 400 && anonSeries.status >= 400 &&
   assign.status < 300 && assign.json?.length === 2 &&
-  serEmbed.status === 200 && serEmbed.json?.length === 2 && serEmbed.json.every((show) => show.series?.id === serId && show.series.name === 'Fixture Tour') &&
-  mEdit.status < 300 && mEdit.json?.length === 1 && mDelete.status < 300 && mDelete.json?.length === 0 &&
+  serEmbed.status === 200 && serEmbed.json?.length === 2 && serEmbed.json.every((show) => show.series?.id === serId && show.series.name === 'Fixture Tour' && show.series.type === 'tour') &&
+  mEdit.status < 300 && mEdit.json?.[0]?.type === 'festival' && mDelete.status < 300 && mDelete.json?.length === 0 &&
   mDetach.json?.length === 1 && mReattach.json?.length === 1 && ghostSeries.status >= 400 && serAssigned &&
   aDelete.status < 300 && aDelete.json?.length === 1 &&
   Number(psql(`select count(*) from public.shows where id in ('${SS1}', '${SS2}') and series_id is null`)) === 2 && serviceRecords() === seriesBefore,

@@ -38,7 +38,7 @@ interface ShowCardProps {
   headingLevel?: 'h1' | 'h2'
   /** Hide the "Part of <series>" link where the surrounding page already names the series (series card, series page). */
   hideSeries?: boolean
-  /** Offers "Remove from series" in the actions menu. Passed only by the series page, so no other card shows it. */
+  /** Offers "Remove from group" in the actions menu when the card is on the series page. */
   onRemoveFromSeries?: (show: Show) => void
 }
 

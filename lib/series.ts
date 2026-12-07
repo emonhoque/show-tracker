@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { hasShowStarted } from '@/lib/attendance'
 import { showDay } from '@/lib/show-calendar'
-import type { SeriesRef, Show } from '@/lib/types'
+import { SERIES_TYPES, type SeriesRef, type SeriesType, type Show } from '@/lib/types'
 
 // Show series (Phase 5C, DEC-108, DEC-130). A series is a manually assigned container for display and navigation;
 // it never changes what a show is or how anything is counted. Pure and client-safe: the Shows list, the series page
@@ -12,7 +12,7 @@ export const SERIES_NAME_MAX = 120
 export const SERIES_DESCRIPTION_MAX = 2000
 
 /** PostgREST select of a series row (one definition for the routes). */
-export const SERIES_COLUMNS = 'id, name, description, artwork_url'
+export const SERIES_COLUMNS = 'id, name, description, artwork_url, type'
 /** Embedded on a `shows` select: the show's series, many-to-one. */
 export const SERIES_EMBED = `series:show_series(${SERIES_COLUMNS})`
 
@@ -21,22 +21,24 @@ const trimmed = z.string().trim()
 // leaves it as it is instead of wiping it.
 const emptyToNull = (value: string | null | undefined) => (value === undefined ? undefined : value || null)
 const artworkUrl = z.string().max(2048).refine(isTrustedBlobUrl, 'Artwork must be an image uploaded to Show Tracker')
+const seriesTypeSchema = z.enum(SERIES_TYPES, { error: 'Choose a group type' })
 
 /** Fields of a series a member may write. Empty text clears the optional fields. */
 export const seriesFieldsSchema = z.object({
-  name: trimmed.min(1, 'Give the series a name').max(SERIES_NAME_MAX, `Use at most ${SERIES_NAME_MAX} characters for the name`),
+  name: trimmed.min(1, 'Give the group a name').max(SERIES_NAME_MAX, `Use at most ${SERIES_NAME_MAX} characters for the name`),
   description: z.union([z.literal(''), trimmed.max(SERIES_DESCRIPTION_MAX, `Use at most ${SERIES_DESCRIPTION_MAX} characters for the description`), z.null()])
     .optional().transform(emptyToNull),
   artwork_url: z.union([z.literal(''), artworkUrl, z.null()]).optional().transform(emptyToNull),
 }).strict()
 
-export const seriesCreateSchema = seriesFieldsSchema
+export const seriesCreateSchema = seriesFieldsSchema.extend({ type: seriesTypeSchema })
 
 /** Edits are partial: only the keys sent change. */
 export const seriesPatchSchema = z.object({
   name: seriesFieldsSchema.shape.name.optional(),
   description: seriesFieldsSchema.shape.description,
   artwork_url: seriesFieldsSchema.shape.artwork_url,
+  type: seriesTypeSchema.optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, 'Nothing to change')
 
 export const seriesShowIdsSchema = z.object({ show_ids: z.array(z.string().uuid()).min(1).max(100) }).strict()
@@ -45,6 +47,18 @@ export const seriesShowIdsSchema = z.object({ show_ids: z.array(z.string().uuid(
 export const showSeriesIdSchema = z.union([z.string().uuid(), z.literal(''), z.null()])
 
 // ---- Display -------------------------------------------------------------------------------------------------
+
+export const SERIES_TYPE_LABELS: Record<SeriesType, string> = { tour: 'Tour', festival: 'Festival', other: 'Other' }
+
+export function seriesTypeLabel(type: SeriesRef['type']): string {
+  return type && type !== 'other' ? SERIES_TYPE_LABELS[type] : 'Group'
+}
+
+export function seriesCountLabel(type: SeriesRef['type'], shows: readonly Pick<Show, 'date_time'>[], filtered = false): string {
+  const count = type === 'festival' ? new Set(shows.map((show) => showDay(show.date_time))).size : shows.length
+  const unit = type === 'festival' ? 'day' : type === 'tour' ? 'stop' : 'show'
+  return `${count} ${unit}${count === 1 ? '' : 's'}${filtered ? ' shown' : ''}`
+}
 
 /** One entry of the Shows list: a normal card, or a collapsible series card with its matching dates. */
 export type ShowListItem =

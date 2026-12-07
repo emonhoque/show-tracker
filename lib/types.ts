@@ -14,10 +14,14 @@ export interface ShowArtist {
   same_act?: boolean
 }
 
+export const SERIES_TYPES = ['tour', 'festival', 'other'] as const
+export type SeriesType = (typeof SERIES_TYPES)[number]
+
 /** The shared information of a series (Phase 5C). A series is a display and navigation container only. */
 export interface SeriesRef {
   id: string
   name: string
+  type: SeriesType | null
   description?: string | null
   artwork_url?: string | null
 }

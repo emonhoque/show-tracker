@@ -105,7 +105,7 @@ export function SearchPanel({ load = fetchGroups, onResultClick }: {
         value={text}
         onValueChange={setText}
         label="Search everything"
-        placeholder="Shows, artists, venues, members…"
+        placeholder="Shows, artists, venues, groups, members…"
         maxLength={SEARCH_MAX}
         enterKeyHint="search"
       />
@@ -115,7 +115,7 @@ export function SearchPanel({ load = fetchGroups, onResultClick }: {
       <DialogBody aria-busy={ready && !current} className="py-1">
         {!ready ? (
           <p className="px-2 py-3 text-sm text-muted-foreground">
-            Type at least {SEARCH_MIN} characters to find shows, artists, venues, series and members.
+            Type at least {SEARCH_MIN} characters to find shows, artists, venues, groups and members.
           </p>
         ) : current && current.groups === null ? (
           <ErrorState title="Search didn’t work" description="Check your connection and try again." onRetry={() => setAttempt((value) => value + 1)} />
@@ -208,7 +208,7 @@ export function GlobalSearchProvider({ children, load }: { children: React.React
             <DialogTitle>Search</DialogTitle>
             <DialogClose asChild><IconButton label="Close search" type="button"><X /></IconButton></DialogClose>
           </div>
-          <DialogDescription className="sr-only">Find a show, artist, venue, series or member and open its page.</DialogDescription>
+          <DialogDescription className="sr-only">Find a show, artist, venue, group or member and open its page.</DialogDescription>
           <SearchPanel
             load={load}
             onResultClick={(event, href) => {

@@ -79,7 +79,7 @@ export function showSaveError(error: { code?: string; message?: string }): { sta
     const message = error.message ?? ''
     if (/venue/.test(message)) return { status: 400, message: 'That venue no longer exists' }
     if (/artist/i.test(message)) return { status: 400, message: 'An artist in this lineup no longer exists.' }
-    return { status: 400, message: 'That series no longer exists' }
+    return { status: 400, message: 'That group no longer exists' }
   }
   if (error.code === 'P0002') return { status: 404, message: 'Show not found' }
   if (error.code === '23502') return { status: 400, message: 'A required show detail is missing.' }

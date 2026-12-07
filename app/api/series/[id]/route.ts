@@ -19,14 +19,14 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = uuidParam.safeParse((await params).id)
-    if (!id.success) return NextResponse.json({ error: 'Invalid series ID' }, { status: 400 })
+    if (!id.success) return NextResponse.json({ error: 'Invalid group ID' }, { status: 400 })
 
     const { data: series, error } = await supabase.from('show_series').select(SERIES_COLUMNS).eq('id', id.data).maybeSingle()
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Could not load series' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load the group' }, { status: 500 })
     }
-    if (!series) return NextResponse.json({ error: 'Series not found' }, { status: 404 })
+    if (!series) return NextResponse.json({ error: 'Group not found' }, { status: 404 })
 
     const { data: rows, error: showsError } = await supabase
       .from('shows')
@@ -37,7 +37,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
       .order('id', { ascending: true })
     if (showsError) {
       console.error('Database error:', showsError)
-      return NextResponse.json({ error: 'Could not load series shows' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not load shows in this group' }, { status: 500 })
     }
     const shows = await shapeShows(supabase, (rows ?? []) as unknown as Parameters<typeof shapeShows>[1], user.id)
     return NextResponse.json({ series, shows }, { headers: PRIVATE })
@@ -52,7 +52,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = uuidParam.safeParse((await params).id)
-    if (!id.success) return NextResponse.json({ error: 'Invalid series ID' }, { status: 400 })
+    if (!id.success) return NextResponse.json({ error: 'Invalid group ID' }, { status: 400 })
 
     let body: unknown
     try {
@@ -61,14 +61,14 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
       return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
     }
     const parsed = seriesPatchSchema.safeParse(body)
-    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid series' }, { status: 400 })
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid group' }, { status: 400 })
 
     const { data, error } = await supabase.from('show_series').update(parsed.data).eq('id', id.data).select(SERIES_COLUMNS).maybeSingle()
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Could not update series' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not update the group' }, { status: 500 })
     }
-    if (!data) return NextResponse.json({ error: 'Series not found' }, { status: 404 })
+    if (!data) return NextResponse.json({ error: 'Group not found' }, { status: 404 })
     return NextResponse.json({ series: data }, { headers: PRIVATE })
   } catch (error) {
     console.error('API error:', error)
@@ -85,17 +85,17 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const id = uuidParam.safeParse((await params).id)
-    if (!id.success) return NextResponse.json({ error: 'Invalid series ID' }, { status: 400 })
+    if (!id.success) return NextResponse.json({ error: 'Invalid group ID' }, { status: 400 })
 
     const { data, error } = await supabase.from('show_series').delete().eq('id', id.data).select('id')
     if (error) {
       console.error('Database error:', error)
-      return NextResponse.json({ error: 'Could not delete series' }, { status: 500 })
+      return NextResponse.json({ error: 'Could not delete the group' }, { status: 500 })
     }
     if ((data?.length ?? 0) === 0) {
       // Nothing deleted: it is gone already, or RLS withheld the delete from a non-admin.
-      if (await seriesExists(supabase, id.data)) return NextResponse.json({ error: 'Only admins can delete a series' }, { status: 403 })
-      return NextResponse.json({ error: 'Series not found' }, { status: 404 })
+      if (await seriesExists(supabase, id.data)) return NextResponse.json({ error: 'Only admins can delete a group' }, { status: 403 })
+      return NextResponse.json({ error: 'Group not found' }, { status: 404 })
     }
     return NextResponse.json({ success: true }, { headers: PRIVATE })
   } catch (error) {

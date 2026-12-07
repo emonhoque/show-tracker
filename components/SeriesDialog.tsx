@@ -6,8 +6,9 @@ import { Input, Textarea } from '@/components/ui/input'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldError } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
-import { SERIES_DESCRIPTION_MAX, SERIES_NAME_MAX } from '@/lib/series'
-import type { SeriesRef } from '@/lib/types'
+import { NativeSelect } from '@/components/ui/select'
+import { SERIES_DESCRIPTION_MAX, SERIES_NAME_MAX, SERIES_TYPE_LABELS } from '@/lib/series'
+import { SERIES_TYPES, type SeriesRef } from '@/lib/types'
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
 const MAX_SIZE = 10 * 1024 * 1024
@@ -31,6 +32,7 @@ export function SeriesDialog(props: SeriesDialogProps) {
 
 function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogProps) {
   const [name, setName] = useState(series?.name ?? '')
+  const [type, setType] = useState<string>(series?.type ?? '')
   const [description, setDescription] = useState(series?.description ?? '')
   const [artworkUrl, setArtworkUrl] = useState(series?.artwork_url ?? '')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
@@ -59,7 +61,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
     event.preventDefault()
     event.stopPropagation()
     setError('')
-    if (!name.trim()) return setError('Give the series a name')
+    if (!name.trim()) return setError('Give the group a name')
 
     setSaving(true)
     try {
@@ -74,10 +76,10 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
       const response = await fetch(series ? `/api/series/${series.id}` : '/api/series', {
         method: series ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, description, artwork_url: artwork }),
+        body: JSON.stringify({ name, type: type !== (series?.type ?? '') ? type : undefined, description, artwork_url: artwork }),
       })
       const body = await response.json().catch(() => ({}))
-      if (!response.ok || !body.series) throw new Error(body.error || `Could not ${series ? 'update' : 'create'} the series`)
+      if (!response.ok || !body.series) throw new Error(body.error || `Could not ${series ? 'update' : 'create'} the group`)
       onSaved(body.series as SeriesRef)
       onOpenChange(false)
     } catch (caught) {
@@ -92,14 +94,20 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
       <DialogContent className="w-[95vw] max-w-md mx-auto max-h-[90vh] flex flex-col">
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0">
           <DialogHeader className="flex-shrink-0">
-            <DialogTitle className="text-lg">{series ? 'Edit series' : 'New series'}</DialogTitle>
+            <DialogTitle className="text-lg">{series ? 'Edit group' : 'Create group'}</DialogTitle>
             <DialogDescription className="text-sm">
-              A series groups related dates, such as a tour or a festival. It does not change how shows are counted.
+              Keep related tour stops, festival days or other shows together.
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-4">
             <Field label="Name" required>
-              <Input value={name} maxLength={SERIES_NAME_MAX} onChange={(event) => setName(event.target.value)} placeholder="Series name" required />
+              <Input value={name} maxLength={SERIES_NAME_MAX} onChange={(event) => setName(event.target.value)} placeholder="Group name" required />
+            </Field>
+            <Field label="Type" required={!series}>
+              <NativeSelect value={type} onChange={(event) => setType(event.target.value)} required={!series}>
+                {!series?.type && <option value="" disabled={!series}>{series ? 'No type' : 'Choose a type'}</option>}
+                {SERIES_TYPES.map((value) => <option key={value} value={value}>{SERIES_TYPE_LABELS[value]}</option>)}
+              </NativeSelect>
             </Field>
             <Field label="Description">
               <Textarea value={description} maxLength={SERIES_DESCRIPTION_MAX} rows={3} className="resize-none"
@@ -108,9 +116,9 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
             <ImageDropzone
               id="series-artwork-upload"
               label="Artwork"
-              hint="Optional. JPEG, PNG, WebP (max 10MB). Without it, a poster from one of the dates is used."
+              hint="Optional. JPEG, PNG, WebP (max 10MB). The group uses a show poster if you leave this blank."
               previewUrl={previewUrl}
-              previewAlt="Series artwork preview"
+              previewAlt="Group artwork preview"
               hasImage={Boolean(previewUrl)}
               onSelect={(event) => takeFile(event.target.files?.[0])}
               onRemove={removeArtwork}
@@ -125,7 +133,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
           </DialogBody>
           <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>
-            <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving…' : series ? 'Save series' : 'Create series'}</Button>
+            <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving…' : series ? 'Save group' : 'Create group'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

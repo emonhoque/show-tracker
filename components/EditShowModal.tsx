@@ -147,7 +147,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       console.error('Error updating show:', error)
       const message = error instanceof Error ? error.message : 'Could not update show'
       setError(createdSeries && createdSeries.id === formData.series_id
-        ? `${message} The series “${createdSeries.name}” was created and is still selected, so saving again adds this show to it.`
+        ? `${message} The group “${createdSeries.name}” was created and is still selected, so saving again adds this show to it.`
         : message)
     } finally {
       setSaving(false)

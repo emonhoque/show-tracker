@@ -9,6 +9,12 @@ import type { SeriesRef } from '@/lib/types'
 
 const NONE = ''
 const CREATE = '__create__'
+const SERIES_SECTIONS = [
+  { type: 'tour', label: 'Tours' },
+  { type: 'festival', label: 'Festivals' },
+  { type: 'other', label: 'Other groups' },
+  { type: null, label: 'Groups' },
+] as const
 
 interface SeriesOption extends SeriesRef {
   show_count: number
@@ -19,11 +25,11 @@ interface SeriesOption extends SeriesRef {
 }
 
 /**
- * The optional Series field on Add Show and Edit Show: None, an existing series, or "Create new series…" (a
+ * The optional Part of field on Add Show and Edit Show: None, an existing group, or Create group (a
  * stacked dialog). Series are member-managed and empty ones stay selectable ("no dates yet") so a series created
  * and then abandoned is never lost.
  *
- * Archived series (every date has started, derived from the dates) sit in a closed "Archived series" section at the
+ * Archived series (every date has started, derived from the dates) sit in a closed Archived groups section at the
  * end of the list; the show's own series and the current selection stay listed while it is closed, so editing a
  * historical show never loses or hides its series.
  */
@@ -58,8 +64,8 @@ export function SeriesField({ value, onChange, onCreated, disabled, current }: {
   }, [load])
 
   const label = (series: SeriesOption) => series.show_count === 0
-    ? `${series.name} (no dates yet)`
-    : `${series.name} (${series.show_count} date${series.show_count === 1 ? '' : 's'}, ${formatDateSpan(series.first_date!, series.last_date!)})`
+    ? `${series.name} (no shows yet)`
+    : `${series.name} (${formatDateSpan(series.first_date!, series.last_date!)})`
   const pinned = (series: SeriesOption) => series.id === value || series.id === current?.id
   const active = options.filter((series) => !series.archived)
   const archived = options.filter((series) => series.archived)
@@ -67,28 +73,30 @@ export function SeriesField({ value, onChange, onCreated, disabled, current }: {
   const archivedHidden = archived.length - archivedListed.length
   const currentUnlisted = current && !options.some((series) => series.id === current.id)
   const toOption = (series: SeriesOption) => ({ value: series.id, label: label(series) })
+  const activeGroups = SERIES_SECTIONS.flatMap(({ type, label }) => {
+    const entries = active.filter((series) => (series.type ?? null) === type).map(toOption)
+    if (currentUnlisted && (current.type ?? null) === type) entries.push({ value: current.id, label: current.name })
+    return entries.length ? [{ label, options: entries }] : []
+  })
   const groups: MenuSelectGroup[] = [
     { options: [{ value: NONE, label: 'None' }] },
-    ...(active.length > 0 || currentUnlisted ? [{ label: 'Series', options: [
-      ...active.map(toOption),
-      ...(currentUnlisted ? [{ value: current.id, label: current.name }] : []),
-    ] }] : []),
+    ...activeGroups,
     ...(archived.length > 0 ? [{
       label: 'Archived',
       options: archivedListed.map(toOption),
       // Nothing to open or close when every archived series is already listed because it is in use.
       toggle: archivedHidden > 0 || showArchived
-        ? { label: `Archived series (${archived.length})`, open: showArchived, onToggle: () => setShowArchived((open) => !open) }
+        ? { label: `Archived groups (${archived.length})`, open: showArchived, onToggle: () => setShowArchived((open) => !open) }
         : undefined,
     }] : []),
-    { options: [{ value: CREATE, label: 'Create new series…' }] },
+    { options: [{ value: CREATE, label: 'Create group…' }] },
   ]
 
   return (
     <>
-      <Field label="Series" description={loadFailed
-        ? 'Series could not be loaded. You can still save the show without one.'
-        : 'Optional. Group related dates, such as a tour or a festival.'}>
+      <Field label="Part of" description={loadFailed
+        ? 'Groups could not be loaded. You can still save the show.'
+        : 'Optional. Group related tour stops, festival days or other shows.'}>
         <MenuSelect value={value} groups={groups} disabled={disabled}
           onValueChange={(next) => (next === CREATE ? setCreating(true) : onChange(next))} />
       </Field>

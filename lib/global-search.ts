@@ -15,7 +15,7 @@ export const globalSearchQuery = z.string().trim().min(SEARCH_MIN).max(SEARCH_MA
 
 /** The tie order of the groups; a group with a better match moves ahead of it. */
 const GROUPS = [
-  ['shows', 'Shows'], ['artists', 'Artists'], ['venues', 'Venues'], ['series', 'Series'], ['members', 'Members'],
+  ['shows', 'Shows'], ['artists', 'Artists'], ['venues', 'Venues'], ['series', 'Groups'], ['members', 'Members'],
 ] as const
 export type SearchGroupType = (typeof GROUPS)[number][0]
 
