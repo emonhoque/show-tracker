@@ -101,6 +101,7 @@ const { ShowCard } = await import('../components/ShowCard.tsx')
 const merch = await import('../app/api/merch/[id]/route.ts')
 const { PUT } = merch
 const calendar = await import('../app/api/calendar/export/[id]/route.ts')
+const { generateGoogleCalendarUrl, serializeCalendar, showToCalendarEvent } = await import('../lib/calendar.ts')
 const costs = await import('../app/api/costs/[costId]/route.ts')
 const showCosts = await import('../app/api/shows/[id]/costs/route.ts')
 const showDetail = await import('../app/api/shows/[id]/route.ts')
@@ -641,14 +642,40 @@ test('calendar export is a well-formed iCalendar file with escaped text', async 
   assert.match(response.headers.get('content-type') ?? '', /text\/calendar/)
   const lines = (await response.text()).split('\r\n')
   assert.equal(lines[0], 'BEGIN:VCALENDAR')
-  assert.equal(lines.at(-1), 'END:VCALENDAR')
+  assert.equal(lines.at(-2), 'END:VCALENDAR')
+  assert.equal(lines.at(-1), '', 'the final content line ends in CRLF')
   assert.ok(lines.every((line) => !line.includes('\n')), 'every line break is CRLF')
   assert.ok(lines.includes('SUMMARY:Band\\; Name\\, Tour'))
   assert.ok(lines.includes('LOCATION:Hall\\, North\\, Boston'))
   assert.ok(lines.some((line) => line.startsWith('DESCRIPTION:Line one\\nLine two\\; with\\, punctuation')))
-  assert.ok(lines.some((line) => /^DTSTART;TZID=America\/New_York:\d{8}T\d{6}$/.test(line)))
-  assert.ok(lines.some((line) => /^DTEND;TZID=America\/New_York:\d{8}T\d{6}$/.test(line)))
+  assert.ok(lines.includes('DTSTART:20300701T230000Z'))
+  assert.ok(lines.includes('DTEND:20300702T010000Z'))
   assert.equal(lines.filter((line) => line === 'BEGIN:VEVENT').length, 1)
+})
+
+test('calendar downloads serialize UTC through DST, fold UTF-8 lines, and keep the same UID after edits', () => {
+  const title = 'Fixture é🎶'.repeat(12)
+  const event = showToCalendarEvent({
+    id: show,
+    title,
+    city: 'Boston',
+    venue: 'Hall',
+    date_time: '2026-03-08T06:30:00Z',
+    time_local: '01:30',
+    notes: 'Fixture note\r\nBEGIN:VEVENT',
+    ticket_url: 'https://tickets.example.test/show',
+  }, 2)
+  const body = serializeCalendar([event], new Date('2026-03-07T23:59:59-05:00'))
+  const unfolded = body.replace(/\r\n /g, '')
+  assert.ok(body.split('\r\n').every(line => Buffer.byteLength(line) <= 75))
+  assert.ok(unfolded.includes('SUMMARY:' + title))
+  assert.match(unfolded, /DESCRIPTION:Fixture note\\nBEGIN:VEVENT/)
+  assert.match(unfolded, /DTSTAMP:20260308T045959Z/)
+  assert.match(unfolded, /DTSTART:20260308T063000Z/)
+  assert.match(unfolded, /DTEND:20260308T083000Z/)
+  assert.ok(unfolded.includes('UID:show-' + show + '\r\n'))
+  assert.ok(serializeCalendar([{ ...event, title: 'Edited' }]).includes('UID:show-' + show + '\r\n'))
+  assert.equal(new URL(generateGoogleCalendarUrl(event)).searchParams.get('dates'), '20260308T063000Z/20260308T083000Z')
 })
 
 test('profile setup saves only the session profile and prompts only until complete', async () => {

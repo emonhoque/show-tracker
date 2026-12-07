@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { showToCalendarEvent, generateICSContent, validateShowForCalendar, getDefaultDuration } from '@/lib/calendar'
+import { showToCalendarEvent, serializeCalendar, validateShowForCalendar, getDefaultDuration } from '@/lib/calendar'
 import { ianaTimezoneParam, uuidParam } from '@/lib/api-schemas'
 
 export async function GET(
@@ -60,13 +60,9 @@ export async function GET(
         { status: 400 }
       )
     }
-    const timezone = timezoneValidation.data
-
-    // Convert show to calendar event
-    const event = showToCalendarEvent(show, { duration, timezone })
-
-    // Generate ICS content
-    const icsContent = generateICSContent(event, `show-${show.id}`)
+    // Older links may still supply a timezone. UTC serialization preserves the
+    // show instant in every client regardless of the requested display zone.
+    const icsContent = serializeCalendar([showToCalendarEvent(show, duration)])
 
     // Create filename
     const dateStr = show.date_time.split('T')[0]

@@ -11,12 +11,11 @@ import { Show } from '@/lib/types'
 import { 
   showToCalendarEvent, 
   generateGoogleCalendarUrl, 
-  generateICSContent, 
+  serializeCalendar,
   downloadICSFile, 
   isMobileDevice, 
   validateShowForCalendar,
   getDefaultDuration,
-  CalendarExportOptions 
 } from '@/lib/calendar'
 import { Calendar, Download, ExternalLink, MapPin } from 'lucide-react'
 import { useToast } from '@/components/ui/toast'
@@ -54,12 +53,7 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
         return
       }
 
-      const options: CalendarExportOptions = {
-        duration,
-        timezone: 'America/New_York' // Boston timezone
-      }
-
-      const event = showToCalendarEvent(show, options)
+      const event = showToCalendarEvent(show, duration)
 
       if (type === 'google') {
         const url = generateGoogleCalendarUrl(event)
@@ -72,7 +66,7 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
         }
       } else {
         // Generate and download ICS file
-        const icsContent = generateICSContent(event, `show-${show.id}`)
+        const icsContent = serializeCalendar([event])
         const filename = `${show.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_${show.date_time.split('T')[0]}.ics`
         downloadICSFile(icsContent, filename)
       }
@@ -144,7 +138,7 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
               <span>{show.venue}, {show.city}</span>
             </div>
             <div className="text-xs">
-              * Times are in Eastern Time (America/New_York)
+              Times display in your calendar’s time zone.
             </div>
           </div>
         </CardContent>
