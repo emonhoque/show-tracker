@@ -1,8 +1,9 @@
 // Applied migrations are never edited (AGENTS.md section 8, docs/v2/DATABASE.md section 2).
 //
-// All fourteen files below are applied to hosted V2 and registered in its migration history (the first eight before
+// All fifteen files below are applied to hosted V2 and registered in its migration history (the first eight before
 // Phase 6; the four dated 20261206 0000 to 0300 were applied and registered during the Phase 6 rollout, owner-confirmed
-// 2026-12-06; the last two, MIG-031 and MIG-032, during the MAINT-07 rollout, owner-confirmed 2026-12-06). This manifest pins the
+// 2026-12-06; MIG-031 and MIG-032 during the MAINT-07 rollout, owner-confirmed 2026-12-06; MIG-033 for MAINT-09.3a,
+// registration owner-confirmed 2026-12-07). This manifest pins the
 // SHA-256 of each file's content (line endings normalised to LF, as in tests/tickets.test.mjs) so an accidental edit,
 // rename, deletion or re-numbering fails here before it can reach a database. It complements, and does not replace,
 // the database test (tests/db/baseline.test.mjs) and the real-Auth script (npm run test:auth), which check behaviour.
@@ -31,6 +32,7 @@ const applied = {
   '20261206030000_member_profiles.sql': '4bd7772c64c6aa3cd149a58401e3be5facfd2902226b1bfa8676cfc20ce26d03',
   '20261206040000_member_badges_unlocked_secrets.sql': '79b2fd458323bc31eb1e47606cc30e16e7a88905aa5fc7e34f07104b8ae26d74',
   '20261206050000_member_preferences.sql': '4b21c668e73a711ff5e4b404ccedd02d490fd1620769d29640b13023bfc5be95',
+  '20261207051159_badge_lineup_read.sql': '867b71712b92d82b547e2d506494d2d4c657deb088d679770efd140d5c298d11',
 }
 
 const digest = (name) => createHash('sha256')
