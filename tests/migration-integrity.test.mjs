@@ -33,6 +33,8 @@ const applied = {
   '20261206040000_member_badges_unlocked_secrets.sql': '79b2fd458323bc31eb1e47606cc30e16e7a88905aa5fc7e34f07104b8ae26d74',
   '20261206050000_member_preferences.sql': '4b21c668e73a711ff5e4b404ccedd02d490fd1620769d29640b13023bfc5be95',
   '20261207051159_badge_lineup_read.sql': '867b71712b92d82b547e2d506494d2d4c657deb088d679770efd140d5c298d11',
+  '20261207120000_lineup_entry_ids.sql': '591c911ca54426fc130686cd39df9fadabed402cdbdb51706830e693cce9f226',
+  '20261207130000_attendance_selections.sql': '5138d2d2e03b007dff2129bf5022f2a1af618082117fe15fe5464e1fea3bd5a8',
 }
 
 const digest = (name) => createHash('sha256')
