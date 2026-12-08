@@ -14,7 +14,7 @@ import './achievement-medal.css'
  *
  *   artKey + state      a built-in achievement, earned or locked (greyscale and faded artwork, lock mark)
  *   secret="locked"     the one anonymous medal for every undiscovered secret: "?" on a dark face, dashed gold ring
- *   secret="earned"     configured artwork, then an artist photo inside the gold ring, then the bundled secret medal
+ *   secret="earned"     configured artwork or an artist photo inside the gold ring, with a bundled centre as fallback
  *
  * The artwork is a bundled PNG generated at build time (lib/achievements/medal-assets.ts), never rendered or optimized
  * at run time. The detail level follows the displayed size (labels from 90 px, the full laurel from 64 px), and
@@ -44,9 +44,8 @@ export function AchievementMedal({
   if (!secret && (!artKey || !medalArtFor(artKey))) return null
   const earnedSecret = secret === 'earned' ? secretArtwork : undefined
   const proxy = (url: string) => `/api/image-proxy?url=${encodeURIComponent(url)}`
-  const regularCustom = !secret && artKey && state === 'earned' ? getBadgeImageUrl(artKey) : null
-  const custom = earnedSecret?.customUrl ? proxy(earnedSecret.customUrl) : regularCustom
-  const photo = [earnedSecret?.photoUrl, earnedSecret?.legacyUrl]
+  const custom = !secret && artKey && state === 'earned' ? getBadgeImageUrl(artKey) : null
+  const face = [earnedSecret?.customUrl, earnedSecret?.photoUrl, earnedSecret?.legacyUrl]
     .flatMap((url) => url ? [proxy(url)] : []).find((url) => !failed.has(url))
   const name = medalAssetName({ artKey, state, secret })!
   const detail = detailFor(size)
@@ -69,10 +68,10 @@ export function AchievementMedal({
               : <img className="achievement-medal-art" src={medalImageUrl(name, size)} srcSet={medalSrcSet(name, size)}
                   sizes={`${size}px`} width={size} height={size} alt="" loading={loading} decoding="async" draggable={false}
                   onError={() => markFailed(name)} />}
-            {photo && (
-              // eslint-disable-next-line @next/next/no-img-element -- the artist photo through the existing image proxy
-              <img key={photo} className="achievement-medal-photo" src={photo} alt="" loading={loading} decoding="async" draggable={false}
-                onError={() => markFailed(photo)} />
+            {face && (
+              // eslint-disable-next-line @next/next/no-img-element -- earned secret artwork uses the existing image proxy
+              <img key={face} className="achievement-medal-face" src={face} alt="" loading={loading} decoding="async" draggable={false}
+                onError={() => markFailed(face)} />
             )}
           </>
         )}

@@ -8,6 +8,7 @@ import { registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import test, { mock } from 'node:test'
 import { act, createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { transpileTsx, stubResolution } from './helpers/tsx-loader.mjs'
 import { installDom } from './helpers/jsdom-env.mjs'
 
@@ -471,6 +472,26 @@ test('story: spend badges never reach a slide; other badges do', () => {
   assert.deepEqual(badges.items.map((i) => i.name), ['First Show'])
   const secret = toStoryRecap(recap([]), { id: ME, displayName: 'Avery' }, [{ key: 'night_owl', name: 'Night Owl', description: 'x', secret: true }])
   assert.deepEqual(secret.badges, [{ key: 'night_owl', name: 'Night Owl', description: 'x', secret: true, artworkKey: 'night_owl' }], 'the owner\'s own secret badge is marked, not hidden')
+})
+
+test('earned secret medals keep the gold frame with a configured image or artist photo', async () => {
+  const { AchievementMedal } = await import('../components/achievements/AchievementMedal.tsx')
+  const secretArtwork = {
+    kind: 'merch',
+    customUrl: 'https://i.scdn.co/image/fixture-configured',
+    photoUrl: 'https://i.scdn.co/image/fixture-artist',
+  }
+  const medal = (secret, artwork) => renderToStaticMarkup(createElement(AchievementMedal, {
+    size: 96, secret, secretArtwork: artwork,
+  }))
+  const configured = medal('earned', secretArtwork)
+  assert.match(configured, /class="achievement-medal-art"[^>]+secret-earned\.png/)
+  assert.match(configured, /class="achievement-medal-face"[^>]+fixture-configured/)
+  assert.match(configured, /class="achievement-medal-merch"/)
+  assert.doesNotMatch(configured, /fixture-artist/)
+  assert.match(medal('earned', { ...secretArtwork, customUrl: null }), /class="achievement-medal-face"[^>]+fixture-artist/)
+  assert.doesNotMatch(medal('earned', { kind: 'artist' }), /achievement-medal-face/)
+  assert.doesNotMatch(medal('locked', secretArtwork), /fixture-configured|fixture-artist|achievement-medal-merch/)
 })
 
 test('story: nine representative medals, highest tier per track and total before preview selection', () => {

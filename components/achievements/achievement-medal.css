@@ -12,7 +12,7 @@
 }
 
 /* Fill the face up to the inner edge of its stroke (41.4 of 120 units from the centre). */
-.achievement-medal-photo {
+.achievement-medal-face {
   position: absolute;
   inset: 15.5%;
   inline-size: 69%;
