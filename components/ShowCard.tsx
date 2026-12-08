@@ -34,15 +34,17 @@ interface ShowCardProps {
   compact?: boolean
   /** The canonical show page. The title links to it (Detailed and expanded Compact) and the actions menu offers it. Omit on the show page itself. */
   detailHref?: string
-  /** `h1` on the show page, where the title is the page heading. */
-  headingLevel?: 'h1' | 'h2'
+  /** `h1` on the show page, `h3`/`h4` under entity detail headings. */
+  headingLevel?: 'h1' | 'h2' | 'h3' | 'h4'
   /** Hide the "Part of <series>" link where the surrounding page already names the series (series card, series page). */
   hideSeries?: boolean
+  /** Optional billing pill shown on collapsed cards on an artist detail page. */
+  billing?: string | null
   /** Offers "Remove from group" in the actions menu when the card is on the series page. */
   onRemoveFromSeries?: (show: Show) => void
 }
 
-export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, onRemoveFromSeries }: ShowCardProps) {
+export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, billing = null, onRemoveFromSeries }: ShowCardProps) {
   const {
     loading, userStatus, ticket, showQuestion, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLink, handleDuplicate,
@@ -138,6 +140,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
               <p className="show-series">Part of <Link href={seriesPath(show.series.id)} className="show-series-link">{show.series.name}</Link></p>
             )}
             {collapsed && lineupSummary && <p className="show-venue">feat. {lineupSummary}</p>}
+            {collapsed && billing && <p className="show-billing">Billed: {billing}</p>}
           </header>
 
           {!collapsed && (artists.length > 0 || show.notes) && (

@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useRef, useCallback } from 'react'
+import React, { useState, useRef, useCallback, useId } from 'react'
 import Image from 'next/image'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -460,6 +460,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
   const [costs, setCosts] = useState<ShowCost[]>(show.costs)
   const [deletingCost, setDeletingCost] = useState<ShowCost | null>(null)
   const [posterOpen, setPosterOpen] = useState(false)
+  const panelId = useId()
 
   // Resync local costs when the parent passes a new list (adjusted during render)
   const [prevShowCosts, setPrevShowCosts] = useState(show.costs)
@@ -505,55 +506,63 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
 
   return (
     <>
-      <div className="focus-inset-stack bg-card rounded-card border border-border overflow-hidden">
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className="w-full flex items-center gap-3 p-4 text-left hover:bg-muted/30 transition-colors"
-        >
-          {show.poster_url ? (
-            <div
-              onClick={(e) => { e.stopPropagation(); setPosterOpen(true) }}
-              className="flex-shrink-0 cursor-pointer"
+      <div className="cost-show-card focus-inset-stack bg-card rounded-card border border-border overflow-hidden">
+        <div className="flex items-center hover:bg-muted/30 transition-colors">
+          {show.poster_url && (
+            <button
+              type="button"
+              onClick={() => setPosterOpen(true)}
+              aria-label={`View poster for ${show.title}`}
+              className="ml-3 my-2.5 shrink-0 rounded-control overflow-hidden cursor-pointer hover:opacity-80 transition-opacity"
             >
               <Image
                 src={show.poster_url}
-                alt={show.title}
+                alt=""
                 width={56}
                 height={56}
-                className="w-14 h-14 rounded-control object-cover hover:opacity-80 transition-opacity"
+                className="w-14 h-14 object-cover"
               />
-            </div>
-          ) : (
-            <div className="w-14 h-14 rounded-control bg-muted flex items-center justify-center flex-shrink-0">
-              <Music className="w-6 h-6 text-muted-foreground" />
-            </div>
+            </button>
           )}
-
-          <div className="flex-1 min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h3 className="font-semibold text-foreground">{show.title}</h3>
-              {statusLabel && <Badge variant="outline">{statusLabel}</Badge>}
-            </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              {dateStr} · {timeStr}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {show.venue}, {show.city}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-shrink-0">
-            {totalCents > 0 && (
-              <span className="text-sm font-medium text-muted-foreground">
-                <PrivateValue size="sm">{formatMinorUnits(totalCents)}</PrivateValue>
-              </span>
+          <button
+            type="button"
+            onClick={() => setExpanded(!expanded)}
+            aria-expanded={expanded}
+            aria-controls={panelId}
+            className="flex-1 min-w-0 flex items-center gap-3 py-2.5 px-3 text-left cursor-pointer"
+          >
+            {!show.poster_url && (
+              <div className="w-14 h-14 rounded-control bg-muted flex items-center justify-center shrink-0" aria-hidden="true">
+                <Music className="w-6 h-6 text-muted-foreground" />
+              </div>
             )}
-            <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
-          </div>
-        </button>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h3 className="font-semibold text-foreground">{show.title}</h3>
+                {statusLabel && <Badge variant="outline">{statusLabel}</Badge>}
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {dateStr} · {timeStr}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {show.venue}, {show.city}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {totalCents > 0 && (
+                <span className="text-sm font-medium text-muted-foreground">
+                  <PrivateValue size="sm">{formatMinorUnits(totalCents)}</PrivateValue>
+                </span>
+              )}
+              <ChevronDown aria-hidden="true" className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
+            </div>
+          </button>
+        </div>
 
         {expanded && (
-          <div className="border-t border-border">
+          <div id={panelId} className="border-t border-border">
             {/* Artists */}
             {show.show_artists && show.show_artists.length > 0 && (
               <div className="px-4 py-3 border-b border-border">

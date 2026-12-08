@@ -72,6 +72,7 @@ const tracks = await import('../app/api/releases/[id]/tracks/route.ts')
 const usernameRoute = await import('../app/api/profile/username/route.ts')
 const bioRoute = await import('../app/api/profile/bio/route.ts')
 const { clearTracklistCache } = await import('../lib/release-tracks.ts')
+const { formatBostonDate } = await import('../lib/time.ts')
 
 const ctx = (params) => ({ params: Promise.resolve(params) })
 const json = (method, body, url = 'http://x') => new Request(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
@@ -485,4 +486,36 @@ test('controls inside the Add and Edit Show form never submit it: every button o
       assert.match(tag, /type="button"/, `${file}: ${tag.replace(/\s+/g, ' ').slice(0, 90)}`)
     }
   }
+})
+
+// --- MAINT-13B: billing derivation, monogram fallback and dated formatter ----------------------------------------
+
+test('artistShowBilling derives highest matching billing for the page artist and ignores unresolved entries', () => {
+  const show = {
+    show_artists: [
+      { artist_id: other, position: 'Headliner' },
+      { artist_id: null, position: 'Headliner' },
+      { artist_id: ARTIST, position: 'Local' },
+      { artist_id: ARTIST, position: 'Support' },
+    ],
+  }
+  assert.equal(entities.artistShowBilling(show, ARTIST), 'Support')
+  assert.equal(entities.artistShowBilling({ show_artists: [{ artist_id: ARTIST, position: 'Headliner' }, { artist_id: ARTIST, position: 'Local' }] }, ARTIST), 'Headliner')
+  assert.equal(entities.artistShowBilling({ show_artists: [{ artist_id: ARTIST, position: 'Local' }] }, ARTIST), 'Local support')
+  assert.equal(entities.artistShowBilling({ show_artists: [{ artist_id: other, position: 'Headliner' }] }, ARTIST), null)
+  assert.equal(entities.artistShowBilling({}, ARTIST), null)
+})
+
+test('entityMonogram takes up to two initials and ignores a leading "The"', () => {
+  assert.equal(entities.entityMonogram('Glass Orchard'), 'GO')
+  assert.equal(entities.entityMonogram('The Pier Pavilion'), 'PP')
+  assert.equal(entities.entityMonogram('the signal'), 'S')
+  assert.equal(entities.entityMonogram('The'), 'T')
+  assert.equal(entities.entityMonogram('  '), '?')
+})
+
+test('formatBostonDate formats MMM d, yyyy in America/New_York including current year', () => {
+  assert.equal(formatBostonDate('2026-02-05T18:00:00Z'), 'Feb 5, 2026')
+  assert.equal(formatBostonDate('2026-02-06T02:00:00Z'), 'Feb 5, 2026', '9 PM EST stays on Feb 5')
+  assert.equal(formatBostonDate('2024-10-09T12:00:00Z'), 'Oct 9, 2024')
 })

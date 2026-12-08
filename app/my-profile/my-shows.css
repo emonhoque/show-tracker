@@ -5,7 +5,47 @@
 }
 
 .my-shows-years {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
   min-width: 0;
+}
+
+.my-shows-community {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.my-shows-community svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.my-shows-community-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+
+.my-shows-community-link:hover {
+  color: var(--foreground);
+  text-decoration-color: currentColor;
+}
+
+.my-shows-community-link:focus-visible {
+  border-radius: 4px;
 }
 
 .my-shows-shows {

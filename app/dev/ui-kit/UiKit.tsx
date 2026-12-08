@@ -61,6 +61,7 @@ import { MenuSelect, NativeSelect, type MenuSelectGroup } from '@/components/ui/
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { FigureGroup } from '@/components/ui/figure-group'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
 import { Tooltip } from '@/components/ui/tooltip'
@@ -407,6 +408,17 @@ export function UiKit() {
           <ProgressBar value={40} label="Warning example" tone="warning" size="lg" />
           <ProgressBar value={90} label="Success example" tone="success" size="sm" />
           <ProgressBar value={15} label="Danger example" tone="danger" />
+        </Specimen>
+        <Specimen label="Figure group" className="max-w-xl">
+          <FigureGroup
+            title="You"
+            figures={[
+              { label: 'Attended', value: 6 },
+              { label: 'First', value: 'Feb 5, 2026', text: true },
+              { label: 'Most recent', value: 'Oct 9, 2026', text: true },
+            ]}
+            note="Upcoming: Going to 1 · Maybe 1"
+          />
         </Specimen>
         <Specimen label="Loading: skeleton and spinner" className="flex flex-wrap items-center gap-6">
           <div className="grid w-64 gap-2"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-3.5 w-1/2" /><Skeleton className="h-20 rounded-card" /></div>

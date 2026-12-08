@@ -1,21 +1,20 @@
 'use client'
 
-// The artist page (/artists/[uuid], Phase 6, DEC-137): the identity (name, artwork, Spotify link), community and
-// personal statistics over the shows it is billed on, those shows, and its releases from the last 13 weeks with
-// tracklists from Spotify. Any member edits the identity; deleting is administrator-only and only when nothing uses it
-// (decided by the database). There is no artist directory: pages are reached from lineups, Music and statistics.
+// The artist page (/artists/[uuid], Phase 6, DEC-137; refreshed in MAINT-13B): identity, artwork/monogram,
+// Spotify link, edit/delete actions, community and personal figures, recent releases, and upcoming/past shows.
 
 import { useState } from 'react'
-import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { Music, Pencil, Trash2 } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useToast } from '@/components/ui/toast'
+import { EntityActions } from '@/components/detail/EntityActions'
+import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
 import {
-  EntityError, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, EntityStats, useEntityPage,
+  EntityError, EntityFigures, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, useEntityPage,
   type EntityStatsPayload, type LoadedShow,
 } from '@/components/EntityPage'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -23,7 +22,7 @@ import { ReleaseCard } from '@/components/ReleaseCard'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
-import { isSpotifyArtistUrl, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
+import { artistShowBilling, isSpotifyArtistUrl, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
 import type { Release } from '@/lib/types'
 
 interface ArtistPayload {
@@ -71,58 +70,67 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   else if (state.phase === 'error') content = <EntityError noun="artist" onRetry={page.retry} />
   else {
     const { artist, stats, billing, shows, releases, releasesUnavailable } = state.data
-    const billingRows: Array<[string, string]> = [
-      ['Headlined', String(billing.Headliner)],
-      ['Support', String(billing.Support)],
-      ['Local support', String(billing.Local)],
-    ]
+    const trustedArt = artist.image_url && isTrustedArtworkUrl(artist.image_url) ? artist.image_url : null
+    const billingNote = `Billed: headlined ${billing.Headliner} · support ${billing.Support} · local support ${billing.Local}`
+
     content = (
       <>
-        <header className="entity-header">
-          {artist.image_url && isTrustedArtworkUrl(artist.image_url) ? (
-            <Image src={artist.image_url} alt="" width={112} height={112} className="entity-art entity-art-round" />
-          ) : (
-            <div className="entity-art entity-art-round" aria-hidden="true"><Music className="size-8" /></div>
-          )}
-          <div className="min-w-0">
-            <p className="entity-kind">Artist</p>
-            <h1 className="series-title">{artist.artist_name}</h1>
-            <div className="entity-meta">
-              {artist.disambiguation && <span>{artist.disambiguation}</span>}
+        <EntityHeader
+          art={<EntityArt src={trustedArt} name={artist.artist_name} shape="round" />}
+          title={artist.artist_name}
+          meta={(
+            <>
+              <span>{['Artist', artist.disambiguation].filter(Boolean).join(' · ')}</span>
               {artist.is_active && <Badge variant="info">Tracked on Music</Badge>}
-            </div>
-          </div>
-        </header>
-        <div className="series-actions" role="group" aria-label="Artist actions">
-          {isSpotifyArtistUrl(artist.spotify_url) && (
-            <ActionButton asChild>
-              <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer"><SpotifyIcon />Open in Spotify</a>
-            </ActionButton>
+            </>
           )}
-          <ActionButton type="button" onClick={() => setEditing(true)}><Pencil aria-hidden="true" />Edit artist</ActionButton>
-          {profile?.is_admin && (
-            <ActionButton type="button" variant="outline" className="text-danger hover:bg-danger/10" onClick={() => { setDeleteError(''); setDeleting(true) }}>
-              <Trash2 aria-hidden="true" />Delete artist
-            </ActionButton>
+          actions={(
+            <EntityActions
+              label="Artist actions"
+              primary={isSpotifyArtistUrl(artist.spotify_url) && (
+                <ActionButton asChild>
+                  <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer">
+                    <SpotifyIcon />Open in Spotify
+                  </a>
+                </ActionButton>
+              )}
+              menu={[
+                { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
+                profile?.is_admin && {
+                  label: 'Delete artist',
+                  icon: <Trash2 aria-hidden="true" />,
+                  danger: true,
+                  onSelect: () => { setDeleteError(''); setDeleting(true) },
+                },
+              ]}
+            />
           )}
-        </div>
+          figures={<EntityFigures stats={stats} includeHistorical communityNote={billingNote} />}
+        />
 
-        <EntityStats stats={stats} extra={billingRows} includeHistorical />
-
-        <section aria-labelledby="artist-releases" className="series-section">
-          <h2 id="artist-releases" className="series-section-title">Recent releases</h2>
-          {releasesUnavailable
-            ? <p className="text-sm text-muted-foreground">Releases could not be loaded right now.</p>
-            : releases.length === 0
-              ? <p className="text-sm text-muted-foreground">
-                  {artist.is_active ? 'No releases in the last 13 weeks.' : 'Releases appear here for artists tracked on the Music page.'}
-                </p>
-              : <div className="entity-releases">{releases.map((release) => <ReleaseCard key={release.id} release={release} showTracklist />)}</div>}
-        </section>
-
-        <EntityShowSections shows={shows} isAdmin={profile?.is_admin ?? false}
-          patchShow={page.patchShow} refreshAttendance={page.refreshAttendance} onChanged={page.reload}
-          emptyText="No shows list this artist yet." />
+        <EntityShowSections
+          shows={shows}
+          isAdmin={profile?.is_admin ?? false}
+          patchShow={page.patchShow}
+          refreshAttendance={page.refreshAttendance}
+          onChanged={page.reload}
+          emptyText="No shows list this artist yet."
+          billingFor={(show) => artistShowBilling(show, artist.id)}
+          between={(
+            <section aria-labelledby="artist-releases" className="detail-section">
+              <div className="detail-section-head">
+                <h2 id="artist-releases">Recent releases</h2>
+              </div>
+              {releasesUnavailable
+                ? <p className="detail-quiet">Releases could not be loaded right now.</p>
+                : releases.length === 0
+                  ? <p className="detail-quiet">
+                      {artist.is_active ? 'No releases in the last 13 weeks.' : 'Releases appear here for artists tracked on the Music page.'}
+                    </p>
+                  : <div className="entity-releases">{releases.map((release) => <ReleaseCard key={release.id} release={release} showTracklist />)}</div>}
+            </section>
+          )}
+        />
       </>
     )
     dialogs = (

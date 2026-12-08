@@ -1,12 +1,14 @@
 'use client'
 
-// Shared parts of the artist and venue pages (Phase 6, DEC-137): loading the page payload through the member's session,
-// community and personal statistics, and the upcoming and past shows as the same ShowCard the Shows list uses.
-// Modelled on the series page (SeriesDetail).
+// Shared parts of the artist and venue pages (Phase 6, DEC-137; refreshed in MAINT-13B): loading the page payload
+// through the member's session, community and personal statistics as FigureGroups, and upcoming/past shows.
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { DetailBackLink } from '@/components/DetailBackLink'
+import { ShowHistory } from '@/components/detail/ShowHistory'
+import { FigureGroup, type Figure } from '@/components/ui/figure-group'
+import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { PWAFeatures } from '@/components/PWAFeatures'
@@ -19,7 +21,7 @@ import { useShowDensity } from '@/lib/hooks/use-show-density'
 import { fetchShowRsvps } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
 import { afterRsvp, type MyTicket } from '@/lib/tickets'
-import { formatUserTime } from '@/lib/time'
+import { formatBostonDate } from '@/lib/time'
 import type { CommunityStats, PersonalStats } from '@/lib/entity-stats'
 import type { RSVPSummary, Show } from '@/lib/types'
 import type { LucideIcon } from 'lucide-react'
@@ -74,7 +76,7 @@ export function EntityPageFrame({ children, dialogs, onRefresh }: { children: Re
   return (
     <main id="main-content" tabIndex={-1} className="show-page">
       <DetailBackLink />
-      <div className="show-detail">{children}</div>
+      <div className="show-detail detail-flow">{children}</div>
       {dialogs}
       <PWAFeatures onRefresh={onRefresh} />
     </main>
@@ -82,7 +84,22 @@ export function EntityPageFrame({ children, dialogs, onRefresh }: { children: Re
 }
 
 export function EntityLoading({ label }: { label: string }) {
-  return <div aria-label={label}><h1 className="sr-only">{label}</h1><ShowCardSkeleton /></div>
+  return (
+    <div aria-label={label} className="detail-flow">
+      <h1 className="sr-only">{label}</h1>
+      <div className="detail-header" aria-hidden="true">
+        <Skeleton className="detail-art" />
+        <div className="detail-identity space-y-2">
+          <Skeleton className="h-7 w-48 max-w-full rounded-chip" />
+          <Skeleton className="h-4 w-32 rounded-chip" />
+        </div>
+        <div className="detail-figures">
+          <Skeleton className="h-12 w-full rounded-control" />
+        </div>
+      </div>
+      <ShowCardSkeleton />
+    </div>
+  )
 }
 
 export function EntityMissing({ icon, noun }: { icon: LucideIcon; noun: string }) {
@@ -106,65 +123,89 @@ export function EntityError({ noun, onRetry }: { noun: string; onRetry: () => vo
   )
 }
 
-const plural = (count: number, one: string, many = one + 's') => `${count} ${count === 1 ? one : many}`
-const day = (iso: string | null) => (iso ? formatUserTime(iso, '') : '')
-
 /**
- * Community and personal statistics. Attendance is a past show with a Going RSVP; each show counts once. `extra`
- * adds rows (for example billing counts on an artist page).
+ * Community and personal statistics rendered as FigureGroups inside EntityHeader.
+ * Attendance is a past show with a Going RSVP; each show counts once.
  */
-export function EntityStats({ stats, extra, includeHistorical = false }: { stats: EntityStatsPayload; extra?: Array<[string, string]>; includeHistorical?: boolean }) {
+export function EntityFigures({
+  stats,
+  includeHistorical = false,
+  communityNote,
+}: {
+  stats: EntityStatsPayload
+  includeHistorical?: boolean
+  communityNote?: ReactNode
+}) {
   const { community, personal } = stats
-  const communityRows: Array<[string, string]> = [
-    ['Past shows', String(community.pastShows)],
-    ['Upcoming shows', String(community.upcomingShows)],
-    [includeHistorical ? 'People attended' : 'Members attended', String(community.membersAttended)],
-    ['Total attendances', String(community.attendances)],
-    ...(extra ?? []),
+  const personalFigures: Figure[] = [
+    { label: 'Attended', value: personal.attended },
+    ...(personal.firstAttended ? [{ label: 'First', value: formatBostonDate(personal.firstAttended), text: true }] : []),
+    ...(personal.lastAttended && personal.attended > 1 ? [{ label: 'Most recent', value: formatBostonDate(personal.lastAttended), text: true }] : []),
   ]
-  const personalRows: Array<[string, string]> = [
-    ['Attended', plural(personal.attended, 'show')],
-    ...(personal.firstAttended ? [['First', day(personal.firstAttended)] as [string, string]] : []),
-    ...(personal.lastAttended && personal.attended > 1 ? [['Most recent', day(personal.lastAttended)] as [string, string]] : []),
-    ['Upcoming', personal.upcomingGoing || personal.upcomingMaybe
-      ? [personal.upcomingGoing && `Going to ${personal.upcomingGoing}`, personal.upcomingMaybe && `Maybe ${personal.upcomingMaybe}`].filter(Boolean).join(' · ')
-      : 'No plans yet'],
-  ]
+  const plans = [
+    personal.upcomingGoing && `Going to ${personal.upcomingGoing}`,
+    personal.upcomingMaybe && `Maybe ${personal.upcomingMaybe}`,
+  ].filter(Boolean).join(' · ')
+
   return (
-    <div className="entity-stats">
-      <section aria-labelledby="entity-stats-community" className="entity-stats-group">
-        <h2 id="entity-stats-community" className="entity-stats-title">Community</h2>
-        <dl>{communityRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      </section>
-      <section aria-labelledby="entity-stats-personal" className="entity-stats-group">
-        <h2 id="entity-stats-personal" className="entity-stats-title">You</h2>
-        <dl>{personalRows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      </section>
-    </div>
+    <>
+      <FigureGroup
+        title="You"
+        figures={personalFigures}
+        note={`Upcoming: ${plans || 'no plans yet'}`}
+      />
+      <FigureGroup
+        title="Community"
+        note={communityNote}
+        figures={[
+          { label: 'Past shows', value: community.pastShows },
+          { label: 'Upcoming shows', value: community.upcomingShows },
+          { label: includeHistorical ? 'People attended' : 'Members attended', value: community.membersAttended },
+          { label: 'Total attendances', value: community.attendances },
+        ]}
+      />
+    </>
   )
 }
 
-/** Upcoming shows (soonest first), then past shows (most recent first), as ShowCards with the usual actions. */
-export function EntityShowSections({ shows, isAdmin, patchShow, refreshAttendance, onChanged, emptyText }: {
+/** Upcoming shows (soonest first), optional middle section (e.g. releases), then compact year-grouped past history. */
+export function EntityShowSections({
+  shows,
+  isAdmin,
+  patchShow,
+  refreshAttendance,
+  onChanged,
+  emptyText,
+  between,
+  billingFor,
+}: {
   shows: LoadedShow[]
   isAdmin: boolean
   patchShow: (showId: string, change: (show: LoadedShow) => LoadedShow) => void
   refreshAttendance: (showId: string) => Promise<void>
   onChanged: () => void
   emptyText: string
+  between?: ReactNode
+  billingFor?: (show: LoadedShow) => string | null
 }) {
   const router = useRouter()
   const { showToast } = useToast()
   const mounted = useIsClient()
   const [isCompact] = useShowDensity()
   const management = useShowManagement({ onChanged })
+  const upcomingId = useId()
   const upcoming = shows.filter((show) => !hasShowStarted(show.date_time))
-  const past = shows.filter((show) => hasShowStarted(show.date_time)).reverse()
+  const past = shows.filter((show) => hasShowStarted(show.date_time))
 
-  const card = (show: LoadedShow) => (
+  const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4') => (
     <ShowCard
       key={show.id}
-      show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)} compact={mounted && isCompact}
+      show={show}
+      rsvps={show.rsvps}
+      isPast={hasShowStarted(show.date_time)}
+      compact={compact}
+      headingLevel={headingLevel}
+      billing={billingFor?.(show) ?? null}
       isAdmin={isAdmin}
       detailHref={showPath(show.id)}
       onEdit={management.editShow}
@@ -181,18 +222,21 @@ export function EntityShowSections({ shows, isAdmin, patchShow, refreshAttendanc
 
   return (
     <>
-      {shows.length === 0 && <p className="text-sm text-muted-foreground">{emptyText}</p>}
+      {shows.length === 0 && <p className="detail-quiet">{emptyText}</p>}
       {upcoming.length > 0 && (
-        <section aria-labelledby="entity-upcoming" className="series-section">
-          <h2 id="entity-upcoming" className="series-section-title">Upcoming shows</h2>
-          <div className="show-list">{upcoming.map(card)}</div>
+        <section aria-labelledby={upcomingId} className="detail-section">
+          <div className="detail-section-head">
+            <h2 id={upcomingId}>Upcoming shows</h2>
+          </div>
+          <div className="show-list">{upcoming.map((show) => card(show, mounted && isCompact, 'h3'))}</div>
         </section>
       )}
+      {between}
       {past.length > 0 && (
-        <section aria-labelledby="entity-past" className="series-section">
-          <h2 id="entity-past" className="series-section-title">Past shows</h2>
-          <div className="show-list">{past.map(card)}</div>
-        </section>
+        <ShowHistory
+          shows={past}
+          renderShow={(show) => card(show, true, 'h4')}
+        />
       )}
       {management.dialogs}
     </>

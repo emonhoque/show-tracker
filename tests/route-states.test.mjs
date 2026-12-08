@@ -1017,8 +1017,17 @@ test('Show page: loading, missing, error with retry, and the Detailed card as th
   })
 })
 
-test('Series page: missing and empty states, chronological dates split into Past and Upcoming, per-date removal, admin-only delete', async (t) => {
+test('Series page: missing and empty states, upcoming-first order, More actions menu, admin-only delete', async (t) => {
   const seriesUrl = `/api/series/${SERIES_A.id}`
+  const doc = () => globalThis.document
+  const win = () => doc().defaultView
+  const openGroupMenu = async (view) => {
+    const trigger = view.container.querySelector('button[aria-label="More group actions"]')
+    assert.ok(trigger, 'More group actions menu trigger')
+    await act(async () => { trigger.dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    await view.settle()
+    return [...doc().querySelectorAll('[role="menu"] [role="menuitem"]')].map((node) => node.textContent.trim())
+  }
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ error: 'Group not found' }, 404) }, async (view) => {
     assert.match(view.text(), /This group doesn.t exist/)
   })
@@ -1026,27 +1035,27 @@ test('Series page: missing and empty states, chronological dates split into Past
     assert.equal(view.container.querySelector('h1').textContent, 'Winter Tour')
     assert.match(view.text(), /No shows yet/)
     assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Add show'))
-    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Add existing shows'))
+    const menuLabels = await openGroupMenu(view)
+    assert.deepEqual(menuLabels, ['Add existing shows', 'Edit group'])
   })
   const dates = [
     listShow('10000000-0000-4000-8000-000000000e01', 'Opening Night', '05', { date_time: '2020-01-05T01:00:00Z', myStatus: 'going' }),
     listShow('10000000-0000-4000-8000-000000000e02', 'Closing Night', '20', { myStatus: 'going', myTicket: { status: 'secured' } }),
   ]
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }) }, async (view) => {
-    const headings = [...view.container.querySelectorAll('h2.series-section-title')].map((node) => node.textContent)
-    assert.deepEqual(headings, ['Past shows', 'Upcoming shows'], 'past first, then upcoming: one chronological order')
-    assert.deepEqual(cards(view), ['Opening Night', 'Closing Night'])
-    assert.match(view.text(), /Tour · 2 stops · 1 upcoming show, 1 past show/)
-    assert.match(view.text(), /You attended 1/)
-    assert.match(view.text(), /Tickets secured for 1 of 1/)
+    const headings = [...view.container.querySelectorAll('.detail-section-head > h2')].map((node) => node.textContent)
+    assert.deepEqual(headings, ['Next stops', 'Past stops'], 'upcoming first, then past history')
+    assert.deepEqual(cards(view), ['Closing Night', 'Opening Night'])
+    assert.match(view.text(), /Tickets secured/)
+    assert.match(view.text(), /1 of 1/)
     assert.ok(!view.has('.series-date, .series-date-actions'), 'no standalone Remove button or spacing wrapper beneath the cards')
     assert.ok(![...view.container.querySelectorAll('button')].some((button) => /Remove from group/.test(button.textContent)), 'the action lives in each card\'s overflow menu')
-    assert.ok(![...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Delete group'), 'delete is for administrators only')
+    assert.deepEqual(await openGroupMenu(view), ['Add existing shows', 'Edit group'], 'delete is for administrators only')
     assert.ok(![...view.container.querySelectorAll('a.show-series-link')].length, 'the page itself already names the series')
   })
   const adminProfile = json({ ...profile, is_admin: true })
   await mount(t, seriesPageComponent, { [seriesUrl]: json({ series: SERIES_A, shows: dates }), '/api/profile': adminProfile }, async (view) => {
-    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Delete group'))
+    assert.deepEqual(await openGroupMenu(view), ['Add existing shows', 'Edit group', 'Delete group'])
   })
 })
 
@@ -1060,7 +1069,10 @@ test('Series page: Remove from group lives in the card overflow menu (past and u
   const detach = (id) => `${seriesUrl}/shows/${id}`
   const doc = () => globalThis.document
   const win = () => doc().defaultView
+  const press = async (view, node) => { await act(async () => { node.dispatchEvent(new (win().MouseEvent)('click', { bubbles: true })) }); await view.settle() }
   const openMenu = async (view, title) => {
+    const expand = view.container.querySelector(`button[aria-label="Expand ${title}"]`)
+    if (expand) await press(view, expand)
     const trigger = view.container.querySelector(`button[aria-label="More options for ${title}"]`)
     assert.ok(trigger, `the overflow menu of ${title}`)
     await act(async () => { trigger.dispatchEvent(new (win().KeyboardEvent)('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
@@ -1068,7 +1080,6 @@ test('Series page: Remove from group lives in the card overflow menu (past and u
     return [...doc().querySelectorAll('[role="menu"] [role="menuitem"]')]
   }
   const removeItem = (items) => items.find((item) => item.textContent.trim() === 'Remove from group')
-  const press = async (view, node) => { await act(async () => { node.dispatchEvent(new (win().MouseEvent)('click', { bubbles: true })) }); await view.settle() }
   const dialogButton = (label) => [...doc().querySelectorAll('[role="dialog"] button')].find((button) => button.textContent.trim() === label)
 
   // Both a past and an upcoming date offer it, keyboard-operable (Enter on the trigger), distinct from the destructive Delete.
@@ -1100,7 +1111,7 @@ test('Series page: Remove from group lives in the card overflow menu (past and u
     assert.match(doc().querySelector('[role="dialog"]').textContent, /Remove from group\?.*Opening Night.*stays in Shows/s)
     await press(view, dialogButton('Cancel'))
     assert.deepEqual(requests, [], 'Cancel sends no request')
-    assert.deepEqual(cards(view), ['Opening Night', 'Closing Night'])
+    assert.deepEqual(cards(view), ['Closing Night', 'Opening Night'])
 
     await press(view, removeItem(await openMenu(view, 'Opening Night')))
     await press(view, dialogButton('Remove'))
@@ -1116,7 +1127,7 @@ test('Series page: Remove from group lives in the card overflow menu (past and u
     await press(view, removeItem(await openMenu(view, 'Closing Night')))
     await press(view, dialogButton('Remove'))
     assert.match(doc().querySelector('[role="dialog"]').textContent, /Not allowed/)
-    assert.deepEqual(cards(view), ['Opening Night', 'Closing Night'], 'the show is preserved')
+    assert.deepEqual(cards(view), ['Closing Night', 'Opening Night'], 'the show is preserved')
     assert.equal(view.requests.filter((path) => path === seriesUrl).length, before, 'no reload after a failure')
   })
 })
@@ -2238,4 +2249,112 @@ test('Search: the global header owns the entry point across shell pages without 
   for (const file of ['app/shows/page.tsx', 'components/ReleasesFeed.tsx', 'components/ProfileShell.tsx', 'components/ui/page-title-bar.tsx', 'components/home/HomeDashboard.tsx']) {
     assert.doesNotMatch(source(file), /GlobalSearch/, file)
   }
+})
+
+// ---- MAINT-13B: ShowHistory grouping/limit, action promotion, Member profile and My Shows -------------------------
+
+test('MAINT-13B: groupPastShows orders newest first, limits to 6, and preserves full year totals', async () => {
+  const { PAST_SHOW_PREVIEW, groupPastShows } = await import(new URL('components/detail/ShowHistory.tsx', root).href)
+  assert.equal(PAST_SHOW_PREVIEW, 6)
+  const shows = [
+    { id: '1', date_time: '2025-11-10T01:00:00Z' },
+    { id: '2', date_time: '2026-01-01T04:00:00Z' }, // Dec 31, 2025 Eastern
+    ...Array.from({ length: 7 }, (_, i) => ({ id: `2026-${i}`, date_time: `2026-0${i + 2}-15T01:00:00Z` })),
+  ]
+  const preview = groupPastShows(shows, false)
+  assert.equal(preview.hasMore, true)
+  assert.equal(preview.totalCount, 9)
+  assert.equal(preview.groups.length, 1, 'preview shows only the 6 newest (all in 2026)')
+  assert.equal(preview.groups[0].year, 2026)
+  assert.equal(preview.groups[0].shows.length, 6)
+  assert.equal(preview.groups[0].totalCount, 7, 'year count reflects all 7 shows in 2026, not only the 6 visible')
+  assert.equal(preview.groups[0].shows[0].id, '2026-6', 'newest show first')
+
+  const expanded = groupPastShows(shows, true)
+  assert.deepEqual(expanded.groups.map((g) => [g.year, g.shows.length, g.totalCount]), [[2026, 7, 7], [2025, 2, 2]])
+})
+
+test('MAINT-13B: splitEntityActions promotes the first non-destructive menu action only when no primary action exists', async () => {
+  const { splitEntityActions } = await import(new URL('components/detail/EntityActions.tsx', root).href)
+  const edit = { label: 'Edit artist', danger: false }
+  const del = { label: 'Delete artist', danger: true }
+  assert.deepEqual(splitEntityActions(true, [edit, del]), { promoted: null, menuItems: [edit, del] })
+  assert.deepEqual(splitEntityActions(false, [edit, del]), { promoted: edit, menuItems: [del] })
+  assert.deepEqual(splitEntityActions(false, [edit]), { promoted: edit, menuItems: [] })
+  assert.deepEqual(splitEntityActions(false, [del]), { promoted: null, menuItems: [del] })
+  assert.deepEqual(splitEntityActions(false, [false, null, edit]), { promoted: edit, menuItems: [] })
+})
+
+test('MAINT-13B: MemberProfileView shows visible badge count, omits 0 on unavailable read, limits history to 12 and updates period figures', async (t) => {
+  const { MemberProfileView } = await import(new URL('components/MemberProfileView.tsx', root).href)
+  const mkBadges = (n) => Array.from({ length: n }, (_, i) => ({
+    id: `b${i}`, artworkKey: 'shows_1', name: `Badge ${i + 1}`, description: `Desc ${i + 1}`,
+    years: i === 0 ? [2026] : [], secret: false, recordedAt: '2026-06-01T00:00:00Z',
+  }))
+  const mkHistory = (n) => Array.from({ length: n }, (_, i) => ({
+    id: `h${i}`, title: `Show ${i + 1}`, date_time: `2026-${String(12 - (i % 12)).padStart(2, '0')}-10T01:00:00Z`,
+    venue: 'Venue', city: 'Boston', venue_id: null, year: i < 10 ? 2026 : 2025,
+  }))
+  const data = {
+    profile: { id: 'u1', displayName: 'Rowan', avatarUrl: null, username: 'rowan', bio: 'Front row.' },
+    stats: {
+      years: [2026, 2025],
+      allTime: { shows: 14, uniqueArtists: 9, uniqueVenues: 4 },
+      byYear: {
+        2026: { shows: 10, uniqueArtists: 7, uniqueVenues: 3 },
+        2025: { shows: 4, uniqueArtists: 3, uniqueVenues: 2 },
+      },
+    },
+    upcoming: [],
+    history: mkHistory(14),
+    badges: mkBadges(5),
+    unavailable: [],
+  }
+  await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data, isOwner: false }) }), {}, async (view) => {
+    assert.match(view.text(), /5 earned/)
+    assert.ok([...view.container.querySelectorAll('button')].some((b) => b.textContent.trim() === 'View all badges (5)'))
+    assert.equal(view.container.querySelectorAll('.detail-rows > li').length, 12, 'preview shows 12 history rows')
+    await view.click('Show all 14')
+    assert.equal(view.container.querySelectorAll('.detail-rows > li').length, 14)
+    await view.click('2025')
+    assert.match(view.text(), /Attended in 2025/)
+    assert.match(view.text(), /History · 2025/)
+  })
+  const failedBadges = { ...data, badges: [], unavailable: ['badges'] }
+  await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data: failedBadges, isOwner: false }) }), {}, async (view) => {
+    assert.doesNotMatch(view.text(), /0 earned/, 'never show 0 for an unavailable badge read')
+    assert.match(view.text(), /Badges could not be loaded right now\./)
+  })
+})
+
+test('MAINT-13B: My Shows links to community profile, labels private spending, and shows month-only Past headings', async (t) => {
+  const memberProfile = { ...profile, username: 'fixture_user' }
+  const costShow = (id, title, date_time) => ({
+    id, title, date_time, venue: 'Fixture Hall', city: 'Boston',
+    show_artists: [], costs: [], total_cents: 0, my_status: 'going', rsvps: { going: [], maybe: [], not_going: [] },
+  })
+  await mount(t, page('app/my-profile/page.tsx'), {
+    '/api/profile': json(memberProfile),
+    '/api/costs/summary': json({
+      year: 2026, total_spend: 50, total_shows_with_costs: 1, total_attended_shows: 1,
+      attended_shows_with_costs: 1, attended_spend: 50, average_per_show: 50,
+      spend_by_category: [], most_expensive_show: null, cheapest_show: null, cost_per_artist: null,
+    }),
+    '/api/costs/shows': json({
+      upcoming: [costShow('10000000-0000-4000-8000-0000000000c1', 'Next Night', '2099-04-10T01:00:00Z')],
+      past: [
+        costShow('10000000-0000-4000-8000-0000000000c2', 'March Two', '2026-03-20T01:00:00Z'),
+        costShow('10000000-0000-4000-8000-0000000000c3', 'March One', '2026-03-05T01:00:00Z'),
+        costShow('10000000-0000-4000-8000-0000000000c4', 'January One', '2026-01-15T01:00:00Z'),
+      ],
+    }),
+  }, async (view) => {
+    const link = view.container.querySelector('a[href="/members/fixture_user"]')
+    assert.ok(link && /See your community profile/.test(link.textContent))
+    assert.match(view.text(), /Only you can see your spending\./)
+    const sectionCounts = [...view.container.querySelectorAll('.detail-section-head .detail-count')].map((n) => n.textContent.trim())
+    assert.deepEqual(sectionCounts, ['1', '3'], 'overall Upcoming and Past counts retained')
+    const monthHeadings = [...view.container.querySelectorAll('h3.detail-ledger-month')].map((n) => n.textContent.trim())
+    assert.deepEqual(monthHeadings, ['March', 'January'], 'month headings show only month names in API order')
+  })
 })

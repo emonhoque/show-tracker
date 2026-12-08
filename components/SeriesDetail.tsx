@@ -1,32 +1,35 @@
 'use client'
 
-// The dedicated series page (/series/[uuid], P5-14 to P5-17, DEC-130): the series, a summary of its dates, and every
-// date as the same ShowCard the Shows list and the show page use, in date order with Past dates separated from
-// upcoming ones. Series management (edit, add existing shows, add a date, remove a date) is open to every member;
-// deleting the series is administrator-only (decided by the database). Deleting a series never deletes its shows.
+// The dedicated series page (/series/[uuid], P5-14 to P5-17, DEC-130; refreshed in MAINT-13B):
+// shared tinted header, actions menu, figure groups, upcoming-first (or chronological festival days),
+// and compact year-grouped past history.
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Layers, Pencil, Plus, Trash2, ListPlus } from 'lucide-react'
+import { Layers, ListPlus, Pencil, Plus, Route, Tent, Trash2 } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
+import { EntityActions } from '@/components/detail/EntityActions'
+import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
+import { ShowHistory } from '@/components/detail/ShowHistory'
+import { EntityLoading } from '@/components/EntityPage'
 import { ActionButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { FigureGroup } from '@/components/ui/figure-group'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { AddShowModal } from '@/components/AddShowModal'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { SeriesAddShowsDialog } from '@/components/SeriesAddShowsDialog'
-import { SeriesArtwork } from '@/components/SeriesArtwork'
 import { SeriesDialog } from '@/components/SeriesDialog'
 import { ShowCard } from '@/components/ShowCard'
-import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
 import { seriesArtwork, seriesCountLabel, seriesTypeLabel, summarizeSeries } from '@/lib/series'
+import { showDay } from '@/lib/show-calendar'
 import { fetchShowRsvps } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
 import { afterRsvp, type MyTicket } from '@/lib/tickets'
@@ -39,6 +42,18 @@ type State =
   | { phase: 'missing' }
   | { phase: 'error' }
 
+const TYPE_ICON = { tour: Route, festival: Tent, other: Layers } as const
+
+function formatFestivalDay(dayIso: string, currentYear: string): string {
+  return new Date(`${dayIso}T00:00:00Z`).toLocaleDateString('en-US', {
+    weekday: 'long',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+    ...(dayIso.startsWith(currentYear) ? {} : { year: 'numeric' }),
+  })
+}
+
 export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const mounted = useIsClient()
   const router = useRouter()
@@ -50,6 +65,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const [editingSeries, setEditingSeries] = useState(false)
   const [addingExisting, setAddingExisting] = useState(false)
   const [addDate, setAddDate] = useState<{ key: number; startFrom: Show | null } | null>(null)
+  const [addDateKey, setAddDateKey] = useState(1)
   const [removing, setRemoving] = useState<Show | null>(null)
   const [removeError, setRemoveError] = useState('')
   const [deletingSeries, setDeletingSeries] = useState(false)
@@ -124,7 +140,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   let content
   let dialogs = null
   if (!mounted || state.phase === 'loading') {
-    content = <div aria-label="Loading group"><h1 className="sr-only">Loading group</h1><ShowCardSkeleton /></div>
+    content = <EntityLoading label="Loading group" />
   } else if (state.phase === 'missing') {
     content = (
       <>
@@ -143,26 +159,23 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     )
   } else {
     const { series, shows } = state
-    const summary = summarizeSeries(shows)
-    const past = shows.filter(show => hasShowStarted(show.date_time))
-    const upcoming = shows.filter(show => !hasShowStarted(show.date_time))
-    const facts = [
-      seriesTypeLabel(series.type),
-      seriesCountLabel(series.type, shows),
-      summary.count > 0 && `${summary.upcoming} upcoming show${summary.upcoming === 1 ? '' : 's'}, ${summary.past} past show${summary.past === 1 ? '' : 's'}`,
-      summary.span,
-      summary.places,
-    ].filter(Boolean).join(' · ')
-    const yours = [
-      summary.goingUpcoming > 0 && `You’re going to ${summary.goingUpcoming} show${summary.goingUpcoming === 1 ? '' : 's'}`,
-      summary.attended > 0 && `You attended ${summary.attended} show${summary.attended === 1 ? '' : 's'}`,
-      summary.goingUpcoming > 0 && `Tickets secured for ${summary.ticketsSecured} of ${summary.goingUpcoming}`,
-    ].filter(Boolean).join(' · ')
+    const orderedShows = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
+    const summary = summarizeSeries(orderedShows)
+    const past = orderedShows.filter(show => hasShowStarted(show.date_time))
+    const upcoming = orderedShows.filter(show => !hasShowStarted(show.date_time))
+    const TypeIcon = TYPE_ICON[series.type ?? 'other'] ?? Layers
+    const typeLabel = seriesTypeLabel(series.type)
+    const [count, countUnit = 'shows'] = seriesCountLabel(series.type, orderedShows).split(' ')
+    const countHeading = countUnit[0].toUpperCase() + countUnit.slice(1)
+    const unit = series.type === 'tour' ? 'stop' : 'show'
+    const metaSpan = [summary.span, summary.places].filter(Boolean).join(' · ')
+    const currentYear = showDay(new Date()).slice(0, 4)
+    const festivalDays = series.type === 'festival' ? [...new Set(orderedShows.map(show => showDay(show.date_time)))] : []
 
-    const card = (show: LoadedShow) => (
+    const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4') => (
       <ShowCard
         key={show.id}
-        show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)} compact={isCompact} hideSeries
+        show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)} compact={compact} headingLevel={headingLevel} hideSeries
         isAdmin={profile?.is_admin ?? false}
         detailHref={showPath(show.id)}
         onEdit={management.editShow}
@@ -180,41 +193,93 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
 
     content = (
       <>
-        <header className="series-header">
-          <SeriesArtwork src={seriesArtwork(series, shows)} className="series-header-art" />
-          <div className="min-w-0">
-            <h1 className="series-title">{series.name}</h1>
-            {series.description && <p className="series-description">{series.description}</p>}
-            <p className="series-facts">{facts}</p>
-            {yours && <p className="series-facts">{yours}</p>}
-          </div>
-        </header>
-        <div className="series-actions" role="group" aria-label="Group actions">
-          <ActionButton type="button" onClick={() => setAddDate({ key: Date.now(), startFrom: shows.at(-1) ?? null })}><Plus aria-hidden="true" />Add show</ActionButton>
-          <ActionButton type="button" onClick={() => setAddingExisting(true)}><ListPlus aria-hidden="true" />Add existing shows</ActionButton>
-          <ActionButton type="button" onClick={() => setEditingSeries(true)}><Pencil aria-hidden="true" />Edit group</ActionButton>
-          {profile?.is_admin && (
-            <ActionButton type="button" variant="outline" className="text-danger hover:bg-danger/10" onClick={() => { setDeleteError(''); setDeletingSeries(true) }}>
-              <Trash2 aria-hidden="true" />Delete group
-            </ActionButton>
+        <EntityHeader
+          art={<EntityArt src={seriesArtwork(series, orderedShows)} name={series.name} shape="poster" />}
+          title={series.name}
+          meta={(
+            <>
+              <span className="detail-kind"><TypeIcon aria-hidden="true" />{typeLabel}</span>
+              {metaSpan && <span>{metaSpan}</span>}
+            </>
           )}
-        </div>
-        {shows.length === 0 ? (
+          description={series.description}
+          actions={(
+            <EntityActions
+              label="Group actions"
+              primary={(
+                <ActionButton type="button" onClick={() => { setAddDateKey(k => k + 1); setAddDate({ key: addDateKey, startFrom: orderedShows.at(-1) ?? null }) }}>
+                  <Plus aria-hidden="true" />Add show
+                </ActionButton>
+              )}
+              menu={[
+                { label: 'Add existing shows', icon: <ListPlus aria-hidden="true" />, onSelect: () => setAddingExisting(true) },
+                { label: 'Edit group', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditingSeries(true) },
+                profile?.is_admin && {
+                  label: 'Delete group',
+                  icon: <Trash2 aria-hidden="true" />,
+                  danger: true,
+                  onSelect: () => { setDeleteError(''); setDeletingSeries(true) },
+                },
+              ]}
+            />
+          )}
+          figures={(
+            <>
+              <FigureGroup
+                title="You"
+                figures={[
+                  { label: 'Attended', value: summary.attended },
+                  { label: 'Going', value: summary.goingUpcoming },
+                  ...(summary.goingUpcoming > 0
+                    ? [{ label: 'Tickets secured', value: `${summary.ticketsSecured} of ${summary.goingUpcoming}`, text: true }]
+                    : []),
+                ]}
+              />
+              <FigureGroup
+                title={typeLabel}
+                figures={[
+                  { label: countHeading, value: count },
+                  { label: 'Upcoming shows', value: summary.upcoming },
+                  { label: 'Past shows', value: summary.past },
+                ]}
+              />
+            </>
+          )}
+        />
+
+        {orderedShows.length === 0 ? (
           <EmptyState icon={Layers} title="No shows yet"
             description="Add a new show, or add shows that already exist." />
+        ) : series.type === 'festival' ? (
+          festivalDays.map((day) => (
+            <section key={day} aria-labelledby={`series-day-${day}`} className="detail-section">
+              <div className="detail-section-head">
+                <h2 id={`series-day-${day}`}>{formatFestivalDay(day, currentYear)}</h2>
+              </div>
+              <div className="show-list">
+                {orderedShows
+                  .filter(show => showDay(show.date_time) === day)
+                  .map(show => card(show, hasShowStarted(show.date_time) || (mounted && isCompact), 'h3'))}
+              </div>
+            </section>
+          ))
         ) : (
           <>
-            {past.length > 0 && (
-              <section aria-labelledby="series-past" className="series-section">
-                <h2 id="series-past" className="series-section-title">Past shows</h2>
-                <div className="show-list">{past.map(card)}</div>
+            {upcoming.length > 0 && (
+              <section aria-labelledby="series-upcoming" className="detail-section">
+                <div className="detail-section-head">
+                  <h2 id="series-upcoming">{series.type === 'tour' ? 'Next stops' : 'Upcoming shows'}</h2>
+                </div>
+                <div className="show-list">{upcoming.map(show => card(show, mounted && isCompact, 'h3'))}</div>
               </section>
             )}
-            {upcoming.length > 0 && (
-              <section aria-labelledby="series-upcoming" className="series-section">
-                <h2 id="series-upcoming" className="series-section-title">Upcoming shows</h2>
-                <div className="show-list">{upcoming.map(card)}</div>
-              </section>
+            {past.length > 0 && (
+              <ShowHistory
+                shows={past}
+                unit={unit}
+                title={series.type === 'tour' ? 'Past stops' : 'Past shows'}
+                renderShow={show => card(show, true, 'h4')}
+              />
             )}
           </>
         )}
@@ -240,7 +305,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           confirmLabel="Remove" tone="default" error={removeError} onConfirm={() => void removeFromSeries()} />
         <ConfirmDialog open={deletingSeries} onOpenChange={setDeletingSeries}
           title="Delete this group?"
-          description={`“${series.name}” will be deleted. Its ${shows.length} show${shows.length === 1 ? ' is' : 's are'} kept, and attendance, expenses, badges and show counts do not change.`}
+          description={`“${series.name}” will be deleted. Its ${orderedShows.length} show${orderedShows.length === 1 ? ' is' : 's are'} kept, and attendance, expenses, badges and show counts do not change.`}
           confirmLabel="Delete group" loadingLabel="Deleting…" loading={deleteBusy} error={deleteError}
           onConfirm={() => void deleteSeries()} />
       </>
@@ -250,7 +315,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   return (
     <main id="main-content" tabIndex={-1} className="show-page">
       <DetailBackLink />
-      <div className="show-detail">{content}</div>
+      <div className="show-detail detail-flow">{content}</div>
       {dialogs}
       {management.dialogs}
       <PWAFeatures onRefresh={reload} />

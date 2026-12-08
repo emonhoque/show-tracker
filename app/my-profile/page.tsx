@@ -1,16 +1,18 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { Fragment, useState, useEffect, useCallback } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
-import { DollarSign, ChevronDown, CalendarDays, History } from 'lucide-react'
+import { DollarSign, ChevronDown, CalendarDays, Users } from 'lucide-react'
 import {
   type CostsSummary,
   type ShowWithCosts,
 } from '@/lib/costs'
 import { ShowCostsCard } from '@/components/CostsComponents'
+import { memberPath } from '@/lib/entities'
 import { showYear } from '@/lib/show-calendar'
 import {
   FinancialPrivacyProvider,
@@ -24,9 +26,12 @@ import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { Spinner } from '@/components/ui/spinner'
+import '@/components/detail/detail.css'
 import './my-shows.css'
 
 interface Profile {
+  id: string
+  username: string | null
   display_name: string
   avatar_url: string | null
   is_admin: boolean
@@ -34,6 +39,9 @@ interface Profile {
 
 const fmtUSD = (value: number) =>
   '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+const easternMonth = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-US', { month: 'long', timeZone: 'America/New_York' })
 
 export default function MyShowsPage() {
   // Spending is concealed by default on every visit; the provider's state
@@ -119,6 +127,12 @@ function MyShowsContent() {
         {/* Year selector -- sits above the concert history it filters on desktop */}
         <div className="my-shows-years">
           <YearSelector years={generateYearOptions()} value={selectedYear} onValueChange={setSelectedYear} />
+          <p className="my-shows-community">
+            <Users aria-hidden="true" />
+            <Link href={memberPath({ userId: profile.id, username: profile.username })} className="my-shows-community-link">
+              See your community profile
+            </Link>
+          </p>
         </div>
 
         {/* Spending summary -- redesigned hierarchy (hero total, then
@@ -152,6 +166,7 @@ function MyShowsContent() {
               </div>
 
               <div id="spending-panel-body" className={`spending-panel-body lg:flex ${spendingOpen ? 'flex' : 'hidden'}`}>
+                <p className="text-xs text-muted-foreground">Only you can see your spending.</p>
                 <div>
                   <div className="spending-hero-value">
                     <PrivateValue size="hero">{fmtUSD(summary.total_spend)}</PrivateValue>
@@ -273,42 +288,50 @@ function MyShowsContent() {
             <>
               {/* Upcoming Shows */}
               {upcoming.length > 0 && (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <CalendarDays className="w-4 h-4 text-primary" />
-                    <h2 className="text-lg font-semibold text-foreground">
-                      Upcoming ({upcoming.length})
-                    </h2>
+                <section className="detail-section" aria-labelledby="my-shows-upcoming">
+                  <div className="detail-section-head">
+                    <h2 id="my-shows-upcoming">Upcoming</h2>
+                    <span className="detail-count">{upcoming.length}</span>
                   </div>
-                  {upcoming.map(show => (
-                    <ShowCostsCard
-                      key={show.id}
-                      show={show}
-                      isPast={false}
-                      onCostsChanged={fetchData}
-                    />
-                  ))}
-                </div>
+                  <div className="detail-ledger">
+                    {upcoming.map(show => (
+                      <ShowCostsCard
+                        key={show.id}
+                        show={show}
+                        isPast={false}
+                        onCostsChanged={fetchData}
+                      />
+                    ))}
+                  </div>
+                </section>
               )}
 
               {/* Past Shows */}
               {past.length > 0 && (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <History className="w-4 h-4 text-muted-foreground" />
-                    <h2 className="text-lg font-semibold text-foreground">
-                      Past ({past.length})
-                    </h2>
+                <section className="detail-section" aria-labelledby="my-shows-past">
+                  <div className="detail-section-head">
+                    <h2 id="my-shows-past">Past</h2>
+                    <span className="detail-count">{past.length}</span>
                   </div>
-                  {past.map(show => (
-                    <ShowCostsCard
-                      key={show.id}
-                      show={show}
-                      isPast={true}
-                      onCostsChanged={fetchData}
-                    />
-                  ))}
-                </div>
+                  <div className="detail-ledger">
+                    {[...new Set(past.map(show => easternMonth(show.date_time)))].map(monthLabel => {
+                      const monthShows = past.filter(show => easternMonth(show.date_time) === monthLabel)
+                      return (
+                        <Fragment key={monthLabel}>
+                          <h3 className="detail-ledger-month">{monthLabel}</h3>
+                          {monthShows.map(show => (
+                            <ShowCostsCard
+                              key={show.id}
+                              show={show}
+                              isPast={true}
+                              onCostsChanged={fetchData}
+                            />
+                          ))}
+                        </Fragment>
+                      )
+                    })}
+                  </div>
+                </section>
               )}
             </>
           )}

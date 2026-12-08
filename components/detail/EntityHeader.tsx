@@ -1,0 +1,128 @@
+'use client'
+
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import Image from 'next/image'
+import { ActionButton } from '@/components/ui/button'
+import { entityMonogram } from '@/lib/entities'
+import { useMediaQuery } from '@/lib/hooks/browser-state'
+import './detail.css'
+
+export function EntityArt({
+  src,
+  name,
+  shape,
+}: {
+  src?: string | null
+  name: string
+  shape: 'round' | 'square' | 'poster'
+}) {
+  return <EntityArtInner key={src ?? ''} src={src ?? null} name={name} shape={shape} />
+}
+
+function EntityArtInner({
+  src,
+  name,
+  shape,
+}: {
+  src: string | null
+  name: string
+  shape: 'round' | 'square' | 'poster'
+}) {
+  const [failed, setFailed] = useState(false)
+  const valid = Boolean(src) && !failed
+
+  return (
+    <div className="detail-art" data-shape={shape} aria-hidden="true">
+      {valid && src ? (
+        <Image
+          src={src}
+          alt=""
+          fill
+          sizes="(max-width: 759px) 72px, 160px"
+          className="object-cover"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="detail-monogram">{entityMonogram(name)}</span>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Clamps long descriptions to four lines below 760px, rendering the Read more / Show less toggle
+ * only when text is actually truncated below 760px.
+ */
+function Description({ text }: { text: string }) {
+  const id = useId()
+  const ref = useRef<HTMLParagraphElement>(null)
+  const mobile = useMediaQuery('(max-width: 759.98px)')
+  const [open, setOpen] = useState(false)
+  const [clamped, setClamped] = useState(false)
+
+  useEffect(() => {
+    const element = ref.current
+    if (!element || open || !mobile) return
+    const check = () => setClamped(element.scrollHeight > element.clientHeight + 1)
+    check()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(check)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [open, text, mobile])
+
+  const showControl = mobile && (clamped || open)
+
+  return (
+    <div className="detail-about">
+      <p id={id} ref={ref} className="detail-description" data-open={open ? '' : undefined}>
+        {text}
+      </p>
+      {showControl && (
+        <ActionButton
+          type="button"
+          variant="ghost"
+          className="-ms-3"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen((current) => !current)}
+        >
+          {open ? 'Show less' : 'Read more'}
+        </ActionButton>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Shared tinted header for artist, venue, event group and community member detail pages (MAINT-13B).
+ * DOM order: art, identity (h1, meta), description, actions, figures.
+ */
+export function EntityHeader({
+  art,
+  title,
+  meta,
+  description,
+  actions,
+  figures,
+}: {
+  art: ReactNode
+  title: string
+  meta: ReactNode
+  description?: string | null
+  actions?: ReactNode
+  figures?: ReactNode
+}) {
+  return (
+    <header className="detail-header" data-figures={figures ? '' : undefined}>
+      {art}
+      <div className="detail-identity">
+        <h1 className="detail-title">{title}</h1>
+        <div className="detail-meta">{meta}</div>
+      </div>
+      {description && <Description key={description} text={description} />}
+      {actions && <div className="detail-actions">{actions}</div>}
+      {figures && <div className="detail-figures">{figures}</div>}
+    </header>
+  )
+}

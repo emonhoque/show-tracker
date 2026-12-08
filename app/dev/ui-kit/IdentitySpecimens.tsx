@@ -1,14 +1,19 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
+import { ExternalLink, Pencil, Trash2 } from 'lucide-react'
 import { ArtistsSeen, type AttendanceRequest } from '@/components/ArtistsSeen'
-import { EntityStats } from '@/components/EntityPage'
+import { EntityFigures } from '@/components/EntityPage'
 import { MemberIdentity } from '@/components/MemberIdentity'
 import { ReleaseCard } from '@/components/ReleaseCard'
 import { ShowArtistsManager } from '@/components/ShowArtistsManager'
 import { ShowLineup } from '@/components/ShowLineup'
 import { UsernameField } from '@/components/UsernameField'
 import { VenueField, type VenueValue } from '@/components/VenueField'
+import { EntityActions } from '@/components/detail/EntityActions'
+import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
+import { Badge } from '@/components/ui/badge'
+import { ActionButton } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import type { Release, ShowArtist } from '@/lib/types'
 import '@/app/shows/shows.css'
@@ -99,13 +104,32 @@ export function IdentitySpecimens() {
         <UsernameField value={username} onChange={setUsername} current="sample_member" />
       </Specimen>
 
-      <Specimen label="Artist and venue statistics" className="max-w-3xl">
-        <EntityStats
-          stats={{
-            community: { pastShows: 7, upcomingShows: 2, membersAttended: 4, attendances: 11 },
-            personal: { attended: 3, firstAttended: '2024-03-09T00:00:00Z', lastAttended: '2026-10-02T00:00:00Z', upcomingGoing: 1, upcomingMaybe: 1 },
-          }}
-          extra={[['As headliner', '5']]}
+      <Specimen label="Entity detail header, actions and statistics (monogram, primary + More menu, FigureGroups)" className="max-w-4xl">
+        <EntityHeader
+          art={<EntityArt name="The Sample Act" shape="round" />}
+          title="The Sample Act"
+          meta={<><span>Artist · Boston</span><Badge variant="info">Tracked on Music</Badge></>}
+          description="Shared tinted header with monogram fallback, overflow menu and FigureGroup columns."
+          actions={(
+            <EntityActions
+              label="Artist actions"
+              primary={<ActionButton type="button"><ExternalLink aria-hidden="true" />Open link</ActionButton>}
+              menu={[
+                { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => {} },
+                { label: 'Delete artist', icon: <Trash2 aria-hidden="true" />, danger: true, onSelect: () => {} },
+              ]}
+            />
+          )}
+          figures={(
+            <EntityFigures
+              stats={{
+                community: { pastShows: 7, upcomingShows: 2, membersAttended: 4, attendances: 11 },
+                personal: { attended: 3, firstAttended: '2024-03-09T00:00:00Z', lastAttended: '2026-10-02T00:00:00Z', upcomingGoing: 1, upcomingMaybe: 1 },
+              }}
+              includeHistorical
+              communityNote="Billed: headlined 5 · support 2 · local support 0"
+            />
+          )}
         />
       </Specimen>
 

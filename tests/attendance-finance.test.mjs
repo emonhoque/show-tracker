@@ -884,6 +884,43 @@ test('financial privacy: amounts are concealed by default, including on a show c
   assert.ok(!renderToStaticMarkup(createElement(PrivateValue, null, '$100.00')).includes('100.00'))
 })
 
+test('ShowCostsCard accessibility: disclosure has aria-expanded/aria-controls and poster is a sibling button', async () => {
+  const { window, restore } = installDom()
+  const { act } = await import('react')
+  const { createRoot } = await import('react-dom/client')
+  try {
+    const root = createRoot(window.document.getElementById('root'))
+    await act(() => root.render(createElement(FinancialPrivacyProvider, null,
+      createElement(ShowCostsCard, {
+        isPast: true,
+        onCostsChanged() {},
+        show: {
+          id: sid(2), title: 'Poster Night', date_time: '2026-03-10T00:00:00Z', venue: 'V', city: 'C',
+          poster_url: '/poster.png',
+          show_artists: [],
+          costs: [],
+          total_cents: 0, my_status: 'going', rsvps: { going: [], maybe: [], not_going: [] },
+        },
+      }))))
+    const buttons = [...window.document.querySelectorAll('button')]
+    const posterBtn = buttons.find((b) => b.getAttribute('aria-label') === 'View poster for Poster Night')
+    const toggleBtn = buttons.find((b) => b.hasAttribute('aria-expanded'))
+    assert.ok(posterBtn, 'poster button has accessible name')
+    assert.ok(toggleBtn, 'disclosure button exposes aria-expanded')
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false')
+    assert.ok(!toggleBtn.contains(posterBtn) && !posterBtn.contains(toggleBtn), 'poster button is a sibling, never nested inside disclosure')
+    const panelId = toggleBtn.getAttribute('aria-controls')
+    assert.ok(panelId, 'disclosure button has aria-controls')
+    assert.equal(window.document.getElementById(panelId), null, 'details panel is absent until expanded')
+    await act(() => toggleBtn.click())
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true')
+    assert.ok(window.document.getElementById(panelId), 'expanded details match aria-controls')
+    await act(() => root.unmount())
+  } finally {
+    restore()
+  }
+})
+
 test('financial privacy: Reveal shows amounts, Hide conceals them again, on every visit starts concealed', async () => {
   const { window, restore } = installDom()
   const { act } = await import('react')

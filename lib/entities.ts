@@ -136,6 +136,33 @@ export function needsSameActAnswer(
   return normalizedArtistName(saved.artist) !== normalizedArtistName(entry.artist)
 }
 
+const BILLING_LABELS: ReadonlyArray<readonly [LineupPosition, 'Headliner' | 'Support' | 'Local support']> = [
+  ['Headliner', 'Headliner'],
+  ['Support', 'Support'],
+  ['Local', 'Local support'],
+]
+
+/** First letters of up to two words for missing-artwork monograms, ignoring a leading "The". */
+export function entityMonogram(name: string): string {
+  const cleaned = name.trim().replace(/^the\s+/i, '')
+  return cleaned.split(/\s+/u).filter(Boolean).slice(0, 2)
+    .map((word) => Array.from(word)[0] ?? '').join('').toUpperCase() || '?'
+}
+
+/** Highest billing label for one artist identity on a show, or null when unmatched. */
+export function artistShowBilling(
+  show: { show_artists?: ReadonlyArray<{ artist_id?: string | null; position: string }> },
+  artistId: string,
+): 'Headliner' | 'Support' | 'Local support' | null {
+  const entries = show.show_artists ?? []
+  for (const [position, label] of BILLING_LABELS) {
+    if (entries.some((entry) => entry.artist_id === artistId && entry.position === position)) {
+      return label
+    }
+  }
+  return null
+}
+
 /** Short label that tells identities with the same name apart in pickers and headers. */
 export function artistIdentityLabel(artist: Pick<ArtistIdentity, 'disambiguation' | 'spotify_id'>): string {
   return [artist.disambiguation, artist.spotify_id ? 'Spotify' : 'No Spotify profile'].filter(Boolean).join(' · ')

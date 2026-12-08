@@ -27,6 +27,20 @@ export function formatBostonTime(utcDate: string | Date): string {
 }
 
 /**
+ * Convert a UTC timestamp to Boston time and format it as "MMM d, yyyy" (always including the year).
+ */
+export function formatBostonDate(utcDate: string | Date): string {
+  try {
+    const date = new Date(utcDate)
+    const bostonDate = toZonedTime(date, BOSTON_TZ)
+    return format(bostonDate, 'MMM d, yyyy')
+  } catch (error) {
+    console.error('Error formatting Boston date:', error)
+    return 'Invalid date'
+  }
+}
+
+/**
  * Format time as entered by user with "(local time)" suffix
  */
 export function formatUserTime(utcDate: string | Date, userTimeInput: string): string {

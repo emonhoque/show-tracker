@@ -165,6 +165,11 @@
   gap: 10px;
 }
 
+.ach-filters-row {
+  display: grid;
+  gap: 10px;
+}
+
 @container (min-width: 44rem) {
   .ach-filters-row {
     display: flex;
@@ -175,11 +180,6 @@
   .ach-filters-row > :first-child {
     flex: 1;
   }
-}
-
-.ach-filters-row {
-  display: grid;
-  gap: 10px;
 }
 
 /* ---- Track cards ---- */

@@ -483,6 +483,8 @@
 .show-series-link { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .show-series-link:hover { color: var(--foreground); }
 .show-series-link:focus-visible { border-radius: 4px; }
+/* Billing pill on collapsed artist-page cards (MAINT-13B). */
+.show-billing { display: block; width: fit-content; margin-top: 4px; padding: 1px 8px; border-radius: 999px; background: var(--muted); font-size: 0.75rem; font-weight: 700; }
 /* Venue identity link (Phase 6): the same quiet underline as the series link. */
 .show-venue-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
 .show-venue-link:hover { color: var(--foreground); text-decoration-color: currentColor; }
@@ -505,7 +507,7 @@
 }
 
 /* Dedicated show page (/shows/[id]): the existing Detailed card, then the member's own expenses. */
-.show-detail { display: grid; gap: 20px; }
+.show-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 .show-detail-back { margin-block: 8px 4px; }
 .show-detail-section {
   padding: 18px 20px;
@@ -514,37 +516,4 @@
   border-radius: 14px;
 }
 .show-detail-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 8px; }
-
-/* Series page (/series/[id]) */
-.series-header { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: start; }
-.series-header-art { width: 112px; aspect-ratio: 3 / 4; border-radius: var(--radius); object-fit: cover; background: var(--muted); display: grid; place-items: center; color: var(--muted-foreground); }
-.series-title { margin: 0; font-size: 1.5rem; font-weight: 700; overflow-wrap: anywhere; }
-.series-description { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.series-facts { margin: 6px 0 0; font-size: 0.875rem; color: var(--muted-foreground); }
-.series-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.series-section { display: grid; gap: 10px; }
-.series-section-title { margin: 8px 0 0; font-size: 1rem; font-weight: 600; }
-@media (max-width: 759.98px) {
-  .series-header { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
-  .series-header-art { width: 72px; }
-  .series-title { font-size: 1.25rem; }
-}
-
-/* Artist and venue pages (Phase 6): header, statistics and releases. */
-.entity-header { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 16px; align-items: center; }
-.entity-art { width: 112px; height: 112px; border-radius: var(--radius); object-fit: cover; background: var(--muted); display: grid; place-items: center; color: var(--muted-foreground); }
-.entity-art-round { border-radius: 9999px; }
-.entity-kind { margin: 0 0 2px; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted-foreground); }
-.entity-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; font-size: 0.875rem; color: var(--muted-foreground); }
-.entity-stats { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
-.entity-stats-group { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); padding: 12px 14px; }
-.entity-stats-title { margin: 0 0 8px; font-size: 0.875rem; font-weight: 600; }
-.entity-stats dl { display: grid; gap: 6px; margin: 0; }
-.entity-stats dl > div { display: flex; justify-content: space-between; gap: 12px; font-size: 0.875rem; }
-.entity-stats dt { color: var(--muted-foreground); }
-.entity-stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
 .entity-releases { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
-@media (max-width: 520px) {
-  .entity-header { grid-template-columns: 72px minmax(0, 1fr); gap: 12px; }
-  .entity-art { width: 72px; height: 72px; }
-}

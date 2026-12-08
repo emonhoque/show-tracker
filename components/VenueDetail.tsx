@@ -1,20 +1,19 @@
 'use client'
 
-// The venue page (/venues/[uuid], Phase 6, DEC-137): name, city, optional address and artwork, an Open in Maps link (a
-// Google Maps search URL built from the venue's own text; no embedded map, geocoding or key), community and personal
-// statistics, and the upcoming and past shows at the venue. Any member edits a venue; deleting is administrator-only
-// and only when no show uses it (decided by the database). There is no venue directory.
+// The venue page (/venues/[uuid], Phase 6, DEC-137; refreshed in MAINT-13B): name, city, optional address and
+// artwork/monogram, Open in Maps link, edit/delete actions, community and personal figures, and upcoming/past shows.
 
 import { useState } from 'react'
-import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { ExternalLink, MapPin, Pencil, Trash2 } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useToast } from '@/components/ui/toast'
+import { EntityActions } from '@/components/detail/EntityActions'
+import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { VenueEditDialog } from '@/components/EntityDialogs'
 import {
-  EntityError, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, EntityStats, useEntityPage,
+  EntityError, EntityFigures, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, useEntityPage,
   type EntityStatsPayload, type LoadedShow,
 } from '@/components/EntityPage'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -61,39 +60,48 @@ export function VenueDetail({ venueId }: { venueId: string }) {
   else if (state.phase === 'error') content = <EntityError noun="venue" onRetry={page.retry} />
   else {
     const { venue, stats, shows } = state.data
+    const trustedArt = venue.image_url && isTrustedArtworkUrl(venue.image_url) ? venue.image_url : null
+
     content = (
       <>
-        <header className="entity-header">
-          {venue.image_url && isTrustedArtworkUrl(venue.image_url) ? (
-            <Image src={venue.image_url} alt="" width={112} height={112} className="entity-art" />
-          ) : (
-            <div className="entity-art" aria-hidden="true"><MapPin className="size-8" /></div>
+        <EntityHeader
+          art={<EntityArt src={trustedArt} name={venue.name} shape="square" />}
+          title={venue.name}
+          meta={<span>Venue · {venue.city}</span>}
+          description={venue.address}
+          actions={(
+            <EntityActions
+              label="Venue actions"
+              primary={(
+                <ActionButton asChild>
+                  <a href={mapsSearchUrl(venue)} target="_blank" rel="noopener noreferrer">
+                    <ExternalLink aria-hidden="true" />Open in Maps
+                    <span className="sr-only"> (opens Google Maps in a new tab)</span>
+                  </a>
+                </ActionButton>
+              )}
+              menu={[
+                { label: 'Edit venue', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
+                profile?.is_admin && {
+                  label: 'Delete venue',
+                  icon: <Trash2 aria-hidden="true" />,
+                  danger: true,
+                  onSelect: () => { setDeleteError(''); setDeleting(true) },
+                },
+              ]}
+            />
           )}
-          <div className="min-w-0">
-            <p className="entity-kind">Venue</p>
-            <h1 className="series-title">{venue.name}</h1>
-            <p className="series-facts">{[venue.address, venue.city].filter(Boolean).join(' · ')}</p>
-          </div>
-        </header>
-        <div className="series-actions" role="group" aria-label="Venue actions">
-          <ActionButton asChild>
-            <a href={mapsSearchUrl(venue)} target="_blank" rel="noopener noreferrer">
-              <ExternalLink aria-hidden="true" />Open in Maps<span className="sr-only"> (opens Google Maps in a new tab)</span>
-            </a>
-          </ActionButton>
-          <ActionButton type="button" onClick={() => setEditing(true)}><Pencil aria-hidden="true" />Edit venue</ActionButton>
-          {profile?.is_admin && (
-            <ActionButton type="button" variant="outline" className="text-danger hover:bg-danger/10" onClick={() => { setDeleteError(''); setDeleting(true) }}>
-              <Trash2 aria-hidden="true" />Delete venue
-            </ActionButton>
-          )}
-        </div>
+          figures={<EntityFigures stats={stats} />}
+        />
 
-        <EntityStats stats={stats} />
-
-        <EntityShowSections shows={shows} isAdmin={profile?.is_admin ?? false}
-          patchShow={page.patchShow} refreshAttendance={page.refreshAttendance} onChanged={page.reload}
-          emptyText="No shows are linked to this venue yet." />
+        <EntityShowSections
+          shows={shows}
+          isAdmin={profile?.is_admin ?? false}
+          patchShow={page.patchShow}
+          refreshAttendance={page.refreshAttendance}
+          onChanged={page.reload}
+          emptyText="No shows are linked to this venue yet."
+        />
       </>
     )
     dialogs = (

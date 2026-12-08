@@ -1,125 +1,235 @@
 'use client'
 
-// The community member profile (Phase 6A, DEC-137): who the member is (name, photo, username, bio), what they have
-// attended (all time or one Eastern-time year), their upcoming Going and Maybe plans, their history and their earned
-// badges (unlocked secret badges included, financial badges never; MAINT-07.2). Separate from the private My Profile dashboard. Data arrives already projected by the server
-// (lib/member-profile-read.ts); nothing private is passed in.
+// The community member profile (Phase 6A, DEC-137; refreshed in MAINT-13B): who the member is,
+// attended counts, badge shelf (right column on desktop, first section on mobile), upcoming Going/Maybe
+// plans, and year-filtered history. Separate from the private My Profile dashboard.
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import Link from 'next/link'
-import { settingsHref } from '@/lib/settings-sections'
 import { Pencil } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
+import { EntityHeader } from '@/components/detail/EntityHeader'
+import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { ActionButton } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
-import { AchievementMedal } from '@/components/achievements/AchievementMedal'
+import { FigureGroup } from '@/components/ui/figure-group'
 import { venuePath } from '@/lib/entities'
+import { useMediaQuery } from '@/lib/hooks/browser-state'
+import type { MemberProfileBadge, MemberProfileData, MemberProfileShow } from '@/lib/member-profile-read'
+import { settingsHref } from '@/lib/settings-sections'
 import { showPath } from '@/lib/show-share'
 import { formatUserTime } from '@/lib/time'
-import type { MemberProfileData, MemberProfileShow } from '@/lib/member-profile-read'
 
-function ShowRow({ show, status }: { show: MemberProfileShow; status?: 'going' | 'maybe' }) {
+const BADGE_PREVIEW_WIDE = 8
+const BADGE_PREVIEW_NARROW = 4
+const HISTORY_PREVIEW = 12
+
+function ShowRows({ shows, inYear }: { shows: readonly MemberProfileShow[]; inYear?: boolean }) {
   return (
-    <li className="member-show">
-      <time dateTime={show.date_time} className="member-show-date">{formatUserTime(show.date_time, '')}</time>
-      <div className="min-w-0">
-        <Link href={showPath(show.id)} className="member-show-title">{show.title}</Link>
-        <p className="member-show-place">
-          {show.venue_id ? <Link href={venuePath(show.venue_id)} className="member-inline-link">{show.venue}</Link> : show.venue}
-          {' · '}{show.city}
-        </p>
-      </div>
-      {status && <Badge variant={status === 'going' ? 'success' : 'warning'}>{status === 'going' ? 'Going' : 'Maybe'}</Badge>}
-    </li>
+    <ul className="detail-rows">
+      {shows.map((show) => {
+        const status = 'status' in show ? (show as MemberProfileShow & { status?: 'going' | 'maybe' }).status : undefined
+        const dateLabel = inYear
+          ? formatUserTime(show.date_time, '').replace(/, \d{4}$/, '')
+          : formatUserTime(show.date_time, '')
+        return (
+          <li key={show.id}>
+            <time dateTime={show.date_time}>{dateLabel}</time>
+            <div className="min-w-0">
+              <Link href={showPath(show.id)} className="member-show-title">{show.title}</Link>
+              <p className="member-show-place">
+                {show.venue_id ? <Link href={venuePath(show.venue_id)} className="member-inline-link">{show.venue}</Link> : show.venue}
+                {' · '}{show.city}
+              </p>
+            </div>
+            {status && <Badge variant={status === 'going' ? 'success' : 'warning'}>{status === 'going' ? 'Going' : 'Maybe'}</Badge>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function MemberBadgeShelf({ badges }: { badges: readonly MemberProfileBadge[] }) {
+  const [open, setOpen] = useState(false)
+  const listId = useId()
+  const wide = useMediaQuery('(min-width: 760px)')
+  const previewCount = wide ? BADGE_PREVIEW_WIDE : BADGE_PREVIEW_NARROW
+  const visible = open ? badges : badges.slice(0, previewCount)
+
+  if (badges.length === 0) {
+    return <p className="detail-quiet">No badges earned yet.</p>
+  }
+
+  return (
+    <>
+      <ul id={listId} className={open ? 'detail-badge-list' : 'detail-shelf'}>
+        {visible.map((badge) => (
+          <li key={badge.id}>
+            {badge.secret
+              ? <AchievementMedal secret="earned" secretArtwork={badge.secretArtwork} size={open ? 48 : 56} />
+              : <AchievementMedal artKey={badge.artworkKey} size={open ? 48 : 56} />}
+            <div className="min-w-0">
+              <p className="detail-badge-name">{badge.name}</p>
+              {open && <p className="detail-badge-desc">{badge.description}</p>}
+              {open && badge.years.length > 0 && (
+                <p className="detail-badge-desc tabular-nums">{badge.years.join(' · ')}</p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <ActionButton
+        type="button"
+        className="detail-more"
+        aria-expanded={open}
+        aria-controls={listId}
+        onClick={() => setOpen((current) => !current)}
+      >
+        {open ? 'Show fewer badges' : badges.length === 1 ? 'View badge details' : `View all badges (${badges.length})`}
+      </ActionButton>
+    </>
   )
 }
 
 export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; isOwner: boolean }) {
   const { profile, stats, upcoming, history, badges, unavailable } = data
   const [period, setPeriod] = useState<'all' | number>('all')
+  const [showAllHistory, setShowAllHistory] = useState(false)
+  const historyListId = useId()
+
+  const showsUnavailable = unavailable.includes('shows')
+  const badgesUnavailable = unavailable.includes('badges')
   const selected = period === 'all' ? stats.allTime : stats.byYear[period] ?? stats.allTime
   const shownHistory = period === 'all' ? history : history.filter((show) => show.year === period)
-  const showsUnavailable = unavailable.includes('shows')
-  const periodLabel = period === 'all' ? 'all time' : String(period)
-
+  const visibleHistory = showAllHistory ? shownHistory : shownHistory.slice(0, HISTORY_PREVIEW)
+  const historyYears = [...new Set(visibleHistory.map((show) => show.year))]
 
   return (
     <main id="main-content" tabIndex={-1} className="show-page member-page">
       <DetailBackLink />
-      <div className="show-detail">
-        <header className="member-header">
-          <Avatar name={profile.displayName} url={profile.avatarUrl} size={88} className="text-2xl" />
-          <div className="min-w-0">
-            <p className="entity-kind">Member</p>
-            <h1 className="series-title">{profile.displayName}</h1>
-            {profile.username && <p className="member-username">@{profile.username}</p>}
-            {profile.bio && <p className="member-bio">{profile.bio}</p>}
-          </div>
-        </header>
-        {isOwner && (
-          <div className="series-actions">
-            <ActionButton asChild><Link href={settingsHref('account')}><Pencil aria-hidden="true" />Edit profile in Settings</Link></ActionButton>
-          </div>
-        )}
-
-        <section aria-labelledby="member-stats" className="series-section">
-          <h2 id="member-stats" className="series-section-title">Shows attended</h2>
-          {showsUnavailable ? <p className="text-sm text-muted-foreground">Attendance could not be loaded right now.</p> : (
-            <>
-              {stats.years.length > 0 && (
-                <ChipGroup label="Period" scroll>
-                  <FilterChip selected={period === 'all'} onClick={() => setPeriod('all')}>All time</FilterChip>
-                  {stats.years.map((year) => (
-                    <FilterChip key={year} selected={period === year} onClick={() => setPeriod(year)} className="tabular-nums">{year}</FilterChip>
-                  ))}
-                </ChipGroup>
-              )}
-              <dl className="member-stats" aria-label={`Statistics for ${periodLabel}`}>
-                <div><dt>Shows</dt><dd>{selected.shows}</dd></div>
-                <div><dt>Artists</dt><dd>{selected.uniqueArtists}</dd></div>
-                <div><dt>Venues</dt><dd>{selected.uniqueVenues}</dd></div>
-              </dl>
-            </>
+      <div className="show-detail detail-flow">
+        <EntityHeader
+          art={<Avatar name={profile.displayName} url={profile.avatarUrl} size={128} />}
+          title={profile.displayName}
+          meta={<span>{profile.username ? `Member · @${profile.username}` : 'Member'}</span>}
+          description={profile.bio}
+          actions={isOwner ? (
+            <div className="detail-action-row">
+              <ActionButton asChild>
+                <Link href={settingsHref('account')}>
+                  <Pencil aria-hidden="true" />Edit profile in Settings
+                </Link>
+              </ActionButton>
+            </div>
+          ) : null}
+          figures={showsUnavailable ? (
+            <p className="detail-quiet">Attendance could not be loaded right now.</p>
+          ) : (
+            <FigureGroup
+              title={period === 'all' ? 'Attended, all time' : `Attended in ${period}`}
+              live="polite"
+              figures={[
+                { label: 'Shows', value: selected.shows },
+                { label: 'Artists', value: selected.uniqueArtists },
+                { label: 'Venues', value: selected.uniqueVenues },
+              ]}
+            />
           )}
-        </section>
+        />
 
-        <section aria-labelledby="member-upcoming" className="series-section">
-          <h2 id="member-upcoming" className="series-section-title">Upcoming plans</h2>
-          {showsUnavailable ? <p className="text-sm text-muted-foreground">Plans could not be loaded right now.</p>
-            : upcoming.length === 0 ? <p className="text-sm text-muted-foreground">No upcoming Going or Maybe shows.</p>
-            : <ul className="member-shows">{upcoming.map((show) => <ShowRow key={show.id} show={show} status={show.status} />)}</ul>}
-        </section>
+        <div className="detail-split">
+          <aside className="detail-rail">
+            <section aria-labelledby="member-badges" className="detail-section">
+              <div className="detail-section-head">
+                <h2 id="member-badges">Badges</h2>
+                {!badgesUnavailable && <span className="detail-count">{badges.length} earned</span>}
+              </div>
+              {badgesUnavailable
+                ? <p className="detail-quiet">Badges could not be loaded right now.</p>
+                : <MemberBadgeShelf badges={badges} />}
+            </section>
+          </aside>
 
-        <section aria-labelledby="member-history" className="series-section">
-          <h2 id="member-history" className="series-section-title">History{period === 'all' ? '' : ` · ${period}`}</h2>
-          {showsUnavailable ? <p className="text-sm text-muted-foreground">History could not be loaded right now.</p>
-            : shownHistory.length === 0 ? <p className="text-sm text-muted-foreground">No attended shows {period === 'all' ? 'yet' : `in ${period}`}.</p>
-            : <ul className="member-shows">{shownHistory.map((show) => <ShowRow key={show.id} show={show} />)}</ul>}
-        </section>
+          <div className="detail-stack">
+            <section aria-labelledby="member-upcoming" className="detail-section">
+              <div className="detail-section-head">
+                <h2 id="member-upcoming">Upcoming plans</h2>
+              </div>
+              {showsUnavailable
+                ? <p className="detail-quiet">Plans could not be loaded right now.</p>
+                : upcoming.length === 0
+                  ? <p className="detail-quiet">No upcoming Going or Maybe shows.</p>
+                  : <ShowRows shows={upcoming} />}
+            </section>
 
-        <section aria-labelledby="member-badges" className="series-section">
-          <h2 id="member-badges" className="series-section-title">Badges</h2>
-          {unavailable.includes('badges') ? <p className="text-sm text-muted-foreground">Badges could not be loaded right now.</p>
-            : badges.length === 0 ? <p className="text-sm text-muted-foreground">No badges earned yet.</p>
-            : (
-              <ul className="member-badges">
-                {badges.map((badge) => (
-                  <li key={badge.id} className="member-badge">
-                    {badge.secret
-                      ? <AchievementMedal secret="earned" secretArtwork={badge.secretArtwork} size={48} />
-                      : <AchievementMedal artKey={badge.artworkKey} size={48} />}
-                    <div className="min-w-0">
-                      <p className="member-badge-name">{badge.name}</p>
-                      <p className="member-badge-desc">{badge.description}</p>
-                      {badge.years.length > 0 && <p className="member-badge-desc tabular-nums">{badge.years.join(' · ')}</p>}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-        </section>
+            <section aria-labelledby="member-history" className="detail-section">
+              <div className="detail-section-head">
+                <h2 id="member-history">{period === 'all' ? 'History' : `History · ${period}`}</h2>
+              </div>
+              {showsUnavailable ? (
+                <p className="detail-quiet">History could not be loaded right now.</p>
+              ) : (
+                <>
+                  {stats.years.length > 0 && (
+                    <ChipGroup label="Period for figures and history" scroll>
+                      <FilterChip
+                        selected={period === 'all'}
+                        onClick={() => { setPeriod('all'); setShowAllHistory(false) }}
+                      >
+                        All time
+                      </FilterChip>
+                      {stats.years.map((year) => (
+                        <FilterChip
+                          key={year}
+                          selected={period === year}
+                          onClick={() => { setPeriod(year); setShowAllHistory(false) }}
+                          className="tabular-nums"
+                        >
+                          {year}
+                        </FilterChip>
+                      ))}
+                    </ChipGroup>
+                  )}
+                  {shownHistory.length === 0 ? (
+                    <p className="detail-quiet">
+                      No attended shows {period === 'all' ? 'yet' : `in ${period}`}.
+                    </p>
+                  ) : (
+                    <>
+                      <div id={historyListId} className="detail-history-years">
+                        {historyYears.map((year) => {
+                          const yearCount = stats.byYear[year]?.shows ?? shownHistory.filter((show) => show.year === year).length
+                          return (
+                            <div key={year} className="detail-year">
+                              <h3>
+                                {year} <span>{yearCount} show{yearCount === 1 ? '' : 's'}</span>
+                              </h3>
+                              <ShowRows inYear shows={visibleHistory.filter((show) => show.year === year)} />
+                            </div>
+                          )
+                        })}
+                      </div>
+                      {shownHistory.length > HISTORY_PREVIEW && (
+                        <ActionButton
+                          type="button"
+                          className="detail-more"
+                          aria-expanded={showAllHistory}
+                          aria-controls={historyListId}
+                          onClick={() => setShowAllHistory((current) => !current)}
+                        >
+                          {showAllHistory ? 'Show fewer' : `Show all ${shownHistory.length}`}
+                        </ActionButton>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+            </section>
+          </div>
+        </div>
       </div>
     </main>
   )
