@@ -29,7 +29,7 @@ let failedMethod = null
 let responseCap = 1000
 const inArguments = new Map()
 const resetStore = () => {
-  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [], releases: [], member_attendance_state: [], show_attendance_selections: [], show_attendance_entries: [] }
+  store = { rsvps: [], shows: [], show_ticket_status: [], show_costs: [], profiles: [], user_badges: [], secret_badge_definitions: [], merch_items: [], show_lineup: [], venues: [], artists: [], releases: [], member_attendance_state: [], show_attendance_selections: [], show_attendance_entries: [], legacy_identities: [] }
   calls = []
   failedTable = null
   failedMethod = null
@@ -129,6 +129,24 @@ const handler = async (url, init) => {
     const from = Number(url.searchParams.get('offset') ?? 0)
     const limit = Math.min(Number(url.searchParams.get('limit') ?? responseCap), responseCap)
     return respond(rows.slice(from, from + limit), 200, '', rows.length)
+  }
+  // MIG-042 (MAINT-15 D4): only metadata.achievedOn, evidence and rule of held rows change; legacy rows gain v1 as backfill.
+  if (table === 'rpc/correct_badge_dates') {
+    if (failedTable === 'user_badges' && failedMethod !== 'GET') return Response.json({ code: 'XX000', message: 'synthetic write failure' }, { status: 500 })
+    const { p_user, p_corrections } = JSON.parse(init.body)
+    calls.push({ method: 'POST', table, params: url.searchParams, body: { p_user, p_corrections } })
+    for (const c of p_corrections) {
+      const row = store.user_badges.find((r) => r.user_id === p_user && r.badge_key === c.badge_key && (r.scope_year ?? null) === (c.scope_year ?? null))
+      if (!row) continue
+      // A withdrawal (stored date no longer supported) applies only to a version 1 award that has a date.
+      if (c.withdraw === true) {
+        if (row.metadata?.v === 1 && row.metadata.achievedOn) row.metadata = { ...row.metadata, achievedOn: null, evidence: c.evidence, rule: c.rule }
+        continue
+      }
+      const base = row.metadata?.v === 1 ? row.metadata : { ...(row.metadata ?? {}), v: 1, origin: 'backfill' }
+      row.metadata = { ...base, achievedOn: c.achievedOn, evidence: c.evidence, rule: c.rule }
+    }
+    return Response.json('0')
   }
   if (table === 'rpc/award_badges') {
     if (failedTable === 'user_badges' && failedMethod !== 'GET') return Response.json({ code: 'XX000', message: 'synthetic write failure' }, { status: 500 })
@@ -1036,6 +1054,29 @@ test('MAINT-09 B-79: one shared artist total across Home, profiles, Recap, story
     assert.ok(store.user_badges.some((row) => row.badge_key === 'diverse_taste_5'))
     assert.ok(!store.user_badges.some((row) => row.badge_key === 'artist_devotee'), 'normalized history has four Aurora shows, not five JSON appearances')
     assert.ok(store.user_badges.some((row) => row.badge_key === 'secret_aurora'))
+  })
+})
+
+test('MAINT-15 B2/B3: "Seen by me" follows my Artists Seen, matches my personal figure, and exposes nobody else\'s selection', async () => {
+  discoveryFixture()
+  store.show_lineup.forEach((row) => { row.id = crypto.randomUUID() })
+  const entry = (show, name) => store.show_lineup.find((row) => row.show_id === sid(show) && row.billed_name === name).id
+  // I deselected Aurora Vale at show 2 (kept Echo); member B deselected her at show 4. B's choice must not change mine.
+  store.show_attendance_selections.push({ show_id: sid(2), user_id: A }, { show_id: sid(4), user_id: B })
+  store.show_attendance_entries.push({ show_id: sid(2), user_id: A, entry_id: entry(2, 'Echo') }, { show_id: sid(4), user_id: B, entry_id: entry(4, 'Echo') })
+  await withNow(NOW, async () => {
+    const response = await getArtistPage(req('/api/artists/' + artistId(1)), { params: Promise.resolve({ id: artistId(1) }) })
+    assert.equal(response.status, 200)
+    const page = await response.json()
+    const seen = page.shows.filter((show) => show.seenByMe).map((show) => show.id).sort()
+    assert.deepEqual(seen, [sid(1), sid(3), sid(4)], 'show 2 was attended, but I did not see this artist there')
+    assert.equal(page.stats.personal.attended, seen.length, 'the filter agrees with my personal figure')
+    assert.ok(page.shows.some((show) => show.id === sid(2)), 'All shows still lists it')
+    assert.ok(page.shows.every((show) => !('seenBy' in show) && !('selections' in show)), 'only my own flag is sent')
+    assert.doesNotMatch(JSON.stringify(page), new RegExp(entry(4, 'Echo')), "another member's selection never leaves the server")
+    // B3: the unlinked "The Larks" and the unlinked "dj nova" never join an identity by name.
+    const nova = await (await getArtistPage(req('/api/artists/' + artistId(5)), { params: Promise.resolve({ id: artistId(5) }) })).json()
+    assert.deepEqual(nova.shows.map((show) => show.id), [sid(2)], 'only the show that links DJ Nova itself')
   })
 })
 

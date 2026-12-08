@@ -52,7 +52,7 @@ export function FeaturedShow({ show, today }: { show: DashboardShow | null; toda
 
       <div className="home-featured-actions">
         <Button asChild>
-          <Link href={showPath(show.id)}>View show</Link>
+          <Link href={showPath(show)}>View show</Link>
         </Button>
         {tickets && (
           <ActionButton asChild>

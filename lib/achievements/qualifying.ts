@@ -1,8 +1,8 @@
 import { DEFINITIONS, secretTwinKey } from '@/lib/achievements/catalogue'
 import type { Award } from '@/lib/achievements/present'
 import {
-  isEarlyShow, isNewYearsEveShow, isNightShow, isWeekendShow, qualifications, qualifyingGroups, showsByRecord, sortShows,
-  type Evidence, type RuleInput, type RuleShow,
+  isEarlyShow, isNewYearsEveShow, isNightShow, isWeekendShow, LEGACY_PREFIX, othersGoing, peopleGoing, qualifications,
+  qualifyingGroups, showsByRecord, sortShows, type Evidence, type RuleInput, type RuleShow,
 } from '@/lib/achievements/rules'
 
 export type RecordKind = 'shows' | 'artist' | 'venue' | 'group' | 'merch' | 'member'
@@ -73,15 +73,22 @@ export function currentQualifyingRecords(input: RuleInput, awards: readonly Awar
       records = counted(showsByRecord(inScope, (show) => [show.cityKey]), key === 'home_turf' ? 10 : 1,
         (city, show) => ({ label: show.cityName || city.slice(5) }))
     } else if (track === 'co_attendance' || key === 'the_crew' || key === 'social_butterfly') {
-      records = counted(showsByRecord(inScope, (show) => [...show.going].filter((id) => id !== input.userId)),
+      // Members are named; people who attended before having an account (MAINT-15 D3) are only counted, so no legacy
+      // identity or its mapping to an account is ever shown.
+      const people = counted(showsByRecord(inScope, (show) => othersGoing(show, input.userId)),
         award.tier?.threshold ?? 1, (id) => ({ kind: 'member', id }))
+      const members = people.filter((record) => 'id' in record && !record.id.startsWith(LEGACY_PREFIX))
+      const unclaimed = people.length - members.length
+      records = unclaimed > 0
+        ? [...members, { label: unclaimed === 1 ? '1 person without an account yet' : `${unclaimed} people without an account yet` }]
+        : members
+    } else if (key === 'solo_adventurer' || key === 'squad_goals') {
+      records = showRecords(inScope.filter((show) => show.going.has(input.userId) && (key === 'solo_adventurer' ? peopleGoing(show) === 1 : peopleGoing(show) >= 6)))
     } else if (key === 'night_owl' || key === 'early_bird_v2' || key === 'new_years_eve' || key === 'weekend_warrior') {
       const test = { night_owl: isNightShow, early_bird_v2: isEarlyShow, new_years_eve: isNewYearsEveShow, weekend_warrior: isWeekendShow }[key]
       records = showRecords(inScope.filter(test))
     } else if (key === 'local_champion') {
       records = [...artistRecords(inScope, 1, 'Local'), ...showRecords(inScope.filter((show) => show.artists.some((artist) => artist.billing === 'Local')))]
-    } else if (key === 'solo_adventurer' || key === 'squad_goals') {
-      records = showRecords(inScope.filter((show) => show.going.has(input.userId) && (key === 'solo_adventurer' ? show.going.size === 1 : show.going.size >= 6)))
     } else if (key === 'festival_debut') {
       records = counted(showsByRecord(inScope.filter((show) => show.groupType === 'festival'), (show) => [show.groupId]),
         1, (id) => ({ kind: 'group', id }))

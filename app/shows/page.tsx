@@ -434,7 +434,7 @@ export default function ShowsPage() {
       onDuplicate={handleDuplicateShow}
       onAddMerch={viewingPast ? management.addMerch : undefined}
       compact={isCompact}
-      detailHref={showPath(show.id)}
+      detailHref={showPath(show)}
       hideSeries={inSeries}
     />
   )

@@ -14,7 +14,7 @@ import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
 import {
-  EntityError, EntityFigures, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, useEntityPage,
+  EntityError, EntityFigures, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, SEEN_BY_ME, useEntityPage,
   type EntityStatsPayload, type LoadedShow,
 } from '@/components/EntityPage'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -116,6 +116,8 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           onChanged={page.reload}
           emptyText="No shows list this artist yet."
           billingFor={(show) => artistShowBilling(show, artist.id)}
+          personal={SEEN_BY_ME}
+          onPersonalChange={() => void page.refresh()}
           between={(
             <section aria-labelledby="artist-releases" className="detail-section">
               <div className="detail-section-head">
@@ -127,7 +129,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                   ? <p className="detail-quiet">
                       {artist.is_active ? 'No releases in the last 13 weeks.' : 'Releases appear here for artists tracked on the Music page.'}
                     </p>
-                  : <div className="entity-releases">{releases.map((release) => <ReleaseCard key={release.id} release={release} showTracklist />)}</div>}
+                  : <div className="entity-releases">{releases.map((release) => <ReleaseCard key={release.id} release={release} currentArtistId={artist.id} showTracklist />)}</div>}
             </section>
           )}
         />

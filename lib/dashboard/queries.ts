@@ -5,6 +5,7 @@ import {
 import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
 import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { Release } from '@/lib/types'
+import { withReleaseCredits } from '@/lib/release-credits'
 import { artistAttendanceTotals, entriesSeen } from '@/lib/artist-attendance'
 import { readAll, readLineups, lineupsByShow, readOverrides, readProjectedBadges } from '@/lib/statistics-read'
 import { validTicketUrl } from './format'
@@ -67,6 +68,7 @@ export async function fetchProfile(db: Db, userId: string): Promise<DashboardPro
 
 interface PlanRow {
   id: string
+  slug: string | null
   title: string
   date_time: string
   time_local: string | null
@@ -80,13 +82,14 @@ interface PlanRow {
   show_ticket_private: TicketPrivateRow[]
 }
 
-const planColumns = `id, title, date_time, time_local, venue, city, ticket_url, ticket_provider, poster_url, rsvps!inner(status), ${TICKET_EMBEDS}`
+const planColumns = `id, slug, title, date_time, time_local, venue, city, ticket_url, ticket_provider, poster_url, rsvps!inner(status), ${TICKET_EMBEDS}`
 
 function toDashboardShow(row: PlanRow, userId: string): DashboardShow | null {
   const status = row.rsvps[0]?.status
   if (status !== 'going' && status !== 'maybe') return null
   return {
     id: row.id,
+    slug: row.slug,
     title: row.title,
     startsAt: row.date_time,
     date: showDay(row.date_time),
@@ -252,5 +255,6 @@ export async function fetchRecentReleases(db: Db, now: Date): Promise<Release[]>
     .order('id', { ascending: true })
     .limit(NEW_MUSIC_COUNT)
     .overrideTypes<Release[], { merge: false }>()
-  return must(result)
+  // Each credited artist links on its own (MAINT-15 part D).
+  return withReleaseCredits(db, must(result))
 }

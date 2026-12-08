@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Award } from '@/lib/achievements/present'
 import { evidenceRecords, type QualifyingRecords, type RecordKind } from '@/lib/achievements/qualifying'
-import { memberPath } from '@/lib/entities'
+import { artistPath, memberPath, venuePath } from '@/lib/entities'
 import { showDay } from '@/lib/show-calendar'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { idChunks, logStatisticsError, readAll, readAttendanceMembers } from '@/lib/statistics-read'
@@ -48,12 +48,12 @@ export async function resolveEvidence(supabase: SupabaseClient, awards: readonly
     }
   }
   await Promise.all([
-    read<{ id: string; title: string | null; date_time: string }>('shows', 'id, title, date_time', 'shows',
-      (row) => ({ label: row.title?.trim() || 'Untitled show', detail: showDay(row.date_time), href: showPath(row.id) })),
-    read<{ id: string; artist_name: string }>('artists', 'id, artist_name', 'artist',
-      (row) => ({ label: row.artist_name, href: `/artists/${row.id}` })),
-    read<{ id: string; name: string }>('venues', 'id, name', 'venue', (row) => ({ label: row.name, href: `/venues/${row.id}` })),
-    read<{ id: string; name: string }>('show_series', 'id, name', 'group', (row) => ({ label: row.name, href: seriesPath(row.id) })),
+    read<{ id: string; slug: string; title: string | null; date_time: string }>('shows', 'id, slug, title, date_time', 'shows',
+      (row) => ({ label: row.title?.trim() || 'Untitled show', detail: showDay(row.date_time), href: showPath(row) })),
+    read<{ id: string; slug: string; artist_name: string }>('artists', 'id, slug, artist_name', 'artist',
+      (row) => ({ label: row.artist_name, href: artistPath(row) })),
+    read<{ id: string; slug: string; name: string }>('venues', 'id, slug, name', 'venue', (row) => ({ label: row.name, href: venuePath(row) })),
+    read<{ id: string; slug: string; name: string }>('show_series', 'id, slug, name', 'group', (row) => ({ label: row.name, href: seriesPath(row) })),
     read<{ id: string; name: string | null; artist_name: string | null }>('merch_items', 'id, name, artist_name', 'merch',
       (row) => ({ label: [row.artist_name, row.name].filter(Boolean).join(' · ') || 'Merch item', href: '/my-profile/merch' })),
     readMembers(),

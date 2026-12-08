@@ -1,0 +1,65 @@
+import 'server-only'
+import { notFound, redirect } from 'next/navigation'
+import { uuidParam } from '@/lib/api-schemas'
+import { isEntitySlug } from '@/lib/entities'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
+
+// Readable detail-page addresses (MAINT-15 part A, MIG-043). The page parameter is a UUID or a slug; the UUID stays the
+// identity the page and its API use. Everything is read through the member's own session, so a slug is never a
+// capability: an entity the member cannot read behaves exactly as its UUID does.
+
+const ROUTES = {
+  artist: { table: 'artists', base: '/artists' },
+  venue: { table: 'venues', base: '/venues' },
+  show: { table: 'shows', base: '/shows' },
+  group: { table: 'show_series', base: '/series' },
+} as const
+export type EntityRouteType = keyof typeof ROUTES
+
+type SearchParams = Record<string, string | string[] | undefined>
+
+const query = (search: SearchParams | undefined) => {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(search ?? {})) {
+    for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) params.append(key, item)
+  }
+  const text = params.toString()
+  return text ? `?${text}` : ''
+}
+
+/**
+ * The entity UUID for a detail page.
+ * - A UUID, or any slug ever issued to the entity, redirects (307, temporary) to the current slug, keeping the query.
+ *   A temporary redirect means a reverted rename is never stuck in a browser cache.
+ * - An unknown or malformed slug is not found (404), as a malformed UUID is.
+ * - A deleted entity, or one without a slug, renders under its UUID: the page then reports it as it does today.
+ * - A failure to read the current slug never blocks the page; it renders under the UUID.
+ */
+export async function resolveEntityPage(type: EntityRouteType, param: string, search?: SearchParams): Promise<string> {
+  const route = ROUTES[type]
+  const uuid = uuidParam.safeParse(param)
+  const slug = uuid.success ? null : param.toLowerCase()
+  if (slug !== null && !isEntitySlug(slug)) notFound()
+
+  const { supabase, user } = await getAuthenticatedUser()
+  // Signed-out requests never reach here (proxy.ts sends them to sign in); without a session nothing is resolved.
+  if (!user) {
+    if (uuid.success) return uuid.data
+    notFound()
+  }
+
+  let id: string
+  if (uuid.success) {
+    id = uuid.data
+  } else {
+    const { data, error } = await supabase.rpc('resolve_entity_slug', { p_type: type, p_slug: slug })
+    if (error) throw new Error('Could not resolve the address', { cause: error })
+    if (typeof data !== 'string') notFound()
+    id = data
+  }
+
+  const { data: row, error } = await supabase.from(route.table).select('slug').eq('id', id).maybeSingle()
+  const current = !error && typeof row?.slug === 'string' && isEntitySlug(row.slug) ? row.slug : null
+  if (current && current !== param) redirect(`${route.base}/${current}${query(search)}`)
+  return id
+}

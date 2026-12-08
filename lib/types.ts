@@ -12,6 +12,8 @@ export interface ShowArtist {
   entry_id?: string
   /** Editor only: whether a renamed or relinked entry is still the same act, so artist selections follow it. */
   same_act?: boolean
+  /** The linked identity's readable address (MAINT-15), added by the show reads; absent when not linked. */
+  artist_slug?: string | null
 }
 
 export const SERIES_TYPES = ['tour', 'festival', 'other'] as const
@@ -20,6 +22,8 @@ export type SeriesType = (typeof SERIES_TYPES)[number]
 /** The shared information of a series (Phase 5C). A series is a display and navigation container only. */
 export interface SeriesRef {
   id: string
+  /** Readable address (MAINT-15, MIG-043). */
+  slug?: string | null
   name: string
   type: SeriesType | null
   description?: string | null
@@ -28,6 +32,8 @@ export interface SeriesRef {
 
 export interface Show {
   id: string
+  /** Readable address (MAINT-15, MIG-043); links fall back to the UUID, which redirects. */
+  slug?: string | null
   title: string
   date_time: string
   time_local: string
@@ -50,6 +56,8 @@ export interface Show {
   series_id?: string | null
   /** The venue identity (Phase 6), or null when the venue text is not linked to one. */
   venue_id?: string | null
+  /** The venue identity's readable address (MAINT-15), added by the show reads. */
+  venue_slug?: string | null
   /** The series' shared information, embedded by the list and show reads. */
   series?: SeriesRef | null
   created_at: string
@@ -111,6 +119,19 @@ export interface Release {
     name: string
   }> | null
   created_at: string
+  /** Each credited artist and where its name leads (MAINT-15 part D), resolved by the server from exact Spotify IDs. */
+  credits?: ReleaseCredit[]
+}
+
+/**
+ * One credited artist of a release. `artistId`/`slug`: the artist record with exactly this Spotify ID (internal page);
+ * otherwise `spotifyUrl`: the verified Spotify artist page; otherwise neither, and the name is plain text.
+ */
+export interface ReleaseCredit {
+  name: string
+  artistId: string | null
+  slug: string | null
+  spotifyUrl: string | null
 }
 
 export interface SpotifyArtist {

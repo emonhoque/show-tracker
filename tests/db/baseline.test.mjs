@@ -19,6 +19,7 @@ import { attendanceApplicationChecks } from '../helpers/attendance-application.m
 import { searchDatabaseChecks } from '../helpers/search-database.mjs'
 import { auditLogChecks } from '../helpers/audit-log.mjs'
 import { badgeRedesignChecks } from '../helpers/badge-redesign.mjs'
+import { maint15DatabaseChecks } from '../helpers/maint15-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -97,7 +98,7 @@ await db.exec(`
 ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 33)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 34)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -1054,20 +1055,20 @@ const seriesRecords = async () => JSON.stringify({
 })
 const seriesBefore = await seriesRecords()
 const seriesColumns = await q(`select column_name, data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'show_series' order by ordinal_position`)
-ok('show_series keeps its existing columns and adds a nullable text type',
-  JSON.stringify(seriesColumns.map((c) => c.column_name)) === '["id","name","description","artwork_url","created_at","type"]' &&
+ok('show_series keeps its existing columns and adds a nullable text type (MIG-038) and a required slug (MIG-043)',
+  JSON.stringify(seriesColumns.map((c) => c.column_name)) === '["id","name","description","artwork_url","created_at","type","slug"]' &&
   seriesColumns[0].is_nullable === 'NO' && seriesColumns[1].is_nullable === 'NO' &&
-  seriesColumns.at(-1).data_type === 'text' && seriesColumns.at(-1).is_nullable === 'YES')
+  seriesColumns[5].data_type === 'text' && seriesColumns[5].is_nullable === 'YES' && seriesColumns[6].is_nullable === 'NO')
 ok('shows.series_id is a nullable uuid whose foreign key detaches (ON DELETE SET NULL), with a partial index',
   JSON.stringify(await q(`select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'series_id'`)) === '[{"data_type":"uuid","is_nullable":"YES"}]' &&
   (await q(`select confdeltype d from pg_constraint where conname = 'shows_series_id_fkey'`))[0].d === 'n' &&
   (await q(`select indexdef from pg_indexes where indexname = 'idx_shows_series_id'`))[0].indexdef.includes('WHERE (series_id IS NOT NULL)'))
-ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log and the badge epoch',
+ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch and the slug (MIG-043)',
   (await q(`select relrowsecurity r from pg_class where oid = 'public.show_series'::regclass`))[0].r === true &&
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
   JSON.stringify(await q(`select grantee, privilege_type p, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC') order by 1, 2, 3`)) ===
     JSON.stringify([{ grantee: 'service_role', p: 'SELECT', c: 'id' }, { grantee: 'service_role', p: 'SELECT', c: 'type' }]) &&
-  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed')`))[0].c === 0 &&
+  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug')`))[0].c === 0 &&
   (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_'))`))[0].c === 0)
 const seriesWritePrivileges = await q(`select privilege_type, array_agg(column_name order by column_name) columns
   from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series'
@@ -1174,7 +1175,7 @@ await db2.exec(STUBS)
 for (const file of files.filter((f) => f <= '20261205120000_user_badges_own_rows.sql')) await db2.exec(readFileSync(join(dir, file), 'utf8'))
 await db2.exec(`insert into public.shows (id, title, date_time, venue, time_local, ticket_url) values ('${S1}', 'Legacy', now() - interval '3 days', 'V', '20:00', 'https://example.test/t');
   insert into public.rsvps (show_id, name, status) values ('${S1}', 'Legacy Name', 'going')`)
-const digest = async () => sha(JSON.stringify([(await db2.query('select * from public.shows order by id')).rows, (await db2.query('select * from public.rsvps order by id')).rows]).replace(/,?"(ticket_provider|series_id|venue_id|entry_id)":(null|"[0-9a-f-]{36}")/g, '').replace(/,"lineup_revision":0/g, ''))
+const digest = async () => sha(JSON.stringify([(await db2.query('select * from public.shows order by id')).rows, (await db2.query('select * from public.rsvps order by id')).rows]).replace(/,?"(ticket_provider|series_id|venue_id|entry_id)":(null|"[0-9a-f-]{36}")/g, '').replace(/,"slug":"[a-z0-9-]+"/g, '').replace(/,"lineup_revision":0/g, ''))
 const legacyBefore = await digest()
 for (const file of files.filter((f) => f > '20261205120000_user_badges_own_rows.sql')) {
   try { await db2.exec(readFileSync(join(dir, file), 'utf8')); ok(`apply ${file} to a migrated database that already holds data`, true) } catch (e) { ok(`apply ${file} to a migrated database that already holds data`, false, e.message) }
@@ -1207,8 +1208,10 @@ const SEARCH = '20261207140000_global_search.sql'
 const EVENT_GROUP_TYPE = '20261207162728_event_group_type.sql'
 const AUDIT_LOG = '20261207174410_audit_log.sql'
 const BADGE_REDESIGN = '20261207230000_badge_redesign.sql'
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN]
-ok('the badge redesign migration follows the immutable chain in order',
+// MAINT-15 (MIG-041 to MIG-043): prepared and tested locally, not applied to hosted V2, so not pinned.
+const MAINT15 = ['20261208120000_release_credits.sql', '20261208130000_badge_date_corrections.sql', '20261208140000_entity_slugs.sql']
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15]
+ok('the badge redesign and MAINT-15 migrations follow the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -2068,6 +2071,38 @@ try { await U.exec(badgeSql) } catch (e) { badgeRerun = e.message }
 await U.exec('rollback').catch(() => {})
 ok('running the badge redesign migration a second time is refused and changes nothing',
   /already exists/.test(badgeRerun) && await fingerprint(U, SCHEMA_DIGEST) === appliedBadges, badgeRerun)
+
+// MAINT-15 on the upgraded database and its history: each file is all or nothing and refuses a second run; the slug
+// backfill writes only the new columns and history, records no audit change and touches no award or attendance.
+const maint15Data = async () => JSON.stringify(await Promise.all(['user_badges', 'rsvps', 'releases', 'show_lineup'].map(async (t) =>
+  (await U.query(`select * from public.${t} x order by x::text`)).rows)))
+const maint15Rows = async () => JSON.stringify(await Promise.all(['artists', 'venues', 'shows', 'show_series'].map(async (t) =>
+  (await U.query(`select to_jsonb(x) - 'slug' r from public.${t} x order by x.id`)).rows)))
+const before15 = [await maint15Data(), await maint15Rows(), await badgeAuditCount()]
+for (const file of MAINT15) {
+  const sql = readFileSync(join(dir, file), 'utf8')
+  const schema = await fingerprint(U, SCHEMA_DIGEST)
+  let aborted15 = false
+  try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted15 = /division by zero/.test(e.message) }
+  await U.exec('rollback').catch(() => {})
+  ok(`a failure at the end of ${file} rolls everything back`, aborted15 && await fingerprint(U, SCHEMA_DIGEST) === schema)
+  try { await U.exec(sql); ok(`apply ${file} to the upgraded database (history included)`, true) }
+  catch (e) { ok(`apply ${file} to the upgraded database (history included)`, false, e.message); throw e }
+  const applied15 = await fingerprint(U, SCHEMA_DIGEST)
+  let rerun15 = ''
+  try { await U.exec(sql) } catch (e) { rerun15 = e.message }
+  await U.exec('rollback').catch(() => {})
+  ok(`running ${file} a second time is refused and changes nothing`, /already exists/.test(rerun15) && await fingerprint(U, SCHEMA_DIGEST) === applied15, rerun15)
+}
+const slugCounts = (await U.query(`select (select count(*) from public.artists) + (select count(*) from public.venues)
+  + (select count(*) from public.shows) + (select count(*) from public.show_series) as rows,
+  (select count(*) from public.entity_slugs) as history,
+  (select count(*) from public.artists where slug is null) + (select count(*) from public.shows where slug is null) as missing`)).rows[0]
+ok('the slug backfill gives every existing artist, venue, show and group one slug and records each in the history',
+  Number(slugCounts.rows) > 0 && Number(slugCounts.rows) === Number(slugCounts.history) && Number(slugCounts.missing) === 0, JSON.stringify(slugCounts))
+ok('the MAINT-15 upgrade changes no award, RSVP, release or lineup row, no entity field other than its slug, and records no audit change',
+  await maint15Data() === before15[0] && await maint15Rows() === before15[1] && await badgeAuditCount() === before15[2])
+
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2120,6 +2155,13 @@ await diagnostics.exec(STUBS)
 for (const file of files) await diagnostics.exec(readFileSync(join(dir, file), 'utf8'))
 await identityDiagnosticChecks(diagnostics, ok)
 await diagnostics.close()
+
+console.log('MAINT-15: slugs, release credits and achieved-date corrections (MIG-041 to MIG-043)')
+const maint15 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await maint15.exec(STUBS)
+for (const file of files) await maint15.exec(readFileSync(join(dir, file), 'utf8'))
+await maint15DatabaseChecks(maint15, ok)
+await maint15.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

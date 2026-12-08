@@ -14,7 +14,8 @@ const roles = [
   ['Local', 'Local support'],
 ] as const
 
-const artistClass = 'inline-flex min-w-0 items-center gap-1.5 rounded-chip bg-muted px-2 py-1 text-sm font-medium'
+// 36px tall, the documented dense chip size (MAINT-15 D-05): every linked chip is a comfortable target.
+const artistClass = 'inline-flex min-h-9 min-w-0 items-center gap-1.5 rounded-chip bg-muted px-2 py-1 text-sm font-medium'
 const linkClass = `${artistClass} hover:bg-accent`
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -42,7 +43,7 @@ export function ShowLineup({ artists }: { artists: ShowArtist[] }) {
 
         return (
           <div key={position} className="grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-2">
-            <dt className="pt-1 text-[0.6875rem] font-label leading-body tracking-label text-muted-foreground uppercase">{label}</dt>
+            <dt className="pt-2.5 text-[0.6875rem] font-label leading-body tracking-label text-muted-foreground uppercase">{label}</dt>
             <dd className="flex flex-wrap gap-1.5">
               {group.map((artist, index) => {
                 const content = (
@@ -57,7 +58,7 @@ export function ShowLineup({ artists }: { artists: ShowArtist[] }) {
                 )
                 const key = `${artist.artist_id || artist.spotify_id || artist.artist}-${index}`
                 if (typeof artist.artist_id === 'string' && UUID.test(artist.artist_id)) {
-                  return <Link key={key} href={artistPath(artist.artist_id)} className={linkClass}>{content}</Link>
+                  return <Link key={key} href={artistPath({ id: artist.artist_id, slug: artist.artist_slug })} className={linkClass}>{content}</Link>
                 }
                 return isSpotifyArtistUrl(artist.spotify_url) ? (
                   <a key={key} href={artist.spotify_url} target="_blank" rel="noopener noreferrer" className={linkClass}>

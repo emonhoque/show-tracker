@@ -13,7 +13,7 @@ import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { VenueEditDialog } from '@/components/EntityDialogs'
 import {
-  EntityError, EntityFigures, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, useEntityPage,
+  EntityError, EntityFigures, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, I_WENT, useEntityPage,
   type EntityStatsPayload, type LoadedShow,
 } from '@/components/EntityPage'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -101,6 +101,7 @@ export function VenueDetail({ venueId }: { venueId: string }) {
           refreshAttendance={page.refreshAttendance}
           onChanged={page.reload}
           emptyText="No shows are linked to this venue yet."
+          personal={I_WENT}
         />
       </>
     )

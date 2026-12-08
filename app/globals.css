@@ -396,7 +396,8 @@ html[data-appearance="dark"] .scrollbar-thin::-webkit-scrollbar-thumb:hover {
 }
 
 /* Member name linking to the community profile (Phase 6A): quiet until hovered or focused. */
-.member-identity-link { color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color 120ms ease; }
+/* MAINT-15 D-04: a profile link is at least 24px tall (WCAG 2.5.8), whatever the name's text size. */
+.member-identity-link { display: inline-flex; align-items: center; min-height: 24px; color: inherit; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: text-decoration-color 120ms ease; }
 .member-identity-link:hover { text-decoration-color: currentColor; }
 .member-identity-link:focus-visible { border-radius: 4px; text-decoration-color: currentColor; }
 @media (prefers-reduced-motion: reduce) { .member-identity-link { transition: none; } }

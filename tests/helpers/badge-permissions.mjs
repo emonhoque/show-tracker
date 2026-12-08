@@ -207,7 +207,7 @@ export async function badgePermissionChecks(db, migration, ok) {
       [key, '1'.repeat(22), '9'.repeat(22)])
     await db.query("insert into user_badges(user_id,badge_key,unlocked_at,metadata) values ($1,$2,'2025-01-01T00:00:00Z',$4), ($1,$3,clock_timestamp() + interval '1 second',$5)",
       [A, key, twin, JSON.stringify({ preserve: true }), JSON.stringify({ v: 1, achievedOn: '2026-06-10', origin: 'merch' })])
-    const beforeArt = await q('select badge_key, metadata from user_badges where badge_key in ($1,$2) order by badge_key', [key, twin])
+    const beforeArt = await q('select badge_key, unlocked_at, metadata from user_badges where badge_key in ($1,$2) order by badge_key', [key, twin])
     const owner = globalThis.permissionSession.supabase
     const viewer = api.client('authenticated', B)
     const { claimNotifications } = await import('../../lib/achievements/notify.ts')
@@ -235,8 +235,21 @@ export async function badgePermissionChecks(db, migration, ok) {
     const recapBadges = await (await badges(request('/api/badges?acknowledge=false'))).json()
     assert.equal(recapBadges.awards.find((award) => award.key === twin)?.secret?.photoUrl, photo)
     assert.ok(!('qualifying' in recapBadges) && recapBadges.awards.every((award) => award.evidence === null))
-    assert.deepEqual(await q('select badge_key, metadata from user_badges where badge_key in ($1,$2) order by badge_key', [key, twin]), beforeArt)
-    ok('MAINT-12 presentation: historical and new secrets resolve artwork, merch stays distinct, and private records stay owner-only', true)
+    // MAINT-15 D4 supersedes "historical metadata is never rewritten" for achieved dates only. The historical award
+    // gains the date its records support, as a backfill award, keeping its key, recorded date and other metadata. The
+    // merch twin's stored date is supported by no current record, so it is withdrawn (MAINT-15 final corrections): the
+    // award, its recorded date and its origin stay, and it shows "Recorded" until a record supports a date again.
+    const afterArt = await q('select badge_key, unlocked_at, metadata from user_badges where badge_key in ($1,$2) order by badge_key', [key, twin])
+    assert.deepEqual(afterArt.map((row) => [row.badge_key, String(row.unlocked_at)]), beforeArt.map((row) => [row.badge_key, String(row.unlocked_at)]))
+    assert.deepEqual(afterArt[0].metadata, { ...beforeArt[0].metadata, achievedOn: null, evidence: {}, rule: `${twin}@1` })
+    assert.deepEqual(afterArt[1].metadata, {
+      ...beforeArt[1].metadata, v: 1, origin: 'backfill', achievedOn: afterArt[1].metadata.achievedOn,
+      evidence: afterArt[1].metadata.evidence, rule: `${key}@1`,
+    })
+    const [evidenceShow] = await q("select to_char(date_time at time zone 'America/New_York', 'YYYY-MM-DD') as day from shows where id = $1", [afterArt[1].metadata.evidence.shows[0]])
+    assert.equal(afterArt[1].metadata.achievedOn, evidenceShow.day, 'the Eastern date of the qualifying show, never the recorded date')
+    assert.ok(!(await claimNotifications(owner)).items.some((item) => item.key === key), 'a dated historical award is still never announced')
+    ok('MAINT-12 presentation: historical and new secrets resolve artwork, merch stays distinct, and private records stay owner-only; MAINT-15 D4 dates the historical award without announcing it', true)
   } finally {
     await drain(); mock.timers.reset(); console.error=originalLog
     if(originalSecret===undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET=originalSecret

@@ -12,7 +12,7 @@ export const SERIES_NAME_MAX = 120
 export const SERIES_DESCRIPTION_MAX = 2000
 
 /** PostgREST select of a series row (one definition for the routes). */
-export const SERIES_COLUMNS = 'id, name, description, artwork_url, type'
+export const SERIES_COLUMNS = 'id, slug, name, description, artwork_url, type'
 /** Embedded on a `shows` select: the show's series, many-to-one. */
 export const SERIES_EMBED = `series:show_series(${SERIES_COLUMNS})`
 

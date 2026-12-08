@@ -51,7 +51,7 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
 
   const handleCopyLink = async () => {
     try {
-      await navigator.clipboard.writeText(showUrl(window.location.origin, show.id))
+      await navigator.clipboard.writeText(showUrl(window.location.origin, show))
       showToast({ title: 'Link copied', type: 'success', duration: 3000 })
     } catch (error) {
       console.error('Failed to copy link:', error)

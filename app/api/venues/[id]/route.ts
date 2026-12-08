@@ -4,10 +4,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { VENUE_COLUMNS, entityWriteError, venuePatchSchema } from '@/lib/entities'
 import { entityShowStats } from '@/lib/entity-stats'
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
-import { readShowRsvps, rsvpsByShow } from '@/lib/statistics-read'
-
-/** Bounded read: a venue page lists at most this many shows. */
-const MAX_SHOWS = 500
+import { readAll, readShowRsvps, rsvpsByShow } from '@/lib/statistics-read'
 
 // One venue identity (DEC-137), always through the member's session. Editing is open to members. Deleting is decided by
 // the database: RLS lets only administrators delete, and the shows foreign key (RESTRICT) refuses a venue any show
@@ -36,19 +33,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!data) return NextResponse.json({ error: 'Venue not found' }, { status: 404 })
     if (new URL(request.url).searchParams.get('view') !== 'page') return NextResponse.json({ venue: data })
 
-    const { data: rows, error: showsError } = await supabase
-      .from('shows')
-      .select(SHOW_WITH_MEMBER_DATA)
-      .eq('show_ticket_private.user_id', user.id)
-      .eq('venue_id', id)
-      .order('date_time', { ascending: true })
-      .order('id', { ascending: true })
-      .limit(MAX_SHOWS)
-    if (showsError) {
+    // Every show at the venue (MAINT-15 part B): complete pages, verified against the exact count, or a visible error.
+    let rows: Array<Record<string, unknown> & { id: string }>
+    try {
+      rows = await readAll<Record<string, unknown> & { id: string }>((from, to) => supabase
+        .from('shows')
+        .select(SHOW_WITH_MEMBER_DATA, { count: 'exact' })
+        .eq('show_ticket_private.user_id', user.id)
+        .eq('venue_id', id)
+        .order('date_time', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to), (row) => row.id)
+    } catch (showsError) {
       console.error('Error reading venue shows:', showsError)
       return NextResponse.json({ error: 'Could not load venue shows' }, { status: 500 })
     }
-    const showRows = (rows ?? []) as unknown as Parameters<typeof shapeShows>[1]
+    const showRows = rows as unknown as Parameters<typeof shapeShows>[1]
     const rsvps = await readShowRsvps(supabase, showRows.map((show) => show.id))
     const byShow = rsvpsByShow(rsvps)
     const stats = entityShowStats(showRows.map((show) => ({ ...show, rsvps: byShow.get(show.id) ?? [] })), user.id)

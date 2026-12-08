@@ -2,8 +2,11 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { getArtistAlbums, mapSpotifyReleaseToRelease, isSpotifyConfigured } from '@/lib/spotify'
+import { getArtistAlbums, isSpotifyConfigured } from '@/lib/spotify'
 import { uuidParam, parsePagination, parseReleaseWindow } from '@/lib/api-schemas'
+import { withReleaseCredits } from '@/lib/release-credits'
+import { storeArtistReleases } from '@/lib/release-refresh'
+import type { Release } from '@/lib/types'
 
 // Reading releases uses the member's session (GET). Refreshing them (POST) is a catalog write: releases and
 // artists.last_checked are not member-writable, so after the session check the refresh keeps the secret-key client
@@ -52,32 +55,22 @@ async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
         })
 
         if (recentReleases.length > 0) {
-          // Map and insert releases
-          const releasesToInsert = recentReleases.map(release => 
-            mapSpotifyReleaseToRelease(release, artist.id)
-          )
+          // New releases are recorded under this artist; existing ones (collaborations) keep their row and owner.
+          const stored = await storeArtistReleases(supabase, artist.id, recentReleases)
 
-          const { data: newReleases, error: insertError } = await supabase
-            .from('releases')
-            .upsert(releasesToInsert, { 
-              onConflict: 'spotify_id',
-              ignoreDuplicates: false 
-            })
-            .select()
-
-          if (insertError) {
-            console.error(`Error inserting releases for ${artist.artist_name}:`, insertError)
+          if (stored.error) {
+            console.error(`Error inserting releases for ${artist.artist_name}:`, stored.error)
             results.push({
               artist: artist.artist_name,
               status: 'error',
-              error: insertError.message
+              error: stored.error.message
             })
           } else {
-            totalNewReleases += newReleases.length
+            totalNewReleases += stored.inserted
             results.push({
               artist: artist.artist_name,
               status: 'success',
-              newReleases: newReleases.length
+              newReleases: stored.inserted
             })
           }
         } else {
@@ -148,13 +141,11 @@ export async function GET(request: NextRequest) {
       cutoffDate.setDate(cutoffDate.getDate() - days)
     }
 
-    // The feed lists releases of tracked artists only. Stopping tracking keeps the stored releases (the artist page still
-    // shows them) but takes them off this feed, as removing an artist did before identities existed (DEC-137).
+    // The feed lists releases with at least one tracked artist: the one that recorded it or any credited artist matched
+    // by exact Spotify ID (MAINT-15 part D, MIG-041), each release once. Stopping tracking keeps the stored releases (the
+    // artist page still shows them) but takes them off this feed unless another credited artist is tracked (DEC-137).
     const { data: rows, error, count } = await supabase
-      .from('releases')
-      .select('*, tracked:artists!releases_artist_id_fkey!inner(is_active)', { count: 'exact' })
-      .eq('tracked.is_active', true)
-      .gte('release_date', cutoffDate.toISOString().split('T')[0])
+      .rpc('release_feed', { p_since: cutoffDate.toISOString().split('T')[0] }, { count: 'exact' })
       .order('release_date', { ascending: false })
       .order('id', { ascending: true })
       .range(offset, offset + limit - 1)
@@ -164,11 +155,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Could not load releases' }, { status: 500 })
     }
 
-    const releases = (rows ?? []).map((row) => {
-      const release: Record<string, unknown> = { ...row }
-      delete release.tracked
-      return release
-    })
+    const releases = await withReleaseCredits(supabase, (rows ?? []) as Release[])
     const totalPages = Math.ceil((count || 0) / limit)
     const hasNext = page < totalPages
     const hasPrev = page > 1
@@ -244,25 +231,15 @@ export async function POST(request: NextRequest) {
       return releaseDate >= sixMonthsAgo
     })
 
-    // Map and insert releases
-    const releasesToInsert = recentReleases.map(release => 
-      mapSpotifyReleaseToRelease(release, artistId)
-    )
-
-    if (releasesToInsert.length === 0) {
+    if (recentReleases.length === 0) {
       return NextResponse.json({ message: 'No recent releases found' })
     }
 
-    const { data: newReleases, error: insertError } = await supabase
-      .from('releases')
-      .upsert(releasesToInsert, { 
-        onConflict: 'spotify_id',
-        ignoreDuplicates: false 
-      })
-      .select()
+    // New releases are recorded under this artist; existing ones (collaborations) keep their row and owner.
+    const stored = await storeArtistReleases(supabase, artistId, recentReleases)
 
-    if (insertError) {
-      console.error('Error inserting releases:', insertError)
+    if (stored.error) {
+      console.error('Error inserting releases:', stored.error)
       return NextResponse.json({ error: 'Could not save releases' }, { status: 500 })
     }
 
@@ -272,9 +249,9 @@ export async function POST(request: NextRequest) {
       .update({ last_checked: new Date().toISOString() })
       .eq('id', artistId)
 
-    return NextResponse.json({ 
-      message: `Found ${newReleases.length} recent releases`,
-      releases: newReleases 
+    return NextResponse.json({
+      message: `Found ${recentReleases.length} recent releases, ${stored.inserted} new`,
+      newReleases: stored.inserted,
     })
   } catch (error) {
     console.error('Error in POST /api/releases:', error)

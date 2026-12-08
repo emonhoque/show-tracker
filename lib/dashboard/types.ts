@@ -11,6 +11,8 @@ export type DashboardRsvp = 'going' | 'maybe'
 
 export interface DashboardShow {
   id: string
+  /** Readable address (MAINT-15). */
+  slug?: string | null
   title: string
   /** The authoritative start instant (`shows.date_time`, as stored). The only key used to order shows. */
   startsAt: string

@@ -1,12 +1,22 @@
 // Phase 6 and 6A entity identities: artists, venues and members. Shared by routes, pages and components, so it imports
-// nothing server-only. Routes are UUID-based for artists and venues (renames never break a link); members have a
-// readable canonical URL keyed by username and a stable UUID route that redirects to it (DEC-137).
+// nothing server-only. Members have a readable canonical URL keyed by username and a stable UUID route that redirects
+// to it (DEC-137). Artists, venues, shows and groups have readable slugs (MAINT-15, MIG-043): links use the slug when
+// the data carries it and the UUID otherwise; the page redirects a UUID or an earlier slug to the current slug.
 import { z } from 'zod'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { normalizedArtistName } from '@/lib/artist-attendance'
 
-export const artistPath = (artistId: string) => `/artists/${artistId}`
-export const venuePath = (venueId: string) => `/venues/${venueId}`
+/** An entity to link to: its UUID, or the UUID with its readable slug when the data carries one. */
+export type EntityRef = string | { id: string; slug?: string | null }
+
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+/** The path segment for an entity: its slug when known and well formed, otherwise its UUID. */
+export const entitySegment = (ref: EntityRef): string =>
+  typeof ref === 'string' ? ref : ref.slug && ref.slug.length <= 100 && SLUG.test(ref.slug) ? ref.slug : ref.id
+export const isEntitySlug = (value: string): boolean => value.length <= 100 && SLUG.test(value)
+
+export const artistPath = (artist: EntityRef) => `/artists/${entitySegment(artist)}`
+export const venuePath = (venue: EntityRef) => `/venues/${entitySegment(venue)}`
 /** The member page: the canonical username URL when the username is known, otherwise the stable UUID route. */
 export const memberPath = (member: { userId: string; username?: string | null }) =>
   member.username ? `/members/${member.username}` : `/members/id/${member.userId}`

@@ -29,6 +29,8 @@ interface ShowActionsProps {
   hasLineup: boolean
   /** A past show with a lineup that the member marked Going: offers "Artists Seen" (MAINT-09). */
   canRecordArtists?: boolean
+  /** Called after Artists Seen is saved. */
+  onArtistsSeenSaved?: () => void
   loading?: boolean
   onCopyInfo: () => void
   onCopyLink: () => void
@@ -44,7 +46,7 @@ interface ShowActionsProps {
   onRemoveFromSeries?: (show: Show) => void
 }
 
-type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists'> & {
+type ShowMenuProps = Omit<ShowActionsProps, 'hasLineup' | 'canRecordArtists' | 'onArtistsSeenSaved'> & {
   /** `top`: the card's mobile placement beside the title (MAINT-07.4), transparent until hovered. */
   placement?: 'row' | 'top'
 }
@@ -99,7 +101,7 @@ export function ShowActionsMenu({
  * title instead (ShowCard renders it there and CSS hides this one). Used by
  * ShowCard and the dev-only UI Kit.
  */
-export function ShowActions({ hasLineup, canRecordArtists = false, ...menu }: ShowActionsProps) {
+export function ShowActions({ hasLineup, canRecordArtists = false, onArtistsSeenSaved, ...menu }: ShowActionsProps) {
   const { show, isPast } = menu
   // The one existing Tickets action, made context-sensitive by the member's own ticket status (Phase 4A).
   const tickets = isPast ? null : ticketAction(show, show.myTicket)
@@ -112,7 +114,7 @@ export function ShowActions({ hasLineup, canRecordArtists = false, ...menu }: Sh
       )}
       {!isPast && <ExportToCalendar show={show} />}
       <ShareShowImage show={show} />
-      {isPast && canRecordArtists && <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} />}
+      {isPast && canRecordArtists && <ArtistsSeen showId={show.id} lineupRevision={show.lineup_revision} needsReview={show.artistsSeenReview} onSaved={onArtistsSeenSaved} />}
       {show.google_photos_url && isPast && (
         <ActionButton asChild>
           <a href={show.google_photos_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Photos</a>

@@ -1,14 +1,18 @@
+import { entitySegment, type EntityRef } from '@/lib/entities'
 import { formatUserTime } from '@/lib/time'
 import type { Show } from '@/lib/types'
 
 // Show and series locations, and the text a member shares. Pure and client-safe, so the Shows list, the
 // dedicated show page and the series page generate identical links and copy.
 
-/** Canonical location of a show (DEC-130). Stable across renames: the identifier is the show's UUID. */
-export const showPath = (showId: string) => `/shows/${showId}`
+/**
+ * Canonical location of a show (DEC-130): its readable slug when known (MAINT-15), otherwise its UUID. A UUID or an
+ * earlier slug keeps working: the page redirects it to the current slug.
+ */
+export const showPath = (show: EntityRef) => `/shows/${entitySegment(show)}`
 
-/** Canonical location of a series (DEC-130). */
-export const seriesPath = (seriesId: string) => `/series/${seriesId}`
+/** Canonical location of a series (DEC-130), by slug when known. */
+export const seriesPath = (series: EntityRef) => `/series/${entitySegment(series)}`
 
 /**
  * Legacy list location of a show. Links already shared in this form keep working (`/shows#show-<uuid>`, and
@@ -16,7 +20,7 @@ export const seriesPath = (seriesId: string) => `/series/${seriesId}`
  */
 export const legacyShowHash = (showId: string) => `show-${showId}`
 
-export const showUrl = (origin: string, showId: string) => origin + showPath(showId)
+export const showUrl = (origin: string, show: EntityRef) => origin + showPath(show)
 
 /** The text "Copy info" puts on the clipboard. */
 export function formatShowAsText(show: Show, origin: string): string {
@@ -49,6 +53,6 @@ export function formatShowAsText(show: Show, origin: string): string {
 
   if (show.notes) lines.push('', `Notes: ${show.notes}`)
   if (show.ticket_url) lines.push('', `Tickets: ${show.ticket_url}`)
-  lines.push('', `Link: ${showUrl(origin, show.id)}`)
+  lines.push('', `Link: ${showUrl(origin, show)}`)
   return lines.join('\n')
 }

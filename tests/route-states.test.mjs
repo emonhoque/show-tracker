@@ -2489,25 +2489,173 @@ test('Search: the global header owns the entry point across shell pages without 
 
 // ---- MAINT-13B: ShowHistory grouping/limit, action promotion, Member profile and My Shows -------------------------
 
-test('MAINT-13B: groupPastShows orders newest first, limits to 6, and preserves full year totals', async () => {
-  const { PAST_SHOW_PREVIEW, groupPastShows } = await import(new URL('components/detail/ShowHistory.tsx', root).href)
-  assert.equal(PAST_SHOW_PREVIEW, 6)
+// MAINT-15 part B (decision D2) replaces the six-show preview of MAINT-13B §5.4: every past show is listed.
+test('MAINT-15: groupPastShows lists every show newest first; rendering in batches never changes the year counts', async () => {
+  const { HISTORY_BATCH, groupPastShows } = await import(new URL('components/detail/ShowHistory.tsx', root).href)
+  assert.equal(HISTORY_BATCH, 50)
   const shows = [
     { id: '1', date_time: '2025-11-10T01:00:00Z' },
     { id: '2', date_time: '2026-01-01T04:00:00Z' }, // Dec 31, 2025 Eastern
     ...Array.from({ length: 7 }, (_, i) => ({ id: `2026-${i}`, date_time: `2026-0${i + 2}-15T01:00:00Z` })),
   ]
-  const preview = groupPastShows(shows, false)
-  assert.equal(preview.hasMore, true)
-  assert.equal(preview.totalCount, 9)
-  assert.equal(preview.groups.length, 1, 'preview shows only the 6 newest (all in 2026)')
-  assert.equal(preview.groups[0].year, 2026)
-  assert.equal(preview.groups[0].shows.length, 6)
-  assert.equal(preview.groups[0].totalCount, 7, 'year count reflects all 7 shows in 2026, not only the 6 visible')
-  assert.equal(preview.groups[0].shows[0].id, '2026-6', 'newest show first')
+  const all = groupPastShows(shows)
+  assert.deepEqual([all.totalCount, all.remaining], [9, 0])
+  assert.deepEqual(all.groups.map((g) => [g.year, g.shows.length, g.totalCount]), [[2026, 7, 7], [2025, 2, 2]])
+  assert.equal(all.groups[0].shows[0].id, '2026-6', 'newest show first')
+  const batch = groupPastShows(shows, 6)
+  assert.deepEqual(batch.groups.map((g) => [g.year, g.shows.length, g.totalCount]), [[2026, 6, 7]], 'a year counts every listed show, rendered or not')
+  assert.equal(batch.remaining, 3)
+})
 
-  const expanded = groupPastShows(shows, true)
-  assert.deepEqual(expanded.groups.map((g) => [g.year, g.shows.length, g.totalCount]), [[2026, 7, 7], [2025, 2, 2]])
+test('MAINT-15: entity history lists more than 500 past shows, renders them progressively, and filters to my own through the address', async (t) => {
+  const { ShowHistory } = await import(new URL('components/detail/ShowHistory.tsx', root).href)
+  // 520 past shows over three Eastern years; I went to every fourth.
+  const shows = Array.from({ length: 520 }, (_, i) => ({
+    id: `s${i}`, date_time: new Date(Date.UTC(2024, 0, 1, 23) + i * 2 * 86_400_000).toISOString(), mine: i % 4 === 0,
+  }))
+  const personal = { label: 'I went', matches: (show) => show.mine, emptyText: 'You have not marked Went on any past show here.' }
+  const History = () => createElement(ShowHistory, {
+    shows, personal, renderShow: (show) => createElement('article', { key: show.id, className: 'history-row' }, show.id),
+  })
+  await mount(t, async () => ({ default: History }), {}, async (view) => {
+    const rows = () => view.container.querySelectorAll('.history-row').length
+    const yearCounts = () => [...view.container.querySelectorAll('.detail-year > h3')].map((h) => h.textContent.replace(/\s+/g, ' ').trim())
+    assert.match(view.text(), /Past shows520 shows/, 'the total is every past show, beyond the old 500 cap')
+    assert.equal(rows(), 50, 'the first batch renders at once')
+    assert.match(view.text(), /Show 50 more \(470 left\)/)
+    const years = new Map()
+    for (const show of shows) {
+      const year = new Date(show.date_time).getUTCFullYear()
+      years.set(year, (years.get(year) ?? 0) + 1)
+    }
+    assert.equal(yearCounts()[0], `2026 ${years.get(2026)} shows`, 'a year heading counts the whole year, not only rendered rows')
+    await view.click('Show 50 more (470 left)')
+    assert.equal(rows(), 100)
+    for (let i = 0; i < 9; i++) {
+      const button = [...view.container.querySelectorAll('button')].find((b) => /^Show \d+ more/.test(b.textContent.trim()))
+      await view.click(button.textContent.trim())
+    }
+    assert.equal(rows(), 520, 'every past show is reachable')
+    assert.ok(![...view.container.querySelectorAll('button')].some((b) => /more/.test(b.textContent)), 'no button once everything is listed')
+    assert.deepEqual(yearCounts(), [...years].sort(([a], [b]) => b - a).map(([year, count]) => `${year} ${count} shows`))
+
+    // The personal filter: in the address (so Back keeps it), never saved; counts follow what is listed.
+    const radio = [...view.container.querySelectorAll('input[type="radio"]')].find((input) => input.value === 'mine')
+    await act(async () => { radio.click() })
+    await view.settle()
+    assert.equal(new URL(view.window.location.href).searchParams.get('history'), 'mine')
+    assert.equal(view.window.localStorage.length, 0)
+    assert.match(view.text(), /130 of 520 shows/)
+    assert.equal(rows(), 50, 'a new filter starts from the first batch')
+    const all = [...view.container.querySelectorAll('input[type="radio"]')].find((input) => input.value === 'all')
+    await act(async () => { all.click() })
+    await view.settle()
+    assert.equal(new URL(view.window.location.href).searchParams.get('history'), null)
+    assert.match(view.text(), /520 shows/)
+  })
+
+  // An empty personal result says so.
+  const none = () => createElement(ShowHistory, { shows: shows.slice(1, 4), personal, renderShow: (show) => createElement('article', { key: show.id }, show.id) })
+  globalThis.routeStatesSearch = '?history=mine'
+  try {
+    await mount(t, async () => ({ default: none }), {}, async (view) => {
+      assert.match(view.text(), /0 of 3 shows/)
+      assert.match(view.text(), /You have not marked Went on any past show here\./)
+    })
+  } finally {
+    delete globalThis.routeStatesSearch
+  }
+})
+
+// MAINT-15 final corrections: Seen by me is decided on the server (Going on a past show and Artists Seen includes the
+// artist), so the artist page reads it again after either changes instead of waiting for a reload.
+test('MAINT-15: Seen by me follows a Went change and an Artists Seen save without a reload; a failed refresh keeps the page', async (t) => {
+  const ARTIST = '20000000-0000-4000-8000-000000000a01'
+  const SHOW = '10000000-0000-4000-8000-000000000b01'
+  const server = { going: false, sawArtist: true, artistFails: false, artistReads: 0 }
+  const show = () => ({
+    ...listShow(SHOW, 'History Night', '10', { date_time: '2025-03-10T01:00:00Z' }),
+    show_artists: [{ artist: 'Aurora Lane', position: 'Headliner', artist_id: ARTIST }],
+    myStatus: server.going ? 'going' : null,
+    ...(server.going && server.sawArtist ? { seenByMe: true } : {}),
+  })
+  const payload = () => ({
+    artist: { id: ARTIST, artist_name: 'Aurora Lane', disambiguation: null, image_url: null, spotify_url: null, is_active: false },
+    stats: {
+      community: { pastShows: 1, upcomingShows: 0, membersAttended: 0, attendances: 0 },
+      personal: { attended: 0, firstAttended: null, lastAttended: null, upcomingGoing: 0, upcomingMaybe: 0 },
+    },
+    billing: { Headliner: 1, Support: 0, Local: 0, Unspecified: 0 },
+    shows: [show()],
+    releases: [],
+  })
+  const sheet = () => ({
+    eligible: true, custom: !server.sawArtist, lineupRevision: 1, stateVersion: 1,
+    artists: [{ key: 'k1', name: 'Aurora Lane', note: null, billing: 'Headliner', entryIds: ['e1'], selected: server.sawArtist, isNew: false }],
+  })
+  const routes = {
+    [`/api/artists/${ARTIST}`]: () => { server.artistReads += 1; return server.artistFails ? failure() : json(payload()) },
+    '/api/rsvp': () => { server.going = true; return json({ ok: true }) },
+    '/api/rsvp/remove': () => { server.going = false; return json({ ok: true }) },
+    [`/api/rsvps/${SHOW}`]: () => json({ going: [], maybe: [], not_going: [] }),
+    [`/api/shows/${SHOW}/attendance`]: (init) => {
+      if (init?.method === 'PUT') server.sawArtist = JSON.parse(init.body).entryIds.includes('e1')
+      return json(init?.method === 'PUT' ? { stateVersion: 2 } : sheet())
+    },
+    [`/api/shows/${SHOW}/attendance/preview`]: () => json({ badges: [] }),
+  }
+  // Imported once the page's document exists, like every page here (Radix picks its layout effect when first loaded).
+  const loadPage = async () => {
+    const { ArtistDetail } = await import(new URL('components/ArtistDetail.tsx', root).href)
+    return { default: () => createElement(ArtistDetail, { artistId: ARTIST }) }
+  }
+  await mount(t, loadPage, routes, async (view) => {
+    const body = view.window.document.body
+    const press = async (label) => {
+      const button = [...body.querySelectorAll('button')].filter((b) => b.textContent.trim() === label || b.getAttribute('aria-label') === label).at(-1)
+      assert.ok(button, `no "${label}" button`)
+      await act(async () => { button.click() })
+      await view.settle()
+    }
+    const filter = async (value) => {
+      const radio = [...view.container.querySelectorAll('input[type="radio"]')].find((input) => input.value === value)
+      await act(async () => { radio.click() })
+      await view.settle()
+    }
+    assert.equal(server.artistReads, 1)
+    await filter('mine')
+    assert.match(view.text(), /0 of 1 show(?!s)/, 'not seen before Went')
+    await filter('all')
+
+    // Went on the past show: the server now counts it (Artists Seen defaults to every billed artist).
+    await press('I went')
+    assert.equal(server.going, true)
+    assert.equal(server.artistReads, 2, 'the page reads its flags again after the RSVP')
+    await filter('mine')
+    assert.match(view.text(), /1 of 1 show(?!s)/, 'Seen by me lists the show without a reload')
+
+    // Artists Seen without this artist: the show leaves Seen by me once saved.
+    await press('Expand History Night')
+    await press('Artists Seen')
+    await press('Clear all')
+    await press('Save')
+    assert.equal(server.sawArtist, false)
+    assert.equal(server.artistReads, 3, 'the page reads its flags again after Artists Seen is saved')
+    assert.match(view.text(), /0 of 1 show(?!s)/, 'deselecting the artist removes the show from Seen by me')
+    assert.match(view.text(), /No past show here where you saw this artist/)
+
+    // A failed refresh keeps the page as it was, with no error state; the RSVP still clears the flag at once.
+    server.sawArtist = true
+    await filter('all')
+    server.artistFails = true
+    await press('I went') // currently Went: removes the RSVP
+    assert.equal(server.going, false)
+    assert.equal(server.artistReads, 4)
+    assert.match(view.text(), /Past shows/, 'the history is still shown')
+    assert.doesNotMatch(alertText(view), /Could not load this artist/)
+    await filter('mine')
+    assert.match(view.text(), /0 of 1 show(?!s)/)
+  })
 })
 
 test('MAINT-13B: splitEntityActions promotes the first non-destructive menu action only when no primary action exists', async () => {

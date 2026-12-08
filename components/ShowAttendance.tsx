@@ -4,13 +4,34 @@ import { memberIdentityKey, rsvpLabel, rsvpStatusOptions } from '@/lib/rsvp-atte
 import type { RSVPSummary } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
+/**
+ * Who is going (or went). `summary` is one line of counts (history lists, MAINT-15 part B): the card's expand control
+ * shows the names, as it does for `compact`.
+ */
 export function ShowAttendance({ rsvps, isPast, variant }: {
   rsvps: RSVPSummary
   isPast: boolean
-  variant: 'compact' | 'detailed'
+  variant: 'summary' | 'compact' | 'detailed'
 }) {
   const id = useId()
   const groups = rsvpStatusOptions.filter(({ value }) => rsvps[value].length > 0)
+
+  if (variant === 'summary') {
+    return (
+      <p className="show-attendance" data-variant="summary">
+        <span className="sr-only">{isPast ? 'Attendance: ' : 'Group RSVPs: '}</span>
+        {groups.length === 0
+          ? <span className="text-text-subtle">{isPast ? 'No attendance recorded' : 'No responses yet'}</span>
+          : groups.map(({ value, color }, index) => (
+            <span key={value}>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              <span className={cn('show-attendance-label', color)}>{rsvpLabel(value, isPast)} {rsvps[value].length}</span>
+              {index < groups.length - 1 && <span className="sr-only">, </span>}
+            </span>
+          ))}
+      </p>
+    )
+  }
 
   return (
     <div className="show-attendance" data-variant={variant} role="group" aria-label={isPast ? 'Attendance' : 'Group RSVPs'}>

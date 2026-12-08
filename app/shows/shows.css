@@ -244,6 +244,8 @@
 }
 
 .show-attendance[data-variant="compact"] { border: 0; padding: 0; }
+/* MAINT-15 part B: one line of counts on collapsed history rows; the card's expand control shows the names. */
+.show-attendance[data-variant="summary"] { display: block; border: 0; padding: 0; overflow-wrap: anywhere; }
 
 .show-attendance-group {
   display: flex;

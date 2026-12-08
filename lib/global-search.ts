@@ -34,7 +34,8 @@ export interface SearchGroup {
   more: boolean
 }
 
-type Row = { id: string; rank: number; image_url?: string | null }
+/** `slug`: the readable address (MAINT-15, MIG-043); members have none and use their username. */
+type Row = { id: string; rank: number; image_url?: string | null; slug?: string | null }
 export interface SearchRows {
   shows: Array<Row & { title: string; venue: string; city: string; date_time: string; poster_url: string | null }>
   artists: Array<Row & { name: string; disambiguation: string | null; on_spotify: boolean; show_count: number }>
@@ -59,7 +60,7 @@ export function searchGroups(rows: SearchRows): SearchGroup[] {
       name: show.title,
       context: line(when(show.date_time), [show.venue, show.city].filter(Boolean).join(', ')),
       imageUrl: isTrustedBlobUrl(show.poster_url) ? show.poster_url : null,
-      href: showPath(show.id),
+      href: showPath(show),
     })),
     artists: () => rows.artists.map((artist) => ({
       id: artist.id,
@@ -70,21 +71,21 @@ export function searchGroups(rows: SearchRows): SearchGroup[] {
         shows(artist.show_count),
       ),
       imageUrl: isTrustedArtworkUrl(artist.image_url) ? artist.image_url : null,
-      href: artistPath(artist.id),
+      href: artistPath(artist),
     })),
     venues: () => rows.venues.map((venue) => ({
       id: venue.id,
       name: venue.name,
       context: line(venue.city, shows(venue.show_count)),
       imageUrl: isTrustedBlobUrl(venue.image_url) ? venue.image_url! : null,
-      href: venuePath(venue.id),
+      href: venuePath(venue),
     })),
     series: () => rows.series.map((series) => ({
       id: series.id,
       name: series.name,
       context: shows(series.show_count),
       imageUrl: isTrustedBlobUrl(series.image_url) ? series.image_url! : null,
-      href: seriesPath(series.id),
+      href: seriesPath(series),
     })),
     members: () => rows.members.map((member) => ({
       id: member.id,

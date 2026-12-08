@@ -32,8 +32,17 @@ export interface RuleShow {
   groupType: string | null
   /** The artists the member saw at this show (Artists Seen), once each at their highest billing. */
   artists: ReadonlyArray<AttendedArtist & { spotifyId?: string | null }>
-  /** Member accounts with a Going RSVP on this show, the member included. */
+  /**
+   * The distinct people Going to this show, the member included (MAINT-15 D3): a member account by its id; an unclaimed
+   * historical attendee by its pinned legacy identity (`legacy:<id>`), or by the account that has since claimed it, so a
+   * claimed person is counted once whatever the claim order. Never derived from display names; never stored.
+   */
   going: ReadonlySet<string>
+  /**
+   * Going RSVPs on this show with neither an account nor a pinned identity. Each is one person at this show only: it
+   * counts toward Solo Adventurer and Squad Goals, and never toward a pair, the crew or Social Butterfly.
+   */
+  unnamedGoing?: number
 }
 
 export interface RuleGroup {
@@ -106,6 +115,12 @@ export function addYears(date: string, years: number): string {
 }
 
 const limited = (ids: readonly string[]) => [...new Set(ids)].slice(0, EVIDENCE_LIMIT)
+/** The other people Going, in a fixed order, so the result never depends on the order rows were read in. */
+/** The `going` key of an unclaimed historical attendee: this prefix and the pinned legacy identity's id. */
+export const LEGACY_PREFIX = 'legacy:'
+export const othersGoing =(show: RuleShow, userId: string) => [...show.going].filter((id) => id !== userId).sort()
+/** Everyone Going to the show, unclaimed attendees without a pinned identity included (MAINT-15 D3). */
+export const peopleGoing = (show: RuleShow) => show.going.size + Math.max(0, show.unnamedGoing ?? 0)
 const artistEvidence = (artistId: string | null | undefined): Evidence => (artistId && UUID.test(artistId) ? { artist: artistId } : {})
 
 export function sortShows(shows: readonly RuleShow[]): RuleShow[] {
@@ -204,8 +219,8 @@ function lifetimeShowRules(input: RuleInput, shows: readonly RuleShow[]): Qualif
       evidence: { shows: limited(devotee.shows), ...artistEvidence(artistId) } })
   }
 
-  // Co-attendance: other member accounts, never stored in evidence (only the shows).
-  const others = (show: RuleShow) => [...show.going].filter((id) => id !== input.userId)
+  // Co-attendance: the other people Going, never stored in evidence (only the shows).
+  const others = (show: RuleShow) => othersGoing(show, input.userId)
   for (const { key, threshold } of TRACK_THRESHOLDS('co_attendance')) {
     const pair = firstRepeat(shows, others, threshold)
     if (pair) result.push({ key, scopeYear: null, achievedOn: pair.show.date, evidence: { shows: limited(pair.shows) } })
@@ -294,10 +309,10 @@ function yearShowRules(input: RuleInput, year: number, inYear: readonly RuleShow
     if (months.size === 12) { add('twelve_months', show); break }
   }
 
-  const others = (show: RuleShow) => [...show.going].filter((id) => id !== input.userId)
-  const solo = inYear.find((show) => show.going.size === 1 && show.going.has(input.userId))
+  const others = (show: RuleShow) => othersGoing(show, input.userId)
+  const solo = inYear.find((show) => show.going.has(input.userId) && peopleGoing(show) === 1)
   if (solo) add('solo_adventurer', solo)
-  const squad = inYear.find((show) => show.going.size >= 6 && show.going.has(input.userId))
+  const squad = inYear.find((show) => show.going.has(input.userId) && peopleGoing(show) >= 6)
   if (squad) add('squad_goals', squad)
   const butterfly = distinctThresholds(inYear, others, [6]).get(6)
   if (butterfly) add('social_butterfly', butterfly)
@@ -404,8 +419,9 @@ function merchRules(items: readonly RuleMerch[]): Qualification[] {
   threshold('merch_limited', items.filter((item) => item.limited), 1)
   threshold('merch_custom', items.filter((item) => item.custom), 1)
 
-  // Artist Collection: distinct shared artist keys.
-  const dated = items.every((item) => !!item.purchaseDate)
+  // Artist Collection: distinct shared artist keys. Only items that name an artist decide whether it is dated
+  // (MAINT-15 gap 3): an undated item without an artist cannot change when a distinct artist was reached.
+  const dated = items.every((item) => !item.artistKey || !!item.purchaseDate)
   const ordered = [...items].sort((a, b) => (a.purchaseDate ?? '').localeCompare(b.purchaseDate ?? '') || a.id.localeCompare(b.id))
   for (const { key, threshold: n } of TRACK_THRESHOLDS('artist_collection')) {
     const seen = new Set<string>()
@@ -507,8 +523,8 @@ export interface ProgressFigures {
 /** Current eligible statistics for progress display. Earned status never comes from here, only from stored awards. */
 export function progressFigures(input: RuleInput, currentYear: number): ProgressFigures {
   const shows = sortShows(input.shows)
-  const others = (show: RuleShow) => [...show.going].filter((id) => id !== input.userId)
-  const most = (list: readonly RuleShow[], keysOf: (show: RuleShow) => Iterable<string | null>) =>
+  const others = (show: RuleShow) => othersGoing(show, input.userId)
+  const most =(list: readonly RuleShow[], keysOf: (show: RuleShow) => Iterable<string | null>) =>
     Math.max(0, ...Array.from(showsByRecord(list, keysOf).values(), (record) => record.length))
   const distinct = (list: readonly RuleShow[], keysOf: (show: RuleShow) => Iterable<string | null>) =>
     new Set(list.flatMap((show) => [...keysOf(show)].filter((key): key is string => !!key))).size

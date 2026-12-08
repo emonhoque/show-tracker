@@ -3,6 +3,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { SERIES_COLUMNS, seriesPatchSchema } from '@/lib/series'
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
+import { readAll } from '@/lib/statistics-read'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' }
@@ -28,18 +29,22 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
     }
     if (!series) return NextResponse.json({ error: 'Group not found' }, { status: 404 })
 
-    const { data: rows, error: showsError } = await supabase
-      .from('shows')
-      .select(SHOW_WITH_MEMBER_DATA)
-      .eq('show_ticket_private.user_id', user.id)
-      .eq('series_id', id.data)
-      .order('date_time', { ascending: true })
-      .order('id', { ascending: true })
-    if (showsError) {
+    // Every show of the group (MAINT-15 part B): complete pages, verified against the exact count, or a visible error.
+    let rows: Array<Record<string, unknown> & { id: string }>
+    try {
+      rows = await readAll<Record<string, unknown> & { id: string }>((from, to) => supabase
+        .from('shows')
+        .select(SHOW_WITH_MEMBER_DATA, { count: 'exact' })
+        .eq('show_ticket_private.user_id', user.id)
+        .eq('series_id', id.data)
+        .order('date_time', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to), (row) => row.id)
+    } catch (showsError) {
       console.error('Database error:', showsError)
       return NextResponse.json({ error: 'Could not load shows in this group' }, { status: 500 })
     }
-    const shows = await shapeShows(supabase, (rows ?? []) as unknown as Parameters<typeof shapeShows>[1], user.id)
+    const shows = await shapeShows(supabase, rows as unknown as Parameters<typeof shapeShows>[1], user.id)
     return NextResponse.json({ series, shows }, { headers: PRIVATE })
   } catch (error) {
     console.error('API error:', error)

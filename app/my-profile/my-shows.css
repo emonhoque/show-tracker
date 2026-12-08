@@ -54,8 +54,10 @@
   gap: 24px;
 }
 
+/* Two columns only when the spending panel is there (MAINT-15 D-08): without it, the history uses the shared page
+   width like its neighbours instead of a narrow column beside empty space. */
 @media (min-width: 1024px) {
-  .my-shows-layout {
+  .my-shows-layout:has(> .my-shows-sidebar) {
     display: grid;
     grid-template-columns: minmax(0, 13fr) minmax(300px, 7fr);
     grid-template-areas:

@@ -145,7 +145,7 @@ export function TrackedArtistsView({
                 key={artist.id}
                 thumb={<IdentityThumb src={artist.image_url} kind="artist" size={52} />}
                 title={
-                  <Link href={artistPath(artist.id)} className="release-artist-link">
+                  <Link href={artistPath(artist)} className="release-artist-link">
                     {artist.artist_name}
                   </Link>
                 }

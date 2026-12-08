@@ -1752,7 +1752,8 @@ test('the single-artist refresh stores only the last 30 days, upserts on spotify
     const refreshed = await refreshArtistReleases(db, artistRow)
     assert.deepEqual(refreshed, { artist: 'Fixture Artist', status: 'success', newReleases: 1 })
     assert.equal(calls[0].table, 'releases')
-    assert.deepEqual(calls[0].options, { onConflict: 'spotify_id', ignoreDuplicates: false })
+    // MAINT-15 part D: new releases are inserted without touching a row another artist's refresh stored first.
+    assert.deepEqual(calls[0].options, { onConflict: 'spotify_id', ignoreDuplicates: true })
     assert.deepEqual(calls[0].rows.map((row) => [row.spotify_id, row.artist_id, row.release_type]), [['recent-single', 'artist-row-id', 'single']])
     assert.equal(calls[1].table, 'artists')
     assert.equal(calls[1].column, 'id')
@@ -1815,17 +1816,29 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
       }
       assert.equal(table, 'releases')
       return {
+        // MAINT-15 part D: the refresh first inserts with ignoreDuplicates (PostgREST returns only the rows inserted),
+        // then updates the rest with a payload that has no artist_id, so DO UPDATE never sets it.
         upsert: (rows, options) => {
-          assert.deepEqual(options, { onConflict: 'spotify_id', ignoreDuplicates: false })
+          assert.equal(options.onConflict, 'spotify_id')
           return {
             select: async () => {
               if (rows.some((row) => row.artist_id === insertFailsFor)) return { data: null, error: { message: 'insert failed' } }
-              const out = rows.map((row) => {
+              const out = []
+              for (const row of rows) {
                 const existing = releases.get(row.spotify_id)
-                const saved = { ...(existing ?? {}), ...row, id: existing?.id ?? nextId++ }
-                releases.set(row.spotify_id, saved)
-                return saved
-              })
+                if (options.ignoreDuplicates) {
+                  assert.ok(row.artist_id, 'an inserted release names the artist whose refresh found it')
+                  if (existing) continue
+                  const saved = { ...row, id: nextId++ }
+                  releases.set(row.spotify_id, saved)
+                  out.push(saved)
+                } else {
+                  assert.equal('artist_id' in row, false, 'the metadata update never carries artist_id')
+                  const saved = { ...(existing ?? {}), ...row, id: existing?.id ?? nextId++ }
+                  releases.set(row.spotify_id, saved)
+                  out.push(saved)
+                }
+              }
               writes.push(['releases.upsert', rows.length])
               return { data: out, error: null }
             },
@@ -1885,7 +1898,7 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
     body = await response.json()
     assert.equal(releases.size, 3)
     assert.deepEqual([...releases.values()].map((row) => row.id).sort(), idsBefore)
-    assert.equal(body.totalNewReleases, 3, 'the route counts rows it wrote (updated rows included), not rows that were new')
+    assert.equal(body.totalNewReleases, 0, 'only releases stored for the first time count as new; updated rows do not (MAINT-15 part D)')
 
     // Two refreshes at once still cannot create a second row for a release.
     await Promise.all([post(), post()])
@@ -1898,12 +1911,17 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
     assert.deepEqual([releases.get('r1').id, releases.get('r1').name, releases.get('r1').image_url, releases.get('r1').total_tracks], [r1Id, 'Renamed on Spotify', 'https://i.scdn.co/image/new', 12])
     assert.ok(releases.has('r1b'), 'a release Spotify no longer lists in the window is left alone, never deleted')
 
-    // The same release listed under two artists is stored once (spotify_id is unique), attributed to the last artist processed.
+    // The same release listed under two artists is stored once (spotify_id is unique). MAINT-15 part D: it keeps the
+    // artist whose refresh stored it first; later refreshes (in any order) update its metadata, never its artist_id.
     catalog['sp-2'] = [album('shared', 'single', dateOf(2))]
-    catalog['sp-3'] = [album('shared', 'single', dateOf(2))]
-    await post()
+    catalog['sp-3'] = [album('shared', 'single', dateOf(2), { name: 'Shared, renamed' })]
+    body = await (await post()).json()
     assert.equal([...releases.values()].filter((row) => row.spotify_id === 'shared').length, 1)
-    assert.equal(releases.get('shared').artist_id, 'a3')
+    assert.equal(releases.get('shared').artist_id, 'a2')
+    assert.equal(releases.get('shared').name, 'Shared, renamed')
+    assert.deepEqual(body.results.map((r) => r.newReleases), [0, 1, 0], 'a collaboration counts as new once, for one artist')
+    await post()
+    assert.equal(releases.get('shared').artist_id, 'a2', 'refreshing again does not move the release')
 
     // Partial Spotify failure: the failing artist is reported and not stamped, the others are still refreshed.
     catalog['sp-1'] = [album('r1', 'album', dateOf(10))]

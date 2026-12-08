@@ -1,11 +1,19 @@
 'use client'
 
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { ActionButton } from '@/components/ui/button'
+import { SegmentedControl } from '@/components/ui/segmented-control'
 import { showYear } from '@/lib/show-calendar'
 import './detail.css'
 
-export const PAST_SHOW_PREVIEW = 6
+/**
+ * Rows rendered at once (MAINT-15 part B). Every past show is listed: further rows render as the list scrolls into view,
+ * or with the button below it. This is rendering only; nothing is left out of the list or its counts.
+ */
+export const HISTORY_BATCH = 50
+/** The query parameter that keeps the personal filter in the address, so Back returns to it. Never saved. */
+export const HISTORY_PARAM = 'history'
 
 export interface YearShowGroup<T> {
   year: number
@@ -14,17 +22,16 @@ export interface YearShowGroup<T> {
 }
 
 /**
- * Orders past shows newest first, limits to six unless `showAll` is true, and groups visible shows
- * by Eastern year while keeping each year's count across the full past history.
+ * Orders past shows newest first and groups them by Eastern year. Each year's count is that year's number of listed
+ * shows, including rows not rendered yet (`limit`).
  */
 export function groupPastShows<T extends { date_time: string }>(
   shows: readonly T[],
-  showAll: boolean,
-  previewLimit = PAST_SHOW_PREVIEW,
+  limit = Number.POSITIVE_INFINITY,
 ): {
   groups: YearShowGroup<T>[]
   totalCount: number
-  hasMore: boolean
+  remaining: number
 } {
   const sorted = [...shows].sort((a, b) => Date.parse(b.date_time) - Date.parse(a.date_time))
   const totalsByYear = new Map<number, number>()
@@ -33,7 +40,7 @@ export function groupPastShows<T extends { date_time: string }>(
     totalsByYear.set(year, (totalsByYear.get(year) ?? 0) + 1)
   }
 
-  const visible = showAll ? sorted : sorted.slice(0, previewLimit)
+  const visible = sorted.slice(0, limit)
   const groups: YearShowGroup<T>[] = []
   const groupByYear = new Map<number, YearShowGroup<T>>()
   for (const show of visible) {
@@ -47,62 +54,98 @@ export function groupPastShows<T extends { date_time: string }>(
     group.shows.push(show)
   }
 
-  return {
-    groups,
-    totalCount: sorted.length,
-    hasMore: sorted.length > previewLimit,
-  }
+  return { groups, totalCount: sorted.length, remaining: sorted.length - visible.length }
+}
+
+const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'}`
+
+/** Keeps the filter in the address without a navigation (Next keeps useSearchParams in step with replaceState). */
+function writeFilter(mine: boolean) {
+  const url = new URL(window.location.href)
+  if (mine) url.searchParams.set(HISTORY_PARAM, 'mine')
+  else url.searchParams.delete(HISTORY_PARAM)
+  window.history.replaceState(window.history.state, '', url)
 }
 
 /**
- * Year-grouped past show history: newest first, six shown initially, with a button to reveal all
- * remaining shows in place.
+ * Year-grouped past show history (MAINT-15 part B; replaces the six-show preview of MAINT-13B §5.4). Every past show is
+ * listed, newest first. With `personal`, a two-choice filter (All shows, or the viewer's own label) narrows the list;
+ * year headings and the total count what is listed.
  */
-export function ShowHistory<T extends { date_time: string }>({
+export function ShowHistory<T extends { id: string; date_time: string }>({
   shows,
   title = 'Past shows',
   unit = 'show',
   renderShow,
+  personal,
 }: {
   shows: readonly T[]
   title?: string
   unit?: string
   renderShow: (show: T) => ReactNode
+  /** The viewer's own filter: its label ("Seen by me", "I went"), which shows match, and the text when none does. */
+  personal?: { label: string; matches: (show: T) => boolean; emptyText: string }
 }) {
-  const [showAll, setShowAll] = useState(false)
+  const params = useSearchParams()
+  const mine = Boolean(personal) && params.get(HISTORY_PARAM) === 'mine'
+  const listed = mine && personal ? shows.filter(personal.matches) : shows
+  const [limit, setLimit] = useState({ key: '', count: HISTORY_BATCH })
+  const filterKey = mine ? 'mine' : 'all'
+  // A new filter starts from the first rows again (adjusted during render, not in an effect).
+  if (limit.key !== filterKey) setLimit({ key: filterKey, count: HISTORY_BATCH })
   const headingId = useId()
   const listId = useId()
-  const { groups, totalCount, hasMore } = groupPastShows(shows, showAll)
+  const sentinel = useRef<HTMLDivElement>(null)
+  const { groups, totalCount, remaining } = groupPastShows(listed, limit.count)
+  const more = () => setLimit((current) => ({ ...current, count: current.count + HISTORY_BATCH }))
 
+  // More rows render as the end of the list approaches; the button does the same for keyboard and assistive technology.
+  useEffect(() => {
+    const node = sentinel.current
+    if (!node || remaining === 0 || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setLimit((current) => ({ ...current, count: current.count + HISTORY_BATCH }))
+    }, { rootMargin: '600px 0px' })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [remaining])
+
+  const count = mine ? `${totalCount} of ${plural(shows.length, unit)}` : plural(totalCount, unit)
   return (
     <section className="detail-section" aria-labelledby={headingId}>
       <div className="detail-section-head">
         <h2 id={headingId}>{title}</h2>
+        <span className="detail-count" aria-live="polite">{count}</span>
       </div>
-      <div id={listId} className="detail-history-years">
-        {groups.map((group) => (
-          <div key={group.year} className="detail-year">
-            <h3>
-              {group.year}{' '}
-              <span>
-                {group.totalCount} {unit}
-                {group.totalCount === 1 ? '' : 's'}
-              </span>
-            </h3>
-            <div className="show-list">{group.shows.map((show) => renderShow(show))}</div>
-          </div>
-        ))}
-      </div>
-      {hasMore && (
-        <ActionButton
-          type="button"
-          className="detail-more"
-          aria-expanded={showAll}
-          aria-controls={listId}
-          onClick={() => setShowAll((current) => !current)}
-        >
-          {showAll ? 'Show fewer' : `Show all ${totalCount}`}
-        </ActionButton>
+      {personal && (
+        <SegmentedControl
+          label={`Filter ${title.toLowerCase()}`}
+          value={filterKey}
+          onValueChange={(next) => writeFilter(next === 'mine')}
+          options={[{ value: 'all', label: `All ${unit}s` }, { value: 'mine', label: personal.label }]}
+        />
+      )}
+      {totalCount === 0 && personal ? (
+        <p className="detail-quiet">{personal.emptyText}</p>
+      ) : (
+        <div id={listId} className="detail-history-years">
+          {groups.map((group) => (
+            <div key={group.year} className="detail-year">
+              <h3>
+                {group.year} <span>{plural(group.totalCount, unit)}</span>
+              </h3>
+              <div className="show-list">{group.shows.map((show) => renderShow(show))}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {remaining > 0 && (
+        <>
+          <div ref={sentinel} aria-hidden="true" />
+          <ActionButton type="button" className="detail-more" aria-controls={listId} onClick={more}>
+            Show {Math.min(HISTORY_BATCH, remaining)} more <span className="detail-count">({remaining} left)</span>
+          </ActionButton>
+        </>
       )}
     </section>
   )

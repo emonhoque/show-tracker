@@ -19,10 +19,11 @@ import { showYear } from '@/lib/show-calendar'
 // administrator data are never read here.
 
 export const MEMBER_PROFILE_COLUMNS = 'id, display_name, avatar_url, username, bio'
-const SHOW_COLUMNS = 'id, title, date_time, time_local, venue, city, venue_id'
+const SHOW_COLUMNS = 'id, slug, title, date_time, time_local, venue, city, venue_id'
 
 export interface MemberProfileShow {
   id: string
+  slug?: string | null
   title: string
   date_time: string
   venue: string
@@ -69,7 +70,7 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
       shows.push(...data)
     }
     const withYear = (show: Omit<MemberProfileShow, 'year'>): MemberProfileShow => ({
-      id: show.id, title: show.title, date_time: show.date_time, venue: show.venue, city: show.city,
+      id: show.id, slug: show.slug ?? null, title: show.title, date_time: show.date_time, venue: show.venue, city: show.city,
       venue_id: show.venue_id ?? null, year: showYear(show.date_time),
     })
     // Upcoming plans: Going and Maybe, independent of any selected year; Not Going is never shown.

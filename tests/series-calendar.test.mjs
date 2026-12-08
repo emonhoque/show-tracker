@@ -200,7 +200,7 @@ test('show page route: signed-out, malformed and missing ids, and the member dat
   const response = await showRoute.GET(new Request('http://x'), ctx({ id: SHOW }))
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
-  assert.match(select, /series:show_series\(id,name,description,artwork_url,type\)/)
+  assert.match(select, /series:show_series\(id,slug,name,description,artwork_url,type\)/)
   assert.match(select, /show_ticket_private/)
 })
 
@@ -396,15 +396,32 @@ test('series page route: a missing series is 404; shows come back in date order 
     seen.push(url)
     if (url.pathname.endsWith('/show_series')) return Response.json([{ id: SERIES, name: 'Tour', description: null, artwork_url: null }])
     if (url.pathname.endsWith('/rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
-    return Response.json([{ id: SHOW, title: 'T', date_time: '2030-01-01T00:00:00Z', rsvps: [], show_ticket_status: [], show_ticket_private: [], series: null }])
+    // MAINT-15 part B: every show of the group, in complete pages verified against the exact count.
+    return Response.json([{ id: SHOW, title: 'T', date_time: '2030-01-01T00:00:00Z', rsvps: [], show_ticket_status: [], show_ticket_private: [], series: null }],
+      { headers: { 'Content-Range': '0-0/1' } })
   }
   const response = await seriesOne.GET(new Request('http://x'), ctx({ id: SERIES }))
   assert.equal(response.status, 200)
+  assert.equal((await response.clone().json()).shows.length, 1)
   const showsUrl = seen.find((url) => url.pathname.endsWith('/shows'))
   assert.equal(read(showsUrl).get('series_id'), 'eq.' + SERIES)
   assert.equal(read(showsUrl).get('order'), 'date_time.asc,id.asc')
   assert.equal(read(showsUrl).get('show_ticket_private.user_id'), 'eq.' + me)
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
+
+  // A count the pages cannot reach is a visible error, never a silently shortened list.
+  handleRequest = (url) => {
+    if (url.pathname.endsWith('/show_series')) return Response.json([{ id: SERIES, name: 'Tour', description: null, artwork_url: null }])
+    return Response.json([{ id: SHOW, title: 'T', date_time: '2030-01-01T00:00:00Z', rsvps: [], show_ticket_status: [], show_ticket_private: [], series: null }],
+      { headers: { 'Content-Range': '0-0/2' } })
+  }
+  const quiet = console.error
+  console.error = () => {}
+  try {
+    assert.equal((await seriesOne.GET(new Request('http://x'), ctx({ id: SERIES }))).status, 500)
+  } finally {
+    console.error = quiet
+  }
 })
 
 test('series delete is decided by the database: a withheld delete is 403 for an existing series and 404 for a missing one', async () => {

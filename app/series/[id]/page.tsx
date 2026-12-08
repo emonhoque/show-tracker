@@ -1,13 +1,14 @@
-import { notFound } from 'next/navigation'
 import { SeriesDetail } from '@/components/SeriesDetail'
-import { uuidParam } from '@/lib/api-schemas'
+import { resolveEntityPage } from '@/lib/entity-route'
 import '../../shows/shows.css'
 
-// Permanent series page (P5-14). The identifier is the series' UUID, so renaming a series never changes its link.
-// Signed-out requests are redirected to sign in by proxy.ts; the data is read through the member's session by
-// GET /api/series/[id].
-export default async function SeriesPage({ params }: { params: Promise<{ id: string }> }) {
-  const parsed = uuidParam.safeParse((await params).id)
-  if (!parsed.success) notFound()
-  return <SeriesDetail seriesId={parsed.data} />
+// Permanent event group page (P5-14). Addressed by a readable slug (MAINT-15); a UUID or an earlier slug redirects to
+// the current slug. Signed-out requests are redirected to sign in by proxy.ts; the data is read through the member's
+// session by GET /api/series/[id], keyed by the UUID.
+export default async function SeriesPage({ params, searchParams }: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const id = await resolveEntityPage('group', (await params).id, await searchParams)
+  return <SeriesDetail seriesId={id} />
 }

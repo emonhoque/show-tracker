@@ -40,11 +40,15 @@ interface ShowCardProps {
   hideSeries?: boolean
   /** Optional billing pill shown on collapsed cards on an artist detail page. */
   billing?: string | null
+  /** History lists (MAINT-15 part B): a collapsed card shows attendance as one line of counts. */
+  attendanceSummary?: boolean
   /** Offers "Remove from group" in the actions menu when the card is on the series page. */
   onRemoveFromSeries?: (show: Show) => void
+  /** Called after the member saves Artists Seen for this show. */
+  onArtistsSeenSaved?: () => void
 }
 
-export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, billing = null, onRemoveFromSeries }: ShowCardProps) {
+export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved }: ShowCardProps) {
   const {
     loading, userStatus, ticket, showQuestion, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLink, handleDuplicate,
@@ -132,12 +136,12 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             </div>
             <p className="show-venue">
               {show.venue_id && !collapsed
-                ? <Link href={venuePath(show.venue_id)} className="show-venue-link">{show.venue}</Link>
+                ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link">{show.venue}</Link>
                 : show.venue} · {show.city}
               {time && <> <span className="inline-block whitespace-nowrap">· {time}</span></>}
             </p>
             {!collapsed && !hideSeries && show.series && (
-              <p className="show-series">Part of <Link href={seriesPath(show.series.id)} className="show-series-link">{show.series.name}</Link></p>
+              <p className="show-series">Part of <Link href={seriesPath(show.series)} className="show-series-link">{show.series.name}</Link></p>
             )}
             {collapsed && lineupSummary && <p className="show-venue">feat. {lineupSummary}</p>}
             {collapsed && billing && <p className="show-billing">Billed: {billing}</p>}
@@ -152,7 +156,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         </div>
 
         <div className="show-community" ref={communityRef}>
-          <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? 'compact' : 'detailed'} />
+          <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? (attendanceSummary ? 'summary' : 'compact') : 'detailed'} />
           <ShowRsvp
             isPast={isPast}
             status={userStatus}
@@ -174,7 +178,8 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         </div>
 
         {!collapsed && (
-          <ShowActions {...menu} hasLineup={artists.length > 0} canRecordArtists={isPast && userStatus === 'going' && artists.length > 0} />
+          <ShowActions {...menu} hasLineup={artists.length > 0} canRecordArtists={isPast && userStatus === 'going' && artists.length > 0}
+            onArtistsSeenSaved={onArtistsSeenSaved} />
         )}
       </div>
       {!isPast && (

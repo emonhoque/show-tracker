@@ -91,11 +91,11 @@ export async function searchDatabaseChecks(db, ok) {
     for (const [group, rows] of Object.entries(await search(query))) if (rows[0]) fields[group] = Object.keys(rows[0]).sort().join()
   }
   ok('results carry display fields only', JSON.stringify(Object.entries(fields).sort()) === JSON.stringify([
-    ['artists', 'disambiguation,id,image_url,name,on_spotify,rank,show_count'],
+    ['artists', 'disambiguation,id,image_url,name,on_spotify,rank,show_count,slug'],
     ['members', 'id,image_url,name,rank,username'],
-    ['series', 'id,image_url,name,rank,show_count'],
-    ['shows', 'city,date_time,id,poster_url,rank,title,venue'],
-    ['venues', 'city,id,image_url,name,rank,show_count'],
+    ['series', 'id,image_url,name,rank,show_count,slug'],
+    ['shows', 'city,date_time,id,poster_url,rank,slug,title,venue'],
+    ['venues', 'city,id,image_url,name,rank,show_count,slug'],
   ]), JSON.stringify(fields))
 
   ok('a signed-in account without a profile finds nothing', empty(await search('sabai', OUTSIDER)) && empty(await search('noah', OUTSIDER)))

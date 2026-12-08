@@ -35,6 +35,19 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* MAINT-15 D-03: a name (Top artist) reads at text size on one line, on its own row on phones, so it never breaks
+   the row of figures. The full name stays in the text (and the title) for assistive technology. */
+.merch-stat[data-text] { grid-column: 1 / -1; }
+.merch-stat[data-text] .merch-stat-value {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .merch-stat-label {
   color: var(--muted-foreground);
   font-size: 0.75rem;
@@ -312,6 +325,7 @@ button.merch-card-media {
     flex-wrap: wrap;
     gap: 10px 28px;
   }
+  .merch-stat[data-text] { max-width: 18rem; }
 }
 
 .merch-layout {

@@ -250,7 +250,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange }: Props) 
                     <div className="grid min-w-0 gap-1">
                       <p className="cal-row-time">{clock || 'Time not set'}</p>
                       <p className="cal-row-title">
-                        <Link href={showPath(show.id)}>{show.title}</Link>
+                        <Link href={showPath(show)}>{show.title}</Link>
                         {isPast && <span className="show-past-label">Past</span>}
                       </p>
                       <p className="cal-row-venue">{show.venue} · {show.city}</p>

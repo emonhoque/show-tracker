@@ -73,11 +73,13 @@ type Problem = { kind: 'lineup' | 'attendance' } | { kind: 'failed'; message: st
  * "Artists Seen", in the action row of a past show the member marked Going, with the sheet it opens. The caller decides
  * eligibility for display; the server decides it for every save.
  */
-export function ArtistsSeen({ showId, lineupRevision, needsReview = false, request = overNetwork }: {
+export function ArtistsSeen({ showId, lineupRevision, needsReview = false, request = overNetwork, onSaved }: {
   showId: string
   lineupRevision?: number
   needsReview?: boolean
   request?: AttendanceRequest
+  /** Called after a selection is saved, so a page can re-read what depends on it (an artist page's Seen by me). */
+  onSaved?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [review, setReview] = useState<{ revision: number; needed: boolean }>()
@@ -90,16 +92,17 @@ export function ArtistsSeen({ showId, lineupRevision, needsReview = false, reque
         {flagged && <TriangleAlert aria-hidden="true" className="!size-3.5 text-warning" />}
       </ActionButton>
       {flagged && <span id={reviewDescription} className="sr-only">Lineup changed. Review the artists you saw.</span>}
-      {open && <AttendanceSheetDialog showId={showId} request={request} onClose={() => setOpen(false)} onReview={setReview} />}
+      {open && <AttendanceSheetDialog showId={showId} request={request} onClose={() => setOpen(false)} onReview={setReview} onSaved={onSaved} />}
     </>
   )
 }
 
-function AttendanceSheetDialog({ showId, request, onClose, onReview }: {
+function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: {
   showId: string
   request: AttendanceRequest
   onClose: () => void
   onReview: (state: { revision: number; needed: boolean }) => void
+  onSaved?: () => void
 }) {
   const { showToast } = useToast()
   const [data, setData] = useState<{ sheet: AttendanceSheet; draft: Draft } | null>(null)
@@ -205,6 +208,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview }: {
       setRemovals(null)
       onReview({ revision: sheet.lineupRevision, needed: false })
       showToast({ title: 'Attendance saved', type: 'success', duration: 3000 })
+      onSaved?.()
       onClose()
     } catch {
       handleRefusal(0, {})

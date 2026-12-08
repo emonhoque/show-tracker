@@ -9,27 +9,32 @@ import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ImageModal } from '@/components/ImageModal'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
-import { getReleaseArtistNames } from '@/lib/release-catalog'
+import { releaseCredits } from '@/lib/release-catalog'
 import { artistPath } from '@/lib/entities'
-import type { Release } from '@/lib/types'
+import type { Release, ReleaseCredit } from '@/lib/types'
+
+const NO_RECORDS = new Map<string, { id: string; slug: string | null }>()
 
 /**
- * One release. On the Music page the artist line links to the tracked artist's page (`linkArtist`); on the artist page
- * the card can expand its tracklist (`showTracklist`), fetched from Spotify on demand through the server.
+ * One release, one card however many artists it credits (MAINT-15 part D). Each credited name leads somewhere on its
+ * own: the artist's page here, else Spotify's artist page, else nowhere; on an artist's own page (`currentArtistId`) that
+ * artist's name is plain text. On the artist page the card can expand its tracklist (`showTracklist`), fetched from
+ * Spotify on demand through the server.
  */
 export function ReleaseCard({
   release,
-  linkArtist = false,
+  currentArtistId,
   showTracklist = false,
   layout = 'row',
 }: {
   release: Release
-  linkArtist?: boolean
+  currentArtistId?: string
   showTracklist?: boolean
   layout?: 'row' | 'tile'
 }) {
   const [imageModalOpen, setImageModalOpen] = useState(false)
-  const artists = getReleaseArtistNames(release.artists)
+  // Credits come resolved from the server; without them, the stored credits still link to Spotify.
+  const credits = release.credits ?? releaseCredits(release, NO_RECORDS)
   const releaseType = release.release_type === 'ep' ? 'EP' : release.release_type
   const imageSizes = layout === 'tile'
     ? '(min-width: 760px) 240px, (max-width: 359px) 56px, 64px'
@@ -66,9 +71,14 @@ export function ReleaseCard({
       <div className="release-body">
         <h3 className="release-title">{release.name}</h3>
         <p className="release-artist">
-          {linkArtist && release.artist_id
-            ? <Link href={artistPath(release.artist_id)} className="release-artist-link">{artists.join(', ') || 'Unknown artist'}</Link>
-            : artists.join(', ') || 'Unknown artist'}
+          {credits.length === 0
+            ? 'Unknown artist'
+            : credits.map((credit, index) => (
+              <span key={`${index}-${credit.name}`}>
+                {index > 0 && ', '}
+                <CreditName credit={credit} current={Boolean(currentArtistId) && credit.artistId === currentArtistId} />
+              </span>
+            ))}
         </p>
         <div className="release-meta">
           {releaseType && <Badge className="capitalize">{releaseType}</Badge>}
@@ -89,6 +99,21 @@ export function ReleaseCard({
       {showTracklist && <ReleaseTracklist release={release} />}
     </article>
   )
+}
+
+function CreditName({ credit, current }: { credit: ReleaseCredit; current: boolean }) {
+  if (current) return <>{credit.name}</>
+  if (credit.artistId) {
+    return <Link href={artistPath({ id: credit.artistId, slug: credit.slug })} className="release-artist-link">{credit.name}</Link>
+  }
+  if (credit.spotifyUrl) {
+    return (
+      <a href={credit.spotifyUrl} target="_blank" rel="noopener noreferrer" className="release-artist-link">
+        {credit.name}<span className="sr-only"> on Spotify (opens in a new tab)</span>
+      </a>
+    )
+  }
+  return <>{credit.name}</>
 }
 
 interface Track { id: string; name: string; number: number; disc: number; durationMs: number; spotifyUrl: string | null; artists: string[] }

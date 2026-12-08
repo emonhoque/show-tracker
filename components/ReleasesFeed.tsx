@@ -324,7 +324,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
                         <div id={panelId} hidden={!expanded}>
                           {expanded && (
                             <div className="release-grid">
-                              {items.map(release => <ReleaseCard key={release.id} release={release} linkArtist layout="tile" />)}
+                              {items.map(release => <ReleaseCard key={release.id} release={release} layout="tile" />)}
                             </div>
                           )}
                         </div>
@@ -335,7 +335,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
               ) : (
                 <div className="release-tiles">
                   <div className="release-grid">
-                    {visible.map(release => <ReleaseCard key={release.id} release={release} linkArtist layout="tile" />)}
+                    {visible.map(release => <ReleaseCard key={release.id} release={release} layout="tile" />)}
                   </div>
                 </div>
               )}

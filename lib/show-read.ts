@@ -2,7 +2,10 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { summarizeRsvps } from '@/lib/rsvp-display'
 import { SERIES_EMBED } from '@/lib/series'
-import { readAttendanceMembers, readAttendanceReviewShows, readShowRsvps, rsvpsByShow, type StatisticsRsvp } from '@/lib/statistics-read'
+import {
+  idChunks, logStatisticsError, readAll, readAttendanceMembers, readAttendanceReviewShows, readShowRsvps, rsvpsByShow,
+  type StatisticsRsvp,
+} from '@/lib/statistics-read'
 import { isAttended } from '@/lib/attendance'
 import { myTicketFrom, ticketStatusByMember, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
@@ -30,16 +33,61 @@ export async function shapeShows(supabase: SupabaseClient, rows: Row[], viewerId
   const now = new Date()
   const eligible = rows.filter((show) => isAttended(show.date_time,
     byShow.get(show.id)?.find((rsvp) => rsvp.user_id === viewerId)?.status ?? null, now))
-  const [profiles, reviewShows] = await Promise.all([
+  const [profiles, reviewShows, slugs] = await Promise.all([
     readAttendanceMembers(supabase, rsvps),
     readAttendanceReviewShows(supabase, eligible.map((show) => show.id)),
+    readLinkSlugs(supabase, rows),
   ])
   return rows.map(({ show_ticket_status, show_ticket_private, ...show }) => ({
     ...show,
+    ...withLinkSlugs(show, slugs),
     ...summarizeRsvps(byShow.get(show.id) ?? [], profiles, viewerId, ticketStatusByMember(show_ticket_status)),
     myTicket: myTicketFrom(show_ticket_status, show_ticket_private, viewerId),
     ...(reviewShows.has(show.id) ? { artistsSeenReview: true } : {}),
   })) as unknown as ShowWithMemberData[]
+}
+
+type LinkSlugs = { venues: Map<string, string>; artists: Map<string, string> }
+type LineupJson = Array<Record<string, unknown> & { artist_id?: string | null }>
+
+/**
+ * Readable addresses of the venues and lineup artists the shows link to (MAINT-15), read under the member's session.
+ * A failure is not fatal: the links then use UUIDs, which the pages redirect to the current slug.
+ */
+async function readLinkSlugs(supabase: SupabaseClient, rows: Row[]): Promise<LinkSlugs> {
+  const slugs: LinkSlugs = { venues: new Map(), artists: new Map() }
+  const venueIds = new Set<string>()
+  const artistIds = new Set<string>()
+  for (const row of rows) {
+    if (typeof row.venue_id === 'string') venueIds.add(row.venue_id)
+    for (const entry of (Array.isArray(row.show_artists) ? row.show_artists as LineupJson : [])) {
+      if (typeof entry.artist_id === 'string') artistIds.add(entry.artist_id)
+    }
+  }
+  try {
+    for (const [table, ids, into] of [['venues', venueIds, slugs.venues], ['artists', artistIds, slugs.artists]] as const) {
+      for (const chunk of idChunks([...ids])) {
+        const found = await readAll<{ id: string; slug: string }>((from, to) => supabase.from(table)
+          .select('id, slug', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)
+        for (const row of found) into.set(row.id, row.slug)
+      }
+    }
+  } catch (error) {
+    logStatisticsError('link slugs', error)
+  }
+  return slugs
+}
+
+function withLinkSlugs(show: Record<string, unknown>, slugs: LinkSlugs) {
+  const venue = typeof show.venue_id === 'string' ? slugs.venues.get(show.venue_id) : undefined
+  const lineup = Array.isArray(show.show_artists) ? show.show_artists as LineupJson : null
+  return {
+    ...(venue ? { venue_slug: venue } : {}),
+    ...(lineup ? { show_artists: lineup.map((entry) => {
+      const slug = typeof entry.artist_id === 'string' ? slugs.artists.get(entry.artist_id) : undefined
+      return slug ? { ...entry, artist_slug: slug } : entry
+    }) } : {}),
+  }
 }
 
 export type ReadShowResult =

@@ -3,7 +3,7 @@
 // Shared parts of the artist and venue pages (Phase 6, DEC-137; refreshed in MAINT-13B): loading the page payload
 // through the member's session, community and personal statistics as FigureGroups, and upcoming/past shows.
 
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { ShowHistory } from '@/components/detail/ShowHistory'
@@ -26,11 +26,27 @@ import type { CommunityStats, PersonalStats } from '@/lib/entity-stats'
 import type { RSVPSummary, Show } from '@/lib/types'
 import type { LucideIcon } from 'lucide-react'
 
-export type LoadedShow = Show & { rsvps: RSVPSummary }
+/** `seenByMe`: artist pages only, the viewer's own "Seen by me" flag (MAINT-15 part B). */
+export type LoadedShow = Show & { rsvps: RSVPSummary; seenByMe?: boolean }
+
+/** The personal history filter (MAINT-15 part B). Artist pages: Seen by me; venue and group pages: I went. */
+export const SEEN_BY_ME = {
+  label: 'Seen by me',
+  matches: (show: LoadedShow) => show.seenByMe === true,
+  emptyText: 'No past show here where you saw this artist. Artists Seen on each show decides this.',
+}
+export const I_WENT = {
+  label: 'I went',
+  matches: (show: LoadedShow) => show.myStatus === 'going',
+  emptyText: 'You have not marked Went on any past show here.',
+}
 export interface EntityStatsPayload { community: CommunityStats; personal: PersonalStats }
 type PageState<T> = { phase: 'loading' } | { phase: 'ready'; data: T } | { phase: 'missing' } | { phase: 'error' }
 
-/** Loads a page payload; `setData` and `patchShow` update it in place after an edit, RSVP or ticket change. */
+/**
+ * Loads a page payload; `setData` and `patchShow` update it in place after an edit, RSVP or ticket change. `refresh`
+ * re-reads it without a loading state and keeps what is shown if that read fails.
+ */
 export function useEntityPage<T extends { shows: LoadedShow[] }>(url: string) {
   const router = useRouter()
   const [state, setState] = useState<PageState<T>>({ phase: 'loading' })
@@ -58,6 +74,23 @@ export function useEntityPage<T extends { shows: LoadedShow[] }>(url: string) {
     return () => request.abort()
   }, [load, attempt])
 
+  // A later refresh supersedes an earlier one, so a slow older response never replaces a newer one.
+  const refreshing = useRef<AbortController | null>(null)
+  useEffect(() => () => refreshing.current?.abort(), [])
+  const refresh = useCallback(async () => {
+    refreshing.current?.abort()
+    const request = new AbortController()
+    refreshing.current = request
+    try {
+      const response = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, signal: request.signal })
+      if (!response.ok) throw new Error(`Refresh failed with ${response.status}`)
+      const data = await response.json() as T
+      if (!request.signal.aborted) setState((current) => (current.phase === 'ready' ? { phase: 'ready', data } : current))
+    } catch (error) {
+      if (!request.signal.aborted) console.error('Error refreshing page:', error)
+    }
+  }, [url])
+
   const reload = useCallback(() => setAttempt((count) => count + 1), [])
   const retry = () => { setState({ phase: 'loading' }); reload() }
   const setData = (change: (data: T) => T) =>
@@ -68,7 +101,7 @@ export function useEntityPage<T extends { shows: LoadedShow[] }>(url: string) {
     const rsvps = await fetchShowRsvps(showId)
     if (rsvps) patchShow(showId, (show) => ({ ...show, rsvps }))
   }
-  return { state, reload, retry, setData, patchShow, refreshAttendance }
+  return { state, reload, refresh, retry, setData, patchShow, refreshAttendance }
 }
 
 /** The page frame: Back to Shows, the content, and the shared show dialogs. */
@@ -178,6 +211,8 @@ export function EntityShowSections({
   emptyText,
   between,
   billingFor,
+  personal,
+  onPersonalChange,
 }: {
   shows: LoadedShow[]
   isAdmin: boolean
@@ -187,6 +222,12 @@ export function EntityShowSections({
   emptyText: string
   between?: ReactNode
   billingFor?: (show: LoadedShow) => string | null
+  personal?: typeof SEEN_BY_ME | typeof I_WENT
+  /**
+   * Re-reads personal flags the server derives (Seen by me) after the member changes a past show's RSVP or Artists Seen.
+   * Without it a change shows only after a reload.
+   */
+  onPersonalChange?: () => void
 }) {
   const router = useRouter()
   const { showToast } = useToast()
@@ -197,25 +238,33 @@ export function EntityShowSections({
   const upcoming = shows.filter((show) => !hasShowStarted(show.date_time))
   const past = shows.filter((show) => hasShowStarted(show.date_time))
 
-  const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4') => (
+  const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4', history = false) => (
     <ShowCard
       key={show.id}
       show={show}
       rsvps={show.rsvps}
       isPast={hasShowStarted(show.date_time)}
       compact={compact}
+      attendanceSummary={history}
       headingLevel={headingLevel}
       billing={billingFor?.(show) ?? null}
       isAdmin={isAdmin}
-      detailHref={showPath(show.id)}
+      detailHref={showPath(show)}
       onEdit={management.editShow}
       onDelete={() => management.requestDelete(show)}
       onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
-      onRSVPUpdate={async (status) => { patchShow(show.id, (current) => afterRsvp(current, status ?? null)); await refreshAttendance(show.id) }}
+      onRSVPUpdate={async (status) => {
+        // Seen by me needs a Going RSVP: any other answer clears it at once. Going sets it only when Artists Seen includes
+        // this artist, which the server decides, so a past show's flags are read again (not awaited: the RSVP is done).
+        patchShow(show.id, (current) => ({ ...afterRsvp(current, status ?? null), ...(status === 'going' ? {} : { seenByMe: false }) }))
+        if (hasShowStarted(show.date_time)) onPersonalChange?.()
+        await refreshAttendance(show.id)
+      }}
+      onArtistsSeenSaved={onPersonalChange}
       onTicketUpdate={async (myTicket: MyTicket) => { patchShow(show.id, (current) => ({ ...current, myTicket })); await refreshAttendance(show.id) }}
       onDuplicate={(duplicate) => {
         showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
-        router.push(showPath(duplicate.id))
+        router.push(showPath(duplicate))
       }}
     />
   )
@@ -235,7 +284,8 @@ export function EntityShowSections({
       {past.length > 0 && (
         <ShowHistory
           shows={past}
-          renderShow={(show) => card(show, true, 'h4')}
+          personal={personal}
+          renderShow={(show) => card(show, true, 'h4', true)}
         />
       )}
       {management.dialogs}

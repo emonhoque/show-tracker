@@ -6,6 +6,9 @@ import { ARTIST_IDENTITY_COLUMNS, artistPatchSchema, entityWriteError, spotifyAr
 import { billingBreakdown, entityShowStats } from '@/lib/entity-stats'
 import { idChunks, readAll, readShowRsvps, readOverrides, rsvpsByShow } from '@/lib/statistics-read'
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
+import { isAttended } from '@/lib/attendance'
+import { withReleaseCredits } from '@/lib/release-credits'
+import type { Release } from '@/lib/types'
 
 /** The artist page shows releases from this many weeks back (the Music page window, P6-11). */
 const ARTIST_RELEASE_WEEKS = 13
@@ -55,15 +58,15 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
     const cutoff = new Date()
     cutoff.setDate(cutoff.getDate() - ARTIST_RELEASE_WEEKS * 7)
+    // Releases this identity recorded or is credited on by exact Spotify ID, so a collaboration is on every credited
+    // artist's page whichever artist's refresh stored it (MAINT-15 part D, MIG-041).
     const { data: releases, error: releasesError } = await supabase
-      .from('releases')
-      .select('*')
-      .eq('artist_id', id)
-      .gte('release_date', cutoff.toISOString().slice(0, 10))
+      .rpc('artist_releases', { p_artist: id, p_since: cutoff.toISOString().slice(0, 10) })
       .order('release_date', { ascending: false })
       .order('id', { ascending: true })
       .limit(50)
     if (releasesError) console.error('Error reading artist releases:', releasesError)
+    const credited = releasesError ? [] : await withReleaseCredits(supabase, (releases ?? []) as Release[])
 
     // An attendance counts for this artist only when that member saw them; a claimed member is counted once (B-81).
     const entryIds = new Set(lineup.map((row) => row.id))
@@ -72,14 +75,22 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       return !selected || [...selected].some((entry) => entryIds.has(entry))
     }
     const counted = rows.map((show) => ({ ...show, rsvps: byShow.get(show.id) ?? [] }))
-    const stats = entityShowStats(counted as unknown as Parameters<typeof entityShowStats>[0], user.id, new Date(), true, saw)
-    const shows = await shapeShows(supabase, rows as unknown as Parameters<typeof shapeShows>[1], user.id, rsvps)
+    const now = new Date()
+    const stats = entityShowStats(counted as unknown as Parameters<typeof entityShowStats>[0], user.id, now, true, saw)
+    const shapedShows = await shapeShows(supabase, rows as unknown as Parameters<typeof shapeShows>[1], user.id, rsvps)
+    // The viewer's own "Seen by me" flag (MAINT-15 part B): a past Going show whose Artists Seen includes this artist
+    // (default: every billed artist), the same rule as the personal figures. Nobody else's selection is sent.
+    const shows = shapedShows.map((show) => {
+      const mine = (byShow.get(show.id) ?? []).find((rsvp) => rsvp.user_id === user.id)
+      const seen = isAttended(show.date_time, mine?.status ?? null, now) && saw(show.id, user.id)
+      return seen ? { ...show, seenByMe: true } : show
+    })
     return NextResponse.json({
       artist,
       stats,
       billing: billingBreakdown(lineup),
       shows,
-      releases: releases ?? [],
+      releases: credited,
       releasesUnavailable: Boolean(releasesError),
     }, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {

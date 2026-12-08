@@ -105,7 +105,7 @@ export function ShowDetail({ showId }: { showId: string }) {
           onTicketUpdate={async (myTicket: MyTicket) => { patchShow(current => ({ ...current, myTicket })); await refreshAttendance() }}
           onDuplicate={(duplicate) => {
             showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
-            router.push(showPath(duplicate.id))
+            router.push(showPath(duplicate))
           }}
         />
         <ShowExpenses showId={show.id} />

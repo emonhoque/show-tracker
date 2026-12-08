@@ -11,7 +11,7 @@ import { DetailBackLink } from '@/components/DetailBackLink'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { ShowHistory } from '@/components/detail/ShowHistory'
-import { EntityLoading } from '@/components/EntityPage'
+import { EntityLoading, I_WENT } from '@/components/EntityPage'
 import { ActionButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FigureGroup } from '@/components/ui/figure-group'
@@ -172,12 +172,13 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     const currentYear = showDay(new Date()).slice(0, 4)
     const festivalDays = series.type === 'festival' ? [...new Set(orderedShows.map(show => showDay(show.date_time)))] : []
 
-    const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4') => (
+    const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4', history = false) => (
       <ShowCard
         key={show.id}
         show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)} compact={compact} headingLevel={headingLevel} hideSeries
+        attendanceSummary={history}
         isAdmin={profile?.is_admin ?? false}
-        detailHref={showPath(show.id)}
+        detailHref={showPath(show)}
         onEdit={management.editShow}
         onDelete={() => management.requestDelete(show)}
         onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
@@ -186,7 +187,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         onTicketUpdate={async (myTicket: MyTicket) => { patchShow(show.id, current => ({ ...current, myTicket })); await refreshAttendance(show.id) }}
         onDuplicate={(duplicate) => {
           showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
-          router.push(showPath(duplicate.id))
+          router.push(showPath(duplicate))
         }}
       />
     )
@@ -278,7 +279,8 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
                 shows={past}
                 unit={unit}
                 title={series.type === 'tour' ? 'Past stops' : 'Past shows'}
-                renderShow={show => card(show, true, 'h4')}
+                personal={I_WENT}
+                renderShow={show => card(show, true, 'h4', true)}
               />
             )}
           </>

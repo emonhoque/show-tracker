@@ -31,6 +31,8 @@ import {
   progressFigures, qualifications, type ProgressFigures, type Qualification, type RuleGroup, type RuleInput, type RuleMerch,
   type RuleSecret, type RuleShow,
 } from '@/lib/achievements/rules'
+import { goingPeople, type GoingRow, type LegacyIdentityRow, type ShowGoing } from '@/lib/achievements/going'
+import { CORRECTION_BATCH, dateCorrections, datedRecordsOnly, ruleOf, type DateCorrection } from '@/lib/achievements/corrections'
 import { toAwards, type Award, type AwardRow, type SecretInfo } from '@/lib/achievements/present'
 import { currentQualifyingRecords, type QualifyingRecords } from '@/lib/achievements/qualifying'
 import type { SecretArtwork } from '@/lib/achievements/image'
@@ -142,26 +144,28 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
         artists: artistsAtShow(entriesSeen(byShow.get(show.id) ?? [], selections.get(show.id))).map((artist) => ({
           ...artist, spotifyId: artist.artistId ? identities.get(artist.artistId)?.spotify_id ?? null : null,
         })),
-        going: new Set([userId, ...(going.get(show.id) ?? [])]),
+        going: new Set([userId, ...(going.get(show.id)?.people ?? [])]),
+        unnamedGoing: going.get(show.id)?.unnamed ?? 0,
       }
     }),
   }
 }
 
-/** Member accounts Going to each show. Unclaimed legacy RSVPs have no account and are not members (unchanged). */
-async function fetchGoing(showIds: readonly string[]): Promise<Map<string, Set<string>>> {
-  const result = new Map<string, Set<string>>()
+/** The people Going to each show (MAINT-15 D3): every Going RSVP and the pinned identities of those without an account. */
+async function fetchGoing(showIds: readonly string[]): Promise<Map<string, ShowGoing>> {
+  const rows: GoingRow[] = []
   for (const ids of idChunks(showIds)) {
-    const rows = await readAll<{ id: string; show_id: string; user_id: string }>((from, to) => db().from('rsvps')
-      .select('id, show_id, user_id', { count: 'exact' }).in('show_id', ids).eq('status', 'going')
-      .not('user_id', 'is', null).order('id').range(from, to), (row) => row.id)
-    for (const row of rows) {
-      const set = result.get(row.show_id) ?? new Set<string>()
-      set.add(row.user_id)
-      result.set(row.show_id, set)
-    }
+    rows.push(...await readAll<GoingRow>((from, to) => db().from('rsvps')
+      .select('id, show_id, user_id, name', { count: 'exact' }).in('show_id', ids).eq('status', 'going')
+      .order('id').range(from, to), (row) => row.id))
   }
-  return result
+  const names = [...new Set(rows.flatMap((row) => (!row.user_id && row.name ? [row.name] : [])))]
+  const identities: LegacyIdentityRow[] = []
+  for (const chunk of idChunks(names)) {
+    identities.push(...await readAll<LegacyIdentityRow>((from, to) => db().from('legacy_identities')
+      .select('id, legacy_name, user_id', { count: 'exact' }).in('legacy_name', chunk).order('id').range(from, to), (row) => row.id))
+  }
+  return goingPeople(rows, identities)
 }
 
 async function fetchMerch(userId: string): Promise<RuleMerch[]> {
@@ -297,12 +301,11 @@ function newAwards(all: readonly Qualification[], held: readonly UnlockedBadge[]
 }
 
 function metadataFor(q: Qualification, origin: AwardOrigin, secret: SecretArtistBadge | undefined, artistName: string | null) {
-  const definition = DEFINITIONS[q.key]
   return {
     v: 1,
     achievedOn: q.achievedOn,
     evidence: q.evidence,
-    rule: definition ? `${q.key}@${definition.ruleVersion}` : `${q.key}@1`,
+    rule: ruleOf(q.key),
     origin,
     // Secret awards keep their existing display fields (MIG-031 projects image_url).
     ...(secret ? { artist_name: artistName, spotify_id: secret.spotify_id, image_url: secret.image_url ?? null } : {}),
@@ -325,6 +328,29 @@ async function persist(userId: string, epoch: string, awards: ReadonlyArray<{ ba
   return data === true
 }
 
+/**
+ * Corrects the achieved dates of held awards (MAINT-15 D4, MIG-042) under the same epoch. Each write moves the epoch,
+ * so this returns the epoch to award with next; null when an input changed and nothing was written (evaluate again).
+ * Before MIG-042 is applied the function does not exist: dates are then left as they are and awarding goes on.
+ */
+async function correctDates(userId: string, epoch: string, corrections: readonly DateCorrection[]): Promise<string | null> {
+  let current = epoch
+  for (let start = 0; start < corrections.length; start += CORRECTION_BATCH) {
+    const { data, error } = await db().rpc('correct_badge_dates', {
+      p_user: userId, p_badge_epoch: current, p_corrections: corrections.slice(start, start + CORRECTION_BATCH),
+    })
+    if (error?.code === 'PGRST202' || error?.code === '42883') {
+      logStatisticsError('badge date corrections unavailable', error)
+      return current
+    }
+    if (error?.code === '40001' || error?.code === '40P01') return null
+    if (error) throw new Error('Could not correct badge dates', { cause: error })
+    if (typeof data !== 'string') return null
+    current = data
+  }
+  return current
+}
+
 async function evaluateOnce(userId: string, years: number[] | undefined, now: Date, origin: AwardOrigin): Promise<string[] | null> {
   const epoch = await readBadgeInputEpoch()
   const [attendance, selections, held, secrets, merch] = await Promise.all([
@@ -337,14 +363,23 @@ async function evaluateOnce(userId: string, years: number[] | undefined, now: Da
   const active = secrets.filter((secret) => !secret.archived_at)
   const shows = attendance.shows(selections)
   const input: RuleInput = { userId, shows, groups: attendance.groups, merch, secrets: ruleSecrets(active) }
-  const awards = newAwards(qualifications(input), held, years)
+  const all = qualifications(input)
+  // Dates first (they never create a row or a notification), then new awards under the epoch the corrections left.
+  // Every read above succeeded, so a stored date without a reconstructed one is judged on complete records.
+  const context = {
+    datedOnly: qualifications(datedRecordsOnly(input)),
+    secrets: new Set(active.flatMap((secret) => [secret.key, secretTwinKey(secret.key)])),
+  }
+  const awardEpoch = await correctDates(userId, epoch, dateCorrections(all, held, context))
+  if (awardEpoch === null) return null
+  const awards = newAwards(all, held, years)
   const secretByKey = new Map(active.flatMap((secret) => [[secret.key, secret], [secretTwinKey(secret.key), secret]] as const))
   const artistNames = new Map(shows.flatMap((show) => show.artists.flatMap((a) => (a.spotifyId ? [[a.spotifyId, a.name] as const] : []))))
   const rows = awards.map((q) => {
     const secret = secretByKey.get(q.key)
     return { badge_key: q.key, scope_year: q.scopeYear, metadata: metadataFor(q, origin, secret, secret ? artistNames.get(secret.spotify_id) ?? null : null) }
   })
-  if (!await persist(userId, epoch, rows)) return null
+  if (!await persist(userId, awardEpoch, rows)) return null
   return awards.map((q) => (q.scopeYear ? `${q.key}:${q.scopeYear}` : q.key))
 }
 

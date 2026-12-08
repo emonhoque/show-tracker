@@ -1,5 +1,41 @@
-import type { Release } from '@/lib/types'
+import type { Release, ReleaseCredit } from '@/lib/types'
+import { isSpotifyArtistId, spotifyArtistUrl } from '@/lib/entities'
 import { normalizeSearchText } from '@/lib/search'
+
+type StoredCredit = { id?: unknown; name?: unknown }
+
+/** The stored credits (MAINT-15 part D), in Spotify's order, with a name; tolerates the older string and object shapes. */
+export function storedCredits(value: unknown): Array<{ name: string; spotifyId: string | null }> {
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value) } catch { return [] }
+  }
+  if (Array.isArray(value)) {
+    return (value as StoredCredit[]).flatMap((credit) => credit && typeof credit.name === 'string' && credit.name.trim()
+      ? [{ name: credit.name.trim(), spotifyId: isSpotifyArtistId(credit.id) ? credit.id : null }]
+      : [])
+  }
+  if (value && typeof value === 'object' && 'artist_name' in value && typeof value.artist_name === 'string' && value.artist_name.trim()) {
+    return [{ name: value.artist_name.trim(), spotifyId: null }]
+  }
+  return []
+}
+
+/**
+ * Where each credited name leads. A credit's Spotify ID is matched exactly against the artist records given: a match
+ * opens that artist's page; otherwise a well-formed Spotify ID opens Spotify's own artist page; otherwise the name is
+ * plain text. Names are never matched, and nothing is created or tracked from a credit.
+ */
+export function releaseCredits(release: Pick<Release, 'artists'>, records: ReadonlyMap<string, { id: string; slug: string | null }>): ReleaseCredit[] {
+  return storedCredits(release.artists).map(({ name, spotifyId }) => {
+    const record = spotifyId ? records.get(spotifyId) : undefined
+    return {
+      name,
+      artistId: record?.id ?? null,
+      slug: record?.slug ?? null,
+      spotifyUrl: !record && spotifyId ? spotifyArtistUrl(spotifyId) : null,
+    }
+  })
+}
 
 export function getReleaseArtistNames(value: unknown): string[] {
   if (typeof value === 'string') {

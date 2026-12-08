@@ -38,7 +38,7 @@ function ShowRows({ shows, inYear }: { shows: readonly MemberProfileShow[]; inYe
           <li key={show.id}>
             <time dateTime={show.date_time}>{dateLabel}</time>
             <div className="min-w-0">
-              <Link href={showPath(show.id)} className="member-show-title">{show.title}</Link>
+              <Link href={showPath(show)} className="member-show-title">{show.title}</Link>
               <p className="member-show-place">
                 {show.venue_id ? <Link href={venuePath(show.venue_id)} className="member-inline-link">{show.venue}</Link> : show.venue}
                 {' · '}{show.city}

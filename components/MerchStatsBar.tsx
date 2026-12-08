@@ -16,6 +16,8 @@ interface Stat {
   key: string
   value: ReactNode
   label: string
+  /** A name rather than a number: text size, one line, on its own row on phones (MAINT-15 D-03). */
+  text?: boolean
 }
 
 export function MerchStatsBar({ stats, loading }: MerchStatsBarProps) {
@@ -55,6 +57,7 @@ export function MerchStatsBar({ stats, loading }: MerchStatsBarProps) {
       key: 'top',
       value: stats.topArtist.name,
       label: stats.topArtist.count > 1 ? `Top artist · ${stats.topArtist.count} items` : 'Top artist',
+      text: true,
     })
   }
 
@@ -72,10 +75,10 @@ export function MerchStatsBar({ stats, loading }: MerchStatsBarProps) {
 
   return (
     <section className="merch-stats" aria-label="Collection summary">
-      {items.map(({ key, value, label }) => (
-        <div key={key} className="merch-stat">
+      {items.map(({ key, value, label, text }) => (
+        <div key={key} className="merch-stat" data-text={text ? '' : undefined}>
           <div className="merch-stat-text">
-            <div className="merch-stat-value">{value}</div>
+            <div className="merch-stat-value" title={text && typeof value === 'string' ? value : undefined}>{value}</div>
             <div className="merch-stat-label">{label}</div>
           </div>
         </div>
