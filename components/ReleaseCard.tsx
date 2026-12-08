@@ -17,13 +17,26 @@ import type { Release } from '@/lib/types'
  * One release. On the Music page the artist line links to the tracked artist's page (`linkArtist`); on the artist page
  * the card can expand its tracklist (`showTracklist`), fetched from Spotify on demand through the server.
  */
-export function ReleaseCard({ release, linkArtist = false, showTracklist = false }: { release: Release; linkArtist?: boolean; showTracklist?: boolean }) {
+export function ReleaseCard({
+  release,
+  linkArtist = false,
+  showTracklist = false,
+  layout = 'row',
+}: {
+  release: Release
+  linkArtist?: boolean
+  showTracklist?: boolean
+  layout?: 'row' | 'tile'
+}) {
   const [imageModalOpen, setImageModalOpen] = useState(false)
   const artists = getReleaseArtistNames(release.artists)
   const releaseType = release.release_type === 'ep' ? 'EP' : release.release_type
+  const imageSizes = layout === 'tile'
+    ? '(min-width: 760px) 240px, (max-width: 359px) 56px, 64px'
+    : '(min-width: 1240px) 84px, (min-width: 760px) 80px, (max-width: 359px) 56px, 64px'
 
   return (
-    <article className="release-card">
+    <article className="release-card" data-layout={layout === 'tile' ? 'tile' : undefined}>
       <div className="release-art">
         {release.image_url ? (
           <ImageModal
@@ -37,7 +50,7 @@ export function ReleaseCard({ release, linkArtist = false, showTracklist = false
                   src={release.image_url}
                   alt=""
                   fill
-                  sizes="(min-width: 1240px) 84px, (min-width: 760px) 80px, (max-width: 359px) 56px, 64px"
+                  sizes={imageSizes}
                   className="rounded-control object-cover"
                 />
               </button>

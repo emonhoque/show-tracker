@@ -4,25 +4,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, format, parseISO, startOfWeek, subWeeks } from 'date-fns'
 import { ChevronDown, ChevronRight, SearchX } from 'lucide-react'
 import { AddArtistModal } from '@/components/AddArtistModal'
-import { ArtistsListModal } from '@/components/ArtistsListModal'
 import { ReleaseCard } from '@/components/ReleaseCard'
 import { ReleaseCardSkeleton } from '@/components/ReleaseCardSkeleton'
 import { ReleaseEmptyState } from '@/components/ReleaseEmptyState'
 import { ReleaseErrorState } from '@/components/ReleaseErrorState'
 import { MusicToolbar } from '@/components/MusicToolbar'
 import { SpotifyDisclaimer } from '@/components/SpotifyDisclaimer'
+import { TrackedArtistsView } from '@/components/TrackedArtistsView'
 import { ActionButton } from '@/components/ui/button'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { EmptyState } from '@/components/ui/state-panel'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
 import { getReleaseArtistNames, normalizeReleaseSearch, readReleaseCatalog } from '@/lib/release-catalog'
-import type { Release } from '@/lib/types'
+import type { Artist, Release } from '@/lib/types'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 
 interface ReleasesFeedProps {
   limit?: number
   days?: number
   weeks?: number
+  rangeLabel?: string
 }
 
 function groupReleasesByWeek(releases: Release[]) {
@@ -44,7 +46,10 @@ function formatWeekLabel(week: string) {
   return `${format(start, 'MMM d')} – ${format(addDays(start, 6), 'MMM d')}`
 }
 
-export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedProps) {
+export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: ReleasesFeedProps) {
+  const [view, setView] = useState<'releases' | 'artists'>('releases')
+  const [addArtistOpen, setAddArtistOpen] = useState(false)
+
   const [releases, setReleases] = useState<Release[]>([])
   const [page, setPage] = useState(1)
   const [isLoading, setIsLoading] = useState(true)
@@ -55,6 +60,15 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
   const [browseWeeks, setBrowseWeeks] = useState<Record<string, boolean>>({})
   const [searchWeeks, setSearchWeeks] = useState<Record<string, boolean>>({})
   const requestRef = useRef<AbortController | null>(null)
+
+  const [artists, setArtists] = useState<Artist[]>([])
+  const [artistsLoaded, setArtistsLoaded] = useState(false)
+  const [artistsLoading, setArtistsLoading] = useState(true)
+  const [artistsError, setArtistsError] = useState<string | null>(null)
+  const [artistsSearch, setArtistsSearch] = useState('')
+  const artistsRequestRef = useRef<AbortController | null>(null)
+  const artistsSearchInputRef = useRef<HTMLInputElement | null>(null)
+
   const { showToast } = useToast()
   const isRefreshing = activeRefreshes > 0
   const query = normalizeReleaseSearch(search)
@@ -86,17 +100,48 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
     }
   }, [days, weeks])
 
+  const loadArtists = useCallback(async () => {
+    artistsRequestRef.current?.abort()
+    const request = new AbortController()
+    artistsRequestRef.current = request
+    setArtistsLoading(true)
+    setArtistsError(null)
+
+    try {
+      const response = await fetch('/api/artists', { signal: request.signal })
+      if (!response.ok) throw new Error('Could not load artists')
+      const data = await response.json()
+      if (request.signal.aborted) return
+      setArtists(Array.isArray(data) ? data : [])
+      setArtistsLoaded(true)
+    } catch (cause) {
+      if (request.signal.aborted) return
+      console.error('Error fetching artists:', cause)
+      setArtistsError('Could not load artists')
+    } finally {
+      if (artistsRequestRef.current === request) {
+        artistsRequestRef.current = null
+        setArtistsLoading(false)
+      }
+    }
+  }, [])
+
   useEffect(() => {
     let disposed = false
     queueMicrotask(() => {
-      if (!disposed) void loadCatalog()
+      if (!disposed) {
+        void loadCatalog()
+        void loadArtists()
+      }
     })
     return () => {
       disposed = true
       requestRef.current?.abort()
       requestRef.current = null
+      artistsRequestRef.current?.abort()
+      artistsRequestRef.current = null
     }
-  }, [loadCatalog])
+  }, [loadCatalog, loadArtists])
 
   const refreshFromSpotify = async (announce: boolean) => {
     setActiveRefreshes(count => count + 1)
@@ -175,7 +220,11 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
     setPage(current => Math.min(current + 1, totalPages))
   }, [totalPages])
 
-  useInfiniteScroll({ hasMore, isLoading: isRefreshing, onLoadMore: handleLoadMore })
+  useInfiniteScroll({
+    hasMore: view === 'releases' && hasMore,
+    isLoading: isRefreshing,
+    onLoadMore: handleLoadMore,
+  })
 
   const updateSearch = (value: string) => {
     setSearch(value)
@@ -184,98 +233,144 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0 }: ReleasesFeedP
 
   const visibleWeeks = isSearching ? searchWeeks : browseWeeks
   const setVisibleWeeks = isSearching ? setSearchWeeks : setBrowseWeeks
-  const rangeLabel = weeks > 0 ? `Last ${weeks} ${weeks === 1 ? 'week' : 'weeks'}` : `Last ${days} days`
+  const releaseRange = rangeLabel ?? (weeks > 0 ? `${weeks} ${weeks === 1 ? 'week' : 'weeks'}` : `${days} days`)
 
   return (
     <>
-      <PageTitleBar title="Music" actions={<AddArtistModal onArtistAdded={() => void refreshFromSpotify(false)} />} />
-
-      <MusicToolbar
-        manageArtists={<ArtistsListModal onArtistRemoved={() => void loadCatalog(false)} />}
-        refreshing={isRefreshing}
-        refreshDisabled={isLoading || isRefreshing}
-        onRefresh={() => void refreshFromSpotify(true)}
-        search={search}
-        onSearchChange={updateSearch}
-        rangeLabel={rangeLabel}
+      <PageTitleBar
+        title="Music"
+        actions={
+          <AddArtistModal
+            open={addArtistOpen}
+            onOpenChange={setAddArtistOpen}
+            onArtistAdded={() => {
+              void loadArtists()
+              void refreshFromSpotify(false)
+            }}
+          />
+        }
       />
 
-      {isLoading ? (
-        <div className="release-grid" role="status">
-          <span className="sr-only">Loading releases</span>
-          {Array.from({ length: 6 }, (_, index) => <ReleaseCardSkeleton key={index} />)}
-        </div>
-      ) : spotifyUnavailable ? (
-        <SpotifyDisclaimer feature="Release Radar" />
-      ) : error ? (
-        <ReleaseErrorState error={error} onRetry={() => void loadCatalog()} />
-      ) : releases.length === 0 ? (
-        <ReleaseEmptyState days={days} weeks={weeks} />
-      ) : visible.length === 0 ? (
-        <EmptyState
-          icon={SearchX}
-          title="No matching releases"
-          description="Try another release title or artist name."
-          secondaryLabel="Clear search"
-          onSecondary={() => updateSearch('')}
+      <Tabs
+        value={view}
+        onValueChange={(next) => {
+          const nextView = next === 'artists' ? 'artists' : 'releases'
+          setView(nextView)
+          if (nextView === 'artists') setArtistsSearch('')
+        }}
+      >
+        <MusicToolbar
+          view={view}
+          artistCount={artistsLoaded ? artists.length : null}
+          refreshing={isRefreshing}
+          refreshDisabled={isLoading || isRefreshing}
+          onRefresh={() => void refreshFromSpotify(true)}
+          search={view === 'releases' ? search : artistsSearch}
+          onSearchChange={view === 'releases' ? updateSearch : setArtistsSearch}
+          rangeLabel={view === 'releases' ? (rangeLabel ?? `Last ${releaseRange}`) : 'Tracked for the whole group'}
+          searchInputRef={view === 'artists' ? artistsSearchInputRef : undefined}
         />
-      ) : (
-        <>
-          {isSearching && (
-            <p className="music-match-count" role="status">
-              {matches.length} matching {matches.length === 1 ? 'release' : 'releases'}
-            </p>
-          )}
-          {weeks > 0 ? (
-            <div className="release-weeks">
-              {groupReleasesByWeek(visible).map(([week, items], index) => {
-                const expanded = visibleWeeks[week] ?? (isSearching || index === 0)
-                const panelId = `music-week-${week}`
-                return (
-                  <section key={week} className="release-week">
-                    <h2>
-                      <ActionButton
-                        type="button"
-                        variant="ghost"
-                        className="release-week-toggle"
-                        aria-controls={panelId}
-                        aria-expanded={expanded}
-                        onClick={() => setVisibleWeeks(current => ({ ...current, [week]: !expanded }))}
-                      >
-                        {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
-                        <span className="release-week-date">{formatWeekLabel(week)}</span>
-                        <span className="release-week-count">{items.length} {items.length === 1 ? 'release' : 'releases'}</span>
-                      </ActionButton>
-                    </h2>
-                    <div id={panelId} hidden={!expanded}>
-                      {expanded && (
-                        <div className="release-grid">
-                          {items.map(release => <ReleaseCard key={release.id} release={release} linkArtist />)}
-                        </div>
-                      )}
-                    </div>
-                  </section>
-                )
-              })}
-            </div>
-          ) : (
-            <div className="release-grid">
-              {visible.map(release => <ReleaseCard key={release.id} release={release} linkArtist />)}
-            </div>
-          )}
 
-          {!isSearching && (
-            <div className="music-pagination">
-              <p>Showing {visible.length} of {releases.length} releases</p>
-              {hasMore && (
-                <ActionButton type="button" onClick={handleLoadMore} disabled={isRefreshing}>
-                  Load More Releases
-                </ActionButton>
-              )}
+        <TabsContent value="releases">
+          {isLoading ? (
+            <div className="release-tiles">
+              <div className="release-grid" role="status">
+                <span className="sr-only">Loading releases</span>
+                {Array.from({ length: 6 }, (_, index) => <ReleaseCardSkeleton key={index} layout="tile" />)}
+              </div>
             </div>
+          ) : spotifyUnavailable ? (
+            <SpotifyDisclaimer feature="Release Radar" />
+          ) : error ? (
+            <ReleaseErrorState error={error} onRetry={() => void loadCatalog()} />
+          ) : releases.length === 0 ? (
+            <ReleaseEmptyState range={releaseRange} />
+          ) : visible.length === 0 ? (
+            <EmptyState
+              icon={SearchX}
+              title="No matching releases"
+              description="Try another release title or artist name."
+              secondaryLabel="Clear search"
+              onSecondary={() => updateSearch('')}
+            />
+          ) : (
+            <>
+              {isSearching && (
+                <p className="music-match-count" role="status">
+                  {matches.length} matching {matches.length === 1 ? 'release' : 'releases'}
+                </p>
+              )}
+              {weeks > 0 ? (
+                <div className="release-weeks release-tiles">
+                  {groupReleasesByWeek(visible).map(([week, items], index) => {
+                    const expanded = visibleWeeks[week] ?? (isSearching || index === 0)
+                    const panelId = `music-week-${week}`
+                    return (
+                      <section key={week} className="release-week">
+                        <h2>
+                          <ActionButton
+                            type="button"
+                            variant="ghost"
+                            className="release-week-toggle"
+                            aria-controls={panelId}
+                            aria-expanded={expanded}
+                            onClick={() => setVisibleWeeks(current => ({ ...current, [week]: !expanded }))}
+                          >
+                            {expanded ? <ChevronDown aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
+                            <span className="release-week-date">{formatWeekLabel(week)}</span>
+                            <span className="release-week-count">{items.length} {items.length === 1 ? 'release' : 'releases'}</span>
+                          </ActionButton>
+                        </h2>
+                        <div id={panelId} hidden={!expanded}>
+                          {expanded && (
+                            <div className="release-grid">
+                              {items.map(release => <ReleaseCard key={release.id} release={release} linkArtist layout="tile" />)}
+                            </div>
+                          )}
+                        </div>
+                      </section>
+                    )
+                  })}
+                </div>
+              ) : (
+                <div className="release-tiles">
+                  <div className="release-grid">
+                    {visible.map(release => <ReleaseCard key={release.id} release={release} linkArtist layout="tile" />)}
+                  </div>
+                </div>
+              )}
+
+              {!isSearching && (
+                <div className="music-pagination">
+                  <p>Showing {visible.length} of {releases.length} releases</p>
+                  {hasMore && (
+                    <ActionButton type="button" onClick={handleLoadMore} disabled={isRefreshing}>
+                      Load more releases
+                    </ActionButton>
+                  )}
+                </div>
+              )}
+            </>
           )}
-        </>
-      )}
+        </TabsContent>
+
+        <TabsContent value="artists">
+          <TrackedArtistsView
+            artists={artists}
+            loading={artistsLoading}
+            error={artistsError}
+            search={artistsSearch}
+            onRetry={() => void loadArtists()}
+            onClearSearch={() => setArtistsSearch('')}
+            onAddArtist={() => setAddArtistOpen(true)}
+            onArtistRemoved={(artistId) => {
+              setArtists(prev => prev.filter(a => a.id !== artistId))
+              void loadCatalog(false)
+            }}
+            searchInputRef={artistsSearchInputRef}
+          />
+        </TabsContent>
+      </Tabs>
     </>
   )
 }

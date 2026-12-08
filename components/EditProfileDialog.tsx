@@ -1,11 +1,11 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { ProfileAvatar } from '@/components/ProfileAvatar'
-import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
-  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+  Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
@@ -32,27 +32,50 @@ export function EditProfileDialog({ profile, onSaved, save = saveProfile }: {
 }) {
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [discardOpen, setDiscardOpen] = useState(false)
+
+  const requestClose = () => {
+    if (saving) return
+    if (dirty) setDiscardOpen(true)
+    else setOpen(false)
+  }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!saving) setOpen(next) }}>
-      <DialogTrigger asChild><Button type="button" variant="outline">Edit profile</Button></DialogTrigger>
-      <DialogContent showCloseButton={!saving} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Edit profile</DialogTitle>
-          <DialogDescription>Update the name and photo your group sees.</DialogDescription>
-        </DialogHeader>
-        {open && <ProfileEditor profile={profile} saving={saving} setSaving={setSaving} save={save}
-          onSaved={(updated) => { onSaved(updated); setOpen(false) }} />}
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={open} onOpenChange={(next) => {
+        if (next) { setDirty(false); setOpen(true) }
+        else requestClose()
+      }}>
+        <DialogTrigger asChild><Button type="button" variant="outline">Edit profile</Button></DialogTrigger>
+        <DialogContent
+          size="form"
+          busy={saving}
+          onEscapeKeyDown={(event) => { if (dirty) { event.preventDefault(); setDiscardOpen(true) } }}
+          onInteractOutside={(event) => { if (dirty) { event.preventDefault(); setDiscardOpen(true) } }}
+        >
+          <DialogHeader>
+            <DialogTitle>Edit profile</DialogTitle>
+            <DialogDescription>Update the name and photo your group sees.</DialogDescription>
+          </DialogHeader>
+          {open && <ProfileEditor profile={profile} saving={saving} setSaving={setSaving} save={save}
+            onDirtyChange={setDirty}
+            onCancel={requestClose}
+            onSaved={(updated) => { setDirty(false); onSaved(updated); setOpen(false) }} />}
+        </DialogContent>
+      </Dialog>
+      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="profile" onDiscard={() => { setDirty(false); setOpen(false) }} />
+    </>
   )
 }
 
-function ProfileEditor({ profile, saving, setSaving, save, onSaved }: {
+function ProfileEditor({ profile, saving, setSaving, save, onDirtyChange, onCancel, onSaved }: {
   profile: EditableProfile
   saving: boolean
   setSaving: (saving: boolean) => void
   save: SaveProfile
+  onDirtyChange: (dirty: boolean) => void
+  onCancel: () => void
   onSaved: (profile: EditableProfile) => void
 }) {
   const [name, setName] = useState(profile.display_name)
@@ -60,6 +83,11 @@ function ProfileEditor({ profile, saving, setSaving, save, onSaved }: {
   const [photo, setPhoto] = useState<File | null>()
   const [nameError, setNameError] = useState('')
   const [saveError, setSaveError] = useState('')
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  const updateDirty = (nextName: string, nextPhoto: File | null | undefined) => {
+    onDirtyChange(nextName !== profile.display_name || nextPhoto !== undefined)
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -68,6 +96,7 @@ function ProfileEditor({ profile, saving, setSaving, save, onSaved }: {
     setSaveError('')
     if (!parsed.success) {
       setNameError('Enter a display name of 1–50 characters.')
+      nameRef.current?.focus()
       return
     }
     setSaving(true)
@@ -81,15 +110,22 @@ function ProfileEditor({ profile, saving, setSaving, save, onSaved }: {
   }
 
   return (
-    <form className="grid gap-4" onSubmit={submit} aria-busy={saving || undefined}>
-      <ProfileAvatar name={name} url={photo === null ? null : profile.avatar_url} disabled={saving} onStage={setPhoto} />
-      <Field label="Display name" required error={nameError}>
-        <Input autoComplete="nickname" name="display_name" required maxLength={50} value={name} disabled={saving}
-          onChange={(event) => { setName(event.target.value); setNameError('') }} />
-      </Field>
-      {saveError && <Alert tone="danger">{saveError}</Alert>}
-      <DialogFooter>
-        <DialogClose asChild><Button type="button" variant="outline" disabled={saving}>Cancel</Button></DialogClose>
+    <form onSubmit={submit} aria-busy={saving || undefined}>
+      <DialogBody>
+        <ProfileAvatar name={name} url={photo === null ? null : profile.avatar_url} disabled={saving}
+          onStage={(next) => { setPhoto(next); updateDirty(name, next) }} />
+        <Field label="Display name" required error={nameError}>
+          <Input ref={nameRef} autoComplete="nickname" name="display_name" required maxLength={50} value={name} disabled={saving}
+            onChange={(event) => {
+              const next = event.target.value
+              setName(next)
+              setNameError('')
+              updateDirty(next, photo)
+            }} />
+        </Field>
+      </DialogBody>
+      <DialogFooter error={saveError}>
+        <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>Cancel</Button>
         <Button type="submit" loading={saving}>{saving ? 'Saving changes…' : 'Save changes'}</Button>
       </DialogFooter>
     </form>

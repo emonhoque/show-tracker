@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { ChevronDown, Music, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import { PrimaryNavigation } from '@/components/AppNavigation'
 import { GlobalSearchProvider } from '@/components/GlobalSearch'
 import { PrivacyToggle, FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
@@ -150,19 +150,23 @@ function ShowsToolbarFrame() {
 }
 
 function MusicToolbarFrame() {
+  const [view, setView] = useState<'releases' | 'artists'>('releases')
   const [search, setSearch] = useState('')
   return (
     <main className="music-page">
-      <PageTitleBar title="Music" actions={<ActionButton type="button" variant="default"><Plus aria-hidden="true" className="h-4 w-4" />Add Artist</ActionButton>} />
-      <MusicToolbar
-        manageArtists={<ActionButton type="button"><Music aria-hidden="true" className="h-4 w-4" />Manage Artists</ActionButton>}
-        refreshing={false}
-        refreshDisabled={false}
-        onRefresh={() => {}}
-        search={search}
-        onSearchChange={setSearch}
-        rangeLabel="Last 13 weeks"
-      />
+      <PageTitleBar title="Music" actions={<ActionButton type="button" variant="default"><Plus aria-hidden="true" className="h-4 w-4" />Add artist</ActionButton>} />
+      <Tabs value={view} onValueChange={(next) => { setView(next === 'artists' ? 'artists' : 'releases'); setSearch('') }}>
+        <MusicToolbar
+          view={view}
+          artistCount={12}
+          refreshing={false}
+          refreshDisabled={false}
+          onRefresh={() => {}}
+          search={search}
+          onSearchChange={setSearch}
+          rangeLabel={view === 'releases' ? '90 days' : 'Tracked for the whole group'}
+        />
+      </Tabs>
     </main>
   )
 }

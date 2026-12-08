@@ -286,37 +286,6 @@ button.merch-card-media {
 
 /* ---- Add / Edit dialog form ---- */
 
-[data-slot='dialog-content'].merch-dialog {
-  width: min(calc(100% - 24px), 42rem);
-  max-width: none;
-  max-height: 90vh;
-  overflow-y: auto;
-}
-
-.merch-form {
-  display: grid;
-  gap: 18px;
-}
-
-.merch-form-section {
-  display: grid;
-  gap: 12px;
-}
-
-.merch-form-section > h3 {
-  color: var(--muted-foreground);
-  font-size: 0.6875rem;
-  font-weight: 750;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.merch-form-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-}
-
 .merch-form-flags {
   display: flex;
   flex-wrap: wrap;
@@ -336,20 +305,6 @@ button.merch-card-media {
   background: var(--accent);
 }
 
-.merch-form-error {
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--palette-danger) 40%, var(--border));
-  border-radius: var(--radius-control, 8px);
-  background: color-mix(in srgb, var(--palette-danger) 10%, var(--card));
-  color: var(--palette-danger);
-  font-size: 0.875rem;
-}
-
-@media (min-width: 560px) {
-  .merch-form-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .merch-form-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-
 /* Statistics wrap across a single horizontal figure strip from 640px up. */
 @media (min-width: 640px) {
   .merch-stats {
@@ -363,4 +318,15 @@ button.merch-card-media {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.dialog-grid-3 .fin-field,
+.dialog-grid-3 .fin-field .fin-mask {
+  min-width: 0;
+}
+
+@media (max-width: 639px) {
+  [data-slot="dialog-content"][data-size="complex"] [data-slot="dialog-footer"] .merch-draft-discard[data-slot="button"] {
+    flex-basis: 100%;
+  }
 }

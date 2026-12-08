@@ -75,7 +75,6 @@ export function AddCostRow({ showId, onCostAdded }: AddCostRowProps) {
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not add the expense'
       setError(message)
-      showToast({ title: 'Expense not saved', description: message, type: 'error' })
     } finally {
       setSubmitting(false)
     }
@@ -106,7 +105,7 @@ export function AddCostRow({ showId, onCostAdded }: AddCostRowProps) {
         className="w-full justify-start border-dashed bg-transparent text-muted-foreground hover:text-foreground"
       >
         <Plus />
-        Add cost
+        Add expense
       </Button>
     )
   }
@@ -235,7 +234,6 @@ export function EditCostRow({ cost, onCostUpdated, onCancel }: EditCostRowProps)
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not update the expense'
       setError(message)
-      showToast({ title: 'Expense not saved', description: message, type: 'error' })
     } finally {
       setSubmitting(false)
     }
@@ -616,11 +614,11 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
               </div>
             )}
 
-            {/* Costs */}
+            {/* Expenses */}
             <div className="px-4 py-3">
               <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground mb-2">
                 <DollarSign className="w-3.5 h-3.5" />
-                Costs
+                Expenses
                 {totalCents > 0 && (
                   <span className="ml-auto text-sm font-semibold text-foreground">
                     <PrivateValue size="sm">{formatMinorUnits(totalCents)}</PrivateValue>
@@ -631,7 +629,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
               <div className="space-y-1">
                 {costs.length === 0 && (
                   <p className="text-sm text-muted-foreground text-center py-1">
-                    No costs recorded
+                    No expenses recorded
                   </p>
                 )}
 

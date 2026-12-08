@@ -20,7 +20,13 @@ export interface VenueValue {
 
 type VenueResult = VenueIdentity & { show_count?: number }
 
-export function VenueField({ value, onChange, disabled }: { value: VenueValue; onChange: (next: VenueValue) => void; disabled?: boolean }) {
+export function VenueField({ value, onChange, disabled, venueRef, cityRef }: {
+  value: VenueValue
+  onChange: (next: VenueValue) => void
+  disabled?: boolean
+  venueRef?: React.Ref<HTMLInputElement>
+  cityRef?: React.Ref<HTMLInputElement>
+}) {
   const id = useId()
   const [fetchedVenue, setLinked] = useState<VenueIdentity | null>(null)
   /** The latest venue search, keyed by the text it answers so a stale answer is never shown. */
@@ -118,11 +124,11 @@ export function VenueField({ value, onChange, disabled }: { value: VenueValue; o
   return (
     <div className="space-y-3" data-slot="venue-field">
       <Field label="Venue" required>
-        <Input value={value.venue} onChange={(event) => onChange({ ...value, venue: event.target.value })}
+        <Input ref={venueRef} value={value.venue} onChange={(event) => onChange({ ...value, venue: event.target.value })}
           placeholder="Venue name" maxLength={200} required disabled={disabled} />
       </Field>
       <Field label="City" required>
-        <Input value={value.city} onChange={(event) => onChange({ ...value, city: event.target.value })}
+        <Input ref={cityRef} value={value.city} onChange={(event) => onChange({ ...value, city: event.target.value })}
           placeholder="City" maxLength={100} required disabled={disabled} />
       </Field>
 

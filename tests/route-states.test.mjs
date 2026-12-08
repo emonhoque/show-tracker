@@ -538,13 +538,18 @@ test('Merch: skeletons while loading, the empty state, and an error with a retry
 })
 
 test('Music: loading status, the empty state, the unavailable notice and an error with a retry', async (t) => {
-  const feed = async () => ({ default: (await import(new URL('components/ReleasesFeed.tsx', root).href)).ReleasesFeed })
+  const feed = page('app/music/page.tsx')
   const empty = { releases: [], pagination: { hasNext: false } }
   await mount(t, feed, { '/api/releases': pending }, async (view) => {
     assert.match(view.container.querySelector('[role="status"]')?.textContent ?? '', /Loading releases/)
   })
-  await mount(t, feed, { '/api/releases': json(empty) }, async (view) => {
+  await mount(t, feed, { '/api/releases': (_init, url) => {
+    assert.equal(url.searchParams.get('weeks'), '13')
+    return json(empty)
+  } }, async (view) => {
+    assert.equal(view.container.querySelector('.music-range').textContent, '90 days')
     assert.match(view.text(), /No recent releases/)
+    assert.match(view.text(), /in the last 90 days/)
   })
   await mount(t, feed, { '/api/releases': json({}, 503) }, async (view) => {
     assert.ok(!view.has('[role="alert"]'), 'Spotify not configured is a notice, not a failure')
@@ -1473,7 +1478,7 @@ async function showEditor(t, extraRoutes, run, listCopy = { ...persistedShow, ti
   })
 }
 
-test('Edit Show: Cancel, Escape and Close discard every unsaved change, and reopening shows what is saved', async (t) => {
+test('Edit Show: unchanged closes at once; Cancel, Escape and Close prompt before discarding unsaved changes, and reopening shows what is saved', async (t) => {
   t.mock.method(URL, 'createObjectURL', () => 'blob:replacement')
   t.mock.method(URL, 'revokeObjectURL', () => {})
   await showEditor(t, {}, async ({ view, server, send, press, dialog, button, field, type, values, open }) => {
@@ -1485,6 +1490,11 @@ test('Edit Show: Cancel, Escape and Close discard every unsaved change, and reop
       poster: 'https://blob.example.test/saved.png', lineup: savedLineup.map((entry) => entry.artist),
     })
 
+    // Unchanged form closes at once without prompting.
+    await press(button('Cancel'))
+    assert.ok(!dialog(), 'unchanged form closes immediately')
+    await open()
+
     const changeEverything = async () => {
       for (const [label, value] of [['Title', 'Unsaved'], ['Date', '2099-07-01'], ['Time', '22:00'], ['Venue', 'Unsaved Venue'], ['City', 'Unsaved City'], ['Ticket URL', 'https://example.test/other'], ['Notes', 'Unsaved notes']]) await type(label, value)
       await send(field('Part of'), new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
@@ -1492,23 +1502,39 @@ test('Edit Show: Cancel, Escape and Close discard every unsaved change, and reop
       await press(button('Remove Unmatched Support'))
     }
     const exits = {
-      'Cancel after removing the poster': async () => { await press(button('Remove')); await press(button('Cancel')) },
-      'Escape after replacing the poster': async () => {
-        const drop = new view.window.MouseEvent('drop', { bubbles: true, cancelable: true })
-        Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [{ name: 'new.png', type: 'image/png', size: 10 }] } })
-        await send(dialog().querySelector('img[src*="blob"]'), drop)
-        assert.equal(values().poster, 'blob:replacement')
-        await send(view.window.document.activeElement, new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      'Cancel after removing the poster': {
+        prepare: async () => { await press(button('Remove')) },
+        trigger: async () => { await press(button('Cancel')) },
       },
-      'the close button': async () => { await press(button('Close')) },
+      'Escape after replacing the poster': {
+        prepare: async () => {
+          const drop = new view.window.MouseEvent('drop', { bubbles: true, cancelable: true })
+          Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [{ name: 'new.png', type: 'image/png', size: 10 }] } })
+          await send(dialog().querySelector('img[src*="blob"]'), drop)
+          assert.equal(values().poster, 'blob:replacement')
+        },
+        trigger: async () => {
+          await send(view.window.document.activeElement, new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+        },
+      },
+      'the close button': {
+        prepare: async () => {},
+        trigger: async () => { await press(button('Close')) },
+      },
     }
-    for (const [name, leave] of Object.entries(exits)) {
+    for (const [name, exit] of Object.entries(exits)) {
       await changeEverything()
+      await exit.prepare()
       assert.equal(values().Title, 'Unsaved', name)
       assert.match(values().series, /Fixture Tour/, name)
       assert.equal(values().lineup.length, 2, name)
-      await leave()
-      assert.ok(!dialog(), `${name} closes`)
+      await exit.trigger()
+      assert.match(view.window.document.body.textContent, /Discard changes\?/, `${name} asks before discarding`)
+      await press(button('Keep editing'))
+      assert.equal(values().Title, 'Unsaved', `${name}: Keep editing preserves changes`)
+      await exit.trigger()
+      await press(button('Discard'))
+      assert.ok(!dialog(), `${name} closes after Discard`)
       await open()
       assert.deepEqual(values(), saved, name)
     }
@@ -2356,5 +2382,274 @@ test('MAINT-13B: My Shows links to community profile, labels private spending, a
     assert.deepEqual(sectionCounts, ['1', '3'], 'overall Upcoming and Past counts retained')
     const monthHeadings = [...view.container.querySelectorAll('h3.detail-ledger-month')].map((n) => n.textContent.trim())
     assert.deepEqual(monthHeadings, ['March', 'January'], 'month headings show only month names in API order')
+  })
+})
+
+// ---- MAINT-13C: dialog sizes, discard prompt, merch pickers & drafts, calendar agenda, Music Artists tab ----
+
+test('MAINT-13C: a route error has a page heading, keeps technical details private, and can retry', async (t) => {
+  const { default: ErrorPage } = await import(new URL('app/error.tsx', root).href)
+  let retries = 0
+  const Host = () => createElement(ErrorPage, { error: new Error('internal fixture details'), retry: () => retries++ })
+  await mount(t, async () => ({ default: Host }), {}, async (view) => {
+    assert.equal(view.container.querySelector('h1').textContent, 'This page could not be shown')
+    assert.match(view.container.querySelector('[role="alert"]').textContent, /Something went wrong while loading it/)
+    assert.doesNotMatch(view.text(), /internal fixture details/)
+    await view.click('Try again')
+    assert.equal(retries, 1)
+  })
+})
+
+test('MAINT-13C: DialogContent sets data-size only when sized and leaves unsized dialogs unchanged', async (t) => {
+  const { Dialog, DialogContent, DialogTitle } = await import(new URL('components/ui/dialog.tsx', root).href)
+  for (const size of ['confirm', 'form', 'complex', 'picker', undefined]) {
+    await mount(t, async () => ({
+      default: () => createElement(Dialog, { open: true },
+        createElement(DialogContent, size ? { size } : {}, createElement(DialogTitle, null, 'Sample'))),
+    }), {}, async (view) => {
+      const content = view.window.document.querySelector('[data-slot="dialog-content"]')
+      assert.ok(content)
+      assert.equal(content.getAttribute('data-size'), size ?? null)
+      assert.equal(content.hasAttribute('data-short'), false)
+    })
+  }
+})
+
+test('MAINT-13C: Edit venue discard prompt asks only when changed and closes immediately when unchanged', async (t) => {
+  const { VenueEditDialog } = await import(new URL('components/EntityDialogs.tsx', root).href)
+  const { useState } = await import('react')
+  const venue = { id: '50000000-0000-4000-8000-000000000010', name: 'Sample Hall', city: 'Boston', address: '1 Main St', image_url: null }
+  const Host = () => {
+    const [open, setOpen] = useState(false)
+    return createElement('div', null,
+      createElement('button', { type: 'button', onClick: () => setOpen(true) }, 'Open venue editor'),
+      createElement(VenueEditDialog, { open, onOpenChange: setOpen, value: venue, onSaved() {} }))
+  }
+  await mount(t, async () => ({ default: Host }), {}, async (view) => {
+    const doc = view.window.document
+    const click = async (label) => {
+      const btn = [...doc.querySelectorAll('button')].find((b) => b.textContent.trim() === label)
+      assert.ok(btn, `missing button ${label}`)
+      await act(async () => btn.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })))
+      await view.settle()
+    }
+    await click('Open venue editor')
+    assert.ok(doc.querySelector('[data-slot="dialog-content"][data-size="form"]'))
+    await click('Cancel')
+    assert.equal(doc.querySelectorAll('[role="dialog"]').length, 0, 'unchanged venue closes at once')
+
+    await click('Open venue editor')
+    const nameInput = doc.querySelector('[role="dialog"] input')
+    await type(view, nameInput, 'Renamed Hall')
+    await click('Cancel')
+    assert.match(doc.body.textContent, /Your changes to this venue have not been saved\./)
+    await click('Keep editing')
+    assert.equal(doc.querySelectorAll('[role="dialog"]').length, 1)
+    assert.equal(doc.querySelector('[role="dialog"] input').value, 'Renamed Hall')
+
+    // Changing back to original value is not a change.
+    await type(view, doc.querySelector('[role="dialog"] input'), 'Sample Hall')
+    await click('Cancel')
+    assert.equal(doc.querySelectorAll('[role="dialog"]').length, 0, 'reverted value closes without prompting')
+
+    await click('Open venue editor')
+    await type(view, doc.querySelector('[role="dialog"] input'), 'Temp Name')
+    await click('Cancel')
+    await click('Discard')
+    assert.equal(doc.querySelectorAll('[role="dialog"]').length, 0)
+  })
+})
+
+test('MAINT-13C: Add Merch supports labelled pickers, draft retention, explicit discard, and failed and successful saves', async (t) => {
+  const { AddMerchModal } = await import(new URL('components/AddMerchModal.tsx', root).href)
+  const { useState } = await import('react')
+  const pastShow = { id: '10000000-0000-4000-8000-000000000099', title: 'Draft Show', date_time: '2026-10-10T23:00:00Z', venue: 'The Hall', myStatus: 'going', show_artists: [] }
+  const Host = () => {
+    const [context, setContext] = useState(null)
+    return createElement('div', null,
+      createElement('button', { type: 'button', onClick: () => setContext('merch') }, 'Open add merch'),
+      createElement('button', { type: 'button', onClick: () => setContext('show') }, 'Open from show'),
+      createElement(AddMerchModal, {
+        open: context !== null,
+        onOpenChange: (next) => { if (!next) setContext(null) },
+        onItemAdded() {},
+        prefillShowId: context === 'show' ? pastShow.id : undefined,
+        prefillShowTitle: context === 'show' ? pastShow.title : undefined,
+        prefillArtist: context === 'show' ? 'Prefilled Artist' : undefined,
+      }))
+  }
+  const posts = []
+  let finishSave
+  let failSave = true
+  await mount(t, async () => ({ default: Host }), {
+    '/api/shows/past': json({ shows: [pastShow] }),
+    '/api/artists/search': json({ artists: [{ id: 'sp-1', name: 'Synth Act', images: [], followers: { total: 500 }, genres: ['synth'] }] }),
+    '/api/artists': json({ id: '40000000-0000-4000-8000-000000000077', artist_name: 'Synth Act' }),
+    '/api/merch': (init) => {
+      posts.push(JSON.parse(init.body))
+      if (failSave) return new Promise(resolve => { finishSave = () => resolve(json({ error: 'Could not add item' }, 500)) })
+      return json({ id: 'm1' }, 201)
+    },
+  }, async (view) => {
+    const doc = view.window.document
+    const click = async (label) => {
+      const btn = [...doc.querySelectorAll('button')].find((b) => b.textContent.trim() === label || b.getAttribute('aria-label') === label)
+      assert.ok(btn, `missing button ${label}`)
+      await act(async () => btn.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })))
+      await view.settle()
+    }
+    const inputByLabel = (label) => {
+      const lbl = [...doc.querySelectorAll('label')].find((l) => l.textContent.replace('*', '').trim() === label)
+      assert.ok(lbl, `missing label ${label}`)
+      return doc.getElementById(lbl.htmlFor)
+    }
+
+    await click('Open add merch')
+    const artistInput = inputByLabel('Artist')
+    const showInput = inputByLabel('Purchased at show')
+    assert.ok(artistInput && showInput, 'Artist and Purchased at show have real associated labels')
+
+    // Keyboard show picker: ArrowDown opens, Escape closes list without closing dialog, Enter selects.
+    await act(async () => { showInput.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })) })
+    await view.settle()
+    assert.ok(doc.querySelector('[role="listbox"]'), 'ArrowDown opens show list')
+    await act(async () => { showInput.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+    await view.settle()
+    assert.ok(!doc.querySelector('[role="listbox"]'), 'Escape closes show list')
+    assert.ok(doc.querySelector('[role="dialog"]'), 'dialog remains open when closing show list')
+
+    // Select artist and show, enter item name, close without saving -> draft preserved.
+    await type(view, artistInput, 'Synth')
+    await click('Search for artist')
+    await click('Select Synth Act')
+    await act(async () => { showInput.dispatchEvent(new view.window.KeyboardEvent('focus', { bubbles: true })) })
+    await act(async () => { showInput.focus(); showInput.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })) })
+    await view.settle()
+    const showOption = doc.querySelector('button[data-show-option]')
+    assert.ok(showOption)
+    await act(async () => { showOption.click() })
+    await view.settle()
+    await type(view, inputByLabel('Item name'), 'Draft Tour Hoodie')
+
+    await click('Cancel')
+    assert.equal(doc.querySelectorAll('[role="dialog"]').length, 0)
+    await click('Open from show')
+    assert.equal(inputByLabel('Item name').value, '', 'show context begins with its own draft')
+    await type(view, inputByLabel('Item name'), 'A different draft')
+    await click('Cancel')
+    await click('Open add merch')
+    assert.equal(inputByLabel('Item name').value, 'Draft Tour Hoodie', 'unfinished draft preserved across reopen')
+    assert.match(doc.body.textContent, /Synth Act/)
+    assert.match(doc.body.textContent, /Draft Show/)
+
+    const form = doc.querySelector('[role="dialog"] form')
+    const submit = () => act(async () => form.dispatchEvent(new view.window.Event('submit', { bubbles: true, cancelable: true })))
+    await submit()
+    assert.equal(doc.querySelector('button[data-slot="dialog-close"]').disabled, true)
+    assert.equal([...doc.querySelectorAll('button')].find(b => b.textContent.trim() === 'Cancel').disabled, true)
+    await act(async () => doc.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    assert.ok(doc.querySelector('[role="dialog"]'), 'Escape cannot dismiss an in-flight save')
+    assert.equal(posts.length, 1)
+    assert.equal(posts[0].name, 'Draft Tour Hoodie')
+    await act(async () => finishSave())
+    await view.settle()
+    assert.equal(inputByLabel('Item name').value, 'Draft Tour Hoodie')
+    assert.match(doc.querySelector('[data-slot="dialog-footer"] [role="alert"]').textContent, /Could not add item/)
+    assert.match(doc.body.textContent, /Synth Act/)
+    assert.match(doc.body.textContent, /Draft Show/)
+    failSave = false
+    await submit()
+    await view.settle()
+    assert.deepEqual(posts[1], posts[0], 'retry submits the same draft')
+    await click('Open add merch')
+    assert.equal(inputByLabel('Item name').value, '', 'submitted draft cleared')
+    await type(view, inputByLabel('Item name'), 'Discard me')
+    await click('Discard draft')
+    assert.equal(doc.querySelectorAll('[role="dialog"]').length, 0)
+    assert.equal(posts.length, 2, 'discard does not submit')
+    await click('Open add merch')
+    assert.equal(inputByLabel('Item name').value, '', 'discarded draft cleared')
+    await click('Cancel')
+    await click('Open from show')
+    assert.equal(inputByLabel('Item name').value, 'A different draft', 'the other context retained its draft')
+  })
+})
+
+test('MAINT-13C: Calendar agenda shows whole month, empty month, day selection with focus return, and loading state', async (t) => {
+  const { ShowCalendar } = await import(new URL('components/ShowCalendar.tsx', root).href)
+  const { useState } = await import('react')
+  const showA = listShow('10000000-0000-4000-8000-000000000g01', 'Alpha Night', '10', { date_time: '2099-03-10T01:00:00Z' })
+  const showB = listShow('10000000-0000-4000-8000-000000000g02', 'Beta Night', '10', { date_time: '2099-03-10T02:00:00Z' })
+  const Host = ({ initialMonth = '2099-03', initialDay = null }) => {
+    const [month, setMonth] = useState(initialMonth)
+    const [day, setDay] = useState(initialDay)
+    return createElement(ShowCalendar, { month, day, onMonthChange: (m) => { setMonth(m); setDay(null) }, onDayChange: setDay })
+  }
+  await mount(t, async () => ({ default: () => createElement(Host) }), {
+    '/api/shows/month': (_init, url) => {
+      const m = url.searchParams.get('month')
+      if (m === '2099-04') return json({ month: m, shows: [] })
+      if (m === '2099-05') return pending()
+      return json({ month: m, shows: [showA, showB] })
+    },
+  }, async (view) => {
+    const panel = () => view.container.querySelector('#cal-panel')
+    assert.match(panel().textContent, /March 2099.*2 shows/)
+    assert.match(panel().textContent, /Alpha Night.*Beta Night/)
+
+    const dayBtn = view.container.querySelector('button.cal-day[data-day="2099-03-09"]')
+    assert.ok(dayBtn)
+    const descId = dayBtn.getAttribute('aria-describedby')
+    assert.ok(descId && view.container.querySelector(`#${descId}`).textContent.includes('Alpha Night'))
+    assert.ok(view.container.querySelector(`#${descId}`).textContent.includes('Beta Night'))
+
+    await act(async () => dayBtn.click())
+    await view.settle()
+    assert.match(panel().textContent, /Monday, March 9/)
+    await view.click('Whole month')
+    assert.equal(view.window.document.activeElement, view.container.querySelector('button.cal-day[data-day="2099-03-09"]'), 'Whole month returns focus to the day button')
+
+    await view.click('Next month')
+    assert.match(panel().textContent, /No shows in April 2099\./)
+
+    await view.click('Next month')
+    assert.match(panel().textContent, /Loading shows…/, 'loading month shows loading state in agenda')
+  })
+})
+
+test('MAINT-13C: Music Artists tab reads count, confirms Stop tracking, moves focus cleanly, and keeps Releases alert-free when /api/artists fails', async (t) => {
+  const { ReleasesFeed } = await import(new URL('components/ReleasesFeed.tsx', root).href)
+  const artistsData = [
+    { id: 'a1', spotify_id: 's1', artist_name: 'First Act', image_url: null, genres: ['bass'], popularity: 40, followers_count: 1000, spotify_url: null, is_active: true, created_at: '2026-01-01T00:00:00Z' },
+    { id: 'a2', spotify_id: 's2', artist_name: 'Second Act', image_url: null, genres: ['house'], popularity: 55, followers_count: 2500, spotify_url: null, is_active: true, created_at: '2026-01-01T00:00:00Z' },
+  ]
+  const deletes = []
+  await mount(t, async () => ({ default: ReleasesFeed }), {
+    '/api/releases': json({ releases: [], pagination: { hasNext: false } }),
+    '/api/artists': json(artistsData),
+    '/api/artists/a1/tracking': (init) => { if (init?.method === 'DELETE') deletes.push('a1'); return json({ ok: true }) },
+  }, async (view) => {
+    const doc = view.window.document
+    await selectTab(view, 'Artists (2)')
+    assert.match(view.text(), /First Act.*1,000 followers.*Popularity: 40/)
+    await view.click('Stop tracking First Act')
+    assert.match(doc.querySelector('[role="dialog"]').textContent, /Stop tracking this artist\?.*First Act/)
+    await act(async () => [...doc.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Stop tracking').click())
+    await view.settle()
+    assert.deepEqual(deletes, ['a1'])
+    assert.ok(view.container.querySelector('[role="tab"][aria-selected="true"]').textContent.includes('Artists (1)'))
+    assert.equal(doc.activeElement.getAttribute('aria-label'), 'Stop tracking Second Act', 'focus moves to next row Stop button')
+  })
+
+  // Failure on /api/artists stays inside Artists view and puts no alert on Releases.
+  await mount(t, async () => ({ default: ReleasesFeed }), {
+    '/api/releases': json({ releases: [], pagination: { hasNext: false } }),
+    '/api/artists': failure,
+  }, async (view) => {
+    assert.equal(selectedTab(view), 'Releases')
+    assert.ok([...view.container.querySelectorAll('[role="tab"]')].some((tab) => tab.textContent.trim() === 'Artists'))
+    assert.ok(!view.has('[role="alert"]'), 'no alert on Releases view when /api/artists fails')
+    await selectTab(view, 'Artists')
+    assert.match(alertText(view), /Could not load artists/)
   })
 })

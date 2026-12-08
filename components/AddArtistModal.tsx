@@ -1,11 +1,12 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import Image from 'next/image'
 import { Search, Plus } from 'lucide-react'
-import { ActionButton } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { ActionButton, IconButton } from '@/components/ui/button'
+import { Alert } from '@/components/ui/alert'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { IdentityList, IdentityRow, IdentityThumb } from '@/components/ui/identity-row'
+import { SearchField } from '@/components/ui/search-field'
 import { SpotifyArtist, Artist } from '@/lib/types'
 import { SpotifyDisclaimer } from '@/components/SpotifyDisclaimer'
 import { useToast } from '@/components/ui/toast'
@@ -13,16 +14,21 @@ import { Spinner } from '@/components/ui/spinner'
 
 interface AddArtistModalProps {
   onArtistAdded?: (artist: Artist) => void
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
-export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
-  const [open, setOpen] = useState(false)
+export function AddArtistModal({ onArtistAdded, open: controlledOpen, onOpenChange: controlledOnOpenChange }: AddArtistModalProps) {
+  const [internalOpen, setInternalOpen] = useState(false)
+  const open = controlledOpen ?? internalOpen
+  const setOpen = controlledOnOpenChange ?? setInternalOpen
   const [searchQuery, setSearchQuery] = useState('')
   const [searchedQuery, setSearchedQuery] = useState('')
   const [searchResults, setSearchResults] = useState<SpotifyArtist[]>([])
   const [isSearching, setIsSearching] = useState(false)
-  const [isAdding, setIsAdding] = useState(false)
+  const [addingId, setAddingId] = useState<string | null>(null)
   const [spotifyError, setSpotifyError] = useState<string | null>(null)
+  const [inlineError, setInlineError] = useState<string | null>(null)
   const { showToast } = useToast()
 
   const handleSearch = async (event: FormEvent<HTMLFormElement>) => {
@@ -32,6 +38,7 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
 
     setIsSearching(true)
     setSpotifyError(null)
+    setInlineError(null)
     try {
       const response = await fetch(`/api/artists/search?q=${encodeURIComponent(query)}&limit=10`)
       if (response.ok) {
@@ -39,41 +46,26 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
         setSearchResults(data.artists || [])
         setSearchedQuery(query)
       } else {
-        const errorData = await response.json()
+        const errorData = await response.json().catch(() => ({}))
         if (response.status === 503) {
           setSpotifyError(errorData.error || 'Artist search is unavailable right now')
-          showToast({
-            title: 'Search failed',
-            description: errorData.error || 'Artist search is unavailable right now',
-            type: 'error',
-            duration: 4000
-          })
         } else {
           console.error('Search failed', response.status, response.statusText)
-          showToast({
-            title: 'Search failed',
-            description: errorData.error || 'Could not search for artists',
-            type: 'error',
-            duration: 4000
-          })
+          setInlineError(errorData.error || 'Could not search for artists.')
         }
       }
     } catch (error) {
       console.error('Search error:', error)
-      showToast({
-        title: 'Search failed',
-        description: 'Check your connection and try again.',
-        type: 'error',
-        duration: 4000
-      })
+      setInlineError('Check your connection and try again.')
     } finally {
       setIsSearching(false)
     }
   }
 
   const handleAddArtist = async (spotifyArtist: SpotifyArtist) => {
-    setIsAdding(true)
+    setAddingId(spotifyArtist.id)
     setSpotifyError(null)
+    setInlineError(null)
     try {
       const response = await fetch('/api/artists', {
         method: 'POST',
@@ -82,55 +74,38 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
         },
         body: JSON.stringify({
           spotifyId: spotifyArtist.id,
-        })
+        }),
       })
 
       if (response.ok) {
         const newArtist = await response.json()
         onArtistAdded?.(newArtist)
-        
-        // Show success toast
+
         showToast({
           title: 'Artist added',
           description: `“${spotifyArtist.name}” was added to the community feed.`,
           type: 'success',
-          duration: 4000
+          duration: 4000,
         })
-        
+
         setOpen(false)
         setSearchQuery('')
         setSearchedQuery('')
         setSearchResults([])
       } else {
-        const errorData = await response.json()
+        const errorData = await response.json().catch(() => ({}))
         if (response.status === 503) {
           setSpotifyError(errorData.error || 'Artist search is unavailable right now')
-          showToast({
-            title: 'Add failed',
-            description: errorData.error || 'Artist search is unavailable right now',
-            type: 'error',
-            duration: 4000
-          })
         } else {
           console.error('Failed to add artist')
-          showToast({
-            title: 'Add failed',
-            description: errorData.error || 'Could not add artist',
-            type: 'error',
-            duration: 4000
-          })
+          setInlineError(errorData.error || 'Could not add artist.')
         }
       }
     } catch (error) {
       console.error('Add artist error:', error)
-      showToast({
-        title: 'Add failed',
-        description: 'Could not add artist',
-        type: 'error',
-        duration: 4000
-      })
+      setInlineError('Could not add artist. Check your connection and try again.')
     } finally {
-      setIsAdding(false)
+      setAddingId(null)
     }
   }
 
@@ -138,27 +113,21 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <ActionButton type="button" variant="default">
-          <Plus aria-hidden="true" className="h-4 w-4" />
+          <Plus aria-hidden="true" />
           Add artist
         </ActionButton>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add artist</DialogTitle>
-          <DialogDescription>Search Spotify for an artist to track in the community release feed.</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          {spotifyError ? (
-            <SpotifyDisclaimer feature="artist search" />
-          ) : (
-            <>
+      <DialogContent size="picker">
+        <DialogHeader
+          tools={
+            !spotifyError ? (
               <form className="flex gap-2" onSubmit={handleSearch}>
-                <Input
-                  aria-label="Artist name"
+                <SearchField
+                  label="Artist name"
                   placeholder="Artist name"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-[var(--action-control-size)] min-w-0 flex-1 rounded-control"
+                  onValueChange={setSearchQuery}
+                  wrapperClassName="flex-1"
                 />
                 <ActionButton
                   type="submit"
@@ -169,57 +138,67 @@ export function AddArtistModal({ onArtistAdded }: AddArtistModalProps) {
                   <Search aria-hidden="true" />
                 </ActionButton>
               </form>
+            ) : undefined
+          }
+        >
+          <DialogTitle>Add artist</DialogTitle>
+          <DialogDescription>Search Spotify for an artist to track in the community release feed.</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          {spotifyError ? (
+            <SpotifyDisclaimer feature="artist search" />
+          ) : (
+            <>
+              {inlineError && <Alert tone="danger">{inlineError}</Alert>}
+
               {isSearching && (
-                <div role="status" className="text-center py-4">
-                  <Spinner className="mx-auto" />
-                  <p className="text-sm text-muted-foreground mt-2">Searching…</p>
-                </div>
+                <p role="status" className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
+                  <Spinner />
+                  Searching…
+                </p>
               )}
 
               {searchResults.length > 0 && !isSearching && (
-                <ul className="-mx-1 max-h-60 divide-y divide-border overflow-y-auto px-1">
-                  {searchResults.map((artist) => (
-                    <li key={artist.id} className="flex items-center gap-3 py-2">
-                      {artist.images?.[0] && (
-                        <Image
-                          src={artist.images[0].url}
-                          alt=""
-                          width={40}
-                          height={40}
-                          className="size-10 shrink-0 rounded-full object-cover"
-                        />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <h3 className="break-words font-semibold">{artist.name}</h3>
-                        {artist.followers?.total != null && (
-                          <p className="text-sm text-muted-foreground">{artist.followers.total.toLocaleString()} followers</p>
-                        )}
-                        {artist.genres && artist.genres.length > 0 && (
-                          <p className="break-words text-xs text-muted-foreground">{artist.genres.slice(0, 3).join(', ')}</p>
-                        )}
-                      </div>
-                      <ActionButton
-                        type="button"
-                        iconOnly
-                        onClick={() => handleAddArtist(artist)}
-                        disabled={isAdding}
-                        aria-label={`Add ${artist.name}`}
-                      >
-                        <Plus aria-hidden="true" />
-                      </ActionButton>
-                    </li>
-                  ))}
-                </ul>
+                <IdentityList>
+                  {searchResults.map((artist) => {
+                    const meta = [
+                      artist.followers?.total != null ? `${artist.followers.total.toLocaleString()} followers` : null,
+                      artist.genres && artist.genres.length > 0 ? artist.genres.slice(0, 3).join(', ') : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                    return (
+                      <IdentityRow
+                        key={artist.id}
+                        thumb={<IdentityThumb src={artist.images?.[0]?.url} kind="artist" />}
+                        title={artist.name}
+                        meta={meta || undefined}
+                        actions={
+                          <IconButton
+                            type="button"
+                            variant="outline"
+                            onClick={() => void handleAddArtist(artist)}
+                            disabled={addingId !== null}
+                            loading={addingId === artist.id}
+                            label={`Add ${artist.name}`}
+                          >
+                            <Plus aria-hidden="true" />
+                          </IconButton>
+                        }
+                      />
+                    )
+                  })}
+                </IdentityList>
               )}
 
-              {searchResults.length === 0 && !isSearching && searchedQuery && (
-                <div role="status" className="text-center py-4">
-                  <p className="text-muted-foreground">No artists found</p>
-                </div>
+              {searchResults.length === 0 && !isSearching && searchedQuery && !inlineError && (
+                <p role="status" className="py-2 text-sm text-muted-foreground">
+                  No artists found. Try another name.
+                </p>
               )}
             </>
           )}
-        </div>
+        </DialogBody>
       </DialogContent>
     </Dialog>
   )

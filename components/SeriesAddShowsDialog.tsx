@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { CheckboxField, FieldError } from '@/components/ui/form'
+import { CheckboxField } from '@/components/ui/form'
 import { SearchField } from '@/components/ui/search-field'
+import { Spinner } from '@/components/ui/spinner'
 import { formatUserTime } from '@/lib/time'
 
 interface Candidate {
@@ -85,18 +86,20 @@ function Form({ open, onOpenChange, seriesId, seriesName, onAdded }: Props) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] max-w-md mx-auto max-h-[90vh] flex flex-col">
-        <DialogHeader className="flex-shrink-0">
-          <DialogTitle className="text-lg">Add existing shows</DialogTitle>
-          <DialogDescription className="text-sm">Choose ungrouped shows to add to “{seriesName}”.</DialogDescription>
+    <Dialog open={open} onOpenChange={(next) => { if (!saving) onOpenChange(next) }}>
+      <DialogContent size="picker" busy={saving}>
+        <DialogHeader tools={<SearchField value={query} onValueChange={setQuery} label="Search shows to add" placeholder="Title, venue or city" />}>
+          <DialogTitle>Add existing shows</DialogTitle>
+          <DialogDescription>Choose ungrouped shows to add to “{seriesName}”.</DialogDescription>
         </DialogHeader>
-        <SearchField value={query} onValueChange={setQuery} label="Search shows to add" placeholder="Title, venue or city" />
-        <DialogBody className="py-1" aria-live="polite">
+        <DialogBody aria-live="polite">
           {loadFailed ? (
             <p role="alert" className="text-sm text-muted-foreground">Could not load shows. Change the search to try again.</p>
           ) : candidates === null ? (
-            <p className="text-sm text-muted-foreground">Loading shows…</p>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+              <Spinner />
+              Loading shows…
+            </p>
           ) : candidates.length === 0 ? (
             <p className="text-sm text-muted-foreground">{query ? 'No ungrouped shows match that search.' : 'Every show already belongs to a group.'}</p>
           ) : (
@@ -111,10 +114,9 @@ function Form({ open, onOpenChange, seriesId, seriesName, onAdded }: Props) {
             </ul>
           )}
         </DialogBody>
-        {error && <FieldError>{error}</FieldError>}
-        <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>
-          <Button type="button" onClick={() => void save()} disabled={saving || selected.size === 0} className="w-full sm:w-auto">
+        <DialogFooter error={error}>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
+          <Button type="button" onClick={() => void save()} disabled={selected.size === 0} loading={saving}>
             {saving ? 'Adding…' : selected.size > 0 ? `Add ${selected.size} show${selected.size === 1 ? '' : 's'}` : 'Add shows'}
           </Button>
         </DialogFooter>

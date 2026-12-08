@@ -2,54 +2,38 @@
 
 import { useState } from 'react'
 import { ActionButton } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
 import { Field } from '@/components/ui/form'
-import { Alert } from '@/components/ui/alert'
 import { Show } from '@/lib/types'
-import { 
-  showToCalendarEvent, 
-  generateGoogleCalendarUrl, 
+import {
+  showToCalendarEvent,
+  generateGoogleCalendarUrl,
   serializeCalendar,
-  downloadICSFile, 
-  isMobileDevice, 
+  downloadICSFile,
   validateShowForCalendar,
   getDefaultDuration,
 } from '@/lib/calendar'
-import { Calendar, Download, ExternalLink, MapPin } from 'lucide-react'
-import { useToast } from '@/components/ui/toast'
+import { Calendar, Download, ExternalLink } from 'lucide-react'
 
 interface ExportToCalendarProps {
   show: Show
-  variant?: 'button' | 'card'
 }
 
-export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarProps) {
+export function ExportToCalendar({ show }: ExportToCalendarProps) {
   const [isOpen, setIsOpen] = useState(false)
   const [duration, setDuration] = useState(getDefaultDuration(show))
   const [isExporting, setIsExporting] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
-  const { showToast } = useToast()
-
-  const isMobile = isMobileDevice()
 
   const handleExport = async (type: 'google' | 'ics') => {
     setIsExporting(true)
     setValidationError(null)
 
     try {
-      // Validate show data
       const validation = validateShowForCalendar(show)
       if (!validation.isValid) {
-        const errorMessage = validation.errors.join(', ')
-        setValidationError(errorMessage)
-        showToast({
-          title: 'Export failed',
-          description: `${errorMessage}`,
-          type: 'error',
-          duration: 5000
-        })
+        setValidationError(validation.errors.join(', '))
         return
       }
 
@@ -57,120 +41,50 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
 
       if (type === 'google') {
         const url = generateGoogleCalendarUrl(event)
-        if (isMobile) {
-          // On mobile, try to open in the app, fallback to browser
-          window.open(url, '_blank')
-        } else {
-          // On desktop, open in new tab
-          window.open(url, '_blank')
-        }
+        window.open(url, '_blank')
       } else {
-        // Generate and download ICS file
         const icsContent = serializeCalendar([event])
         const filename = `${show.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}_${show.date_time.split('T')[0]}.ics`
         downloadICSFile(icsContent, filename)
       }
 
-      // Close dialog after successful export
       setIsOpen(false)
     } catch (error) {
       console.error('Export error:', error)
-      const errorMessage = error instanceof Error ? error.message : 'Could not export to calendar'
-      setValidationError(errorMessage)
-      showToast({
-        title: 'Export failed',
-        description: errorMessage,
-        type: 'error',
-        duration: 5000
-      })
+      setValidationError(error instanceof Error ? error.message : 'Could not export to calendar')
     } finally {
       setIsExporting(false)
     }
   }
 
-  // Quick export for mobile (single button) - removed unused function
-
-  if (variant === 'card') {
-    return (
-      <Card className="w-full">
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Calendar className="h-5 w-5" />
-            Add to Calendar
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {validationError && (
-            <Alert tone="danger">{validationError}</Alert>
-          )}
-          
-          <div className="space-y-3">
-            <ActionButton type="button"
-              onClick={() => handleExport('google')}
-              disabled={isExporting}
-              className="w-full"
-            >
-              <ExternalLink aria-hidden="true" />
-              Google Calendar
-            </ActionButton>
-            
-            <ActionButton type="button"
-              onClick={() => handleExport('ics')}
-              disabled={isExporting}
-              className="w-full"
-            >
-              <Download aria-hidden="true" />
-              Download .ics File
-            </ActionButton>
-          </div>
-
-          <Field label="Approximate duration">
-              <NativeSelect value={duration.toString()} onChange={(e) => setDuration(Number(e.target.value))}>
-                {[1, 2, 3, 4, 5, 6].map(hours => (
-                  <option key={hours} value={hours}>{hours} hour{hours !== 1 ? 's' : ''}</option>
-                ))}
-              </NativeSelect>
-            </Field>
-
-          <div className="text-xs text-muted-foreground space-y-1">
-            <div className="flex items-center gap-2">
-              <MapPin className="h-3 w-3" />
-              <span>{show.venue}, {show.city}</span>
-            </div>
-            <div className="text-xs">
-              Times display in your calendar’s time zone.
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    )
-  }
-
-  // Default button variant
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog open={isOpen} onOpenChange={(next) => { if (!isExporting) setIsOpen(next) }}>
       <DialogTrigger asChild>
-        <ActionButton type="button"
-        >
+        <ActionButton type="button">
           <Calendar aria-hidden="true" />
           Calendar
         </ActionButton>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent size="form" busy={isExporting}>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Calendar className="h-5 w-5" />
-            Add to Calendar
-          </DialogTitle>
+          <DialogTitle>Add to calendar</DialogTitle>
+          <DialogDescription>
+            {show.title} · {show.venue}, {show.city}
+          </DialogDescription>
         </DialogHeader>
-        
-        <div className="space-y-4">
-          {validationError && (
-            <Alert tone="danger">{validationError}</Alert>
-          )}
 
-          <div className="space-y-3">
-            <ActionButton type="button"
+        <DialogBody>
+          <Field label="Approximate duration" description="Your calendar shows the time in its own time zone.">
+            <NativeSelect value={duration.toString()} onChange={(e) => setDuration(Number(e.target.value))}>
+              {[1, 2, 3, 4, 5, 6].map((hours) => (
+                <option key={hours} value={hours}>{hours} hour{hours !== 1 ? 's' : ''}</option>
+              ))}
+            </NativeSelect>
+          </Field>
+
+          <div className="grid gap-2">
+            <ActionButton
+              type="button"
               onClick={() => handleExport('google')}
               disabled={isExporting}
               className="w-full"
@@ -178,35 +92,20 @@ export function ExportToCalendar({ show, variant = 'button' }: ExportToCalendarP
               <ExternalLink aria-hidden="true" />
               Google Calendar
             </ActionButton>
-            
-            <ActionButton type="button"
+
+            <ActionButton
+              type="button"
               onClick={() => handleExport('ics')}
               disabled={isExporting}
               className="w-full"
             >
               <Download aria-hidden="true" />
-              Download .ics File
+              Download .ics file
             </ActionButton>
           </div>
+        </DialogBody>
 
-          <Field label="Approximate duration">
-              <NativeSelect value={duration.toString()} onChange={(e) => setDuration(Number(e.target.value))}>
-                {[1, 2, 3, 4, 5, 6].map(hours => (
-                  <option key={hours} value={hours}>{hours} hour{hours !== 1 ? 's' : ''}</option>
-                ))}
-              </NativeSelect>
-            </Field>
-
-          <div className="text-xs text-muted-foreground space-y-1">
-            <div className="flex items-center gap-2">
-              <MapPin className="h-3 w-3" />
-              <span>{show.venue}, {show.city}</span>
-            </div>
-            <div className="text-xs">
-              * Times are in Eastern Time (America/New_York)
-            </div>
-          </div>
-        </div>
+        {validationError && <DialogFooter error={validationError} />}
       </DialogContent>
     </Dialog>
   )

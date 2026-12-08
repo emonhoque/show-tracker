@@ -58,6 +58,7 @@ const stubs = {
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
     export default imageModule.default`,
   './oauth-provider-button.css': '',
+  './dialog.css': '',
 }
 const tsxModules = [
   'components/ShowCard.tsx',
@@ -69,6 +70,7 @@ const tsxModules = [
   'components/TicketQuestion.tsx',
   'components/TicketStatusLine.tsx',
   'components/ui/avatar.tsx',
+  'components/ui/alert.tsx',
   'components/ui/button.tsx',
   'components/ui/dialog.tsx',
   'components/ui/oauth-provider-button.tsx',

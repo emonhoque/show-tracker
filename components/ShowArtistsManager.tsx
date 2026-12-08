@@ -542,10 +542,10 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
 function ArtistThumb({ name, imageUrl, size }: { name: string; imageUrl: string | null; size: 32 | 48 }) {
   const box = size === 32 ? 'size-8' : 'size-12'
   if (imageUrl && isTrustedArtworkUrl(imageUrl)) {
-    return <Image src={imageUrl} alt="" width={size} height={size} className={`${box} shrink-0 rounded-control object-cover`} aria-hidden="true" data-artist={name} />
+    return <Image src={imageUrl} alt="" width={size} height={size} className={`${box} shrink-0 rounded-full object-cover`} aria-hidden="true" data-artist={name} />
   }
   return (
-    <div className={`${box} flex shrink-0 items-center justify-center rounded-control bg-muted`} aria-hidden="true">
+    <div className={`${box} flex shrink-0 items-center justify-center rounded-full bg-muted`} aria-hidden="true">
       <Music className={size === 32 ? 'size-4 text-muted-foreground' : 'size-6 text-muted-foreground'} />
     </div>
   )

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { ExternalLink, Pencil, Trash2 } from 'lucide-react'
+import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ArtistsSeen, type AttendanceRequest } from '@/components/ArtistsSeen'
 import { EntityFigures } from '@/components/EntityPage'
 import { MemberIdentity } from '@/components/MemberIdentity'
@@ -13,8 +13,9 @@ import { VenueField, type VenueValue } from '@/components/VenueField'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { Badge } from '@/components/ui/badge'
-import { ActionButton } from '@/components/ui/button'
+import { ActionButton, IconButton } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { IdentityList, IdentityRow, IdentityThumb, SelectedIdentity } from '@/components/ui/identity-row'
 import type { Release, ShowArtist } from '@/lib/types'
 import '@/app/shows/shows.css'
 import '@/app/music/music.css'
@@ -136,6 +137,39 @@ export function IdentitySpecimens() {
       <Specimen label="Member identity: linked to the community profile (detailed lists only)" className="flex flex-wrap gap-4">
         <MemberIdentity member={{ userId: '00000000-0000-4000-8000-000000000001', displayName: 'Alex', avatarUrl: '/dev-ui-kit/avatar-1.svg', username: 'alex_sample' }} link />
         <MemberIdentity member={{ userId: null, displayName: 'Unclaimed Name', avatarUrl: null }} link />
+      </Specimen>
+
+      <Specimen label="Identity rows and selected identity (artist, venue, show, group)" className="grid max-w-md gap-4">
+        <Card>
+          <CardContent className="py-2">
+            <IdentityList>
+              <IdentityRow
+                thumb={<IdentityThumb kind="artist" />}
+                title="Example Headliner"
+                meta="45,200 followers · melodic bass, future garage"
+                actions={<IconButton label="Add Example Headliner" variant="outline"><Plus /></IconButton>}
+              />
+              <IdentityRow
+                thumb={<IdentityThumb kind="venue" />}
+                title="Sample Hall"
+                meta="12 Harbor Way · Boston"
+              />
+              <IdentityRow
+                thumb={<IdentityThumb kind="group" />}
+                title="Sample Tour"
+                meta="Tour · 4 stops"
+              />
+            </IdentityList>
+          </CardContent>
+        </Card>
+        <SelectedIdentity
+          label="Purchased at show"
+          thumb={<IdentityThumb kind="show" size={32} />}
+          title="Sample Night"
+          meta="Sample Hall · Nov 14, 2026"
+          action="Clear"
+          onAction={() => {}}
+        />
       </Specimen>
 
       <Specimen label="Release with artist link and expandable tracklist (artist page)" className="release-grid max-w-sm">

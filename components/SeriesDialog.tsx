@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input, Textarea } from '@/components/ui/input'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldError } from '@/components/ui/form'
+import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { NativeSelect } from '@/components/ui/select'
 import { SERIES_DESCRIPTION_MAX, SERIES_NAME_MAX, SERIES_TYPE_LABELS } from '@/lib/series'
@@ -39,6 +40,22 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
   const [previewUrl, setPreviewUrl] = useState<string | null>(series?.artwork_url ?? null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  const isDirty = Boolean(series) && (
+    name !== (series?.name ?? '') ||
+    type !== (series?.type ?? '') ||
+    description !== (series?.description ?? '') ||
+    Boolean(selectedFile) ||
+    artworkUrl !== (series?.artwork_url ?? '')
+  )
+
+  const requestClose = () => {
+    if (saving) return
+    if (isDirty) setDiscardOpen(true)
+    else onOpenChange(false)
+  }
 
   const takeFile = (file: File | undefined) => {
     if (!file) return
@@ -61,7 +78,11 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
     event.preventDefault()
     event.stopPropagation()
     setError('')
-    if (!name.trim()) return setError('Give the group a name')
+    if (!name.trim()) {
+      setError('Give the group a name')
+      nameRef.current?.focus()
+      return
+    }
 
     setSaving(true)
     try {
@@ -90,53 +111,60 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] max-w-md mx-auto max-h-[90vh] flex flex-col">
-        <form onSubmit={handleSubmit} className="flex flex-col min-h-0">
-          <DialogHeader className="flex-shrink-0">
-            <DialogTitle className="text-lg">{series ? 'Edit group' : 'Create group'}</DialogTitle>
-            <DialogDescription className="text-sm">
+    <>
+      <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else requestClose() }}>
+        <DialogContent
+          size="form"
+          busy={saving}
+          onEscapeKeyDown={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
+          onInteractOutside={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
+        >
+          <DialogHeader>
+            <DialogTitle>{series ? 'Edit group' : 'Create group'}</DialogTitle>
+            <DialogDescription>
               Keep related tour stops, festival days or other shows together.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="space-y-4">
-            <Field label="Name" required>
-              <Input value={name} maxLength={SERIES_NAME_MAX} onChange={(event) => setName(event.target.value)} placeholder="Group name" required />
-            </Field>
-            <Field label="Type" required={!series}>
-              <NativeSelect value={type} onChange={(event) => setType(event.target.value)} required={!series}>
-                {!series?.type && <option value="" disabled={!series}>{series ? 'No type' : 'Choose a type'}</option>}
-                {SERIES_TYPES.map((value) => <option key={value} value={value}>{SERIES_TYPE_LABELS[value]}</option>)}
-              </NativeSelect>
-            </Field>
-            <Field label="Description">
-              <Textarea value={description} maxLength={SERIES_DESCRIPTION_MAX} rows={3} className="resize-none"
-                onChange={(event) => setDescription(event.target.value)} placeholder="Optional" />
-            </Field>
-            <ImageDropzone
-              id="series-artwork-upload"
-              label="Artwork"
-              hint="Optional. JPEG, PNG, WebP (max 10MB). The group uses a show poster if you leave this blank."
-              previewUrl={previewUrl}
-              previewAlt="Group artwork preview"
-              hasImage={Boolean(previewUrl)}
-              onSelect={(event) => takeFile(event.target.files?.[0])}
-              onRemove={removeArtwork}
-              dragHandlers={{
-                onDragOver: (event) => { event.preventDefault(); event.stopPropagation() },
-                onDragEnter: (event) => { event.preventDefault(); event.stopPropagation() },
-                onDragLeave: (event) => { event.preventDefault(); event.stopPropagation() },
-                onDrop: (event) => { event.preventDefault(); event.stopPropagation(); takeFile(event.dataTransfer.files[0]) },
-              }}
-            />
-            {error && <FieldError>{error}</FieldError>}
-          </DialogBody>
-          <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>
-            <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving…' : series ? 'Save group' : 'Create group'}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          <form onSubmit={handleSubmit}>
+            <DialogBody>
+              <Field label="Name" required>
+                <Input ref={nameRef} value={name} maxLength={SERIES_NAME_MAX} onChange={(event) => setName(event.target.value)} placeholder="Group name" required />
+              </Field>
+              <Field label="Type" required={!series}>
+                <NativeSelect value={type} onChange={(event) => setType(event.target.value)} required={!series}>
+                  {!series?.type && <option value="" disabled={!series}>{series ? 'No type' : 'Choose a type'}</option>}
+                  {SERIES_TYPES.map((value) => <option key={value} value={value}>{SERIES_TYPE_LABELS[value]}</option>)}
+                </NativeSelect>
+              </Field>
+              <Field label="Description">
+                <Textarea value={description} maxLength={SERIES_DESCRIPTION_MAX} rows={3} className="resize-none"
+                  onChange={(event) => setDescription(event.target.value)} placeholder="Optional" />
+              </Field>
+              <ImageDropzone
+                id="series-artwork-upload"
+                label="Artwork"
+                hint="Optional. JPEG, PNG, WebP (max 10MB). The group uses a show poster if you leave this blank."
+                previewUrl={previewUrl}
+                previewAlt="Group artwork preview"
+                hasImage={Boolean(previewUrl)}
+                onSelect={(event) => takeFile(event.target.files?.[0])}
+                onRemove={removeArtwork}
+                dragHandlers={{
+                  onDragOver: (event) => { event.preventDefault(); event.stopPropagation() },
+                  onDragEnter: (event) => { event.preventDefault(); event.stopPropagation() },
+                  onDragLeave: (event) => { event.preventDefault(); event.stopPropagation() },
+                  onDrop: (event) => { event.preventDefault(); event.stopPropagation(); takeFile(event.dataTransfer.files[0]) },
+                }}
+              />
+            </DialogBody>
+            <DialogFooter error={error}>
+              <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
+              <Button type="submit" loading={saving}>{saving ? 'Saving…' : series ? 'Save group' : 'Create group'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      {series && <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="group" onDiscard={() => onOpenChange(false)} />}
+    </>
   )
 }

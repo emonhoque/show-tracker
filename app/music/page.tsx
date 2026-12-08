@@ -5,7 +5,7 @@ import './music.css'
 export default function MusicPage() {
   return (
     <main id="main-content" tabIndex={-1} className="music-page">
-      <ReleasesFeed weeks={13} />
+      <ReleasesFeed weeks={13} rangeLabel="90 days" />
       <PWAFeatures />
     </main>
   )

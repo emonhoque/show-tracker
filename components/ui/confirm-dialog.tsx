@@ -3,7 +3,6 @@
 import * as React from "react"
 import { AlertTriangle } from "lucide-react"
 
-import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -53,9 +52,10 @@ function ConfirmDialog({
 }) {
   const cancelRef = React.useRef<HTMLButtonElement>(null)
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (!loading) onOpenChange(next) }}>
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] w-[95vw] max-w-md overflow-y-auto"
+        size="confirm"
+        busy={loading}
         onCloseAutoFocus={onCloseAutoFocus}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -69,15 +69,13 @@ function ConfirmDialog({
           </div>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        {error && <Alert tone="danger">{error}</Alert>}
-        <DialogFooter>
+        <DialogFooter error={error}>
           <Button
             type="button"
             variant="outline"
             ref={cancelRef}
             onClick={() => onOpenChange(false)}
             disabled={loading}
-            className="w-full sm:w-auto"
           >
             {cancelLabel}
           </Button>
@@ -86,7 +84,6 @@ function ConfirmDialog({
             variant={tone === "destructive" ? "destructive" : "default"}
             onClick={onConfirm}
             loading={loading}
-            className="w-full sm:w-auto"
           >
             {loading && loadingLabel ? loadingLabel : confirmLabel}
           </Button>
@@ -96,4 +93,69 @@ function ConfirmDialog({
   )
 }
 
-export { ConfirmDialog }
+export type DiscardSubject =
+  | "show"
+  | "item"
+  | "artist"
+  | "venue"
+  | "group"
+  | "ticket"
+  | "profile"
+  | "badge"
+
+/**
+ * Shared confirmation shown when closing a modified Edit dialog.
+ * "Keep editing" restores focus inside the form; "Discard" lets the parent
+ * dialog return focus to its original page trigger.
+ */
+function DiscardConfirmDialog({
+  open,
+  onOpenChange,
+  subject,
+  extra,
+  onDiscard,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  subject: DiscardSubject
+  extra?: string
+  onDiscard: () => void
+}) {
+  const discarding = React.useRef(false)
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) discarding.current = false
+        onOpenChange(next)
+      }}
+      title="Discard changes?"
+      description={
+        extra ? (
+          <>
+            Your changes to this {subject} have not been saved.{" "}
+            <span className="mt-1 block">{extra}</span>
+          </>
+        ) : (
+          `Your changes to this ${subject} have not been saved.`
+        )
+      }
+      cancelLabel="Keep editing"
+      confirmLabel="Discard"
+      tone="destructive"
+      onConfirm={() => {
+        discarding.current = true
+        onOpenChange(false)
+        onDiscard()
+      }}
+      onCloseAutoFocus={(event) => {
+        if (discarding.current) {
+          discarding.current = false
+          event.preventDefault()
+        }
+      }}
+    />
+  )
+}
+
+export { ConfirmDialog, DiscardConfirmDialog }

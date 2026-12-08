@@ -7,8 +7,8 @@ import { AdminColumns, AdminRecordsLoading, AdminWorkspaceLayout } from '@/compo
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ConfirmDialog, DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { Input, Textarea } from '@/components/ui/input'
 import { SearchField } from '@/components/ui/search-field'
@@ -52,25 +52,59 @@ function ArtistArtwork({ url }: { url: string | null }) {
   )
 }
 
-function BadgeFields({ name, description, scope = 'lifetime', nameRef, scopeLocked = false }: {
+function BadgeFields({
+  name,
+  description,
+  scope = 'lifetime',
+  nameRef,
+  scopeLocked = false,
+  onNameChange,
+  onDescriptionChange,
+  onScopeChange,
+}: {
   name: string
   description: string
   scope?: BadgeScope
   nameRef?: React.Ref<HTMLInputElement>
   scopeLocked?: boolean
+  onNameChange?: (value: string) => void
+  onDescriptionChange?: (value: string) => void
+  onScopeChange?: (value: BadgeScope) => void
 }) {
   return (
     <>
       <Field label="Badge name" required>
-        <Input ref={nameRef} name="name" defaultValue={name} required maxLength={100} />
+        <Input
+          ref={nameRef}
+          name="name"
+          defaultValue={onNameChange ? undefined : name}
+          value={onNameChange ? name : undefined}
+          onChange={onNameChange ? (e) => onNameChange(e.target.value) : undefined}
+          required
+          maxLength={100}
+        />
       </Field>
       <Field label="Description" required>
-        <Textarea name="description" defaultValue={description} required maxLength={300} rows={2} />
+        <Textarea
+          name="description"
+          defaultValue={onDescriptionChange ? undefined : description}
+          value={onDescriptionChange ? description : undefined}
+          onChange={onDescriptionChange ? (e) => onDescriptionChange(e.target.value) : undefined}
+          required
+          maxLength={300}
+          rows={2}
+        />
       </Field>
       <Field label="Unlock type" description={scopeLocked
         ? 'Locked because members have earned this badge.'
         : 'Lifetime badges unlock once. Yearly badges can unlock each year the artist is seen.'}>
-        <NativeSelect name="scope" defaultValue={scope} disabled={scopeLocked}>
+        <NativeSelect
+          name="scope"
+          defaultValue={onScopeChange ? undefined : scope}
+          value={onScopeChange ? scope : undefined}
+          onChange={onScopeChange ? (e) => onScopeChange(e.target.value === 'year' ? 'year' : 'lifetime') : undefined}
+          disabled={scopeLocked}
+        >
           <option value="lifetime">Lifetime</option>
           <option value="year">Yearly</option>
         </NativeSelect>
@@ -113,6 +147,10 @@ function BadgeWorkspace() {
   const [selectedArtist, setSelectedArtist] = useState<SpotifyArtist | null>(null)
   const [creating, setCreating] = useState(false)
   const [editTarget, setEditTarget] = useState<BadgeDefinition | null>(null)
+  const [editNameVal, setEditNameVal] = useState('')
+  const [editDescVal, setEditDescVal] = useState('')
+  const [editScopeVal, setEditScopeVal] = useState<BadgeScope>('lifetime')
+  const [discardEditOpen, setDiscardEditOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [editError, setEditError] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<BadgeDefinition | null>(null)
@@ -284,6 +322,18 @@ function BadgeWorkspace() {
     (status === 'all' || (status === 'archived') === (definition.archived_at !== null)) &&
     (definition.name.toLowerCase().includes(searchTerm) || definition.key.toLowerCase().includes(searchTerm)))
 
+  const isEditDirty = Boolean(editTarget) && (
+    editNameVal.trim() !== editTarget!.name ||
+    editDescVal.trim() !== editTarget!.description ||
+    (!editTarget!.locked && editScopeVal !== editTarget!.scope)
+  )
+
+  const requestEditClose = () => {
+    if (saving) return
+    if (isEditDirty) setDiscardEditOpen(true)
+    else setEditTarget(null)
+  }
+
   return (
     <AdminColumns>
       <section aria-labelledby="create-badge" className="min-w-0">
@@ -390,6 +440,10 @@ function BadgeWorkspace() {
                       onClick={(event) => {
                         actionTrigger.current = event.currentTarget
                         setEditError('')
+                        setEditNameVal(definition.name)
+                        setEditDescVal(definition.description)
+                        setEditScopeVal(definition.scope)
+                        setDiscardEditOpen(false)
                         setEditTarget(definition)
                       }}>
                       <Pencil aria-hidden="true" />
@@ -417,26 +471,47 @@ function BadgeWorkspace() {
           )}
         </div>
       </section>
-      <Dialog open={Boolean(editTarget)} onOpenChange={(open) => { if (!open && !saving) setEditTarget(null) }}>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto" onCloseAutoFocus={returnToRecord}
-          onOpenAutoFocus={(event) => { event.preventDefault(); editName.current?.focus() }}>
+      <Dialog open={Boolean(editTarget)} onOpenChange={(open) => { if (!open) requestEditClose() }}>
+        <DialogContent
+          size="form"
+          busy={saving}
+          onCloseAutoFocus={returnToRecord}
+          onOpenAutoFocus={(event) => { event.preventDefault(); editName.current?.focus() }}
+          onEscapeKeyDown={(event) => { if (isEditDirty) { event.preventDefault(); setDiscardEditOpen(true) } }}
+          onInteractOutside={(event) => { if (isEditDirty) { event.preventDefault(); setDiscardEditOpen(true) } }}
+        >
           <DialogHeader>
             <DialogTitle>Edit secret badge</DialogTitle>
             <DialogDescription>Update the label, description, or how often the badge can unlock.</DialogDescription>
           </DialogHeader>
           {editTarget && (
-            <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); void saveBadge(event.currentTarget, true) }}>
-              <BadgeFields nameRef={editName} name={editTarget.name} description={editTarget.description} scope={editTarget.scope}
-                scopeLocked={editTarget.locked} />
-              {editError && <Alert tone="danger">{editError}</Alert>}
-              <DialogFooter>
-                <Button type="button" variant="outline" disabled={saving} onClick={() => setEditTarget(null)}>Cancel</Button>
+            <form onSubmit={(event) => { event.preventDefault(); void saveBadge(event.currentTarget, true) }}>
+              <DialogBody>
+                <BadgeFields
+                  nameRef={editName}
+                  name={editNameVal}
+                  description={editDescVal}
+                  scope={editScopeVal}
+                  scopeLocked={editTarget.locked}
+                  onNameChange={setEditNameVal}
+                  onDescriptionChange={setEditDescVal}
+                  onScopeChange={setEditScopeVal}
+                />
+              </DialogBody>
+              <DialogFooter error={editError}>
+                <Button type="button" variant="outline" disabled={saving} onClick={requestEditClose}>Cancel</Button>
                 <Button type="submit" loading={saving}>{saving ? 'Saving…' : 'Save changes'}</Button>
               </DialogFooter>
             </form>
           )}
         </DialogContent>
       </Dialog>
+      <DiscardConfirmDialog
+        open={discardEditOpen}
+        onOpenChange={setDiscardEditOpen}
+        subject="badge"
+        onDiscard={() => setEditTarget(null)}
+      />
       <ConfirmDialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open && !deleting) setDeleteTarget(null) }}
         title="Delete secret badge?" description={<><strong className="[overflow-wrap:anywhere]">{deleteTarget?.name}</strong> will be removed. This cannot be undone.</>}
         confirmLabel="Delete badge" loadingLabel="Deleting…" loading={deleting} error={deleteError}

@@ -109,20 +109,20 @@ export function ImageModal({ open, onOpenChange, src, alt, images, trigger }: Im
           {/* Close button */}
           <button
             onClick={() => onOpenChange(false)}
-            className="absolute top-4 right-4 z-10 bg-black/50 hover:bg-black/70 text-white rounded-full p-2 transition-colors"
+            className="absolute top-4 right-4 z-10 inline-flex size-[var(--control-height)] items-center justify-center rounded-full bg-black/50 text-white transition-colors hover:bg-black/70"
             aria-label="Close image"
           >
-            <X className="w-6 h-6" />
+            <X className="size-6" />
           </button>
 
           {/* Previous button */}
           {hasMultiple && (
             <button
               onClick={(e) => { e.stopPropagation(); goPrev() }}
-              className="absolute left-4 z-10 bg-black/50 hover:bg-black/70 text-white rounded-full p-2 transition-colors"
+              className="absolute left-4 z-10 inline-flex size-[var(--control-height)] items-center justify-center rounded-full bg-black/50 text-white transition-colors hover:bg-black/70"
               aria-label="Previous image"
             >
-              <ChevronLeft className="w-6 h-6" />
+              <ChevronLeft className="size-6" />
             </button>
           )}
 
@@ -130,10 +130,10 @@ export function ImageModal({ open, onOpenChange, src, alt, images, trigger }: Im
           {hasMultiple && (
             <button
               onClick={(e) => { e.stopPropagation(); goNext() }}
-              className="absolute right-4 z-10 bg-black/50 hover:bg-black/70 text-white rounded-full p-2 transition-colors"
+              className="absolute right-4 z-10 inline-flex size-[var(--control-height)] items-center justify-center rounded-full bg-black/50 text-white transition-colors hover:bg-black/70"
               aria-label="Next image"
             >
-              <ChevronRight className="w-6 h-6" />
+              <ChevronRight className="size-6" />
             </button>
           )}
 

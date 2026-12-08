@@ -2,12 +2,14 @@
 
 import { useState, useEffect, useRef } from 'react'
 import Image from 'next/image'
+import { ConcealableField } from '@/components/FinancialPrivacy'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSection, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
 import { CheckboxField, Field } from '@/components/ui/form'
 import { useToast } from '@/components/ui/toast'
+import { MerchArtistPicker, MerchShowPicker, type MerchShowOption } from '@/components/MerchPickers'
 import { requestAchievementCheck } from '@/lib/achievements/client'
 import {
   validateMerchName,
@@ -15,9 +17,9 @@ import {
   validateMerchNotes,
 } from '@/lib/validation'
 import { MERCH_CATEGORIES, PURCHASE_SOURCES, parsePriceToMinor } from '@/lib/merch'
-import { Show, ShowArtist, SpotifyArtist } from '@/lib/types'
+import { Show } from '@/lib/types'
 import './merch.css'
-import { X, Upload, Search, Star, Sparkles, Palette, Ticket } from 'lucide-react'
+import { X, Upload, Star, Sparkles, Palette } from 'lucide-react'
 
 const MAX_IMAGES = 5
 const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
@@ -33,6 +35,32 @@ interface AddMerchModalProps {
   prefillShowTitle?: string
 }
 
+function emptyMerchForm(prefillArtist?: string, prefillShowId?: string) {
+  return {
+    name: '',
+    artist_name: prefillArtist || '',
+    category: 'shirt',
+    variant: '',
+    quantity: '1',
+    condition: 'new',
+    purchase_date: '',
+    purchase_price: '',
+    purchase_source: prefillShowId ? 'concert' : '',
+    notes: '',
+    is_signed: false,
+    is_limited_edition: false,
+    is_custom: false,
+  }
+}
+
+type MerchDraft = {
+  form: ReturnType<typeof emptyMerchForm>
+  images: { file: File; preview: string }[]
+  showId: string
+  artistId: string | null
+  artistImage: string | null
+}
+
 export function AddMerchModal({
   open,
   onOpenChange,
@@ -42,38 +70,46 @@ export function AddMerchModal({
   prefillShowId,
   prefillShowTitle,
 }: AddMerchModalProps) {
-  const [formData, setFormData] = useState({
-    name: '',
-    artist_name: prefillArtist || '',
-    category: 'shirt',
-    variant: '',
-    quantity: '1',
-    condition: 'new',
-    purchase_date: '',
-    purchase_price: '',
-    purchase_source: '',
-    notes: '',
-    is_signed: false,
-    is_limited_edition: false,
-    is_custom: false,
-  })
-  const [imageFiles, setImageFiles] = useState<File[]>([])
-  const [imagePreviews, setImagePreviews] = useState<string[]>([])
+  const [drafts, setDrafts] = useState<Record<string, MerchDraft>>({})
+  const previewUrls = useRef(new Set<string>())
   const [uploadingImages, setUploadingImages] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const artistSearchRef = useRef<HTMLInputElement>(null)
+  const showSearchRef = useRef<HTMLInputElement>(null)
+  const priceRef = useRef<HTMLInputElement>(null)
+  const notesRef = useRef<HTMLTextAreaElement>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const [shows, setShows] = useState<Pick<Show, 'id' | 'title' | 'date_time' | 'venue' | 'show_artists'>[]>([])
-  const [selectedShowId, setSelectedShowId] = useState<string>(prefillShowId || '')
-  const [showSearch, setShowSearch] = useState('')
+  const [shows, setShows] = useState<MerchShowOption[]>([])
   const [showDropdownOpen, setShowDropdownOpen] = useState(false)
-  const showDropdownRef = useRef<HTMLDivElement>(null)
-  const [artistSearch, setArtistSearch] = useState('')
-  const [artistResults, setArtistResults] = useState<SpotifyArtist[]>([])
-  const [searchingArtist, setSearchingArtist] = useState(false)
-  const [selectedArtistId, setSelectedArtistId] = useState<string | null>(null)
-  const [selectedArtistImage, setSelectedArtistImage] = useState<string | null>(null)
+  const [linkingArtist, setLinkingArtist] = useState(false)
+  const busy = saving || linkingArtist
   const { showToast } = useToast()
+  const contextKey = prefillShowId || 'merch'
+  const initialForm = emptyMerchForm(prefillArtist, prefillShowId)
+  const initialDraft: MerchDraft = { form: initialForm, images: [], showId: prefillShowId || '', artistId: null, artistImage: null }
+  const { form: formData, images, showId: selectedShowId, artistId: selectedArtistId, artistImage: selectedArtistImage } = drafts[contextKey] ?? initialDraft
+  const hasDraft = images.length > 0 || selectedShowId !== initialDraft.showId ||
+    Object.entries(initialForm).some(([key, value]) => formData[key as keyof typeof initialForm] !== value)
+
+  const updateDraft = (update: (draft: MerchDraft) => MerchDraft) => {
+    setDrafts(previous => ({ ...previous, [contextKey]: update(previous[contextKey] ?? initialDraft) }))
+  }
+
+  useEffect(() => {
+    const urls = previewUrls.current
+    return () => { urls.forEach(url => URL.revokeObjectURL(url)) }
+  }, [])
+
+  const [wasOpen, setWasOpen] = useState(open)
+  if (wasOpen !== open) {
+    setWasOpen(open)
+    if (open) {
+      setError('')
+      setShowDropdownOpen(false)
+    }
+  }
 
   // Fetch shows the signed-in member has RSVP'd "going" to (identity comes
   // from the session via Show.myStatus, never from localStorage).
@@ -97,125 +133,54 @@ export function AddMerchModal({
     fetchShows()
   }, [open])
 
-  // Close show dropdown on outside click
+  // Auto-link prefilled artist to Spotify/DB when modal opens with matching prefill
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (showDropdownRef.current && !showDropdownRef.current.contains(e.target as Node)) {
-        setShowDropdownOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
-
-  // Reset form when modal opens with prefill values. Adjusted during render
-  // (not in an effect) per the React docs' "reset state when a prop changes"
-  // pattern.
-  const [lastResetKey, setLastResetKey] = useState<string | null>(null)
-  const resetKey = `${open}:${prefillArtist ?? ''}:${prefillShowId ?? ''}`
-  if (resetKey !== lastResetKey) {
-    setLastResetKey(resetKey)
-    if (open) {
-      setFormData(prev => ({
-        ...prev,
-        name: '',
-        artist_name: prefillArtist || '',
-        category: 'shirt',
-        variant: '',
-        quantity: '1',
-        condition: 'new',
-        purchase_date: '',
-        purchase_price: '',
-        purchase_source: prefillShowId ? 'concert' : '',
-        notes: '',
-        is_signed: false,
-        is_limited_edition: false,
-        is_custom: false,
-      }))
-      setImageFiles([])
-      setImagePreviews([])
-      setSelectedShowId(prefillShowId || '')
-      setShowSearch('')
-      setShowDropdownOpen(false)
-      setArtistSearch('')
-      setArtistResults([])
-      setSelectedArtistId(null)
-      setSelectedArtistImage(null)
-      setError('')
-    }
-  }
-
-  // Auto-link prefilled artist to Spotify/DB when modal opens
-  useEffect(() => {
-    if (!open || !prefillArtistSpotifyId) return
+    if (!open || !prefillArtistSpotifyId || !prefillArtist) return
+    if (formData.artist_name !== prefillArtist || selectedArtistId) return
+    const controller = new AbortController()
     const linkArtist = async () => {
       try {
         const res = await fetch('/api/artists', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ spotifyId: prefillArtistSpotifyId }),
+          signal: controller.signal,
         })
         if (res.ok) {
           const dbArtist = await res.json()
-          setSelectedArtistId(dbArtist.id)
-          setSelectedArtistImage(dbArtist.image_url || null)
+          if (controller.signal.aborted) return
+          const defaults = emptyMerchForm(prefillArtist, prefillShowId)
+          setDrafts(previous => {
+            const draft = previous[contextKey] ?? {
+              form: defaults, images: [], showId: prefillShowId || '', artistId: null, artistImage: null,
+            }
+            if (draft.form.artist_name !== prefillArtist || draft.artistId) return previous
+            return { ...previous, [contextKey]: { ...draft, artistId: dbArtist.id, artistImage: dbArtist.image_url || null } }
+          })
         }
       } catch {
         // Non-critical
       }
     }
     linkArtist()
-  }, [open, prefillArtistSpotifyId])
+    return () => controller.abort()
+  }, [open, contextKey, prefillShowId, prefillArtistSpotifyId, prefillArtist, formData.artist_name, selectedArtistId])
 
-  const handleArtistSearch = async () => {
-    const q = artistSearch.trim()
-    if (!q) return
-    setSearchingArtist(true)
-    try {
-      const res = await fetch(`/api/artists/search?q=${encodeURIComponent(q)}`)
-      if (res.ok) {
-        const data = await res.json()
-        setArtistResults(data.artists || [])
-      }
-    } catch {
-      // Non-critical
-    } finally {
-      setSearchingArtist(false)
-    }
-  }
-
-  const handleSelectArtist = async (artist: SpotifyArtist) => {
-    updateField('artist_name', artist.name)
-    setSelectedArtistImage(artist.images?.[0]?.url || null)
-    setArtistSearch('')
-    setArtistResults([])
-    // Upsert to artists table to get DB id
-    try {
-      const res = await fetch('/api/artists', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ spotifyId: artist.id }),
-      })
-      if (res.ok) {
-        const dbArtist = await res.json()
-        setSelectedArtistId(dbArtist.id)
-      }
-    } catch {
-      // Still keep the name even if DB upsert fails
-    }
-  }
-
-  const clearArtist = () => {
-    updateField('artist_name', '')
-    setSelectedArtistId(null)
-    setSelectedArtistImage(null)
-    setArtistSearch('')
-    setArtistResults([])
+  const clearDraft = () => {
+    images.forEach(({ preview }) => {
+      URL.revokeObjectURL(preview)
+      previewUrls.current.delete(preview)
+    })
+    setDrafts(previous => {
+      const next = { ...previous }
+      delete next[contextKey]
+      return next
+    })
   }
 
   const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || [])
-    const remaining = MAX_IMAGES - imageFiles.length
+    const remaining = MAX_IMAGES - images.length
     if (remaining <= 0) return
 
     const validFiles: File[] = []
@@ -232,23 +197,26 @@ export function AddMerchModal({
     }
 
     if (validFiles.length > 0) {
-      setImageFiles(prev => [...prev, ...validFiles])
-      const newPreviews = validFiles.map(f => URL.createObjectURL(f))
-      setImagePreviews(prev => [...prev, ...newPreviews])
+      const added = validFiles.map(file => {
+        const preview = URL.createObjectURL(file)
+        previewUrls.current.add(preview)
+        return { file, preview }
+      })
+      updateDraft(draft => ({ ...draft, images: [...draft.images, ...added] }))
     }
-    // Reset input so the same file can be re-selected
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   const removeImage = (index: number) => {
-    URL.revokeObjectURL(imagePreviews[index])
-    setImageFiles(prev => prev.filter((_, i) => i !== index))
-    setImagePreviews(prev => prev.filter((_, i) => i !== index))
+    const { preview } = images[index]
+    URL.revokeObjectURL(preview)
+    previewUrls.current.delete(preview)
+    updateDraft(draft => ({ ...draft, images: draft.images.filter((_, i) => i !== index) }))
   }
 
   const uploadImages = async (): Promise<string[]> => {
     const urls: string[] = []
-    for (const file of imageFiles) {
+    for (const { file } of images) {
       const fd = new FormData()
       fd.append('file', file)
       const res = await fetch('/api/upload-merch-image', { method: 'POST', body: fd })
@@ -264,44 +232,43 @@ export function AddMerchModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (busy) return
     setError('')
 
-    // Validate required fields
     const nameValidation = validateMerchName(formData.name)
     if (!nameValidation.isValid) {
       setError(nameValidation.error!)
+      nameRef.current?.focus()
       return
     }
 
     const artistValidation = validateArtistName(formData.artist_name)
     if (!artistValidation.isValid) {
       setError(artistValidation.error!)
+      artistSearchRef.current?.focus()
       return
     }
 
     const notesValidation = validateMerchNotes(formData.notes)
     if (!notesValidation.isValid) {
       setError(notesValidation.error!)
+      notesRef.current?.focus()
       return
     }
 
-    // Validate image URL if provided
-    // (no URL validation needed — images are uploaded as files)
-
-    // Validate price if provided
     if (formData.purchase_price) {
       const priceMinor = parsePriceToMinor(formData.purchase_price)
       if (priceMinor === null) {
         setError('Enter a valid price.')
+        priceRef.current?.focus()
         return
       }
     }
 
     setSaving(true)
     try {
-      // Upload images to Vercel Blob first
       let imageUrls: string[] = []
-      if (imageFiles.length > 0) {
+      if (images.length > 0) {
         setUploadingImages(true)
         try {
           imageUrls = await uploadImages()
@@ -338,9 +305,7 @@ export function AddMerchModal({
         throw new Error(data.error || 'Could not add item')
       }
 
-      // Clean up object URLs
-      imagePreviews.forEach(url => URL.revokeObjectURL(url))
-
+      clearDraft()
       showToast({ title: 'Item added to merch', type: 'success' })
       requestAchievementCheck('merch')
       onItemAdded()
@@ -354,12 +319,22 @@ export function AddMerchModal({
   }
 
   const updateField = (field: string, value: string | boolean) => {
-    setFormData(prev => ({ ...prev, [field]: value }))
+    updateDraft(draft => ({ ...draft, form: { ...draft.form, [field]: value } }))
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="merch-dialog">
+    <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
+      <DialogContent
+        size="complex"
+        busy={busy}
+        onEscapeKeyDown={(event) => {
+          if (showDropdownOpen) {
+            event.preventDefault()
+            showSearchRef.current?.focus()
+            setShowDropdownOpen(false)
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Add merch item</DialogTitle>
           <DialogDescription>
@@ -367,123 +342,86 @@ export function AddMerchModal({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="merch-form">
-          {error && (
-            <div className="merch-form-error" role="alert">
-              {error}
-            </div>
-          )}
-
-                    <div className="merch-form-section">
-            <h3>Item</h3>
-            <div>
-              <span className="text-sm font-medium text-foreground">Artist<span aria-hidden="true" className="ms-0.5 text-danger">*</span></span>
-              {formData.artist_name ? (
-                <div className="mt-1 flex items-center gap-2 p-2 border border-border rounded-control bg-muted/30">
-                  {selectedArtistImage && (
-                    <Image src={selectedArtistImage} alt="" width={32} height={32} className="rounded-full object-cover w-8 h-8" />
-                  )}
-                  <span className="text-sm font-medium flex-1">{formData.artist_name}</span>
-                  <button type="button" onClick={clearArtist} className="text-muted-foreground hover:text-foreground" aria-label="Clear selected artist">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              ) : (
-                <div className="mt-1 space-y-1">
-                  <div className="flex gap-1">
-                    <Input
-                      type="text"
-                      value={artistSearch}
-                      onChange={(e) => setArtistSearch(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleArtistSearch() } }}
-                      placeholder="Search Spotify for an artist…"
-                    />
-                    <Button type="button" size="sm" variant="outline" onClick={handleArtistSearch} disabled={searchingArtist} className="px-2" aria-label="Search for artist">
-                      <Search className="w-4 h-4" />
-                    </Button>
-                  </div>
-                  {artistResults.length > 0 && (
-                    <div className="focus-inset-stack max-h-40 overflow-y-auto border border-border rounded-control divide-y divide-border">
-                      {artistResults.map(a => (
-                        <button
-                          key={a.id}
-                          type="button"
-                          onClick={() => handleSelectArtist(a)}
-                          className="flex items-center gap-2 w-full p-2 text-left hover:bg-muted transition-colors"
-                        >
-                          {a.images?.[0]?.url && (
-                            <Image src={a.images[0].url} alt="" width={32} height={32} className="rounded-full object-cover w-8 h-8" />
-                          )}
-                          <span className="text-sm">{a.name}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <Field label="Item name" required>
-              <Input
-                type="text"
-                value={formData.name}
-                onChange={(e) => updateField('name', e.target.value)}
-                placeholder="e.g. Lost Lands 2024 Tour Tee"
-                required
+        <form onSubmit={handleSubmit}>
+          <DialogBody>
+            <DialogSection title="Item">
+              <MerchArtistPicker
+                inputRef={artistSearchRef}
+                artistName={formData.artist_name}
+                artistImage={selectedArtistImage}
+                disabled={saving}
+                onLinkingChange={setLinkingArtist}
+                onSelectArtist={(name, artistId, imageUrl) => {
+                  updateDraft(draft => ({ ...draft, form: { ...draft.form, artist_name: name }, artistId, artistImage: imageUrl }))
+                }}
+                onClear={() => {
+                  updateDraft(draft => ({ ...draft, form: { ...draft.form, artist_name: '' }, artistId: null, artistImage: null }))
+                }}
               />
-            </Field>
 
-            <div className="merch-form-grid merch-form-grid-2">
-              <Field label="Category" required>
-                <NativeSelect value={formData.category} onChange={(e) => updateField('category', e.target.value)}>
-                  {MERCH_CATEGORIES.map(cat => (
-                    <option key={cat.value} value={cat.value}>{cat.label}</option>
-                  ))}
-                </NativeSelect>
-              </Field>
-
-              <Field label="Variant">
+              <Field label="Item name" required>
                 <Input
+                  ref={nameRef}
                   type="text"
-                  value={formData.variant}
-                  onChange={(e) => updateField('variant', e.target.value)}
-                  placeholder="e.g. Large, Black, First Press"
-                />
-              </Field>
-            </div>
-          </div>
-
-          <div className="merch-form-section">
-            <h3>Purchase</h3>
-            <div className="merch-form-grid merch-form-grid-3">
-              <Field label="Quantity">
-                <Input
-                  type="number"
-                  min="1"
-                  max="999"
-                  value={formData.quantity}
-                  onChange={(e) => updateField('quantity', e.target.value)}
+                  value={formData.name}
+                  onChange={(e) => updateField('name', e.target.value)}
+                  placeholder="e.g. Lost Lands 2024 Tour Tee"
+                  required
                 />
               </Field>
 
-              <Field label="Price">
-                <Input
-                  type="text"
-                  value={formData.purchase_price}
-                  onChange={(e) => updateField('purchase_price', e.target.value)}
-                  placeholder="e.g. 35.00"
-                />
-              </Field>
-              <Field label="Purchase date">
-                <Input
-                  type="date"
-                  value={formData.purchase_date}
-                  onChange={(e) => updateField('purchase_date', e.target.value)}
-                />
-              </Field>
+              <div className="dialog-grid-2">
+                <Field label="Category" required>
+                  <NativeSelect value={formData.category} onChange={(e) => updateField('category', e.target.value)}>
+                    {MERCH_CATEGORIES.map(cat => (
+                      <option key={cat.value} value={cat.value}>{cat.label}</option>
+                    ))}
+                  </NativeSelect>
+                </Field>
 
-            </div>
-            <div className="merch-form-grid merch-form-grid-2">
+                <Field label="Variant">
+                  <Input
+                    type="text"
+                    value={formData.variant}
+                    onChange={(e) => updateField('variant', e.target.value)}
+                    placeholder="e.g. Large, Black, First Press"
+                  />
+                </Field>
+              </div>
+            </DialogSection>
+
+            <DialogSection title="Purchase">
+              <div className="dialog-grid-3">
+                <Field label="Quantity">
+                  <Input
+                    type="number"
+                    min="1"
+                    max="999"
+                    value={formData.quantity}
+                    onChange={(e) => updateField('quantity', e.target.value)}
+                  />
+                </Field>
+
+                <ConcealableField label="Price" concealedLabel="Price hidden">
+                  <Input
+                    ref={priceRef}
+                    type="text"
+                    inputMode="decimal"
+                    value={formData.purchase_price}
+                    onChange={(e) => updateField('purchase_price', e.target.value)}
+                    placeholder="e.g. 35.00"
+                  />
+                </ConcealableField>
+
+                <Field label="Purchase date">
+                  <Input
+                    type="date"
+                    value={formData.purchase_date}
+                    onChange={(e) => updateField('purchase_date', e.target.value)}
+                  />
+                </Field>
+              </div>
+
               <Field label="Source">
                 <NativeSelect value={formData.purchase_source} onChange={(e) => updateField('purchase_source', e.target.value)}>
                   <option value="">None</option>
@@ -493,164 +431,118 @@ export function AddMerchModal({
                 </NativeSelect>
               </Field>
 
+              <MerchShowPicker
+                inputRef={showSearchRef}
+                shows={shows}
+                selectedShowId={selectedShowId}
+                fallbackTitle={prefillShowTitle}
+                dropdownOpen={showDropdownOpen}
+                onDropdownOpenChange={setShowDropdownOpen}
+                disabled={busy}
+                onSelectShow={(s) => {
+                  updateDraft(draft => ({ ...draft, showId: s.id, form: {
+                    ...draft.form,
+                    purchase_date: s.date_time ? new Date(s.date_time).toISOString().split('T')[0] : draft.form.purchase_date,
+                  } }))
+                }}
+                onClear={() => updateDraft(draft => ({ ...draft, showId: '' }))}
+              />
+            </DialogSection>
+
+            <DialogSection title="Details">
               <div>
-                <span className="text-sm font-medium text-foreground">Purchased at show</span>
-                <div className="mt-1 relative" ref={showDropdownRef}>
-                  {selectedShowId ? (
-                    <div className="flex items-center gap-2 p-2 border border-border rounded-control bg-muted/30">
-                      <span className="text-sm flex-1">
-                        <Ticket aria-hidden="true" className="mr-1 inline size-4 text-muted-foreground" />{(() => {
-                          const s = shows.find(s => s.id === selectedShowId)
-                          return s ? `${s.title} · ${s.venue}` : (prefillShowTitle || 'Selected show')
-                        })()}
-                      </span>
-                      <button type="button" onClick={() => { setSelectedShowId(''); setShowSearch('') }} className="text-muted-foreground hover:text-foreground" aria-label="Clear selected show">
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <Input
-                        type="text"
-                        value={showSearch}
-                        onChange={(e) => { setShowSearch(e.target.value); setShowDropdownOpen(true) }}
-                        onFocus={() => setShowDropdownOpen(true)}
-                        placeholder="Search past shows…"
-                      />
-                      {showDropdownOpen && (
-                        <div className="focus-inset-stack absolute z-50 w-full mt-1 bg-popover border border-border rounded-control shadow-lg max-h-48 overflow-auto">
-                          {shows
-                            .filter(s => {
-                              if (!showSearch) return true
-                              const q = showSearch.toLowerCase()
-                              const artistNames = (s.show_artists || []).map((a: ShowArtist) => a.artist.toLowerCase()).join(' ')
-                              return s.title.toLowerCase().includes(q) || s.venue.toLowerCase().includes(q) || artistNames.includes(q)
-                            })
-                            .map(s => {
-                              const artists = (s.show_artists || []).map((a: ShowArtist) => a.artist).join(', ')
-                              return (
-                                <button
-                                  type="button"
-                                  key={s.id}
-                                  className="block w-full text-left px-3 py-2 text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground transition-colors"
-                                  onClick={() => {
-                                    setSelectedShowId(s.id)
-                                    setShowSearch('')
-                                    setShowDropdownOpen(false)
-                                    if (s.date_time) {
-                                      const d = new Date(s.date_time)
-                                      updateField('purchase_date', d.toISOString().split('T')[0])
-                                    }
-                                  }}
-                                >
-                                  <Ticket aria-hidden="true" className="mr-1 inline size-4 text-muted-foreground" />{s.title} · {s.venue} ({new Date(s.date_time).toLocaleDateString()}){artists ? ` · ${artists}` : ''}
-                                </button>
-                              )
-                            })}
-                          {shows.filter(s => {
-                            if (!showSearch) return true
-                            const q = showSearch.toLowerCase()
-                            const artistNames = (s.show_artists || []).map((a: ShowArtist) => a.artist.toLowerCase()).join(' ')
-                            return s.title.toLowerCase().includes(q) || s.venue.toLowerCase().includes(q) || artistNames.includes(q)
-                          }).length === 0 && (
-                            <div className="px-3 py-2 text-sm text-muted-foreground">No matching shows</div>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="merch-form-section">
-            <h3>Details</h3>
-            <div className="merch-form-flags">
-              <CheckboxField
-                label={<span className="inline-flex items-center gap-1.5"><Star aria-hidden="true" className="size-4 text-warning" />Signed</span>}
-                checked={formData.is_signed}
-                onChange={(e) => updateField('is_signed', e.target.checked)}
-                className="merch-form-flag"
-              />
-              <CheckboxField
-                label={<span className="inline-flex items-center gap-1.5"><Sparkles aria-hidden="true" className="size-4 text-primary" />Limited edition</span>}
-                checked={formData.is_limited_edition}
-                onChange={(e) => updateField('is_limited_edition', e.target.checked)}
-                className="merch-form-flag"
-              />
-              <CheckboxField
-                label={<span className="inline-flex items-center gap-1.5"><Palette aria-hidden="true" className="size-4 text-success" />Custom or fan-made</span>}
-                checked={formData.is_custom}
-                onChange={(e) => updateField('is_custom', e.target.checked)}
-                className="merch-form-flag"
-              />
-            </div>
-
-            <div>
-              <span className="text-sm font-medium text-foreground">
-                Images {imageFiles.length > 0 && `(${imageFiles.length}/${MAX_IMAGES})`}
-              </span>
-              <div className="mt-1 space-y-2">
-                {imagePreviews.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {imagePreviews.map((src, i) => (
-                      <div key={i} className="relative w-20 h-20 rounded-control overflow-hidden border border-border">
-                        <Image src={src} alt={`Preview ${i + 1}`} fill className="object-cover" sizes="80px" />
-                        <button
-                          type="button"
-                          onClick={() => removeImage(i)}
-                          className="absolute top-1 right-1 rounded-full bg-foreground/70 p-0.5 text-background before:absolute before:-inset-2 before:content-[''] hover:bg-foreground/90"
-                          aria-label={`Remove image ${i + 1}`}
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {imageFiles.length < MAX_IMAGES && (
-                  <ActionButton type="button" className="w-full border-dashed" onClick={() => fileInputRef.current?.click()}>
-                    <Upload aria-hidden="true" />
-                    {imageFiles.length === 0 ? 'Add images' : 'Add more'}
-                  </ActionButton>
-                )}
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  multiple
-                  onChange={handleImageSelect}
-                  className="hidden"
+                <CheckboxField
+                  label={<span className="inline-flex items-center gap-1.5"><Star aria-hidden="true" className="size-4 text-warning" />Signed</span>}
+                  checked={formData.is_signed}
+                  onChange={(e) => updateField('is_signed', e.target.checked)}
+                />
+                <CheckboxField
+                  label={<span className="inline-flex items-center gap-1.5"><Sparkles aria-hidden="true" className="size-4 text-primary" />Limited edition</span>}
+                  checked={formData.is_limited_edition}
+                  onChange={(e) => updateField('is_limited_edition', e.target.checked)}
+                />
+                <CheckboxField
+                  label={<span className="inline-flex items-center gap-1.5"><Palette aria-hidden="true" className="size-4 text-success" />Custom or fan-made</span>}
+                  checked={formData.is_custom}
+                  onChange={(e) => updateField('is_custom', e.target.checked)}
                 />
               </div>
-            </div>
 
-            <Field label="Notes">
-              <Textarea
-                value={formData.notes}
-                onChange={(e) => updateField('notes', e.target.value)}
-                placeholder="Any other details…"
-                rows={2}
-              />
-            </Field>
-          </div>
+              <div className="grid gap-1.5">
+                <span className="text-sm font-medium text-foreground">
+                  Images {images.length > 0 && `(${images.length}/${MAX_IMAGES})`}
+                </span>
+                <div className="space-y-2">
+                  {images.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {images.map(({ preview: src }, i) => (
+                        <div key={src} className="relative h-20 w-20 overflow-hidden rounded-control border border-border">
+                          <Image src={src} alt={`Preview ${i + 1}`} fill className="object-cover" sizes="80px" />
+                          <button
+                            type="button"
+                            onClick={() => removeImage(i)}
+                            className="absolute top-1 right-1 rounded-full bg-foreground/70 p-0.5 text-background before:absolute before:-inset-2 before:content-[''] hover:bg-foreground/90"
+                            aria-label={`Remove image ${i + 1}`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {images.length < MAX_IMAGES && (
+                    <ActionButton type="button" className="w-full border-dashed" onClick={() => fileInputRef.current?.click()}>
+                      <Upload aria-hidden="true" />
+                      {images.length === 0 ? 'Add images' : 'Add more'}
+                    </ActionButton>
+                  )}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    multiple
+                    onChange={handleImageSelect}
+                    className="hidden"
+                  />
+                </div>
+              </div>
 
-          <DialogFooter className="flex flex-col sm:flex-row gap-2">
+              <Field label="Notes">
+                <Textarea
+                  ref={notesRef}
+                  value={formData.notes}
+                  onChange={(e) => updateField('notes', e.target.value)}
+                  placeholder="Any other details…"
+                  rows={2}
+                />
+              </Field>
+            </DialogSection>
+          </DialogBody>
+
+          <DialogFooter error={error}>
+            {hasDraft && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="merch-draft-discard sm:me-auto"
+                disabled={busy}
+                onClick={() => {
+                  clearDraft()
+                  onOpenChange(false)
+                }}
+              >
+                Discard draft
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
-              disabled={saving}
-              className="w-full sm:w-auto"
+              disabled={busy}
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={saving}
-              className="w-full sm:w-auto"
-            >
+            <Button type="submit" loading={saving} disabled={linkingArtist}>
               {saving ? (uploadingImages ? 'Uploading images…' : 'Adding…') : 'Add item'}
             </Button>
           </DialogFooter>

@@ -6,32 +6,31 @@
 
 .music-toolbar {
   display: grid;
-  grid-template-columns: max-content var(--action-control-size) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
-  padding: 8px 0 4px;
+  padding: 0 0 6px;
 }
 
 .music-toolbar :is(input, select, button, a) {
   scroll-margin-top: calc(var(--app-nav-top, 0px) + 8px);
 }
 
+.music-tools {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
 .music-range {
-  grid-area: 1 / 3;
+  grid-area: 1 / 2;
   justify-self: end;
   color: var(--muted-foreground);
   font-size: 0.8125rem;
   text-align: end;
   overflow-wrap: anywhere;
-}
-
-/* The field itself is the shared SearchField; this only places it. */
-.music-search {
-  grid-column: 1 / -1;
-}
-
-.artist-search {
-  margin-bottom: 12px;
 }
 
 .music-icon-action {
@@ -183,6 +182,30 @@
   margin: 6px 0 4px;
 }
 
+/* Tracked artists grid (in-page Artists tab) */
+.music-artist-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.music-artist-grid > .identity-row {
+  border-bottom: 1px solid var(--border);
+  min-height: 72px;
+}
+
+@media (max-width: 639px) {
+  .music-stop-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
 
 @media (max-width: 359px) {
   .release-card { --release-art-size: 56px; }
@@ -190,35 +213,32 @@
 
 @media (min-width: 760px) {
   .music-toolbar {
-    grid-template-columns: max-content var(--action-control-size) minmax(180px, 21rem) minmax(0, 1fr);
-    padding-block: 12px 8px;
+    grid-template-columns: auto minmax(0, 28rem) minmax(0, 1fr);
+    gap: 12px;
+    padding-block: 4px 8px;
   }
-  .music-search { grid-area: 1 / 3; }
-  .music-range { grid-area: 1 / 4; }
+  .music-tools { grid-column: auto; }
+  .music-range { grid-area: 1 / 3; }
+
   .release-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .release-card { --release-art-size: 80px; gap: 12px; min-height: 102px; padding: 10px; }
+
+  /* Music page releases become artwork tiles from 760px; Home and artist pages stay rows. */
+  .release-tiles .release-grid { grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 18px 14px; }
+  .release-tiles .release-card { grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: 8px; padding: 8px; }
+  .release-tiles .release-art { grid-area: 1 / 1; }
+  .release-tiles .release-body { grid-area: 2 / 1; align-self: start; justify-content: flex-start; padding: 0 2px; }
+  .release-tiles .release-card > .music-spotify-action { grid-area: 1 / 1; align-self: end; justify-self: end; margin: 6px; background: var(--card); position: relative; }
+  .release-tiles .release-title { font-size: 0.9375rem; }
+  .release-tiles .release-meta { margin-top: 2px; font-size: 0.75rem; gap: 4px 6px; }
+
+  .music-artist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (min-width: 1240px) {
   .release-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .release-card { --release-art-size: 84px; min-height: 106px; }
-}
-
-@media (min-width: 960px) {
-  [data-slot="dialog-content"].tracked-artists-dialog {
-    width: min(calc(100% - 32px), 61rem);
-    max-width: none;
-  }
-
-  .tracked-artists-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 24px;
-  }
-}
-
-.tracked-artists-list li {
-  border-bottom: 1px solid var(--border);
+  .music-artist-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* Artist links and tracklists (Phase 6). */

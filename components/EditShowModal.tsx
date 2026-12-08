@@ -1,12 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input, Textarea } from '@/components/ui/input'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSection, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
-import { Field, FieldError } from '@/components/ui/form'
+import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { SeriesRef, Show, ShowArtist } from '@/lib/types'
 import { formatInTimeZone } from 'date-fns-tz'
@@ -50,6 +51,13 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
   const [uploading, setUploading] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const [initialForm, setInitialForm] = useState<typeof formData | null>(null)
+  const titleRef = useRef<HTMLInputElement>(null)
+  const dateRef = useRef<HTMLInputElement>(null)
+  const timeRef = useRef<HTMLSelectElement>(null)
+  const venueRef = useRef<HTMLInputElement>(null)
+  const cityRef = useRef<HTMLInputElement>(null)
 
   // Populate form when show changes. Adjusted during render (not in an
   // effect) per the React docs' "reset state when a prop changes" pattern.
@@ -58,7 +66,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     setLastShow(show)
     const bostonDate = formatInTimeZone(show.date_time, 'America/New_York', 'yyyy-MM-dd')
 
-    setFormData({
+    const initial = {
       title: show.title,
       date_local: bostonDate,
       time_local: show.time_local, // Use the stored time_local directly
@@ -71,17 +79,44 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       poster_url: show.poster_url || '',
       notes: show.notes || '',
       series_id: show.series_id || ''
-    })
+    }
+    setFormData(initial)
+    setInitialForm(initial)
     setCreatedSeries(null)
     setShowArtists(show.show_artists || [])
     setStored({ artists: show.show_artists || [], revision: show.lineup_revision ?? null })
     setLineupConflict(false)
     setSelectedFile(null)
     setPreviewUrl(show.poster_url || null)
+    setDiscardOpen(false)
+  }
+
+  const isDirty = Boolean(initialForm) && (
+    formData.title !== initialForm!.title ||
+    formData.date_local !== initialForm!.date_local ||
+    formData.time_local !== initialForm!.time_local ||
+    formData.city !== initialForm!.city ||
+    formData.venue !== initialForm!.venue ||
+    formData.venue_id !== initialForm!.venue_id ||
+    formData.ticket_url !== initialForm!.ticket_url ||
+    formData.ticket_provider !== initialForm!.ticket_provider ||
+    formData.google_photos_url !== initialForm!.google_photos_url ||
+    formData.poster_url !== initialForm!.poster_url ||
+    formData.notes !== initialForm!.notes ||
+    formData.series_id !== initialForm!.series_id ||
+    JSON.stringify(showArtists) !== JSON.stringify(stored.artists) ||
+    selectedFile !== null
+  )
+
+  const requestClose = () => {
+    if (saving || uploading) return
+    if (isDirty) setDiscardOpen(true)
+    else onOpenChange(false)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (saving || uploading) return
     setError('')
 
     if (!show) return
@@ -89,6 +124,14 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     // Validate required fields
     if (!formData.title || !formData.date_local || !formData.time_local || !formData.city || !formData.venue) {
       setError('Fill in all required fields')
+      const firstMissing = [
+        [formData.title, titleRef],
+        [formData.date_local, dateRef],
+        [formData.time_local, timeRef],
+        [formData.venue, venueRef],
+        [formData.city, cityRef],
+      ] as const
+      firstMissing.find(([value]) => !value)?.[1].current?.focus()
       return
     }
 
@@ -260,152 +303,175 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     }
   }
 
+  const footerError = (error || lineupConflict) ? (
+    <div className="grid gap-2">
+      {error && <Alert tone="danger">{error}</Alert>}
+      {lineupConflict && (
+        <Alert tone="warning">
+          <p>Reloading replaces your lineup changes with the current lineup. Everything else you typed stays.</p>
+          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void reloadLineup()} loading={reloading}>
+            Reload lineup
+          </Button>
+        </Alert>
+      )}
+    </div>
+  ) : undefined
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] max-w-md mx-auto h-[85vh] sm:h-[90vh] flex flex-col">
-        <form onSubmit={handleSubmit} className="flex flex-col h-full">
-          <DialogHeader className="flex-shrink-0">
-            <DialogTitle className="text-lg">Edit show</DialogTitle>
-            <DialogDescription className="text-sm">
+    <>
+      <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else requestClose() }}>
+        <DialogContent
+          size="complex"
+          busy={saving || uploading}
+          onEscapeKeyDown={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
+          onInteractOutside={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
+        >
+          <DialogHeader>
+            <DialogTitle>Edit show</DialogTitle>
+            <DialogDescription>
               Update the show details. All fields marked with * are required.
             </DialogDescription>
           </DialogHeader>
-          
-          <DialogBody className="space-y-4 scrollbar-thin" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-            <Field label="Title" required>
-                <Input
-                  value={formData.title}
-                  onChange={(e) => handleChange('title', e.target.value)}
-                  placeholder="SABAI & Hoang: Second Chance Tour"
-                  required
-              />
-              </Field>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
-              <Field label="Date" required className="min-w-0">
-                <Input
-                  type="date"
-                  value={formData.date_local}
-                  onChange={(e) => handleChange('date_local', e.target.value)}
-                  required
-              />
-              </Field>
-              
-              <Field label="Time" required className="min-w-0">
-                <NativeSelect value={formData.time_local} onChange={(e) => handleChange('time_local', e.target.value)}>
-                  <option value="">Select time</option>
-                  {Array.from({ length: 24 }, (_, index) => {
-                    const hour = (15 + index) % 24
-                    const timeString = `${hour.toString().padStart(2, '0')}:00`
-                    const displayTime = new Date(`2000-01-01T${timeString}`).toLocaleTimeString('en-US', {
-                      hour: 'numeric',
-                      minute: '2-digit',
-                      hour12: true,
-                    })
-                    return <option key={timeString} value={timeString}>{displayTime}</option>
-                  })}
-                </NativeSelect>
-              </Field>
-            </div>
-            
-            <VenueField
-              value={{ venue_id: formData.venue_id, venue: formData.venue, city: formData.city }}
-              onChange={(next) => setFormData((prev) => ({ ...prev, ...next }))}
-              disabled={saving}
-            />
 
-            <SeriesField value={formData.series_id} onChange={(next) => handleChange('series_id', next)}
-              onCreated={setCreatedSeries} disabled={saving} current={show?.series ?? null} />
+          <form onSubmit={handleSubmit}>
+            <DialogBody>
+              <DialogSection title="Details">
+                <Field label="Title" required>
+                  <Input
+                    ref={titleRef}
+                    value={formData.title}
+                    onChange={(e) => handleChange('title', e.target.value)}
+                    placeholder="SABAI & Hoang: Second Chance Tour"
+                    required
+                  />
+                </Field>
 
-            {/* Show Artists Management */}
-            <ShowArtistsManager
-              showArtists={showArtists}
-              onArtistsChange={setShowArtists}
-              savedArtists={stored.artists}
-            />
-            
-            {!isPast && (
-              <Field label="Ticket URL">
-                <Input
-                  type="url"
-                  value={formData.ticket_url}
-                  onChange={(e) => handleChange('ticket_url', e.target.value)}
-                placeholder="https://..." />
-              </Field>
-            )}
+                <div className="dialog-grid-2">
+                  <Field label="Date" required className="min-w-0">
+                    <Input
+                      ref={dateRef}
+                      type="date"
+                      value={formData.date_local}
+                      onChange={(e) => handleChange('date_local', e.target.value)}
+                      required
+                    />
+                  </Field>
 
-            {!isPast && (
-              <TicketProviderField
-                value={formData.ticket_provider}
-                ticketUrl={formData.ticket_url}
-                onChange={(key) => handleChange('ticket_provider', key)}
-              />
-            )}
-            
-            {isPast && (
-              <Field label="Google Photos invite">
-                <Input
-                  type="url"
-                  value={formData.google_photos_url}
-                  onChange={(e) => handleChange('google_photos_url', e.target.value)}
-                placeholder="https://photos.app.goo.gl/..." />
-              </Field>
-            )}
-            
-            
-            {!isPast && (
-              <ImageDropzone
-                id="poster-upload-edit"
-                replaceLabel="Drop to replace poster"
-                label="Poster"
-                hint="JPEG, PNG, WebP (max 10MB)"
-                previewUrl={previewUrl}
-                hasImage={Boolean(selectedFile || previewUrl)}
-                onSelect={handleFileSelect}
-                onRemove={removeFile}
-                dragHandlers={{ onDragOver: handleDragOver, onDragEnter: handleDragEnter, onDragLeave: handleDragLeave, onDrop: handleDrop }}
-              />
-            )}
-            
-            <Field label="Notes">
-                <Textarea
-                  value={formData.notes}
-                  onChange={(e) => handleChange('notes', e.target.value)}
-                  placeholder="Additional information…"
-                  className="resize-none"
-                  rows={3}
+                  <Field label="Time" required className="min-w-0">
+                    <NativeSelect ref={timeRef} value={formData.time_local} onChange={(e) => handleChange('time_local', e.target.value)}>
+                      <option value="">Select time</option>
+                      {Array.from({ length: 24 }, (_, index) => {
+                        const hour = (15 + index) % 24
+                        const timeString = `${hour.toString().padStart(2, '0')}:00`
+                        const displayTime = new Date(`2000-01-01T${timeString}`).toLocaleTimeString('en-US', {
+                          hour: 'numeric',
+                          minute: '2-digit',
+                          hour12: true,
+                        })
+                        return <option key={timeString} value={timeString}>{displayTime}</option>
+                      })}
+                    </NativeSelect>
+                  </Field>
+                </div>
+
+                <VenueField
+                  venueRef={venueRef}
+                  cityRef={cityRef}
+                  value={{ venue_id: formData.venue_id, venue: formData.venue, city: formData.city }}
+                  onChange={(next) => setFormData((prev) => ({ ...prev, ...next }))}
+                  disabled={saving}
                 />
-              </Field>
 
-            {error && (
-              <FieldError>{error}</FieldError>
-            )}
-            {lineupConflict && (
-              <Alert tone="warning">
-                <p>Reloading replaces your lineup changes with the current lineup. Everything else you typed stays.</p>
-                <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void reloadLineup()} loading={reloading}>
-                  Reload lineup
-                </Button>
-              </Alert>
-            )}
-          </DialogBody>
-          
-          <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              disabled={saving}
-              className="w-full sm:w-auto"
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving || uploading} className="w-full sm:w-auto">
-              {uploading ? 'Uploading…' : saving ? 'Saving…' : 'Save changes'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+                <SeriesField value={formData.series_id} onChange={(next) => handleChange('series_id', next)}
+                  onCreated={setCreatedSeries} disabled={saving} current={show?.series ?? null} />
+              </DialogSection>
+
+              <DialogSection>
+                <ShowArtistsManager
+                  showArtists={showArtists}
+                  onArtistsChange={setShowArtists}
+                  savedArtists={stored.artists}
+                />
+              </DialogSection>
+
+              {!isPast && (
+                <DialogSection title="Tickets">
+                  <Field label="Ticket URL">
+                    <Input
+                      type="url"
+                      value={formData.ticket_url}
+                      onChange={(e) => handleChange('ticket_url', e.target.value)}
+                      placeholder="https://..."
+                    />
+                  </Field>
+
+                  <TicketProviderField
+                    value={formData.ticket_provider}
+                    ticketUrl={formData.ticket_url}
+                    onChange={(key) => handleChange('ticket_provider', key)}
+                  />
+                </DialogSection>
+              )}
+
+              <DialogSection title={isPast ? 'Photos and notes' : 'Poster and notes'}>
+                {isPast ? (
+                  <Field label="Google Photos invite">
+                    <Input
+                      type="url"
+                      value={formData.google_photos_url}
+                      onChange={(e) => handleChange('google_photos_url', e.target.value)}
+                      placeholder="https://photos.app.goo.gl/..."
+                    />
+                  </Field>
+                ) : (
+                  <ImageDropzone
+                    id="poster-upload-edit"
+                    replaceLabel="Drop to replace poster"
+                    label="Poster"
+                    hint="JPEG, PNG, WebP (max 10MB)"
+                    previewUrl={previewUrl}
+                    hasImage={Boolean(selectedFile || previewUrl)}
+                    onSelect={handleFileSelect}
+                    onRemove={removeFile}
+                    dragHandlers={{ onDragOver: handleDragOver, onDragEnter: handleDragEnter, onDragLeave: handleDragLeave, onDrop: handleDrop }}
+                  />
+                )}
+
+                <Field label="Notes">
+                  <Textarea
+                    value={formData.notes}
+                    onChange={(e) => handleChange('notes', e.target.value)}
+                    placeholder="Additional information…"
+                    className="resize-none"
+                    rows={3}
+                  />
+                </Field>
+              </DialogSection>
+            </DialogBody>
+
+            <DialogFooter error={footerError}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={requestClose}
+                disabled={saving || uploading}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" loading={saving || uploading}>
+                {uploading ? 'Uploading…' : saving ? 'Saving…' : 'Save changes'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <DiscardConfirmDialog
+        open={discardOpen}
+        onOpenChange={setDiscardOpen}
+        subject="show"
+        extra={createdSeries ? `The group “${createdSeries.name}” was created and will stay.` : undefined}
+        onDiscard={() => onOpenChange(false)}
+      />
+    </>
   )
 }

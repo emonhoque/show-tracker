@@ -3,13 +3,7 @@
 import { Music } from 'lucide-react'
 import { EmptyState } from '@/components/ui/state-panel'
 
-interface ReleaseEmptyStateProps {
-  days: number
-  weeks?: number
-}
-
-export function ReleaseEmptyState({ days, weeks = 0 }: ReleaseEmptyStateProps) {
-  const range = weeks > 0 ? `${weeks} ${weeks === 1 ? 'week' : 'weeks'}` : `${days} days`
+export function ReleaseEmptyState({ range }: { range: string }) {
 
   return (
     <EmptyState

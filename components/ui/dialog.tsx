@@ -4,9 +4,13 @@ import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { XIcon } from "lucide-react"
 
+import { Alert } from "@/components/ui/alert"
 import { cn } from "@/lib/utils"
 import { lastMenuTrigger } from "@/lib/menu-trigger"
 import { revealTabbed } from "@/lib/reveal-tabbed"
+import "./dialog.css"
+
+export type DialogSize = "confirm" | "form" | "complex" | "picker"
 
 function Dialog({
   ...props
@@ -76,32 +80,95 @@ function stackOverOpenDialog(content: HTMLElement, overlay: HTMLElement | null) 
   }
 }
 
+/**
+ * Tracks the visible viewport on sized dialogs so full-screen sheets and cards
+ * remain usable when a phone keyboard opens or the screen is short (< 480px).
+ * Pinch-zoom (scale !== 1) is ignored.
+ */
+function observeVisibleViewport(content: HTMLElement) {
+  const win = content.ownerDocument.defaultView
+  if (!win) return
+  const vv = win.visualViewport
+  const update = () => {
+    if (vv) {
+      if (vv.scale !== 1) return
+      content.style.setProperty("--dialog-vh", `${Math.round(vv.height)}px`)
+      content.style.setProperty("--dialog-vtop", `${Math.round(vv.offsetTop)}px`)
+      if (vv.height < 480) content.setAttribute("data-short", "")
+      else content.removeAttribute("data-short")
+    } else {
+      content.style.removeProperty("--dialog-vh")
+      content.style.removeProperty("--dialog-vtop")
+      if (win.innerHeight < 480) content.setAttribute("data-short", "")
+      else content.removeAttribute("data-short")
+    }
+  }
+  const onResize = () => {
+    update()
+    if (vv && vv.scale !== 1) return
+    const active = content.ownerDocument.activeElement
+    if (
+      active instanceof win.HTMLElement &&
+      content.contains(active) &&
+      active.closest('[data-slot="dialog-body"]') &&
+      typeof active.scrollIntoView === "function"
+    ) {
+      win.requestAnimationFrame(() => {
+        active.scrollIntoView({ block: "nearest", inline: "nearest" })
+      })
+    }
+  }
+  update()
+  vv?.addEventListener("resize", onResize)
+  vv?.addEventListener("scroll", update)
+  win.addEventListener("resize", onResize)
+  return () => {
+    vv?.removeEventListener("resize", onResize)
+    vv?.removeEventListener("scroll", update)
+    win.removeEventListener("resize", onResize)
+    content.removeAttribute("data-short")
+    content.style.removeProperty("--dialog-vh")
+    content.style.removeProperty("--dialog-vtop")
+  }
+}
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  size,
+  busy = false,
   onOpenAutoFocus,
   onCloseAutoFocus,
+  onEscapeKeyDown,
+  onInteractOutside,
   onKeyUp,
   ...props
 }: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "ref"> & {
   showCloseButton?: boolean
+  size?: DialogSize
+  /** Prevents dismissal via close button, Escape or outside click while saving. */
+  busy?: boolean
 }) {
   // Radix returns focus only to a DialogTrigger. A dialog opened by an ordinary
   // button (controlled state) would otherwise drop focus to <body> on close.
   const opener = React.useRef<HTMLElement | null>(null)
   const overlay = React.useRef<HTMLDivElement>(null)
   const unstack = React.useRef<(() => void) | undefined>(undefined)
+  const unviewport = React.useRef<(() => void) | undefined>(undefined)
   const stack = React.useCallback((node: HTMLDivElement | null) => {
     unstack.current?.()
+    unviewport.current?.()
     unstack.current = node ? stackOverOpenDialog(node, overlay.current) : undefined
-  }, [])
+    unviewport.current = node && size ? observeVisibleViewport(node) : undefined
+  }, [size])
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay ref={overlay} />
       <DialogPrimitive.Content
         ref={stack}
         data-slot="dialog-content"
+        data-size={size}
         className={cn(
           "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-card border p-6 shadow-lg duration-200 sm:max-w-lg",
           className
@@ -120,6 +187,20 @@ function DialogContent({
           event.preventDefault()
           target.focus()
         }}
+        onEscapeKeyDown={(event) => {
+          if (busy) {
+            event.preventDefault()
+            return
+          }
+          onEscapeKeyDown?.(event)
+        }}
+        onInteractOutside={(event) => {
+          if (busy) {
+            event.preventDefault()
+            return
+          }
+          onInteractOutside?.(event)
+        }}
         onKeyUp={(event) => {
           onKeyUp?.(event)
           revealTabbed(event)
@@ -130,7 +211,8 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="absolute end-3 top-3 inline-flex size-[var(--control-height)] items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+            disabled={busy}
+            className="absolute end-3 top-3 inline-flex size-[var(--control-height)] items-center justify-center rounded-control text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
           >
             <XIcon />
             <span className="sr-only">Close</span>
@@ -152,26 +234,73 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+function DialogHeader({
+  className,
+  children,
+  tools,
+  ...props
+}: React.ComponentProps<"div"> & { tools?: React.ReactNode }) {
   return (
     <div
       data-slot="dialog-header"
+      data-has-tools={tools ? "" : undefined}
       className={cn("flex flex-col gap-2 pe-10 text-center sm:text-left", className)}
       {...props}
-    />
+    >
+      {tools ? (
+        <>
+          <div data-slot="dialog-header-top">{children}</div>
+          <div data-slot="dialog-header-tools">{tools}</div>
+        </>
+      ) : (
+        children
+      )}
+    </div>
   )
 }
 
-function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
+function DialogFooter({
+  className,
+  error,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & { error?: React.ReactNode }) {
+  const hasError = Boolean(error)
   return (
     <div
       data-slot="dialog-footer"
+      data-has-error={hasError ? "" : undefined}
       className={cn(
         "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
         className
       )}
       {...props}
-    />
+    >
+      {hasError ? (
+        <>
+          <div data-slot="dialog-footer-error">
+            {typeof error === "string" ? <Alert tone="danger">{error}</Alert> : error}
+          </div>
+          <div data-slot="dialog-footer-actions">{children}</div>
+        </>
+      ) : (
+        children
+      )}
+    </div>
+  )
+}
+
+function DialogSection({
+  title,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"section"> & { title?: string }) {
+  return (
+    <section className={cn("dialog-section", className)} {...props}>
+      {title && <h3 className="dialog-section-title">{title}</h3>}
+      {children}
+    </section>
   )
 }
 
@@ -211,6 +340,7 @@ export {
   DialogHeader,
   DialogOverlay,
   DialogPortal,
+  DialogSection,
   DialogTitle,
   DialogTrigger,
 }

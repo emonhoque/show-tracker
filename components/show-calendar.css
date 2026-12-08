@@ -1,5 +1,6 @@
-/* Calendar view of the Shows page (Phase 5B). Tokens only; the same theme, light and dark variables as the rest of Shows. */
-.cal { display: grid; gap: 12px; margin-top: 14px; }
+/* Calendar view of the Shows page (Phase 5B, MAINT-13C). Tokens only; the same theme, light and dark variables as the rest of Shows. */
+.cal-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+.cal { display: grid; gap: 12px; min-width: 0; }
 
 .cal-head { display: flex; align-items: center; gap: 8px; }
 .cal-title { flex: 1; min-width: 0; text-align: center; font-size: 1.0625rem; font-weight: 800; letter-spacing: -0.2px; }
@@ -79,19 +80,59 @@ button.cal-day[aria-pressed="true"] { background: var(--accent); box-shadow: ins
 .cal-dot[data-status="past"] { border: 2px solid var(--muted-foreground); background: transparent; }
 .cal-more { font-size: 0.6875rem; line-height: 1; color: var(--muted-foreground); }
 
+.cal-titles { display: none; }
+
+@media (min-width: 1024px) {
+  .cal-layout:not([data-failed]) { grid-template-columns: minmax(0, 1fr) 21rem; align-items: start; gap: 20px; }
+  .cal-cell { height: 104px; }
+  .cal-day { align-items: stretch; padding: 6px 6px 4px; text-align: start; }
+  .cal-dots { display: none; }
+  .cal-titles { display: grid; gap: 3px; min-width: 0; }
+  .cal-chip {
+    overflow: hidden;
+    padding: 1px 6px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--primary) 22%, transparent);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.45;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--foreground);
+  }
+  /* Filled is upcoming, outlined is past: the same shapes as the dot legend, so colour is not the only signal. */
+  .cal-chip[data-status="past"] {
+    border: 1px solid var(--muted-foreground);
+    background: transparent;
+    color: var(--muted-foreground);
+    font-weight: 600;
+  }
+  .cal-chip-more { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 600; }
+}
+
 .cal-legend { display: flex; gap: 14px; font-size: 0.75rem; color: var(--muted-foreground); }
 .cal-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 
-.cal-panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; scroll-margin-top: calc(var(--app-sticky-header-offset, 0px) + 10px); }
-.cal-panel[hidden] { display: none; }
-.cal-panel-title { font-size: 1rem; font-weight: 800; margin-bottom: 8px; }
-.cal-panel-title span { font-weight: 500; color: var(--muted-foreground); font-size: 0.8125rem; }
-.cal-rows { display: grid; gap: 10px; }
-.cal-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 10px; border-top: 1px solid var(--border); }
-.cal-row:first-child { padding-top: 0; border-top: 0; }
-.cal-row-main { min-width: 0; flex: 1 1 14rem; }
+.cal-rail {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  scroll-margin-top: calc(var(--app-sticky-header-offset, 0px) + 10px);
+}
+.cal-rail-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 44px; }
+.cal-rail-head h3 { font-size: 1rem; font-weight: 800; }
+.cal-agenda { display: grid; margin: 0; padding: 0; list-style: none; }
+.cal-agenda li { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--border); }
+.cal-agenda-date { display: grid; justify-items: center; align-content: start; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cal-agenda-date span:not(.sr-only) { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; }
+.cal-agenda-date strong { font-size: 1.25rem; font-weight: 850; }
+.cal-agenda li[data-past] .cal-agenda-date strong { color: var(--muted-foreground); }
+
 .cal-row-time { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.2px; text-transform: uppercase; color: var(--primary); }
-.cal-row-title { font-size: 1rem; font-weight: 800; overflow-wrap: anywhere; }
+.cal-row-title { font-size: 0.9375rem; font-weight: 800; overflow-wrap: anywhere; }
 .cal-row-title a { color: inherit; text-decoration: none; }
 .cal-row-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cal-row-title a:focus-visible { border-radius: 4px; }

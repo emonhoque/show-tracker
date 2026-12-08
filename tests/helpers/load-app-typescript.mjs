@@ -32,8 +32,12 @@ registerHooks({
   // These application sources use ESM. Tell Node's native type stripper the
   // format for raw test imports, without changing the package or TSX loaders.
   load(url, context, nextLoad) {
-    if (!context.format && url.endsWith('.ts') && sourceRoots.some(root => url.startsWith(root))) {
-      return nextLoad(url, { ...context, format: 'module-typescript' })
+    if (sourceRoots.some(root => url.startsWith(root))) {
+      // Node-rendered tests exercise component behavior. Next bundles the styles.
+      if (url.endsWith('.css')) return { shortCircuit: true, format: 'module', source: '' }
+      if (!context.format && url.endsWith('.ts')) {
+        return nextLoad(url, { ...context, format: 'module-typescript' })
+      }
     }
     return nextLoad(url, context)
   },

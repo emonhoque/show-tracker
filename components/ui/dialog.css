@@ -1,0 +1,260 @@
+/* MAINT-13C sized dialog standard: header, one scrolling body, pinned footer.
+   Unlayered so size anatomy overrides DialogContent's utility defaults only when [data-size] is set.
+   Unsized dialogs are completely unaffected. */
+
+[data-slot="dialog-content"][data-size] {
+  --dialog-vh: 100dvh;
+  --dialog-vtop: 0px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  width: calc(100% - 2rem);
+  max-width: 28rem;
+  max-height: calc(var(--dialog-vh) - 2rem);
+  top: calc(var(--dialog-vtop) + var(--dialog-vh) / 2);
+  /* Keep keyboard-driven geometry in step with the visible viewport. */
+  transition-property: opacity;
+}
+
+[data-slot="dialog-content"][data-size="confirm"] {
+  overflow-y: auto;
+}
+
+[data-slot="dialog-content"][data-size="complex"] {
+  max-width: 36rem;
+}
+
+[data-slot="dialog-content"][data-size="picker"] {
+  max-width: 32rem;
+  height: min(40rem, calc(var(--dialog-vh) - 2rem));
+}
+
+[data-slot="dialog-content"][data-size] > form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+[data-slot="dialog-content"][data-size] [data-slot="dialog-header"] {
+  display: grid;
+  flex: none;
+  gap: 4px;
+  padding: 18px 3.75rem 14px 20px;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+}
+
+[data-slot="dialog-content"][data-size] [data-slot="dialog-header"][data-has-tools] {
+  gap: 12px;
+  padding-inline-end: 20px;
+}
+
+[data-slot="dialog-content"][data-size] [data-slot="dialog-header-top"] {
+  display: grid;
+  gap: 4px;
+  padding-inline-end: 2.5rem;
+}
+
+[data-slot="dialog-content"][data-size="confirm"] [data-slot="dialog-header"] {
+  border-bottom: 0;
+}
+
+[data-slot="dialog-content"][data-size] [data-slot="dialog-body"] {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  min-height: 0;
+  margin-inline: 0;
+  padding: 16px 20px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+[data-slot="dialog-content"][data-size] [data-slot="dialog-footer"] {
+  flex: none;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+}
+
+[data-slot="dialog-content"][data-size] [data-slot="dialog-footer"]:not([data-has-error]) {
+  display: flex;
+  flex-wrap: wrap;
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+[data-slot="dialog-content"][data-size] [data-slot="dialog-footer"][data-has-error] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+[data-slot="dialog-content"][data-size] [data-slot="dialog-footer-actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  flex-direction: row;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+[data-slot="dialog-content"][data-size="confirm"] [data-slot="dialog-footer"] {
+  border-top: 0;
+  padding-top: 4px;
+  padding-bottom: 20px;
+}
+
+@media (max-width: 639px) {
+  [data-slot="dialog-content"][data-size="complex"]:not([data-nested]),
+  [data-slot="dialog-content"][data-size="picker"]:not([data-nested]) {
+    top: var(--dialog-vtop);
+    left: 0;
+    translate: none;
+    width: 100%;
+    max-width: none;
+    height: var(--dialog-vh);
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  [data-slot="dialog-content"][data-size="complex"]:not([data-nested]) [data-slot="dialog-header"],
+  [data-slot="dialog-content"][data-size="picker"]:not([data-nested]) [data-slot="dialog-header"] {
+    padding-top: calc(18px + env(safe-area-inset-top, 0px));
+  }
+
+  [data-slot="dialog-content"][data-size="complex"]:not([data-nested]) > [data-slot="dialog-close"],
+  [data-slot="dialog-content"][data-size="picker"]:not([data-nested]) > [data-slot="dialog-close"] {
+    top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  }
+
+  [data-slot="dialog-content"][data-size="complex"]:not([data-nested]) [data-slot="dialog-footer"],
+  [data-slot="dialog-content"][data-size="picker"]:not([data-nested]) [data-slot="dialog-footer"] {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  [data-slot="dialog-content"][data-size="complex"] [data-slot="dialog-footer"]:not([data-has-error]) > *,
+  [data-slot="dialog-content"][data-size="complex"] [data-slot="dialog-footer-actions"] > *,
+  [data-slot="dialog-content"][data-size="picker"] [data-slot="dialog-footer"]:not([data-has-error]) > *,
+  [data-slot="dialog-content"][data-size="picker"] [data-slot="dialog-footer-actions"] > * {
+    flex: 1;
+  }
+
+  [data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer"]:not([data-has-error]),
+  [data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer-actions"],
+  [data-slot="dialog-content"][data-size="confirm"] [data-slot="dialog-footer"]:not([data-has-error]),
+  [data-slot="dialog-content"][data-size="confirm"] [data-slot="dialog-footer-actions"] {
+    flex-direction: column-reverse;
+  }
+
+  [data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer"]:not([data-has-error]) > *,
+  [data-slot="dialog-content"][data-size="form"] [data-slot="dialog-footer-actions"] > *,
+  [data-slot="dialog-content"][data-size="confirm"] [data-slot="dialog-footer"]:not([data-has-error]) > *,
+  [data-slot="dialog-content"][data-size="confirm"] [data-slot="dialog-footer-actions"] > * {
+    width: 100%;
+  }
+}
+
+/* Little visible height (phone keyboard or landscape): driven by JS visualViewport listener, never a media query.
+   Confirmations keep their description because it states the consequence. */
+[data-slot="dialog-content"][data-size][data-short]:not([data-size="confirm"]) [data-slot="dialog-description"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+[data-slot="dialog-content"][data-size][data-short] [data-slot="dialog-header"] {
+  padding-block: 10px 8px;
+}
+
+[data-slot="dialog-content"][data-size][data-short] [data-slot="dialog-footer"] {
+  padding-block: 8px;
+}
+
+@media (max-width: 639px) {
+  [data-slot="dialog-content"][data-size="complex"][data-short]:not([data-nested]) [data-slot="dialog-header"],
+  [data-slot="dialog-content"][data-size="picker"][data-short]:not([data-nested]) [data-slot="dialog-header"] {
+    padding-top: calc(10px + env(safe-area-inset-top, 0px));
+  }
+
+  [data-slot="dialog-content"][data-size="complex"][data-short]:not([data-nested]) [data-slot="dialog-footer"],
+  [data-slot="dialog-content"][data-size="picker"][data-short]:not([data-nested]) [data-slot="dialog-footer"] {
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+[data-slot="dialog-content"][data-size][data-short]:not([data-size="confirm"]) > [data-slot="dialog-close"] {
+  top: 1px;
+}
+
+@media (max-width: 639px) {
+  [data-slot="dialog-content"][data-size="complex"][data-short]:not([data-nested]) > [data-slot="dialog-close"],
+  [data-slot="dialog-content"][data-size="picker"][data-short]:not([data-nested]) > [data-slot="dialog-close"] {
+    top: calc(1px + env(safe-area-inset-top, 0px));
+  }
+}
+
+[data-slot="dialog-content"][data-size="form"][data-short] [data-slot="dialog-footer"]:not([data-has-error]),
+[data-slot="dialog-content"][data-size="form"][data-short] [data-slot="dialog-footer-actions"] {
+  flex-direction: row;
+}
+
+[data-slot="dialog-content"][data-size="form"][data-short] [data-slot="dialog-footer"]:not([data-has-error]) > *,
+[data-slot="dialog-content"][data-size="form"][data-short] [data-slot="dialog-footer-actions"] > * {
+  flex: 1;
+  width: auto;
+}
+
+/* Long form sections and responsive grids inside DialogBody */
+.dialog-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+
+.dialog-section + .dialog-section {
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.dialog-section-title {
+  font-size: 0.9375rem;
+  font-weight: 800;
+}
+
+.dialog-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.dialog-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (min-width: 640px) {
+  .dialog-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dialog-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .dialog-grid-3 > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}

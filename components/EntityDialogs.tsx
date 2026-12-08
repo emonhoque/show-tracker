@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldError } from '@/components/ui/form'
+import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import type { ArtistIdentity, VenueIdentity } from '@/lib/entities'
 
@@ -64,7 +65,7 @@ function useArtwork(initial: string | null) {
       }}
     />
   )
-  return { error, resolve, dropzone }
+  return { changed, error, resolve, dropzone }
 }
 
 interface DialogProps<T> {
@@ -85,14 +86,33 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
   const artwork = useArtwork(value.image_url)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  const normalizedSpotifyId =
+    spotifyId.trim().match(/open\.spotify\.com\/artist\/([A-Za-z0-9]{22})/)?.[1] ?? spotifyId.trim()
+  const isDirty =
+    name.trim() !== value.artist_name ||
+    (note.trim() || null) !== value.disambiguation ||
+    (normalizedSpotifyId || null) !== value.spotify_id ||
+    artwork.changed
+
+  const requestClose = () => {
+    if (saving) return
+    if (isDirty) setDiscardOpen(true)
+    else onOpenChange(false)
+  }
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     event.stopPropagation()
     setError('')
-    if (!name.trim()) return setError('Enter the artist name.')
-    // Accept a pasted Spotify artist link as well as the bare ID.
-    const id = spotifyId.trim().match(/open\.spotify\.com\/artist\/([A-Za-z0-9]{22})/)?.[1] ?? spotifyId.trim()
+    if (!name.trim()) {
+      setError('Enter the artist name.')
+      nameRef.current?.focus()
+      return
+    }
+    const id = normalizedSpotifyId
     setSaving(true)
     try {
       const image = await artwork.resolve()
@@ -117,35 +137,42 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] max-w-md mx-auto max-h-[90vh] flex flex-col">
-        <form onSubmit={submit} className="flex flex-col min-h-0">
-          <DialogHeader className="flex-shrink-0">
-            <DialogTitle className="text-lg">Edit artist</DialogTitle>
-            <DialogDescription className="text-sm">
+    <>
+      <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else requestClose() }}>
+        <DialogContent
+          size="form"
+          busy={saving}
+          onEscapeKeyDown={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
+          onInteractOutside={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
+        >
+          <DialogHeader>
+            <DialogTitle>Edit artist</DialogTitle>
+            <DialogDescription>
               Changes apply everywhere this artist is linked. Names already billed on shows stay as they were.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="space-y-4">
-            <Field label="Name" required>
-              <Input value={name} maxLength={200} onChange={(event) => setName(event.target.value)} required />
-            </Field>
-            <Field label="Note to tell artists apart" description="Optional, for example the city or genre.">
-              <Input value={note} maxLength={80} onChange={(event) => setNote(event.target.value)} />
-            </Field>
-            <Field label="Spotify artist" description={value.is_active ? 'Tracked artists need a Spotify artist. Stop tracking on the Music page to remove it.' : 'Optional. Paste the artist’s Spotify link or ID.'}>
-              <Input value={spotifyId} maxLength={200} onChange={(event) => setSpotifyId(event.target.value)} placeholder="https://open.spotify.com/artist/…" />
-            </Field>
-            {artwork.dropzone('artist-artwork-upload', 'Artwork', 'Optional. JPEG, PNG, WebP (max 10MB).')}
-            {(error || artwork.error) && <FieldError>{error || artwork.error}</FieldError>}
-          </DialogBody>
-          <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>
-            <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving…' : 'Save artist'}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          <form onSubmit={submit}>
+            <DialogBody>
+              <Field label="Name" required>
+                <Input ref={nameRef} value={name} maxLength={200} onChange={(event) => setName(event.target.value)} required />
+              </Field>
+              <Field label="Note to tell artists apart" description="Optional, for example the city or genre.">
+                <Input value={note} maxLength={80} onChange={(event) => setNote(event.target.value)} />
+              </Field>
+              <Field label="Spotify artist" description={value.is_active ? 'Tracked artists need a Spotify artist. Stop tracking on the Music page to remove it.' : 'Optional. Paste the artist’s Spotify link or ID.'}>
+                <Input value={spotifyId} maxLength={200} onChange={(event) => setSpotifyId(event.target.value)} placeholder="https://open.spotify.com/artist/…" />
+              </Field>
+              {artwork.dropzone('artist-artwork-upload', 'Artwork', 'Optional. JPEG, PNG, WebP (max 10MB).')}
+            </DialogBody>
+            <DialogFooter error={error || artwork.error}>
+              <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
+              <Button type="submit" loading={saving}>{saving ? 'Saving…' : 'Save artist'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="artist" onDiscard={() => onOpenChange(false)} />
+    </>
   )
 }
 
@@ -160,12 +187,32 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
   const artwork = useArtwork(value.image_url)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const cityRef = useRef<HTMLInputElement>(null)
+
+  const isDirty =
+    name.trim() !== value.name ||
+    city.trim() !== value.city ||
+    (address.trim() || null) !== value.address ||
+    artwork.changed
+
+  const requestClose = () => {
+    if (saving) return
+    if (isDirty) setDiscardOpen(true)
+    else onOpenChange(false)
+  }
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     event.stopPropagation()
     setError('')
-    if (!name.trim() || !city.trim()) return setError('Enter the venue name and city.')
+    if (!name.trim() || !city.trim()) {
+      setError('Enter the venue name and city.')
+      if (!name.trim()) nameRef.current?.focus()
+      else cityRef.current?.focus()
+      return
+    }
     setSaving(true)
     try {
       const image = await artwork.resolve()
@@ -190,34 +237,41 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] max-w-md mx-auto max-h-[90vh] flex flex-col">
-        <form onSubmit={submit} className="flex flex-col min-h-0">
-          <DialogHeader className="flex-shrink-0">
-            <DialogTitle className="text-lg">Edit venue</DialogTitle>
-            <DialogDescription className="text-sm">
+    <>
+      <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else requestClose() }}>
+        <DialogContent
+          size="form"
+          busy={saving}
+          onEscapeKeyDown={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
+          onInteractOutside={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
+        >
+          <DialogHeader>
+            <DialogTitle>Edit venue</DialogTitle>
+            <DialogDescription>
               The venue and city saved on each show stay as they were until that show is edited.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="space-y-4">
-            <Field label="Name" required>
-              <Input value={name} maxLength={200} onChange={(event) => setName(event.target.value)} required />
-            </Field>
-            <Field label="City" required>
-              <Input value={city} maxLength={100} onChange={(event) => setCity(event.target.value)} required />
-            </Field>
-            <Field label="Street address" description="Optional. Used for Open in Maps.">
-              <Input value={address} maxLength={200} onChange={(event) => setAddress(event.target.value)} />
-            </Field>
-            {artwork.dropzone('venue-artwork-upload', 'Artwork', 'Optional. JPEG, PNG, WebP (max 10MB).')}
-            {(error || artwork.error) && <FieldError>{error || artwork.error}</FieldError>}
-          </DialogBody>
-          <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving} className="w-full sm:w-auto">Cancel</Button>
-            <Button type="submit" disabled={saving} className="w-full sm:w-auto">{saving ? 'Saving…' : 'Save venue'}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          <form onSubmit={submit}>
+            <DialogBody>
+              <Field label="Name" required>
+                <Input ref={nameRef} value={name} maxLength={200} onChange={(event) => setName(event.target.value)} required />
+              </Field>
+              <Field label="City" required>
+                <Input ref={cityRef} value={city} maxLength={100} onChange={(event) => setCity(event.target.value)} required />
+              </Field>
+              <Field label="Street address" description="Optional. Used for Open in Maps.">
+                <Input value={address} maxLength={200} onChange={(event) => setAddress(event.target.value)} />
+              </Field>
+              {artwork.dropzone('venue-artwork-upload', 'Artwork', 'Optional. JPEG, PNG, WebP (max 10MB).')}
+            </DialogBody>
+            <DialogFooter error={error || artwork.error}>
+              <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
+              <Button type="submit" loading={saving}>{saving ? 'Saving…' : 'Save venue'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="venue" onDiscard={() => onOpenChange(false)} />
+    </>
   )
 }

@@ -863,7 +863,8 @@ test('source: the ticket editor and both provider fields use the in-page MenuSel
     assert.ok(!/NativeSelect/.test(read(path)), `${path} must not use a browser-drawn option list`)
   }
   const dialog = read('components/TicketEditorDialog.tsx')
-  assert.match(dialog, /max-h-\[calc\(100dvh-2rem\)\] overflow-y-auto sm:max-w-md/, 'capped to the viewport, scrolls inside, keeps the 1rem side margin on phones')
+  assert.match(dialog, /size="form"/, 'uses the canonical form dialog size')
+  assert.match(dialog, /<DialogBody>/, 'scrolls inside DialogBody')
   const select = read('components/ui/select.tsx')
   assert.match(select, /--radix-dropdown-menu-trigger-width/)
   assert.match(select, /DropdownMenuRadioGroup/)

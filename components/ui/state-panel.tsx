@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 function StatePanel({
   icon: Icon,
   title,
+  titleAs: Title = "h2",
   description,
   tone = "neutral",
   role,
@@ -21,6 +22,7 @@ function StatePanel({
 }: {
   icon: LucideIcon
   title: React.ReactNode
+  titleAs?: "h1" | "h2"
   description?: React.ReactNode
   tone?: "neutral" | "danger"
   role?: "alert" | "status"
@@ -46,7 +48,7 @@ function StatePanel({
       >
         <Icon className="size-6" />
       </span>
-      <h2 className="text-[1.0625rem] font-bold text-foreground">{title}</h2>
+      <Title className="text-[1.0625rem] font-bold text-foreground">{title}</Title>
       {description && <p className="max-w-md text-sm text-muted-foreground">{description}</p>}
       {children && <div className="mt-1 flex flex-wrap justify-center gap-2">{children}</div>}
     </div>
@@ -82,19 +84,21 @@ function EmptyState({
 
 function ErrorState({
   title = "Something went wrong",
+  titleAs,
   description,
   onRetry,
   retryLabel = "Try again",
   className,
 }: {
   title?: React.ReactNode
+  titleAs?: "h1" | "h2"
   description?: React.ReactNode
   onRetry?: () => void
   retryLabel?: string
   className?: string
 }) {
   return (
-    <StatePanel icon={AlertCircle} tone="danger" role="alert" title={title} description={description} className={className}>
+    <StatePanel icon={AlertCircle} tone="danger" role="alert" title={title} titleAs={titleAs} description={description} className={className}>
       {onRetry && <Button onClick={onRetry}>{retryLabel}</Button>}
     </StatePanel>
   )

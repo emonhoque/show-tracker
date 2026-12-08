@@ -7,6 +7,7 @@
 
 import { useRef, useState, type ReactNode } from 'react'
 import { AddMerchModal } from '@/components/AddMerchModal'
+import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { DeleteConfirmDialog } from '@/components/DeleteConfirmDialog'
 import { EditShowModal } from '@/components/EditShowModal'
 import { useToast } from '@/components/ui/toast'
@@ -102,15 +103,17 @@ export function useShowManagement({ onChanged, onDeleted }: {
         showTitle={deleting?.title ?? ''}
         onConfirm={confirmDelete}
       />
-      <AddMerchModal
-        open={merch !== null}
-        onOpenChange={(open) => { if (!open) setMerch(null) }}
-        onItemAdded={() => setMerch(null)}
-        prefillShowId={merch?.id}
-        prefillShowTitle={merch?.title}
-        prefillArtist={headliner?.artist || undefined}
-        prefillArtistSpotifyId={headliner?.spotify_id || undefined}
-      />
+      <FinancialPrivacyProvider>
+        <AddMerchModal
+          open={merch !== null}
+          onOpenChange={(open) => { if (!open) setMerch(null) }}
+          onItemAdded={() => setMerch(null)}
+          prefillShowId={merch?.id}
+          prefillShowTitle={merch?.title}
+          prefillArtist={headliner?.artist || undefined}
+          prefillArtistSpotifyId={headliner?.spotify_id || undefined}
+        />
+      </FinancialPrivacyProvider>
     </>
   )
 

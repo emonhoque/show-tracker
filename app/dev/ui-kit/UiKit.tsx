@@ -35,10 +35,13 @@ import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
   Dialog,
+  DialogBody,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
+  DialogSection,
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog'
@@ -429,7 +432,7 @@ export function UiKit() {
       {/* ───────────── Feedback ───────────── */}
       <Section id="feedback" title="Feedback" description="Toasts for transient results, alerts for region-level messages, state panels for empty and failed views, tooltips for supplementary text.">
         <Specimen label="Toasts">
-          <Button variant="outline" onClick={() => showToast({ title: 'Cost added', type: 'success' })}>Success</Button>
+          <Button variant="outline" onClick={() => showToast({ title: 'Expense added', type: 'success' })}>Success</Button>
           <Button variant="outline" onClick={() => showToast({ title: 'Error', description: 'Failed to save the item.', type: 'error' })}>Error</Button>
           <Button variant="outline" onClick={() => showToast({ title: 'Heads up', description: 'Informational message.', type: 'info' })}>Info</Button>
         </Specimen>
@@ -456,7 +459,7 @@ export function UiKit() {
             <DialogTrigger asChild><Button variant="outline">Form dialog</Button></DialogTrigger>
             <DialogContent className="max-w-md">
               <DialogHeader>
-                <DialogTitle>Add cost</DialogTitle>
+                <DialogTitle>Add expense</DialogTitle>
                 <DialogDescription>Fields use the shared Field and control chrome.</DialogDescription>
               </DialogHeader>
               <Field label="Category"><NativeSelect>{COST_CATEGORIES.map((c) => <option key={c.value}>{c.label}</option>)}</NativeSelect></Field>
@@ -485,6 +488,69 @@ export function UiKit() {
             Links are live and Sign out calls the real action (it only redirects here, without a session).
           </p>
         </Specimen>
+        <Specimen label="Sized dialog family (confirm, form, complex, picker)">
+          <Dialog>
+            <DialogTrigger asChild><Button variant="outline">Sized form</Button></DialogTrigger>
+            <DialogContent size="form">
+              <DialogHeader>
+                <DialogTitle>Edit venue</DialogTitle>
+                <DialogDescription>Compact card on phones and desktop; header, scrolling body, pinned footer.</DialogDescription>
+              </DialogHeader>
+              <DialogBody>
+                <Field label="Name" required><Input defaultValue="Sample Hall" /></Field>
+                <Field label="City" required><Input defaultValue="Boston" /></Field>
+              </DialogBody>
+              <DialogFooter error="Example validation message above actions.">
+                <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                <Button type="button">Save venue</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          <Dialog>
+            <DialogTrigger asChild><Button variant="outline">Complex form</Button></DialogTrigger>
+            <DialogContent size="complex">
+              <DialogHeader>
+                <DialogTitle>Add show</DialogTitle>
+                <DialogDescription>Full-screen on phones, 576px card on desktop.</DialogDescription>
+              </DialogHeader>
+              <DialogBody>
+                <DialogSection title="Details">
+                  <Field label="Title" required><Input defaultValue="Sample Night" /></Field>
+                  <div className="dialog-grid-2">
+                    <Field label="Date" required><Input type="date" /></Field>
+                    <Field label="Time" required><NativeSelect defaultValue="20:00"><option value="20:00">8:00 PM</option></NativeSelect></Field>
+                  </div>
+                </DialogSection>
+                <DialogSection title="Notes">
+                  <Field label="Notes"><Textarea rows={3} placeholder="Additional information…" /></Field>
+                </DialogSection>
+              </DialogBody>
+              <DialogFooter>
+                <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                <Button type="button">Add show</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          <Dialog>
+            <DialogTrigger asChild><Button variant="outline">Picker</Button></DialogTrigger>
+            <DialogContent size="picker">
+              <DialogHeader tools={<SearchField value="" onValueChange={() => {}} label="Search shows" placeholder="Title, venue or city" />}>
+                <DialogTitle>Add existing shows</DialogTitle>
+                <DialogDescription>Header search stays pinned while the list scrolls.</DialogDescription>
+              </DialogHeader>
+              <DialogBody>
+                <ul className="grid gap-0.5">
+                  <li key="a"><CheckboxField label="Sample Night One" description="Sat Nov 14 · Sample Hall, Boston" /></li>
+                  <li key="b"><CheckboxField label="Sample Night Two" description="Sun Nov 15 · Sample Room, Cambridge" /></li>
+                </ul>
+              </DialogBody>
+              <DialogFooter>
+                <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                <Button type="button">Add shows</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </Specimen>
         <ConfirmDialog
           open={confirmOpen}
           onOpenChange={setConfirmOpen}
@@ -509,6 +575,69 @@ export function UiKit() {
             }, 700)
           }}
         />
+        <Specimen label="Sized dialog family (confirm, form, complex, picker)">
+          <Dialog>
+            <DialogTrigger asChild><Button variant="outline">Sized form</Button></DialogTrigger>
+            <DialogContent size="form">
+              <DialogHeader>
+                <DialogTitle>Edit venue</DialogTitle>
+                <DialogDescription>Compact card on phones and desktop; header, scrolling body, pinned footer.</DialogDescription>
+              </DialogHeader>
+              <DialogBody>
+                <Field label="Name" required><Input defaultValue="Sample Hall" /></Field>
+                <Field label="City" required><Input defaultValue="Boston" /></Field>
+              </DialogBody>
+              <DialogFooter error="Example validation message above actions.">
+                <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                <Button type="button">Save venue</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          <Dialog>
+            <DialogTrigger asChild><Button variant="outline">Complex form</Button></DialogTrigger>
+            <DialogContent size="complex">
+              <DialogHeader>
+                <DialogTitle>Add show</DialogTitle>
+                <DialogDescription>Full-screen on phones, 576px card on desktop.</DialogDescription>
+              </DialogHeader>
+              <DialogBody>
+                <DialogSection title="Details">
+                  <Field label="Title" required><Input defaultValue="Sample Night" /></Field>
+                  <div className="dialog-grid-2">
+                    <Field label="Date" required><Input type="date" /></Field>
+                    <Field label="Time" required><NativeSelect defaultValue="20:00"><option value="20:00">8:00 PM</option></NativeSelect></Field>
+                  </div>
+                </DialogSection>
+                <DialogSection title="Notes">
+                  <Field label="Notes"><Textarea rows={3} placeholder="Additional information…" /></Field>
+                </DialogSection>
+              </DialogBody>
+              <DialogFooter>
+                <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                <Button type="button">Add show</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          <Dialog>
+            <DialogTrigger asChild><Button variant="outline">Picker</Button></DialogTrigger>
+            <DialogContent size="picker">
+              <DialogHeader tools={<SearchField value="" onValueChange={() => {}} label="Search shows" placeholder="Title, venue or city" />}>
+                <DialogTitle>Add existing shows</DialogTitle>
+                <DialogDescription>Header search stays pinned while the list scrolls.</DialogDescription>
+              </DialogHeader>
+              <DialogBody>
+                <ul className="grid gap-0.5">
+                  <li key="a"><CheckboxField label="Sample Night One" description="Sat Nov 14 · Sample Hall, Boston" /></li>
+                  <li key="b"><CheckboxField label="Sample Night Two" description="Sun Nov 15 · Sample Room, Cambridge" /></li>
+                </ul>
+              </DialogBody>
+              <DialogFooter>
+                <DialogClose asChild><Button type="button" variant="outline">Cancel</Button></DialogClose>
+                <Button type="button">Add shows</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </Specimen>
         <ConfirmDialog
           open={neutralConfirmOpen}
           onOpenChange={setNeutralConfirmOpen}
@@ -659,7 +788,7 @@ export function UiKit() {
         <ResponsiveFrame
           name="music-toolbar"
           title="Music toolbar"
-          description="Manage Artists, refresh, search and the range label, under the same page header."
+          description="Releases and Artists (n) tabs, view-scoped search, refresh (Releases only) and the range label, under the same page header."
           height={260}
         />
         <ResponsiveFrame
@@ -703,7 +832,7 @@ export function UiKit() {
         <ResponsiveFrame
           name="show-calendar"
           title="Calendar tab"
-          description="Month grid in Eastern dates: filled dots are upcoming, outlined dots are past, today is marked. Choose a day to list its shows below; each links to its show page. Check the grid at the phone width."
+          description="Month grid in Eastern dates with desktop title chips and the whole-month or day agenda beside it (below on smaller screens). Choose a day to filter the agenda."
           height={760}
           defaultViewport="820"
         />

@@ -2,9 +2,9 @@
 
 import { Skeleton } from '@/components/ui/skeleton'
 
-export function ReleaseCardSkeleton() {
+export function ReleaseCardSkeleton({ layout = 'row' }: { layout?: 'row' | 'tile' }) {
   return (
-    <div className="release-card" aria-hidden="true">
+    <div className="release-card" data-layout={layout === 'tile' ? 'tile' : undefined} aria-hidden="true">
       <Skeleton className="release-art" />
       <div className="release-body">
         <Skeleton className="h-4 w-4/5" />
@@ -13,7 +13,7 @@ export function ReleaseCardSkeleton() {
           <Skeleton className="h-3.5 w-24 max-w-full" />
         </div>
       </div>
-      <Skeleton className="size-[var(--action-control-size)] rounded-control" />
+      <Skeleton className="music-spotify-action size-[var(--action-control-size)] rounded-control" />
     </div>
   )
 }

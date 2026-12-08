@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Plus } from 'lucide-react'
+import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
@@ -456,7 +457,7 @@ export default function ShowsPage() {
         title="Shows"
         actions={<Button type="button" onClick={() => setShowAddModal(true)}><Plus aria-hidden="true" />Add show</Button>}
       />
-      {isOffline && <p role="status" className="mb-3 text-sm text-rsvp-maybe">You’re offline. Some features may be unavailable.</p>}
+      {isOffline && <Alert tone="warning" className="mb-3">You’re offline. Some features may be unavailable.</Alert>}
 
       <Tabs value={calendarView ? 'calendar' : activeTab} onValueChange={changeView}>
         <ShowsToolbar

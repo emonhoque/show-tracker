@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { 
   validateTitle, 
   validateVenue, 
@@ -12,9 +12,9 @@ import {
 } from '@/lib/validation'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSection, DialogTitle } from '@/components/ui/dialog'
 import { NativeSelect } from '@/components/ui/select'
-import { Field, FieldError } from '@/components/ui/form'
+import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import type { SeriesRef, Show, ShowArtist } from '@/lib/types'
 import { ShowArtistsManager } from '@/components/ShowArtistsManager'
@@ -55,51 +55,66 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
   const [uploading, setUploading] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(startFrom?.poster_url ?? null)
+  const titleRef = useRef<HTMLInputElement>(null)
+  const venueRef = useRef<HTMLInputElement>(null)
+  const cityRef = useRef<HTMLInputElement>(null)
+  const dateRef = useRef<HTMLInputElement>(null)
+  const timeRef = useRef<HTMLSelectElement>(null)
+  const ticketUrlRef = useRef<HTMLInputElement>(null)
+  const notesRef = useRef<HTMLTextAreaElement>(null)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (saving || uploading) return
     setError('')
 
     // Validate and sanitize all inputs
     const titleValidation = validateTitle(formData.title)
     if (!titleValidation.isValid) {
       setError(titleValidation.error!)
+      titleRef.current?.focus()
       return
     }
 
     const venueValidation = validateVenue(formData.venue)
     if (!venueValidation.isValid) {
       setError(venueValidation.error!)
+      venueRef.current?.focus()
       return
     }
 
     const cityValidation = validateCity(formData.city)
     if (!cityValidation.isValid) {
       setError(cityValidation.error!)
+      cityRef.current?.focus()
       return
     }
 
     const dateValidation = validateDate(formData.date_local)
     if (!dateValidation.isValid) {
       setError(dateValidation.error!)
+      dateRef.current?.focus()
       return
     }
 
     const timeValidation = validateTime(formData.time_local)
     if (!timeValidation.isValid) {
       setError(timeValidation.error!)
+      timeRef.current?.focus()
       return
     }
 
     const urlValidation = validateUrl(formData.ticket_url)
     if (!urlValidation.isValid) {
       setError(urlValidation.error!)
+      ticketUrlRef.current?.focus()
       return
     }
 
     const notesValidation = validateNotes(formData.notes)
     if (!notesValidation.isValid) {
       setError(notesValidation.error!)
+      notesRef.current?.focus()
       return
     }
 
@@ -256,83 +271,95 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[95vw] max-w-md mx-auto h-[85vh] sm:h-[90vh] flex flex-col">
-        <form onSubmit={handleSubmit} className="flex flex-col h-full">
-          <DialogHeader className="flex-shrink-0">
-            <DialogTitle className="text-lg">Add show</DialogTitle>
-            <DialogDescription className="text-sm">
-              Create a new show. All fields marked with * are required.
-            </DialogDescription>
-          </DialogHeader>
-          
-          <DialogBody className="space-y-4 scrollbar-thin" style={{ WebkitOverflowScrolling: 'touch', scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-            <Field label="Title" required>
+    <Dialog open={open} onOpenChange={(next) => { if (!saving && !uploading) onOpenChange(next) }}>
+      <DialogContent size="complex" busy={saving || uploading}>
+        <DialogHeader>
+          <DialogTitle>Add show</DialogTitle>
+          <DialogDescription>
+            Create a new show. All fields marked with * are required.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit}>
+          <DialogBody>
+            <DialogSection title="Details">
+              <Field label="Title" required>
                 <Input
+                  ref={titleRef}
                   value={formData.title}
                   onChange={(e) => handleChange('title', e.target.value)}
                   placeholder="SABAI & Hoang: Second Chance Tour"
                   required
-              />
+                />
               </Field>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 min-w-0">
-              <Field label="Date" required className="min-w-0">
-                <Input
-                  type="date"
-                  value={formData.date_local}
-                  onChange={(e) => handleChange('date_local', e.target.value)}
-                  required
-              />
-              </Field>
-              
-              <Field label="Time" required className="min-w-0">
-                <NativeSelect value={formData.time_local} onChange={(e) => handleChange('time_local', e.target.value)}>
-                  <option value="">Select time</option>
-                  {Array.from({ length: 24 }, (_, index) => {
-                    const hour = (15 + index) % 24
-                    const timeString = `${hour.toString().padStart(2, '0')}:00`
-                    const displayTime = new Date(`2000-01-01T${timeString}`).toLocaleTimeString('en-US', {
-                      hour: 'numeric',
-                      minute: '2-digit',
-                      hour12: true,
-                    })
-                    return <option key={timeString} value={timeString}>{displayTime}</option>
-                  })}
-                </NativeSelect>
-              </Field>
-            </div>
-            
-            <VenueField
-              value={{ venue_id: formData.venue_id, venue: formData.venue, city: formData.city }}
-              onChange={(next) => setFormData((prev) => ({ ...prev, ...next }))}
-              disabled={saving}
-            />
 
-            <SeriesField value={formData.series_id} onChange={(next) => handleChange('series_id', next)}
-              onCreated={setCreatedSeries} disabled={saving} />
+              <div className="dialog-grid-2">
+                <Field label="Date" required className="min-w-0">
+                  <Input
+                    ref={dateRef}
+                    type="date"
+                    value={formData.date_local}
+                    onChange={(e) => handleChange('date_local', e.target.value)}
+                    required
+                  />
+                </Field>
 
-            {/* Show Artists Management */}
-            <ShowArtistsManager
-              showArtists={showArtists}
-              onArtistsChange={setShowArtists}
-            />
-            
-            <Field label="Ticket URL">
+                <Field label="Time" required className="min-w-0">
+                  <NativeSelect ref={timeRef} value={formData.time_local} onChange={(e) => handleChange('time_local', e.target.value)}>
+                    <option value="">Select time</option>
+                    {Array.from({ length: 24 }, (_, index) => {
+                      const hour = (15 + index) % 24
+                      const timeString = `${hour.toString().padStart(2, '0')}:00`
+                      const displayTime = new Date(`2000-01-01T${timeString}`).toLocaleTimeString('en-US', {
+                        hour: 'numeric',
+                        minute: '2-digit',
+                        hour12: true,
+                      })
+                      return <option key={timeString} value={timeString}>{displayTime}</option>
+                    })}
+                  </NativeSelect>
+                </Field>
+              </div>
+
+              <VenueField
+                venueRef={venueRef}
+                cityRef={cityRef}
+                value={{ venue_id: formData.venue_id, venue: formData.venue, city: formData.city }}
+                onChange={(next) => setFormData((prev) => ({ ...prev, ...next }))}
+                disabled={saving}
+              />
+
+              <SeriesField value={formData.series_id} onChange={(next) => handleChange('series_id', next)}
+                onCreated={setCreatedSeries} disabled={saving} />
+            </DialogSection>
+
+            <DialogSection>
+              <ShowArtistsManager
+                showArtists={showArtists}
+                onArtistsChange={setShowArtists}
+              />
+            </DialogSection>
+
+            <DialogSection title="Tickets">
+              <Field label="Ticket URL">
                 <Input
+                  ref={ticketUrlRef}
                   type="url"
                   value={formData.ticket_url}
                   onChange={(e) => handleChange('ticket_url', e.target.value)}
-                placeholder="https://..." />
+                  placeholder="https://..."
+                />
               </Field>
 
-            <TicketProviderField
-              value={formData.ticket_provider}
-              ticketUrl={formData.ticket_url}
-              onChange={(key) => handleChange('ticket_provider', key)}
-            />
-            
-            <ImageDropzone
+              <TicketProviderField
+                value={formData.ticket_provider}
+                ticketUrl={formData.ticket_url}
+                onChange={(key) => handleChange('ticket_provider', key)}
+              />
+            </DialogSection>
+
+            <DialogSection title="Poster and notes">
+              <ImageDropzone
                 id="poster-upload"
                 replaceLabel="Drop to replace poster"
                 label="Poster"
@@ -343,9 +370,10 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
                 onRemove={removeFile}
                 dragHandlers={{ onDragOver: handleDragOver, onDragEnter: handleDragEnter, onDragLeave: handleDragLeave, onDrop: handleDrop }}
               />
-            
-            <Field label="Notes">
+
+              <Field label="Notes">
                 <Textarea
+                  ref={notesRef}
                   value={formData.notes}
                   onChange={(e) => handleChange('notes', e.target.value)}
                   placeholder="Additional information…"
@@ -353,23 +381,19 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
                   rows={3}
                 />
               </Field>
-            
-            {error && (
-              <FieldError>{error}</FieldError>
-            )}
+            </DialogSection>
           </DialogBody>
-          
-          <DialogFooter className="flex flex-col sm:flex-row gap-2 flex-shrink-0">
+
+          <DialogFooter error={error}>
             <Button
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
-              disabled={saving}
-              className="w-full sm:w-auto"
+              disabled={saving || uploading}
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={saving || uploading} className="w-full sm:w-auto">
+            <Button type="submit" loading={saving || uploading}>
               {uploading ? 'Uploading…' : saving ? 'Saving…' : 'Add show'}
             </Button>
           </DialogFooter>
