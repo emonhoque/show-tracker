@@ -288,7 +288,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
                   ref={titleRef}
                   value={formData.title}
                   onChange={(e) => handleChange('title', e.target.value)}
-                  placeholder="SABAI & Hoang: Second Chance Tour"
+                  placeholder="Artist: Tour Name (Recommended)"
                   required
                 />
               </Field>
