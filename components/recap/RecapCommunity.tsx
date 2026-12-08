@@ -4,15 +4,15 @@
 // rest of the leaderboard, the monthly trend with member selection, group highlights and the group rankings. Counts
 // only: spending, tickets and private badges are never part of it. Equal totals share a rank (competition ranking),
 // so a tied podium step holds every member on that rank instead of inventing three distinct places.
-import { Award, CalendarDays, Flame, History, MapPin, Mic, Moon, Music, Repeat, User, Users } from 'lucide-react'
-import type { LeaderboardEntry, RecapData } from '@/lib/recap-stats'
-import { RecapChart } from '@/components/RecapChart'
+import { Award, CalendarDays, Flame, History, MapPin, Mic, Moon, Music, Repeat, TrendingUp, User, Users } from 'lucide-react'
+import { isLifetime, type AnyRecap, type LeaderboardEntry } from '@/lib/recap-stats'
+import { RecapChart, RecapYearTrend } from '@/components/RecapChart'
 import { ordinal } from '@/components/recap/stories'
 import { Avatar } from '@/components/ui/avatar'
 import { EmptyState } from '@/components/ui/state-panel'
 import { ArtistNote, VenueNote } from './RecapPersonal'
 import { ArtistRanking, VenueRanking } from './RecapRanking'
-import { ArtistName, Highlight, HighlightGrid, MemberName, plural, SectionHead, ShowLink, VenueName } from './RecapParts'
+import { ArtistName, Highlight, HighlightGrid, MemberName, monthName, plural, SectionHead, ShowLink, VenueName } from './RecapParts'
 
 const PODIUM_RANKS = 3
 
@@ -43,7 +43,7 @@ function Podium({ entries, viewerId }: { entries: LeaderboardEntry[]; viewerId: 
   )
 }
 
-function Leaderboard({ data, viewerId }: { data: RecapData; viewerId: string }) {
+function Leaderboard({ data, viewerId }: { data: AnyRecap; viewerId: string }) {
   const board = data.community.leaderboard
   const podium = board.filter((entry) => entry.rank <= PODIUM_RANKS)
   const rest = board.filter((entry) => entry.rank > PODIUM_RANKS)
@@ -57,7 +57,7 @@ function Leaderboard({ data, viewerId }: { data: RecapData; viewerId: string }) 
           <p className="recap-panel-sub">{plural(board.length, 'attendee')} · equal totals share a rank</p>
         </div>
       </div>
-      {board.length === 0 ? <p className="recap-empty">Nobody has attended a show in {data.year} yet</p> : (
+      {board.length === 0 ? <p className="recap-empty">{isLifetime(data) ? 'Nobody has attended a show yet' : `Nobody has attended a show in ${data.year} yet`}</p> : (
         <>
           <Podium entries={podium} viewerId={viewerId} />
           {rest.length > 0 && (
@@ -96,8 +96,9 @@ function Leaderboard({ data, viewerId }: { data: RecapData; viewerId: string }) 
   )
 }
 
-function GroupHighlights({ data }: { data: RecapData }) {
+function GroupHighlights({ data }: { data: AnyRecap }) {
   const group = data.community
+  const lifetime = isLifetime(data)
   const tied = (n: number, noun: string) => (n > 0 ? ` · Tied with ${plural(n, noun)}` : '')
   return (
     <section className="recap-block" aria-labelledby="recap-group-highlights">
@@ -126,10 +127,26 @@ function GroupHighlights({ data }: { data: RecapData }) {
             <VenueName venue={group.venues.topVenue} />
           </Highlight>
         )}
-        {group.busiestMonth && (
-          <Highlight icon={Flame} label="Busiest month" note={`${plural(group.busiestMonth.count, 'attendance')}${tied(group.busiestMonth.tiedWith, 'other month')}`}>
-            {group.busiestMonth.month}
+        {lifetime && data.community.years.length > 1 && data.community.busiestYear && (
+          <Highlight icon={TrendingUp} label="Busiest year"
+            note={`${plural(data.community.busiestYear.count, 'attendance')}${data.community.busiestYear.year === data.currentYear ? ' so far' : ''}${tied(data.community.busiestYear.ties.length, 'other year')}`}>
+            {data.community.busiestYear.year}
           </Highlight>
+        )}
+        {lifetime ? (
+          data.community.busiestMonth && (
+            <Highlight icon={Flame} label="Busiest month"
+              note={`${plural(data.community.busiestMonth.count, 'attendance')}${tied(data.community.busiestMonth.ties.length, 'other month')}`}>
+              {monthName(data.community.busiestMonth)}
+            </Highlight>
+          )
+        ) : (
+          data.community.busiestMonth && (
+            <Highlight icon={Flame} label="Busiest month"
+              note={`${plural(data.community.busiestMonth.count, 'attendance')}${tied(data.community.busiestMonth.tiedWith, 'other month')}`}>
+              {data.community.busiestMonth.month}
+            </Highlight>
+          )
         )}
         {group.mostPopularDay && (
           <Highlight icon={Moon} label="Most popular night" note={`${plural(group.mostPopularDay.count, 'attendance')}${tied(group.mostPopularDay.tiedWith, 'other night')}`}>
@@ -156,23 +173,31 @@ function GroupHighlights({ data }: { data: RecapData }) {
   )
 }
 
-export function CommunityTab({ data, viewerId }: { data: RecapData; viewerId: string }) {
+export function CommunityTab({ data, viewerId, onPickYear }: { data: AnyRecap; viewerId: string; onPickYear?: (year: number) => void }) {
   const group = data.community
-  const { year } = data
+  const lifetime = isLifetime(data)
   if (group.showsHeld === 0) {
     return (
       <div className="recap-tab">
-        <EmptyState icon={CalendarDays} title={`No shows in ${year}${data.complete ? '' : ' yet'}`} description={`The group has no shows to recap for ${year}.`} />
+        {lifetime ? (
+          <EmptyState icon={CalendarDays} title="No shows yet" description="The group has no past shows to recap." />
+        ) : (
+          <EmptyState icon={CalendarDays} title={`No shows in ${data.year}${data.complete ? '' : ' yet'}`} description={`The group has no shows to recap for ${data.year}.`} />
+        )}
       </div>
     )
   }
-  const viewerInChart = group.monthlyData.some((series) => series.key === viewerId)
-  const initial = [...group.monthlyData.slice(0, 4).map((series) => series.key), ...(viewerInChart ? [viewerId] : [])]
+  const trendSeries = lifetime ? data.community.yearlyData : data.community.monthlyData
+  const viewerInChart = trendSeries.some((series) => series.key === viewerId)
+  const initial = [...trendSeries.slice(0, 4).map((series) => series.key), ...(viewerInChart ? [viewerId] : [])]
+  const eyebrow = lifetime
+    ? (data.community.years[0]?.year ? `The group, all time so far · since ${data.community.years[0].year}` : 'The group, all time so far')
+    : `The group’s ${data.year}${data.complete ? '' : ' so far'}`
   return (
     <div className="recap-tab">
       <section className="recap-community-head" aria-labelledby="recap-community-title">
         <div>
-          <p className="recap-eyebrow">The group&apos;s {year}{data.complete ? '' : ' so far'}</p>
+          <p className="recap-eyebrow">{eyebrow}</p>
           <h2 id="recap-community-title" className="recap-community-title">
             {plural(group.attendances, 'attendance')} across {plural(group.showsHeld, 'show')}
           </h2>
@@ -186,28 +211,48 @@ export function CommunityTab({ data, viewerId }: { data: RecapData; viewerId: st
         </dl>
       </section>
       <Leaderboard data={data} viewerId={viewerId} />
-      {group.monthlyData.length > 0 && (
-        <section className="recap-panel" aria-labelledby="recap-trend">
-          <div className="recap-panel-head">
-            <div>
-              <h3 id="recap-trend" className="recap-panel-title">Monthly trend</h3>
-              <p className="recap-panel-sub">Shows per month for the leading members; choose who to compare</p>
+      {lifetime ? (
+        data.community.yearlyData.length > 0 && data.community.years.length > 1 && (
+          <section className="recap-panel" aria-labelledby="recap-trend">
+            <div className="recap-panel-head">
+              <div>
+                <h3 id="recap-trend" className="recap-panel-title">Yearly trend</h3>
+                <p className="recap-panel-sub">Shows per year for the leading members; choose who to compare</p>
+              </div>
             </div>
-          </div>
-          <RecapChart
-            key={year}
-            data={group.monthlyData.map((series) => ({ name: series.key, displayName: series.displayName, monthlyCounts: series.monthlyCounts, color: series.color }))}
-            year={year}
-            monthsCovered={data.monthsCovered}
-            initialSelected={initial}
-          />
-        </section>
+            <RecapYearTrend
+              key="all"
+              data={data.community.yearlyData.map((series) => ({ name: series.key, displayName: series.displayName, counts: series.counts, color: series.color }))}
+              years={data.community.years.map((entry) => entry.year)}
+              initialSelected={initial}
+              onPickYear={onPickYear ?? (() => {})}
+            />
+          </section>
+        )
+      ) : (
+        data.community.monthlyData.length > 0 && (
+          <section className="recap-panel" aria-labelledby="recap-trend">
+            <div className="recap-panel-head">
+              <div>
+                <h3 id="recap-trend" className="recap-panel-title">Monthly trend</h3>
+                <p className="recap-panel-sub">Shows per month for the leading members; choose who to compare</p>
+              </div>
+            </div>
+            <RecapChart
+              key={data.year}
+              data={data.community.monthlyData.map((series) => ({ name: series.key, displayName: series.displayName, monthlyCounts: series.monthlyCounts, color: series.color }))}
+              year={data.year}
+              monthsCovered={data.monthsCovered}
+              initialSelected={initial}
+            />
+          </section>
+        )
       )}
       <GroupHighlights data={data} />
       <div className="recap-pair">
-        <ArtistRanking id="recap-group-artists" ranked heading="Group artists" ranking={group.artists.ranking}
+        <ArtistRanking id="recap-group-artists" ranked allTime={lifetime} heading="Group artists" ranking={group.artists.ranking}
           unit={(count) => plural(count, 'time seen', 'times seen')} note={<ArtistNote ranked stats={group.artists} />} />
-        <VenueRanking id="recap-group-venues" ranked heading="Group venues" ranking={group.venues.ranking}
+        <VenueRanking id="recap-group-venues" ranked allTime={lifetime} heading="Group venues" ranking={group.venues.ranking}
           unit={(count) => plural(count, 'visit')} note={<VenueNote stats={group.venues} />} />
       </div>
     </div>

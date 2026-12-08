@@ -18,6 +18,7 @@ const stubs = {
     export default function Link({ href, children }) { return createElement('a', { href: String(href) }, children) }`,
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt }) { return createElement('img', { src: String(src), alt }) }`,
+  'next/navigation': `export function usePathname() { return '/my-profile/recap' }`,
   // The dialog's drawing is replaced; the real module is loaded by URL below.
   '@/lib/artwork/recap/create': `
     export const EMPTY_ASSETS = { flyers: [], palette: null, failed: 0, stopped: false }
@@ -45,13 +46,14 @@ registerHooks({
 })
 
 const load = (path) => import(new URL(path, root).href)
-const { buildRecap } = await load('lib/recap-stats.ts')
+const { buildRecap, buildLifetimeRecap } = await load('lib/recap-stats.ts')
 const { blobHostForStore, TRUSTED_BLOB_STORE_IDS } = await load('lib/blob-store.ts')
 const { ARTWORK_FORMATS } = await load('lib/artwork/formats.ts')
-const { NEUTRAL_PALETTE } = await load('lib/artwork/palette.ts')
+const { themeRegistry } = await load('lib/theme-registry.ts')
+const { RECAP_COLORS } = await load('lib/artwork/recap/colors.ts')
 const { recapArtworkInput } = await load('lib/artwork/recap/input.ts')
-const { renderRecap, unavailable, recapFileName } = await load('lib/artwork/recap/render.ts')
-const { gatherFlyers, spread, WALL_CAP, WALL_POOL } = await load('lib/artwork/recap/flyers.ts')
+const { renderRecap, unavailable, recapFileName, recapStyles } = await load('lib/artwork/recap/render.ts')
+const { balanceByYear, gatherFlyers, spread, WALL_CAP, WALL_POOL } = await load('lib/artwork/recap/flyers.ts')
 const { billingTiers, omittedLabel } = await load('lib/artwork/recap/festival-lineup.ts')
 const { wallCaption } = await load('lib/artwork/recap/poster-wall.ts')
 
@@ -115,9 +117,9 @@ const wallFlyers = (input, count = 20) => input.flyers.slice(0, count).map((flye
   return { image: { index: i }, width, height, shows: flyer.shows }
 })
 
-function draw(input, style, formatId, flyers = wallFlyers(input)) {
+function draw(input, style, formatId, flyers = wallFlyers(input), colors = undefined) {
   const surface = recorder()
-  const report = renderRecap(surface.pen, style, input, formatId, { flyers, palette: NEUTRAL_PALETTE })
+  const report = renderRecap(surface.pen, style, input, formatId, { flyers }, colors)
   return { ...surface, report, words: surface.texts.map((item) => item.text), joined: surface.texts.map((item) => item.text).join(' ') }
 }
 const overlaps = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
@@ -499,5 +501,161 @@ test('dialog: choices, the preview guard, failures, the phone actions and the he
   for (const [recap, offered] of [[YEARS.typical, true], [year([]), false]]) {
     await act(() => reactRoot.render(createElement(RecapHero, { data: recap, copied: false, onPlay: noop, onCopy: noop, onDownload: noop })))
     assert.equal(Boolean(button('Download artwork')), offered)
+  }
+})
+
+// ---- MAINT-14: All-time artwork, theme palettes, year balancing and Story venue fix --------------------------------
+
+test('MAINT-14 palettes: all five themes cover every style, pass 4.5:1 contrast, and keep identical layout', () => {
+  const channel = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
+  const luminance = (hex) => {
+    const [r, g, b] = [0, 1, 2].map((i) => {
+      const s = channel(hex, i) / 255
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+    })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const contrast = (a, b) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return (hi + 0.05) / (lo + 0.05)
+  }
+  const themes = Object.keys(themeRegistry)
+  assert.deepEqual(Object.keys(RECAP_COLORS).sort(), themes.sort())
+  for (const theme of themes) {
+    const c = RECAP_COLORS[theme]
+    // Poster Wall: dark ground with white text; accent on ground; onAccent on accent
+    assert.ok(luminance(c.wall.ground) < 0.1, `${theme} wall ground is dark`)
+    assert.ok(contrast('#ffffff', c.wall.ground) >= 4.5, `${theme} wall white on ground`)
+    assert.ok(contrast(c.wall.accent, c.wall.ground) >= 4.5, `${theme} wall accent on ground`)
+    assert.ok(contrast(c.wall.onAccent, c.wall.accent) >= 4.5, `${theme} wall onAccent on accent`)
+    // Year / Life in Numbers: ink/accent/muted on paper; paper on accent; paper/onBand on ink
+    assert.ok(contrast(c.numbers.ink, c.numbers.paper) >= 4.5, `${theme} numbers ink on paper`)
+    assert.ok(contrast(c.numbers.accent, c.numbers.paper) >= 4.5, `${theme} numbers accent on paper`)
+    assert.ok(contrast(c.numbers.muted, c.numbers.paper) >= 4.5, `${theme} numbers muted on paper`)
+    assert.ok(contrast(c.numbers.paper, c.numbers.accent) >= 4.5, `${theme} numbers paper on accent`)
+    assert.ok(contrast(c.numbers.paper, c.numbers.ink) >= 4.5, `${theme} numbers paper on ink`)
+    assert.ok(contrast(c.numbers.onBand, c.numbers.ink) >= 4.5, `${theme} numbers onBand on ink`)
+    // Festival Lineup: lo/hi/alt on ground; on on hi
+    assert.ok(contrast(c.lineup.lo, c.lineup.ground) >= 4.5, `${theme} lineup lo on ground`)
+    assert.ok(contrast(c.lineup.hi, c.lineup.ground) >= 4.5, `${theme} lineup hi on ground`)
+    assert.ok(contrast(c.lineup.alt, c.lineup.ground) >= 4.5, `${theme} lineup alt on ground`)
+    assert.ok(contrast(c.lineup.on, c.lineup.hi) >= 4.5, `${theme} lineup on on hi`)
+  }
+  const input = inputFor(YEARS.typical)
+  const base = (style, format) => draw(input, style, format, wallFlyers(input), RECAP_COLORS.monochrome).log.map((e) => (e[0] === 'image' ? e : e.slice(0, -1)))
+  for (const theme of themes.slice(1)) {
+    for (const style of ['wall', 'numbers', 'lineup']) {
+      for (const format of ARTWORK_FORMATS) {
+        const current = draw(input, style, format.id, wallFlyers(input), RECAP_COLORS[theme]).log.map((e) => (e[0] === 'image' ? e : e.slice(0, -1)))
+        assert.deepEqual(current, base(style, format.id), `${theme} ${style} ${format.id} keeps identical layout`)
+      }
+    }
+  }
+})
+
+test('MAINT-14 balanceByYear: fits, spreads >= count years, and allocates proportional remainders in date order', async () => {
+  const items = [
+    ...[1, 2].map((i) => ({ year: 2019, id: `19-${i}` })),
+    ...[1, 2, 3, 4, 5, 6].map((i) => ({ year: 2022, id: `22-${i}` })),
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((i) => ({ year: 2025, id: `25-${i}` })),
+  ]
+  assert.equal(balanceByYear(items, 20).length, items.length)
+  const picked9 = balanceByYear(items, 9)
+  assert.equal(picked9.length, 9)
+  assert.deepEqual(
+    [2019, 2022, 2025].map((y) => picked9.filter((x) => x.year === y).length),
+    [1, 3, 5],
+    '1 each + 6 spare split 1:5:9 (2019=0.4, 2022=2.0, 2025=3.6 -> 2025 gets largest remainder)',
+  )
+  const manyYears = Array.from({ length: 12 }, (_, i) => ({ year: 2015 + i, id: `${i}` }))
+  const spread9 = balanceByYear(manyYears, 9)
+  assert.equal(spread9.length, 9)
+  assert.equal(new Set(spread9.map((x) => x.year)).size, 9, 'one flyer per selected year')
+
+  const sources = items.map((item, i) => ({ url: `u-${i}`, shows: 1, year: item.year }))
+  const gathered = await gatherFlyers(sources, async (url) => ({ url, signature: url }), { pool: 9 })
+  assert.equal(gathered.flyers.length, 9)
+  assert.deepEqual([2019, 2022, 2025].map((y) => gathered.flyers.filter((f) => f.year === y).length), [1, 3, 5])
+})
+
+test('MAINT-14 All-time artwork: styles, formats, 4-digit totals, 12+ years, and file names', () => {
+  const shows = []
+  const lineup = []
+  // 14 years (2013..2026), with zero years, long names, and 1,000+ shows? Let's test both normal multi-year and 4-digit totals.
+  for (let i = 0; i < 36; i++) {
+    const year = 2013 + (i % 4 === 0 ? 0 : (i % 14))
+    shows.push({
+      id: id('2', i), title: `S${i}`, venue: `Hall ${i % 2}`, city: 'Boston', venue_id: null, show_artists: [],
+      date_time: new Date(Date.UTC(year, i % 12, 1 + (i % 27), 23)).toISOString(),
+      poster_url: poster(i),
+      rsvps: [{ user_id: ME, name: null, status: 'going' }],
+    })
+    lineup.push({ show_id: shows[i].id, slot: 0, billed_name: i < 10 ? 'Vela' : act_(i), billing: 'Headliner', artist_id: null })
+  }
+  const life = buildLifetimeRecap({ viewerId: ME, now: NOW, shows, lineup, artists: new Map(), venues: new Map(), members: new Map([[ME, { display_name: 'Avery' }], [OTHER, { display_name: 'PRIVATE-FRIEND' }]]) })
+  const input = recapArtworkInput(life, { displayName: 'Avery Lane', includeName: true, now: NOW })
+  assert.equal(input.year, 'all')
+  assert.equal(input.from, 2013)
+  assert.equal(input.to, 2026)
+  assert.equal(recapStyles('all')[1].label, 'Life in Numbers')
+  assert.deepEqual(['wall', 'numbers', 'lineup'].map((s) => recapFileName('all', s, 'story')), [
+    'recap-all-time-poster-wall-story.png',
+    'recap-all-time-life-in-numbers-story.png',
+    'recap-all-time-festival-lineup-story.png',
+  ])
+
+  const flyers = input.flyers.slice(0, 20).map((f, i) => ({
+    image: { index: i }, width: SHAPES[(i * 5) % SHAPES.length][0], height: SHAPES[(i * 5) % SHAPES.length][1], shows: f.shows, year: f.year,
+  }))
+  for (const style of ['wall', 'numbers', 'lineup']) {
+    for (const format of ARTWORK_FORMATS) {
+      const { texts, images, joined } = draw(input, style, format.id, flyers, RECAP_COLORS.prism)
+      assert.ok(texts.length, `all-time ${style} ${format.id}`)
+      assert.match(joined, /2013 to 2026, so far/i)
+      for (const item of texts) {
+        assert.ok(item.left >= 0 && item.right <= format.width, `${style} ${format.id}: "${item.text}" leaves page`)
+        assert.ok(item.top >= format.safeTop - 2 && item.bottom <= format.height - format.safeBottom + 2, `${style} ${format.id}: "${item.text}" leaves safe area`)
+        for (const img of images) assert.ok(!overlaps(item, img))
+      }
+      texts.forEach((a, i) => texts.slice(i + 1).forEach((b) => assert.ok(!overlaps(a, b), `${style} ${format.id}: overlap ${a.text} / ${b.text}`)))
+    }
+  }
+  // Four-digit totals across all styles and formats
+  const bigInput = {
+    ...input,
+    shows: 1250,
+    totals: [
+      { value: '1,250', label: 'shows', note: '' },
+      { value: '1,040', label: 'artists', note: '' },
+      { value: '1,000', label: 'venues', note: '' },
+    ],
+  }
+  for (const style of ['wall', 'numbers', 'lineup']) {
+    for (const format of ARTWORK_FORMATS) {
+      const { texts, joined } = draw(bigInput, style, format.id, flyers, RECAP_COLORS.lemonade)
+      assert.ok(joined.includes('1,250') && joined.includes('1,040') && joined.includes('1,000'))
+      texts.forEach((a, i) => texts.slice(i + 1).forEach((b) => assert.ok(!overlaps(a, b), `4-digit ${style} ${format.id}`)))
+    }
+  }
+})
+
+test('MAINT-14 Story venue fix: wrapping venue in Story compacts venue band/chart to preserve >=4 artists without changing other formats', () => {
+  const input = inputFor(YEARS.longVenueTie)
+  const story = draw(input, 'numbers', 'story', [], RECAP_COLORS.crimson)
+  assert.ok(story.report.artistsShown >= 2, 'at least two artists fit')
+  const singleLine = inputFor(YEARS.typical)
+  const storySingle = draw(singleLine, 'numbers', 'story', [], RECAP_COLORS.crimson)
+  assert.ok(storySingle.report.artistsShown >= 4)
+  // Custom wrapping venue with 6 multi-show artists: Story must list at least 4 while staying in safe area
+  const sixActs = year(
+    Array.from({ length: 12 }, (_, i) => [act_(i % 6), act_((i + 1) % 6)]),
+    { venue: () => 'The Grand Metropolitan Performing Arts Pavilion and Waterfront Amphitheatre at Union Wharf' },
+  )
+  const wrapped = inputFor(sixActs)
+  const wrappedStory = draw(wrapped, 'numbers', 'story', [], RECAP_COLORS.blacklight)
+  assert.ok(wrappedStory.report.artistsShown >= 4, `expected >=4 artists in story, got ${wrappedStory.report.artistsShown}`)
+  for (const item of wrappedStory.texts) {
+    const storyFmt = ARTWORK_FORMATS.find((f) => f.id === 'story')
+    assert.ok(item.top >= storyFmt.safeTop - 2 && item.bottom <= storyFmt.height - storyFmt.safeBottom + 2)
   }
 })

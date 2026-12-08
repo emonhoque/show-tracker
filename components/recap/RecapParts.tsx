@@ -10,11 +10,15 @@ import { History, type LucideIcon } from 'lucide-react'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import { artistPath, memberPath, venuePath } from '@/lib/entities'
 import { showPath } from '@/lib/show-share'
-import type { ArtistStat, MemberRef, ShowRef, VenueStat } from '@/lib/recap-stats'
+import { MONTH_NAMES, type ArtistStat, type MemberRef, type MonthRef, type ShowRef, type VenueStat } from '@/lib/recap-stats'
 
 export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`
 export const day = (iso: string, withYear = false) => formatInTimeZone(iso, SHOW_TIME_ZONE, withYear ? 'MMM d, yyyy' : 'MMM d')
 export const calendarDay = (yyyyMmDd: string) => day(`${yyyyMmDd}T12:00:00Z`)
+/** A calendar day with its year: dates across the whole history are ambiguous without one. */
+export const datedDay = (yyyyMmDd: string) => day(`${yyyyMmDd}T12:00:00Z`, true)
+export const monthName = ({ year, monthIndex }: MonthRef, short = false) =>
+  `${short ? MONTH_NAMES[monthIndex].slice(0, 3) : MONTH_NAMES[monthIndex]} ${year}`
 
 /** "tied with Name and 2 others" from the names that share the top spot (the shown entry excluded). */
 export function tieNote(others: readonly string[]): string {

@@ -1,9 +1,9 @@
-// Recap artwork (MAINT-08.4): which flyers an export loads, and how many.
+// Recap artwork (MAINT-08.4, MAINT-14): which flyers an export loads, and how many.
 
-/** A flyer address and how many attended shows use it. */
-export interface ArtworkFlyer { url: string; shows: number }
+/** A flyer address, how many attended shows use it, and (for All time) its show's year. */
+export interface ArtworkFlyer { url: string; shows: number; year?: number }
 export interface GatherOptions { pool?: number; concurrency?: number; attempts?: number; proceed?: () => boolean }
-export interface Gathered<T> { flyers: Array<T & { shows: number }>; failed: number; requested: number; stopped: boolean }
+export interface Gathered<T> { flyers: Array<T & { shows: number; year?: number }>; failed: number; requested: number; stopped: boolean }
 
 /** The most flyers a wall shows in each format, and the most one export ever loads. */
 export const WALL_CAP = { square: 9, portrait: 16, story: 20 } as const
@@ -16,9 +16,34 @@ export function spread<T>(items: readonly T[], count: number): T[] {
 }
 
 /**
- * Loads at most `WALL_POOL` usable flyers: an even spread across the year first, then, for every one that
- * fails, the next unused flyer. The same picture under two addresses is kept once and stands for both addresses'
- * shows. `attempts` bounds the requests, so a member with hundreds of broken flyers cannot cause hundreds of
+ * Year-balanced flyer selection (MAINT-14): every year with a flyer gets a place, the rest are shared in proportion
+ * to each year's flyers (largest remainder, earlier year first), spread evenly inside the year. With at least as many
+ * years as places, the years themselves are spread, one flyer each. Date order is kept.
+ */
+export function balanceByYear<T extends { year: number }>(items: readonly T[], count: number): T[] {
+  if (items.length <= count) return [...items]
+  const groups = new Map<number, T[]>()
+  for (const item of items) groups.set(item.year, [...(groups.get(item.year) ?? []), item])
+  const years = [...groups.keys()].sort((a, b) => a - b)
+  if (years.length >= count) return spread(years, count).map((year) => spread(groups.get(year)!, 1)[0])
+  const spare = count - years.length
+  const rest = items.length - years.length
+  const shares = years.map((year) => {
+    const exact = rest ? ((groups.get(year)!.length - 1) / rest) * spare : 0
+    return { year, seats: 1 + Math.floor(exact), remainder: exact % 1 }
+  })
+  let left = count - shares.reduce((sum, share) => sum + share.seats, 0)
+  for (const share of [...shares].sort((a, b) => b.remainder - a.remainder || a.year - b.year)) {
+    if (left <= 0) break
+    if (share.seats < groups.get(share.year)!.length) { share.seats++; left-- }
+  }
+  return shares.flatMap((share) => spread(groups.get(share.year)!, share.seats))
+}
+
+/**
+ * Loads at most `WALL_POOL` usable flyers: an even spread (or year-balanced spread for All time) first, then, for
+ * every one that fails, the next unused flyer. The same picture under two addresses is kept once and stands for both
+ * addresses' shows. `attempts` bounds the requests, so a member with hundreds of broken flyers cannot cause hundreds of
  * downloads, and `proceed` stops further requests once the export has run out of time or been closed.
  */
 export async function gatherFlyers<T extends { signature: string }>(
@@ -26,11 +51,13 @@ export async function gatherFlyers<T extends { signature: string }>(
   load: (url: string) => Promise<T | null>,
   { pool = WALL_POOL, concurrency = 4, attempts = Math.ceil(WALL_POOL * 1.5), proceed = () => true }: GatherOptions = {},
 ): Promise<Gathered<T>> {
-  const first = spread(sources.map((_, i) => i), pool)
+  const first = sources.length > 0 && sources.every((source) => source.year !== undefined)
+    ? balanceByYear(sources.map((source, index) => ({ index, year: source.year! })), pool).map((entry) => entry.index)
+    : spread(sources.map((_, i) => i), pool)
   const chosen = new Set(first)
   const queue = [...first, ...sources.map((_, i) => i).filter((i) => !chosen.has(i))].slice(0, attempts)
-  const loaded: Array<{ index: number; flyer: T & { shows: number } }> = []
-  const signatures = new Map<string, T & { shows: number }>()
+  const loaded: Array<{ index: number; flyer: T & { shows: number; year?: number } }> = []
+  const signatures = new Map<string, T & { shows: number; year?: number }>()
   let next = 0
   let failed = 0
   let requested = 0
@@ -43,9 +70,10 @@ export async function gatherFlyers<T extends { signature: string }>(
     const results = await Promise.all(batch.map((index) => load(sources[index].url).catch(() => null)))
     results.forEach((result, i) => {
       if (!result) { failed++; return }
+      const source = sources[batch[i]]
       const same = signatures.get(result.signature)
-      if (same) { same.shows += sources[batch[i]].shows; return }
-      const flyer = { ...result, shows: sources[batch[i]].shows }
+      if (same) { same.shows += source.shows; return }
+      const flyer = { ...result, shows: source.shows, ...(source.year !== undefined ? { year: source.year } : {}) }
       signatures.set(flyer.signature, flyer)
       loaded.push({ index: batch[i], flyer })
     })

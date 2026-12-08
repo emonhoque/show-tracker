@@ -1,4 +1,5 @@
 import type { SecretArtwork } from '@/lib/achievements/image'
+import type { Milestone, RecapPeriod, TopMonth, TopYear, YearCount } from '@/lib/recap-stats'
 
 /**
  * Recap story types (Phase 8). Slides are built from the member's own Recap data (lib/recap-stats.ts) and their own
@@ -21,10 +22,11 @@ interface BaseSlide {
   durationMs?: number
 }
 
-/** Opening: the year in large type, the member's name and a one-line framing. */
+/** Opening: the year (or "All time") in large type, the member's name and a one-line framing. */
 export interface IntroSlide extends BaseSlide {
   kind: 'intro'
-  year: number
+  year: number | string
+  wordFigure?: boolean
   name: string
   headline: string
   subtext: string
@@ -44,6 +46,7 @@ export interface StatSlide extends BaseSlide {
 export interface ChartSlide extends BaseSlide {
   kind: 'chart'
   subtext?: string
+  byYear?: boolean
   data: Array<{ label: string; name: string; value: number; future?: boolean }>
 }
 
@@ -57,6 +60,7 @@ export interface SpotlightSlide extends BaseSlide {
   chip?: string
   imageUrl?: string | null
   round: boolean
+  frame?: 'flyer'
 }
 
 export interface ListSlide extends BaseSlide {
@@ -104,7 +108,8 @@ export type TextSlide = IntroSlide | StatSlide | OutroSlide
 
 /** Everything the story shows, taken from the member's own Recap and badges. */
 export interface StoryRecap {
-  year: number
+  year: RecapPeriod
+  currentYear?: number
   userName: string
   /** False for the current year so far. */
   complete: boolean
@@ -123,6 +128,14 @@ export interface StoryRecap {
   rank: { position: number; total: number; tiedWith: number } | null
   leaderboard: Array<{ key: string; displayName: string; totalShows: number; rank: number; isCurrentUser: boolean }>
   badges: StoryBadge[]
+  /** Lifetime fields (present when `year === 'all'`). */
+  firstShow?: { title: string; venue: string; dateTime: string; poster: string | null } | null
+  milestones?: Milestone[]
+  years?: YearCount[]
+  activeYears?: number
+  busiestYear?: TopYear | null
+  lifetimeBusiestMonth?: TopMonth | null
+  collection?: { awards: number; achievements: number; items: StoryBadge[] }
 }
 
 export type RecapStoryPlayerProps = {

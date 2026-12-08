@@ -84,19 +84,22 @@ function RankingList({ rows, ranked, label, unit, round, fallback, empty }: {
   )
 }
 
-const VIEWS: Array<{ value: 'all' | LineupPosition; label: string; empty: string }> = [
-  { value: 'all', label: 'All', empty: 'No artists this year' },
+const VIEWS: Array<{ value: 'all' | LineupPosition; label: string; none: string }> = [
+  { value: 'all', label: 'All', none: 'No artists' },
   ...LINEUP_POSITIONS.map((position) => ({
     value: position,
     label: position === 'Headliner' ? 'Headliners' : position,
-    empty: position === 'Headliner' ? 'No headliners this year' : position === 'Support' ? 'No support acts this year' : 'No local acts this year',
+    none: position === 'Headliner' ? 'No headliners' : position === 'Support' ? 'No support acts' : 'No local acts',
   })),
 ]
+/** What an empty list says: about the year, or about the whole history. */
+const emptyText = (none: string, allTime: boolean) => `${none} ${allTime ? 'recorded yet' : 'this year'}`
 
 /** Artists with the All, Headliners, Support and Local views. */
-export function ArtistRanking({ id, heading, ranking, unit, note, ranked = false }: {
+export function ArtistRanking({ id, heading, ranking, unit, note, ranked = false, allTime = false }: {
   id: string
   ranked?: boolean
+  allTime?: boolean
   heading: string
   ranking: readonly ArtistStat[]
   unit: (count: number) => string
@@ -127,16 +130,17 @@ export function ArtistRanking({ id, heading, ranking, unit, note, ranked = false
         unit={unit}
         round
         fallback={<Music />}
-        empty={current.empty}
+        empty={emptyText(current.none, allTime)}
       />
       {note && <p className="recap-footnote">{note}</p>}
     </section>
   )
 }
 
-export function VenueRanking({ id, heading, ranking, unit, note, ranked = false }: {
+export function VenueRanking({ id, heading, ranking, unit, note, ranked = false, allTime = false }: {
   id: string
   ranked?: boolean
+  allTime?: boolean
   heading: string
   ranking: readonly VenueStat[]
   unit: (count: number) => string
@@ -157,7 +161,7 @@ export function VenueRanking({ id, heading, ranking, unit, note, ranked = false 
         unit={unit}
         round={false}
         fallback={<MapPin />}
-        empty="No venues this year"
+        empty={emptyText('No venues', allTime)}
       />
       {note && <p className="recap-footnote">{note}</p>}
     </section>

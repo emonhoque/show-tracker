@@ -40,7 +40,7 @@ registerHooks({
   },
 })
 
-const { buildRecap, showAttendees, competitionRanks, rankArtists } = await import('../lib/recap-stats.ts')
+const { buildRecap, buildLifetimeRecap, availableYears, showAttendees, competitionRanks, rankArtists } = await import('../lib/recap-stats.ts')
 const { memberPath } = await import('../lib/entities.ts')
 const { toStoryRecap, buildRecapSlides, formatRecapSummary } = await import('../components/recap/stories/buildRecapSlides.ts')
 const { generateCopySummary, ordinal } = await import('../components/recap/stories/recapCopy.ts')
@@ -694,4 +694,157 @@ test('source: the Recap route reads no expense, ticket or badge table and keeps 
   assert.match(source, /Cache-Control', 'private, no-store'/)
   assert.match(source, /getAuthenticatedUser/)
   assert.doesNotMatch(source, /createSupabaseAdminClient|lib\/db/)
+})
+
+// ---- MAINT-14: All-Time Recap -------------------------------------------------------------------------------------
+
+const lifetime = (shows, { lineup = [], artists = [], venues = [], overrides = undefined, viewerId = ME, now = NOW } = {}) => buildLifetimeRecap({
+  viewerId, now, shows, lineup, overrides,
+  artists: new Map(artists.map((a) => [a.id, a])),
+  venues: new Map(venues.map((v) => [v.id, v])),
+  members,
+})
+
+test('MAINT-14 availableYears: Eastern years with started shows plus current year, newest first', () => {
+  const years = availableYears([
+    show(1, '2020-01-01T02:00:00Z', []), // Dec 31, 2019 9 PM EST -> 2019
+    show(2, '2024-05-01T01:00:00Z', []),
+    show(3, '2027-01-01T01:00:00Z', []), // future at NOW -> excluded
+  ], NOW)
+  assert.deepEqual(years, [2026, 2024, 2019])
+})
+
+test('MAINT-14 lifetime: cross-year streaks, breaks, back-to-back, zero years, milestones and ties', () => {
+  const shows = [
+    // 2023-12-31 9 PM EST -> 2023; 2024-01-01 9 PM EST -> 2024 (back-to-back across New Year!)
+    show(1, '2024-01-01T02:00:00Z', [going(ME)]), // Dec 31, 2023
+    show(2, '2024-01-02T02:00:00Z', [going(ME)]), // Jan 1, 2024
+    show(3, '2024-02-10T01:00:00Z', [going(ME)]), // Feb 2024 -> 3-month streak (Dec 2023 - Feb 2024)
+    // 2025 has zero shows for ME, but OTHER attends one
+    show(4, '2025-06-10T01:00:00Z', [going(OTHER)]),
+    // Second 3-month streak in 2025-11 to 2026-01 (tied with Dec 2023 - Feb 2024!)
+    show(5, '2025-11-10T01:00:00Z', [going(ME)]),
+    show(6, '2025-12-10T01:00:00Z', [going(ME)]),
+    show(7, '2026-01-10T01:00:00Z', [going(ME)]),
+    show(8, '2026-01-12T01:00:00Z', [going(ME)]), // Jan 2026 has 2 shows -> busiest month
+  ]
+  const data = lifetime(shows, {
+    now: new Date('2026-06-15T16:00:00Z'),
+    lineup: [line(1, 0, 'Nova', aid(1)), line(5, 0, 'Nova', aid(1)), line(7, 0, 'Nova', aid(1))],
+    artists: [{ id: aid(1), artist_name: 'Nova', disambiguation: null, image_url: SPOTIFY_IMAGE }],
+  })
+  assert.equal(data.year, 'all')
+  assert.equal(data.currentYear, 2026)
+  assert.deepEqual(data.personal.years, [
+    { year: 2023, count: 1 },
+    { year: 2024, count: 2 },
+    { year: 2025, count: 2 },
+    { year: 2026, count: 2 },
+  ])
+  assert.equal(data.personal.activeYears, 4)
+  // 2024, 2025, 2026 each have 2 shows -> earliest (2024) named, 2025 and 2026 in ties
+  assert.deepEqual(data.personal.busiestYear, { year: 2024, count: 2, ties: [2025, 2026] })
+  // Jan 2026 has 2 shows (never combined with Jan 2024)
+  assert.deepEqual(data.personal.busiestMonth, { year: 2026, monthIndex: 0, count: 2, ties: [] })
+  assert.deepEqual(data.personal.streak, {
+    months: 3, from: { year: 2023, monthIndex: 11 }, to: { year: 2024, monthIndex: 1 }, tiedWith: 1,
+  })
+  assert.equal(data.personal.backToBack.count, 1)
+  assert.deepEqual(data.personal.backToBack.runs, [['2023-12-31', '2024-01-01']])
+  assert.ok(data.personal.longestGap.days > 600, 'break crosses 2024 -> 2025')
+  assert.deepEqual(data.personal.milestones.map((m) => [m.n, m.show.id]), [[1, sid(1)], [5, sid(6)]])
+  assert.equal(data.personal.artists.unique.total, 1, 'cross-year artist deduplicated')
+  assert.equal(data.personal.artists.ranking[0].count, 3)
+  assert.ok(!('avgPerMonth' in data.personal))
+  assert.ok(!('monthsCovered' in data))
+  // Community includes 2025 zero-show for ME, and yearlyData spans 2023..2026
+  assert.deepEqual(data.community.years.map((y) => y.year), [2023, 2024, 2025, 2026])
+  assert.equal(data.community.biggestStreak.streak, 3)
+})
+
+test('MAINT-14 lifetime: zero years included, selections, same-name artists and leaderboard tie-break', () => {
+  const shows = [
+    show(1, '2022-05-01T23:00:00Z', [going(ME), going(OTHER)]),
+    show(2, '2022-05-02T23:00:00Z', [going(OTHER)]),
+    show(3, '2024-03-01T01:00:00Z', [going(ME)]),
+    show(4, '2024-04-01T01:00:00Z', [going(OTHER)]),
+  ]
+  const overrides = new Map([[sid(3), new Map([[ME, []]])]]) // ME explicitly saw nobody at show 3
+  const data = lifetime(shows, {
+    lineup: [
+      line(1, 0, 'Echo', aid(1)),
+      line(3, 0, 'Echo', aid(2)),
+    ],
+    artists: [
+      { id: aid(1), artist_name: 'Echo', disambiguation: 'Band', image_url: null },
+      { id: aid(2), artist_name: 'Echo', disambiguation: 'DJ', image_url: null },
+    ],
+    overrides,
+  })
+  assert.deepEqual(data.personal.years, [
+    { year: 2022, count: 1 }, { year: 2023, count: 0 }, { year: 2024, count: 1 }, { year: 2025, count: 0 }, { year: 2026, count: 0 },
+  ])
+  assert.equal(data.personal.activeYears, 2)
+  assert.equal(data.personal.artists.unique.total, 1, 'explicit empty selection on show 3 excludes Echo DJ')
+  assert.equal(data.personal.artists.ranking[0].disambiguation, 'Band')
+  // Leaderboard: OTHER has 3 shows (1st), ME has 2 shows (2nd)
+  assert.deepEqual(data.community.leaderboard.map((e) => [e.displayName, e.totalShows, e.mostActiveMonthCount, e.rank]), [
+    ['Blake', 3, 2, 1],
+    ['Avery', 2, 1, 2],
+  ])
+  // Privacy: no financial or badge keys in LifetimeRecap
+  const keys = new Set()
+  const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') for (const [k, inner] of Object.entries(v)) { keys.add(k); walk(inner) } }
+  walk(data)
+  for (const key of keys) assert.doesNotMatch(key, /cost|spend|amount|price|ticket|badge|email|auth|role|admin/i, key)
+})
+
+test('MAINT-14 lifetime story & summary: slides, milestones, yearly badges xN, and no financial data', async () => {
+  const { toAwards } = await import('../lib/achievements/present.ts')
+  const { blobHostForStore, TRUSTED_BLOB_STORE_IDS } = await import('../lib/blob-store.ts')
+  const host = blobHostForStore(TRUSTED_BLOB_STORE_IDS[0])
+  const shows = Array.from({ length: 6 }, (_, i) =>
+    show(i + 1, `${2023 + Math.floor(i / 2)}-${i % 2 === 0 ? '03' : '04'}-10T01:00:00Z`, [going(ME), going(OTHER)], {
+      venue_id: vid(1),
+      poster_url: `https://${host}/posters/m${i}.jpg`,
+    }),
+  )
+  const data = lifetime(shows, {
+    lineup: [line(1, 0, 'Nova', aid(1)), line(2, 0, 'Nova', aid(1)), line(3, 0, 'Ash', aid(2))],
+    artists: [
+      { id: aid(1), artist_name: 'Nova', disambiguation: null, image_url: SPOTIFY_IMAGE },
+      { id: aid(2), artist_name: 'Ash', disambiguation: null, image_url: null },
+    ],
+    venues: [{ id: vid(1), name: 'The Hall', city: 'Boston', image_url: null }],
+  })
+  const awards = toAwards([
+    { badge_key: 'first_show', scope_year: null, unlocked_at: '2023-03-10T01:00:00Z' },
+    { badge_key: 'shows_5', scope_year: null, unlocked_at: '2025-03-10T01:00:00Z' },
+    { badge_key: 'yearly_warrior', scope_year: 2023, unlocked_at: '2023-12-31T01:00:00Z' },
+    { badge_key: 'yearly_warrior', scope_year: 2024, unlocked_at: '2024-12-31T01:00:00Z' },
+    { badge_key: 'merch_big_spender', scope_year: 2024, unlocked_at: '2024-06-01T01:00:00Z' },
+  ])
+  const story = toStoryRecap(data, { id: ME, displayName: 'Avery' }, awards)
+  assert.equal(story.year, 'all')
+  const slides = buildRecapSlides(story)
+  assert.deepEqual(slides.map((s) => s.id), [
+    'intro', 'total-shows', 'first-show', 'milestones', 'years', 'top-artist', 'top-artists', 'top-venue', 'badges', 'comparison', 'outro',
+  ])
+  assert.equal(slides[0].wordFigure, true)
+  assert.equal(slides[0].year, 'All time')
+  assert.equal(slides[2].frame, 'flyer')
+  assert.equal(slides[3].items.length, 1, '5th show milestone beyond 1st')
+  assert.equal(slides[4].byYear, true)
+  const badgesSlide = slides.find((s) => s.id === 'badges')
+  assert.ok(badgesSlide.items.some((i) => i.name === 'Year Warrior ×2'))
+  assert.ok(!badgesSlide.items.some((i) => /spender/i.test(i.name)))
+  const outro = slides.at(-1)
+  assert.equal(outro.title, 'The story so far')
+  assert.deepEqual(outro.facts.slice(-2), [{ label: 'Busiest year', value: '2023' }, { label: 'Since', value: '2023' }])
+
+  const summary = formatRecapSummary(story)
+  assert.match(summary, /^My all-time concert recap, so far \(since March 2023\):/)
+  assert.match(summary, /I went to 6 shows\n/)
+  assert.match(summary, /Busiest year: 2023 \(tied\)/)
+  assert.doesNotMatch(summary, /avg|\/month|\$|spend|badge/i)
 })

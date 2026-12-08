@@ -117,6 +117,9 @@ export function validateNotes(notes: string): ValidationResult {
   return { isValid: true, sanitizedValue: sanitized }
 }
 
+/** The earliest year a show may be dated, so that a mistyped year cannot stretch the Recap's history (MAINT-14). */
+export const FIRST_SHOW_YEAR = 2000
+
 // Validate date format
 export function validateDate(date: string): ValidationResult {
   if (!date) {
@@ -128,6 +131,9 @@ export function validateDate(date: string): ValidationResult {
     return { isValid: false, error: 'Enter a valid date' }
   }
   
+  if (dateObj.getUTCFullYear() < FIRST_SHOW_YEAR) {
+    return { isValid: false, error: `Date cannot be before ${FIRST_SHOW_YEAR}` }
+  }
   
   // Check if date is not too far in the future (more than 2 years)
   const twoYearsFromNow = new Date()

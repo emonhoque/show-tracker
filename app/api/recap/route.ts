@@ -4,8 +4,9 @@ import { evaluateAndUnlockBadges } from '@/lib/badges'
 import { idChunks as chunks, readAll, readLineups, readShowRsvps, readAttendanceMembers, readOverrides, rsvpsByShow, logStatisticsError } from '@/lib/statistics-read'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
 import {
+  availableYears,
+  buildLifetimeRecap,
   buildRecap,
-  FIRST_RECAP_YEAR,
   showAttendees,
   type RecapArtistRow,
   type RecapMemberRow,
@@ -16,13 +17,15 @@ import {
 export type { RecapData } from '@/lib/recap-stats'
 
 /**
- * GET /api/recap?year=YYYY — the signed-in member's Recap for one Eastern calendar year (Phase 8).
+ * GET /api/recap?year=YYYY|all — the signed-in member's Recap for one Eastern calendar year (Phase 8), or for every
+ * show recorded (MAINT-14).
  *
- * Reads only through the member's session (RLS applies): the year's started shows with their RSVPs, then, for the
+ * Reads only through the member's session (RLS applies): the period's started shows with their RSVPs, then, for the
  * shows someone attended, their normalized lineup, the artist and venue identities those reference and the attendees'
- * profiles (display name, username, avatar). Every read is bounded by the year and batched (no per-show query).
- * Statistics are computed in lib/recap-stats.ts. Nothing financial, ticket- or badge-related is read or returned:
- * spending comes from the owner-only /api/costs/summary and badges from the owner-only /api/badges.
+ * profiles (display name, username, avatar). Every read is paged and batched (no per-show query). `availableYears`
+ * lists the years that have a started show, plus the current one. Statistics are computed in lib/recap-stats.ts.
+ * Nothing financial, ticket- or badge-related is read or returned: spending comes from the owner-only
+ * /api/costs/summary and badges from the owner-only /api/badges.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -33,19 +36,30 @@ export async function GET(request: NextRequest) {
 
     const now = new Date()
     const currentYear = showYear(now)
-    const year = parseInt(new URL(request.url).searchParams.get('year') || currentYear.toString())
-    if (isNaN(year) || year < FIRST_RECAP_YEAR || year > currentYear) {
+    const param = new URL(request.url).searchParams.get('year') || currentYear.toString()
+    const year = param === 'all' ? param : Number(param)
+    // The bounds only reject malformed input; no recorded year is excluded.
+    if (year !== 'all' && !(Number.isInteger(year) && year >= 1900 && year <= currentYear)) {
       return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
     }
 
     // The Eastern calendar year as explicit instants, ended at `now`: an upcoming Going show is not attended (B-44).
-    const { start: yearStart, end: yearEnd } = showYearBounds(year)
-    const windowEnd = now < yearEnd ? now : yearEnd
+    // All time has no lower bound.
+    const bounds = year === 'all' ? null : showYearBounds(year)
+    const windowEnd = bounds && bounds.end < now ? bounds.end : now
 
-    const shows = await readAll<RecapShowRow>((from, to) => supabase.from('shows')
-      .select('id, title, date_time, venue, city, venue_id, show_artists, poster_url', { count: 'exact' })
-      .gte('date_time', yearStart.toISOString()).lt('date_time', windowEnd.toISOString())
-      .order('date_time').order('id').range(from, to), (row) => row.id)
+    const shows = await readAll<RecapShowRow>((from, to) => {
+      const query = supabase.from('shows')
+        .select('id, title, date_time, venue, city, venue_id, show_artists, poster_url', { count: 'exact' })
+      const bounded = bounds ? query.gte('date_time', bounds.start.toISOString()) : query
+      return bounded.lt('date_time', windowEnd.toISOString()).order('date_time').order('id').range(from, to)
+    }, (row) => row.id)
+    // The dates alone of every started show, for the period list. All time has them already.
+    const dated = bounds
+      ? await readAll<{ id: string; date_time: string }>((from, to) => supabase.from('shows')
+        .select('id, date_time', { count: 'exact' }).lt('date_time', now.toISOString())
+        .order('date_time').order('id').range(from, to), (row) => row.id)
+      : shows
     const showIds = shows.map((show) => show.id)
     const rsvps = await readShowRsvps(supabase, showIds)
     const byShow = rsvpsByShow(rsvps)
@@ -74,8 +88,7 @@ export async function GET(request: NextRequest) {
       artistRows.push(...rows)
     }
 
-    const recap = buildRecap({
-      year,
+    const input = {
       viewerId: user.id,
       now,
       shows,
@@ -84,14 +97,18 @@ export async function GET(request: NextRequest) {
       artists: new Map(artistRows.map((row) => [row.id, row])),
       venues: new Map(venueRows.map((row) => [row.id, row])),
       members: members as ReadonlyMap<string, RecapMemberRow>,
-    })
+    }
+    const recap = year === 'all' ? buildLifetimeRecap(input) : buildRecap({ ...input, year })
 
-    // Fire-and-forget badge evaluation scoped to the recap year (insert-only; never revokes, B-47).
-    evaluateAndUnlockBadges(user.id, [year], now, 'recap').catch((err) =>
-      console.error('[badges] async eval in recap failed:', err),
-    )
+    // Fire-and-forget badge evaluation scoped to the recap year (insert-only; never revokes, B-47). All time starts
+    // none: the page's own /api/badges load already evaluates every year (MAINT-14, DEC-260).
+    if (year !== 'all') {
+      evaluateAndUnlockBadges(user.id, [year], now, 'recap').catch((err) =>
+        console.error('[badges] async eval in recap failed:', err),
+      )
+    }
 
-    const response = NextResponse.json(recap)
+    const response = NextResponse.json({ ...recap, availableYears: availableYears(dated, now) })
     response.headers.set('Cache-Control', 'private, no-store')
     return response
   } catch (error) {

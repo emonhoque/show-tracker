@@ -1,22 +1,13 @@
-// Recap artwork (MAINT-08.4), "My Festival Lineup": the member's year billed as a festival. Billing is attendance
-// frequency and nothing else. Artists seen equally often share a tier, a size and a colour, and names are omitted only
-// from the bottom of the bill, always counted.
+// Recap artwork (MAINT-08.4, MAINT-14), "My Festival Lineup": billed as a festival using the selected theme's
+// Recap palette. Billing is attendance frequency and nothing else. Artists seen equally often share a tier, a size
+// and a colour, and names are omitted only from the bottom of the bill, always counted.
 import { drawBlock, fitBlock, setType, wrap, write, type Block, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'
+import type { LineupColors } from './colors'
 import type { ArtworkArtist, RecapArtworkInput } from './input'
 import {
-  bottomOf, brand, fit, measure, number, owner, PAD, rect, soFar, upper, widthOf, type Report,
+  bottomOf, brand, fit, measure, number, owner, PAD, periodLine, rect, soFar, upper, widthOf, type Report,
 } from './kit'
-
-/** One colorway per year. `hi` fills the masthead; every text pair is 4.5:1 or better. */
-export const FESTIVAL_WAYS = [
-  { id: 'plum', ground: '#2a0b3a', hi: '#ffb21c', lo: '#fff4e6', alt: '#ff8fb6', on: '#2a0b3a' },
-  { id: 'lagoon', ground: '#05313a', hi: '#4af0c4', lo: '#f1fffb', alt: '#ffd166', on: '#05313a' },
-  { id: 'cream', ground: '#f5ead3', hi: '#b5220b', lo: '#1a140f', alt: '#1740b8', on: '#fff6e6' },
-  { id: 'midnight', ground: '#0f1133', hi: '#cbff3f', lo: '#ffffff', alt: '#9db2ff', on: '#0f1133' },
-] as const
-export type FestivalWay = (typeof FESTIVAL_WAYS)[number]
-export const festivalFor = (year: number): FestivalWay => FESTIVAL_WAYS[year % FESTIVAL_WAYS.length]
 
 /**
  * Each size's own type. `max` and `min` are the five billing tiers, top first; the last `min` is the smallest a name
@@ -291,7 +282,7 @@ function plan(billing: Billing, lineup: readonly ArtworkArtist[], room: number):
 export const omittedLabel = (count: number) => `+${number(count)} more ${count === 1 ? 'artist' : 'artists'}`
 
 /** A rule on each side of a short label: the festival poster's day heading, here a frequency. */
-function divider(pen: Pen, type: Type, text: string, centre: number, top: number, width: number, way: FestivalWay) {
+function divider(pen: Pen, type: Type, text: string, centre: number, top: number, width: number, way: LineupColors) {
   const block = fit(pen, upper(text), { width: width - 160, weight: 900, max: type.head, min: type.head, tracking: 0.16 })
   const textWidth = measure(pen, block.lines[0], 900, block.size, 0.16)
   const mid = top + type.divider / 2
@@ -302,13 +293,15 @@ function divider(pen: Pen, type: Type, text: string, centre: number, top: number
 }
 
 /** A compact title block, so the bill itself gets the page. */
-function masthead(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: FestivalWay) {
+function masthead(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: LineupColors) {
   const type = TYPE[format.id]
   const width = format.width - PAD * 2
   const centre = format.width / 2
+  const allTime = input.year === 'all'
   const who = fit(pen, upper(`${owner(input)} lineup`), { width, weight: 900, max: type.who, min: 28, floor: 24, lines: 2, tracking: 0.12 })
-  const year = fit(pen, String(input.year), { width, weight: 900, max: type.year, min: 90, tracking: -0.035, leading: 0.82 })
-  const period = input.complete ? null : fit(pen, upper(soFar(input)), { width, weight: 700, max: 24, min: 24, tracking: 0.1 })
+  const year = fit(pen, allTime ? 'ALL TIME' : String(input.year), { width, weight: 900, max: type.year, min: 90, tracking: -0.035, leading: 0.82 })
+  const periodText = allTime ? periodLine(input) : input.complete ? '' : soFar(input)
+  const period = periodText ? fit(pen, upper(periodText), { width, weight: 700, max: 24, min: 24, tracking: 0.1 }) : null
   const bottom = format.safeTop + who.height + 8 + year.height + (period ? period.height + 10 : 0) + 20
   rect(pen, 0, 0, format.width, bottom, way.hi)
   let y = drawBlock(pen, who, centre, format.safeTop, way.on, 'center')
@@ -318,7 +311,7 @@ function masthead(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way
 }
 
 /** Totals under a rule, then the brand. One line each, except on a story, which has the height for two. */
-function footer(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: FestivalWay) {
+function footer(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: LineupColors) {
   const stats = input.totals
   const width = format.width - PAD * 2
   const column = width / stats.length
@@ -369,8 +362,7 @@ function footer(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: 
   return top
 }
 
-export function drawFestivalLineup(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat): Report {
-  const way = festivalFor(input.year)
+export function drawFestivalLineup(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: LineupColors): Report {
   const { ctx } = pen
   const type = TYPE[format.id]
   const width = format.width - PAD * 2

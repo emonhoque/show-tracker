@@ -1,7 +1,7 @@
-// Recap artwork (MAINT-08.4): the only data a layout receives. Everything is copied from the member's own
-// RecapData.personal (lib/recap-stats.ts): no statistic is recalculated. Community figures, rank, badges, spending,
-// ids, show titles and artist photos are not part of the type, so no layout can draw them.
-import type { RecapData } from '../../recap-stats'
+// Recap artwork (MAINT-08.4, MAINT-14): the only data a layout receives. Everything is copied from the member's
+// own Recap (lib/recap-stats.ts): no statistic is recalculated. Community figures, rank, badges, spending, ids, show
+// titles and artist photos are not part of the type, so no layout can draw them.
+import { isLifetime, type AnyRecap, type PersonalFigures, type RecapPeriod, type YearCount } from '../../recap-stats'
 import type { ArtworkFlyer } from './flyers'
 
 export interface ArtworkArtist { name: string; count: number }
@@ -10,8 +10,8 @@ export interface ArtworkVenue { name: string; count: number }
 export interface ArtworkStat { value: string; label: string; note: string }
 
 export interface RecapArtworkInput {
-  year: number
-  /** False for the year so far. */
+  year: RecapPeriod
+  /** False for the year so far and for All time. */
   complete: boolean
   /** "December 6" for the year so far (Eastern); '' for a finished year. */
   through: string
@@ -22,13 +22,17 @@ export interface RecapArtworkInput {
   /** Shows, then artists, then venues; a figure of zero is left out. */
   totals: ArtworkStat[]
   monthly: number[]
-  /** Every artist of the year in the Recap's own order (lib/attendance-order.ts). No rank: counts only. */
+  /** Every artist of the period in the Recap's own order (lib/attendance-order.ts). No rank: counts only. */
   lineup: ArtworkArtist[]
   /** Every venue sharing first place, in the Recap's own order. */
   topVenues: ArtworkVenue[]
   /** Flyers of attended shows, oldest first, each address once. */
   flyers: ArtworkFlyer[]
   showsWithFlyer: number
+  /** Lifetime fields (present only when `year === 'all'`). */
+  from?: number
+  to?: number
+  years?: YearCount[]
 }
 
 export interface RecapArtworkOptions {
@@ -52,7 +56,7 @@ const count = (value: number, one: string, note = ''): ArtworkStat =>
   ({ value: value.toLocaleString('en-US'), label: value === 1 ? one : `${one}s`, note })
 
 /** The member's unified artist totals, copied from Recap without recalculating statistics. */
-function headline(me: RecapData['personal']): ArtworkStat[] {
+function headline(me: PersonalFigures): ArtworkStat[] {
   const stats = [count(me.totalShows, 'show')]
   if (me.artists.unique.total > 0) stats.push(count(me.artists.unique.total, 'artist'))
   if (me.venues.unique.total > 0) stats.push(count(me.venues.unique.total, 'venue'))
@@ -60,7 +64,7 @@ function headline(me: RecapData['personal']): ArtworkStat[] {
 }
 
 /** Null when there is nothing honest to draw: a Recap with no attended shows. */
-export function recapArtworkInput(recap: RecapData, options: RecapArtworkOptions): RecapArtworkInput | null {
+export function recapArtworkInput(recap: AnyRecap, options: RecapArtworkOptions): RecapArtworkInput | null {
   const me = recap.personal
   if (me.totalShows <= 0) return null
 
@@ -70,24 +74,58 @@ export function recapArtworkInput(recap: RecapData, options: RecapArtworkOptions
   const uses = new Map<string, number>()
   for (const artist of me.artists.ranking) uses.set(key(artist.name), (uses.get(key(artist.name)) ?? 0) + 1)
 
+  const lineup = me.artists.ranking.map((artist) => ({
+    name: tidy(artist.disambiguation && uses.get(key(artist.name))! > 1 ? `${artist.name} (${artist.disambiguation})` : artist.name),
+    count: artist.count,
+  })).filter((artist) => artist.name)
+  const topVenues = me.venues.ranking.filter((venue) => venue.count === me.venues.ranking[0].count)
+    .map((venue) => ({ name: tidy(venue.name), count: venue.count }))
+  const through = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric' }).format(options.now)
+  const name = options.includeName ? firstName(options.displayName) : null
+
+  if (isLifetime(recap)) {
+    const lifetime = recap.personal
+    const flyerShows = new Map<string, { shows: number; year: number }>()
+    for (const flyer of lifetime.flyers) {
+      const existing = flyerShows.get(flyer.url)
+      if (existing) existing.shows++
+      else flyerShows.set(flyer.url, { shows: 1, year: flyer.year })
+    }
+    const flyers: ArtworkFlyer[] = [...flyerShows].map(([url, info]) => ({ url, shows: info.shows, year: info.year }))
+    return {
+      year: 'all',
+      complete: false,
+      through,
+      monthsCovered: 0,
+      name,
+      shows: lifetime.totalShows,
+      totals: headline(lifetime),
+      monthly: [],
+      lineup,
+      topVenues,
+      flyers,
+      showsWithFlyer: flyers.reduce((sum, flyer) => sum + flyer.shows, 0),
+      from: lifetime.years[0].year,
+      to: recap.currentYear,
+      years: [...lifetime.years],
+    }
+  }
+
+  const annual = recap.personal
   const flyerShows = new Map<string, number>()
-  for (const url of me.flyers) flyerShows.set(url, (flyerShows.get(url) ?? 0) + 1)
-  const flyers = [...flyerShows].map(([url, shows]) => ({ url, shows }))
+  for (const url of annual.flyers) flyerShows.set(url, (flyerShows.get(url) ?? 0) + 1)
+  const flyers: ArtworkFlyer[] = [...flyerShows].map(([url, shows]) => ({ url, shows }))
   return {
     year: recap.year,
     complete: recap.complete,
-    through: recap.complete ? '' : new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric' }).format(options.now),
+    through: recap.complete ? '' : through,
     monthsCovered: recap.monthsCovered,
-    name: options.includeName ? firstName(options.displayName) : null,
-    shows: me.totalShows,
-    totals: headline(me),
-    monthly: [...me.monthlyCounts],
-    lineup: me.artists.ranking.map((artist) => ({
-      name: tidy(artist.disambiguation && uses.get(key(artist.name))! > 1 ? `${artist.name} (${artist.disambiguation})` : artist.name),
-      count: artist.count,
-    })).filter((artist) => artist.name),
-    topVenues: me.venues.ranking.filter((venue) => venue.count === me.venues.ranking[0].count)
-      .map((venue) => ({ name: tidy(venue.name), count: venue.count })),
+    name,
+    shows: annual.totalShows,
+    totals: headline(annual),
+    monthly: [...annual.monthlyCounts],
+    lineup,
+    topVenues,
     flyers,
     showsWithFlyer: flyers.reduce((sum, flyer) => sum + flyer.shows, 0),
   }

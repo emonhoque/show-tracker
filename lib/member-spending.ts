@@ -12,7 +12,8 @@ import type { ShowCost } from '@/lib/costs'
  * no RSVP without an expense is not listed. Expenses are never gated by RSVP, so removing a RSVP or
  * attendance leaves a show with expenses here, and removing its last expense (with no Going RSVP) removes
  * it. `statusByShow` still carries every RSVP status so a listed show with expenses is labelled correctly.
- * Annual attribution is by the show's date (no transaction dates).
+ * Annual attribution is by the show's date (no transaction dates). All time (MAINT-14) is every such show whatever
+ * its date, later years included.
  */
 
 export interface MemberShowRow {
@@ -29,13 +30,16 @@ export type MemberYear =
   | { ok: true; shows: MemberShowRow[]; statusByShow: Map<string, string>; costs: ShowCost[] }
   | { ok: false; message: string }
 
-/** Eastern calendar year for the request: the `year` parameter, or the current Eastern year. */
+/**
+ * Eastern calendar year for the request: the `year` parameter, or the current Eastern year. The bounds only reject
+ * malformed input; no recorded year is excluded (MAINT-14).
+ */
 export function requestedYear(param: string | null, now: Date): number | null {
-  const year = param ? parseInt(param) : showYear(now)
-  return isNaN(year) || year < 2020 || year > 2100 ? null : year
+  const year = param ? Number(param) : showYear(now)
+  return Number.isInteger(year) && year >= 1900 && year <= 2100 ? year : null
 }
 
-export async function fetchMemberYear(db: SupabaseClient, userId: string, year: number): Promise<MemberYear> {
+export async function fetchMemberYear(db: SupabaseClient, userId: string, year: number | 'all'): Promise<MemberYear> {
   try {
     const [rsvps, costs] = await Promise.all([
       readAll<{ show_id: string; status: string }>((from, to) => db.from('rsvps').select('show_id, status', { count: 'exact' }).eq('user_id', userId).order('show_id').range(from, to), (row) => row.show_id),
@@ -47,13 +51,14 @@ export async function fetchMemberYear(db: SupabaseClient, userId: string, year: 
     const showIds = [...new Set([...goingIds, ...allCosts.map((c) => c.show_id)])]
     if (showIds.length === 0) return { ok: true, shows: [], statusByShow, costs: [] }
 
-    const { start, end } = showYearBounds(year)
+    const bounds = year === 'all' ? null : showYearBounds(year)
     const rows: MemberShowRow[] = []
     for (const ids of idChunks(showIds)) {
-      rows.push(...await readAll<MemberShowRow>((from, to) => db.from('shows')
-        .select('id, title, date_time, venue, city, poster_url, show_artists', { count: 'exact' }).in('id', ids)
-        .gte('date_time', start.toISOString()).lt('date_time', end.toISOString())
-        .order('date_time').order('id').range(from, to), (row) => row.id))
+      rows.push(...await readAll<MemberShowRow>((from, to) => {
+        const query = db.from('shows').select('id, title, date_time, venue, city, poster_url, show_artists', { count: 'exact' }).in('id', ids)
+        const within = bounds ? query.gte('date_time', bounds.start.toISOString()).lt('date_time', bounds.end.toISOString()) : query
+        return within.order('date_time').order('id').range(from, to)
+      }, (row) => row.id))
     }
     rows.sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
     const inYear = new Set(rows.map((s) => s.id))

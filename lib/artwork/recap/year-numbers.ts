@@ -1,21 +1,15 @@
-// Recap artwork (MAINT-08.4), "Year in Numbers": an editorial spread. A colour block carries the year, the show count
-// leads the figures, then the shape of the year, who was seen most and where. Export colours ignore the app theme.
+// Recap artwork (MAINT-08.4, MAINT-14), "Year in Numbers" / "Life in Numbers": an editorial spread. A colour block
+// carries the period, the show count leads the figures, then the shape of the period, who was seen most and where,
+// using the selected theme's Recap palette.
 import { drawBlock, drawFlow, fitFlow, setType, write, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'
 import { MONTH_NAMES } from '../../recap-stats'
+import type { NumbersColors } from './colors'
 import type { RecapArtworkInput } from './input'
 import {
-  bottomOf, brand, fit, measure, number, owner, PAD, plural, rect, SHORT_MONTHS, soFar, upper, widthOf, type Report,
+  bottomOf, brand, fit, measure, number, owner, PAD, periodLine, plural, rect, SHORT_MONTHS, soFar, upper, widthOf,
+  type Report,
 } from './kit'
-
-/** One edition per year, so a year always exports the same way. Every text pair is 4.5:1 or better. */
-export const EDITIONS = [
-  { id: 'vermilion', paper: '#f4f1ea', ink: '#161311', accent: '#bf2c0c', muted: '#57524a', onBand: '#ff9674' },
-  { id: 'cobalt', paper: '#eef1f6', ink: '#0e1322', accent: '#1d3ccc', muted: '#4a5368', onBand: '#9fb2ff' },
-  { id: 'night', paper: '#131312', ink: '#f3efe6', accent: '#ffb52e', muted: '#b4ada0', onBand: '#7a4200' },
-] as const
-export type Edition = (typeof EDITIONS)[number]
-export const editionFor = (year: number): Edition => EDITIONS[year % EDITIONS.length]
 
 /** Each size's own proportions. A story is set larger, not stretched. */
 const SIZES = {
@@ -34,8 +28,12 @@ const SIZES = {
 } as const
 type Size = (typeof SIZES)[keyof typeof SIZES]
 
-/** Below this a month chart says nothing, so the names get the space instead. */
+/** Below this a chart says nothing, so the names get the space instead. */
 const CHART_FROM = 3
+/** In the Story format, keep room for at least four artists when a wrapping venue shrinks the band. */
+const STORY_ROWS = 4
+/** Venue type size and smallest chart height, tried in order until the list has its rows. */
+const STORY_COMPACT = [[44, 220], [36, 220], [36, 170]] as const
 
 interface Box { x: number; y: number; w: number; h: number }
 
@@ -46,23 +44,19 @@ const label = (pen: Pen, text: string, x: number, y: number, color: string, widt
  * Tied venues side by side in the band's own number of lines. When names are so long that not even one would fit
  * beside the count of the rest, the band grows by a line at a time rather than print a count with no venue.
  */
-function venueTieFlow(pen: Pen, names: string[], width: number, size: Size) {
-  let lines: number = size.venueLines
+function venueTieFlow(pen: Pen, names: string[], width: number, venueLines: number, venueTie: number) {
+  let lines = venueLines
   for (;;) {
     const flow = fitFlow(pen, names, {
-      width, weight: 900, max: size.venueTie, min: 28, maxHeight: lines * 28 * 1.3 + 1, leading: 1.3,
+      width, weight: 900, max: venueTie, min: 28, maxHeight: lines * 28 * 1.3 + 1, leading: 1.3,
       noun: 'venues', more: (omitted) => `+${number(omitted)} more ${plural(omitted, 'venue')}`,
     })
-    if (flow.omitted < names.length || lines >= size.venueLines + 3) return flow
+    if (flow.omitted < names.length || lines >= venueLines + 3) return flow
     lines++
   }
 }
 
-/**
- * The venue band across the foot. It runs to the edge, except on a story, where it ends just below its words so that
- * the space left for the platform's controls does not become a slab of colour.
- */
-function venueBand(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: Edition) {
+function venuePlan(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, venueMax: number) {
   const size = SIZES[format.id]
   const story = format.id === 'story'
   const bottom = bottomOf(format)
@@ -76,13 +70,24 @@ function venueBand(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, wa
   const heading = once ? (several ? 'One visit each' : 'Venue')
     : `Most visited  ·  ${number(count)} visits${several ? ' each' : ''}`
   const name = venues.length === 1
-    ? fit(pen, upper(venues[0].name), { width, weight: 900, max: size.venue, min: 30, floor: 24, lines: 3, tracking: -0.01, leading: 1.02 })
+    ? fit(pen, upper(venues[0].name), { width, weight: 900, max: venueMax, min: 30, floor: 24, lines: 3, tracking: -0.01, leading: 1.02 })
     : null
-  const tie = several ? venueTieFlow(pen, venues.map((venue) => venue.name), width, size) : null
+  const tie = several ? venueTieFlow(pen, venues.map((venue) => venue.name), width, size.venueLines, Math.min(size.venueTie, venueMax)) : null
   const kicker = venues.length ? fit(pen, upper(heading), { width, weight: 900, max: 24, min: 24, tracking: 0.08, lines: 2 }) : null
   const textHeight = kicker ? kicker.height + 8 + (name ?? tie!).height : 30
   const inner = story ? 34 : 24
   const top = bottom - textHeight - inner - 6
+  const wraps = name ? name.lines.length > 1 : tie ? tie.rows.length > 1 : false
+  return { top, kicker, name, tie, inner, wraps }
+}
+
+/**
+ * The venue band across the foot. It runs to the edge, except on a story, where it ends just below its words so that
+ * the space left for the platform's controls does not become a slab of colour.
+ */
+function drawVenueBand(pen: Pen, format: ArtworkFormat, way: NumbersColors, { top, kicker, name, tie, inner }: ReturnType<typeof venuePlan>) {
+  const story = format.id === 'story'
+  const bottom = bottomOf(format)
   const end = story ? bottom + 28 : format.height
   rect(pen, 0, top, format.width, end - top, way.ink)
   if (kicker) {
@@ -93,18 +98,20 @@ function venueBand(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, wa
   brand(pen, format.width - PAD, bottom - 6, way.paper)
   // A story closes the page with the masthead's colour at the very edge.
   if (story) rect(pen, 0, format.height - 40, format.width, 40, way.accent)
-  return top
 }
 
-/** The accent block with whose year it is and the year itself. Returns its bottom edge. */
-function masthead(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: Edition) {
+/** The accent block with whose period it is and the period itself. Returns its bottom edge. */
+function masthead(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: NumbersColors) {
   const size = SIZES[format.id]
   const width = format.width - PAD * 2
-  const kicker = fit(pen, upper(`${owner(input)} year in live music`), { width, weight: 900, max: size.kicker, min: 26, floor: 24, lines: 2, tracking: 0.08 })
-  const period = input.complete ? null : fit(pen, upper(soFar(input)), { width, weight: 700, max: 24, min: 24, tracking: 0.1 })
-  const natural = (width / measure(pen, String(input.year), 900, 100, -0.045)) * 100
+  const allTime = input.year === 'all'
+  const kicker = fit(pen, upper(`${owner(input)} ${allTime ? 'life' : 'year'} in live music`), { width, weight: 900, max: size.kicker, min: 26, floor: 24, lines: 2, tracking: 0.08 })
+  const periodText = allTime ? periodLine(input) : input.complete ? '' : soFar(input)
+  const period = periodText ? fit(pen, upper(periodText), { width, weight: 700, max: 24, min: 24, tracking: 0.1 }) : null
+  const labelText = allTime ? 'ALL TIME' : String(input.year)
+  const natural = (width / measure(pen, labelText, 900, 100, -0.045)) * 100
   const yearSize = Math.floor(Math.min(natural, size.year))
-  const year = fit(pen, String(input.year), { width: width + 8, weight: 900, max: yearSize, min: yearSize, tracking: -0.045, leading: 0.82 })
+  const year = fit(pen, labelText, { width: width + 8, weight: 900, max: yearSize, min: yearSize, tracking: -0.045, leading: 0.82 })
   const height = kicker.height + 18 + year.height + (period ? period.height + 14 : 0)
   const bottom = format.safeTop + height + 28
   rect(pen, 0, 0, format.width, bottom, way.accent)
@@ -115,7 +122,7 @@ function masthead(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way
 }
 
 /** Shows first and largest; artists and venues beside it. Returns the bottom edge. */
-function figures(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: Edition, top: number) {
+function figures(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: NumbersColors, top: number) {
   const size = SIZES[format.id]
   const [shows, ...rest] = input.totals
   const width = format.width - PAD * 2
@@ -151,7 +158,7 @@ function figures(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way:
 }
 
 /** Shows by month: one series, every busy month labelled with its count, the busiest in the accent. */
-function monthChart(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: Edition, box: Box) {
+function monthChart(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: NumbersColors, box: Box) {
   const { ctx } = pen
   const { x, y, w, h } = box
   const size = SIZES[format.id]
@@ -186,6 +193,39 @@ function monthChart(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, w
   })
 }
 
+/** Shows by year for All time: zero years included, capped column width, two-digit labels when narrow. */
+function yearChart(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: NumbersColors, box: Box) {
+  const { ctx } = pen
+  const { x, y, w, h } = box
+  const years = input.years ?? []
+  const size = SIZES[format.id]
+  const peak = Math.max(1, ...years.map((entry) => entry.count))
+  const marked = years.filter((entry) => entry.count === peak).length <= 3
+  const gap = 16
+  const bar = Math.min(118, (w - gap * (years.length - 1)) / years.length)
+  const start = x + (w - (bar * years.length + gap * (years.length - 1))) / 2
+  const labelRoom = size.month + 14
+  const valueRoom = size.value + 12
+  const baseline = y + h - labelRoom
+  const tallest = h - labelRoom - valueRoom
+  years.forEach(({ year, count }, i) => {
+    const left = start + i * (bar + gap)
+    rect(pen, left, baseline, bar, 3, way.ink)
+    if (count > 0) {
+      const height = Math.max(6, (count / Math.max(3, peak)) * tallest)
+      const top = marked && count === peak
+      ctx.fillStyle = top ? way.accent : way.ink
+      ctx.beginPath()
+      ctx.roundRect(left, baseline - height, bar, height, [4, 4, 0, 0])
+      ctx.fill()
+      setType(pen, 900, size.value)
+      write(pen, number(count), left + bar / 2, baseline - height - 10, top ? way.accent : way.ink, 'center')
+    }
+    setType(pen, 700, size.month)
+    write(pen, bar < 66 ? `’${String(year).slice(2)}` : String(year), left + bar / 2, baseline + size.month + 8, way.muted, 'center')
+  })
+}
+
 const HEADING = 40
 /** The line under the list that counts the rest of a group of equal counts. */
 const REMAINDER = 38
@@ -204,7 +244,7 @@ export function unlistedAtSameCount(lineup: Lineup, rows: number): number {
 /**
  * How many artists to list one per row, in the shared order, in `space` pixels. A group of equal counts may be listed
  * in part (the rest is counted below it), except the first: when not everyone sharing first place has a row, the
- * answer is 0 and that group is set side by side instead.
+ * answer is 0 and that group is set side side by side instead.
  */
 function listedRows(lineup: Lineup, maxRows: number, space: number, rowHeight: number): number {
   let rows = Math.min(maxRows, lineup.length)
@@ -232,7 +272,7 @@ function listPlan(pen: Pen, lineup: Lineup, size: Size, room: number, width: num
  * runs past the last row is counted under it. When even first place cannot all have rows, that group is set side by
  * side, so that no one in it reads as placed above another.
  */
-function mostSeen(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: Edition, box: Box, maxRows: number): Report {
+function mostSeen(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: NumbersColors, box: Box, maxRows: number): Report {
   const { x, y, w, h } = box
   const size = SIZES[format.id]
   const lineup = input.lineup
@@ -240,7 +280,7 @@ function mostSeen(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way
   const space = h - HEADING - 2
   const top = lineup[0].count
   const shown = top > 1 ? listedRows(lineup, maxRows, space, size.rowMin) : 0
-  // Repeat visits make a list with counts; a year of single sightings is a list of names.
+  // Repeat visits make a list with counts; a period of single sightings is a list of names.
   if (shown === 0) {
     const group = lineup.filter((artist) => artist.count === top)
     const title = top === 1 ? (lineup.length === 1 ? 'Seen live' : 'Seen live  ·  once each')
@@ -294,7 +334,7 @@ function mostSeen(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way
 }
 
 /** A handful of artists, set large. Used only when there is too little for a chart. */
-function seenLive(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: Edition, { x, y, w, h }: Box): Report {
+function seenLive(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: NumbersColors, { x, y, w, h }: Box): Report {
   const top = label(pen, 'Seen live', x, y, way.accent, w) + 18
   const room = y + h - top
   const set = (max: number) => input.lineup.map((artist) => fit(pen, upper(artist.name), {
@@ -309,34 +349,58 @@ function seenLive(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way
   return { artistsShown: input.lineup.length, artistsOmitted: 0 }
 }
 
-export function drawYearNumbers(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat): Report {
-  const way = editionFor(input.year)
+export function drawYearNumbers(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way: NumbersColors): Report {
   const size = SIZES[format.id]
+  const allTime = input.year === 'all'
+  const years = input.years ?? []
   rect(pen, 0, 0, format.width, format.height, way.paper)
-  const bandTop = venueBand(pen, input, format, way)
+  let band = venuePlan(pen, input, format, size.venue)
+  if (format.id !== 'story') drawVenueBand(pen, format, way, band)
   const headBottom = masthead(pen, input, format, way)
   const y = figures(pen, input, format, way, headBottom + size.gap)
   const width = format.width - PAD * 2
-  const room = bandTop - y
 
-  if (input.shows < CHART_FROM) {
-    const months = input.monthly.flatMap((count, i) => (count ? [MONTH_NAMES[i]] : []))
-    const when = label(pen, `In ${months.join(' and ')}`, PAD, y + size.gap + 6, way.muted, width)
+  if (input.shows < CHART_FROM || (allTime && years.length < 2)) {
+    if (format.id === 'story') drawVenueBand(pen, format, way, band)
+    const bandTop = band.top
+    const whenText = allTime
+      ? `In ${years.filter((entry) => entry.count > 0).map((entry) => entry.year).join(' and ')}`
+      : `In ${input.monthly.flatMap((count, i) => (count ? [MONTH_NAMES[i]] : [])).join(' and ')}`
+    const when = label(pen, whenText, PAD, y + size.gap + 6, way.muted, width)
     const box = { x: PAD, y: when + 28, w: width, h: bandTop - size.gap - when - 28 }
     return input.lineup.length > 0 && input.lineup.length <= 4 ? seenLive(pen, input, format, way, box) : mostSeen(pen, input, format, way, box, 4)
   }
 
   const heading = 32
   const foot = size.gap * 0.6
-  const list = listPlan(pen, input.lineup, size, room - size.gap * 2 - foot - heading - size.chartMin, width)
-  const free = room - size.gap * 2 - foot - heading - list.height
-  const chartHeight = Math.max(size.chartMin, Math.min(size.chartMax, free))
-  // Past the chart's own limit, spare height opens the rows first and then the two gaps.
-  const spare = Math.max(0, free - chartHeight)
-  const rows = Math.min(spare, list.rows * (size.rowMax - size.rowMin))
-  const gap = size.gap + (spare - rows) / 2
-  label(pen, 'Shows by month', PAD, y + gap, way.accent, width)
-  monthChart(pen, input, format, way, { x: PAD, y: y + gap + heading, w: width, h: chartHeight })
-  const listTop = y + gap + heading + chartHeight + gap
-  return mostSeen(pen, input, format, way, { x: PAD, y: listTop, w: width, h: bandTop - foot - listTop }, size.rows)
+  const compose = (bandTop: number, chartMin: number) => {
+    const room = bandTop - y
+    const list = listPlan(pen, input.lineup, size, room - size.gap * 2 - foot - heading - chartMin, width)
+    const free = room - size.gap * 2 - foot - heading - list.height
+    const chartHeight = Math.max(chartMin, Math.min(size.chartMax, free))
+    // Past the chart's own limit, spare height opens the rows first and then the two gaps.
+    const spare = Math.max(0, free - chartHeight)
+    const rows = Math.min(spare, list.rows * (size.rowMax - size.rowMin))
+    const gap = size.gap + (spare - rows) / 2
+    const listTop = y + gap + heading + chartHeight + gap
+    const h = bandTop - foot - listTop
+    const shown = input.lineup[0]?.count > 1 ? listedRows(input.lineup, size.rows, h - HEADING - 2, size.rowMin) : 0
+    return { chartHeight, gap, listTop, h, shown }
+  }
+  let plan = compose(band.top, size.chartMin)
+  const wanted = format.id === 'story' && input.lineup[0]?.count > 1 ? listedRows(input.lineup, STORY_ROWS, Infinity, size.rowMin) : 0
+  if (band.wraps && plan.shown < wanted) {
+    for (const [venueMax, chartMin] of STORY_COMPACT) {
+      const smaller = venuePlan(pen, input, format, venueMax)
+      const next = compose(smaller.top, chartMin)
+      if (next.shown > plan.shown) { band = smaller; plan = next }
+      if (plan.shown >= wanted) break
+    }
+  }
+  if (format.id === 'story') drawVenueBand(pen, format, way, band)
+  label(pen, allTime ? 'Shows by year' : 'Shows by month', PAD, y + plan.gap, way.accent, width)
+  const chartBox = { x: PAD, y: y + plan.gap + heading, w: width, h: plan.chartHeight }
+  if (allTime) yearChart(pen, input, format, way, chartBox)
+  else monthChart(pen, input, format, way, chartBox)
+  return mostSeen(pen, input, format, way, { x: PAD, y: plan.listTop, w: width, h: plan.h }, size.rows)
 }

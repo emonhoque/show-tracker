@@ -111,7 +111,10 @@ export function RecapStoryPlayer({ recap, onClose, initialSlideIndex = 0 }: Reca
   }
   const handleShare = async () => {
     try {
-      await navigator.share({ title: `My ${recap.year} concert recap`, text: formatRecapSummary(recap) })
+      await navigator.share({
+        title: recap.year === 'all' ? 'My all-time concert recap' : `My ${recap.year} concert recap`,
+        text: formatRecapSummary(recap),
+      })
     } catch {
       // The member dismissed the share sheet.
     }
@@ -141,7 +144,9 @@ export function RecapStoryPlayer({ recap, onClose, initialSlideIndex = 0 }: Reca
             target.focus()
           }}
         >
-          <DialogPrimitive.Title className="sr-only">Your {recap.year} recap story</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="sr-only">
+            {recap.year === 'all' ? 'Your all-time recap story' : `Your ${recap.year} recap story`}
+          </DialogPrimitive.Title>
           <p id="story-help" className="sr-only">
             Use Previous and Next, or the left and right arrow keys, to move between slides. K pauses or plays. Escape closes.
           </p>

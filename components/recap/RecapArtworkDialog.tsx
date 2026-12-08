@@ -1,25 +1,30 @@
 'use client'
 
-// The Recap artwork export (MAINT-08.4): choose a style and a size, see the finished picture, save it. Nothing is
-// remembered: every choice starts again when the dialog closes. The PNG is made for the preview, so Download and
-// Share act on a file that already exists, directly from the member's tap, and only on the choice now shown.
+// The Recap artwork export (MAINT-08.4, MAINT-14): choose a style and a size, see the finished picture in the
+// member's selected theme palette (independent of light and dark), save it. Nothing is remembered: every choice starts
+// again when the dialog closes. The PNG is made for the preview, so Download and Share act on a file that already
+// exists, directly from the member's tap, and only on the choice now shown.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import { Download, RefreshCw, Share2 } from 'lucide-react'
+import { useTheme } from '@/components/ThemeProvider'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/form'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { defaultThemeId } from '@/lib/theme-registry'
 import { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, type ArtworkFormatId } from '@/lib/artwork/formats'
 import type { loadFlyer } from '@/lib/artwork/create'
+import { RECAP_COLORS } from '@/lib/artwork/recap/colors'
 import { createRecapImage, drawRecapThumbnail, EMPTY_ASSETS, loadRecapAssets, type LoadedAssets } from '@/lib/artwork/recap/create'
 import { firstName, recapArtworkInput } from '@/lib/artwork/recap/input'
-import { RECAP_STYLES, recapFileName, unavailable, type RecapStyleId } from '@/lib/artwork/recap/render'
+import { periodLine } from '@/lib/artwork/recap/kit'
+import { recapFileName, recapStyles, unavailable, type RecapStyleId } from '@/lib/artwork/recap/render'
 import { download, isPhone, shareOrDownload } from '@/lib/artwork/share'
-import type { RecapData } from '@/lib/recap-stats'
+import type { AnyRecap } from '@/lib/recap-stats'
 
 interface Props {
-  recap: RecapData
+  recap: AnyRecap
   displayName: string
   /** How a flyer is fetched. The application uses the image proxy; the UI Kit paints its own. */
   load?: typeof loadFlyer
@@ -37,10 +42,14 @@ export function RecapArtworkDialog({ open, onOpenChange, ...props }: Props & { o
 }
 
 function ArtworkExport({ recap, displayName, load }: Props) {
+  const { preferences } = useTheme()
+  const themeId = preferences.theme_id ?? defaultThemeId
+  const colors = RECAP_COLORS[themeId]
   const [now] = useState(() => new Date())
   const [phone] = useState(isPhone)
   const [includeName, setIncludeName] = useState(true)
   const input = useMemo(() => recapArtworkInput(recap, { displayName, includeName, now })!, [recap, displayName, includeName, now])
+  const styles = useMemo(() => recapStyles(input.year), [input.year])
   const [sources] = useState(() => input.flyers)
   const [picked, setPicked] = useState<RecapStyleId>(sources.length ? 'wall' : 'numbers')
   const [format, setFormat] = useState<ArtworkFormatId>(DEFAULT_ARTWORK_FORMAT)
@@ -59,9 +68,9 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   const reason = (style: RecapStyleId) => unavailable(style, input, assets ? assets.flyers.length : sources.length)
   const style = reason(picked) ? 'numbers' : picked
   const waiting = style === 'wall' && !assets
-  const key = `${style}|${format}|${includeName}`
+  const key = `${style}|${format}|${includeName}|${themeId}`
   const size = ARTWORK_FORMATS.find((candidate) => candidate.id === format)!
-  const label = RECAP_STYLES.find((candidate) => candidate.id === style)!.label
+  const label = styles.find((candidate) => candidate.id === style)!.label
   const fileName = recapFileName(input.year, style, format)
 
   const [preview, setPreview] = useState<{ key: string; blob: Blob; url: string } | null>(null)
@@ -72,7 +81,7 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   useEffect(() => {
     if (waiting) return
     let live = true
-    createRecapImage(style, input, format, assets ?? EMPTY_ASSETS).then(
+    createRecapImage(style, input, format, assets ?? EMPTY_ASSETS, colors).then(
       (blob) => {
         if (!live) return
         setFailedKey(null)
@@ -84,7 +93,7 @@ function ArtworkExport({ recap, displayName, load }: Props) {
       },
     )
     return () => { live = false }
-  }, [key, style, input, format, assets, waiting, attempt])
+  }, [key, style, input, format, assets, waiting, attempt, colors])
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url) }, [preview])
 
@@ -92,19 +101,19 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   useEffect(() => {
     let live = true
     const draw = async () => {
-      for (const { id } of RECAP_STYLES) {
+      for (const { id } of styles) {
         // Yield between full-size draws so the choices stay responsive.
         await new Promise((resolve) => setTimeout(resolve))
         if (!live) return
         const target = thumbnails.current.get(id)
         const count = assets ? assets.flyers.length : 0
         if (!target || unavailable(id, input, count)) continue
-        await drawRecapThumbnail(target, id, input, format, assets ?? EMPTY_ASSETS).catch(() => {})
+        await drawRecapThumbnail(target, id, input, format, assets ?? EMPTY_ASSETS, colors).catch(() => {})
       }
     }
     void draw()
     return () => { live = false }
-  }, [input, format, assets])
+  }, [styles, input, format, assets, colors])
 
   const failed = failedKey === key
   const ready = !waiting && !failed && preview?.key === key
@@ -135,22 +144,29 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   }
 
   const first = firstName(displayName)
-  const unavailableNotes = RECAP_STYLES.flatMap((option) => {
+  const unavailableNotes = styles.flatMap((option) => {
     const why = reason(option.id)
     return why ? [`${option.label}: ${why.charAt(0).toLowerCase()}${why.slice(1)}.`] : []
   })
+  const allTime = input.year === 'all'
+  const description = allTime
+    ? `All-time Recap (${periodLine(input)})`
+    : `${input.year} Recap${input.complete ? '' : `, so far (through ${input.through})`}`
+  const alt = allTime
+    ? `Preview: ${label}, ${size.label}. ${input.shows} ${input.shows === 1 ? 'show' : 'shows'}, all time.`
+    : `Preview: ${label}, ${size.label}. ${input.shows} ${input.shows === 1 ? 'show' : 'shows'} in ${input.year}.`
 
   return (
     <>
       <div className="recap-export-head">
         <DialogTitle>Download artwork</DialogTitle>
-        <DialogDescription>{input.year} Recap{input.complete ? '' : `, so far (through ${input.through})`}</DialogDescription>
+        <DialogDescription>{description}</DialogDescription>
       </div>
       <div className="recap-export-body">
         <div className="recap-export-stage" aria-busy={!ready && !failed}>
           {preview && !waiting && !failed && (
             <div className="recap-export-frame">
-              <Image src={preview.url} alt={`Preview: ${label}, ${size.label}. ${input.shows} ${input.shows === 1 ? 'show' : 'shows'} in ${input.year}.`} fill unoptimized />
+              <Image src={preview.url} alt={alt} fill unoptimized />
             </div>
           )}
           {(waiting || failed || !preview) && (
@@ -169,7 +185,7 @@ function ArtworkExport({ recap, displayName, load }: Props) {
             <fieldset>
               <legend>Style</legend>
               <div className="recap-export-styles">
-                {RECAP_STYLES.map((option) => {
+                {styles.map((option) => {
                   const blank = reason(option.id) ? 'Not available' : option.id === 'wall' && !assets ? 'Loading flyers…' : ''
                   return (
                     <label key={option.id} className="recap-export-style" data-focus-proxy="" title={option.line}>

@@ -12,6 +12,13 @@ export const number = (value: number) => value.toLocaleString('en-US')
 export const plural = (count: number, one: string, many = `${one}s`) => (count === 1 ? one : many)
 export const owner = (input: RecapArtworkInput) => (input.name ? `${input.name}’s` : 'My')
 export const soFar = (input: RecapArtworkInput) => (input.complete ? '' : `So far, through ${input.through}`)
+export const periodLine = (input: RecapArtworkInput): string => {
+  if (input.year !== 'all') return soFar(input)
+  const from = input.from ?? input.years?.[0]?.year
+  const to = input.to ?? input.years?.at(-1)?.year
+  if (from !== undefined && to !== undefined) return from === to ? `${to}, so far` : `${from} to ${to}, so far`
+  return 'So far'
+}
 export const bottomOf = (format: ArtworkFormat) => format.height - format.safeBottom
 
 export function rect({ ctx }: Pen, x: number, y: number, w: number, h: number, color: string) {

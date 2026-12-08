@@ -1,15 +1,15 @@
-// Recap artwork (MAINT-08.4), "Poster Wall": the year's flyers hung edge to edge, each whole and at its own ratio,
-// on a ground and accent read from those flyers.
+// Recap artwork (MAINT-08.4, MAINT-14), "Poster Wall": flyers hung edge to edge, each whole and at its own
+// ratio, on the selected theme's Poster Wall palette.
 import { drawBlock, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'
 import type { Palette } from '../palette'
-import { spread, WALL_CAP } from './flyers'
+import { balanceByYear, spread, WALL_CAP } from './flyers'
 import type { RecapArtworkInput } from './input'
 import {
-  bottomOf, brand, fit, number, owner, rect, soFar, upper, widthOf, type Report,
+  bottomOf, brand, fit, number, owner, periodLine, rect, soFar, upper, widthOf, type Report,
 } from './kit'
 
-export interface WallFlyer { image: CanvasImageSource; width: number; height: number; shows: number }
+export interface WallFlyer { image: CanvasImageSource; width: number; height: number; shows: number; year?: number }
 
 const WHITE = '#ffffff'
 const SOFT = 'rgba(255,255,255,0.86)'
@@ -191,15 +191,21 @@ function footerBand(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, p
 
 function header(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, palette: Palette) {
   const story = format.id === 'story'
+  const allTime = input.year === 'all'
   const pad = margin(format)
   const size = format.id === 'square' ? 132 : story ? 200 : 168
-  const year = fit(pen, String(input.year), { width: 560, weight: 900, max: size, min: size, tracking: -0.045, leading: 0.9 })
+  const year = allTime
+    ? fit(pen, 'ALL TIME', { width: size * 2.15, weight: 900, max: Math.round(size * 0.74), min: Math.round(size * 0.74), lines: 2, tracking: -0.04, leading: 0.9 })
+    : fit(pen, String(input.year), { width: 560, weight: 900, max: size, min: size, tracking: -0.045, leading: 0.9 })
   const x = pad + widthOf(pen, year) + 30
   const width = format.width - pad - x
+  const titleLine = input.name ? upper(owner(input)) : allTime ? 'MY LIFE' : 'MY YEAR'
+  const subtitleLine = input.name ? (allTime ? 'LIFE IN LIVE MUSIC' : 'YEAR IN LIVE MUSIC') : 'IN LIVE MUSIC'
+  const periodText = allTime ? periodLine(input) : input.complete ? '' : soFar(input)
   const lines = [
-    fit(pen, input.name ? upper(owner(input)) : 'MY YEAR', { width, weight: 900, max: story ? 58 : 52, min: 30, floor: 24, lines: 3, leading: 1.04 }),
-    fit(pen, input.name ? 'YEAR IN LIVE MUSIC' : 'IN LIVE MUSIC', { width, weight: 700, max: story ? 38 : 34, min: 26, tracking: 0.02 }),
-    ...(input.complete ? [] : [fit(pen, soFar(input), { width, weight: 700, max: 26, min: 24 })]),
+    fit(pen, titleLine, { width, weight: 900, max: story ? 58 : 52, min: 30, floor: 24, lines: 3, leading: 1.04 }),
+    fit(pen, subtitleLine, { width, weight: 700, max: story ? 38 : 34, min: 26, tracking: 0.02 }),
+    ...(periodText ? [fit(pen, periodText, { width, weight: 700, max: 26, min: 24 })] : []),
   ]
   const stack = lines.reduce((sum, block) => sum + block.height + 6, -6)
   const height = Math.max(year.height, stack)
@@ -216,7 +222,9 @@ export function drawPosterWall(pen: Pen, input: RecapArtworkInput, format: Artwo
   const bandTop = footerBand(pen, input, format, palette)
   const top = header(pen, input, format, palette) + (format.id === 'square' ? 22 : 34)
 
-  const flyers = spread(pool, WALL_CAP[format.id])
+  const flyers = input.year === 'all' && pool.every((flyer) => flyer.year !== undefined)
+    ? balanceByYear(pool.map((flyer) => ({ ...flyer, year: flyer.year! })), WALL_CAP[format.id])
+    : spread(pool, WALL_CAP[format.id])
   const shows = flyers.reduce((sum, flyer) => sum + flyer.shows, 0)
   const text = wallCaption(input, shows)
   const width = format.width - margin(format) * 2

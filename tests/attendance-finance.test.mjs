@@ -1219,3 +1219,76 @@ test('audit corrections: backfill pages exact multiples, distinguishes zero awar
     await assert.rejects(readAll(async()=>({data:null,count:null,error:source}),row=>row.id),e=>e.cause===source)
   } finally {if(saved===undefined)delete process.env.CRON_SECRET;else process.env.CRON_SECRET=saved}
 })
+
+test('MAINT-14: GET /api/recap?year=all and historic years compute full history without evaluating badges', async () => {
+  resetStore()
+  const s17 = addShow(1, '2017-04-10T23:00:00Z', { venue: 'Club 17' })
+  const s22 = addShow(2, '2022-07-15T23:00:00Z', { venue: 'Club 22' })
+  const s26 = addShow(3, '2026-03-10T23:00:00Z', { venue: 'Club 26' })
+  const future = addShow(4, '2027-04-01T23:00:00Z', { venue: 'Future Club' })
+  rsvp(s17, A, 'going'); rsvp(s22, A, 'going'); rsvp(s26, A, 'going'); rsvp(future, A, 'going')
+  rsvp(s22, B, 'going')
+  store.profiles.push({ id: A, display_name: 'Avery', avatar_url: null }, { id: B, display_name: 'Blake', avatar_url: null })
+  cost(1, s17, 5000); cost(2, s26, 7500); cost(3, future, 9900)
+  await withNow(NOW, async () => {
+    const pre23 = await recap(2017)
+    assert.equal(pre23.year, 2017)
+    assert.equal(pre23.personal.totalShows, 1)
+    assert.deepEqual(pre23.availableYears, [2026, 2022, 2017])
+    store.user_badges.length = 0
+
+    const all = await recap('all')
+    assert.equal(all.year, 'all')
+    assert.equal(all.currentYear, 2026)
+    assert.deepEqual(all.availableYears, [2026, 2022, 2017])
+    assert.equal(all.personal.totalShows, 3)
+    assert.equal(all.community.showsHeld, 3)
+    assert.equal(all.community.attendances, 4)
+    assert.equal(store.user_badges.length, 0, 'All-time recap evaluates no badges')
+    assert.equal(JSON.stringify(all).includes('5000') || JSON.stringify(all).includes('9900'), false)
+  })
+})
+
+test('MAINT-14: GET /api/costs/summary?year=all includes later-year expenses, lifetime ratios, and member isolation', async () => {
+  resetStore()
+  const s17 = addShow(1, '2017-04-10T23:00:00Z')
+  const s25 = addShow(2, '2025-05-10T23:00:00Z')
+  const future = addShow(3, '2027-04-01T23:00:00Z')
+  rsvp(s17, A, 'going'); rsvp(s25, A, 'going'); rsvp(future, A, 'going')
+  store.show_lineup.push(
+    { id: crypto.randomUUID(), show_id: s17, slot: 0, billed_name: 'One', billing: 'Headliner', artist_id: null, added_revision: 0 },
+    { id: crypto.randomUUID(), show_id: s17, slot: 1, billed_name: 'Two', billing: 'Support', artist_id: null, added_revision: 0 },
+    { id: crypto.randomUUID(), show_id: s25, slot: 0, billed_name: 'Three', billing: 'Headliner', artist_id: null, added_revision: 0 },
+  )
+  cost(1, s17, 9000, A, 'ticket')
+  cost(2, s25, 3000, A, 'ticket')
+  cost(3, future, 10000, A, 'travel')
+  cost(4, s25, 55500, B, 'ticket')
+  await withNow(NOW, async () => {
+    const allA = await summary('all')
+    assert.equal(allA.year, 'all')
+    assert.equal(allA.total_spend, 220)
+    assert.equal(allA.attended_spend, 120)
+    assert.equal(allA.total_attended_shows, 2)
+    assert.equal(allA.average_per_show, 60)
+    assert.equal(allA.cost_per_artist, 40)
+    assert.equal(allA.most_expensive_show.show_id, future)
+    signInAs(B)
+    const allB = await summary('all')
+    assert.equal(allB.total_spend, 555)
+    assert.equal(allB.total_attended_shows, 0)
+    assert.equal(allB.cost_per_artist, null)
+  })
+})
+
+test('MAINT-14: requestedYear and validateDate accept historic years down to 2000 and reject earlier dates', async () => {
+  const { requestedYear } = await import('../lib/member-spending.ts')
+  const { FIRST_SHOW_YEAR, validateDate } = await import('../lib/validation.ts')
+  assert.equal(FIRST_SHOW_YEAR, 2000)
+  assert.equal(requestedYear('2000', new Date(NOW)), 2000)
+  assert.equal(requestedYear('1900', new Date(NOW)), 1900)
+  assert.equal(requestedYear('1899', new Date(NOW)), null)
+  assert.equal(requestedYear('all', new Date(NOW)), null)
+  assert.equal(validateDate('2000-01-01').isValid, true)
+  assert.equal(validateDate('1999-12-31').isValid, false)
+})

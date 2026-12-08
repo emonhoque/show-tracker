@@ -23,7 +23,10 @@
 //     order (lib/attendance-order.ts) and never changes a count. Competition ranks (1, 2, 2, 4) are carried for the
 //     community lists; personal lists show counts only;
 //   * per month divides by the months the year covers: 12 for a finished year, January through the current Eastern
-//     month (counted whole) for the current year.
+//     month (counted whole) for the current year;
+//   * All time (MAINT-14) is the same calculation over every show, never a sum of annual results. Only its time buckets
+//     differ: Eastern years (zero years from the first attended one), specific months of specific years, and streaks and
+//     breaks that carry across New Year. It has no per-month figure.
 // No expense, ticket, badge or authentication data is read or returned here: spending stays in the owner-only costs
 // summary and badges in the owner-only badges endpoint.
 import { hasShowStarted, isAttended } from '@/lib/attendance'
@@ -31,10 +34,11 @@ import { showDay, showMonth, showWeekday, showYear } from '@/lib/show-calendar'
 import { venueAttendanceKey, isTrustedArtworkUrl, type LineupPosition } from '@/lib/entities'
 import { artistsAtShow, attendeeKey, entriesSeen, type Overrides } from '@/lib/artist-attendance'
 import { compareArtistAttendance, compareVenueAttendance } from '@/lib/attendance-order'
+import { DEFINITIONS, TRACKS } from '@/lib/achievements/catalogue'
 export { attendeeKey } from '@/lib/artist-attendance'
 
-/** The first year with recorded shows; Recap offers this year through the current Eastern year. */
-export const FIRST_RECAP_YEAR = 2023
+/** A Recap covers one Eastern calendar year, or the whole recorded history. */
+export type RecapPeriod = number | 'all'
 
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] as const
 export const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
@@ -150,49 +154,103 @@ export interface LeaderboardEntry extends MemberRef {
   rank: number
 }
 
+/** The member's figures that mean the same for a year and for All time. */
+export interface PersonalFigures {
+  totalShows: number
+  /** Competition rank among the period's attendees; `tiedWith` counts the others on the same total. */
+  rank: { position: number; total: number; tiedWith: number } | null
+  firstShow: ShowRef | null
+  lastShow: ShowRef | null
+  longestGap: { days: number; from: ShowRef; to: ShowRef } | null
+  backToBack: { count: number; runs: string[][] }
+  mostCommonDay: Tied<{ day: string; count: number }> | null
+  solos: number
+  artistDiversity: number
+  artists: ArtistSummary
+  venues: VenueSummary
+}
+
+export interface CommunityFigures {
+  showsHeld: number
+  attendances: number
+  attendees: number
+  averagePerAttendee: number
+  mostPopularDay: Tied<{ day: string; count: number }> | null
+  mostPeopleInOneShow: Tied<{ show: ShowRef; count: number }> | null
+  mostActive: Tied<{ member: MemberRef; count: number }> | null
+  mostSolos: Tied<{ member: MemberRef; count: number }> | null
+  biggestStreak: Tied<{ member: MemberRef; streak: number }> | null
+  mostDiverse: Tied<{ member: MemberRef; diversity: number }> | null
+  artists: ArtistSummary
+  venues: VenueSummary
+  leaderboard: LeaderboardEntry[]
+}
+
 export interface RecapData {
   year: number
   /** True once the Eastern year has ended; false for the current year so far. */
   complete: boolean
   /** Months the year covers: 12 when complete, otherwise January through the current Eastern month. */
   monthsCovered: number
-  personal: {
-    totalShows: number
+  /** The years Recap offers, newest first (added by the route). */
+  availableYears?: number[]
+  personal: PersonalFigures & {
     /** totalShows / monthsCovered. */
     avgPerMonth: number
     monthlyCounts: number[]
     busiestMonth: Tied<{ month: string; monthIndex: number; count: number }> | null
-    /** Competition rank among the year's attendees; `tiedWith` counts the others on the same total. */
-    rank: { position: number; total: number; tiedWith: number } | null
-    firstShow: ShowRef | null
-    lastShow: ShowRef | null
-    longestGap: { days: number; from: ShowRef; to: ShowRef } | null
-    backToBack: { count: number; runs: string[][] }
-    mostCommonDay: Tied<{ day: string; count: number }> | null
-    solos: number
-    artistDiversity: number
-    artists: ArtistSummary
-    venues: VenueSummary
     /** One trusted flyer address per attended show that has one, oldest first (MAINT-08.4). */
     flyers: string[]
   }
-  community: {
-    showsHeld: number
-    attendances: number
-    attendees: number
-    averagePerAttendee: number
+  community: CommunityFigures & {
     busiestMonth: Tied<{ month: string; monthIndex: number; count: number }> | null
-    mostPopularDay: Tied<{ day: string; count: number }> | null
-    mostPeopleInOneShow: Tied<{ show: ShowRef; count: number }> | null
-    mostActive: Tied<{ member: MemberRef; count: number }> | null
-    mostSolos: Tied<{ member: MemberRef; count: number }> | null
-    biggestStreak: Tied<{ member: MemberRef; streak: number }> | null
-    mostDiverse: Tied<{ member: MemberRef; diversity: number }> | null
-    artists: ArtistSummary
-    venues: VenueSummary
-    leaderboard: LeaderboardEntry[]
     monthlyData: Array<{ key: string; displayName: string; monthlyCounts: number[]; color: string }>
   }
+}
+
+export interface YearCount { year: number; count: number }
+export interface MonthRef { year: number; monthIndex: number }
+/** The highest year or month; the earliest is named and the others on the same count are listed. */
+export interface TopYear { year: number; count: number; ties: number[] }
+export interface TopMonth extends MonthRef { count: number; ties: MonthRef[] }
+/** The longest run of consecutive calendar months with a show; `tiedWith` counts other runs as long. */
+export interface MonthStreak { months: number; from: MonthRef; to: MonthRef; tiedWith: number }
+/** The member's nth attended show, for the Show Attendance badge counts. */
+export interface Milestone { n: number; show: ShowRef; venue: string; poster: string | null }
+
+export interface LifetimeRecap {
+  year: 'all'
+  /** The Eastern year still in progress. */
+  currentYear: number
+  availableYears?: number[]
+  personal: PersonalFigures & {
+    /** The member's first attended year to the current one, years without a show included. */
+    years: YearCount[]
+    activeYears: number
+    busiestYear: TopYear | null
+    busiestMonth: TopMonth | null
+    streak: MonthStreak | null
+    milestones: Milestone[]
+    /** As the annual flyers, each with its show's year so that artwork can balance them. */
+    flyers: Array<{ url: string; year: number }>
+  }
+  community: CommunityFigures & {
+    /** Attendances per year, from the first year anyone attended. */
+    years: YearCount[]
+    busiestYear: TopYear | null
+    busiestMonth: TopMonth | null
+    yearlyData: Array<{ key: string; displayName: string; counts: number[]; color: string }>
+  }
+}
+
+export type AnyRecap = RecapData | LifetimeRecap
+export const isLifetime = (recap: AnyRecap): recap is LifetimeRecap => recap.year === 'all'
+
+/** Every Eastern year with a show that has started, plus the current year; newest first. */
+export function availableYears(shows: ReadonlyArray<{ date_time: string }>, now: Date): number[] {
+  const years = new Set([showYear(now)])
+  for (const show of shows) if (hasShowStarted(show.date_time, now)) years.add(showYear(show.date_time))
+  return [...years].sort((a, b) => b - a)
 }
 
 // ---- Helpers ---------------------------------------------------------------------------------------------------
@@ -426,6 +484,40 @@ function tally(
   return { artistCounts, venueCounts, unresolvedEntries, showsWithoutVenue }
 }
 
+/** One calendar month of one year, as a number that counts on across New Year. */
+const monthNumber = (iso: string) => showYear(iso) * 12 + showMonth(iso)
+const monthRef = (value: number): MonthRef => ({ year: Math.floor(value / 12), monthIndex: value % 12 })
+
+function countBy<T>(items: readonly T[], key: (item: T) => number): Map<number, number> {
+  const counts = new Map<number, number>()
+  for (const item of items) counts.set(key(item), (counts.get(key(item)) ?? 0) + 1)
+  return counts
+}
+
+/** The highest count: the earliest key is named, the others on that count follow in order. */
+function highest(counts: ReadonlyMap<number, number>) {
+  const count = Math.max(0, ...counts.values())
+  const [key, ...ties] = [...counts].filter((entry) => entry[1] === count).map((entry) => entry[0]).sort((a, b) => a - b)
+  return count > 0 ? { key, count, ties } : null
+}
+
+const topYear = (counts: ReadonlyMap<number, number>): TopYear | null => {
+  const best = highest(counts)
+  return best ? { year: best.key, count: best.count, ties: best.ties } : null
+}
+
+const topMonth = (counts: ReadonlyMap<number, number>): TopMonth | null => {
+  const best = highest(counts)
+  return best ? { ...monthRef(best.key), count: best.count, ties: best.ties.map(monthRef) } : null
+}
+
+/** Every year from the first counted one to `last`, years without a count included. */
+function yearSpan(counts: ReadonlyMap<number, number>, last: number): YearCount[] {
+  if (!counts.size) return []
+  const first = Math.min(...counts.keys())
+  return Array.from({ length: last - first + 1 }, (_, i) => ({ year: first + i, count: counts.get(first + i) ?? 0 }))
+}
+
 function busiestMonth(monthly: readonly number[]) {
   const best = pickTop(monthly.map((count, monthIndex) => ({ monthIndex, count })), (m) => m.count)
   return best ? { month: MONTH_NAMES[best.item.monthIndex], monthIndex: best.item.monthIndex, count: best.item.count, tiedWith: best.tiedWith } : null
@@ -436,21 +528,29 @@ function busiestDay(counts: readonly number[]) {
   return best ? { day: WEEKDAY_NAMES[best.item.index], count: best.item.count, tiedWith: best.tiedWith } : null
 }
 
-/** Longest run of consecutive months with at least one show. */
-function monthStreak(monthly: readonly number[]): number {
-  let best = 0
-  let run = 0
-  for (const count of monthly) {
-    run = count > 0 ? run + 1 : 0
-    best = Math.max(best, run)
-  }
-  return best
+/** The longest run of consecutive months with at least one show, from the shows' month numbers. */
+function monthStreak(months: readonly number[]): MonthStreak | null {
+  const sorted = [...new Set(months)].sort((a, b) => a - b)
+  let best: [number, number] | null = null
+  let tiedWith = 0
+  let start = sorted[0]
+  sorted.forEach((month, i) => {
+    if (i && month !== sorted[i - 1] + 1) start = month
+    if (sorted[i + 1] === month + 1) return
+    const length = month - start + 1
+    const longest = best ? best[1] - best[0] + 1 : 0
+    if (length > longest) { best = [start, month]; tiedWith = 0 } else if (length === longest) tiedWith++
+  })
+  if (!best) return null
+  const [from, to] = best as [number, number]
+  return { months: to - from + 1, from: monthRef(from), to: monthRef(to), tiedWith }
 }
 
 // ---- The recap -------------------------------------------------------------------------------------------------
 
-export function buildRecap(input: RecapInput): RecapData {
-  const { year, viewerId, now, venues, artists, members } = input
+/** The counting shared by a year and All time, over whatever shows it is given. */
+function figures(input: Omit<RecapInput, 'year'>) {
+  const { viewerId, now, venues, artists, members } = input
   const shows = [...new Map(input.shows.map((show) => [show.id, show])).values()]
     .filter((show) => hasShowStarted(show.date_time, now))
     .sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
@@ -486,16 +586,11 @@ export function buildRecap(input: RecapInput): RecapData {
     }
   }
 
-  const monthlyOf = (list: readonly RecapShowRow[]) => {
-    const counts = new Array<number>(12).fill(0)
-    for (const show of list) counts[showMonth(show.date_time)]++
-    return counts
-  }
-
   // ---- Leaderboard ----
-  const monthlyByAttendee = new Map([...showsByAttendee].map(([key, list]) => [key, monthlyOf(list)]))
+  // The second key is the attendee's best single month (within one year, the same as its best month of the year).
+  const monthsByAttendee = new Map([...showsByAttendee].map(([key, list]) => [key, list.map((show) => monthNumber(show.date_time))]))
   const board = [...showsByAttendee.entries()].map(([key, list]) => ({
-    ...memberRef(key), totalShows: list.length, mostActiveMonthCount: Math.max(...monthlyByAttendee.get(key)!),
+    ...memberRef(key), totalShows: list.length, mostActiveMonthCount: Math.max(...countBy(monthsByAttendee.get(key)!, (month) => month).values()),
   })).sort((a, b) => b.totalShows - a.totalShows || b.mostActiveMonthCount - a.mostActiveMonthCount
     || a.displayName.localeCompare(b.displayName) || a.key.localeCompare(b.key))
   const leaderboard: LeaderboardEntry[] = board.map((entry) => ({
@@ -505,7 +600,6 @@ export function buildRecap(input: RecapInput): RecapData {
 
   // ---- Personal ----
   const mine = showsByAttendee.get(viewerId) ?? []
-  const myMonthly = monthlyOf(mine)
   const myDays = [...new Set(mine.map((show) => showDay(show.date_time)))].sort()
   let longestGap: RecapData['personal']['longestGap'] = null
   for (let i = 0; i + 1 < mine.length; i++) {
@@ -526,19 +620,10 @@ export function buildRecap(input: RecapInput): RecapData {
   const myTally = tally(mine.map((show) => ({ show, attendees: [viewerId] })), lineupByShow, venues, input.overrides)
   const myArtists = artistSummary(myTally.artistCounts, artists, myTally.unresolvedEntries)
   const myEntry = leaderboard.find((entry) => entry.key === viewerId)
-  const currentYear = showYear(now)
-  const complete = year < currentYear
-  const monthsCovered = complete ? 12 : year === currentYear ? showMonth(now) + 1 : 0
-
   // ---- Community ----
   const attended = shows.filter((show) => (attendeesByShow.get(show.id) ?? []).length > 0)
-  const groupMonthly = new Array<number>(12).fill(0)
   const groupWeekdays = new Array<number>(7).fill(0)
-  for (const show of attended) {
-    const people = attendeesByShow.get(show.id)!.length
-    groupMonthly[showMonth(show.date_time)] += people
-    groupWeekdays[showWeekday(show.date_time)] += people
-  }
+  for (const show of attended) groupWeekdays[showWeekday(show.date_time)] += attendeesByShow.get(show.id)!.length
   const groupTally = tally(
     attended.map((show) => ({ show, attendees: attendeesByShow.get(show.id)! })),
     lineupByShow,
@@ -565,50 +650,121 @@ export function buildRecap(input: RecapInput): RecapData {
     return best ? { member: memberRef(best.item.key), [field]: value(best.item), tiedWith: best.tiedWith } as Tied<{ member: MemberRef } & Record<K, number>> : null
   }
 
+  const personal: PersonalFigures = {
+    totalShows: mine.length,
+    rank: myEntry
+      ? { position: myEntry.rank, total: leaderboard.length, tiedWith: leaderboard.filter((entry) => entry.rank === myEntry.rank).length - 1 }
+      : null,
+    firstShow: mine[0] ? showRef(mine[0]) : null,
+    lastShow: mine.at(-1) ? showRef(mine.at(-1)!) : null,
+    longestGap,
+    backToBack: { count: backToBackCount, runs },
+    mostCommonDay: busiestDay(myWeekdays),
+    solos: soloCounts.get(viewerId) ?? 0,
+    artistDiversity: mine.length > 0 ? myArtists.unique.total / mine.length : 0,
+    artists: myArtists,
+    venues: venueSummary(myTally.venueCounts, venues, myTally.showsWithoutVenue),
+  }
+  const community: CommunityFigures = {
+    showsHeld: shows.length,
+    attendances,
+    attendees: leaderboard.length,
+    averagePerAttendee: leaderboard.length > 0 ? attendances / leaderboard.length : 0,
+    mostPopularDay: busiestDay(groupWeekdays),
+    mostPeopleInOneShow: crowd ? { show: showRef(crowd.item), count: attendeesByShow.get(crowd.item.id)!.length, tiedWith: crowd.tiedWith } : null,
+    mostActive: memberTop('count', (entry) => entry.totalShows),
+    mostSolos: memberTop('count', (entry) => soloCounts.get(entry.key) ?? 0),
+    biggestStreak: memberTop('streak', (entry) => monthStreak(monthsByAttendee.get(entry.key)!)?.months ?? 0),
+    mostDiverse: memberTop('diversity', (entry) => diversity(showsByAttendee.get(entry.key)!, entry.key)),
+    artists: artistSummary(groupTally.artistCounts, artists, groupTally.unresolvedEntries),
+    venues: venueSummary(groupTally.venueCounts, venues, groupTally.showsWithoutVenue),
+    leaderboard,
+  }
+  /** One entry per attendance, for the community's time buckets. */
+  const attendanceShows = attended.flatMap((show) => attendeesByShow.get(show.id)!.map(() => show))
+  /** The leading attendees' own shows, for the community trend chart. */
+  const trend = leaderboard.slice(0, CHART_MEMBERS).map((entry, index) => ({
+    key: entry.key,
+    displayName: entry.displayName,
+    shows: showsByAttendee.get(entry.key)!,
+    color: SERIES_COLOURS[index % SERIES_COLOURS.length],
+  }))
+  return { personal, community, mine, attendanceShows, trend }
+}
+
+export function buildRecap(input: RecapInput): RecapData {
+  const { year, now } = input
+  const { personal, community, mine, attendanceShows, trend } = figures(input)
+  const monthlyOf = (list: readonly RecapShowRow[]) => {
+    const counts = new Array<number>(12).fill(0)
+    for (const show of list) counts[showMonth(show.date_time)]++
+    return counts
+  }
+  const myMonthly = monthlyOf(mine)
+  const currentYear = showYear(now)
+  const complete = year < currentYear
+  const monthsCovered = complete ? 12 : year === currentYear ? showMonth(now) + 1 : 0
   return {
     year,
     complete,
     monthsCovered,
     personal: {
-      totalShows: mine.length,
+      ...personal,
       avgPerMonth: monthsCovered > 0 ? mine.length / monthsCovered : 0,
       monthlyCounts: myMonthly,
       busiestMonth: busiestMonth(myMonthly),
-      rank: myEntry
-        ? { position: myEntry.rank, total: leaderboard.length, tiedWith: leaderboard.filter((entry) => entry.rank === myEntry.rank).length - 1 }
-        : null,
-      firstShow: mine[0] ? showRef(mine[0]) : null,
-      lastShow: mine.at(-1) ? showRef(mine.at(-1)!) : null,
-      longestGap,
-      backToBack: { count: backToBackCount, runs },
-      mostCommonDay: busiestDay(myWeekdays),
-      solos: soloCounts.get(viewerId) ?? 0,
-      artistDiversity: mine.length > 0 ? myArtists.unique.total / mine.length : 0,
-      artists: myArtists,
-      venues: venueSummary(myTally.venueCounts, venues, myTally.showsWithoutVenue),
       flyers: mine.map((show) => show.poster_url).filter(isTrustedArtworkUrl),
     },
     community: {
-      showsHeld: shows.length,
-      attendances,
-      attendees: leaderboard.length,
-      averagePerAttendee: leaderboard.length > 0 ? attendances / leaderboard.length : 0,
-      busiestMonth: busiestMonth(groupMonthly),
-      mostPopularDay: busiestDay(groupWeekdays),
-      mostPeopleInOneShow: crowd ? { show: showRef(crowd.item), count: attendeesByShow.get(crowd.item.id)!.length, tiedWith: crowd.tiedWith } : null,
-      mostActive: memberTop('count', (entry) => entry.totalShows),
-      mostSolos: memberTop('count', (entry) => soloCounts.get(entry.key) ?? 0),
-      biggestStreak: memberTop('streak', (entry) => monthStreak(monthlyByAttendee.get(entry.key)!)),
-      mostDiverse: memberTop('diversity', (entry) => diversity(showsByAttendee.get(entry.key)!, entry.key)),
-      artists: artistSummary(groupTally.artistCounts, artists, groupTally.unresolvedEntries),
-      venues: venueSummary(groupTally.venueCounts, venues, groupTally.showsWithoutVenue),
-      leaderboard,
-      monthlyData: board.slice(0, CHART_MEMBERS).map((entry, index) => ({
-        key: entry.key,
-        displayName: entry.displayName,
-        monthlyCounts: monthlyByAttendee.get(entry.key)!,
-        color: SERIES_COLOURS[index % SERIES_COLOURS.length],
-      })),
+      ...community,
+      busiestMonth: busiestMonth(monthlyOf(attendanceShows)),
+      monthlyData: trend.map(({ key, displayName, shows, color }) => ({ key, displayName, monthlyCounts: monthlyOf(shows), color })),
+    },
+  }
+}
+
+/** The Show Attendance badge counts, which the milestone shows follow. */
+const MILESTONES = TRACKS.find((track) => track.id === 'show_attendance')!.keys.map((key) => DEFINITIONS[key].tier!.threshold)
+
+/** All time: every show recorded, counted as one period. `shows` is every started show. */
+export function buildLifetimeRecap(input: Omit<RecapInput, 'year'>): LifetimeRecap {
+  const { personal, community, mine, attendanceShows, trend } = figures(input)
+  const currentYear = showYear(input.now)
+  const years = (list: readonly RecapShowRow[]) => countBy(list, (show) => showYear(show.date_time))
+  const months = (list: readonly RecapShowRow[]) => countBy(list, (show) => monthNumber(show.date_time))
+  const myYears = years(mine)
+  const groupYears = years(attendanceShows)
+  const span = yearSpan(groupYears, currentYear)
+  return {
+    year: 'all',
+    currentYear,
+    personal: {
+      ...personal,
+      years: yearSpan(myYears, currentYear),
+      activeYears: myYears.size,
+      busiestYear: topYear(myYears),
+      busiestMonth: topMonth(months(mine)),
+      streak: monthStreak(mine.map((show) => monthNumber(show.date_time))),
+      milestones: MILESTONES.filter((n) => n <= mine.length).map((n) => {
+        const show = mine[n - 1]
+        return {
+          n,
+          show: showRef(show),
+          venue: showVenueOf(show, input.venues)?.name ?? '',
+          poster: isTrustedArtworkUrl(show.poster_url) ? show.poster_url : null,
+        }
+      }),
+      flyers: mine.flatMap((show) => (isTrustedArtworkUrl(show.poster_url) ? [{ url: show.poster_url, year: showYear(show.date_time) }] : [])),
+    },
+    community: {
+      ...community,
+      years: span,
+      busiestYear: topYear(groupYears),
+      busiestMonth: topMonth(months(attendanceShows)),
+      yearlyData: trend.map(({ key, displayName, shows, color }) => {
+        const own = years(shows)
+        return { key, displayName, counts: span.map((entry) => own.get(entry.year) ?? 0), color }
+      }),
     },
   }
 }

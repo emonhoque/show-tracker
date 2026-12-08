@@ -238,6 +238,13 @@
   -webkit-text-stroke: 2px var(--story-accent);
 }
 
+.story-year.story-year-word {
+  white-space: normal;
+  text-transform: uppercase;
+  font-size: clamp(4.5rem, 27vw, 8rem);
+  line-height: 0.86;
+}
+
 .story-intro-foot {
   display: flex;
   flex-direction: column;
@@ -379,6 +386,18 @@
   border-radius: 50%;
 }
 
+.story-spot-art.story-spot-art-flyer {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  width: min(56vw, 200px);
+}
+
+.story-spot-art.story-spot-art-flyer img {
+  position: absolute;
+  inset: 0;
+  object-fit: contain;
+}
+
 .story-spot-art img {
   width: 100%;
   height: 100%;
@@ -512,6 +531,7 @@
 }
 
 .story-list-art {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
@@ -523,6 +543,8 @@
 }
 
 .story-list-art img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;

@@ -14,7 +14,8 @@ import {
 } from '@/lib/costs'
 
 /**
- * The member's spending for one Eastern calendar year, by the show's date (B-43, B-44):
+ * The member's spending for one Eastern calendar year, by the show's date (B-43, B-44), or `year=all` for every show
+ * recorded (MAINT-14; the same rules, ratios from the lifetime totals):
  * `total_spend` is every recorded expense (attended, missed, upcoming, no RSVP); the average and
  * the attended count use only past shows with a Going RSVP, and `attended_spend` is their spending.
  * Category and ranking breakdowns describe the recorded spending.
@@ -27,7 +28,8 @@ export async function GET(request: NextRequest) {
     }
 
     const now = new Date()
-    const year = requestedYear(new URL(request.url).searchParams.get('year'), now)
+    const param = new URL(request.url).searchParams.get('year')
+    const year = param === 'all' ? param : requestedYear(param, now)
     if (year === null) {
       return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
     }

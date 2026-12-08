@@ -56,7 +56,7 @@ function IntroSlideView({ slide }: { slide: IntroSlide }) {
   return (
     <div className="story-slide story-slide-intro">
       <p className="story-anim story-eyebrow" style={step(0)}>{slide.title}</p>
-      <p className="story-anim story-year" style={step(1)} aria-hidden="true">{slide.year}</p>
+      <p className={`story-anim story-year${slide.wordFigure ? ' story-year-word' : ''}`} style={step(1)} aria-hidden="true">{slide.year}</p>
       <div className="story-intro-foot">
         <p className="story-anim story-intro-name" style={step(2)}>{slide.name}</p>
         <h2 className="story-anim story-intro-headline" style={step(3)}>{slide.headline}</h2>
@@ -105,17 +105,23 @@ function ChartSlideView({ slide }: { slide: ChartSlide }) {
   const max = Math.max(1, ...slide.data.map((d) => d.value))
   const total = slide.data.reduce((sum, d) => sum + d.value, 0)
   const peak = slide.data.reduce((best, d) => (d.value > best.value ? d : best), slide.data[0])
-  const activeMonths = slide.data.filter((d) => d.value > 0).length
+  const activeCount = slide.data.filter((d) => d.value > 0).length
   return (
     <div className="story-slide story-slide-chart">
       <h2 className="story-anim story-eyebrow" style={step(0)}>{slide.title}</h2>
       {slide.subtext && <p className="story-anim story-chart-headline" style={step(1)}>{slide.subtext}</p>}
       <dl className="story-anim story-figures" style={step(2)}>
         <div><dt>Total</dt><dd>{total}</dd></div>
-        <div><dt>Peak</dt><dd className="story-accent">{peak.name.slice(0, 3)}</dd></div>
-        <div><dt>Active months</dt><dd>{activeMonths}</dd></div>
+        <div><dt>Peak</dt><dd className="story-accent">{slide.byYear ? peak.name : peak.name.slice(0, 3)}</dd></div>
+        <div><dt>{slide.byYear ? 'Years with shows' : 'Active months'}</dt><dd>{activeCount}</dd></div>
       </dl>
-      <div className="story-anim story-bars" style={step(3)} role="img" aria-label={slide.srText}>
+      <div
+        className="story-anim story-bars"
+        data-years={slide.byYear ? '' : undefined}
+        style={slide.byYear ? { ...step(3), gridTemplateColumns: `repeat(${slide.data.length}, minmax(0, 1fr))` } : step(3)}
+        role="img"
+        aria-label={slide.srText}
+      >
         {slide.data.map((d, index) => (
           <span key={d.name} className="story-bar" data-peak={d === peak && d.value > 0 ? '' : undefined}
             data-empty={d.value === 0 && !d.future ? '' : undefined} data-future={d.future ? '' : undefined}>
@@ -136,7 +142,7 @@ function SpotlightSlideView({ slide }: { slide: SpotlightSlide }) {
     <div className="story-slide story-slide-spotlight">
       <h2 className="story-anim story-eyebrow" style={step(0)}>{slide.title}</h2>
       <Artwork src={slide.imageUrl} size={320} style={step(1)}
-        className={`story-anim story-spot-art${slide.round ? ' story-spot-art-round' : ''}`}
+        className={`story-anim story-spot-art${slide.round ? ' story-spot-art-round' : ''}${slide.frame === 'flyer' ? ' story-spot-art-flyer' : ''}`}
         fallback={<Icon aria-hidden="true" />} />
       <p className={`story-anim story-spot-name${slide.name.length > 18 ? ' story-spot-name-long' : ''}`} style={step(2)}>{slide.name}</p>
       {slide.detail && <p className="story-anim story-subtext" style={step(3)}>{slide.detail}</p>}

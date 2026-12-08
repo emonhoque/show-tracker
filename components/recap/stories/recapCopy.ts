@@ -6,6 +6,8 @@
  * Never shames low numbers. Rewards consistency as much as volume.
  */
 
+import { formatInTimeZone } from 'date-fns-tz'
+import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 import type { StoryRecap } from './types'
 
 // ============================================
@@ -277,12 +279,32 @@ export function getOutroCopy(year: number, totalShows: number): { title: string;
  * reveals nothing private.
  */
 export function generateCopySummary(recap: StoryRecap): string {
+  const times = (count: number, one: string, tied: boolean) => ` (${count} ${one}${count === 1 ? '' : 's'}${tied ? ', tied' : ''})`
+  if (recap.year === 'all') {
+    const since = recap.firstShow ? formatInTimeZone(recap.firstShow.dateTime, SHOW_TIME_ZONE, 'MMMM yyyy') : ''
+    const lines = [`My all-time concert recap, so far${since ? ` (since ${since})` : ''}:`, '']
+    lines.push(`I went to ${recap.totalShows} show${recap.totalShows !== 1 ? 's' : ''}`)
+    if (recap.uniqueArtists > 0) lines.push(`Artists seen: ${recap.uniqueArtists}`)
+    if (recap.uniqueVenues > 0) lines.push(`Venues: ${recap.uniqueVenues}`)
+    const artist = recap.topArtists[0]
+    if (artist) lines.push(`Most seen artist: ${artist.name}${times(artist.count, 'show', artist.tied)}`)
+    if ((recap.activeYears ?? 0) > 1 && recap.busiestYear) {
+      const current = recap.busiestYear.year === recap.currentYear ? ' (so far)' : ''
+      const tied = recap.busiestYear.ties.length > 0 ? ' (tied)' : ''
+      lines.push(`Busiest year: ${recap.busiestYear.year}${current}${tied}`)
+    }
+    if (recap.busiestMonth) {
+      lines.push(`Busiest month: ${recap.busiestMonth.month}${recap.busiestMonth.tiedWith > 0 ? ' (tied)' : ''}`)
+    }
+    if (recap.topVenue) lines.push(`Top venue: ${recap.topVenue.name}${times(recap.topVenue.count, 'visit', recap.topVenue.tiedWith > 0)}`)
+    if (recap.rank) lines.push(`Ranked ${ordinal(recap.rank.position)}${recap.rank.tiedWith > 0 ? ' (tied)' : ''} out of ${recap.rank.total} attendees`)
+    return lines.join('\n')
+  }
   const soFar = recap.complete ? '' : ' so far'
   const lines = [`My ${recap.year} concert recap${soFar}:`, '']
   lines.push(`I went to ${recap.totalShows} show${recap.totalShows !== 1 ? 's' : ''} (avg ${recap.avgPerMonth.toFixed(1)}/month over ${recap.monthsCovered} month${recap.monthsCovered !== 1 ? 's' : ''})`)
   if (recap.uniqueArtists > 0) lines.push(`Artists seen: ${recap.uniqueArtists}`)
   if (recap.uniqueVenues > 0) lines.push(`Venues: ${recap.uniqueVenues}`)
-  const times = (count: number, one: string, tied: boolean) => ` (${count} ${one}${count === 1 ? '' : 's'}${tied ? ', tied' : ''})`
   const artist = recap.topArtists[0]
   if (artist) lines.push(`Most seen artist: ${artist.name}${times(artist.count, 'show', artist.tied)}`)
   if (recap.busiestMonth) lines.push(`Busiest month: ${recap.busiestMonth.month}`)

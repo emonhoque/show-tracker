@@ -1,7 +1,10 @@
-// Recap artwork (MAINT-08.4): one entry point for the three styles.
+// Recap artwork (MAINT-08.4, MAINT-14): one entry point for the three styles.
+import { defaultThemeId } from '@/lib/theme-registry'
+import type { RecapPeriod } from '@/lib/recap-stats'
 import { ARTWORK_FORMATS, type ArtworkFormatId } from '../formats'
 import type { Palette } from '../palette'
 import type { Pen } from '../text'
+import { RECAP_COLORS, type RecapColors } from './colors'
 import { drawFestivalLineup } from './festival-lineup'
 import { drawPosterWall, type WallFlyer } from './poster-wall'
 import type { RecapArtworkInput } from './input'
@@ -15,28 +18,47 @@ export const RECAP_STYLES = [
 ] as const
 export type RecapStyleId = (typeof RECAP_STYLES)[number]['id']
 
-export interface RecapAssets { flyers: readonly WallFlyer[]; palette: Palette }
+export function recapStyles(year: RecapPeriod) {
+  if (year !== 'all') return RECAP_STYLES
+  return [
+    RECAP_STYLES[0],
+    { id: 'numbers', label: 'Life in Numbers', line: 'Totals, years and favorites' },
+    RECAP_STYLES[2],
+  ] as const
+}
+
+export interface RecapAssets { flyers: readonly WallFlyer[]; palette?: Palette }
 
 /** Why a style cannot be made for this Recap, or '' when it can. */
 export function unavailable(style: RecapStyleId, input: RecapArtworkInput, flyers: number): string {
-  if (style === 'wall' && !input.flyers.length) return 'None of your shows this year has a flyer'
+  const scope = input.year === 'all' ? 'recorded shows' : 'shows this year'
+  if (style === 'wall' && !input.flyers.length) return `None of your ${scope} has a flyer`
   if (style === 'wall' && !flyers) return 'Your flyers could not be loaded'
-  if (style === 'lineup' && !input.lineup.length) return 'None of your shows this year lists an artist'
+  if (style === 'lineup' && !input.lineup.length) return `None of your ${scope} lists an artist`
   return ''
 }
 
-export function renderRecap(pen: Pen, style: RecapStyleId, input: RecapArtworkInput, formatId: ArtworkFormatId,
-  assets: RecapAssets): Report {
+export function renderRecap(
+  pen: Pen,
+  style: RecapStyleId,
+  input: RecapArtworkInput,
+  formatId: ArtworkFormatId,
+  assets: RecapAssets,
+  colors: RecapColors = RECAP_COLORS[defaultThemeId],
+): Report {
   const format = ARTWORK_FORMATS.find((candidate) => candidate.id === formatId)!
   pen.ctx.save()
   try {
-    if (style === 'wall') return drawPosterWall(pen, input, format, assets.flyers, assets.palette)
-    if (style === 'lineup') return drawFestivalLineup(pen, input, format)
-    return drawYearNumbers(pen, input, format)
+    if (style === 'wall') return drawPosterWall(pen, input, format, assets.flyers, colors.wall)
+    if (style === 'lineup') return drawFestivalLineup(pen, input, format, colors.lineup)
+    return drawYearNumbers(pen, input, format, colors.numbers)
   } finally {
     pen.ctx.restore()
   }
 }
 
-export const recapFileName = (year: number, style: RecapStyleId, format: ArtworkFormatId) =>
-  `recap-${year}-${{ wall: 'poster-wall', numbers: 'year-in-numbers', lineup: 'festival-lineup' }[style]}-${format}.png`
+export function recapFileName(year: RecapPeriod, style: RecapStyleId, format: ArtworkFormatId): string {
+  const period = year === 'all' ? 'all-time' : String(year)
+  const slug = style === 'wall' ? 'poster-wall' : style === 'lineup' ? 'festival-lineup' : year === 'all' ? 'life-in-numbers' : 'year-in-numbers'
+  return `recap-${period}-${slug}-${format}.png`
+}

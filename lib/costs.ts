@@ -144,8 +144,8 @@ export function spendingTotals(
 }
 
 export interface CostsSummary {
-  year: number
-  /** Total recorded spending: every recorded expense on the year's shows, whatever the RSVP. */
+  year: number | 'all'
+  /** Total recorded spending: every recorded expense on the period's shows, whatever the RSVP. */
   total_spend: number
   /** Shows (of any kind) with at least one recorded expense. */
   total_shows_with_costs: number

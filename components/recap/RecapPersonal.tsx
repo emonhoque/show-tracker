@@ -2,7 +2,8 @@
 
 // The Personal tab of Recap (Phase 8 refinement): the annual hero, a compact highlight grid, the full-width month
 // chart, paired artist and venue rankings, the owner-only spending panel and the year's badge gallery. Every figure
-// comes from RecapData (lib/recap-stats.ts), the owner-only costs summary or the owner-only badges response.
+// comes from RecapData (lib/recap-stats.ts), the owner-only costs summary or the owner-only badges response. All time
+// (RecapAllTime.tsx) shares the spending panel, hero artwork and rankings.
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import {
@@ -12,7 +13,7 @@ import {
 import { formatInTimeZone } from 'date-fns-tz'
 import { formatMinorUnits, type CostsSummary } from '@/lib/costs'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
-import { MONTH_NAMES, type RecapData } from '@/lib/recap-stats'
+import { MONTH_NAMES, type ArtistStat, type RecapData, type RecapPeriod } from '@/lib/recap-stats'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { PrivacyToggle, PrivateBarFill, PrivateValue } from '@/components/FinancialPrivacy'
@@ -44,15 +45,12 @@ export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
   onDownload: () => void
 }) {
   const { personal: me, year, complete, monthsCovered } = data
-  const artwork = me.artists.ranking.filter((artist) => artist.imageUrl).slice(0, 5)
-  const lead = artwork[0]
-  // The caption names the most seen artist, so it appears only when the leading picture is theirs.
-  const leadIsMostSeen = lead !== undefined && lead.key === me.artists.ranking[0]?.key
+  const art = heroArtists(me.artists.ranking)
   const empty = me.totalShows === 0
   // The current year runs to today (Eastern); a finished year is the whole calendar year.
   const span = complete ? `January 1 to December 31, ${year}` : `January 1 to ${formatInTimeZone(new Date(), SHOW_TIME_ZONE, 'MMMM d, yyyy')}`
   return (
-    <section className="recap-hero" aria-labelledby="recap-hero-title" data-art={artwork.length > 0 ? artwork.length : undefined}>
+    <section className="recap-hero" aria-labelledby="recap-hero-title" data-art={art.length > 0 ? art.length : undefined}>
       <div className="recap-hero-copy">
         <p className="recap-hero-eyebrow">
           <span className="recap-hero-status" data-complete={complete ? '' : undefined}>{complete ? 'Complete' : 'So far'}</span>
@@ -101,22 +99,32 @@ export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
           {!empty && <Button variant="outline" onClick={onDownload}><Download aria-hidden="true" />Download artwork</Button>}
         </div>
       </div>
-      {lead && (
-        <div className="recap-hero-art" aria-hidden="true">
-          {artwork.map((artist, index) => (
-            <span key={artist.key} className="recap-hero-tile" data-lead={index === 0 ? '' : undefined}>
-              <Thumb key={artist.imageUrl} src={artist.imageUrl} size={index === 0 ? 320 : 160} eager={index === 0} fallback={<span className="recap-hero-art-missing"><Music /></span>} />
-            </span>
-          ))}
-          {leadIsMostSeen && (
-            <span className="recap-hero-caption">
-              <span>Most seen</span>
-              {artistLabel(lead)}
-            </span>
-          )}
-        </div>
-      )}
+      <HeroArt artists={art} mostSeen={me.artists.ranking[0]} />
     </section>
+  )
+}
+
+/** The artists whose pictures make up the hero's mosaic. */
+export const heroArtists = (ranking: readonly ArtistStat[]) => ranking.filter((artist) => artist.imageUrl).slice(0, 5)
+
+export function HeroArt({ artists, mostSeen }: { artists: readonly ArtistStat[]; mostSeen: ArtistStat | undefined }) {
+  const lead = artists[0]
+  if (!lead) return null
+  return (
+    <div className="recap-hero-art" aria-hidden="true">
+      {artists.map((artist, index) => (
+        <span key={artist.key} className="recap-hero-tile" data-lead={index === 0 ? '' : undefined}>
+          <Thumb key={artist.imageUrl} src={artist.imageUrl} size={index === 0 ? 320 : 160} eager={index === 0} fallback={<span className="recap-hero-art-missing"><Music /></span>} />
+        </span>
+      ))}
+      {/* The caption names the most seen artist, so it appears only when the leading picture is theirs. */}
+      {lead.key === mostSeen?.key && (
+        <span className="recap-hero-caption">
+          <span>Most seen</span>
+          {artistLabel(lead)}
+        </span>
+      )}
+    </div>
   )
 }
 
@@ -181,7 +189,7 @@ function PersonalHighlights({ data }: { data: RecapData }) {
 
 // ---- Owner-only panels -------------------------------------------------------------------------------------------
 
-function InlineError({ what, onRetry }: { what: string; onRetry: () => void }) {
+export function InlineError({ what, onRetry }: { what: string; onRetry: () => void }) {
   return (
     <div className="recap-inline-error" role="alert">
       <span>Your {what} could not be loaded.</span>
@@ -190,8 +198,8 @@ function InlineError({ what, onRetry }: { what: string; onRetry: () => void }) {
   )
 }
 
-/** The member's own spending for the year, from the owner-only costs summary, concealed until revealed. */
-export function SpendingPanel({ year, load, onRetry }: { year: number; load: Load<CostsSummary>; onRetry: () => void }) {
+/** The member's own spending for the period, from the owner-only costs summary, concealed until revealed. */
+export function SpendingPanel({ year, load, onRetry }: { year: RecapPeriod; load: Load<CostsSummary>; onRetry: () => void }) {
   const ready = load.state === 'ready' && load.data.total_shows_with_costs > 0
   return (
     <section className="recap-panel" aria-labelledby="recap-spending">
@@ -205,7 +213,7 @@ export function SpendingPanel({ year, load, onRetry }: { year: number; load: Loa
       {load.state === 'loading' ? <Skeleton className="h-28 rounded-control" /> : load.state === 'error' ? (
         <InlineError what="spending" onRetry={onRetry} />
       ) : load.data.total_shows_with_costs === 0 ? (
-        <p className="recap-empty">No expenses recorded on {year} shows. <Link href="/my-profile" className="recap-link">Add them in My Shows</Link></p>
+        <p className="recap-empty">{year === 'all' ? 'No expenses recorded yet.' : `No expenses recorded on ${year} shows.`} <Link href="/my-profile" className="recap-link">Add them in My Shows</Link></p>
       ) : (
         <SpendingFacts summary={load.data} year={year} />
       )}
@@ -229,7 +237,7 @@ function Money({ icon: Icon, label, value, note, size = 'md' }: {
   )
 }
 
-function SpendingFacts({ summary, year }: { summary: CostsSummary; year: number }) {
+function SpendingFacts({ summary, year }: { summary: CostsSummary; year: RecapPeriod }) {
   const merch = summary.spend_by_category.find((category) => category.category === 'merch')
   const top = Math.max(1, ...summary.spend_by_category.map((category) => category.total))
   return (
@@ -241,10 +249,13 @@ function SpendingFacts({ summary, year }: { summary: CostsSummary; year: number 
             note={`Expenses recorded for ${summary.attended_shows_with_costs} of ${plural(summary.total_attended_shows, 'attended show')}`} />
           <Money icon={CalendarDays} label="Average per attended show"
             value={summary.total_attended_shows > 0 ? dollars(summary.average_per_show) : '—'} />
+          {year === 'all' && (
+            <Money icon={Mic} label="Per artist attendance" value={summary.cost_per_artist === null ? '—' : dollars(summary.cost_per_artist)} />
+          )}
         </div>
         <div className="recap-spend-group">
           <p className="recap-spend-group-title">Everything recorded</p>
-          <Money icon={Wallet} label={`Recorded for ${year} shows`} size="lg" value={dollars(summary.total_spend)}
+          <Money icon={Wallet} label={`Recorded for ${year === 'all' ? 'all' : year} shows`} size="lg" value={dollars(summary.total_spend)}
             note={`${plural(summary.total_shows_with_costs, 'show')} with expenses, including upcoming or missed ones`} />
           {merch && <Money icon={ShoppingBag} label="Merch at shows" value={dollars(merch.total)} />}
           {summary.most_expensive_show && (
@@ -253,6 +264,9 @@ function SpendingFacts({ summary, year }: { summary: CostsSummary; year: number 
           )}
         </div>
       </dl>
+      {year === 'all' && (
+        <p className="recap-footnote">All time includes expenses on shows dated in later years, so it can be more than the annual Recaps added together.</p>
+      )}
       {summary.spend_by_category.length > 0 && (
         <div className="recap-spend-group">
           <p className="recap-spend-group-title">By category (all recorded)</p>

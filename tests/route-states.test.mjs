@@ -332,7 +332,10 @@ test('Recap tabs: switching views keeps the year and fetches nothing; changing t
     })),
   })
   await mount(t, page('app/my-profile/recap/page.tsx'), {
-    '/api/recap': (_init, url) => json(yearRecap(Number(url.searchParams.get('year')), Number(url.searchParams.get('year')) === year ? 3 : 2)),
+    '/api/recap': (_init, url) => json({
+      ...yearRecap(Number(url.searchParams.get('year')), Number(url.searchParams.get('year')) === year ? 3 : 2),
+      availableYears: [year, year - 1],
+    }),
     '/api/costs/summary': () => json(recapSpending(year)),
     '/api/badges': () => json({ awards: [] }),
   }, async (view) => {
@@ -344,13 +347,20 @@ test('Recap tabs: switching views keeps the year and fetches nothing; changing t
     assert.deepEqual(['/api/recap', '/api/costs/summary', '/api/badges'].map((path) => count(view, path)), before, 'switching views fetches nothing')
     assert.match(view.text(), /6 attendances across 3 shows/)
 
-    await view.click(String(year - 1))
+    const periodSelect = () => view.container.querySelector('select[aria-label="Recap period"]')
+    assert.deepEqual([...periodSelect().options].map((option) => option.value), ['all', String(year), String(year - 1)])
+    const { act } = await import('react')
+    await act(async () => {
+      periodSelect().value = String(year - 1)
+      periodSelect().dispatchEvent(new view.window.Event('change', { bubbles: true }))
+    })
+    await view.settle()
     assert.equal(selectedTab(view), 'Community', 'the view survives a year change')
     assert.equal(count(view, '/api/recap'), 2, 'one fetch for the new year')
     assert.equal(count(view, '/api/badges'), 1, 'badges are fetched once for every year')
     assert.match(view.text(), /4 attendances across 2 shows/)
     await selectTab(view, 'Personal')
-    assert.equal(view.container.querySelector(`[aria-pressed="true"]`)?.textContent.trim(), String(year - 1), 'the year is shared by both views')
+    assert.equal(periodSelect().value, String(year - 1), 'the year is shared by both views')
     assert.match(view.text(), new RegExp(`January 1 to December 31, ${year - 1}`), 'a finished year is shown complete')
     assert.equal(count(view, '/api/recap'), 2)
   })
@@ -505,6 +515,206 @@ test('Recap: skeletons while loading and an error with a retry that asks again (
     await view.click('Try again')
     assert.equal(view.requests.filter((path) => path === '/api/recap').length, before + 1)
     assert.ok(view.has('[role="alert"]'), 'still failing, still an error')
+  })
+})
+
+test('Recap B-82: rapid period switches ignore stale responses and aborted fetches', async (t) => {
+  const { buildRecap, year } = await recapTools()
+  const { buildLifetimeRecap } = await import(new URL('lib/recap-stats.ts', root).href)
+  const { me } = recapIds
+  const now = new Date(`${year}-12-31T00:00:00Z`)
+  const makeShows = (y, countShows) => Array.from({ length: countShows }, (_, i) => ({
+    id: `10000000-0000-4000-8000-${String(y * 100 + i).padStart(12, '0')}`,
+    title: `Show ${y}-${i}`, date_time: `${y}-05-${String(i + 1).padStart(2, '0')}T23:00:00Z`,
+    venue: `Hall ${y}`, city: 'Boston', venue_id: null, show_artists: [],
+    rsvps: [{ user_id: me, name: null, status: 'going' }],
+  }))
+  const makeYear = (y, countShows) => ({
+    ...buildRecap({
+      year: y, viewerId: me, now, lineup: [], artists: new Map(), venues: new Map(), members: recapMembers,
+      shows: makeShows(y, countShows),
+    }),
+    availableYears: [year, year - 1],
+  })
+  const allRecap = {
+    ...buildLifetimeRecap({
+      viewerId: me, now, lineup: [], artists: new Map(), venues: new Map(), members: recapMembers,
+      shows: makeShows(year - 1, 1),
+    }),
+    availableYears: [year, year - 1],
+  }
+  const deferred = () => { let resolve, reject; const promise = new Promise((res, rej) => { resolve = res; reject = rej }); return { promise, resolve, reject } }
+  const staleRecap2026 = deferred()
+  const staleSummary2026 = deferred()
+  const staleRecapPrev = deferred()
+  let fail2026Fast = false
+
+  await mount(t, page('app/my-profile/recap/page.tsx'), {
+    '/api/recap': (init, url) => {
+      const p = url.searchParams.get('year')
+      if (p === String(year)) {
+        if (!fail2026Fast) {
+          init?.signal?.addEventListener?.('abort', () => staleRecap2026.reject(new DOMException('Aborted', 'AbortError')))
+          return staleRecap2026.promise
+        }
+        return json(makeYear(year, 2))
+      }
+      if (p === 'all') return json(allRecap)
+      return staleRecapPrev.promise
+    },
+    '/api/costs/summary': (_init, url) => {
+      const p = url.searchParams.get('year')
+      if (p === String(year) && !fail2026Fast) return staleSummary2026.promise
+      if (p === 'all') return json({ ...recapSpending(year), year: 'all', total_spend: 11.11, attended_spend: 11.11, average_per_show: 11.11 })
+      return json({ ...recapSpending(year - 1), total_spend: 22.22, attended_spend: 22.22, average_per_show: 22.22 })
+    },
+    '/api/badges': () => json({ awards: [] }),
+  }, async (view) => {
+    assert.ok(view.has('[data-slot="skeleton"]'))
+    const periodSelect = () => view.container.querySelector('select[aria-label="Recap period"]')
+    const { act } = await import('react')
+    await act(async () => {
+      periodSelect().value = 'all'
+      periodSelect().dispatchEvent(new view.window.Event('change', { bubbles: true }))
+    })
+    await view.settle()
+    assert.match(view.text(), /Your concert journey/)
+    await view.click('Reveal spending')
+    assert.match(view.text(), /\$11\.11/)
+
+    await act(async () => {
+      staleRecap2026.resolve(json(makeYear(year, 9)))
+      staleSummary2026.resolve(json({ ...recapSpending(year), total_spend: 999.99, attended_spend: 999.99 }))
+    })
+    await view.settle()
+    assert.equal(view.has('[role="alert"]'), false)
+    assert.match(view.text(), /Your concert journey/)
+    assert.doesNotMatch(view.text(), new RegExp(`Show ${year}-`))
+    assert.match(view.text(), /\$11\.11/)
+    assert.doesNotMatch(view.text(), /\$999\.99/)
+
+    // Now switch to slow (year - 1) then fast (year), then resolve stale (year - 1)
+    fail2026Fast = true
+    await act(async () => {
+      periodSelect().value = String(year - 1)
+      periodSelect().dispatchEvent(new view.window.Event('change', { bubbles: true }))
+    })
+    await act(async () => {
+      periodSelect().value = String(year)
+      periodSelect().dispatchEvent(new view.window.Event('change', { bubbles: true }))
+    })
+    await view.settle()
+    assert.match(view.text(), new RegExp(`Show ${year}-`))
+    await act(async () => {
+      staleRecapPrev.resolve(json(makeYear(year - 1, 5)))
+    })
+    await view.settle()
+    assert.equal(view.has('[role="alert"]'), false)
+    assert.match(view.text(), new RegExp(`Show ${year}-`))
+    assert.doesNotMatch(view.text(), new RegExp(`Show ${year - 1}-`))
+  })
+})
+
+test('Recap MAINT-14: All-time Personal, Community, chart navigation, and empty personal history', async (t) => {
+  const { buildRecap, year } = await recapTools()
+  const { buildLifetimeRecap } = await import(new URL('lib/recap-stats.ts', root).href)
+  const { me, other, artist, venue } = recapIds
+  const now = new Date(`${year}-12-15T18:00:00Z`)
+  const mkShow = (n, y, m, attendees) => ({
+    id: `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    title: `Night ${n}`, date_time: `${y}-${String(m).padStart(2, '0')}-15T23:00:00Z`,
+    venue: 'Fixture Hall', city: 'Boston', venue_id: venue, show_artists: [],
+    rsvps: attendees.map((user_id) => ({ user_id, name: null, status: 'going' })),
+  })
+  const shows = [
+    mkShow(1, year - 2, 4, [me, other]),
+    mkShow(2, year - 2, 5, [me]),
+    mkShow(3, year - 1, 6, [other]),
+    mkShow(4, year, 2, [me]),
+    mkShow(5, year, 3, [me]),
+    mkShow(6, year, 4, [me]),
+  ]
+  const lineup = shows.map((s) => ({ show_id: s.id, slot: 0, billed_name: 'Linked Artist', billing: 'Headliner', artist_id: artist }))
+  const artists = new Map([[artist, { id: artist, artist_name: 'Linked Artist', disambiguation: null, image_url: null }]])
+  const venues = new Map([[venue, { id: venue, name: 'Fixture Hall', city: 'Boston', image_url: null }]])
+  const availableYears = [year, year - 1, year - 2]
+  const life = { ...buildLifetimeRecap({ viewerId: me, now, shows, lineup, artists, venues, members: recapMembers }), availableYears }
+  const annual = (y) => ({ ...buildRecap({ year: y, viewerId: me, now, shows, lineup, artists, venues, members: recapMembers }), availableYears })
+  const badges = { awards: await recapAwardsFor([achievedIn('yearly_warrior', year - 2, year - 2), achievedIn('yearly_warrior', year, year)]) }
+  const spendingAll = { ...recapSpending(year), year: 'all', total_spend: 250, attended_spend: 150, cost_per_artist: 75 }
+
+  await mount(t, page('app/my-profile/recap/page.tsx'), {
+    '/api/recap': (_init, url) => json(url.searchParams.get('year') === 'all' ? life : annual(Number(url.searchParams.get('year')))),
+    '/api/costs/summary': (_init, url) => json(url.searchParams.get('year') === 'all' ? spendingAll : recapSpending(Number(url.searchParams.get('year')))),
+    '/api/badges': () => json(badges),
+  }, async (view) => {
+    const periodSelect = () => view.container.querySelector('select[aria-label="Recap period"]')
+    const switchTo = async (value) => {
+      const { act } = await import('react')
+      await act(async () => {
+        periodSelect().value = value
+        periodSelect().dispatchEvent(new view.window.Event('change', { bubbles: true }))
+      })
+      await view.settle()
+    }
+    await switchTo('all')
+    assert.match(view.text(), /Your concert journey/)
+    assert.match(view.text(), /So far/)
+    assert.match(view.text(), /Busiest year/)
+    assert.match(view.text(), /Longest monthly streak/)
+    assert.match(view.text(), /Year by year/)
+    assert.match(view.text(), /Milestone shows/)
+    assert.match(view.text(), /Achievement collection/)
+    assert.match(view.text(), /Yearly ones list their years/)
+    assert.match(view.text(), new RegExp(`Year Warrior.*${year}, ${year - 2}`))
+    assert.match(view.text(), /How Recap counts/)
+    assert.doesNotMatch(view.text(), /Per month/)
+    await view.click('Reveal spending')
+    assert.match(view.text(), /Per artist attendance/)
+    assert.match(view.text(), /\$75\.00/)
+
+    await selectTab(view, 'Community')
+    assert.match(view.text(), /The group, all time so far · since/)
+    assert.match(view.text(), /Yearly trend/)
+    assert.match(view.text(), /Year grid/)
+    assert.match(view.text(), /Busiest year/)
+    const gridYearBtn = [...view.container.querySelectorAll('button')].find((b) => b.textContent.trim() === String(year - 2))
+    assert.ok(gridYearBtn, 'Community Year grid header button exists')
+    const { act } = await import('react')
+    await act(async () => { gridYearBtn.click() })
+    await view.settle()
+    assert.equal(periodSelect().value, String(year - 2))
+
+    await selectTab(view, 'Personal')
+    await switchTo('all')
+    const yearBtn = [...view.container.querySelectorAll('button')].find((b) => b.textContent.includes(String(year - 2)))
+    assert.ok(yearBtn, 'Personal Year by year button exists')
+    await act(async () => { yearBtn.click() })
+    await view.settle()
+    assert.equal(periodSelect().value, String(year - 2))
+  })
+
+  // Zero-attendance All-time empty state preserves collection and spending, omits hero/story/copy/artwork
+  const lifeEmpty = {
+    ...buildLifetimeRecap({ viewerId: me, now, shows: [mkShow(9, year - 1, 6, [other])], lineup, artists, venues, members: recapMembers }),
+    availableYears: [year, year - 1],
+  }
+  await mount(t, page('app/my-profile/recap/page.tsx'), {
+    '/api/recap': (_init, url) => json(url.searchParams.get('year') === 'all' ? lifeEmpty : annual(Number(url.searchParams.get('year')))),
+    '/api/costs/summary': () => json({ ...recapSpending(year), year: 'all', total_spend: 40, attended_spend: 0, total_attended_shows: 0, cost_per_artist: null }),
+    '/api/badges': () => json(badges),
+  }, async (view) => {
+    const periodSelect = () => view.container.querySelector('select[aria-label="Recap period"]')
+    const { act } = await import('react')
+    await act(async () => {
+      periodSelect().value = 'all'
+      periodSelect().dispatchEvent(new view.window.Event('change', { bubbles: true }))
+    })
+    await view.settle()
+    assert.match(view.text(), /Your concert history starts with your first show/)
+    assert.match(view.text(), /Achievement collection/)
+    assert.match(view.text(), /Your spending/)
+    assert.doesNotMatch(view.text(), /Play your story|Copy summary/)
   })
 })
 

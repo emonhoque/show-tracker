@@ -1,10 +1,11 @@
 'use client'
 
-// Community monthly trend (Recap, Phase 8 refinement). Two views of the same monthly counts: a line chart and a month
-// grid (a real table). Members are chosen with toggle chips that double as the legend (colour swatch plus name, never
-// colour alone), so a busy year can be narrowed to a few lines; the first few on the leaderboard and the viewer start
-// selected. Months the current year has not reached are left blank rather than drawn as zero.
-import { useMemo, useState } from 'react'
+// Community trend chart (Recap, Phase 8 refinement; MAINT-14 adds the yearly trend): two views of the same counts —
+// a line chart and a grid (a real table). Members are chosen with toggle chips that double as the legend (colour
+// swatch plus name, never colour alone), so a busy period can be narrowed to a few lines; the first few on the
+// leaderboard and the viewer start selected. Months the current year has not reached are left blank rather than
+// drawn as zero.
+import { useMemo, useState, type ReactNode } from 'react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { BarChart3, TrendingUp } from 'lucide-react'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
@@ -15,6 +16,19 @@ interface ChartSeries {
   displayName: string
   monthlyCounts: number[]
   color: string
+}
+
+interface YearChartSeries {
+  name: string
+  displayName: string
+  counts: number[]
+  color: string
+}
+
+interface TrendColumn {
+  label: string
+  header?: ReactNode
+  future?: boolean
 }
 
 interface RecapChartProps {
@@ -29,19 +43,26 @@ interface RecapChartProps {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const TREND_DEFAULT_SERIES = 4
 
-export function RecapChart({ data, year, monthsCovered = 12, initialSelected }: RecapChartProps) {
+function TrendChart({ series, columns, gridLabel, caption, emptyMessage, initialSelected }: {
+  series: YearChartSeries[]
+  columns: TrendColumn[]
+  gridLabel: string
+  caption: string
+  emptyMessage: string
+  initialSelected?: readonly string[]
+}) {
   const [chartType, setChartType] = useState<'line' | 'grid'>('line')
   const [selected, setSelected] = useState<ReadonlySet<string>>(
-    () => new Set(initialSelected ?? data.slice(0, TREND_DEFAULT_SERIES).map((series) => series.name)),
+    () => new Set(initialSelected ?? series.slice(0, TREND_DEFAULT_SERIES).map((entry) => entry.name)),
   )
-  const shown = data.filter((series) => selected.has(series.name))
-  const chartData = useMemo(() => MONTHS.map((month, index) => {
-    const point: Record<string, string | number | null> = { month }
-    for (const series of data) point[`member:${series.name}`] = index < monthsCovered ? series.monthlyCounts[index] : null
+  const shown = series.filter((entry) => selected.has(entry.name))
+  const chartData = useMemo(() => columns.map((column, index) => {
+    const point: Record<string, string | number | null> = { label: column.label }
+    for (const entry of series) point[`member:${entry.name}`] = column.future ? null : entry.counts[index]
     return point
-  }), [data, monthsCovered])
+  }), [series, columns])
 
-  if (data.length === 0) return <p className="recap-empty">No attendance to chart for {year}</p>
+  if (series.length === 0) return <p className="recap-empty">{emptyMessage}</p>
 
   const toggle = (name: string) => setSelected((current) => {
     const next = new Set(current)
@@ -49,21 +70,21 @@ export function RecapChart({ data, year, monthsCovered = 12, initialSelected }: 
     else next.add(name)
     return next
   })
-  const allShown = shown.length === data.length
+  const allShown = shown.length === series.length
 
   return (
     <div className="recap-trend">
       <div className="recap-trend-bar">
         <ChipGroup label="Members shown in the chart" className="recap-trend-members">
-          {data.map((series) => (
-            <FilterChip key={series.name} selected={selected.has(series.name)} onClick={() => toggle(series.name)}
-              icon={<span className="recap-trend-swatch" style={{ background: series.color }} aria-hidden="true" />}>
-              {series.displayName}
+          {series.map((entry) => (
+            <FilterChip key={entry.name} selected={selected.has(entry.name)} onClick={() => toggle(entry.name)}
+              icon={<span className="recap-trend-swatch" style={{ background: entry.color }} aria-hidden="true" />}>
+              {entry.displayName}
             </FilterChip>
           ))}
           <FilterChip selected={allShown} onClick={() => setSelected(allShown
-            ? new Set(data.slice(0, TREND_DEFAULT_SERIES).map((series) => series.name))
-            : new Set(data.map((series) => series.name)))}>
+            ? new Set(series.slice(0, TREND_DEFAULT_SERIES).map((entry) => entry.name))
+            : new Set(series.map((entry) => entry.name)))}>
             {allShown ? `Top ${TREND_DEFAULT_SERIES} only` : 'Show everyone'}
           </FilterChip>
         </ChipGroup>
@@ -74,7 +95,7 @@ export function RecapChart({ data, year, monthsCovered = 12, initialSelected }: 
           hideLabelOnMobile
           options={[
             { value: 'line', label: 'Lines', icon: <TrendingUp aria-hidden="true" />, ariaLabel: 'Line chart' },
-            { value: 'grid', label: 'Month grid', icon: <BarChart3 aria-hidden="true" />, ariaLabel: 'Month grid' },
+            { value: 'grid', label: gridLabel, icon: <BarChart3 aria-hidden="true" />, ariaLabel: gridLabel },
           ]}
         />
       </div>
@@ -86,7 +107,7 @@ export function RecapChart({ data, year, monthsCovered = 12, initialSelected }: 
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={chartData} margin={{ top: 12, right: 12, left: -12, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="var(--border)" />
-              <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval={0} minTickGap={0} />
+              <XAxis dataKey="label" tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={{ stroke: 'var(--border)' }} interval={0} minTickGap={0} />
               <YAxis tick={{ fontSize: 11, fill: 'var(--muted-foreground)' }} tickLine={false} axisLine={false} allowDecimals={false} width={36} />
               <Tooltip
                 cursor={{ stroke: 'var(--border)' }}
@@ -95,42 +116,42 @@ export function RecapChart({ data, year, monthsCovered = 12, initialSelected }: 
                 itemStyle={{ color: 'var(--popover-foreground)', padding: 0 }}
                 itemSorter={(item) => -(Number(item.value) || 0)}
               />
-              {shown.map((series) => (
-                <Line key={series.name} type="monotone" dataKey={`member:${series.name}`} name={series.displayName} stroke={series.color}
-                  strokeWidth={2.25} dot={{ r: 2.5, fill: series.color, strokeWidth: 0 }} activeDot={{ r: 4.5 }} connectNulls={false} isAnimationActive={false} />
+              {shown.map((entry) => (
+                <Line key={entry.name} type="monotone" dataKey={`member:${entry.name}`} name={entry.displayName} stroke={entry.color}
+                  strokeWidth={2.25} dot={{ r: 2.5, fill: entry.color, strokeWidth: 0 }} activeDot={{ r: 4.5 }} connectNulls={false} isAnimationActive={false} />
               ))}
             </LineChart>
           </ResponsiveContainer>
         </div>
       ) : null}
 
-      {/* The month grid is the table view; under the line view the same table stays available to assistive technology. */}
+      {/* The grid is the table view; under the line view the same table stays available to assistive technology. */}
       {shown.length > 0 && (
         <div className={chartType === 'grid' ? 'recap-trend-table-wrap' : 'sr-only'}>
           <table className="recap-trend-table">
-            <caption className="sr-only">Shows attended each month of {year}, by member{monthsCovered < 12 ? '; later months not reached yet' : ''}</caption>
+            <caption className="sr-only">{caption}</caption>
             <thead>
               <tr>
                 <th scope="col">Member</th>
-                {MONTHS.map((month) => <th key={month} scope="col">{month}</th>)}
+                {columns.map((column) => <th key={column.label} scope="col">{column.header ?? column.label}</th>)}
                 <th scope="col">Total</th>
               </tr>
             </thead>
             <tbody>
-              {shown.map((series) => {
-                const peak = Math.max(...series.monthlyCounts)
+              {shown.map((entry) => {
+                const peak = Math.max(...entry.counts)
                 return (
-                  <tr key={series.name}>
+                  <tr key={entry.name}>
                     <th scope="row">
-                      <span className="recap-trend-swatch" style={{ background: series.color }} aria-hidden="true" />
-                      {series.displayName}
+                      <span className="recap-trend-swatch" style={{ background: entry.color }} aria-hidden="true" />
+                      {entry.displayName}
                     </th>
-                    {series.monthlyCounts.map((count, index) => (
-                      <td key={MONTHS[index]} data-state={index >= monthsCovered ? 'future' : count === 0 ? 'zero' : count === peak ? 'peak' : 'value'}>
-                        {index >= monthsCovered ? <span className="sr-only">not reached</span> : count}
+                    {entry.counts.map((count, index) => (
+                      <td key={columns[index].label} data-state={columns[index].future ? 'future' : count === 0 ? 'zero' : count === peak ? 'peak' : 'value'}>
+                        {columns[index].future ? <span className="sr-only">not reached</span> : count}
                       </td>
                     ))}
-                    <td className="recap-trend-total">{series.monthlyCounts.reduce((sum, count) => sum + count, 0)}</td>
+                    <td className="recap-trend-total">{entry.counts.reduce((sum, count) => sum + count, 0)}</td>
                   </tr>
                 )
               })}
@@ -140,5 +161,55 @@ export function RecapChart({ data, year, monthsCovered = 12, initialSelected }: 
       )}
       <p className="recap-footnote">Past shows marked Went; Maybe, Didn’t go and upcoming shows never count. Up to eight members from the top of the leaderboard.</p>
     </div>
+  )
+}
+
+export function RecapChart({ data, year, monthsCovered = 12, initialSelected }: RecapChartProps) {
+  const columns = useMemo(
+    () => MONTHS.map((label, index) => ({ label, future: index >= monthsCovered })),
+    [monthsCovered],
+  )
+  const series = useMemo(
+    () => data.map((entry) => ({ name: entry.name, displayName: entry.displayName, counts: entry.monthlyCounts, color: entry.color })),
+    [data],
+  )
+  return (
+    <TrendChart
+      series={series}
+      columns={columns}
+      gridLabel="Month grid"
+      caption={`Shows attended each month of ${year}, by member${monthsCovered < 12 ? '; later months not reached yet' : ''}`}
+      emptyMessage={`No attendance to chart for ${year}`}
+      initialSelected={initialSelected}
+    />
+  )
+}
+
+export function RecapYearTrend({ data, years, initialSelected, onPickYear }: {
+  data: YearChartSeries[]
+  years: number[]
+  initialSelected?: readonly string[]
+  onPickYear: (year: number) => void
+}) {
+  const columns = useMemo(
+    () => years.map((year) => ({
+      label: String(year),
+      header: (
+        <button type="button" className="recap-link" onClick={() => onPickYear(year)} aria-label={`Open ${year}`}>
+          {year}
+        </button>
+      ),
+    })),
+    [years, onPickYear],
+  )
+  return (
+    <TrendChart
+      series={data}
+      columns={columns}
+      gridLabel="Year grid"
+      caption="Shows attended each year, by member; the current year is still in progress"
+      emptyMessage="No attendance to chart"
+      initialSelected={initialSelected}
+    />
   )
 }
