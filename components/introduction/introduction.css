@@ -1,0 +1,170 @@
+/* MAINT-16 one-time introduction (DEC-278). Page CSS over the shared sized dialog (`complex`): the dialog's width and
+   height from 640px and the step layout. One height for every step, so the footer stays put. Semantic tokens only. */
+
+@media (min-width: 640px) {
+  [data-slot="dialog-content"][data-size].intro-dialog {
+    max-width: 34rem;
+    height: min(36rem, calc(var(--dialog-vh) - 2rem));
+  }
+}
+
+/* Header: progress on the start side, Skip on the end side (Skip is the close control, so no room is reserved). */
+[data-slot="dialog-content"].intro-dialog [data-slot="dialog-header"].intro-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 12px 20px;
+}
+
+@media (max-width: 639px) {
+  [data-slot="dialog-content"].intro-dialog [data-slot="dialog-header"].intro-header {
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
+    padding-inline-start: max(20px, env(safe-area-inset-left, 0px));
+    padding-inline-end: max(12px, env(safe-area-inset-right, 0px));
+  }
+}
+
+.intro-progress {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+
+.intro-progress-label {
+  font-size: 0.8125rem;
+  font-weight: var(--font-weight-label);
+  color: var(--muted-foreground);
+}
+
+.intro-progress-track {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 4px;
+  max-width: 14rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.intro-progress-track li {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.intro-progress-track li[data-state="done"],
+.intro-progress-track li[data-state="current"] {
+  background: var(--primary);
+}
+
+.intro-skip {
+  flex: none;
+}
+
+/* Body: one step at a time, starting at its top. */
+[data-slot="dialog-content"].intro-dialog [data-slot="dialog-body"].intro-body {
+  padding: 20px;
+}
+
+.intro-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 18px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .intro-step {
+    animation: intro-step-in 200ms ease-out;
+  }
+}
+
+@keyframes intro-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.intro-copy {
+  display: grid;
+  gap: 6px;
+}
+
+.intro-dialog .intro-title {
+  font-size: 1.375rem;
+  font-weight: var(--font-weight-headline);
+  line-height: var(--leading-headline);
+  letter-spacing: var(--tracking-headline);
+  overflow-wrap: anywhere;
+}
+
+.intro-dialog .intro-description {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.intro-points {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.intro-points li {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.intro-points li > span:last-child {
+  padding-top: 6px;
+}
+
+.intro-point-icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-control);
+  background: color-mix(in oklab, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+
+.intro-point-icon svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Footer: Back on the start side, Continue or Get started on the end side (each half the width below 640px). */
+.intro-footer > :first-child:not(:last-child) {
+  margin-inline-end: auto;
+}
+
+/* The shared short-height rule hides a dialog's description because it usually sits in the header. Here it is the
+   step's own text in the scrolling body, so it stays. */
+[data-slot="dialog-content"][data-size][data-short].intro-dialog [data-slot="dialog-description"].intro-description {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+}
+
+/* The appearance step shows only the two choices, so it fits like the other steps: the picker's own heading and status
+   lines repeat the step's text, and returning to the default theme stays in Settings. */
+.intro-appearance .appearance[data-variant] .appearance-header,
+.intro-appearance .appearance[data-variant] .appearance-mode .appearance-status,
+.intro-appearance .appearance[data-variant] .appearance-default-row {
+  display: none;
+}

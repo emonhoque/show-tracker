@@ -93,9 +93,10 @@ export function ThemeProvider({ children, initialPreferences }: {
 }) {
   const path = usePathname()
   const preview = isUiKitPath(path)
-  // Every /auth/* route is a pre-authentication page except setup-profile, which only an
-  // already-signed-in member reaches and which offers its own appearance selection (P2-15).
-  const accountPage = path === '/auth/setup-profile' || (path !== '/auth' && !path.startsWith('/auth/') && !path.startsWith('/dev/'))
+  // Every /auth/* route is a pre-authentication page except the two onboarding screens, which only an
+  // already-signed-in member reaches and which start with appearance selection (P2-15, MAINT-16).
+  const accountPage = path === '/auth/setup-profile' || path === '/auth/username'
+    || (path !== '/auth' && !path.startsWith('/auth/') && !path.startsWith('/dev/'))
   return (
     <PreferencesProvider key={preview ? 'preview' : accountPage ? 'account' : 'auth'} accountPage={accountPage} preview={preview} initialPreferences={initialPreferences}>
       {children}

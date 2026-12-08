@@ -49,8 +49,9 @@ export async function saveProfile(_: string, form: FormData) {
     if (error || !data) return 'Could not save your profile. Try again.'
   }
 
-  // This preference controls the prompt only. Profile access is enforced by RLS.
-  const completion = await supabase.auth.updateUser({ data: { profile_setup_complete: true } })
+  // These flags control which prompts appear only. Profile access is enforced by RLS. Appearance was the first step of
+  // this screen, so the introduction does not ask again.
+  const completion = await supabase.auth.updateUser({ data: { profile_setup_complete: true, appearance_step: true } })
   if (completion.error) return 'Your profile was saved. Try again to finish setup.'
   // Setup is finished; with a username the onboarding gate can stop checking this account (B-63).
   if (form.has('username')) {

@@ -20,6 +20,7 @@ import { searchDatabaseChecks } from '../helpers/search-database.mjs'
 import { auditLogChecks } from '../helpers/audit-log.mjs'
 import { badgeRedesignChecks } from '../helpers/badge-redesign.mjs'
 import { maint15DatabaseChecks } from '../helpers/maint15-database.mjs'
+import { introductionDatabaseChecks } from '../helpers/introduction-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -1210,8 +1211,10 @@ const AUDIT_LOG = '20261207174410_audit_log.sql'
 const BADGE_REDESIGN = '20261207230000_badge_redesign.sql'
 // MAINT-15 (MIG-041 to MIG-043): applied to hosted V2 and pinned in tests/migration-integrity.test.mjs.
 const MAINT15 = ['20261208120000_release_credits.sql', '20261208130000_badge_date_corrections.sql', '20261208140000_entity_slugs.sql']
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15]
-ok('the badge redesign and MAINT-15 migrations follow the immutable chain in order',
+// MAINT-16 (MIG-044): prepared locally, not applied to hosted V2 and not pinned.
+const MAINT16 = '20261208150000_member_introduction.sql'
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16]
+ok('the badge redesign, MAINT-15 and MAINT-16 migrations follow the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -2103,6 +2106,29 @@ ok('the slug backfill gives every existing artist, venue, show and group one slu
 ok('the MAINT-15 upgrade changes no award, RSVP, release or lineup row, no entity field other than its slug, and records no audit change',
   await maint15Data() === before15[0] && await maint15Rows() === before15[1] && await badgeAuditCount() === before15[2])
 
+// MAINT-16 (MIG-044) on the upgraded database: all or nothing, refuses a second run, writes no row and leaves every
+// existing preference unclaimed (no backfill).
+{
+  const sql = readFileSync(join(dir, MAINT16), 'utf8')
+  const prefsBefore = JSON.stringify((await U.query('select * from public.member_preferences order by user_id')).rows)
+  const schema = await fingerprint(U, SCHEMA_DIGEST)
+  let aborted = false
+  try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
+  await U.exec('rollback').catch(() => {})
+  ok(`a failure at the end of ${MAINT16} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
+  try { await U.exec(sql); ok(`apply ${MAINT16} to the upgraded database (history included)`, true) }
+  catch (e) { ok(`apply ${MAINT16} to the upgraded database (history included)`, false, e.message); throw e }
+  const applied = await fingerprint(U, SCHEMA_DIGEST)
+  let rerun = ''
+  try { await U.exec(sql) } catch (e) { rerun = e.message }
+  await U.exec('rollback').catch(() => {})
+  ok(`running ${MAINT16} a second time is refused and changes nothing`, /already exists/.test(rerun) && await fingerprint(U, SCHEMA_DIGEST) === applied, rerun)
+  const prefsAfter = (await U.query('select * from public.member_preferences order by user_id')).rows
+  ok('the MAINT-16 upgrade writes no preference row and leaves every existing account never offered',
+    JSON.stringify(prefsAfter.map((row) => { const rest = { ...row }; delete rest.introduction_claimed_at; return rest })) === prefsBefore &&
+      prefsAfter.every((r) => r.introduction_claimed_at === null))
+}
+
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2162,6 +2188,13 @@ await maint15.exec(STUBS)
 for (const file of files) await maint15.exec(readFileSync(join(dir, file), 'utf8'))
 await maint15DatabaseChecks(maint15, ok)
 await maint15.close()
+
+console.log('MAINT-16: one-time introduction (MIG-044)')
+const introduction = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await introduction.exec(STUBS)
+for (const file of files) await introduction.exec(readFileSync(join(dir, file), 'utf8'))
+await introductionDatabaseChecks(introduction, ok)
+await introduction.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

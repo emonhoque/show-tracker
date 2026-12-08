@@ -8,14 +8,13 @@ import { Button, IconButton } from '@/components/ui/button'
 import { subscribeAchievementChecks, type AchievementCheckOrigin } from '@/lib/achievements/client'
 import type { NotificationItem } from '@/lib/achievements/present'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { isModalBusy } from '@/lib/modal-busy'
 import './achievements.css'
 
 const VISIBLE_MS = 8000
 
 /** A modal dialog is open, or a form has unsaved changes: the celebration waits (MAINT-12 §10). */
-const busy = () =>
-  !!document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], dialog[open]') ||
-  document.documentElement.dataset.unsavedChanges === 'true'
+const busy = () => isModalBusy()
 
 /**
  * The unlock notification (MAINT-12 §10, R-13). Mounted once in the app shell; silent until a page asks for a check

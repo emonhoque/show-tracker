@@ -700,7 +700,7 @@ test('profile setup saves only the session profile and prompts only until comple
     auth: {
       updateUser(payload) {
         requests.push('completion')
-        assert.deepEqual(payload, { data: { profile_setup_complete: true } })
+        assert.deepEqual(payload, { data: { profile_setup_complete: true, appearance_step: true } })
         return { error: null }
       },
     },

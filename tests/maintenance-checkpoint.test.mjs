@@ -455,7 +455,7 @@ test('proxy (B-63): setup and sign-out stay reachable, a remembered account is n
 test('B-63: the marker is set only once setup has finished, wherever a username is saved', () => {
   const setupAction = read('../app/auth/setup-profile/actions.ts')
   const markerAt = setupAction.indexOf('usernameGateCookie(')
-  assert.ok(markerAt > setupAction.indexOf('{ profile_setup_complete: true }'), 'setup sets the marker after recording completion')
+  assert.ok(markerAt > setupAction.indexOf('{ profile_setup_complete: true, appearance_step: true }'), 'setup sets the marker after recording completion')
   for (const file of ['../app/auth/username/actions.ts', '../app/api/profile/username/route.ts']) {
     assert.match(read(file), /isProfileSetupComplete\(/, file)
   }

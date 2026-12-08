@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import { PrimaryNavigation } from '@/components/AppNavigation'
+import { IntroductionSpecimen } from './IntroductionSpecimen'
 import { GlobalSearchProvider } from '@/components/GlobalSearch'
 import { PrivacyToggle, FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { MerchFilters } from '@/components/MerchFilters'
@@ -658,6 +659,12 @@ const frames: Record<FrameName, () => ReactNode> = {
   'dialog-form': DialogFormFrame,
   'dialog-confirm': DialogConfirmFrame,
   'theme-workshop': ThemeWorkshopFrame,
+  introduction: IntroductionFrame,
+}
+
+/** The one-time introduction (MAINT-16): open any step; `?step=N` opens it on load. */
+function IntroductionFrame() {
+  return <div className="m-4"><IntroductionSpecimen /></div>
 }
 
 export function KitFrame({ name }: { name: FrameName }) {

@@ -14,6 +14,7 @@ export const frameNames = [
   'dialog-form',
   'dialog-confirm',
   'theme-workshop',
+  'introduction',
 ] as const
 
 export type FrameName = (typeof frameNames)[number]

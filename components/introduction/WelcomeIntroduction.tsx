@@ -1,0 +1,212 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowLeft, ArrowRight, BarChart3, CalendarCheck, CalendarDays, Compass, Disc3, Download, House, Library, ListChecks,
+  Play, Search, ShoppingBag, SquareArrowOutUpRight, Ticket, TicketCheck, Trophy, Users, Wallet, type LucideIcon,
+} from 'lucide-react'
+import { AppearancePicker } from '@/components/AppearancePicker'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import './introduction.css'
+
+/*
+ * The one-time welcome introduction (MAINT-16, DEC-278). Short steps in the shared sized dialog: centred from 640px, the
+ * full-screen sheet below it. A member who has not been through the appearance step of required setup chooses their look
+ * first; the others have just done so and are not asked again. Skip in the header at every step; Back and Continue (Get started on the last
+ * step) in the pinned footer; Escape skips; an outside click does nothing. Every way out calls `onClose` once: the
+ * introduction was consumed when it was claimed, so closing records nothing.
+ *
+ * Text and icons only: no pictures of the interface, so each step is read at a glance and fits without scrolling (owner
+ * acceptance). The copy describes implemented member features only (MAINT-16 §5): no administrator tools, nothing deferred.
+ */
+
+type Point = { icon: LucideIcon; text: string }
+export type IntroductionStep = {
+  id: 'appearance' | 'welcome' | 'shows' | 'discover' | 'music' | 'collection' | 'recap'
+  title: string
+  description: string
+  points: readonly Point[]
+}
+
+/** Every step, in order. The first is skipped for a member who has already chosen their look during setup. */
+export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
+  {
+    id: 'appearance',
+    title: 'Choose your look',
+    description: 'Pick a theme and light, dark or system. It saves right away; change it any time in Settings.',
+    points: [],
+  },
+  {
+    id: 'welcome',
+    title: 'Welcome to Show Tracker 2.0',
+    description: 'Show Tracker has been rebuilt with a new design and new ways to explore the group’s live music. Here’s a quick look around.',
+    points: [
+      { icon: House, text: 'Home brings together your next show, your activity, what’s coming up, recent badges and new music.' },
+      { icon: Compass, text: 'Get around with Home, Shows, Music and Profile: along the top on a computer, along the bottom on phones and tablets.' },
+    ],
+  },
+  {
+    id: 'shows',
+    title: 'Shows and attendance',
+    description: 'Plan what’s next and keep an accurate record of the shows you’ve been to.',
+    points: [
+      { icon: CalendarCheck, text: 'Answer Going, Maybe or Not going for upcoming shows. After a show, I went records that you were there.' },
+      { icon: TicketCheck, text: 'Mark your ticket as secured or not yet. Others see only that status; how you got in stays private.' },
+      { icon: ListChecks, text: 'On a past show, Artists Seen lets you choose which artists on the lineup you actually saw.' },
+    ],
+  },
+  {
+    id: 'discover',
+    title: 'Discover and explore',
+    description: 'Everything in Show Tracker is connected, and easy to find.',
+    points: [
+      { icon: Search, text: 'Search shows, artists, venues, groups and members with the search button, or press Ctrl+K (⌘K on a Mac).' },
+      { icon: Library, text: 'Artists, venues and groups such as tours and festivals have their own pages with show history and statistics.' },
+      { icon: CalendarDays, text: 'Switch Shows to Calendar to browse month by month.' },
+    ],
+  },
+  {
+    id: 'music',
+    title: 'Music',
+    description: 'Keep up with new releases from the artists the group follows.',
+    points: [
+      { icon: Disc3, text: 'Music shows new releases from every artist the group tracks, and anyone can track an artist.' },
+      { icon: Users, text: 'A collaboration appears once in the feed and on the page of every artist it credits.' },
+      { icon: SquareArrowOutUpRight, text: 'Open any credited artist without leaving Show Tracker.' },
+    ],
+  },
+  {
+    id: 'collection',
+    title: 'Your collection',
+    description: 'Profile is where your own history lives.',
+    points: [
+      { icon: Ticket, text: 'My Shows lists the shows you’ve marked, upcoming and past.' },
+      { icon: Wallet, text: 'Spending adds up what you’ve recorded for shows, hidden until you choose to reveal it.' },
+      { icon: ShoppingBag, text: 'Merch keeps a catalogue of what you’ve bought, with photos.' },
+      { icon: Trophy, text: 'Badges mark milestones in your live music history.' },
+    ],
+  },
+  {
+    id: 'recap',
+    title: 'Your live music journey',
+    description: 'Recap tells the story of your shows, for any year or for all time.',
+    points: [
+      { icon: BarChart3, text: 'See your top artists, venues and highlights for a year or All time.' },
+      { icon: Play, text: 'Play it as a story, and see how the whole group’s year compares.' },
+      { icon: Download, text: 'Download artwork to share.' },
+    ],
+  },
+]
+
+export const introductionSteps = (chooseAppearance: boolean): readonly IntroductionStep[] =>
+  chooseAppearance ? INTRODUCTION_STEPS : INTRODUCTION_STEPS.filter((step) => step.id !== 'appearance')
+
+export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, initialStep = 0 }: {
+  open: boolean
+  /** Called once for Get started, Skip or Escape. */
+  onClose: () => void
+  /** Start with the appearance step (this member has not chosen their look during setup). */
+  chooseAppearance?: boolean
+  /** UI Kit only: start on another step. */
+  initialStep?: number
+}) {
+  const steps = introductionSteps(chooseAppearance)
+  const last = steps.length - 1
+  const [index, setIndex] = useState(() => Math.min(Math.max(initialStep, 0), last))
+  const [announce, setAnnounce] = useState('')
+  const continueRef = useRef<HTMLButtonElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const moved = useRef(false)
+  const step = steps[index]
+  const position = `Step ${index + 1} of ${steps.length}`
+
+  // After a step change: start the new step at its top, keep focus on a control that still exists (Back disappears on
+  // the first step), and announce the step. The dialog's own name announces the first step when it opens.
+  useEffect(() => {
+    if (!moved.current) return
+    bodyRef.current?.scrollTo?.({ top: 0 })
+    if (index === 0) continueRef.current?.focus()
+    setAnnounce(`${position}: ${step.title}`)
+  }, [index, position, step.title])
+
+  const go = (next: number) => {
+    moved.current = true
+    setIndex(Math.min(Math.max(next, 0), last))
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
+      <DialogContent
+        size="complex"
+        showCloseButton={false}
+        className="intro-dialog"
+        data-step={step.id}
+        onInteractOutside={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          continueRef.current?.focus()
+        }}
+        // Nothing had focus when the introduction opened by itself, so return focus to the page's main content rather
+        // than leaving it on the document body.
+        onCloseAutoFocus={(event) => {
+          const main = document.getElementById('main-content')
+          if (!main) return
+          event.preventDefault()
+          main.focus({ preventScroll: true })
+        }}
+      >
+        <DialogHeader className="intro-header">
+          <div className="intro-progress">
+            <p className="intro-progress-label">{position}</p>
+            <ol className="intro-progress-track" aria-hidden="true">
+              {steps.map((item, i) => (
+                <li key={item.id} data-state={i < index ? 'done' : i === index ? 'current' : 'upcoming'} />
+              ))}
+            </ol>
+          </div>
+          <Button type="button" variant="ghost" className="intro-skip" aria-label="Skip introduction" onClick={onClose}>
+            Skip
+          </Button>
+        </DialogHeader>
+
+        <DialogBody ref={bodyRef} className="intro-body">
+          <div key={step.id} className="intro-step" data-step={step.id}>
+            <div className="intro-copy">
+              <DialogTitle className="intro-title">{step.title}</DialogTitle>
+              <DialogDescription className="intro-description">{step.description}</DialogDescription>
+            </div>
+            {step.points.length > 0 && (
+              <ul className="intro-points">
+                {step.points.map(({ icon: Icon, text }) => (
+                  <li key={text}>
+                    <span className="intro-point-icon" aria-hidden="true"><Icon /></span>
+                    <span>{text}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {step.id === 'appearance' && (
+              <div className="intro-appearance">
+                <AppearancePicker variant="compact" headingId="intro-appearance-heading" />
+              </div>
+            )}
+          </div>
+          <p className="sr-only" aria-live="polite">{announce}</p>
+        </DialogBody>
+
+        <DialogFooter className="intro-footer">
+          {index > 0 && (
+            <Button type="button" variant="outline" onClick={() => go(index - 1)}>
+              <ArrowLeft aria-hidden="true" />
+              Back
+            </Button>
+          )}
+          <Button ref={continueRef} type="button" onClick={() => (index === last ? onClose() : go(index + 1))}>
+            {index === last ? 'Get started' : <>Continue<ArrowRight aria-hidden="true" /></>}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

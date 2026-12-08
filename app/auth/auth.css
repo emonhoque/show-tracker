@@ -92,16 +92,31 @@
   margin-block-start: 0.5rem;
 }
 
+.auth-progress {
+  margin-block-end: 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.auth-heading h1:focus {
+  outline: none;
+}
+
+.auth-step {
+  display: grid;
+  min-inline-size: 0;
+  gap: 0.875rem;
+}
+
+.auth-step[hidden] {
+  display: none;
+}
+
 .auth-profile,
 .auth-identity {
   display: grid;
   gap: 0.75rem;
-}
-
-.auth-appearance {
-  min-inline-size: 0;
-  border-block-start: 1px solid var(--border);
-  padding-block-start: 0.875rem;
 }
 
 @media (min-width: 42rem) {

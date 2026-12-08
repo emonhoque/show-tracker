@@ -152,7 +152,9 @@ const ROUTINES = {
     'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
     'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()', 'public.claim_badge_notifications()',
     // MAINT-15 (MIG-041, MIG-043): release association reads and slug resolution, under the member's own RLS.
-    'public.release_feed(date)', 'public.artist_releases(uuid, date)', 'public.resolve_entity_slug(text, text)'],
+    'public.release_feed(date)', 'public.artist_releases(uuid, date)', 'public.resolve_entity_slug(text, text)',
+    // MAINT-16 (MIG-044): the member's own one-time introduction claim.
+    'public.claim_introduction()'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)',
@@ -898,7 +900,7 @@ rec('LR-68', 'expense preference through the Data API (MIG-032): an existing acc
   prefInitial.status === 200 && prefInitial.json.length === 0 && prefOn.status === 200 && prefOn.json === true &&
   prefAsM.status === 200 && prefAsM.json.every((r) => r.user_id === uM.id) && prefPatchM.status < 300 && prefPatchM.json?.length === 0 &&
   prefForge.status >= 400 && prefMOwn.status === 200 && prefMOwn.json === false && prefAnon.status >= 400 && prefAnonSet.status >= 400 &&
-  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null }]) &&
+  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null }]) &&
   prefOff.status === 200 && prefOff.json === false && one(`select show_expenses_by_default v from public.member_preferences where user_id = '${siA.id}'`).v === false,
   `initial ${prefInitial.json?.length}, on ${prefOn.json}, as other ${prefAsM.json?.length}, patch ${prefPatchM.json?.length}, forge ${prefForge.status}, anon ${prefAnon.status}/${prefAnonSet.status}`)
 psql('delete from public.member_preferences')
@@ -1037,6 +1039,27 @@ rec('LR-82', 'unlock notification claims between real sessions (MIG-040): a clai
   anonNotify.status >= 400 && serverNotify.status >= 400,
   `in flight ${awardInFlight.observed} ${awardInFlight.result.status} ${JSON.stringify(awardInFlight.result.json)?.slice(0, 160)}, after ${afterFlight.json?.items?.length}, held ${claimHeld.observed} ${claimHeld.result.json?.items?.length} mark ${claimMark}, anon ${anonNotify.status}, server ${serverNotify.status}`)
 psql(`delete from public.user_badges where user_id = '${siA.id}' and badge_key in ('new_years_eve', 'doubleheader')`)
+
+// MAINT-16 (MIG-044): the one-time introduction is claimed by exactly one of many simultaneous real sessions (two
+// sign-ins of one member, as two devices), whether the preference row exists already or is created by the claim.
+const siA2 = await signIn(emA, passA)
+const introBurst = (tokens) => Promise.all(Array.from({ length: 8 }, (_, i) => rpc('claim_introduction', {}, tokens[i % tokens.length])))
+const introWins = (burst) => burst.filter((r) => r.status === 200 && r.json === true).length
+const introAnswered = (burst) => burst.every((r) => r.status === 200 && typeof r.json === 'boolean')
+const rowBeforeA = psql(`select count(*) from public.member_preferences where user_id = '${siA.id}'`)
+const rowBeforeM = psql(`select count(*) from public.member_preferences where user_id = '${uM.id}'`)
+const burstA = await introBurst([siA.token, siA2.token])
+const burstM = await introBurst([uM.token])
+const introAgain = await rpc('claim_introduction', {}, siA2.token)
+const introOther = await rest(`/member_preferences?select=introduction_claimed_at&user_id=eq.${siA.id}`, { token: uM.token })
+const introClear = await rest(`/member_preferences?user_id=eq.${siA.id}`, { method: 'PATCH', body: { introduction_claimed_at: null }, token: siA.token })
+const introAnon = await rpc('claim_introduction', {})
+const introServer = await serverRpc('claim_introduction', {})
+const introKept = psql(`select count(*) from public.member_preferences where user_id in ('${siA.id}', '${uM.id}') and introduction_claimed_at is not null`)
+rec('LR-83', 'one-time introduction between real sessions (MIG-044): of eight simultaneous claims across two sign-ins exactly one succeeds, with and without an existing preference row; a later claim is refused; another member reads nothing; the owner cannot clear it; anonymous and secret-key callers cannot claim',
+  introAnswered(burstA) && introWins(burstA) === 1 && introAnswered(burstM) && introWins(burstM) === 1 && introAgain.status === 200 && introAgain.json === false &&
+  introOther.status === 200 && introOther.json?.length === 0 && introClear.status >= 400 && introAnon.status >= 400 && introServer.status >= 400 && introKept === '2',
+  `rows before ${rowBeforeA}/${rowBeforeM}, wins ${introWins(burstA)}/${introWins(burstM)}, again ${introAgain.json}, other ${introOther.json?.length}, clear ${introClear.status}, anon ${introAnon.status}, server ${introServer.status}, kept ${introKept}`)
 
 // Hold the exact transaction until PostgreSQL confirms the competing Data API session is blocked.
 async function atBadgeWriteBoundary(change, competing, finish = 'commit') {

@@ -76,6 +76,7 @@ import { AchievementSpecimens } from './AchievementSpecimens'
 import { GlobalSearchSpecimen } from './GlobalSearchSpecimen'
 import { IdentitySpecimens } from './IdentitySpecimens'
 import { RecapArtworkSpecimen } from './RecapArtworkSpecimen'
+import { IntroductionSpecimen } from './IntroductionSpecimen'
 import { ResponsiveFrame } from './ResponsiveFrame'
 import { ThemeWorkshop } from './ThemeWorkshop'
 import { searchSample, syntheticMerch, syntheticStats } from './kit-data'
@@ -751,6 +752,10 @@ export function UiKit() {
           <RecapArtworkSpecimen />
         </Specimen>
 
+        <Specimen label="One-time introduction (MAINT-16; the real dialog on any step, no claim or request)">
+          <IntroductionSpecimen />
+        </Specimen>
+
         <Specimen label="Appearance picker (Settings layout)" className="max-w-3xl">
           <Card><CardContent><AppearancePicker headingId="kit-appearance" description="Changes apply to the UI Kit and its preview frames." /></CardContent></Card>
         </Specimen>
@@ -842,6 +847,12 @@ export function UiKit() {
           description="Administrator history: expandable entries with before-and-after values and lineup lines. At the phone width long values stack. Invented data."
           height={900}
           defaultViewport="1180"
+        />
+        <ResponsiveFrame
+          name="introduction"
+          title="One-time introduction"
+          description="MAINT-16. The shared sized dialog: centred from 640px, the full-screen sheet below it. Open any step; Skip, Back and Continue work; the last step embeds the compact appearance picker."
+          height={760}
         />
         <ResponsiveFrame
           name="dialog-form"

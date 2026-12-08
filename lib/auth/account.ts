@@ -1,10 +1,26 @@
 import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchProfile } from '@/lib/dashboard/queries'
+import { readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 export interface AccountIdentity {
   displayName: string | null
   avatarUrl: string | null
+}
+
+export interface AccountShell {
+  member: AccountIdentity | null
+  /** The one-time introduction (MAINT-16); null without a session. */
+  introduction: IntroductionStatus | null
+}
+
+async function signedInMember(): Promise<{ supabase: SupabaseClient; userId: string } | null> {
+  const supabase = await createSupabaseServerClient()
+  const { data } = await supabase.auth.getClaims()
+  const claims = data?.claims
+  if (!claims?.sub || claims.is_anonymous === true) return null
+  return { supabase, userId: claims.sub }
 }
 
 /**
@@ -14,12 +30,27 @@ export interface AccountIdentity {
  */
 export async function getAccountIdentity(): Promise<AccountIdentity | null> {
   try {
-    const supabase = await createSupabaseServerClient()
-    const { data } = await supabase.auth.getClaims()
-    const claims = data?.claims
-    if (!claims?.sub || claims.is_anonymous === true) return null
-    return await fetchProfile(supabase, claims.sub)
+    const session = await signedInMember()
+    return session ? await fetchProfile(session.supabase, session.userId) : null
   } catch {
     return null
+  }
+}
+
+/**
+ * Everything the application shell needs about the signed-in account, from one verified session: the identity above
+ * and the one-time introduction status, read in parallel. Each read fails on its own (identity null, status unknown).
+ */
+export async function getAccountShell(): Promise<AccountShell> {
+  try {
+    const session = await signedInMember()
+    if (!session) return { member: null, introduction: null }
+    const [member, introduction] = await Promise.all([
+      fetchProfile(session.supabase, session.userId).catch(() => null),
+      readIntroductionStatus(session.supabase, session.userId),
+    ])
+    return { member, introduction }
+  } catch {
+    return { member: null, introduction: null }
   }
 }

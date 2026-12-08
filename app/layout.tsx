@@ -7,7 +7,8 @@ import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistratio
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ui/toast";
 import { UnlockToast } from "@/components/achievements/UnlockToast";
-import { getAccountIdentity } from "@/lib/auth/account";
+import { IntroductionGate } from "@/components/introduction/IntroductionGate";
+import { getAccountShell } from "@/lib/auth/account";
 import { appearanceCookieName, defaultThemeId, defaultThemePreferences, parseAppearanceCookie, themeStyleSheet } from "@/lib/theme-registry";
 import "./globals.css";
 
@@ -81,7 +82,7 @@ export default async function RootLayout({
 }>) {
   // The proxy keeps this cookie consistent with the session (lib/supabase/proxy.ts), so the document is
   // rendered with the signed-in member's appearance: no script, no hidden body, no theme change after paint.
-  const [cookieStore, member] = await Promise.all([cookies(), getAccountIdentity()])
+  const [cookieStore, { member, introduction }] = await Promise.all([cookies(), getAccountShell()])
   const account = parseAppearanceCookie(cookieStore.get(appearanceCookieName)?.value)
   const { theme_id, appearance_mode } = account?.preferences ?? defaultThemePreferences
   return (
@@ -92,7 +93,12 @@ export default async function RootLayout({
       <body className={`${satoshi.variable} font-sans antialiased`}>
         <ThemeProvider initialPreferences={account?.preferences ?? null}>
           <AppNavigation member={member} copyrightYear={new Date().getFullYear()}>
-            <ToastProvider>{children}{member && <UnlockToast />}</ToastProvider>
+            <ToastProvider>
+              {children}
+              {member && <UnlockToast />}
+              {/* MAINT-16: only an account never offered the one-time introduction mounts its gate. */}
+              {introduction === 'pending' && <IntroductionGate />}
+            </ToastProvider>
           </AppNavigation>
         </ThemeProvider>
         <ServiceWorkerRegistration />

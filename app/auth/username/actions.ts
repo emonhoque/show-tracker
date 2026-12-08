@@ -17,6 +17,9 @@ export async function claimUsername(_: string, form: FormData) {
   const { error } = await supabase.rpc('set_my_username', { p_username: check.username })
   if (error) return usernameSaveError(error)
 
+  // Appearance was the first step of this screen, so the introduction does not ask again. A failure only means it may.
+  await supabase.auth.updateUser({ data: { appearance_step: true } })
+
   // The gate cookie records a finished onboarding, so it is set only once profile setup is complete too (B-63).
   if (isProfileSetupComplete(user.user_metadata)) {
     const cookie = usernameGateCookie(user.id)
