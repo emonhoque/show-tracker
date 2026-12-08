@@ -57,7 +57,7 @@ export function groupPastShows<T extends { date_time: string }>(
   return { groups, totalCount: sorted.length, remaining: sorted.length - visible.length }
 }
 
-const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'}`
+export const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'}`
 
 /**
  * Keeps the filter in the address without a navigation. The state must be `null`: Next then copies its own entry data
@@ -69,6 +69,23 @@ function writeFilter(mine: boolean) {
   if (mine) url.searchParams.set(HISTORY_PARAM, 'mine')
   else url.searchParams.delete(HISTORY_PARAM)
   window.history.replaceState(null, '', url)
+}
+
+/** Whether the address asks for the viewer's own history. */
+export function useMineFilter(): boolean {
+  return useSearchParams().get(HISTORY_PARAM) === 'mine'
+}
+
+/** All shows, or the viewer's own label. The choice is kept in the address. */
+export function HistoryFilter({ title, unit = 'show', label, mine }: { title: string; unit?: string; label: string; mine: boolean }) {
+  return (
+    <SegmentedControl
+      label={`Filter ${title.toLowerCase()}`}
+      value={mine ? 'mine' : 'all'}
+      onValueChange={(next) => writeFilter(next === 'mine')}
+      options={[{ value: 'all', label: `All ${unit}s` }, { value: 'mine', label }]}
+    />
+  )
 }
 
 /**
@@ -90,8 +107,8 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
   /** The viewer's own filter: its label ("Seen by me", "I went"), which shows match, and the text when none does. */
   personal?: { label: string; matches: (show: T) => boolean; emptyText: string }
 }) {
-  const params = useSearchParams()
-  const mine = Boolean(personal) && params.get(HISTORY_PARAM) === 'mine'
+  const asked = useMineFilter()
+  const mine = Boolean(personal) && asked
   const listed = mine && personal ? shows.filter(personal.matches) : shows
   const [limit, setLimit] = useState({ key: '', count: HISTORY_BATCH })
   const filterKey = mine ? 'mine' : 'all'
@@ -121,14 +138,7 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
         <h2 id={headingId}>{title}</h2>
         <span className="detail-count" aria-live="polite">{count}</span>
       </div>
-      {personal && (
-        <SegmentedControl
-          label={`Filter ${title.toLowerCase()}`}
-          value={filterKey}
-          onValueChange={(next) => writeFilter(next === 'mine')}
-          options={[{ value: 'all', label: `All ${unit}s` }, { value: 'mine', label: personal.label }]}
-        />
-      )}
+      {personal && <HistoryFilter title={title} unit={unit} label={personal.label} mine={mine} />}
       {totalCount === 0 && personal ? (
         <p className="detail-quiet">{personal.emptyText}</p>
       ) : (

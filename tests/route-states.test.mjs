@@ -64,7 +64,7 @@ const stubs = {
   '@/app/auth/actions': 'export const signOut = async () => {}',
   // Only the Registration Settings server-render test uses these.
   '@/lib/admin': 'export const requireAdmin = async () => globalThis.routeStatesAccess ?? ({ ok: true, userId: "fixture-admin" })',
-  '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ supabase: {}, user: null }); export const createSupabaseServerClient = async () => ({ rpc: async (name) => globalThis.routeStatesRpc(name) })',
+  '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ supabase: {}, user: globalThis.routeStatesUser ?? null }); export const createSupabaseServerClient = async () => ({ rpc: async (name) => globalThis.routeStatesRpc(name) })',
 }
 const inRepo = (url) => url.startsWith(root.href) && !url.includes('/node_modules/')
 const withExtension = (url) => {
@@ -77,6 +77,10 @@ registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution(stubs, specifier)
     if (stubbed) return stubbed
+    // The authentication form's server actions: only their identity matters when it renders.
+    if (specifier === './actions' && context.parentURL?.endsWith('/app/auth/AuthForm.tsx')) {
+      return stubResolution({ actions: 'export const forgotPassword = async () => "", login = forgotPassword, resetPassword = forgotPassword, signup = forgotPassword, startOAuth = forgotPassword' }, 'actions')
+    }
     if (specifier.endsWith('.css')) return { shortCircuit: true, url: 'data:text/javascript,' }
     if (specifier.startsWith('@/')) return next(withExtension(new URL(specifier.slice(2), root).href), context)
     if (specifier.startsWith('.') && context.parentURL && inRepo(context.parentURL) && !/[.](?:[mc]?[jt]sx?)$/.test(specifier)) {
@@ -3153,4 +3157,74 @@ test('MAINT-13C: Music Artists tab reads count, confirms Stop tracking, moves fo
     await selectTab(view, 'Artists')
     assert.match(alertText(view), /Could not load artists/)
   })
+})
+
+// MAINT-15 (DEC-275): festival groups keep their day-by-day layout and take the same "I went" filter.
+test('MAINT-15: a festival filters its past shows to the ones I went to, day by day, in order, keeping upcoming ones', async (t) => {
+  const ID = '20000000-0000-4000-8000-000000000f10'
+  const day = (id, title, date, extra) => listShow(id, title, '10', { date_time: date, ...extra })
+  const festivalShows = [
+    day('10000000-0000-4000-8000-000000000f01', 'Friday Set', '2025-02-08T01:00:00Z'),
+    day('10000000-0000-4000-8000-000000000f02', 'Saturday Early', '2025-02-08T22:00:00Z', { myStatus: 'going' }),
+    day('10000000-0000-4000-8000-000000000f03', 'Saturday Late', '2025-02-09T02:00:00Z', { myStatus: 'maybe' }),
+    day('10000000-0000-4000-8000-000000000f04', 'Sunday Set', '2025-02-10T01:00:00Z', { myStatus: 'going' }),
+    listShow('10000000-0000-4000-8000-000000000f05', 'Next Edition', '12'),
+  ]
+  const load = async () => {
+    const { SeriesDetail } = await import(new URL('components/SeriesDetail.tsx', root).href)
+    return { default: () => createElement(SeriesDetail, { seriesId: ID }) }
+  }
+  const festival = (shows) => ({ [`/api/series/${ID}`]: () => json({ series: { id: ID, name: 'Sample Fest', type: 'festival', description: null }, shows }) })
+  const days = (view) => [...view.container.querySelectorAll('section[aria-labelledby^="series-day-"]')]
+    .map((section) => [section.getAttribute('aria-labelledby').slice('series-day-'.length), [...section.querySelectorAll('article.show-row .show-title')].map((title) => title.textContent.replace('Past', '').trim())])
+  const radio = (view, value) => view.container.querySelector(`input[type="radio"][value="${value}"]`)
+  const choose = async (view, value) => {
+    await act(async () => { radio(view, value).click() })
+    await view.settle()
+  }
+
+  await mount(t, load, festival(festivalShows), async (view) => {
+    const all = days(view)
+    assert.deepEqual(all.slice(0, 3), [['2025-02-07', ['Friday Set']], ['2025-02-08', ['Saturday Early', 'Saturday Late']], ['2025-02-09', ['Sunday Set']]])
+    assert.deepEqual(all[3][1], ['Next Edition'])
+    assert.match(view.text(), /4 past shows/)
+    await choose(view, 'mine')
+    assert.equal(new URL(view.window.location.href).searchParams.get('history'), 'mine')
+    assert.deepEqual(days(view), [['2025-02-08', ['Saturday Early']], ['2025-02-09', ['Sunday Set']], all[3]], 'each show counts on its own; the day with none is hidden')
+    assert.match(view.text(), /2 of 4 past shows/)
+    await choose(view, 'all')
+    assert.deepEqual(days(view), all)
+    assert.equal(new URL(view.window.location.href).searchParams.get('history'), null)
+  })
+
+  // Nothing attended: the days with past shows go, the upcoming day stays, and the page says why.
+  await mount(t, load, festival([festivalShows[0], festivalShows[4]]), async (view) => {
+    await choose(view, 'mine')
+    assert.deepEqual(days(view).map(([, titles]) => titles), [['Next Edition']])
+    assert.match(view.text(), /You have not marked Went on any past show here\./)
+  })
+
+  // A festival that has not started has nothing to filter.
+  await mount(t, load, festival([festivalShows[4]]), async (view) => {
+    assert.equal(radio(view, 'mine'), null)
+  })
+})
+
+// MAINT-15 (DEC-275): signed-in members are sent Home from sign-in, so recovery pages offer Home, not "sign in".
+test('MAINT-15: the password recovery pages name where their way back leads', async (t) => {
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  t.after(() => { delete globalThis.routeStatesUser })
+  const render = async (path, props) => renderToStaticMarkup(await (await import(new URL(path, root).href)).default(props ?? {}))
+  const recovery = () => ({ searchParams: Promise.resolve({ purpose: 'recovery' }) })
+  const pages = [['app/auth/forgot-password/page.tsx'], ['app/auth/reset-password/page.tsx'], ['app/auth/verify-email/page.tsx', recovery]]
+  for (const [path, props] of pages) {
+    globalThis.routeStatesUser = { id: 'fixture-member' }
+    const member = await render(path, props?.())
+    assert.match(member, /<a[^>]*href="\/"[^>]*>.*?Back to Home<\/a>/, path)
+    assert.doesNotMatch(member, /Back to sign in/, path)
+    globalThis.routeStatesUser = null
+    const guest = await render(path, props?.())
+    assert.match(guest, /<a[^>]*href="\/auth\/login"[^>]*>.*?Back to sign in<\/a>/, path)
+    assert.doesNotMatch(guest, /Back to Home/, path)
+  }
 })

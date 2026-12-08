@@ -8,7 +8,7 @@ import { AuthScreen } from '../AuthScreen'
 
 export default async function ResetPassword() {
   const { user } = await getAuthenticatedUser()
-  if (user) return <AuthForm mode="reset" />
+  if (user) return <AuthForm mode="reset" signedIn />
 
   return (
     <AuthScreen title="Open your reset email" description="Follow the link in your email to choose a new password.">

@@ -1,5 +1,7 @@
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { AuthForm } from '../AuthForm'
 
-export default function ForgotPassword() {
-  return <AuthForm mode="forgot" />
+export default async function ForgotPassword() {
+  const { user } = await getAuthenticatedUser()
+  return <AuthForm mode="forgot" signedIn={Boolean(user)} />
 }

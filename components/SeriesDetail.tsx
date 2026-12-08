@@ -4,13 +4,13 @@
 // shared tinted header, actions menu, figure groups, upcoming-first (or chronological festival days),
 // and compact year-grouped past history.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Layers, ListPlus, Pencil, Plus, Route, Tent, Trash2 } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
-import { ShowHistory } from '@/components/detail/ShowHistory'
+import { HistoryFilter, plural, ShowHistory, useMineFilter } from '@/components/detail/ShowHistory'
 import { EntityLoading, I_WENT } from '@/components/EntityPage'
 import { ActionButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -52,6 +52,46 @@ function formatFestivalDay(dayIso: string, currentYear: string): string {
     timeZone: 'UTC',
     ...(dayIso.startsWith(currentYear) ? {} : { year: 'numeric' }),
   })
+}
+
+/**
+ * A festival's days in order, past and upcoming together. "I went" narrows the past shows only, each on its own
+ * attendance: a day with nothing left to list is hidden, and upcoming shows always stay.
+ */
+function FestivalDays({ shows, currentYear, renderShow }: {
+  shows: LoadedShow[]
+  currentYear: string
+  renderShow: (show: LoadedShow) => ReactNode
+}) {
+  const asked = useMineFilter()
+  const past = shows.filter(show => hasShowStarted(show.date_time))
+  const attended = past.filter(I_WENT.matches)
+  const mine = asked && past.length > 0
+  const listed = mine ? shows.filter(show => !hasShowStarted(show.date_time) || I_WENT.matches(show)) : shows
+  const days = [...new Set(listed.map(show => showDay(show.date_time)))]
+  return (
+    <>
+      {past.length > 0 && (
+        <div className="detail-section">
+          <div className="detail-section-head detail-filter-row">
+            <HistoryFilter title="Past shows" label={I_WENT.label} mine={mine} />
+            <span className="detail-count" aria-live="polite">
+              {mine ? `${attended.length} of ${plural(past.length, 'past show')}` : plural(past.length, 'past show')}
+            </span>
+          </div>
+          {mine && attended.length === 0 && <p className="detail-quiet">{I_WENT.emptyText}</p>}
+        </div>
+      )}
+      {days.map(day => (
+        <section key={day} aria-labelledby={`series-day-${day}`} className="detail-section">
+          <div className="detail-section-head">
+            <h2 id={`series-day-${day}`}>{formatFestivalDay(day, currentYear)}</h2>
+          </div>
+          <div className="show-list">{listed.filter(show => showDay(show.date_time) === day).map(renderShow)}</div>
+        </section>
+      ))}
+    </>
+  )
 }
 
 export function SeriesDetail({ seriesId }: { seriesId: string }) {
@@ -170,7 +210,6 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     const unit = series.type === 'tour' ? 'stop' : 'show'
     const metaSpan = [summary.span, summary.places].filter(Boolean).join(' · ')
     const currentYear = showDay(new Date()).slice(0, 4)
-    const festivalDays = series.type === 'festival' ? [...new Set(orderedShows.map(show => showDay(show.date_time)))] : []
 
     const card = (show: LoadedShow, compact: boolean, headingLevel: 'h3' | 'h4', history = false) => (
       <ShowCard
@@ -252,18 +291,8 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           <EmptyState icon={Layers} title="No shows yet"
             description="Add a new show, or add shows that already exist." />
         ) : series.type === 'festival' ? (
-          festivalDays.map((day) => (
-            <section key={day} aria-labelledby={`series-day-${day}`} className="detail-section">
-              <div className="detail-section-head">
-                <h2 id={`series-day-${day}`}>{formatFestivalDay(day, currentYear)}</h2>
-              </div>
-              <div className="show-list">
-                {orderedShows
-                  .filter(show => showDay(show.date_time) === day)
-                  .map(show => card(show, hasShowStarted(show.date_time) || (mounted && isCompact), 'h3'))}
-              </div>
-            </section>
-          ))
+          <FestivalDays shows={orderedShows} currentYear={currentYear}
+            renderShow={show => card(show, hasShowStarted(show.date_time) || (mounted && isCompact), 'h3')} />
         ) : (
           <>
             {upcoming.length > 0 && (

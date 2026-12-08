@@ -278,6 +278,10 @@
   letter-spacing: -0.01em;
 }
 
+.detail-section-head.detail-filter-row {
+  align-items: center;
+}
+
 .detail-count {
   color: var(--muted-foreground);
   font-size: 0.8125rem;

@@ -44,12 +44,14 @@ const modes = {
   },
 }
 
-export function AuthForm({ mode, token, next = '/', notice, registrationMode = null }: {
+export function AuthForm({ mode, token, next = '/', notice, registrationMode = null, signedIn = false }: {
   mode: keyof typeof modes
   token?: string
   next?: string
   notice?: string
   registrationMode?: RegistrationMode | null
+  /** A signed-in member cannot reach sign-in (they are sent Home), so the way back says Home. */
+  signedIn?: boolean
 }) {
   const details = modes[mode]
   const [email, setEmail] = useState('')
@@ -126,7 +128,7 @@ export function AuthForm({ mode, token, next = '/', notice, registrationMode = n
       <nav aria-label="Account options" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
         {mode !== 'login' && (
           <Button asChild variant="link" className="min-h-9">
-            <Link href="/auth/login"><ArrowLeft aria-hidden="true" /> Back to sign in</Link>
+            <Link href={signedIn ? '/' : '/auth/login'}><ArrowLeft aria-hidden="true" /> {signedIn ? 'Back to Home' : 'Back to sign in'}</Link>
           </Button>
         )}
         {mode === 'reset' && (
