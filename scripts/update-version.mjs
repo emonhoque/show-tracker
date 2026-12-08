@@ -33,5 +33,5 @@ content = content.replace(/const VERSION = '[^']*';/, `const VERSION = '${versio
 // Write the updated file
 fs.writeFileSync(swPath, content);
 
-console.log(`✅ Service worker updated to version ${version}`);
-console.log(`🚀 Ready for deployment!`);
+console.log(`Service worker updated to version ${version}`);
+console.log(`Ready for deployment!`);
