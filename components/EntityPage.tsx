@@ -47,7 +47,7 @@ type PageState<T> = { phase: 'loading' } | { phase: 'ready'; data: T } | { phase
  * Loads a page payload; `setData` and `patchShow` update it in place after an edit, RSVP or ticket change. `refresh`
  * re-reads it without a loading state and keeps what is shown if that read fails.
  */
-export function useEntityPage<T extends { shows: LoadedShow[] }>(url: string) {
+export function useEntityPage<T extends { shows?: LoadedShow[] }>(url: string) {
   const router = useRouter()
   const [state, setState] = useState<PageState<T>>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -96,7 +96,7 @@ export function useEntityPage<T extends { shows: LoadedShow[] }>(url: string) {
   const setData = (change: (data: T) => T) =>
     setState((current) => (current.phase === 'ready' ? { phase: 'ready', data: change(current.data) } : current))
   const patchShow = (showId: string, change: (show: LoadedShow) => LoadedShow) =>
-    setData((data) => ({ ...data, shows: data.shows.map((show) => (show.id === showId ? change(show) : show)) }))
+    setData((data) => ({ ...data, shows: data.shows?.map((show) => (show.id === showId ? change(show) : show)) }))
   const refreshAttendance = async (showId: string) => {
     const rsvps = await fetchShowRsvps(showId)
     if (rsvps) patchShow(showId, (show) => ({ ...show, rsvps }))

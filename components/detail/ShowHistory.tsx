@@ -59,12 +59,16 @@ export function groupPastShows<T extends { date_time: string }>(
 
 const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? '' : 's'}`
 
-/** Keeps the filter in the address without a navigation (Next keeps useSearchParams in step with replaceState). */
+/**
+ * Keeps the filter in the address without a navigation. The state must be `null`: Next then copies its own entry data
+ * onto it and updates useSearchParams. Passing `history.state` back looks like the router's own write, which it ignores,
+ * leaving the address changed and the control stuck.
+ */
 function writeFilter(mine: boolean) {
   const url = new URL(window.location.href)
   if (mine) url.searchParams.set(HISTORY_PARAM, 'mine')
   else url.searchParams.delete(HISTORY_PARAM)
-  window.history.replaceState(window.history.state, '', url)
+  window.history.replaceState(null, '', url)
 }
 
 /**

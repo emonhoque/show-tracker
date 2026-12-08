@@ -42,13 +42,14 @@ const kitRelease: Release = {
   release_type: 'album',
   release_date: '2026-11-20',
   total_tracks: 11,
-  artists: [{ id: 'kit', name: 'Example Headliner' }, { id: 'kit-2', name: 'Sample Collaborator' }, { id: 'kit-3', name: 'Unlinked Guest' }],
+  artists: [{ id: 'kit', name: 'Example Headliner' }, { id: 'kit-2', name: 'Sample Collaborator' }, { id: 'kit-3', name: 'Guest Without Profile' }, { id: 'kit-4', name: 'Unlinked Guest' }],
   created_at: '2026-11-20T00:00:00Z',
   // MAINT-15 part D: a collaboration names each artist on its own; synthetic credits, no real Spotify IDs.
   credits: [
-    { name: 'Example Headliner', artistId: KIT_ARTIST, slug: 'example-headliner', spotifyUrl: null },
-    { name: 'Sample Collaborator', artistId: '00000000-0000-4000-8000-00000000a002', slug: null, spotifyUrl: null },
-    { name: 'Unlinked Guest', artistId: null, slug: null, spotifyUrl: null },
+    { name: 'Example Headliner', artistId: KIT_ARTIST, slug: 'example-headliner', spotifyId: null },
+    { name: 'Sample Collaborator', artistId: '00000000-0000-4000-8000-00000000a002', slug: null, spotifyId: null },
+    { name: 'Guest Without Profile', artistId: null, slug: null, spotifyId: 'x'.repeat(22) },
+    { name: 'Unlinked Guest', artistId: null, slug: null, spotifyId: null },
   ],
 }
 
@@ -178,7 +179,7 @@ export function IdentitySpecimens() {
         />
       </Specimen>
 
-      <Specimen label="Collaborative release on its first artist's page: each other credit links on its own (internal page, else Spotify, else plain text), with an expandable tracklist" className="release-grid max-w-sm">
+      <Specimen label="Collaborative release on its first artist's page: each other credit links on its own, always in the app (profile, else the Spotify artist view, else plain text), with an expandable tracklist" className="release-grid max-w-sm">
         <ReleaseCard release={kitRelease} currentArtistId={KIT_ARTIST} showTracklist />
       </Specimen>
     </>

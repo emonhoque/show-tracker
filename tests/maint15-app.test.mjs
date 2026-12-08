@@ -24,16 +24,20 @@ const stubs = {
     export default function Image({ src, alt }) { return createElement('img', { src: String(src), alt }) }`,
   '@/components/ImageModal': 'export const ImageModal = ({ trigger }) => trigger',
   '@/components/ui/button': `import { createElement } from ${reactUrl}
-    export const ActionButton = ({ children }) => children`,
+    export const ActionButton = ({ children }) => children
+    export const Button = ({ children }) => children`,
   '@/components/ui/badge': `import { createElement } from ${reactUrl}
     export const Badge = ({ children }) => createElement('span', null, children)`,
   '@/components/SpotifyIcon': 'export const SpotifyIcon = () => null',
+  '@/components/SpotifyArtistDetail': 'export const SpotifyArtistDetail = () => null',
+  '@/lib/auth/account': 'export const getAccountIdentity = async () => globalThis.maint15Member',
 }
-const tsxModules = ['components/ReleaseCard.tsx'].map((path) => new URL(path, root).href)
+const tsxModules = ['components/ReleaseCard.tsx', 'app/artists/spotify/[spotifyId]/page.tsx', 'app/not-found.tsx'].map((path) => new URL(path, root).href)
 registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution(stubs, specifier)
     if (stubbed) return stubbed
+    if (specifier.endsWith('.css')) return { shortCircuit: true, url: 'data:text/javascript,' }
     if (specifier.startsWith('@/')) {
       const path = new URL(specifier.slice(2), root).href
       return next(tsxModules.includes(path + '.tsx') ? path + '.tsx' : path + '.ts', context)
@@ -41,7 +45,7 @@ registerHooks({
     return next(specifier, context)
   },
   load(url, context, next) {
-    if (!tsxModules.includes(url)) return next(url, context)
+    if (!tsxModules.some((module) => decodeURIComponent(module) === decodeURIComponent(url))) return next(url, context)
     return transpileTsx(url)
   },
 })
@@ -158,9 +162,15 @@ test('unknown, malformed and unreadable addresses are not found, and a slug is n
   assert.deepEqual(await outcome(resolveEntityPage('artist', ID)), { id: ID })
   assert.equal(calls.length, 0)
 
-  // An entity the member cannot read (or a deleted one) has no current slug: the page renders under its UUID and
-  // reports it as it does today, exactly as the UUID address would.
-  session()
+  // A record that is deleted, never existed or is not readable has no row: the same 404 as an unknown address, by UUID
+  // or by an address it once had, for every entity type.
+  for (const type of ['artist', 'venue', 'show', 'group']) {
+    session({ slugs: { [`${type}|once-issued`]: OTHER } })
+    assert.deepEqual(await outcome(resolveEntityPage(type, OTHER)), { notFound: true }, type)
+    assert.deepEqual(await outcome(resolveEntityPage(type, 'once-issued')), { notFound: true }, type)
+  }
+  // A record without a slug still renders under its UUID.
+  session({ current: { [`show_series|${OTHER}`]: null } })
   assert.deepEqual(await outcome(resolveEntityPage('group', OTHER)), { id: OTHER })
 })
 
@@ -172,7 +182,7 @@ test('a failed slug lookup is an error, a failed current-slug read still renders
 })
 
 // ---- Part D: release credits -----------------------------------------------------------------------------------
-test('each credited artist leads to its own page, else Spotify, else nowhere; names are never matched', () => {
+test('each credited artist leads to its profile, else the Spotify artist view, else nowhere; names are never matched', () => {
   const release = { artists: [
     { id: SPOTIFY_A, name: 'Tracked Act' },
     { id: SPOTIFY_B, name: 'Untracked Guest' },
@@ -182,10 +192,10 @@ test('each credited artist leads to its own page, else Spotify, else nowhere; na
   ] }
   const records = new Map([[SPOTIFY_A, { id: ID, slug: 'tracked-act' }]])
   assert.deepEqual(catalog.releaseCredits(release, records), [
-    { name: 'Tracked Act', artistId: ID, slug: 'tracked-act', spotifyUrl: null },
-    { name: 'Untracked Guest', artistId: null, slug: null, spotifyUrl: `https://open.spotify.com/artist/${SPOTIFY_B}` },
-    { name: 'Odd Credit', artistId: null, slug: null, spotifyUrl: null },
-    { name: 'Named Only', artistId: null, slug: null, spotifyUrl: null },
+    { name: 'Tracked Act', artistId: ID, slug: 'tracked-act', spotifyId: SPOTIFY_A },
+    { name: 'Untracked Guest', artistId: null, slug: null, spotifyId: SPOTIFY_B },
+    { name: 'Odd Credit', artistId: null, slug: null, spotifyId: null },
+    { name: 'Named Only', artistId: null, slug: null, spotifyId: null },
   ])
   // A credit whose name equals a tracked artist's name, but with another Spotify ID, is not that artist.
   const lookalike = catalog.releaseCredits({ artists: [{ id: SPOTIFY_B, name: 'Tracked Act' }] }, records)
@@ -197,7 +207,7 @@ test('each credited artist leads to its own page, else Spotify, else nowhere; na
   assert.deepEqual(catalog.storedCredits(null), [])
 })
 
-test('credits are resolved in one bounded read by exact Spotify ID; a failed read falls back to Spotify links', async () => {
+test('credits are resolved in one bounded read by exact Spotify ID; a failed read falls back to the Spotify artist view', async () => {
   const reads = []
   let fail = false
   const db = {
@@ -223,8 +233,8 @@ test('credits are resolved in one bounded read by exact Spotify ID; a failed rea
   const credited = await withReleaseCredits(db, releases)
   assert.equal(reads.length, 1)
   assert.deepEqual([reads[0].table, reads[0].columns, reads[0].column, reads[0].values.sort()], ['artists', 'id, spotify_id, slug', 'spotify_id', [SPOTIFY_A, SPOTIFY_B]])
-  assert.deepEqual(credited.map((release) => release.credits.map((credit) => credit.artistId ?? credit.spotifyUrl)), [
-    [ID, `https://open.spotify.com/artist/${SPOTIFY_B}`], [ID],
+  assert.deepEqual(credited.map((release) => release.credits.map((credit) => credit.artistId ?? credit.spotifyId)), [
+    [ID, SPOTIFY_B], [ID],
   ])
   assert.equal(credited[0].id, 'r1', 'the release itself is unchanged')
 
@@ -233,7 +243,7 @@ test('credits are resolved in one bounded read by exact Spotify ID; a failed rea
   console.error = () => {}
   try {
     const fallback = await withReleaseCredits(db, releases)
-    assert.deepEqual(fallback[1].credits, [{ name: 'Tracked Act', artistId: null, slug: null, spotifyUrl: `https://open.spotify.com/artist/${SPOTIFY_A}` }])
+    assert.deepEqual(fallback[1].credits, [{ name: 'Tracked Act', artistId: null, slug: null, spotifyId: SPOTIFY_A }])
   } finally {
     console.error = quiet
   }
@@ -246,17 +256,18 @@ test('the release card names every credited artist on its own, with the page\'s 
     total_tracks: 2, created_at: '2026-11-20T00:00:00Z',
     artists: [{ id: SPOTIFY_A, name: 'Tracked Act' }, { id: SPOTIFY_B, name: 'Other Tracked' }, { id: SPOTIFY_C, name: 'Guest' }, { name: 'Unlinked' }],
     credits: [
-      { name: 'Tracked Act', artistId: ID, slug: 'tracked-act', spotifyUrl: null },
-      { name: 'Other Tracked', artistId: OTHER, slug: null, spotifyUrl: null },
-      { name: 'Guest', artistId: null, slug: null, spotifyUrl: `https://open.spotify.com/artist/${SPOTIFY_C}` },
-      { name: 'Unlinked', artistId: null, slug: null, spotifyUrl: null },
+      { name: 'Tracked Act', artistId: ID, slug: 'tracked-act', spotifyId: SPOTIFY_A },
+      { name: 'Other Tracked', artistId: OTHER, slug: null, spotifyId: SPOTIFY_B },
+      { name: 'Guest', artistId: null, slug: null, spotifyId: SPOTIFY_C },
+      { name: 'Unlinked', artistId: null, slug: null, spotifyId: null },
     ],
   }
   const html = renderToStaticMarkup(createElement(ReleaseCard, { release }))
   const line = html.match(/<p class="release-artist">(.*?)<\/p>/)[1]
   assert.match(line, /<a href="\/artists\/tracked-act" class="release-artist-link">Tracked Act<\/a>/)
   assert.match(line, new RegExp(`<a href="/artists/${OTHER}" class="release-artist-link">Other Tracked</a>`))
-  assert.match(line, new RegExp(`<a href="https://open.spotify.com/artist/${SPOTIFY_C}" target="_blank" rel="noopener noreferrer" class="release-artist-link">Guest<span class="sr-only"> on Spotify \\(opens in a new tab\\)</span></a>`))
+  assert.match(line, new RegExp(`<a href="/artists/spotify/${SPOTIFY_C}" class="release-artist-link">Guest</a>`), 'no profile: the in-app view')
+  assert.doesNotMatch(line, /open\.spotify\.com|target=/, 'no credited name leaves the application')
   assert.match(line, /, Unlinked<\/span>$/)
   assert.equal((line.match(/<a /g) ?? []).length, 3, 'one link per linkable credit, never one link for the whole line')
 
@@ -265,12 +276,38 @@ test('the release card names every credited artist on its own, with the page\'s 
   assert.match(own, /^<span>Tracked Act<\/span>/)
   assert.equal((own.match(/<a /g) ?? []).length, 2)
 
-  // Without server-resolved credits (an older payload), the stored credits still link to Spotify.
+  const view = renderToStaticMarkup(createElement(ReleaseCard, { release, currentSpotifyId: SPOTIFY_C })).match(/<p class="release-artist">(.*?)<\/p>/)[1]
+  assert.doesNotMatch(view, new RegExp(SPOTIFY_C), 'the Spotify artist view does not link to itself')
+  assert.equal((view.match(/<a /g) ?? []).length, 2)
+
+  // Without server-resolved credits (an older payload), the stored credits still open the in-app view.
   const bare = renderToStaticMarkup(createElement(ReleaseCard, { release: { ...release, credits: undefined } }))
-  assert.match(bare, new RegExp(`https://open.spotify.com/artist/${SPOTIFY_A}`))
-  assert.doesNotMatch(bare, /\/artists\//)
+  assert.match(bare, new RegExp(`href="/artists/spotify/${SPOTIFY_A}"`))
+  assert.doesNotMatch(bare, /open\.spotify\.com\/artist/)
   const unknown = renderToStaticMarkup(createElement(ReleaseCard, { release: { ...release, credits: undefined, artists: [] } }))
   assert.match(unknown, /<p class="release-artist">Unknown artist<\/p>/)
+})
+
+// DEC-272: the view of a credited artist with no record. A record with the same Spotify ID is the only page for it.
+test('the Spotify artist address forwards to the profile once one exists, and rejects anything but a Spotify ID', async () => {
+  const { default: SpotifyArtistPage } = await import('../app/artists/spotify/[spotifyId]/page.tsx')
+  const open = async (spotifyId, row, error = null) => {
+    const reads = []
+    globalThis.maint15Session = { user: { id: OTHER }, supabase: { from: (table) => ({ select: (columns) => ({ eq: (column, value) => ({
+      maybeSingle: async () => { reads.push([table, columns, column, value]); return { data: row, error } },
+    }) }) }) } }
+    const result = await outcome(SpotifyArtistPage({ params: Promise.resolve({ spotifyId }) }))
+    return { result, reads }
+  }
+  const known = await open(SPOTIFY_A, { id: ID, slug: 'tracked-act' })
+  assert.deepEqual(known.result, { redirect: '/artists/tracked-act' })
+  assert.deepEqual(known.reads, [['artists', 'id, slug', 'spotify_id', SPOTIFY_A]], 'exact Spotify ID, never a name')
+  assert.equal((await open(SPOTIFY_B, null)).result.id.props.spotifyId, SPOTIFY_B, 'no record: the view renders')
+  assert.equal((await open(SPOTIFY_B, null, { message: 'boom' })).result.id.props.spotifyId, SPOTIFY_B, 'a failed read is left to the page request')
+  for (const bad of ['short', 'A'.repeat(23), 'A'.repeat(21) + '-']) {
+    const refused = await open(bad, null)
+    assert.deepEqual([refused.result, refused.reads], [{ notFound: true }, []], bad)
+  }
 })
 
 // B-89: a selected RSVP button owns its fill, border and text colour in shows.css. A theme rule that repaints the
@@ -302,4 +339,22 @@ test('B-89: no theme repaints a selected RSVP status button, whose colours come 
   for (const status of ['going', 'maybe', 'not_going']) {
     assert.match(shows, new RegExp(`\\.show-rsvp-button\\[data-status="${status}"\\]\\[aria-pressed="true"\\]\\s*\\{\\s*--rsvp-active:`))
   }
+})
+
+// DEC-274: one page for everything missing. Members are offered the shows list; a signed-out visitor is not.
+test('not found: the same ticket page for every address, with member actions only for members', async () => {
+  const { default: NotFound } = await import('../app/not-found.tsx')
+  const render = async (member) => {
+    globalThis.maint15Member = member
+    return renderToStaticMarkup(await NotFound())
+  }
+  const signedIn = await render({ displayName: 'Alex', avatarUrl: null })
+  const signedOut = await render(null)
+  for (const markup of [signedIn, signedOut]) {
+    assert.match(markup, /<h1[^>]*>This page missed the show\.<\/h1>/)
+    assert.match(markup, /role="img" aria-label="Concert ticket marked 404"/)
+    assert.match(markup, /<a href="\/">Back to Home<\/a>/)
+  }
+  assert.match(signedIn, /<a href="\/shows">Browse shows<\/a>/)
+  assert.doesNotMatch(signedOut, /Browse shows|href="\/shows"/)
 })

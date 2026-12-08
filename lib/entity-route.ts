@@ -32,7 +32,8 @@ const query = (search: SearchParams | undefined) => {
  * - A UUID, or any slug ever issued to the entity, redirects (307, temporary) to the current slug, keeping the query.
  *   A temporary redirect means a reverted rename is never stuck in a browser cache.
  * - An unknown or malformed slug is not found (404), as a malformed UUID is.
- * - A deleted entity, or one without a slug, renders under its UUID: the page then reports it as it does today.
+ * - A record that is not there (deleted, never existed or not readable) is the same 404 as an unknown address (DEC-274).
+ * - An entity without a slug renders under its UUID.
  * - A failure to read the current slug never blocks the page; it renders under the UUID.
  */
 export async function resolveEntityPage(type: EntityRouteType, param: string, search?: SearchParams): Promise<string> {
@@ -59,6 +60,7 @@ export async function resolveEntityPage(type: EntityRouteType, param: string, se
   }
 
   const { data: row, error } = await supabase.from(route.table).select('slug').eq('id', id).maybeSingle()
+  if (!error && !row) notFound()
   const current = !error && typeof row?.slug === 'string' && isEntitySlug(row.slug) ? row.slug : null
   if (current && current !== param) redirect(`${route.base}/${current}${query(search)}`)
   return id

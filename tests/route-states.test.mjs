@@ -23,16 +23,29 @@ const stubs = {
     const router = { push(path) { (globalThis.routeStatesPushed ??= []).push(path); follow(path) }, replace(path) { (globalThis.routeStatesReplaced ??= []).push(path); follow(path) }, refresh() {}, back() {}, prefetch() {} } // stable, like Next's: pages list it as an effect dependency
     export const useRouter = () => router
     export const usePathname = () => useSyncExternalStore(subscribe, () => window.location.pathname, () => '/')
-    // Like Next's: history.pushState, replaceState and popstate re-render the readers of the query string.
-    const subscribe = (change) => {
+    // Like Next's app router (next/dist/client/components/app-router.js): every history entry it owns carries __NA; a
+    // pushState or replaceState whose data carries __NA or _N is taken for the router's own write and does NOT update
+    // the query string it hands out; any other write, and Back or Forward, does.
+    const install = () => {
+      if (window.routerSearch !== undefined) return
+      window.routerSearch = window.location.search
+      window.History.prototype.replaceState.call(window.history, { ...window.history.state, __NA: true }, '')
+      window.addEventListener('popstate', () => { window.routerSearch = window.location.search })
       for (const method of ['pushState', 'replaceState']) {
         const native = window.History.prototype[method]
-        window.history[method] = function (...args) { native.apply(this, args); window.dispatchEvent(new window.Event('popstate')) }
+        window.history[method] = function (data, unused, url) {
+          if (data?.__NA || data?._N) return native.call(this, data, unused, url)
+          native.call(this, { ...data, __NA: true }, unused, url)
+          window.dispatchEvent(new window.Event('popstate'))
+        }
       }
+    }
+    const subscribe = (change) => {
+      install()
       window.addEventListener('popstate', change)
       return () => window.removeEventListener('popstate', change)
     }
-    export const useSearchParams = () => new URLSearchParams(useSyncExternalStore(subscribe, () => globalThis.routeStatesSearch ?? window.location.search))
+    export const useSearchParams = () => new URLSearchParams(useSyncExternalStore(subscribe, () => globalThis.routeStatesSearch ?? window.routerSearch ?? window.location.search))
     export const redirect = (path) => { throw new Error('redirect:' + path) }`,
   'next/link': `import { createElement } from ${reactUrl}
     export default function Link({ href, children, prefetch, onNavigate, onClick, ...rest }) {
@@ -2655,6 +2668,136 @@ test('MAINT-15: Seen by me follows a Went change and an Artists Seen save withou
     assert.doesNotMatch(alertText(view), /Could not load this artist/)
     await filter('mine')
     assert.match(view.text(), /0 of 1 show(?!s)/)
+  })
+})
+
+// MAINT-15 hosted finding (DEC-271): the history filter could not be toggled on the hosted artist and venue pages. It
+// wrote the address with the router's own history state, which Next takes for its own write and ignores.
+test('MAINT-15: the artist, venue and event group history filters toggle both ways, follow the address and keep upcoming shows', async (t) => {
+  const nextRouter = readFileSync(new URL('node_modules/next/dist/client/components/app-router.js', root), 'utf8')
+  assert.match(nextRouter, /data\?\.__NA \|\| data\?\._N/, 'the navigation stub above still matches Next: update both together')
+
+  const history = (id, title, day, extra) => listShow(id, title, day, { date_time: `2025-02-${day}T01:00:00Z`, ...extra })
+  const pastAndUpcoming = [
+    history('10000000-0000-4000-8000-000000000c01', 'Went There', '10', { myStatus: 'going', seenByMe: true }),
+    history('10000000-0000-4000-8000-000000000c02', 'Missed It', '11'),
+    listShow('10000000-0000-4000-8000-000000000c03', 'Next Year', '12'),
+  ]
+  const stats = {
+    community: { pastShows: 2, upcomingShows: 1, membersAttended: 1, attendances: 1 },
+    personal: { attended: 1, firstAttended: null, lastAttended: null, upcomingGoing: 0, upcomingMaybe: 0 },
+  }
+  const ID = '20000000-0000-4000-8000-000000000c10'
+  const detail = (file, name, prop) => async () => {
+    const component = (await import(new URL(file, root).href))[name]
+    return { default: () => createElement(component, { [prop]: ID }) }
+  }
+  const pages = [
+    ['artist', 'Seen by me', detail('components/ArtistDetail.tsx', 'ArtistDetail', 'artistId'), {
+      [`/api/artists/${ID}`]: () => json({ artist: { id: ID, artist_name: 'Aurora Lane', disambiguation: null, image_url: null, spotify_url: null, is_active: false }, stats, billing: { Headliner: 3, Support: 0, Local: 0, Unspecified: 0 }, shows: pastAndUpcoming, releases: [] }),
+    }],
+    ['venue', 'I went', detail('components/VenueDetail.tsx', 'VenueDetail', 'venueId'), {
+      [`/api/venues/${ID}`]: () => json({ venue: { id: ID, name: 'Sample Hall', city: 'Boston', address: null, image_url: null }, stats, shows: pastAndUpcoming }),
+    }],
+    ['event group', 'I went', detail('components/SeriesDetail.tsx', 'SeriesDetail', 'seriesId'), {
+      [`/api/series/${ID}`]: () => json({ series: { id: ID, name: 'Sample Run', type: 'other', description: null }, shows: pastAndUpcoming }),
+    }],
+  ]
+  for (const [kind, label, loadPage, routes] of pages) {
+    await mount(t, loadPage, routes, async (view) => {
+      const radio = (value) => view.container.querySelector(`input[type="radio"][value="${value}"]`)
+      const choose = async (value) => {
+        await act(async () => { radio(value).click() })
+        await view.settle()
+      }
+      const state = () => ({
+        checked: radio('mine').checked ? 'mine' : 'all',
+        address: new URL(view.window.location.href).searchParams.get('history'),
+        listed: cards(view).sort(),
+      })
+      const all = { checked: 'all', address: null, listed: ['Missed It', 'Next Year', 'Went There'] }
+      const mine = { checked: 'mine', address: 'mine', listed: ['Next Year', 'Went There'] }
+      assert.match(view.text(), new RegExp(label), kind)
+      assert.deepEqual(state(), all, `${kind}: all shows at first`)
+      const entries = view.window.history.length
+      await choose('mine')
+      assert.deepEqual(state(), mine, `${kind}: filtered, with the upcoming show kept`)
+      await choose('all')
+      assert.deepEqual(state(), all, `${kind}: back to all`)
+      await choose('mine')
+      assert.deepEqual(state(), mine, `${kind}: and again`)
+      assert.equal(view.window.history.length, entries, `${kind}: the filter adds no history entries`)
+      assert.equal(view.window.history.state.__NA, true, `${kind}: the entry is still the router's, so Back can restore it`)
+
+      // Back from a page opened over this one, then Forward again: the filter follows the address both times.
+      await act(async () => { view.window.history.pushState(null, '', '/shows/elsewhere') })
+      await view.settle()
+      assert.equal(state().checked, 'all', `${kind}: the other address carries no filter`)
+      await act(async () => { view.window.history.back(); await new Promise((resolve) => setTimeout(resolve, 30)) })
+      await view.settle()
+      assert.deepEqual(state(), mine, `${kind}: Back restores the filter`)
+      await act(async () => { view.window.history.forward(); await new Promise((resolve) => setTimeout(resolve, 30)) })
+      await view.settle()
+      assert.equal(state().checked, 'all', `${kind}: Forward leaves it again`)
+    })
+  }
+})
+
+// MAINT-15 (DEC-272): the lightweight artist view reuses the artist page's parts, has no show figures, and tracks only
+// when asked.
+test('MAINT-15: the Spotify artist view shows identity and releases without statistics, tracks only on request, and degrades', async (t) => {
+  const SPOTIFY = 'G'.repeat(22)
+  const server = { details: true, posts: [], trackFails: true }
+  const payload = () => json({
+    artist: { spotifyId: SPOTIFY, name: 'Guest Without Profile', imageUrl: null, genres: server.details ? ['dream sample'] : [] },
+    detailsUnavailable: !server.details,
+    releases: [{ id: 'r1', name: 'Joint Single', release_type: 'single', release_date: '2026-11-20', artists: [], credits: [
+      { name: 'Host Act', artistId: '20000000-0000-4000-8000-000000000d01', slug: 'host-act', spotifyId: 'A'.repeat(22) },
+      { name: 'Guest Without Profile', artistId: null, slug: null, spotifyId: SPOTIFY },
+    ] }],
+    releasesUnavailable: false,
+  })
+  const routes = {
+    [`/api/artists/spotify/${SPOTIFY}`]: payload,
+    '/api/artists': (init) => {
+      server.posts.push([init.method, JSON.parse(init.body)])
+      return server.trackFails ? json({ error: 'Could not add artist' }, 500) : json({ id: '20000000-0000-4000-8000-000000000d02', slug: 'guest-without-profile', artist_name: 'Guest Without Profile' })
+    },
+  }
+  const loadPage = async () => {
+    const { SpotifyArtistDetail } = await import(new URL('components/SpotifyArtistDetail.tsx', root).href)
+    return { default: () => createElement(SpotifyArtistDetail, { spotifyId: SPOTIFY }) }
+  }
+  const spotifyLink = (view) => view.container.querySelector(`a[href="https://open.spotify.com/artist/${SPOTIFY}"]`)
+  globalThis.routeStatesReplaced = []
+  await mount(t, loadPage, routes, async (view) => {
+    assert.equal(view.container.querySelector('h1').textContent, 'Guest Without Profile')
+    assert.match(view.text(), /Artist · dream sample/)
+    assert.match(spotifyLink(view).textContent, /Open in Spotify/)
+    assert.ok(!view.has('.detail-figures') && !view.has('input[type="radio"]'), 'no attendance figures or history filter')
+    assert.equal(view.container.querySelector('a[href="/artists/host-act"]').textContent, 'Host Act')
+    assert.ok(!view.has(`a[href="/artists/spotify/${SPOTIFY}"]`), 'no link to itself')
+    assert.deepEqual(server.posts, [], 'opening the view tracks nothing')
+
+    await view.click('Track artist')
+    assert.match(alertText(view), /Could not add artist/)
+    assert.deepEqual(globalThis.routeStatesReplaced, [])
+    server.trackFails = false
+    await view.click('Track artist')
+    assert.deepEqual(server.posts.at(-1), ['POST', { spotifyId: SPOTIFY }])
+    assert.deepEqual(globalThis.routeStatesReplaced, ['/artists/guest-without-profile'])
+  })
+
+  server.details = false
+  await mount(t, loadPage, routes, async (view) => {
+    assert.match(view.text(), /Spotify artwork and details are unavailable right now\./)
+    assert.ok(spotifyLink(view))
+    assert.ok(![...view.container.querySelectorAll('button')].some((b) => b.textContent.includes('Track artist')))
+  })
+
+  globalThis.routeStatesReplaced = []
+  await mount(t, loadPage, { [`/api/artists/spotify/${SPOTIFY}`]: json({ record: { id: '20000000-0000-4000-8000-000000000d02', slug: 'now-has-a-profile' } }) }, async () => {
+    assert.deepEqual(globalThis.routeStatesReplaced, ['/artists/now-has-a-profile'])
   })
 })
 

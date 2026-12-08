@@ -61,7 +61,8 @@ export async function login(_: string, form: FormData) {
   } else {
     cookieStore.delete(appearanceCookieName)
   }
-  redirect(await withUsernameStep(supabase, data.user.id, profileSetupDestination(data.user, nextPath(form))))
+  // Replace, so Back does not return a signed-in member to the sign-in form.
+  redirect(await withUsernameStep(supabase, data.user.id, profileSetupDestination(data.user, nextPath(form))), 'replace')
 }
 
 export async function signOut() {

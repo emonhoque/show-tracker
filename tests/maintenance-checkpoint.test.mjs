@@ -269,6 +269,41 @@ async function proxy({ path = '/shows', method = 'GET', userId = null, cookie = 
 }
 const aliceCrimson = `v1:${alice}:crimson:dark`
 
+// --- MAINT-15 (DEC-273): guest-only authentication pages ------------------------------------------------------
+const location = (result) => result.response.headers.get('location')
+const invitation = 'a1'.repeat(32)
+
+test('proxy: a signed-in member is sent Home from sign-in and sign-up before anything renders, never to a given address', async () => {
+  for (const path of ['/auth/login', '/auth/login?next=%2Fshows', '/auth/login?next=https%3A%2F%2Fevil.example', '/auth/login?error=link_invalid_or_expired', '/auth/signup', '/auth/signup?token=', '/auth/signup?token=not-an-invitation']) {
+    for (const method of ['GET', 'HEAD']) {
+      const result = await proxy({ path, method, userId: alice, refresh: true })
+      assert.equal(result.response.status, 307, path)
+      assert.equal(location(result), 'http://localhost/', path)
+      assert.equal(result.response.headers.get('cache-control'), 'private, no-store')
+      assert.ok(result.set.some((c) => c.startsWith('sb-refreshed=')), 'a refreshed session cookie is kept')
+    }
+  }
+})
+
+test('proxy: recovery, invitations, callbacks, onboarding and the forms themselves stay reachable', async () => {
+  for (const path of ['/auth/forgot-password', '/auth/reset-password', '/auth/verify-email?purpose=recovery', `/auth/signup?token=${invitation}`, '/auth/confirm?token_hash=x&type=recovery', '/auth/callback?code=x', '/auth/setup-profile', '/auth/username']) {
+    const result = await proxy({ path, userId: alice, username: null })
+    assert.equal(location(result), null, path)
+  }
+  // Sign-in, sign-up and sign-out are server actions posted to these pages.
+  for (const path of ['/auth/login', '/auth/signup']) assert.equal(location(await proxy({ path, method: 'POST', userId: alice })), null, path)
+  // Signed out, the pages render.
+  for (const path of ['/auth/login', '/auth/signup', '/auth/forgot-password']) assert.equal(location(await proxy({ path })), null, path)
+})
+
+test('proxy: a session the Auth server no longer accepts gets the sign-in page, so there is no loop with Home', async () => {
+  const revoked = await proxy({ path: '/auth/login', userId: alice, userError: { message: 'session_not_found' } })
+  assert.equal(location(revoked), null)
+  assert.equal(revoked.getUserCalls, 1)
+  const elsewhere = await proxy({ path: '/shows', userId: alice })
+  assert.equal(elsewhere.getUserCalls, 0, 'other pages cost no extra Auth request')
+})
+
 test('proxy: a signed-in request with no cookie reads the member\'s own preferences once and renders with them', async () => {
   const { appearanceSet, forwarded, queries } = await proxy({ userId: alice })
   assert.deepEqual(queries, [['profiles', 'theme_id, appearance_mode', 'id', alice]])
@@ -359,7 +394,8 @@ test('proxy: a username seen once is remembered for that account only, and a dif
 })
 
 test('proxy: the gate never blocks finishing onboarding, signing out, APIs, server actions or an outage', async () => {
-  for (const path of ['/auth/username', '/auth/setup-profile', '/auth/login', '/api/profile/username', '/api/profile']) {
+  // Signed-in /auth/login is not in this list: it is guest-only (DEC-273) and goes Home, where the gate applies.
+  for (const path of ['/auth/username', '/auth/setup-profile', '/api/profile/username', '/api/profile']) {
     const result = await proxy({ path, userId: alice, username: null })
     assert.notEqual(result.response.status, 307, path)
     assert.ok(!result.queries.some((q) => q[1] === 'username'), path + ' is never gated')
@@ -399,7 +435,7 @@ test('proxy (B-63): a token issued before setup finished does not loop once the 
 })
 
 test('proxy (B-63): setup and sign-out stay reachable, a remembered account is not re-read, and an outage does not lock out', async () => {
-  for (const path of ['/auth/setup-profile', '/auth/username', '/auth/login', '/auth/callback', '/api/recap']) {
+  for (const path of ['/auth/setup-profile', '/auth/username', '/auth/callback', '/api/recap']) {
     const result = await proxy({ path, userId: alice, username: 'alice_fixture', tokenSetup: false, setup: false })
     assert.notEqual(result.response.status, 307, path)
     assert.equal(result.getUserCalls, 0, path + ' is never gated')

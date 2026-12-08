@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { getSupabasePublicEnv } from './env'
 import { assertV2SupabaseEnv } from './project-guard'
-import { isPublicPath, isUiKitPath } from './public-paths'
+import { isGuestOnlyRequest, isPublicPath, isUiKitPath } from './public-paths'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { appearanceCookie, appearanceCookieName, parseAppearanceCookie } from '@/lib/theme-registry'
 import {
@@ -61,6 +61,19 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     const redirect = withCookies(NextResponse.redirect(loginUrl), response)
     if (request.cookies.has(appearanceCookieName)) redirect.cookies.delete(appearanceCookieName)
     return redirect
+  }
+
+  // Guest-only pages (DEC-273): a signed-in member goes Home, before anything renders. The destination is fixed, so a
+  // `next` parameter is never followed. Confirmed with the Auth server, not only the token: a revoked session can still
+  // hold a valid token, and sending it Home would loop with Home, which sends it back to sign in.
+  if (isAuthenticated && isGuestOnlyRequest(request.method, request.nextUrl)) {
+    const { data: current } = await supabase.auth.getUser()
+    if (current.user && !current.user.is_anonymous) {
+      const home = request.nextUrl.clone()
+      home.pathname = '/'
+      home.search = ''
+      return withCookies(NextResponse.redirect(home), response)
+    }
   }
 
   // Onboarding (MAINT-01, B-63): a member who has not finished profile setup, or has no username, finishes that first.

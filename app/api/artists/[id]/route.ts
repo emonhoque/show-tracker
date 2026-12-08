@@ -8,10 +8,8 @@ import { idChunks, readAll, readShowRsvps, readOverrides, rsvpsByShow } from '@/
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
 import { isAttended } from '@/lib/attendance'
 import { withReleaseCredits } from '@/lib/release-credits'
+import { ARTIST_RELEASE_WEEKS } from '@/lib/release-catalog'
 import type { Release } from '@/lib/types'
-
-/** The artist page shows releases from this many weeks back (the Music page window, P6-11). */
-const ARTIST_RELEASE_WEEKS = 13
 
 // One artist identity (DEC-137). Members edit identities through their own session (RLS and column grants decide);
 // deleting is administrator-only and only for an identity nothing references, decided by public.delete_unused_artist

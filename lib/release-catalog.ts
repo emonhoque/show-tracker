@@ -1,5 +1,5 @@
 import type { Release, ReleaseCredit } from '@/lib/types'
-import { isSpotifyArtistId, spotifyArtistUrl } from '@/lib/entities'
+import { isSpotifyArtistId } from '@/lib/entities'
 import { normalizeSearchText } from '@/lib/search'
 
 type StoredCredit = { id?: unknown; name?: unknown }
@@ -21,19 +21,15 @@ export function storedCredits(value: unknown): Array<{ name: string; spotifyId: 
 }
 
 /**
- * Where each credited name leads. A credit's Spotify ID is matched exactly against the artist records given: a match
- * opens that artist's page; otherwise a well-formed Spotify ID opens Spotify's own artist page; otherwise the name is
- * plain text. Names are never matched, and nothing is created or tracked from a credit.
+ * Where each credited name leads, always inside the application (DEC-272). A credit's Spotify ID is matched exactly
+ * against the artist records given: a match opens that artist's profile; otherwise a well-formed Spotify ID opens the
+ * Spotify artist view; otherwise the name is plain text. Names are never matched, and nothing is created or tracked
+ * from a credit.
  */
 export function releaseCredits(release: Pick<Release, 'artists'>, records: ReadonlyMap<string, { id: string; slug: string | null }>): ReleaseCredit[] {
   return storedCredits(release.artists).map(({ name, spotifyId }) => {
     const record = spotifyId ? records.get(spotifyId) : undefined
-    return {
-      name,
-      artistId: record?.id ?? null,
-      slug: record?.slug ?? null,
-      spotifyUrl: !record && spotifyId ? spotifyArtistUrl(spotifyId) : null,
-    }
+    return { name, artistId: record?.id ?? null, slug: record?.slug ?? null, spotifyId }
   })
 }
 
@@ -61,6 +57,9 @@ export function getReleaseArtistNames(value: unknown): string[] {
 }
 
 export const normalizeReleaseSearch = normalizeSearchText
+
+/** Artist pages show releases from this many weeks back (the Music page window, P6-11). */
+export const ARTIST_RELEASE_WEEKS = 13
 
 export async function readReleaseCatalog(
   { days, weeks }: { days: number; weeks: number },

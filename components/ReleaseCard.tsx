@@ -10,30 +10,32 @@ import { Badge } from '@/components/ui/badge'
 import { ImageModal } from '@/components/ImageModal'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { releaseCredits } from '@/lib/release-catalog'
-import { artistPath } from '@/lib/entities'
+import { artistPath, spotifyArtistPath } from '@/lib/entities'
 import type { Release, ReleaseCredit } from '@/lib/types'
 
 const NO_RECORDS = new Map<string, { id: string; slug: string | null }>()
 
 /**
- * One release, one card however many artists it credits (MAINT-15 part D). Each credited name leads somewhere on its
- * own: the artist's page here, else Spotify's artist page, else nowhere; on an artist's own page (`currentArtistId`) that
- * artist's name is plain text. On the artist page the card can expand its tracklist (`showTracklist`), fetched from
- * Spotify on demand through the server.
+ * One release, one card however many artists it credits (MAINT-15 part D). Each credited name leads somewhere in the
+ * application on its own: the artist's profile, else the Spotify artist view (DEC-272), else nowhere; on an artist's own
+ * page (`currentArtistId`, or `currentSpotifyId` on the Spotify view) that artist's name is plain text. On those pages the
+ * card can expand its tracklist (`showTracklist`), fetched from Spotify on demand through the server.
  */
 export function ReleaseCard({
   release,
   currentArtistId,
+  currentSpotifyId,
   showTracklist = false,
   layout = 'row',
 }: {
   release: Release
   currentArtistId?: string
+  currentSpotifyId?: string
   showTracklist?: boolean
   layout?: 'row' | 'tile'
 }) {
   const [imageModalOpen, setImageModalOpen] = useState(false)
-  // Credits come resolved from the server; without them, the stored credits still link to Spotify.
+  // Credits come resolved from the server; without them, the stored credits still open the Spotify artist view.
   const credits = release.credits ?? releaseCredits(release, NO_RECORDS)
   const releaseType = release.release_type === 'ep' ? 'EP' : release.release_type
   const imageSizes = layout === 'tile'
@@ -76,7 +78,10 @@ export function ReleaseCard({
             : credits.map((credit, index) => (
               <span key={`${index}-${credit.name}`}>
                 {index > 0 && ', '}
-                <CreditName credit={credit} current={Boolean(currentArtistId) && credit.artistId === currentArtistId} />
+                <CreditName
+                  credit={credit}
+                  current={Boolean((currentArtistId && credit.artistId === currentArtistId) || (currentSpotifyId && credit.spotifyId === currentSpotifyId))}
+                />
               </span>
             ))}
         </p>
@@ -102,18 +107,11 @@ export function ReleaseCard({
 }
 
 function CreditName({ credit, current }: { credit: ReleaseCredit; current: boolean }) {
-  if (current) return <>{credit.name}</>
-  if (credit.artistId) {
-    return <Link href={artistPath({ id: credit.artistId, slug: credit.slug })} className="release-artist-link">{credit.name}</Link>
-  }
-  if (credit.spotifyUrl) {
-    return (
-      <a href={credit.spotifyUrl} target="_blank" rel="noopener noreferrer" className="release-artist-link">
-        {credit.name}<span className="sr-only"> on Spotify (opens in a new tab)</span>
-      </a>
-    )
-  }
-  return <>{credit.name}</>
+  const href = current ? null
+    : credit.artistId ? artistPath({ id: credit.artistId, slug: credit.slug })
+      : credit.spotifyId ? spotifyArtistPath(credit.spotifyId) : null
+  // Without prefetch: a long feed would otherwise request many artist pages that are never opened.
+  return href ? <Link href={href} prefetch={false} className="release-artist-link">{credit.name}</Link> : <>{credit.name}</>
 }
 
 interface Track { id: string; name: string; number: number; disc: number; durationMs: number; spotifyUrl: string | null; artists: string[] }

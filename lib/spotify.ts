@@ -67,7 +67,8 @@ export async function searchArtists(query: string, limit: number = 10): Promise<
   return data.artists.items
 }
 
-export async function getArtist(artistId: string): Promise<SpotifyArtist> {
+/** Throws on an upstream error, carrying Spotify's HTTP `status`; `signal` bounds the artist request. */
+export async function getArtist(artistId: string, signal?: AbortSignal): Promise<SpotifyArtist> {
   const token = await getAccessToken()
   
   const response = await fetch(
@@ -75,14 +76,15 @@ export async function getArtist(artistId: string): Promise<SpotifyArtist> {
     {
       headers: {
         'Authorization': `Bearer ${token}`
-      }
+      },
+      signal
     }
   )
 
   if (!response.ok) {
     const errorBody = await response.text().catch(() => 'no body')
     console.error(`Spotify getArtist error for ${artistId}: ${response.status} ${response.statusText}`, errorBody)
-    throw new Error(`Spotify API error: ${response.status} ${response.statusText}`)
+    throw Object.assign(new Error(`Spotify API error: ${response.status} ${response.statusText}`), { status: response.status })
   }
 
   return response.json()

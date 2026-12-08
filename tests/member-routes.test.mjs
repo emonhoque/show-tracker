@@ -1984,3 +1984,58 @@ test('the cron route refuses a missing or wrong secret before touching the datab
     console.error = quiet
   }
 })
+
+// MAINT-15 (DEC-272): the in-app view of a credited artist with no record.
+test('the Spotify artist view reads by exact Spotify ID, writes nothing, and degrades when Spotify cannot answer', async (t) => {
+  const { GET } = await import('../app/api/artists/spotify/[spotifyId]/route.ts')
+  const id = 'G'.repeat(22)
+  const read = (spotifyId = id) => GET(new Request('http://localhost'), { params: Promise.resolve({ spotifyId }) })
+  const release = { id: 'r1', name: 'Joint Single', release_date: '2026-11-20', artists: [{ id: 'A'.repeat(22), name: 'Host Act' }, { id, name: 'Guest As Credited' }] }
+  const db = { record: null, releases: [release], requests: [] }
+  handleRequest = (url, init) => {
+    db.requests.push({ method: init?.method ?? 'GET', table: url.pathname.split('/').pop(), params: url.searchParams })
+    if (url.pathname.endsWith('/releases')) return Response.json(db.releases)
+    // The record lookup asks for one object; the credit lookup asks for the matching rows.
+    if (url.searchParams.get('spotify_id') === 'eq.' + id) return Response.json(db.record ? [db.record] : [])
+    return Response.json([], { headers: { 'content-range': '*/0' } })
+  }
+  let spotify = () => Response.json({ id, name: 'Guest Official', genres: ['a', 'b', 'c', 'd'], images: [{ url: 'https://i.scdn.co/image/abc' }] })
+  t.mock.method(globalThis, 'fetch', async (input) => String(input).startsWith('https://accounts.spotify.com/')
+    ? Response.json({ access_token: 'fixture-token', expires_in: 3600 })
+    : spotify())
+  t.mock.method(console, 'error', () => {})
+
+  const found = await (await read()).json()
+  assert.deepEqual(found.artist, { spotifyId: id, name: 'Guest Official', imageUrl: 'https://i.scdn.co/image/abc', genres: ['a', 'b', 'c'] })
+  assert.deepEqual([found.detailsUnavailable, found.releasesUnavailable, found.releases.length], [false, false, 1])
+  assert.equal(found.releases[0].credits[1].spotifyId, id)
+  assert.equal('stats' in found || 'shows' in found, false, 'no attendance figures or show history')
+  const catalogRead = db.requests.find((request) => request.table === 'releases')
+  assert.equal(catalogRead.params.get('artists'), 'cs.' + JSON.stringify([{ id }]), 'credits are matched by ID containment')
+  assert.match(catalogRead.params.get('release_date'), /^gte\./)
+
+  // Spotify down or an untrusted image: the stored credit names the artist.
+  spotify = () => new Response('down', { status: 503 })
+  const degraded = await (await read()).json()
+  assert.deepEqual(degraded.artist, { spotifyId: id, name: 'Guest As Credited', imageUrl: null, genres: [] })
+  assert.equal(degraded.detailsUnavailable, true)
+  // Nothing stored either: unavailable is not the same as unknown.
+  db.releases = []
+  assert.equal((await read()).status, 503)
+  spotify = () => new Response('no', { status: 404 })
+  assert.equal((await read()).status, 404)
+
+  // A record with this Spotify ID is the artist: only its address is returned.
+  db.record = { id: '30000000-0000-4000-8000-000000000003', slug: 'guest' }
+  assert.deepEqual(await (await read()).json(), { record: db.record })
+
+  assert.ok(db.requests.every((request) => request.method === 'GET'), 'opening the view writes nothing')
+  assert.equal((await read('not-an-id')).status, 400)
+  const session = globalThis.routeTestSession
+  globalThis.routeTestSession = { supabase: client, user: null }
+  try {
+    assert.equal((await read()).status, 401)
+  } finally {
+    globalThis.routeTestSession = session
+  }
+})

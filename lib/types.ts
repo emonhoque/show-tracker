@@ -124,14 +124,14 @@ export interface Release {
 }
 
 /**
- * One credited artist of a release. `artistId`/`slug`: the artist record with exactly this Spotify ID (internal page);
- * otherwise `spotifyUrl`: the verified Spotify artist page; otherwise neither, and the name is plain text.
+ * One credited artist of a release. `artistId`/`slug`: the artist record with exactly this Spotify ID (its profile);
+ * otherwise `spotifyId` alone opens the in-app Spotify artist view; with neither, the name is plain text.
  */
 export interface ReleaseCredit {
   name: string
   artistId: string | null
   slug: string | null
-  spotifyUrl: string | null
+  spotifyId: string | null
 }
 
 export interface SpotifyArtist {

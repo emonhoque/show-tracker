@@ -16,6 +16,8 @@ export const entitySegment = (ref: EntityRef): string =>
 export const isEntitySlug = (value: string): boolean => value.length <= 100 && SLUG.test(value)
 
 export const artistPath = (artist: EntityRef) => `/artists/${entitySegment(artist)}`
+/** The in-app view of a credited artist with no artist record yet, addressed by exact Spotify ID (MAINT-15, DEC-272). */
+export const spotifyArtistPath = (spotifyId: string) => `/artists/spotify/${spotifyId}`
 export const venuePath = (venue: EntityRef) => `/venues/${entitySegment(venue)}`
 /** The member page: the canonical username URL when the username is known, otherwise the stable UUID route. */
 export const memberPath = (member: { userId: string; username?: string | null }) =>

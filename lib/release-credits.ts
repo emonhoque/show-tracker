@@ -7,7 +7,7 @@ import type { Release, ReleaseCredit } from '@/lib/types'
 
 /**
  * Adds `credits` to each release, reading the matching artist records under the caller's session. If that read fails
- * the credits still render, linking to Spotify rather than to internal pages.
+ * the credits still render, linking to the Spotify artist view, which itself leads on to a profile that exists.
  */
 export async function withReleaseCredits<T extends Pick<Release, 'artists'>>(supabase: SupabaseClient, releases: readonly T[]): Promise<Array<T & { credits: ReleaseCredit[] }>> {
   const spotifyIds = [...new Set(releases.flatMap((release) => storedCredits(release.artists).flatMap((c) => (c.spotifyId ? [c.spotifyId] : []))))]
