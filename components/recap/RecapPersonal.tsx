@@ -91,7 +91,7 @@ export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
             </div>
           </dl>
         )}
-        <p className="recap-hero-span">{span} · Eastern time</p>
+        <p className="recap-hero-span">{span}</p>
         <div className="recap-actions">
           {!empty && <Button onClick={onPlay}><Play aria-hidden="true" />Play your story</Button>}
           <Button variant="outline" onClick={onCopy}>
