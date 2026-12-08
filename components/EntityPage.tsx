@@ -5,10 +5,8 @@
 // Modelled on the series page (SeriesDetail).
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft } from 'lucide-react'
-import { ActionButton } from '@/components/ui/button'
+import { DetailBackLink } from '@/components/DetailBackLink'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { PWAFeatures } from '@/components/PWAFeatures'
@@ -75,9 +73,7 @@ export function useEntityPage<T extends { shows: LoadedShow[] }>(url: string) {
 export function EntityPageFrame({ children, dialogs, onRefresh }: { children: ReactNode; dialogs?: ReactNode; onRefresh: () => void }) {
   return (
     <main id="main-content" tabIndex={-1} className="show-page">
-      <div className="show-detail-back">
-        <ActionButton asChild><Link href="/shows"><ArrowLeft aria-hidden="true" />Shows</Link></ActionButton>
-      </div>
+      <DetailBackLink />
       <div className="show-detail">{children}</div>
       {dialogs}
       <PWAFeatures onRefresh={onRefresh} />
@@ -86,20 +82,28 @@ export function EntityPageFrame({ children, dialogs, onRefresh }: { children: Re
 }
 
 export function EntityLoading({ label }: { label: string }) {
-  return <div aria-label={label}><ShowCardSkeleton /></div>
+  return <div aria-label={label}><h1 className="sr-only">{label}</h1><ShowCardSkeleton /></div>
 }
 
 export function EntityMissing({ icon, noun }: { icon: LucideIcon; noun: string }) {
   const router = useRouter()
   return (
-    <EmptyState icon={icon} title={`This ${noun} doesn’t exist`}
-      description="It may have been deleted, or the link is wrong."
-      actionLabel="Back to shows" onAction={() => router.push('/shows')} />
+    <>
+      <h1 className="sr-only">{noun[0].toUpperCase() + noun.slice(1)} not found</h1>
+      <EmptyState icon={icon} title={`This ${noun} doesn’t exist`}
+        description="It may have been deleted, or the link is wrong."
+        actionLabel="Back to shows" onAction={() => router.push('/shows')} />
+    </>
   )
 }
 
 export function EntityError({ noun, onRetry }: { noun: string; onRetry: () => void }) {
-  return <ErrorState title={`Could not load this ${noun}`} onRetry={onRetry} />
+  return (
+    <>
+      <h1 className="sr-only">Error loading {noun}</h1>
+      <ErrorState title={`Could not load this ${noun}`} onRetry={onRetry} />
+    </>
+  )
 }
 
 const plural = (count: number, one: string, many = one + 's') => `${count} ${count === 1 ? one : many}`

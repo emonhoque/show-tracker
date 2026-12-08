@@ -16,6 +16,7 @@ import { EditMerchModal } from '@/components/EditMerchModal'
 import { DeleteMerchDialog } from '@/components/DeleteMerchDialog'
 import { useToast } from '@/components/ui/toast'
 import { ActionButton } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 import { FinancialPrivacyProvider, PrivacyToggle } from '@/components/FinancialPrivacy'
 import { Plus } from 'lucide-react'
 import { MerchItem, MerchStats } from '@/lib/types'
@@ -193,7 +194,18 @@ function MerchContent() {
 
   if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
-  if (!mounted || !profile) return null
+  if (!mounted || !profile) {
+    return (
+      <ProfileShell title="Merch">
+        <div className="grid min-h-[50dvh] place-items-center py-8" role="status">
+          <div className="text-center">
+            <Spinner size="lg" className="mx-auto" />
+            <p className="mt-2 text-muted-foreground">Loading…</p>
+          </div>
+        </div>
+      </ProfileShell>
+    )
+  }
 
   const hasCollection = allItems.length > 0
 

@@ -466,10 +466,9 @@ export function UiKit() {
             </DropdownMenuContent>
           </DropdownMenu>
         </Specimen>
-        <Specimen label="Account menu (desktop 30px trigger · mobile Home header 32px avatar in a 44px target · no profile)" className="flex flex-wrap items-center gap-6">
-          <AccountMenu displayName="Sample Member" avatarUrl={null} avatarSize={30} triggerClassName="size-[30px]" />
-          <AccountMenu displayName="Sample Member" avatarUrl={null} avatarSize={32} triggerClassName="grid size-11 place-items-center" />
-          <AccountMenu displayName={null} avatarUrl={null} avatarSize={30} triggerClassName="size-[30px]" />
+        <Specimen label="Account menu (32px avatar in a 44px target · no profile)" className="flex flex-wrap items-center gap-6">
+          <AccountMenu displayName="Sample Member" avatarUrl={null} avatarSize={32} triggerClassName="grid size-[var(--control-height)] place-items-center hover:bg-accent" />
+          <AccountMenu displayName={null} avatarUrl={null} avatarSize={32} triggerClassName="grid size-[var(--control-height)] place-items-center hover:bg-accent" />
           <p className="max-w-md text-sm text-muted-foreground">
             Links are live and Sign out calls the real action (it only redirects here, without a session).
           </p>
@@ -635,7 +634,7 @@ export function UiKit() {
         <ResponsiveFrame
           name="page-header"
           title="Page header (PageTitleBar)"
-          description="Phone and tablet (under 1024px): sticky, full-width, opaque card surface; scroll inside the frame. Desktop: static and transparent with the divider. Shows and Music both use this."
+          description="Static and transparent with a bottom divider at every width, so the page heading and primary action scroll with content beneath the pinned global header. Shows and Music both use this."
           height={440}
         />
         <ResponsiveFrame
@@ -654,7 +653,7 @@ export function UiKit() {
         <ResponsiveFrame
           name="profile-nav"
           title="Profile subsection navigation"
-          description="The sticky subsection tabs start on Merch. Select a tab to preview its active state."
+          description="Static subsection tabs starting on Merch; they share the page-header divider and scroll with content. Select a tab to preview its active state."
           height={360}
         />
         <ResponsiveFrame

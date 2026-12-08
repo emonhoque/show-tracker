@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { PageTitleBar } from '@/components/ui/page-title-bar'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { ShowsToolbar } from '@/components/ShowsToolbar'
-import { GlobalSearchButton } from '@/components/GlobalSearch'
 import { ShowCard } from '@/components/ShowCard'
 import { SeriesCard } from '@/components/SeriesCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
@@ -387,17 +386,7 @@ export default function ShowsPage() {
   // to this route before it's served)
   if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
-  if (!mounted || !profile) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-center">
-          <Spinner size="lg" className="mx-auto" />
-          <p className="mt-2 text-muted-foreground">Loading…</p>
-        </div>
-      </div>
-    )
-  }
-
+  const showLoading = !mounted || !profile
   const viewingPast = activeTab === 'past'
   const searchQuery = viewingPast ? pastSearchQuery : upcomingSearchQuery
   const sort = viewingPast ? pastSort : upcomingSort
@@ -436,7 +425,7 @@ export default function ShowsPage() {
   const renderCard = (show: Show, inSeries: boolean) => (
     <ShowCard key={show.id} show={show} isPast={viewingPast}
       rsvps={rsvpsData[show.id] ?? emptyRsvps}
-      isAdmin={profile.is_admin}
+      isAdmin={profile?.is_admin ?? false}
       onEdit={management.editShow}
       onDelete={(showId) => management.requestDelete({ id: showId, title: show.title })}
       onRSVPUpdate={(status) => updateRSVPs(show.id, status)}
@@ -451,13 +440,21 @@ export default function ShowsPage() {
 
   return (
     <main id="main-content" tabIndex={-1} className="show-page">
+      {showLoading ? (
+        <>
+          <PageTitleBar title="Shows" />
+          <div className="grid min-h-[50dvh] place-items-center py-8" role="status">
+            <div className="text-center">
+              <Spinner size="lg" className="mx-auto" />
+              <p className="mt-2 text-muted-foreground">Loading…</p>
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
       <PageTitleBar
         title="Shows"
-        actions={<>
-          {/* Phones and tablets: from 1024px the top navigation carries the search. */}
-          <GlobalSearchButton className="lg:hidden" />
-          <Button type="button" onClick={() => setShowAddModal(true)}><Plus aria-hidden="true" />Add show</Button>
-        </>}
+        actions={<Button type="button" onClick={() => setShowAddModal(true)}><Plus aria-hidden="true" />Add show</Button>}
       />
       {isOffline && <p role="status" className="mb-3 text-sm text-rsvp-maybe">You’re offline. Some features may be unavailable.</p>}
 
@@ -547,6 +544,8 @@ export default function ShowsPage() {
 
       {/* PWA Features */}
       <PWAFeatures onRefresh={fetchShows} />
+        </>
+      )}
     </main>
   )
 }

@@ -466,7 +466,7 @@ test('every administrative timestamp uses the shared helper; stored values and d
 
 // --- MAINT-05: shared account menu --------------------------------------------------------------------------
 
-test('the account menu replaces the direct Settings link in the desktop navigation and the mobile Home header only', () => {
+test('the account menu replaces the direct Settings link in the shared global navigation header only', () => {
   const menu = read('../components/AccountMenu.tsx')
   assert.deepEqual([...menu.matchAll(/<(?:User|Settings|Palette|LogOut) aria-hidden="true" \/>([A-Za-z ]+?)(?:<|\{)/g)].map((m) => m[1].trim()).sort(), ['Appearance', 'My profile', 'Settings'])
   assert.match(menu, /href="\/my-profile"/)
@@ -475,13 +475,11 @@ test('the account menu replaces the direct Settings link in the desktop navigati
   assert.match(menu, /requestUnsavedExitDecision\(\)/)
   assert.match(menu, /await signOut\(\)/)
   assert.doesNotMatch(menu, /DropdownMenuSub|SegmentedControl|AppearancePicker|is_admin|Light|Dark/)
-  for (const file of ['../components/AppNavigation.tsx', '../components/home/HomeHeader.tsx']) {
-    const source = read(file)
-    assert.match(source, /<AccountMenu/, file)
-    assert.doesNotMatch(source, /Profile settings/, `${file} no longer links straight to Settings`)
-  }
-  for (const file of ['../app/shows/page.tsx', '../app/music/page.tsx', '../components/ui/page-title-bar.tsx', '../components/ProfileTabs.tsx']) {
-    assert.doesNotMatch(read(file), /AccountMenu/, `${file}: no account menu on other mobile headers`)
+  const nav = read('../components/AppNavigation.tsx')
+  assert.match(nav, /<AccountMenu/)
+  assert.doesNotMatch(nav, /Profile settings/, 'AppNavigation no longer links straight to Settings')
+  for (const file of ['../components/home/HomeDashboard.tsx', '../app/shows/page.tsx', '../app/music/page.tsx', '../components/ui/page-title-bar.tsx', '../components/ProfileTabs.tsx']) {
+    assert.doesNotMatch(read(file), /AccountMenu/, `${file}: no duplicate account menu in page headers`)
   }
   assert.match(read('../components/settings/SettingsWorkspace.tsx'), /<section aria-labelledby="appearance-heading">/)
 })

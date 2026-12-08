@@ -4,23 +4,18 @@
   padding: 0 16px 28px;
 }
 
-/* Subsection navigation is now the sticky mobile header (app-page-header);
+/* Subsection navigation shares the .app-page-header divider and scrolling behaviour;
    the per-page title lives only as a visually-hidden <h1> (ProfileShell),
    since the active tab already labels the current subsection. */
 .profile-tabs {
+  flex-wrap: nowrap;
   justify-content: flex-start;
   gap: 2px;
+  margin-inline: -4px;
+  padding-inline: 4px;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
-}
-
-/* From here the shared header has no side padding, which the first and last tab need for their ring. */
-@media (min-width: 1024px) {
-  .profile-tabs {
-    margin-inline: -4px;
-    padding-inline: 4px;
-  }
 }
 
 .profile-tabs::-webkit-scrollbar {

@@ -11,7 +11,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CalendarDays, Layers, MapPin, Mic2, Search, SearchX, X } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
-import { IconButton } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { SearchField } from '@/components/ui/search-field'
 import { Spinner } from '@/components/ui/spinner'
@@ -225,8 +225,27 @@ export function GlobalSearchProvider({ children, load }: { children: React.React
 }
 
 /** An entry point to the search. Place it anywhere inside the application shell. */
-export function GlobalSearchButton({ className }: { className?: string }) {
+export function GlobalSearchButton({ className, responsiveLabel = false }: { className?: string; responsiveLabel?: boolean }) {
   const open = useContext(OpenSearch)
+  if (responsiveLabel) {
+    return (
+      <Button
+        variant="ghost"
+        aria-label="Search everything"
+        title="Search everything (Ctrl+K or ⌘K)"
+        aria-haspopup="dialog"
+        type="button"
+        onClick={open}
+        className={cn(
+          'size-[var(--control-height)] px-0 md:w-auto md:gap-2 md:px-2.5',
+          className,
+        )}
+      >
+        <Search aria-hidden="true" className="size-5 md:size-[17px]" />
+        <span className="hidden text-[0.8125rem] font-bold md:inline">Search</span>
+      </Button>
+    )
+  }
   return (
     <IconButton label="Search everything" title="Search everything (Ctrl+K or ⌘K)" aria-haspopup="dialog" type="button" onClick={open} className={className}>
       <Search />

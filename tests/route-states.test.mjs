@@ -714,12 +714,19 @@ test('the Skip to content link is the first stop in the app shell and every shel
     assert.ok(view.container.querySelector('nav[aria-label="Primary"]'), 'the navigation still follows it')
   })
   // Each page rendered inside the shell names its own <main>, so each must carry the anchor target.
-  for (const file of ['components/home/HomeDashboard.tsx', 'app/music/page.tsx', 'app/shows/page.tsx', 'components/ProfileShell.tsx']) {
+  for (const file of [
+    'components/home/HomeDashboard.tsx', 'app/music/page.tsx', 'app/shows/page.tsx', 'components/ProfileShell.tsx',
+    'components/ProfileLoadError.tsx', 'components/ShowDetail.tsx', 'components/SeriesDetail.tsx', 'components/EntityPage.tsx',
+    'components/MemberProfileView.tsx', 'app/not-found.tsx',
+  ]) {
     const source = readFileSync(new URL(file, root), 'utf8')
     assert.equal(source.match(/<main\b/g)?.length, 1, `${file} has one main landmark`)
-    assert.match(source, /<main id="main-content" tabIndex=\{-1\}/, `${file} main is the skip-link target`)
+    assert.match(source, /<main\b[^>]*id="main-content"[^>]*tabIndex=\{-1\}/, `${file} main is the skip-link target`)
   }
   assert.match(readFileSync(new URL('components/settings/SettingsWorkspace.tsx', root), 'utf8'), /<ProfileShell/, 'administration inherits the same main landmark and skip target')
+  for (const file of ['components/ShowDetail.tsx', 'components/SeriesDetail.tsx', 'components/EntityPage.tsx', 'components/MemberProfileView.tsx']) {
+    assert.match(readFileSync(new URL(file, root), 'utf8'), /<DetailBackLink/, `${file} uses the shared detail return control`)
+  }
 })
 
 // --- MAINT-03: device-local Detailed/Compact (DEC-106) ---------------------------------------------------------
@@ -2196,9 +2203,9 @@ test('Search: no matches and a failed request are stated, and Try again asks aga
   })
 })
 
-test('Search: Enter follows the first result and arriving there closes the search; the desktop button opens it', async (t) => {
+test('Search: Enter follows the first result and arriving there closes the search; the global header button opens it', async (t) => {
   await searchPage(t, () => searchAnswer('Alpha'), async ({ view, doc, dialog, input, type, key, links }) => {
-    const button = doc.querySelector('nav[aria-label="Primary"] button[aria-label="Search everything"]')
+    const button = doc.querySelector('header[data-slot="app-navigation"] button[aria-label="Search everything"]')
     await act(async () => { button.click() })
     await view.settle()
     await type('alpha')
@@ -2225,12 +2232,10 @@ test('Search: the shortcut stays out of the way while another dialog is open', a
   }
 })
 
-test('Search: the entry points are the desktop navigation and the mobile Home and Shows headings only (D2)', () => {
+test('Search: the global header owns the entry point across shell pages without per-page duplication (MAINT-13A)', () => {
   const source = (file) => readFileSync(new URL(file, root), 'utf8')
-  assert.match(source('components/home/HomeHeader.tsx'), /<GlobalSearchButton \/>/)
-  assert.match(source('app/shows/page.tsx'), /<GlobalSearchButton className="lg:hidden" \/>/)
-  assert.match(source('components/AppNavigation.tsx'), /<GlobalSearchButton className="[^"]*hidden[^"]*lg:inline-flex[^"]*" \/>/)
-  for (const file of ['components/ReleasesFeed.tsx', 'components/ProfileShell.tsx', 'components/ui/page-title-bar.tsx']) {
+  assert.match(source('components/AppNavigation.tsx'), /<GlobalSearchButton responsiveLabel \/>/)
+  for (const file of ['app/shows/page.tsx', 'components/ReleasesFeed.tsx', 'components/ProfileShell.tsx', 'components/ui/page-title-bar.tsx', 'components/home/HomeDashboard.tsx']) {
     assert.doesNotMatch(source(file), /GlobalSearch/, file)
   }
 })

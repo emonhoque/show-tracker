@@ -8,7 +8,6 @@ import { ActivityStats } from './ActivityStats'
 import { ComingUp } from './ComingUp'
 import { FeaturedShow } from './FeaturedShow'
 import { FeaturedSkeleton, ReleasesSkeleton, RowsSkeleton, StatsSkeleton } from './HomeSkeletons'
-import { HomeHeader } from './HomeHeader'
 import { HomeShortcuts } from './HomeShortcuts'
 import { NewMusic } from './NewMusic'
 import { RecentBadges } from './RecentBadges'
@@ -18,7 +17,6 @@ import './home.css'
 
 interface HomeDashboardProps {
   displayName: string | null
-  avatarUrl: string | null
   today: string
   /** Each read starts before render and never rejects: a failure arrives as `{ ok: false }`. */
   plans: Promise<Loaded<DashboardPlans>>
@@ -31,15 +29,15 @@ interface HomeDashboardProps {
  * Personalized Home (Concept B, Editorial). The markup is in desktop reading order (greeting,
  * featured show, activity, Coming up, Recent badges, New music) so keyboard focus follows what a
  * desktop viewer sees; below 1024px home.css reorders the cells to the mobile order.
- * Below 1024px only, a sticky branded header (E2) leads the page and a shortcut row follows the
- * greeting; both are display:none from 1024px, so desktop markup, order and focus are unchanged.
+ * Below 1024px only, a shortcut row follows the greeting; it is display:none from 1024px, so
+ * desktop markup, order and focus are unchanged. Global branding, search and account controls
+ * live in the shared application shell header across every width.
  * Headings render at once and each body streams in behind its own skeleton.
  */
-export function HomeDashboard({ displayName, avatarUrl, today, plans, attendance, earnedBadges, releases }: HomeDashboardProps) {
+export function HomeDashboard({ displayName, today, plans, attendance, earnedBadges, releases }: HomeDashboardProps) {
   const greetingName = firstName(displayName)
   return (
     <main id="main-content" tabIndex={-1} className="home-page">
-      <HomeHeader displayName={displayName} avatarUrl={avatarUrl} />
       <div className="home-grid">
         <div className="home-intro">
           <h1 className="home-greeting">{greetingName ? `Welcome back, ${greetingName}.` : 'Welcome back.'}</h1>

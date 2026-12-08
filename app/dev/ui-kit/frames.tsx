@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ChevronDown, Music, Pencil, Plus, Trash2 } from 'lucide-react'
 import { PrimaryNavigation } from '@/components/AppNavigation'
+import { GlobalSearchProvider } from '@/components/GlobalSearch'
 import { PrivacyToggle, FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
 import { MerchFilters } from '@/components/MerchFilters'
 import { MusicToolbar } from '@/components/MusicToolbar'
@@ -32,7 +33,7 @@ import { SearchField } from '@/components/ui/search-field'
 import { NativeSelect } from '@/components/ui/select'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Tabs } from '@/components/ui/tabs'
-import { useToast } from '@/components/ui/toast'
+import { ToastProvider, useToast } from '@/components/ui/toast'
 import { MerchCard } from '@/components/MerchCard'
 import { SeriesCard } from '@/components/SeriesCard'
 import { AppearancePicker } from '@/components/AppearancePicker'
@@ -68,7 +69,7 @@ function Filler({ count = 6 }: { count?: number }) {
         <Card key={index}>
           <CardHeader>
             <CardTitle>Sample content {index + 1}</CardTitle>
-            <CardDescription>Scroll this frame: the header stays put on narrow widths.</CardDescription>
+            <CardDescription>Scroll this frame: the page heading scrolls naturally with the content.</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
             Synthetic placeholder text so there is something to scroll underneath the page header.
@@ -461,6 +462,18 @@ function DialogConfirmFrame() {
  * once per theme and appearance through ?theme=…&appearance=… (ThemeProvider pins kit frames to that pair).
  */
 function ThemeWorkshopFrame() {
+  return (
+    <GlobalSearchProvider>
+      <div className="app-shell">
+        <ToastProvider>
+          <ThemeWorkshopContent />
+        </ToastProvider>
+      </div>
+    </GlobalSearchProvider>
+  )
+}
+
+function ThemeWorkshopContent() {
   const { showToast } = useToast()
   const [view, setView] = useState<'upcoming' | 'past'>('upcoming')
   const [query, setQuery] = useState('')
@@ -469,7 +482,7 @@ function ThemeWorkshopFrame() {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const posterShow = { ...syntheticShow, poster_url: '/dev-ui-kit/poster.svg' }
   return (
-    <div className="app-shell">
+    <>
       <PrimaryNavigation pathname="/shows" member={{ displayName: 'Sample Member', avatarUrl: null }} />
       <main className="show-page grid gap-4 pb-6">
         <PageTitleBar title="Shows" actions={<Button type="button"><Plus aria-hidden="true" />Add Show</Button>} />
@@ -583,7 +596,7 @@ function ThemeWorkshopFrame() {
           onConfirm={() => setConfirmOpen(false)}
         />
       </main>
-    </div>
+    </>
   )
 }
 

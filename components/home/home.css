@@ -14,16 +14,14 @@
 .home-page {
   max-width: var(--app-content-width);
   margin-inline: auto;
-  /* 16px like Shows and Profile: the shared header's -16px bleed then meets the screen edge exactly.
-     The header carries its own safe-area insets. */
-  padding: 0 16px 28px;
+  padding: 12px 16px 28px;
 }
 
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 24px;
-  padding-top: 6px;
+  padding-top: 0;
   /* Progressive enhancement (B-18): where supported (Chromium 137+), keyboard focus follows the
      `order`-adjusted visual order below 1024px. Browsers without it ignore the line and keep DOM
      order, which is the desktop reading order and still reaches every control. From 1024px every
@@ -33,28 +31,7 @@
 
 .home-grid > * { min-width: 0; }
 
-/* ---- Mobile header (E2) and shortcuts: below 1024px only ---- */
-
-.home-brand {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-height);
-  color: var(--foreground);
-  font-size: 1.0625rem;
-  font-weight: 700;
-  letter-spacing: var(--tracking-headline);
-  white-space: nowrap;
-}
-
-.home-account {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--control-height);
-  height: var(--control-height);
-  margin-inline-end: -6px;
-  border-radius: 50%;
-}
+/* ---- Mobile shortcuts: below 1024px only ---- */
 
 .home-intro { order: 0; display: grid; gap: 12px; }
 
@@ -92,7 +69,6 @@
 .home-area-badges { order: 5; }
 
 @media (min-width: 1024px) {
-  .home-header,
   .home-shortcuts { display: none; }
 
   .home-page { padding: 24px 16px 40px; }

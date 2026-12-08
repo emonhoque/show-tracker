@@ -5,11 +5,9 @@ import { cn } from "@/lib/utils"
 /**
  * The shared page header for top-level views (Shows, Music): the page title at
  * the start and the page's primary action(s) at the end. Its surface behaviour
- * is the one `.app-page-header` standard in `app/globals.css`:
- *
- * - under 1024px: sticky, full-bleed, opaque `--card` surface with the safe-area
- *   insets, so scrolling content never shows through;
- * - from 1024px: static, transparent, same alignment, with the divider kept.
+ * is the one `.app-page-header` standard in `app/globals.css`: static and
+ * transparent with a bottom divider at every width so it scrolls with page
+ * content while the global shell bar stays pinned above it.
  *
  * Search, filters and view switches are NOT part of the header; they sit in the
  * page's toolbar below it and scroll normally. Profile uses the same
@@ -28,7 +26,7 @@ function PageTitleBar({
 }) {
   return (
     <header data-slot="page-title-bar" className={cn("app-page-header", className)}>
-      <h1 className="min-w-0 text-2xl font-label [overflow-wrap:anywhere]">{title}</h1>
+      <h1 className="min-w-0 flex-1 basis-32 text-2xl font-label [overflow-wrap:anywhere]">{title}</h1>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </header>
   )

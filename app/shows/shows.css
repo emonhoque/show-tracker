@@ -12,7 +12,7 @@
 }
 
 .show-toolbar :is(input, select, button, a) {
-  scroll-margin-top: var(--app-sticky-header-offset, 0px);
+  scroll-margin-top: calc(var(--app-nav-top, 0px) + 8px);
 }
 
 /* Search, selects, tabs and the layout switch are the shared controls
@@ -57,7 +57,7 @@
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 14px;
-  scroll-margin-top: calc(var(--app-sticky-header-offset, 0px) + 10px);
+  scroll-margin-top: calc(var(--app-nav-top, 0px) + 10px);
 }
 
 .show-row[data-collapsed] {
@@ -506,7 +506,7 @@
 
 /* Dedicated show page (/shows/[id]): the existing Detailed card, then the member's own expenses. */
 .show-detail { display: grid; gap: 20px; }
-.show-detail-back { margin-block: 12px 4px; }
+.show-detail-back { margin-block: 8px 4px; }
 .show-detail-section {
   padding: 18px 20px;
   background: var(--card);

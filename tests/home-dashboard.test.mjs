@@ -350,7 +350,7 @@ test('B-18: the grid follows the visual order where supported, from one DOM, wit
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
   const css = read('../components/home/home.css')
   assert.match(css, /\.home-grid \{[^}]*reading-flow: grid-order;/)
-  for (const source of ['HomeDashboard', 'HomeShortcuts', 'HomeHeader', 'FeaturedShow', 'ComingUp', 'RecentBadges'].map((name) => read(`../components/home/${name}.tsx`))) {
+  for (const source of ['HomeDashboard', 'HomeShortcuts', 'FeaturedShow', 'ComingUp', 'RecentBadges'].map((name) => read(`../components/home/${name}.tsx`))) {
     assert.doesNotMatch(source, /tabIndex=\{?["']?[1-9]|\.focus\(/, 'no positive tabindex and no scripted focus')
   }
 })
@@ -392,8 +392,8 @@ test('mobile shortcuts point at existing Profile sections and never repeat Shows
   assert.deepEqual(shortcuts, ['/my-profile', '/my-profile/badges', '/my-profile/recap'])
   for (const href of shortcuts) assert.ok(tabs.includes(href), `${href} is a Profile tab destination`)
   assert.doesNotMatch(read('../components/home/HomeShortcuts.tsx'), /href: '\/(shows|music)'/)
-  // Header and shortcuts are mobile-only: hidden from the 1024px desktop navigation breakpoint.
-  assert.match(read('../components/home/home.css'), /@media \(min-width: 1024px\) \{\s*\.home-header,\s*\.home-shortcuts \{ display: none; \}/)
+  // Shortcuts are mobile-only: hidden from the 1024px desktop navigation breakpoint.
+  assert.match(read('../components/home/home.css'), /@media \(min-width: 1024px\) \{\s*\.home-shortcuts \{ display: none; \}/)
 })
 
 test('the greeting uses the first name only', () => {

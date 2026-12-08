@@ -187,9 +187,14 @@ html[data-appearance="dark"] {
     outline: 2px solid var(--ring);
     outline-offset: var(--focus-ring-offset, 2px);
   }
-  /* Scrolling a focused control into view leaves room for its ring. */
+  /* Scrolling a focused control or anchor target into view leaves room for the pinned header and bottom bar. */
   :where(a, button, input, label, select, summary, textarea, [tabindex]) {
     scroll-margin: 8px;
+    scroll-margin-top: calc(var(--app-nav-top, 0px) + 8px);
+    scroll-margin-bottom: calc(var(--app-nav-bottom, 0px) + 8px);
+  }
+  .app-shell :where([id]) {
+    scroll-margin-top: calc(var(--app-nav-top, 0px) + 8px);
   }
 
   /* The skip link moves focus to <main id="main-content">; the landmark is not a control, so it gets no ring. */
@@ -198,74 +203,48 @@ html[data-appearance="dark"] {
   }
 
   .app-shell {
+    --app-nav-top: calc(57px + env(safe-area-inset-top, 0px));
     --app-nav-bottom: calc(53px + env(safe-area-inset-bottom, 0px));
-    --app-sticky-header-offset: calc(61px + env(safe-area-inset-top, 0px));
+    --app-sticky-header-offset: 0px;
+    min-height: 100dvh;
     padding-bottom: var(--app-nav-bottom);
   }
 
-  @media (min-width: 760px) {
-    .app-shell {
-      --app-sticky-header-offset: calc(73px + env(safe-area-inset-top, 0px));
-    }
+  .app-shell main[id="main-content"] {
+    scroll-margin-top: var(--app-nav-top, 0px);
   }
 
   @media (min-width: 1024px) {
     .app-shell {
+      --app-nav-top: calc(65px + env(safe-area-inset-top, 0px));
       --app-nav-bottom: 0px;
-      --app-nav-top: 65px;
-      --app-sticky-header-offset: 0px;
-      padding-top: var(--app-nav-top);
     }
   }
 
-  /* Shared page-header standard. Shows and Music render PageTitleBar and the
-     Profile subsection navigation adds this class, so the title and primary
-     action stay visible while scrolling with one shared
-     height/padding/surface/border recipe instead of each page redefining it. Secondary toolbar controls
-     (search, filters, sort, view switches) stay out of this class and keep
-     scrolling normally below it. Applies only under the 1024px nav
-     breakpoint -- the fixed desktop top nav already reserves this role
-     there, so the existing approved desktop heading layout is untouched.
-     From 1024px the header is static and TRANSPARENT: the opaque surface is
-     only for legibility while content scrolls underneath it, and on desktop it
-     would be an unexplained contrasting strip. The bottom border stays as the
-     divider on every view (a tab-bar underline on Profile). Use the
-     PageTitleBar component (components/ui/page-title-bar.tsx) rather than
-     re-creating this markup, and never override these rules per page. */
+  /* Shared page-header standard (MAINT-13A, Concept A). Shows and Music render PageTitleBar and the
+     Profile subsection navigation adds this class. Because the global header stays pinned at every width,
+     page headings and tabs scroll naturally with the page content on a transparent canvas with a divider. */
   .app-page-header {
-    position: sticky;
-    top: 0;
-    z-index: 30;
+    position: static;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    min-height: 61px;
-    margin-inline: -16px;
-    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
-    padding-block: 8px;
-    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+    gap: 8px 12px;
+    min-height: 63px;
+    margin-inline: 0;
+    padding-inline: 0;
+    padding-block: 9px;
     margin-bottom: 14px;
-    background: var(--card);
+    background: transparent;
     border-bottom: 1px solid var(--border);
   }
 
-  @media (min-width: 760px) {
+  @media (min-width: 1024px) {
     .app-page-header {
       min-height: 73px;
       padding-block: 14px;
-      padding-top: calc(14px + env(safe-area-inset-top, 0px));
-    }
-  }
-
-  @media (min-width: 1024px) {
-    .app-page-header {
-      position: static;
-      margin-inline: 0;
       margin-bottom: 18px;
-      padding-inline: 0;
-      padding-top: 14px;
-      background: transparent;
     }
   }
   

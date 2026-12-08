@@ -34,7 +34,6 @@ export default async function HomePage() {
       <HomeFragmentRedirect />
       <HomeDashboard
         displayName={member.ok ? member.value.displayName : null}
-        avatarUrl={member.ok ? member.value.avatarUrl : null}
         today={showDay(now)}
         plans={plans}
         attendance={attendance}

@@ -8,7 +8,8 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { settingsHref } from '@/lib/settings-sections'
-import { ArrowLeft, Pencil } from 'lucide-react'
+import { Pencil } from 'lucide-react'
+import { DetailBackLink } from '@/components/DetailBackLink'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { ActionButton } from '@/components/ui/button'
@@ -46,9 +47,7 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
 
   return (
     <main id="main-content" tabIndex={-1} className="show-page member-page">
-      <div className="show-detail-back">
-        <ActionButton asChild><Link href="/shows"><ArrowLeft aria-hidden="true" />Shows</Link></ActionButton>
-      </div>
+      <DetailBackLink />
       <div className="show-detail">
         <header className="member-header">
           <Avatar name={profile.displayName} url={profile.avatarUrl} size={88} className="text-2xl" />

@@ -6,9 +6,9 @@
 // deleting the series is administrator-only (decided by the database). Deleting a series never deletes its shows.
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Layers, Pencil, Plus, Trash2, ListPlus } from 'lucide-react'
+import { Layers, Pencil, Plus, Trash2, ListPlus } from 'lucide-react'
+import { DetailBackLink } from '@/components/DetailBackLink'
 import { ActionButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
@@ -121,24 +121,26 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
 
   if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
-  const back = (
-    <div className="show-detail-back">
-      <ActionButton asChild><Link href="/shows"><ArrowLeft aria-hidden="true" />Shows</Link></ActionButton>
-    </div>
-  )
-
   let content
   let dialogs = null
   if (!mounted || state.phase === 'loading') {
-    content = <div aria-label="Loading group"><ShowCardSkeleton /></div>
+    content = <div aria-label="Loading group"><h1 className="sr-only">Loading group</h1><ShowCardSkeleton /></div>
   } else if (state.phase === 'missing') {
     content = (
-      <EmptyState icon={Layers} title="This group doesn’t exist"
-        description="It may have been deleted, or the link is wrong."
-        actionLabel="Back to shows" onAction={() => router.push('/shows')} />
+      <>
+        <h1 className="sr-only">Group not found</h1>
+        <EmptyState icon={Layers} title="This group doesn’t exist"
+          description="It may have been deleted, or the link is wrong."
+          actionLabel="Back to shows" onAction={() => router.push('/shows')} />
+      </>
     )
   } else if (state.phase === 'error') {
-    content = <ErrorState title="Could not load this group" onRetry={() => { setState({ phase: 'loading' }); reload() }} />
+    content = (
+      <>
+        <h1 className="sr-only">Error loading group</h1>
+        <ErrorState title="Could not load this group" onRetry={() => { setState({ phase: 'loading' }); reload() }} />
+      </>
+    )
   } else {
     const { series, shows } = state
     const summary = summarizeSeries(shows)
@@ -247,7 +249,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
 
   return (
     <main id="main-content" tabIndex={-1} className="show-page">
-      {back}
+      <DetailBackLink />
       <div className="show-detail">{content}</div>
       {dialogs}
       {management.dialogs}

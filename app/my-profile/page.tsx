@@ -102,12 +102,14 @@ function MyShowsContent() {
 
   if (!mounted || !profile) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="text-center">
-          <Spinner size="lg" className="mx-auto" />
-          <p className="mt-2 text-muted-foreground">Loading…</p>
+      <ProfileShell title="My Shows">
+        <div className="grid min-h-[50dvh] place-items-center py-8" role="status">
+          <div className="text-center">
+            <Spinner size="lg" className="mx-auto" />
+            <p className="mt-2 text-muted-foreground">Loading…</p>
+          </div>
         </div>
-      </div>
+      </ProfileShell>
     )
   }
 

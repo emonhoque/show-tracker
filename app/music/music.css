@@ -13,7 +13,7 @@
 }
 
 .music-toolbar :is(input, select, button, a) {
-  scroll-margin-top: var(--app-sticky-header-offset, 0px);
+  scroll-margin-top: calc(var(--app-nav-top, 0px) + 8px);
 }
 
 .music-range {

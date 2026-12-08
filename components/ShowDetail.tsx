@@ -7,10 +7,9 @@
 // stands in for them. Artist, venue and member names are not links until those pages exist (P5-13).
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, CalendarX } from 'lucide-react'
-import { ActionButton } from '@/components/ui/button'
+import { CalendarX } from 'lucide-react'
+import { DetailBackLink } from '@/components/DetailBackLink'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { PWAFeatures } from '@/components/PWAFeatures'
@@ -73,23 +72,25 @@ export function ShowDetail({ showId }: { showId: string }) {
 
   if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
-  const back = (
-    <div className="show-detail-back">
-      <ActionButton asChild><Link href="/shows"><ArrowLeft aria-hidden="true" />Shows</Link></ActionButton>
-    </div>
-  )
-
   let content
   if (!mounted || state.phase === 'loading') {
-    content = <div aria-label="Loading show"><ShowCardSkeleton /></div>
+    content = <div aria-label="Loading show"><h1 className="sr-only">Loading show</h1><ShowCardSkeleton /></div>
   } else if (state.phase === 'missing') {
     content = (
-      <EmptyState icon={CalendarX} title="This show doesn’t exist"
-        description="It may have been deleted, or the link is wrong."
-        actionLabel="Back to shows" onAction={() => router.push('/shows')} />
+      <>
+        <h1 className="sr-only">Show not found</h1>
+        <EmptyState icon={CalendarX} title="This show doesn’t exist"
+          description="It may have been deleted, or the link is wrong."
+          actionLabel="Back to shows" onAction={() => router.push('/shows')} />
+      </>
     )
   } else if (state.phase === 'error') {
-    content = <ErrorState title="Could not load this show" onRetry={() => { setState({ phase: 'loading' }); setAttempt(count => count + 1) }} />
+    content = (
+      <>
+        <h1 className="sr-only">Error loading show</h1>
+        <ErrorState title="Could not load this show" onRetry={() => { setState({ phase: 'loading' }); setAttempt(count => count + 1) }} />
+      </>
+    )
   } else {
     const { show } = state
     content = (
@@ -114,7 +115,7 @@ export function ShowDetail({ showId }: { showId: string }) {
 
   return (
     <main id="main-content" tabIndex={-1} className="show-page">
-      {back}
+      <DetailBackLink />
       <div className="show-detail">{content}</div>
       {management.dialogs}
       <PWAFeatures onRefresh={() => setAttempt(count => count + 1)} />
