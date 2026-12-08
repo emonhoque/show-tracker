@@ -8,7 +8,7 @@ import { formatAchievedOn, formatRecorded } from '@/components/achievements/form
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ProgressBar } from '@/components/ui/progress'
-import { CATEGORY_LABELS, DEFINITIONS, TRACKS } from '@/lib/achievements/catalogue'
+import { CATEGORY_LABELS, TRACKS } from '@/lib/achievements/catalogue'
 import type { Award, ConceptView } from '@/lib/achievements/present'
 import type { EvidenceLabels } from '@/lib/achievements/evidence'
 import { evidenceRecords, type QualifyingRecord, type QualifyingRecords } from '@/lib/achievements/qualifying'
@@ -203,15 +203,13 @@ function QualifyingList({ title, records, evidence }: { title: string; records: 
   )
 }
 
-/** Dates and original requirement of one held edition. */
+/** Dates of one held edition. */
 function EditionFacts({ award }: { award: Award }) {
-  const original = award.superseded ? DEFINITIONS[award.key]?.requirement : null
   return (
     <dl className="ach-facts">
       {award.achievedOn && <><dt>Achieved</dt><dd>{formatAchievedOn(award.achievedOn)}</dd></>}
       <dt>Recorded</dt>
       <dd>{formatRecorded(award.recordedAt)}</dd>
-      {original && <><dt>Original requirement</dt><dd>{original}</dd></>}
     </dl>
   )
 }

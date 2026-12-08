@@ -240,24 +240,18 @@ const ACTIVE: Row[] = [
     category: 'collection', scope: 'lifetime', progress: 'none' },
 ]
 
-/** Earlier versions, grandfathered: shown under their concept, never evaluated again (§2.1). */
-const SUPERSEDED: Array<Row & { supersededBy: string }> = [
-  { key: 'back_to_back', supersededBy: 'back_to_back_v2', name: 'Back to Back', description: 'Shows on consecutive nights.',
-    requirement: 'Two shows that started at most about a day apart in one year (original requirement).',
-    category: 'experiences', scope: 'year' },
-  { key: 'three_in_a_week', supersededBy: 'three_in_a_week_v2', name: 'Three-Peat', description: 'Three shows in one week.',
-    requirement: 'Three shows that started within seven days in one year (original requirement).',
-    category: 'experiences', scope: 'year' },
-  { key: 'early_bird', supersededBy: 'early_bird_v2', name: 'Early Bird', description: 'An early start.',
-    requirement: 'A show listed at 5 PM or earlier (original requirement).',
-    category: 'experiences', scope: 'year' },
-]
+/** Earlier storage keys resolve to the current catalogue copy and concept. */
+const SUPERSEDED = {
+  back_to_back: 'back_to_back_v2',
+  three_in_a_week: 'three_in_a_week_v2',
+  early_bird: 'early_bird_v2',
+} as const
 
-function complete(row: Row, status: 'active' | 'superseded'): AchievementDefinition {
+function complete(row: Row): AchievementDefinition {
   const lineage = row.lineage ?? row.key
   return {
     ...row,
-    status,
+    status: 'active',
     lineage,
     concept: row.tier ? row.tier.track : lineage,
     ruleVersion: row.ruleVersion ?? 1,
@@ -266,9 +260,14 @@ function complete(row: Row, status: 'active' | 'superseded'): AchievementDefinit
   }
 }
 
-export const ACTIVE_DEFINITIONS: readonly AchievementDefinition[] = ACTIVE.map((row) => complete(row, 'active'))
-export const SUPERSEDED_DEFINITIONS: readonly AchievementDefinition[] = SUPERSEDED.map((row) =>
-  complete({ ...row, lineage: row.supersededBy.replace(/_v2$/, '') }, 'superseded'))
+export const ACTIVE_DEFINITIONS: readonly AchievementDefinition[] = ACTIVE.map(complete)
+export const SUPERSEDED_DEFINITIONS: readonly AchievementDefinition[] = Object.entries(SUPERSEDED).map(([key, supersededBy]) => ({
+  ...ACTIVE_DEFINITIONS.find((definition) => definition.key === supersededBy)!,
+  key,
+  status: 'superseded',
+  ruleVersion: 1,
+  supersededBy,
+}))
 
 /** Active and superseded keys: every registry key that may be displayed. */
 export const DEFINITIONS: Readonly<Record<string, AchievementDefinition>> = Object.fromEntries(

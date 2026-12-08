@@ -54,7 +54,7 @@ export interface Award {
   category: AchievementCategory | 'secret'
   scope: AchievementScope
   tier: TrackTier | null
-  /** Earned under the original requirement of a superseded version. */
+  /** The stored key has a current successor in the catalogue. */
   superseded: boolean
   secret: SecretInfo | null
 }

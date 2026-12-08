@@ -156,7 +156,13 @@ test('stored rows: retired, financial and unknown keys never appear; a supersede
   const old = awards.find((a) => a.key === 'back_to_back')
   assert.equal(old.superseded, true)
   assert.equal(old.name, DEFINITIONS.back_to_back_v2.name)
+  assert.equal(old.recordedAt, '2025-06-01T00:00:00Z')
   assert.equal(present.artworkKeyOf(old), 'back_to_back_v2')
+  assert.equal(present.conceptViews(awards, null).find((concept) => concept.id === 'back_to_back').requirement,
+    DEFINITIONS.back_to_back_v2.requirement)
+  for (const definition of SUPERSEDED_DEFINITIONS) {
+    assert.equal(definition.requirement, DEFINITIONS[definition.supersededBy].requirement)
+  }
 })
 
 test('totals: awards count tiers, yearly editions and earned secret editions, never retired rows', () => {
