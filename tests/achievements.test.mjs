@@ -8,6 +8,8 @@ import './helpers/load-app-typescript.mjs'
 
 const catalogue = await import('../lib/achievements/catalogue.ts')
 const { qualifications, addYears } = await import('../lib/achievements/rules.ts')
+const { currentQualifyingRecords } = await import('../lib/achievements/qualifying.ts')
+const { artistsAtShow, entriesSeen } = await import('../lib/artist-attendance.ts')
 const present = await import('../lib/achievements/present.ts')
 const { showDay } = await import('../lib/show-calendar.ts')
 const { ACTIVE_DEFINITIONS, SUPERSEDED_DEFINITIONS, CONCEPTS, TRACKS, RETIRED_KEYS, FINANCIAL_KEYS, ARTIST_DEPENDENT_KEYS, DEFINITIONS } = catalogue
@@ -158,7 +160,7 @@ test('stored rows: retired, financial and unknown keys never appear; a supersede
 })
 
 test('totals: awards count tiers, yearly editions and earned secret editions, never retired rows', () => {
-  const secrets = new Map([['secret_fixture_one', { kind: 'artist', name: 'Fixture Secret', description: 'Synthetic.', imageUrl: null, scope: 'year' }]])
+  const secrets = new Map([['secret_fixture_one', { kind: 'artist', name: 'Fixture Secret', description: 'Synthetic.', scope: 'year' }]])
   const awards = present.toAwards([
     row('first_show'), row('shows_5'), row('yearly_warrior', 2025), row('yearly_warrior', 2026), row('merch_big_spender'),
     row('secret_fixture_one', 2025), row('secret_fixture_one', 2026), row('secret_unknown_fx'),
@@ -169,7 +171,7 @@ test('totals: awards count tiers, yearly editions and earned secret editions, ne
 })
 
 test('locked secrets stay confidential: no concept card, no row without its definition, no row of the wrong scope', () => {
-  const lifetime = new Map([['secret_fixture_one', { kind: 'artist', name: 'Fixture Secret', description: 'Synthetic.', imageUrl: null, scope: 'lifetime' }]])
+  const lifetime = new Map([['secret_fixture_one', { kind: 'artist', name: 'Fixture Secret', description: 'Synthetic.', scope: 'lifetime' }]])
   assert.deepEqual(present.toAwards([row('secret_fixture_one', 2026)], lifetime), [], 'a yearly row of a lifetime definition is not shown')
   assert.deepEqual(present.toAwards([row('secret_hidden_fx')]), [], 'no definition, nothing shown')
   const views = present.conceptViews(present.toAwards([row('first_show')]), null)
@@ -183,6 +185,43 @@ test('notifications consolidate: the highest new tier per track, most prestigiou
     row('night_owl', 2026, '2026-05-01T12:00:00Z', v1('2026-05-01')), row('shows_10', null, '2026-05-01T12:00:00Z', v1('2026-05-01')),
   ])
   assert.deepEqual(present.notificationItems(awards).map((i) => i.key), ['shows_10', 'night_owl'])
+})
+
+test('Ride or Die lists every qualifying artist using selected and deduplicated show credits without changing award evidence', () => {
+  const [a, b, c, recorded] = [id(), id(), id(), id()]
+  const entry = (artist_id, billed_name) => ({ id: id(), artist_id, billed_name, billing: 'Headliner' })
+  const first = entry(a, 'Fixture A')
+  const second = entry(b, 'Fixture B')
+  const other = entry(c, 'Fixture C')
+  const lineup = [first, { ...first, id: id() }, second, other]
+  const shows = Array.from({ length: 7 }, (_, i) => show(`2026-04-0${i + 1}`, {
+    artists: artistsAtShow(entriesSeen(lineup, new Set([
+      first.id, ...(i < 5 ? [second.id] : []), ...(i < 4 ? [other.id] : []),
+    ]))),
+  }))
+  const records = [{ kind: 'artist', id: a, count: 7 }, { kind: 'artist', id: b, count: 5 }]
+  const input = { userId: ME, shows: [...shows, shows[0]], groups: new Map(), merch: [] }
+  const legacy = present.toAwards([row('artist_devotee')])
+  assert.deepEqual(currentQualifyingRecords(input, legacy), { 'artist_devotee|': records })
+  assert.equal(legacy[0].evidence, null)
+  assert.equal(legacy[0].achievedOn, null)
+
+  const withEvidence = present.toAwards([row('artist_devotee', null, undefined, { ...v1('2026-04-05'), evidence: { artist: recorded } })])
+  assert.deepEqual(currentQualifyingRecords(input, withEvidence), { 'artist_devotee|': records })
+  assert.deepEqual(withEvidence[0].evidence, { artist: recorded })
+})
+
+test('current records for historical awards honor their edition and the current eligibility rules', () => {
+  const venueId = id()
+  const shows = Array.from({ length: 5 }, (_, i) => show(`2026-05-0${i + 1}`, {
+    venueKey: `venue:${venueId}`, venueId, going: new Set([ME, 'fixture-member']),
+  }))
+  const input = { userId: ME, shows, groups: new Map(), merch: [] }
+  const awards = present.toAwards([row('venue_regular', 2025), row('venue_regular', 2026), row('dynamic_duo')])
+  assert.deepEqual(currentQualifyingRecords(input, awards), {
+    'venue_regular|2026': [{ kind: 'venue', id: venueId, count: 5 }],
+    'dynamic_duo|': [{ kind: 'member', id: 'fixture-member', count: 5 }],
+  })
 })
 
 test('Recap places lifetime awards by achievement date, never by recorded date; yearly editions by their year', () => {

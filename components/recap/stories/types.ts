@@ -1,3 +1,5 @@
+import type { SecretArtwork } from '@/lib/achievements/image'
+
 /**
  * Recap story types (Phase 8). Slides are built from the member's own Recap data (lib/recap-stats.ts) and their own
  * badges; nothing financial is ever placed on a slide or in the shareable summary. Each slide kind has its own
@@ -65,11 +67,20 @@ export interface ListSlide extends BaseSlide {
   items: Array<{ key: string; label: string; detail?: string; value: string; badge?: string; imageUrl?: string | null; icon?: StoryIcon }>
 }
 
-/** The year's badges as a wall of medals (names only; spend badges never appear). */
+export interface StoryBadge {
+  key: string
+  name: string
+  description: string
+  secret: boolean
+  artworkKey: string
+  secretArtwork?: SecretArtwork
+}
+
+/** The year's badges as a wall of medals. */
 export interface BadgesSlide extends BaseSlide {
   kind: 'badges'
   subtext: string
-  items: Array<{ key: string; name: string; secret: boolean; artworkKey: string }>
+  items: StoryBadge[]
 }
 
 export interface ComparisonSlide extends BaseSlide {
@@ -111,7 +122,7 @@ export interface StoryRecap {
   uniqueVenues: number
   rank: { position: number; total: number; tiedWith: number } | null
   leaderboard: Array<{ key: string; displayName: string; totalShows: number; rank: number; isCurrentUser: boolean }>
-  badges: Array<{ key: string; name: string; description: string; secret: boolean; artworkKey: string }>
+  badges: StoryBadge[]
 }
 
 export type RecapStoryPlayerProps = {

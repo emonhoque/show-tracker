@@ -1,10 +1,11 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { hasShowStarted, isAttended } from '@/lib/attendance'
-import { profileEntries, toAwards, type AwardRow, type ProfileEntry } from '@/lib/achievements/present'
+import { profileEntries, toAwards, type ProfileEntry } from '@/lib/achievements/present'
+import { enrichEarnedSecretArtwork } from '@/lib/badges'
 import { memberAttendanceStats, type AttendedShowRow } from '@/lib/entity-stats'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
-import { idChunks as chunks, readAll, readLineups, lineupsByShow, readOverrides, logStatisticsError } from '@/lib/statistics-read'
+import { idChunks as chunks, readAll, readLineups, lineupsByShow, readOverrides, logStatisticsError, readProjectedBadges } from '@/lib/statistics-read'
 import { entriesSeen } from '@/lib/artist-attendance'
 import { showYear } from '@/lib/show-calendar'
 
@@ -95,10 +96,12 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
   }
 
   let badges: MemberProfileBadge[] = []
-  const { data: badgeRows, error: badgeError } = await supabase.rpc('member_badges', { p_member: memberId })
-  if (badgeError) { logStatisticsError('member badges', badgeError); unavailable.push('badges') }
-  else {
-    badges = profileEntries(toAwards((badgeRows ?? []) as AwardRow[]))
+  try {
+    const projected = await readProjectedBadges(supabase, memberId)
+    badges = profileEntries(toAwards(await enrichEarnedSecretArtwork(supabase, projected)))
+  } catch (error) {
+    logStatisticsError('member badges', error)
+    unavailable.push('badges')
   }
 
   return {

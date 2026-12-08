@@ -13,7 +13,7 @@ export function RecentBadges({ badges }: { badges: DashboardBadge[] }) {
       {badges.map((badge) => (
         <li key={badge.key} className="home-badge-row">
           {badge.secret
-            ? <AchievementMedal secret="earned" imageUrl={badge.imageUrl} size={48} />
+            ? <AchievementMedal secret="earned" secretArtwork={badge.secretArtwork} size={48} />
             : <AchievementMedal artKey={badge.artworkKey} size={48} />}
           <span className="home-row-body">
             <span className="home-row-title">

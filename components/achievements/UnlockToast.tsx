@@ -115,7 +115,7 @@ export function UnlockNotice({ items, onView, onDismiss, onHold }: {
       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onDismiss() } }}
     >
       {top.secret
-        ? <AchievementMedal secret="earned" imageUrl={top.imageUrl} size={48} loading="eager" />
+        ? <AchievementMedal secret="earned" secretArtwork={top.secretArtwork} size={48} loading="eager" />
         : <AchievementMedal artKey={top.artworkKey} size={48} loading="eager" />}
       <div className="ach-text">
         <p className="ach-name">{others ? `${items.length} new achievements` : `Achievement earned: ${top.name}`}</p>

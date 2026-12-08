@@ -10,6 +10,7 @@ import {
 } from '@/lib/achievements/catalogue'
 import type { Evidence, ProgressFigures } from '@/lib/achievements/rules'
 import { isRegistryVisible } from '@/lib/achievements/visibility'
+import type { SecretArtwork } from '@/lib/achievements/image'
 
 /** A stored award row as the owner reads it (user_badges) or the community projection returns it (member_badges). */
 export interface AwardRow {
@@ -22,14 +23,13 @@ export interface AwardRow {
   secret_name?: string | null
   secret_description?: string | null
   secret_image_url?: string | null
+  secret_artwork?: SecretArtwork
 }
 
 /** Display fields of an earned secret achievement, from its definition (owner) or the projection (community). */
-export interface SecretInfo {
-  kind: 'artist' | 'merch'
+export interface SecretInfo extends SecretArtwork {
   name: string
   description: string
-  imageUrl: string | null
   /** Owner only: the definition's scope. A row of the wrong scope is not shown, as in the community projection. */
   scope?: AchievementScope
 }
@@ -105,10 +105,16 @@ export function toAwards(rows: readonly AwardRow[], secrets: ReadonlyMap<string,
       }
     } else if (row.badge_key.startsWith('secret_')) {
       const projected = (row.secret_kind === 'artist' || row.secret_kind === 'merch') && row.secret_name
-        ? { kind: row.secret_kind, ...secretDisplay(row.secret_kind, row.secret_name, row.secret_description ?? ''), imageUrl: row.secret_image_url ?? null }
+        ? { kind: row.secret_kind, legacyUrl: row.secret_image_url, ...row.secret_artwork,
+            ...secretDisplay(row.secret_kind, row.secret_name, row.secret_description ?? '') }
         : null
       const own = secrets.get(row.badge_key)
-      const secret = own && (own.scope ?? 'lifetime') === (row.scope_year === null ? 'lifetime' : 'year') ? own : own ? null : projected
+      const recordedImage = typeof row.metadata?.image_url === 'string' ? row.metadata.image_url : null
+      const secret = own
+        ? (own.scope ?? 'lifetime') === (row.scope_year === null ? 'lifetime' : 'year')
+          ? { ...own, legacyUrl: recordedImage === own.customUrl ? null : recordedImage }
+          : null
+        : projected
       if (secret) {
         award = {
           id: `${row.badge_key}|${row.scope_year ?? ''}`, key: row.badge_key, scopeYear: row.scope_year, recordedAt: row.unlocked_at,
@@ -198,12 +204,15 @@ export function achievementYear(award: Pick<Award, 'scopeYear' | 'achievedOn'>):
 /** Home's year figure: awards achieved in `year` (yearly editions by edition year, lifetime awards by achievement date). */
 export const countAchievedIn = (awards: readonly Award[], year: number) => awards.filter((award) => achievementYear(award) === year).length
 
+export const awardsAchievedIn = (awards: readonly Award[], year: number) =>
+  awards.filter((award) => achievementYear(award) === year)
+
 /**
  * Recap's awards for one year: that year's editions, lifetime awards with a recorded achievement date in it, and the
  * year's earned secrets. Never a lifetime award by its recorded year. Highest tiers first.
  */
 export function recapAwards(awards: readonly Award[], year: number): Award[] {
-  return highestPerTrack(awards.filter((award) => achievementYear(award) === year))
+  return highestPerTrack(awardsAchievedIn(awards, year))
     .sort((a, b) => prestige(b) - prestige(a) || (a.achievedOn ?? '').localeCompare(b.achievedOn ?? '') || a.name.localeCompare(b.name))
 }
 
@@ -338,7 +347,7 @@ export interface NotificationItem {
   accomplishment: string
   artworkKey: string
   secret: boolean
-  imageUrl: string | null
+  secretArtwork?: SecretArtwork
 }
 
 /** One consolidated celebration: the highest new tier per track, most prestigious first. Display fields only. */
@@ -348,13 +357,16 @@ export function notificationItems(awards: readonly Award[]): NotificationItem[] 
     .map((award) => ({
       id: award.id, key: award.key, name: award.name, accomplishment: accomplishment(award),
       artworkKey: award.superseded ? DEFINITIONS[award.key].supersededBy! : award.key,
-      secret: !!award.secret, imageUrl: award.secret?.imageUrl ?? null,
+      secret: !!award.secret, secretArtwork: secretArtworkOf(award),
     }))
 }
 
 /** Artwork key for an award: a superseded version uses its successor's medal. */
 export const artworkKeyOf = (award: Pick<Award, 'key' | 'superseded'>) =>
   award.superseded ? DEFINITIONS[award.key].supersededBy! : award.key
+
+export const secretArtworkOf = ({ secret }: Pick<Award, 'secret'>): SecretArtwork | undefined =>
+  secret ? { kind: secret.kind, customUrl: secret.customUrl, photoUrl: secret.photoUrl, legacyUrl: secret.legacyUrl } : undefined
 
 // ---- Community profiles (§8) --------------------------------------------------------------------------------------
 
@@ -368,7 +380,7 @@ export interface ProfileEntry {
   /** Earned years of a yearly achievement, newest first; empty for a lifetime one. */
   years: number[]
   secret: boolean
-  imageUrl: string | null
+  secretArtwork?: SecretArtwork
   /** Latest recorded award of the entry; orders the list. */
   recordedAt: string
 }
@@ -394,7 +406,7 @@ export function profileEntries(awards: readonly Award[]): ProfileEntry[] {
     description: top.tier ? accomplishment(top) : top.description,
     years: [...new Set(held.map((award) => award.scopeYear).filter((year): year is number => year !== null))].sort((a, b) => b - a),
     secret: !!top.secret,
-    imageUrl: top.secret?.imageUrl ?? null,
+    secretArtwork: secretArtworkOf(top),
     recordedAt: held.map((award) => award.recordedAt).sort().at(-1)!,
   })).sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt) || a.name.localeCompare(b.name))
 }

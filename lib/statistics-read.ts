@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ArtistEntry, Overrides, Selections } from '@/lib/artist-attendance'
+import type { AwardRow } from '@/lib/achievements/present'
 
 const PAGE = 500
 const CHUNK = 100
@@ -170,4 +171,10 @@ export async function readAttendanceMembers(db: SupabaseClient, rsvps: ReadonlyA
     for (const row of rows) members.set(row.id, row)
   }
   return members
+}
+
+/** The membership-checked projection exposes held display rows only. Its SQL supplies a stable order. */
+export function readProjectedBadges(db: SupabaseClient, memberId: string): Promise<AwardRow[]> {
+  return readAll<AwardRow>((from, to) => db.rpc('member_badges', { p_member: memberId }, { count: 'exact' })
+    .range(from, to), (row) => `${row.badge_key}|${row.scope_year ?? ''}`)
 }

@@ -1,12 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  accomplishment, artworkKeyOf, collectionTotals, countAchievedIn, recentAwards, toAwards, type Award, type AwardRow,
+  accomplishment, artworkKeyOf, collectionTotals, countAchievedIn, recentAwards, secretArtworkOf, toAwards, type Award, type AwardRow,
 } from '@/lib/achievements/present'
 import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
 import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { Release } from '@/lib/types'
 import { artistAttendanceTotals, entriesSeen } from '@/lib/artist-attendance'
-import { readAll, readLineups, lineupsByShow, readOverrides } from '@/lib/statistics-read'
+import { readAll, readLineups, lineupsByShow, readOverrides, readProjectedBadges } from '@/lib/statistics-read'
 import { validTicketUrl } from './format'
 import { RECENT_BADGE_LIMIT, selectUpcomingShows } from './selection'
 import type {
@@ -193,9 +193,11 @@ export async function fetchBadgeWatermark(db: Db, userId: string): Promise<{ thr
  */
 export async function fetchSecretBadgeRows(db: Db, userId: string, rows: readonly EarnedBadgeRow[]): Promise<AwardRow[]> {
   if (!rows.some((row) => row.badge_key.startsWith('secret_'))) return []
-  const { data, error } = await db.rpc('member_badges', { p_member: userId })
-  if (error || !Array.isArray(data)) return []
-  return (data as AwardRow[]).filter((row) => row.secret_kind)
+  try {
+    return (await readProjectedBadges(db, userId)).filter((row) => row.secret_kind)
+  } catch {
+    return []
+  }
 }
 
 /** Stored rows → visible awards, with the projection's display fields on earned secrets (MAINT-12 present.ts). */
@@ -230,7 +232,7 @@ export function recentBadgesFrom(awards: readonly Award[], watermark: { through:
     earnedAt: showDay(award.recordedAt),
     achievedOn: award.achievedOn,
     artworkKey: artworkKeyOf(award),
-    imageUrl: award.secret?.imageUrl ?? null,
+    secretArtwork: secretArtworkOf(award),
     ...(award.secret ? { secret: true } : {}),
     ...(watermark && award.origin && award.origin !== 'backfill' && Date.parse(award.recordedAt) > through ? { isNew: true } : {}),
   }))

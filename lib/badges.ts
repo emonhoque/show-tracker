@@ -20,6 +20,7 @@
 // operator (backfill).
 // ---------------------------------------------------------------------------
 
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { artistKey, artistsAtShow, entriesSeen, type Selections } from '@/lib/artist-attendance'
 import { idChunks, readAll, readLineups, lineupsByShow, readSelections, logStatisticsError } from '@/lib/statistics-read'
@@ -30,7 +31,9 @@ import {
   progressFigures, qualifications, type ProgressFigures, type Qualification, type RuleGroup, type RuleInput, type RuleMerch,
   type RuleSecret, type RuleShow,
 } from '@/lib/achievements/rules'
-import type { AwardRow, SecretInfo } from '@/lib/achievements/present'
+import { toAwards, type Award, type AwardRow, type SecretInfo } from '@/lib/achievements/present'
+import { currentQualifyingRecords, type QualifyingRecords } from '@/lib/achievements/qualifying'
+import type { SecretArtwork } from '@/lib/achievements/image'
 
 let badgeClient: ReturnType<typeof createSupabaseAdminClient> | null = null
 const db = () => (badgeClient ??= createSupabaseAdminClient())
@@ -123,6 +126,7 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
     groups,
     shows: (selections) => rows.map((show): RuleShow => {
       const group = show.series_id ? groups.get(show.series_id) : undefined
+      const city = show.venue_id ? venues.get(show.venue_id)?.city : null
       return {
         id: show.id,
         startsAt: show.date_time,
@@ -130,7 +134,9 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
         time: show.time_local,
         venueKey: venueAttendanceKey(show),
         venueId: show.venue_id,
-        cityKey: cityAttendanceKey(show, show.venue_id ? venues.get(show.venue_id)?.city : null),
+        venueName: show.venue,
+        cityKey: cityAttendanceKey(show, city),
+        cityName: city?.trim() || show.city?.trim(),
         groupId: show.series_id,
         groupType: group?.type ?? null,
         artists: artistsAtShow(entriesSeen(byShow.get(show.id) ?? [], selections.get(show.id))).map((artist) => ({
@@ -173,6 +179,7 @@ async function fetchMerch(userId: string): Promise<RuleMerch[]> {
     id: row.id,
     artistKey: artistKey({ artist_id: row.artist_id, billed_name: row.artist_name ?? '' }),
     artistId: row.artist_id,
+    artistName: row.artist_name,
     spotifyId: row.artists?.spotify_id ?? null,
     signed: row.is_signed,
     limited: row.is_limited_edition,
@@ -203,6 +210,60 @@ export async function fetchSecretArtistBadges(): Promise<SecretArtistBadge[]> {
   return readAll<SecretArtistBadge>((from, to) => db().from('secret_badge_definitions')
     .select('key, spotify_id, name, description, image_url, scope, archived_at', { count: 'exact' })
     .order('key').range(from, to), (row) => row.key)
+}
+
+type SecretArtDefinition = Pick<SecretArtistBadge, 'key' | 'spotify_id' | 'image_url'>
+
+async function readSecretPhotos(supabase: SupabaseClient, definitions: readonly SecretArtDefinition[]) {
+  const photos = new Map<string, string>()
+  const spotifyIds = [...new Set(definitions.map((definition) => definition.spotify_id))]
+  try {
+    for (const ids of idChunks(spotifyIds)) {
+      const rows = await readAll<{ spotify_id: string; image_url: string | null }>((from, to) => supabase.from('artists')
+        .select('spotify_id, image_url', { count: 'exact' }).in('spotify_id', ids)
+        .order('spotify_id').range(from, to), (row) => row.spotify_id)
+      for (const row of rows) if (row.image_url) photos.set(row.spotify_id, row.image_url)
+    }
+  } catch (error) {
+    logStatisticsError('earned secret photos', error)
+  }
+  return photos
+}
+
+function secretArtwork(
+  kind: SecretArtwork['kind'], definition: SecretArtDefinition | undefined,
+  photos: ReadonlyMap<string, string>, legacyUrl?: string | null,
+): SecretArtwork {
+  return { kind, customUrl: definition?.image_url, photoUrl: definition && photos.get(definition.spotify_id),
+    legacyUrl: legacyUrl === definition?.image_url ? null : legacyUrl }
+}
+
+/**
+ * Enrich the earned rows returned by member_badges or claim_badge_notifications on the caller's session.
+ * The badge service reads its private definition registry only for those projected keys. Artist photos
+ * are read under the viewer's RLS. The result carries artwork only, with no identity or evidence fields added.
+ */
+export async function enrichEarnedSecretArtwork(supabase: SupabaseClient, rows: AwardRow[]): Promise<AwardRow[]> {
+  const definitionKey = (row: AwardRow) => row.secret_kind === 'merch'
+    ? row.badge_key.replace(/^secret_merch_/, 'secret_') : row.badge_key
+  const keys = [...new Set(rows.filter((row) => row.secret_kind && row.secret_name).map(definitionKey))]
+  if (!keys.length) return rows
+  try {
+    const definitions = new Map<string, SecretArtDefinition>()
+    for (const chunk of idChunks(keys)) {
+      const found = await readAll<SecretArtDefinition>((from, to) => db().from('secret_badge_definitions')
+        .select('key, spotify_id, image_url', { count: 'exact' }).in('key', chunk)
+        .order('key').range(from, to), (row) => row.key)
+      for (const definition of found) definitions.set(definition.key, definition)
+    }
+    const photos = await readSecretPhotos(supabase, [...definitions.values()])
+    return rows.map((row) => row.secret_kind && row.secret_name
+      ? { ...row, secret_artwork: secretArtwork(row.secret_kind, definitions.get(definitionKey(row)), photos, row.secret_image_url) }
+      : row)
+  } catch (error) {
+    logStatisticsError('earned secret artwork', error)
+    return rows
+  }
 }
 
 /** Read before any badge inputs. PostgreSQL validates it under the writer lock. */
@@ -397,45 +458,44 @@ export async function badgesRemovedBySelection(
 // ---------------------------------------------------------------------------
 
 export interface OwnAchievements {
-  rows: AwardRow[]
-  /** Display fields of the member's earned secret achievements only, by key. */
-  secrets: Map<string, SecretInfo>
+  awards: Award[]
   /** Active secret achievements (attendance definitions and their merchandise twins) the member has not discovered. */
   secretsHidden: number
-  figures: ProgressFigures
+  details: { figures: ProgressFigures; current: QualifyingRecords } | null
 }
 
 /**
- * The member's stored awards, the display fields of the secrets they earned, the anonymous count of the ones still
- * hidden and the statistics for progress. Nothing about a locked secret leaves this function except that count.
+ * The member's stored awards, earned secret display fields, and the anonymous count of undiscovered secrets.
  */
-export async function getOwnAchievements(userId: string, now: Date = new Date()): Promise<OwnAchievements> {
-  const [held, secrets, attendance, selections, merch] = await Promise.all([
+export async function getOwnAchievements(supabase: SupabaseClient, userId: string, detailTime?: Date): Promise<OwnAchievements> {
+  const [held, secrets, inputs] = await Promise.all([
     fetchUnlockedBadges(userId),
     fetchSecretArtistBadges(),
-    fetchAttendance(userId, now),
-    readSelections(db(), userId),
-    fetchMerch(userId),
+    detailTime ? Promise.all([fetchAttendance(userId, detailTime), readSelections(db(), userId), fetchMerch(userId)]) : null,
   ])
   const heldKeys = new Set(held.map((row) => row.badge_key))
+  const earnedDefinitions = secrets.filter((definition) => heldKeys.has(definition.key) || heldKeys.has(secretTwinKey(definition.key)))
+  const photos = await readSecretPhotos(supabase, earnedDefinitions)
   const infos = new Map<string, SecretInfo>()
   let hidden = 0
   for (const definition of secrets) {
     for (const kind of ['artist', 'merch'] as const) {
       const key = kind === 'artist' ? definition.key : secretTwinKey(definition.key)
       if (heldKeys.has(key)) {
-        const sample = held.find((row) => row.badge_key === key)
-        const fallback = typeof sample?.metadata?.image_url === 'string' ? sample.metadata.image_url : null
         infos.set(key, {
-          kind, ...secretDisplay(kind, definition.name, definition.description), imageUrl: definition.image_url ?? fallback,
+          ...secretArtwork(kind, definition, photos), ...secretDisplay(kind, definition.name, definition.description),
           scope: kind === 'artist' && definition.scope === 'year' ? 'year' : 'lifetime',
         })
       } else if (!definition.archived_at) hidden++
     }
   }
-  const rows = held.filter((row) => !row.badge_key.startsWith('secret_') || infos.has(row.badge_key))
-  const figures = progressFigures({ userId, shows: attendance.shows(selections), groups: attendance.groups, merch }, showYear(now))
-  return { rows, secrets: infos, secretsHidden: hidden, figures }
+  const awards = toAwards(held, infos)
+  if (!inputs || !detailTime) return { awards, secretsHidden: hidden, details: null }
+  const [attendance, selections, merch] = inputs
+  const input: RuleInput = { userId, shows: attendance.shows(selections), groups: attendance.groups, merch,
+    secrets: ruleSecrets(earnedDefinitions) }
+  const details = { figures: progressFigures(input, showYear(detailTime)), current: currentQualifyingRecords(input, awards) }
+  return { awards, secretsHidden: hidden, details }
 }
 
 // ---------------------------------------------------------------------------

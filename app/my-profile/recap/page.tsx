@@ -11,7 +11,7 @@ import { useIsClient } from '@/lib/hooks/browser-state'
 import { showYear } from '@/lib/show-calendar'
 import type { CostsSummary } from '@/lib/costs'
 import { FIRST_RECAP_YEAR, type RecapData } from '@/lib/recap-stats'
-import { accomplishment, artworkKeyOf, recapAwards, type Award } from '@/lib/achievements/present'
+import { accomplishment, artworkKeyOf, awardsAchievedIn, recapAwards, secretArtworkOf, type Award } from '@/lib/achievements/present'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ProfileShell } from '@/components/ProfileShell'
 import { FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
@@ -33,6 +33,11 @@ interface Profile {
 
 /** The member's own awards as /api/badges returns them (owner-only; secret ones are theirs alone). */
 interface OwnBadges { awards?: Award[] }
+
+function yearBadge(award: Award): YearBadge {
+  return { key: award.id, name: award.name, description: accomplishment(award), artworkKey: artworkKeyOf(award),
+    secret: !!award.secret, secretArtwork: secretArtworkOf(award) }
+}
 
 type RecapTab = 'personal' | 'community'
 
@@ -118,17 +123,15 @@ export default function RecapPage() {
     // (MAINT-12 §8). A lifetime award is never placed in a year by its recorded date.
     return {
       state: 'ready',
-      data: recapAwards(badges.data.awards ?? [], selectedYear).map((award) => ({
-        key: award.id, name: award.name, description: accomplishment(award), artworkKey: artworkKeyOf(award),
-        imageUrl: award.secret?.imageUrl ?? null, secret: !!award.secret,
-      })),
+      data: recapAwards(badges.data.awards ?? [], selectedYear).map(yearBadge),
     }
   }, [badges, selectedYear])
 
   const storyRecap = useMemo(() => {
     if (!recapData || !profile || recapData.year !== selectedYear) return null
-    return toStoryRecap(recapData, { id: profile.id, displayName: profile.display_name }, yearBadges.state === 'ready' ? yearBadges.data : [])
-  }, [recapData, profile, selectedYear, yearBadges])
+    const awards = badges.state === 'ready' ? awardsAchievedIn(badges.data.awards ?? [], selectedYear) : []
+    return toStoryRecap(recapData, { id: profile.id, displayName: profile.display_name }, awards.map(yearBadge))
+  }, [recapData, profile, selectedYear, badges])
 
   const handleCopySummary = async () => {
     if (!storyRecap) return

@@ -11,6 +11,7 @@ import '@/components/achievements/achievements.css'
 import { Button } from '@/components/ui/button'
 import { conceptViews, notificationItems, toAwards, type AwardRow } from '@/lib/achievements/present'
 import type { EvidenceLabels } from '@/lib/achievements/evidence'
+import type { QualifyingRecords } from '@/lib/achievements/qualifying'
 import type { ProgressFigures } from '@/lib/achievements/rules'
 
 /*
@@ -21,6 +22,15 @@ import type { ProgressFigures } from '@/lib/achievements/rules'
 const SHOW_A = '00000000-0000-4000-8000-00000000000a'
 const SHOW_B = '00000000-0000-4000-8000-00000000000b'
 const VENUE = '00000000-0000-4000-8000-00000000000c'
+const ARTIST_A = '00000000-0000-4000-8000-00000000000d'
+const ARTIST_B = '00000000-0000-4000-8000-00000000000e'
+const SHOW_C = '00000000-0000-4000-8000-00000000000f'
+const lateShows = Array.from({ length: 8 }, (_, index) => ({
+  id: `00000000-0000-4000-8001-${String(index + 1).padStart(12, '0')}`,
+  label: index === 0 ? 'A late show with a long title that wraps on narrow screens' : `Late set ${index + 1}`,
+  detail: `2025-10-${String(index + 1).padStart(2, '0')}`,
+  href: '#',
+}))
 
 const v1 = (achievedOn: string, evidence: Record<string, unknown> = {}) => ({ v: 1, achievedOn, evidence, rule: 1, origin: 'badges' })
 
@@ -28,10 +38,13 @@ const rows: AwardRow[] = [
   { badge_key: 'first_show', scope_year: null, unlocked_at: '2024-03-02T03:10:00Z' },
   { badge_key: 'shows_5', scope_year: null, unlocked_at: '2024-08-11T02:00:00Z' },
   { badge_key: 'shows_10', scope_year: null, unlocked_at: '2026-04-19T03:00:00Z', metadata: v1('2026-04-18', { shows: [SHOW_A] }) },
-  { badge_key: 'venue_regular', scope_year: 2025, unlocked_at: '2025-10-04T03:00:00Z', metadata: v1('2025-10-03', { venue: VENUE, shows: [SHOW_A, SHOW_B] }) },
-  { badge_key: 'venue_regular', scope_year: 2026, unlocked_at: '2026-06-21T03:00:00Z', metadata: v1('2026-06-20', { venue: VENUE }) },
+  { badge_key: 'venue_regular', scope_year: 2024, unlocked_at: '2024-10-04T03:00:00Z' },
+  { badge_key: 'venue_regular', scope_year: 2025, unlocked_at: '2025-10-04T03:00:00Z' },
+  { badge_key: 'venue_regular', scope_year: 2026, unlocked_at: '2026-06-21T03:00:00Z', metadata: v1('2026-06-20', { venue: VENUE, shows: [SHOW_C] }) },
   { badge_key: 'back_to_back', scope_year: 2024, unlocked_at: '2024-09-01T03:00:00Z' },
   { badge_key: 'night_owl', scope_year: 2026, unlocked_at: '2026-11-08T05:00:00Z', metadata: v1('2026-11-08', { shows: [SHOW_B] }) },
+  { badge_key: 'night_owl', scope_year: 2025, unlocked_at: '2025-10-02T03:00:00Z' },
+  { badge_key: 'artist_devotee', scope_year: null, unlocked_at: '2025-10-04T03:00:00Z' },
 ]
 const awards = toAwards(rows)
 
@@ -43,14 +56,24 @@ const concepts = conceptViews(awards, figures)
 const concept = (id: string) => concepts.find((c) => c.id === id)!
 
 const evidence: EvidenceLabels = {
-  [SHOW_A]: { label: 'Example Artist at The Sample Room', detail: '2025-10-03', href: '#' },
+  [SHOW_A]: { label: 'Example Artist at The Sample Room', detail: '2026-04-18', href: '#' },
   [SHOW_B]: { label: 'Another Artist at The Sample Room', detail: '2026-11-08', href: '#' },
+  [SHOW_C]: { label: 'Example Artist at The Sample Room', detail: '2026-06-20', href: '#' },
   [VENUE]: { label: 'The Sample Room', href: '#' },
+  [ARTIST_A]: { label: 'Example Artist', href: '#' },
+  [ARTIST_B]: { label: 'Another Artist', href: '#' },
+  ...Object.fromEntries(lateShows.map(({ id, ...label }) => [id, label])),
+}
+
+const qualifying: QualifyingRecords = {
+  'artist_devotee|': [{ kind: 'artist', id: ARTIST_A, count: 8 }, { kind: 'artist', id: ARTIST_B, count: 5 }],
+  'venue_regular|2025': [{ kind: 'venue', id: VENUE, count: 7 }],
+  'night_owl|2025': lateShows.map(({ id }) => ({ kind: 'shows', id })),
 }
 
 const secretAwards = toAwards(
   [{ badge_key: 'secret_kit_placeholder', scope_year: null, unlocked_at: '2026-05-01T02:00:00Z', metadata: v1('2026-04-30') }],
-  new Map([['secret_kit_placeholder', { kind: 'artist' as const, name: 'Placeholder Secret', description: 'Saw the made-up artist live.', imageUrl: null }]]),
+  new Map([['secret_kit_placeholder', { kind: 'artist' as const, name: 'Placeholder Secret', description: 'Saw the made-up artist live.' }]]),
 )
 
 const notices = notificationItems(awards.filter((award) => award.achievedOn))
@@ -126,7 +149,7 @@ export function AchievementSpecimens() {
         )}
       </div>
 
-      <AchievementDetail subject={subject} evidence={evidence} onClose={() => setSubject(null)} />
+      <AchievementDetail subject={subject} evidence={evidence} qualifying={qualifying} onClose={() => setSubject(null)} />
     </div>
   )
 }

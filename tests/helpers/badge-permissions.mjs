@@ -144,8 +144,8 @@ export async function badgePermissionChecks(db, migration, ok) {
     assert.equal(costResponse.status,200)
     const costs = await costResponse.json()
     assert.deepEqual([costs.attended_spend,costs.cost_per_artist],[300,18.75])
-    const own = await getOwnAchievements(A)
-    assert.ok(own.rows.some((row) => row.badge_key==='first_show' && row.metadata?.v===1))
+    const own = await getOwnAchievements(globalThis.permissionSession.supabase, A)
+    assert.ok(own.awards.some((award) => award.key === 'first_show' && award.achievedOn === '2026-01-09'))
     const completed = await backfill(backfillRequest())
     assert.equal(completed.status,200)
     const result = await completed.json()
@@ -197,6 +197,46 @@ export async function badgePermissionChecks(db, migration, ok) {
     assert.equal(claimAfter.community.attendances,claimBefore.community.attendances-1)
     assert.equal((await q("select count(*)::int c from rsvps where show_id=$1 and name in ('Imported Person','ImportedPerson')",[id(1)]))[0].c,2)
     ok('Claim regression (B-81): the actual claim attaches one spelling and keeps the other row; community counts that member once, no row deleted',true)
+
+    const photo = 'https://i.scdn.co/image/fixture-photo'
+    const custom = 'https://i.scdn.co/image/fixture-custom'
+    const key = 'secret_presentation_fixture'
+    const twin = 'secret_merch_presentation_fixture'
+    await db.query('update artists set image_url=$1 where id=$2', [photo, artist(1)])
+    await db.query("insert into secret_badge_definitions(key, spotify_id, name, description, scope) values ($1,$2,'Fixture Award','Synthetic','lifetime'), ('secret_presentation_hidden',$3,'Hidden fixture','Synthetic','lifetime')",
+      [key, '1'.repeat(22), '9'.repeat(22)])
+    await db.query("insert into user_badges(user_id,badge_key,unlocked_at,metadata) values ($1,$2,'2025-01-01T00:00:00Z',$4), ($1,$3,clock_timestamp() + interval '1 second',$5)",
+      [A, key, twin, JSON.stringify({ preserve: true }), JSON.stringify({ v: 1, achievedOn: '2026-06-10', origin: 'merch' })])
+    const beforeArt = await q('select badge_key, metadata from user_badges where badge_key in ($1,$2) order by badge_key', [key, twin])
+    const owner = globalThis.permissionSession.supabase
+    const viewer = api.client('authenticated', B)
+    const { claimNotifications } = await import('../../lib/achievements/notify.ts')
+    const { fetchSecretBadgeRows, dashboardAwards, recentBadgesFrom } = await import('../../lib/dashboard/queries.ts')
+    const { enrichEarnedSecretArtwork } = await import('../../lib/badges.ts')
+    const notices = await claimNotifications(owner)
+    assert.equal(notices.items.find((item) => item.key === twin)?.secretArtwork?.photoUrl, photo)
+    assert.ok(!notices.items.some((item) => item.key === key), 'historical awards are never notified as new')
+    const profileWithPhoto = await readMemberProfile(viewer, A)
+    assert.equal(profileWithPhoto.data.badges.find((badge) => badge.id === key)?.secretArtwork?.photoUrl, photo)
+    assert.equal(profileWithPhoto.data.badges.find((badge) => badge.id === twin)?.secretArtwork?.kind, 'merch')
+    assert.ok(!JSON.stringify(profileWithPhoto.data.badges).includes('secret_presentation_hidden'))
+
+    await db.query('update secret_badge_definitions set image_url=$1 where key=$2', [custom, key])
+    const display = await getOwnAchievements(owner, A, new Date())
+    const secret = display.awards.find((award) => award.key === key).secret
+    assert.equal(secret.customUrl, custom)
+    assert.equal(secret.photoUrl, photo, 'the artist remains available as a fallback when custom artwork fails')
+    assert.deepEqual(display.details.current[`${key}|`].map((record) => record.kind), Array(4).fill('shows'))
+    assert.ok(!JSON.stringify(display).includes('secret_presentation_hidden'))
+
+    const projected = await fetchSecretBadgeRows(owner, A, [{ badge_key: key }])
+    const dashboard = recentBadgesFrom(dashboardAwards(projected, await enrichEarnedSecretArtwork(owner, projected)))
+    assert.equal(dashboard.find((badge) => badge.secretArtwork?.kind === 'merch')?.secretArtwork.customUrl, custom)
+    const recapBadges = await (await badges(request('/api/badges?acknowledge=false'))).json()
+    assert.equal(recapBadges.awards.find((award) => award.key === twin)?.secret?.photoUrl, photo)
+    assert.ok(!('qualifying' in recapBadges) && recapBadges.awards.every((award) => award.evidence === null))
+    assert.deepEqual(await q('select badge_key, metadata from user_badges where badge_key in ($1,$2) order by badge_key', [key, twin]), beforeArt)
+    ok('MAINT-12 presentation: historical and new secrets resolve artwork, merch stays distinct, and private records stay owner-only', true)
   } finally {
     await drain(); mock.timers.reset(); console.error=originalLog
     if(originalSecret===undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET=originalSecret

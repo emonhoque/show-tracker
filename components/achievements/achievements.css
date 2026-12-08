@@ -2,29 +2,6 @@
    theme tokens; the medals themselves are theme-independent artwork (AchievementMedal). State is never carried by
    colour or artwork alone: every card says Earned, Locked or the edition years in text. */
 
-.achievement-medal {
-  position: relative;
-  display: block;
-  flex: none;
-}
-
-.achievement-medal-art,
-.achievement-medal-art > svg {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-}
-
-/* An earned secret's photo fills the medal face (radius 42 of the 120 unit drawing), inside the gold ring. */
-.achievement-medal-photo {
-  position: absolute;
-  inset: 15%;
-  inline-size: 70%;
-  block-size: 70%;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
 .ach-layout {
   display: flex;
   flex-direction: column;
@@ -401,6 +378,32 @@
   min-width: 0;
 }
 
+.ach-tier-list .ach-detail-row + .ach-detail-row {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 10px;
+}
+
+.ach-tier-details {
+  display: grid;
+  flex: 1;
+  min-inline-size: 0;
+  gap: 3px;
+}
+
+.ach-editions { gap: 0; }
+.ach-edition + .ach-edition { border-block-start: 1px solid var(--border); }
+.ach-edition-summary { display: flex; align-items: center; gap: 10px; }
+.ach-edition-chevron { color: var(--muted-foreground); }
+.ach-edition-toggle[aria-expanded='true'] .ach-edition-chevron { transform: rotate(180deg); }
+.ach-edition-body { padding: 2px 12px 12px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ach-edition-chevron { transition: transform 180ms ease; }
+}
+
+.ach-award-details { display: grid; gap: 10px; }
+.ach-tier-details .ach-award-details { margin-block-start: 3px; }
+
 .ach-facts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -419,11 +422,33 @@
   overflow-wrap: anywhere;
 }
 
-.ach-facts a {
-  color: var(--foreground);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+.ach-qualifying-group, .ach-qualifying-list {
+  display: grid;
+  gap: 6px;
+}
+
+.ach-qualifying-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+
+.ach-qualifying-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.ach-qualifying-list li > span:first-child { min-inline-size: 0; }
+.ach-record-date { white-space: nowrap; }
+
+.ach-show-count, .ach-edition-summary .ach-meta {
+  flex: none;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- Unlock notification ---- */

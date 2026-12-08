@@ -24,7 +24,9 @@ export interface RuleShow {
   venueKey: string | null
   /** The venue identity id when linked. */
   venueId: string | null
+  venueName?: string | null
   cityKey: string | null
+  cityName?: string | null
   groupId: string | null
   /** MAINT-10 classification of the show's group; null when ungrouped or unclassified. */
   groupType: string | null
@@ -46,6 +48,7 @@ export interface RuleMerch {
   /** Shared artist key (lib/artist-attendance.ts artistKey); null when the item names no artist. */
   artistKey: string | null
   artistId: string | null
+  artistName?: string | null
   spotifyId: string | null
   signed: boolean
   limited: boolean
@@ -105,10 +108,30 @@ export function addYears(date: string, years: number): string {
 const limited = (ids: readonly string[]) => [...new Set(ids)].slice(0, EVIDENCE_LIMIT)
 const artistEvidence = (artistId: string | null | undefined): Evidence => (artistId && UUID.test(artistId) ? { artist: artistId } : {})
 
-function sortShows(shows: readonly RuleShow[]): RuleShow[] {
+export function sortShows(shows: readonly RuleShow[]): RuleShow[] {
   return [...new Map(shows.map((show) => [show.id, show])).values()]
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.id.localeCompare(b.id))
 }
+
+/** Group shows by an eligible identity, crediting each show once per identity. */
+export function showsByRecord(shows: readonly RuleShow[], keysOf: (show: RuleShow) => Iterable<string | null>) {
+  const records = new Map<string, RuleShow[]>()
+  for (const show of shows) {
+    for (const key of new Set(keysOf(show))) {
+      if (!key) continue
+      const record = records.get(key)
+      if (record) record.push(show)
+      else records.set(key, [show])
+    }
+  }
+  return records
+}
+
+export const isWeekendShow = (show: RuleShow) => [0, 5, 6].includes(weekdayOf(show.date))
+export const isNightShow = (show: RuleShow) => !!show.time && show.time >= '22:00'
+export const isEarlyShow = (show: RuleShow) =>
+  !!show.time && /^([01]\d|2[0-3]):[0-5]\d/.test(show.time) && show.time < '16:00' && show.groupType !== 'festival'
+export const isNewYearsEveShow = (show: RuleShow) => show.date.endsWith('-12-31')
 
 // ---- Generic walkers ----------------------------------------------------------------------------------------------
 
@@ -246,11 +269,11 @@ function yearShowRules(input: RuleInput, year: number, inYear: readonly RuleShow
   const turf = firstRepeat(inYear, (show) => [show.cityKey], 10)
   if (turf) result.push({ key: 'home_turf', scopeYear: year, achievedOn: turf.show.date, evidence: { shows: limited(turf.shows) } })
 
-  const weekend = nthMatching(inYear, (show) => [0, 5, 6].includes(weekdayOf(show.date)), 5)
+  const weekend = nthMatching(inYear, isWeekendShow, 5)
   if (weekend) add('weekend_warrior', weekend)
-  const owl = inYear.find((show) => !!show.time && show.time >= '22:00')
+  const owl = inYear.find(isNightShow)
   if (owl) add('night_owl', owl)
-  const early = inYear.find((show) => !!show.time && /^([01]\d|2[0-3]):[0-5]\d/.test(show.time) && show.time < '16:00' && show.groupType !== 'festival')
+  const early = inYear.find(isEarlyShow)
   if (early) add('early_bird_v2', early)
 
   const byDate = new Map<string, RuleShow[]>()
@@ -263,7 +286,7 @@ function yearShowRules(input: RuleInput, year: number, inYear: readonly RuleShow
   }
   if (doubleheader) result.push({ key: 'doubleheader', scopeYear: year, achievedOn: doubleheader[1].date,
     evidence: { shows: doubleheader.slice(0, 2).map((s) => s.id) } })
-  const eve = inYear.find((show) => show.date.endsWith('-12-31'))
+  const eve = inYear.find(isNewYearsEveShow)
   if (eve) add('new_years_eve', eve)
   const months = new Set<number>()
   for (const show of inYear) {
@@ -316,7 +339,7 @@ function streakRules(shows: readonly RuleShow[]): Qualification[] {
 }
 
 /** Festival Finisher (R-03) and On the Road (R-04, revised by the owner's MAINT-12 approval). */
-function groupRules(input: RuleInput, shows: readonly RuleShow[]): Qualification[] {
+export function qualifyingGroups(input: RuleInput, shows: readonly RuleShow[]): Qualification[] {
   const result: Qualification[] = []
   const byGroup = new Map<string, RuleShow[]>()
   for (const show of shows) {
@@ -324,12 +347,6 @@ function groupRules(input: RuleInput, shows: readonly RuleShow[]): Qualification
     const list = byGroup.get(show.groupId) ?? []
     list.push(show)
     byGroup.set(show.groupId, list)
-  }
-  const editions = new Map<string, Qualification>()
-  const offer = (q: Qualification) => {
-    const id = `${q.key}|${q.scopeYear}`
-    const existing = editions.get(id)
-    if (!existing || (q.achievedOn ?? '') < (existing.achievedOn ?? '')) editions.set(id, q)
   }
   for (const [groupId, attended] of byGroup) {
     const type = attended[0].groupType
@@ -341,7 +358,7 @@ function groupRules(input: RuleInput, shows: readonly RuleShow[]): Qualification
       const attendedDates = new Set(attended.map((show) => show.date))
       if (!dates.every((date) => attendedDates.has(date))) continue
       const last = dates[dates.length - 1]
-      offer({ key: 'festival_finisher', scopeYear: yearOf(last), achievedOn: last,
+      result.push({ key: 'festival_finisher', scopeYear: yearOf(last), achievedOn: last,
         evidence: { group: groupId, shows: limited(dates.map((date) => attended.find((show) => show.date === date)!.id)) } })
     } else if (type === 'tour') {
       // Each edition needs two attended dates of the tour that no earlier edition used: consecutive disjoint pairs.
@@ -350,12 +367,21 @@ function groupRules(input: RuleInput, shows: readonly RuleShow[]): Qualification
       const ordered = [...firstByDate.values()]
       for (let i = 1; i < ordered.length; i += 2) {
         const [a, b] = [ordered[i - 1], ordered[i]]
-        offer({ key: 'on_the_road', scopeYear: yearOf(b.date), achievedOn: b.date, evidence: { group: groupId, shows: [a.id, b.id] } })
+        result.push({ key: 'on_the_road', scopeYear: yearOf(b.date), achievedOn: b.date, evidence: { group: groupId, shows: [a.id, b.id] } })
       }
     }
   }
-  result.push(...editions.values())
   return result
+}
+
+function groupRules(input: RuleInput, shows: readonly RuleShow[]): Qualification[] {
+  const editions = new Map<string, Qualification>()
+  for (const match of qualifyingGroups(input, shows)) {
+    const id = `${match.key}|${match.scopeYear}`
+    const existing = editions.get(id)
+    if (!existing || (match.achievedOn ?? '') < (existing.achievedOn ?? '')) editions.set(id, match)
+  }
+  return [...editions.values()]
 }
 
 /**
@@ -482,11 +508,8 @@ export interface ProgressFigures {
 export function progressFigures(input: RuleInput, currentYear: number): ProgressFigures {
   const shows = sortShows(input.shows)
   const others = (show: RuleShow) => [...show.going].filter((id) => id !== input.userId)
-  const most = (list: readonly RuleShow[], keysOf: (show: RuleShow) => Iterable<string | null>) => {
-    const counts = new Map<string, number>()
-    for (const show of list) for (const key of new Set(keysOf(show))) if (key) counts.set(key, (counts.get(key) ?? 0) + 1)
-    return Math.max(0, ...counts.values())
-  }
+  const most = (list: readonly RuleShow[], keysOf: (show: RuleShow) => Iterable<string | null>) =>
+    Math.max(0, ...Array.from(showsByRecord(list, keysOf).values(), (record) => record.length))
   const distinct = (list: readonly RuleShow[], keysOf: (show: RuleShow) => Iterable<string | null>) =>
     new Set(list.flatMap((show) => [...keysOf(show)].filter((key): key is string => !!key))).size
   const inYear = shows.filter((show) => yearOf(show.date) === currentYear)

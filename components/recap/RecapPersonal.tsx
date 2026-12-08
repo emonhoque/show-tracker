@@ -27,7 +27,8 @@ import {
 } from './RecapParts'
 
 export type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ready'; data: T }
-export interface YearBadge { key: string; name: string; description: string; artworkKey: string; imageUrl: string | null; secret: boolean }
+export type { StoryBadge as YearBadge } from './stories/types'
+import type { StoryBadge as YearBadge } from './stories/types'
 
 const dollars = (amount: number) => formatMinorUnits(Math.round(amount * 100))
 /** Badges shown before Show all: one row on wide screens, two to four rows on narrower ones. */
@@ -298,7 +299,7 @@ export function BadgeGallery({ year, load, onRetry }: { year: number; load: Load
               return (
                 <li key={badge.key} className="recap-badge" title={badge.description}>
                   {badge.secret
-                    ? <AchievementMedal secret="earned" imageUrl={badge.imageUrl} size={48} />
+                    ? <AchievementMedal secret="earned" secretArtwork={badge.secretArtwork} size={48} />
                     : <AchievementMedal artKey={badge.artworkKey} size={48} />}
                   <span className="recap-badge-name">{badge.name}</span>
                   {badge.secret && <span className="recap-unlinked">secret</span>}

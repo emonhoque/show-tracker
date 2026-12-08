@@ -473,6 +473,29 @@ test('story: spend badges never reach a slide; other badges do', () => {
   assert.deepEqual(secret.badges, [{ key: 'night_owl', name: 'Night Owl', description: 'x', secret: true, artworkKey: 'night_owl' }], 'the owner\'s own secret badge is marked, not hidden')
 })
 
+test('story: nine representative medals, highest tier per track and total before preview selection', () => {
+  const regular = ['shows_5', 'shows_50', 'night_owl', 'festival_debut', 'artist_devotee', 'home_turf', 'social_butterfly', 'merch_limited', 'new_years_eve']
+    .map((key) => ({ key, name: key, description: '' }))
+  const photoUrl = 'https://i.scdn.co/image/synthetic-photo'
+  const secrets = Array.from({ length: 12 }, (_, i) => ({
+    key: `secret_fixture_${i}`, name: `Secret ${i}`, description: '', secret: true,
+    secretArtwork: { kind: i === 1 ? 'merch' : 'artist', photoUrl },
+  }))
+  const story = (badges) => buildRecapSlides(toStoryRecap(recap([]), { id: ME, displayName: 'Avery' }, badges))
+    .find((slide) => slide.kind === 'badges')
+  const mixed = story([...secrets, ...regular])
+  assert.equal(mixed.items.length, 9)
+  assert.match(mixed.subtext, /^21 badges this year, 12 more/)
+  assert.ok(mixed.items.some((item) => item.key === 'shows_50'))
+  assert.ok(!mixed.items.some((item) => item.key === 'shows_5'))
+  assert.ok(mixed.items.some((item) => item.key === 'festival_debut'))
+  assert.ok(mixed.items.some((item) => item.key === 'night_owl'))
+  assert.deepEqual(mixed.items.filter((item) => item.secret).map((item) => item.secretArtwork),
+    [{ kind: 'artist', photoUrl }, { kind: 'merch', photoUrl }])
+  assert.equal(story(secrets).items.length, 9)
+  assert.equal(story(regular.slice(0, 2)).items.length, 1)
+})
+
 test('story: slide order, artwork with a fallback, and optional slides only with data behind them', () => {
   const story = storyFixture({ badges: [] })
   const slides = buildRecapSlides(story)

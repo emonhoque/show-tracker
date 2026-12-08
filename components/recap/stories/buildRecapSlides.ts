@@ -1,6 +1,7 @@
 import type { RecapData } from '@/lib/recap-stats'
 import { FINANCIAL_KEYS } from '@/lib/achievements/visibility'
-import type { StoryRecap, StorySlide, StoryTone } from './types'
+import { DEFINITIONS } from '@/lib/achievements/catalogue'
+import type { StoryBadge, StoryRecap, StorySlide, StoryTone } from './types'
 import {
   getIntroCopy,
   getTotalShowsCopy,
@@ -19,8 +20,43 @@ import {
 
 /** Rows the story lists and keeps from each ranking. */
 const STORY_LIST = 5
-/** Medals on the badge slide, highest tiers first (the caller orders them: lib/achievements/present.ts recapAwards). */
+/** Medals on the badge slide. The full year still supplies the award total. */
 const STORY_BADGES = 9
+
+function previewBadges(badges: readonly StoryBadge[]): StoryBadge[] {
+  const highest = new Map<string, StoryBadge>()
+  for (const badge of badges) {
+    const tier = DEFINITIONS[badge.artworkKey]?.tier
+    if (!tier) continue
+    const current = highest.get(tier.track)
+    if (!current || tier.tier > DEFINITIONS[current.artworkKey].tier!.tier) highest.set(tier.track, badge)
+  }
+  const groups: Record<string, StoryBadge[]> = {
+    milestone: [...highest.values()].sort((a, b) => DEFINITIONS[b.artworkKey].tier!.tier - DEFINITIONS[a.artworkKey].tier!.tier),
+    experiences: [], secret: [], festivals: [], artists: [], exploration: [], community: [], collection: [], other: [],
+  }
+  for (const badge of badges) {
+    const definition = DEFINITIONS[badge.artworkKey]
+    if (definition?.tier) continue
+    const group = badge.secret ? 'secret' : definition?.category ?? 'other'
+    const items = groups[group] ?? groups.other
+    items.push(badge)
+  }
+
+  // Give each represented group a turn. Additional secrets fill any remaining seats once regular choices run out.
+  const shown: StoryBadge[] = []
+  const represented = Object.entries(groups)
+  for (let round = 0; shown.length < STORY_BADGES; round++) {
+    const order = round === 1 ? [['secret', groups.secret] as const, ...represented.filter(([group]) => group !== 'secret')] : represented
+    const next = order.flatMap(([group, items]) => {
+      const badge = items[round]
+      return badge && (group !== 'secret' || round < 2) ? [badge] : []
+    })
+    if (!next.length) break
+    shown.push(...next.slice(0, STORY_BADGES - shown.length))
+  }
+  return [...shown, ...groups.secret.slice(2)].slice(0, STORY_BADGES)
+}
 
 const MONTH_LABELS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -32,7 +68,7 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 export function toStoryRecap(
   recap: RecapData,
   viewer: { id: string; displayName: string },
-  badges: ReadonlyArray<{ key: string; name: string; description: string; secret?: boolean; artworkKey?: string }> = [],
+  badges: ReadonlyArray<Pick<StoryBadge, 'key' | 'name' | 'description'> & Partial<StoryBadge>> = [],
 ): StoryRecap {
   const { personal, community } = recap
   return {
@@ -69,7 +105,10 @@ export function toStoryRecap(
     })),
     // Badges that describe spending never reach a story slide, even the member's own (DEC-143, B-59, M12-D4).
     badges: badges.filter((badge) => !FINANCIAL_KEYS.has(badge.key.split('|')[0]))
-      .map(({ key, name, description, secret, artworkKey }) => ({ key, name, description, secret: secret === true, artworkKey: artworkKey ?? key.split('|')[0] })),
+      .map(({ key, name, description, secret, artworkKey, secretArtwork }) => ({
+        key, name, description, secret: secret === true, artworkKey: artworkKey ?? key.split('|')[0],
+        ...(secret && secretArtwork ? { secretArtwork } : {}),
+      })),
   }
 }
 
@@ -180,14 +219,13 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
   }
 
   if (recap.badges.length > 0) {
-    const shown = recap.badges.slice(0, STORY_BADGES)
+    const shown = previewBadges(recap.badges)
     const more = recap.badges.length - shown.length
     slides.push({
       id: 'badges', kind: 'badges', tone: tone(), durationMs: 7000,
       title: 'Badges earned',
       subtext: more > 0 ? `${plural(recap.badges.length, 'badge')} this year, ${more} more in your Badges` : `${plural(recap.badges.length, 'badge')} this year`,
-      // Badge artwork may live on any configured host, so slides draw medals rather than load it.
-      items: shown.map((badge) => ({ key: badge.key, name: badge.name, secret: badge.secret, artworkKey: badge.artworkKey })),
+      items: shown,
       srText: `You earned ${plural(recap.badges.length, 'badge')} in ${recap.year}: ${recap.badges.map((badge) => badge.name).join(', ')}.`,
     })
   }

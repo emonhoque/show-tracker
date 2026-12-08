@@ -1,4 +1,5 @@
 import type { MyTicket } from '@/lib/tickets'
+import type { SecretArtwork } from '@/lib/achievements/image'
 
 /**
  * View models for the Home dashboard. Presentation components consume only these
@@ -69,7 +70,7 @@ export interface DashboardBadge {
   /** Medal artwork key (a superseded version uses its successor's medal). */
   artworkKey: string
   /** An earned secret's artwork (through the image proxy). */
-  imageUrl: string | null
+  secretArtwork?: SecretArtwork
   /** An earned secret achievement (MAINT-07.2): secret medal. */
   secret?: boolean
   /** Recorded after the notification watermark and not yet celebrated. */

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { logStatisticsError } from '@/lib/statistics-read'
 import { evaluateAndUnlockBadges, getOwnAchievements } from '@/lib/badges'
-import { collectionTotals, conceptViews, recentAwards, toAwards } from '@/lib/achievements/present'
+import { collectionTotals, conceptViews, recentAwards } from '@/lib/achievements/present'
 import { claimNotifications } from '@/lib/achievements/notify'
 import { resolveEvidence } from '@/lib/achievements/evidence'
 
@@ -11,10 +11,8 @@ import { resolveEvidence } from '@/lib/achievements/evidence'
  *
  * Evaluates first, so the response includes anything newly earned, then returns the overview totals, the recently
  * earned list, every concept card (tracks with tiers, standalone achievements with editions and progress), the earned
- * secrets, the anonymous count of secrets still hidden, every visible award (Recap reads these) and the names of the
- * records their evidence references. Viewing the page acknowledges unseen awards: they are claimed here, marked New
- * in `newIds`, and never celebrated again in another tab or device; `?acknowledge=false` (Recap) reads without
- * acknowledging. Retired and financial keys never appear.
+ * secrets, the anonymous count of secrets still hidden, and owner-only qualifying details. Viewing the page claims
+ * unseen awards and marks them New in `newIds`. Recap uses `?acknowledge=false` for the awards alone.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -24,26 +22,32 @@ export async function GET(request: NextRequest) {
     }
 
     const acknowledge = request.nextUrl.searchParams.get('acknowledge') !== 'false'
-    await evaluateAndUnlockBadges(user.id, undefined, new Date(), acknowledge ? 'badges' : 'recap')
-    const own = await getOwnAchievements(user.id)
-    const awards = toAwards(own.rows, own.secrets)
+    const now = new Date()
+    await evaluateAndUnlockBadges(user.id, undefined, now, acknowledge ? 'badges' : 'recap')
+    const { awards, secretsHidden, details } = await getOwnAchievements(supabase, user.id, acknowledge ? now : undefined)
+    if (!details) {
+      return NextResponse.json({ awards: awards.map((award) => ({ ...award, evidence: null })) },
+        { headers: { 'Cache-Control': 'private, no-store' } })
+    }
     const [claim, evidence] = await Promise.all([
-      acknowledge ? claimNotifications(supabase) : Promise.resolve({ items: [], ids: [] }),
-      resolveEvidence(supabase, awards),
+      claimNotifications(supabase, { includeArtwork: false }),
+      resolveEvidence(supabase, awards, details.current),
     ])
 
     const response = NextResponse.json({
       totals: collectionTotals(awards),
       recent: recentAwards(awards, 8),
-      concepts: conceptViews(awards, own.figures),
+      concepts: conceptViews(awards, details.figures),
       secrets: {
         earned: awards.filter((award) => award.secret),
-        hidden: own.secretsHidden,
+        hidden: secretsHidden,
       },
       awards,
       evidence,
+      qualifying: Object.fromEntries(Object.entries(details.current).map(([id, records]) =>
+        [id, records.filter((record) => !('id' in record) || evidence[record.id])])),
       newIds: claim.ids,
-      currentYear: own.figures.year.year,
+      currentYear: details.figures.year.year,
     })
     response.headers.set('Cache-Control', 'private, no-store')
     return response

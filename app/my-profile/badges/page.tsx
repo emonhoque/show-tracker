@@ -20,6 +20,7 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { CATEGORY_LABELS, CATEGORY_ORDER, DEFINITIONS, type AchievementCategory } from '@/lib/achievements/catalogue'
 import { artworkKeyOf, accomplishment, type Award, type CollectionTotals, type ConceptView } from '@/lib/achievements/present'
 import type { EvidenceLabels } from '@/lib/achievements/evidence'
+import type { QualifyingRecords } from '@/lib/achievements/qualifying'
 import '@/components/achievements/achievements.css'
 
 interface Profile {
@@ -33,6 +34,7 @@ interface BadgesPayload {
   secrets: { earned: Award[]; hidden: number }
   awards: Award[]
   evidence: EvidenceLabels
+  qualifying: QualifyingRecords
   newIds: string[]
   currentYear: number
 }
@@ -187,7 +189,7 @@ export default function BadgesPage() {
                     <button type="button" className="ach-recent-item" aria-haspopup="dialog"
                       onClick={() => setSubject(subjectForAward(data, award))}>
                       {award.secret
-                        ? <AchievementMedal secret="earned" imageUrl={award.secret.imageUrl} size={48} loading="eager" />
+                        ? <AchievementMedal secret="earned" secretArtwork={award.secret} size={48} loading="eager" />
                         : <AchievementMedal artKey={artworkKeyOf(award)} size={48} loading="eager" />}
                       <span className="ach-text">
                         <span className="ach-name">{award.name}</span>
@@ -260,7 +262,7 @@ export default function BadgesPage() {
                   <li key={awards[0].key}>
                     <button type="button" className="ach-card ach-tile" aria-haspopup="dialog"
                       onClick={() => setSubject({ kind: 'secret', awards })}>
-                      <AchievementMedal secret="earned" imageUrl={awards[0].secret?.imageUrl} size={96} />
+                      <AchievementMedal secret="earned" secretArtwork={awards[0].secret ?? undefined} size={96} />
                       <span className="ach-text">
                         <span className="ach-name">{awards[0].name}</span>
                         {awards.some((award) => newIds.has(award.id)) && <span className="ach-new">New</span>}
@@ -287,7 +289,7 @@ export default function BadgesPage() {
         </div>
       )}
 
-      <AchievementDetail subject={subject} evidence={data?.evidence ?? {}} onClose={() => setSubject(null)} />
+      <AchievementDetail subject={subject} evidence={data?.evidence ?? {}} qualifying={data?.qualifying ?? {}} onClose={() => setSubject(null)} />
     </ProfileShell>
   )
 }

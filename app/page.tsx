@@ -8,6 +8,7 @@ import {
 } from '@/lib/dashboard/queries'
 import { HomeAchievementCheck } from '@/components/achievements/HomeAchievementCheck'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { enrichEarnedSecretArtwork } from '@/lib/badges'
 
 export default async function HomePage() {
   // The proxy already requires a session for `/`; this resolves the verified identity every read below is scoped to.
@@ -21,7 +22,8 @@ export default async function HomePage() {
   const attendance = settle('attendance', fetchAttendance(supabase, user.id, now))
   const earnedBadges = settle('badges', Promise.all([fetchEarnedBadges(supabase, user.id), fetchBadgeWatermark(supabase, user.id)])
     .then(async ([rows, watermark]) => {
-      const awards = dashboardAwards(rows, await fetchSecretBadgeRows(supabase, user.id, rows))
+      const secrets = await fetchSecretBadgeRows(supabase, user.id, rows)
+      const awards = dashboardAwards(rows, await enrichEarnedSecretArtwork(supabase, secrets))
       return { counts: countBadges(awards, now), recent: recentBadgesFrom(awards, watermark) }
     }))
   const releases = settle('releases', fetchRecentReleases(supabase, now))

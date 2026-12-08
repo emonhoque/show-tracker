@@ -112,7 +112,7 @@ const handler = async (url, init) => {
     if (input.p_status === 'not_going') store.show_ticket_status = store.show_ticket_status.filter((r) => !(r.show_id === input.p_show_id && r.user_id === viewer))
     return Response.json(row)
   }
-  if (table === 'rpc/member_badges') return Response.json([])
+  if (table === 'rpc/member_badges') return respond([], 200, '', 0)
   // MIG-035 functions, in the shape the database returns them. The database suite tests the real ones.
   if (table === 'rpc/claimed_duplicate_rsvps' || table === 'rpc/attendance_review_shows') return respond([], 200, '', 0)
   if (table === 'rpc/read_badge_input_epoch') return Response.json('0')

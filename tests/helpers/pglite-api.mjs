@@ -1,6 +1,7 @@
 // A deliberately small SQL adapter for application query-path tests. This is NOT PostgREST or GoTrue.
 // supabase-js builds real requests; PostgreSQL enforces the migration-derived grants, columns and RLS.
 import { createClient } from '@supabase/supabase-js'
+import { setImmediate } from 'node:timers/promises'
 
 export function pgliteApi(db, { cap = 2 } = {}) {
   let pending = Promise.resolve()
@@ -110,5 +111,14 @@ export function pgliteApi(db, { cap = 2 } = {}) {
     pending = task.catch(() => {})
     return task
   } } })
-  return { client, requests, idle: () => pending }
+  const idle = async () => {
+    let queued
+    do {
+      queued = pending
+      await queued
+      // A finished response can enqueue the next page after the transport promise resolves.
+      await setImmediate()
+    } while (queued !== pending)
+  }
+  return { client, requests, idle }
 }

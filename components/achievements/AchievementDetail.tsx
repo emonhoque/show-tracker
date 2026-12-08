@@ -1,28 +1,32 @@
 'use client'
 
 import Link from 'next/link'
+import { useId, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { formatAchievedOn, formatRecorded } from '@/components/achievements/format'
+import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ProgressBar } from '@/components/ui/progress'
 import { CATEGORY_LABELS, DEFINITIONS, TRACKS } from '@/lib/achievements/catalogue'
 import type { Award, ConceptView } from '@/lib/achievements/present'
 import type { EvidenceLabels } from '@/lib/achievements/evidence'
+import { evidenceRecords, type QualifyingRecord, type QualifyingRecords } from '@/lib/achievements/qualifying'
+import './achievements.css'
 
 export type DetailSubject =
   | { kind: 'concept'; concept: ConceptView }
   /** Every earned edition of one secret achievement. */
   | { kind: 'secret'; awards: Award[] }
 
-/**
- * The one achievement detail (MAINT-12 §8): a dialog on wide screens and a bottom sheet on phones. Artwork, description,
- * requirement, status, progress where measurable, tiers or editions, and for each held edition its achievement date
- * ("Achieved"), recorded date ("Recorded") and the records that demonstrate it. A historical award says its
- * achievement date was not recorded; nothing is invented.
- */
-export function AchievementDetail({ subject, evidence, onClose }: {
-  subject: DetailSubject | null
+interface DetailRecords {
   evidence: EvidenceLabels
+  qualifying: QualifyingRecords
+}
+
+/** A dialog on wide screens and a bottom sheet on phones. Each earned award keeps its own facts and records. */
+export function AchievementDetail({ subject, evidence, qualifying, onClose }: DetailRecords & {
+  subject: DetailSubject | null
   onClose: () => void
 }) {
   return (
@@ -30,15 +34,18 @@ export function AchievementDetail({ subject, evidence, onClose }: {
       <DialogContent
         className="flex max-h-[min(90dvh,48rem)] flex-col gap-0 sm:max-w-lg max-sm:top-auto max-sm:bottom-0 max-sm:max-w-full max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]"
       >
-        {subject?.kind === 'concept' && <ConceptBody concept={subject.concept} evidence={evidence} />}
-        {subject?.kind === 'secret' && subject.awards.length > 0 && <SecretBody awards={subject.awards} evidence={evidence} />}
+        {subject?.kind === 'concept' && <ConceptBody key={subject.concept.id} concept={subject.concept} evidence={evidence} qualifying={qualifying} />}
+        {subject?.kind === 'secret' && subject.awards.length > 0 && (
+          <SecretBody key={subject.awards[0].key} awards={subject.awards} evidence={evidence} qualifying={qualifying} />
+        )}
       </DialogContent>
     </Dialog>
   )
 }
 
-function ConceptBody({ concept, evidence }: { concept: ConceptView; evidence: EvidenceLabels }) {
+function ConceptBody({ concept, ...details }: DetailRecords & { concept: ConceptView }) {
   const track = concept.kind === 'track' ? TRACKS.find((t) => t.id === concept.id) : null
+  const next = concept.tiers?.find((tier) => !tier.award)
   return (
     <>
       <DialogHeader className="ach-detail-hero pe-0 sm:text-center">
@@ -47,134 +54,164 @@ function ConceptBody({ concept, evidence }: { concept: ConceptView; evidence: Ev
         <p className="ach-state" data-earned={concept.earned ? '' : undefined}>
           {CATEGORY_LABELS[concept.category]} · {concept.earned ? 'Earned' : 'Locked'}
         </p>
-        <DialogDescription>{concept.description}</DialogDescription>
+        <DialogDescription>
+          {track ? (next ? `Next tier: ${next.name}` : 'Every tier earned.') : concept.requirement}
+        </DialogDescription>
       </DialogHeader>
       <DialogBody className="grid content-start gap-4">
-        <section className="ach-detail-section">
-          <h3>{track ? 'Next' : 'Requirement'}</h3>
-          <p className="ach-meta">
-            {track && concept.tiers?.every((tier) => tier.award) ? 'Every tier earned.' : concept.requirement}
-          </p>
-          {concept.kind === 'standalone' && <p className="ach-meta">{concept.status}</p>}
-          {concept.progress && (
-            <div className="ach-progress">
-              <ProgressBar value={concept.progress.current} max={concept.progress.threshold} size="sm" label={concept.progress.text} />
-              <span className="ach-progress-text">{concept.progress.text}</span>
-            </div>
-          )}
-        </section>
-        {track && concept.tiers && (
+        {concept.progress && (
+          <div className="ach-progress ach-detail-section">
+            <ProgressBar value={concept.progress.current} max={concept.progress.threshold} size="sm" label={concept.progress.text} />
+            <span className="ach-progress-text">{concept.progress.text}</span>
+          </div>
+        )}
+        {track && concept.tiers ? (
           <section className="ach-detail-section">
             <h3>Tiers</h3>
-            <ol className="ach-detail-list">
+            <MissingDates awards={concept.editions} />
+            <ol className="ach-detail-list ach-tier-list">
               {concept.tiers.map((tier) => (
                 <li key={tier.key} className="ach-detail-row">
                   <AchievementMedal artKey={tier.key} state={tier.award ? 'earned' : 'locked'} size={48} />
-                  <div className="ach-text">
+                  <div className="ach-tier-details">
                     <span className="ach-name">{tier.name}</span>
                     <span className="ach-meta">
                       {tier.threshold.toLocaleString('en-US')} {tier.threshold === 1 ? track.unitOne : track.unit}
                       {tier.award ? '' : ' · Locked'}
                     </span>
-                    {tier.award && <EditionFacts award={tier.award} evidence={evidence} />}
+                    {tier.award && <AwardDetails award={tier.award} {...details} />}
                   </div>
                 </li>
               ))}
             </ol>
           </section>
-        )}
-        {!track && concept.editions.length > 0 && (
-          <section className="ach-detail-section">
-            <h3>{concept.scope === 'year' ? 'Earned years' : 'Earned'}</h3>
-            <ol className="ach-detail-list">
-              {concept.editions.map((award) => (
-                <li key={award.id} className="ach-text">
-                  {award.scopeYear !== null && <span className="ach-name">{award.scopeYear}</span>}
-                  <EditionFacts award={award} evidence={evidence} />
-                </li>
-              ))}
-            </ol>
-          </section>
+        ) : (
+          <AchievementHistory awards={concept.editions} scope={concept.scope} {...details} />
         )}
       </DialogBody>
     </>
   )
 }
 
-function SecretBody({ awards, evidence }: { awards: Award[]; evidence: EvidenceLabels }) {
+function SecretBody({ awards, ...details }: DetailRecords & { awards: Award[] }) {
   const first = awards[0]
-  const editions = [...awards].sort((a, b) => (b.scopeYear ?? 0) - (a.scopeYear ?? 0))
   return (
     <>
       <DialogHeader className="ach-detail-hero pe-0 sm:text-center">
-        <AchievementMedal secret="earned" imageUrl={first.secret?.imageUrl} size={160} loading="eager" />
+        <AchievementMedal secret="earned" secretArtwork={first.secret ?? undefined} size={160} loading="eager" />
         <DialogTitle>{first.name}</DialogTitle>
         <p className="ach-state" data-earned="">Secret · Earned</p>
-        <DialogDescription>{first.description}</DialogDescription>
+        <DialogDescription>
+          {first.description || (first.secret?.kind === 'merch' ? 'Own merch from the featured artist.' : 'See the featured artist live.')}
+        </DialogDescription>
       </DialogHeader>
       <DialogBody className="grid content-start gap-4">
-        <section className="ach-detail-section">
-          <h3>{first.scope === 'year' ? 'Earned years' : 'Earned'}</h3>
-          <ol className="ach-detail-list">
-            {editions.map((award) => (
-              <li key={award.id} className="ach-text">
-                {award.scopeYear !== null && <span className="ach-name">{award.scopeYear}</span>}
-                <EditionFacts award={award} evidence={evidence} />
-              </li>
-            ))}
-          </ol>
-        </section>
+        <AchievementHistory awards={awards} scope={first.scope} {...details} />
       </DialogBody>
     </>
   )
 }
 
-/** Achieved, Recorded and the evidence of one held edition. */
-function EditionFacts({ award, evidence }: { award: Award; evidence: EvidenceLabels }) {
-  const shows = (award.evidence?.shows ?? []).map((id) => evidence[id]).filter(Boolean)
-  const merch = (award.evidence?.merch ?? []).map((id) => evidence[id]).filter(Boolean)
-  const single = (['artist', 'venue', 'group'] as const)
-    .map((kind) => ({ kind, label: award.evidence?.[kind] ? evidence[award.evidence[kind]!] : undefined }))
-    .filter((entry) => entry.label)
-  const original = award.superseded ? DEFINITIONS[award.key]?.requirement : null
+function AchievementHistory({ awards, scope, ...details }: DetailRecords & { awards: readonly Award[]; scope: Award['scope'] }) {
+  if (!awards.length) return null
+  const yearly = scope === 'year'
+  const editions = yearly ? [...awards].sort((a, b) => (b.scopeYear ?? 0) - (a.scopeYear ?? 0)) : awards
   return (
-    <dl className="ach-facts">
-      <dt>Achieved</dt>
-      <dd>{award.achievedOn ? formatAchievedOn(award.achievedOn) : 'Achievement date not recorded'}</dd>
-      <dt>Recorded</dt>
-      <dd>{formatRecorded(award.recordedAt)}</dd>
-      {original && (<><dt>Version</dt><dd>Earned under the original requirement: {original}</dd></>)}
-      {single.map(({ kind, label }) => (
-        <FactLink key={kind} term={kind === 'artist' ? 'Artist' : kind === 'venue' ? 'Venue' : 'Group'} label={label!} />
-      ))}
-      {shows.length > 0 && (
-        <>
-          <dt>{shows.length === 1 ? 'Show' : 'Shows'}</dt>
-          <dd>
-            {shows.map((show, index) => (
-              <span key={show.href}>
-                {index > 0 && ', '}
-                <Link href={show.href}>{show.label}</Link>{show.detail ? ` (${formatAchievedOn(show.detail)})` : ''}
-              </span>
-            ))}
-          </dd>
-        </>
-      )}
-      {merch.length > 0 && (
-        <>
-          <dt>Merch</dt>
-          <dd>{merch.map((item) => item.label).join(', ')}</dd>
-        </>
-      )}
-    </dl>
+    <section className="ach-detail-section">
+      <h3>{yearly ? 'Earned Editions' : 'Achievement information'}</h3>
+      <MissingDates awards={editions} />
+      {yearly ? (
+        <ol className="ach-detail-list ach-editions">
+          {editions.map((award) => <YearEdition key={award.id} award={award} {...details} />)}
+        </ol>
+      ) : <AwardDetails award={editions[0]} {...details} />}
+    </section>
   )
 }
 
-function FactLink({ term, label }: { term: string; label: { label: string; href: string } }) {
+const recordKey = (record: QualifyingRecord) => 'id' in record ? `${record.kind}:${record.id}` : record.label
+
+function awardRecords(award: Award, { evidence, qualifying }: DetailRecords) {
+  const readable = (records: QualifyingRecord[]) => records.filter((record) => !('id' in record) || evidence[record.id])
+  return { recorded: readable(evidenceRecords(award.evidence)), current: readable(qualifying[award.id] ?? []) }
+}
+
+function YearEdition({ award, ...details }: DetailRecords & { award: Award }) {
+  const [open, setOpen] = useState(false)
+  const panelId = useId()
+  const records = awardRecords(award, details)
+  const total = new Set([...records.recorded, ...records.current].map(recordKey)).size
   return (
-    <>
-      <dt>{term}</dt>
-      <dd><Link href={label.href}>{label.label}</Link></dd>
-    </>
+    <li className="ach-edition">
+      <Button variant="ghost" className="ach-edition-toggle w-full justify-between" aria-expanded={open}
+        aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
+        <span className="ach-name">{award.scopeYear}</span>
+        <span className="ach-edition-summary">
+          {total > 0 && <span className="ach-meta">{total.toLocaleString('en-US')} {total === 1 ? 'record' : 'records'}</span>}
+          <ChevronDown aria-hidden="true" className="ach-edition-chevron" />
+        </span>
+      </Button>
+      <div id={panelId} className="ach-edition-body" hidden={!open}>
+        {open && <AwardDetails award={award} {...details} records={records} />}
+      </div>
+    </li>
+  )
+}
+
+function MissingDates({ awards }: { awards: readonly Award[] }) {
+  const missing = awards.filter((award) => !award.achievedOn).length
+  if (!missing) return null
+  const message = awards.length === 1 ? 'The achievement date was not recorded.'
+    : missing === awards.length ? 'Only the recorded dates are available for these awards.'
+      : 'Some awards have a recorded date only.'
+  return <p className="ach-meta">{message}</p>
+}
+
+function AwardDetails({ award, records, ...details }: DetailRecords & { award: Award; records?: ReturnType<typeof awardRecords> }) {
+  const { recorded, current } = records ?? awardRecords(award, details)
+  return (
+    <div className="ach-award-details">
+      {recorded.length > 0 && <QualifyingList title="Recorded award evidence" records={recorded} evidence={details.evidence} />}
+      {current.length > 0 && <QualifyingList title="Current qualifying records" records={current} evidence={details.evidence} />}
+      <EditionFacts award={award} />
+    </div>
+  )
+}
+
+function QualifyingList({ title, records, evidence }: { title: string; records: QualifyingRecord[]; evidence: EvidenceLabels }) {
+  return (
+    <div className="ach-qualifying-group">
+      <p className="ach-meta">{title}</p>
+      <ul className="ach-qualifying-list">
+        {records.map((record, index) => {
+          const known = 'id' in record ? evidence[record.id] : null
+          const label = known?.label ?? ('label' in record ? record.label : '')
+          return (
+            <li key={`${recordKey(record)}:${index}`}>
+              <span>
+                {known ? <Button asChild variant="link" className="inline h-auto min-w-0 p-0 text-start whitespace-normal">
+                  <Link href={known.href} prefetch={false}>{label}</Link>
+                </Button> : label}
+                {known?.detail && <span className="ach-meta ach-record-date"> · {formatAchievedOn(known.detail)}</span>}
+              </span>
+              {record.count !== undefined && <span className="ach-meta ach-show-count">{record.count} {record.count === 1 ? 'show' : 'shows'}</span>}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+/** Dates and original requirement of one held edition. */
+function EditionFacts({ award }: { award: Award }) {
+  const original = award.superseded ? DEFINITIONS[award.key]?.requirement : null
+  return (
+    <dl className="ach-facts">
+      {award.achievedOn && <><dt>Achieved</dt><dd>{formatAchievedOn(award.achievedOn)}</dd></>}
+      <dt>Recorded</dt>
+      <dd>{formatRecorded(award.recordedAt)}</dd>
+      {original && <><dt>Original requirement</dt><dd>{original}</dd></>}
+    </dl>
   )
 }

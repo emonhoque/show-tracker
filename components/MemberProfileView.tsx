@@ -109,7 +109,7 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
                 {badges.map((badge) => (
                   <li key={badge.id} className="member-badge">
                     {badge.secret
-                      ? <AchievementMedal secret="earned" imageUrl={badge.imageUrl} size={48} />
+                      ? <AchievementMedal secret="earned" secretArtwork={badge.secretArtwork} size={48} />
                       : <AchievementMedal artKey={badge.artworkKey} size={48} />}
                     <div className="min-w-0">
                       <p className="member-badge-name">{badge.name}</p>

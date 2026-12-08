@@ -3,6 +3,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { notificationItems, toAwards, type AwardRow, type NotificationItem } from '@/lib/achievements/present'
 import { logStatisticsError } from '@/lib/statistics-read'
+import { enrichEarnedSecretArtwork } from '@/lib/badges'
 
 // ---------------------------------------------------------------------------
 // Unlock notifications (MAINT-12 §10, R-13). public.claim_badge_notifications() (MIG-040) delivers the signed-in
@@ -31,7 +32,7 @@ export interface ClaimResult {
 const EMPTY: ClaimResult = { items: [], ids: [] }
 
 /** Claims the caller's unseen awards with their own session. A failure is logged and delivers nothing. */
-export async function claimNotifications(supabase: SupabaseClient): Promise<ClaimResult> {
+export async function claimNotifications(supabase: SupabaseClient, { includeArtwork = true } = {}): Promise<ClaimResult> {
   const { data, error } = await supabase.rpc('claim_badge_notifications')
   if (error) {
     logStatisticsError('badge notifications', error)
@@ -39,7 +40,7 @@ export async function claimNotifications(supabase: SupabaseClient): Promise<Clai
   }
   const rows: ClaimedRow[] = Array.isArray(data?.items) ? data.items : []
   if (!rows.length) return EMPTY
-  const awards = toAwards(rows.map((row): AwardRow => ({
+  const projected = rows.map((row): AwardRow => ({
     badge_key: row.badge_key,
     scope_year: row.scope_year ?? null,
     unlocked_at: row.unlocked_at,
@@ -48,6 +49,7 @@ export async function claimNotifications(supabase: SupabaseClient): Promise<Clai
     secret_name: row.secret_name ?? null,
     secret_description: '',
     secret_image_url: row.secret_image_url ?? null,
-  })))
+  }))
+  const awards = toAwards(includeArtwork ? await enrichEarnedSecretArtwork(supabase, projected) : projected)
   return { items: notificationItems(awards), ids: awards.map((award) => award.id) }
 }

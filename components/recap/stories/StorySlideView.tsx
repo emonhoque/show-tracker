@@ -184,8 +184,8 @@ function BadgesSlideView({ slide }: { slide: BadgesSlide }) {
         {slide.items.map((badge, index) => (
           <li key={badge.key} className="story-anim story-medal" data-secret={badge.secret ? '' : undefined} style={step(3 + index)}>
             {badge.secret
-              ? <AchievementMedal secret="earned" size={56} bundled loading="eager" />
-              : <AchievementMedal artKey={badge.artworkKey} size={56} bundled loading="eager" />}
+              ? <AchievementMedal secret="earned" secretArtwork={badge.secretArtwork} size={56} loading="eager" />
+              : <AchievementMedal artKey={badge.artworkKey} size={56} loading="eager" />}
             <span className="story-medal-name">{badge.name}</span>
           </li>
         ))}
