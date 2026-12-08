@@ -91,7 +91,7 @@ export default async function RootLayout({
       </head>
       <body className={`${satoshi.variable} font-sans antialiased`}>
         <ThemeProvider initialPreferences={account?.preferences ?? null}>
-          <AppNavigation member={member}>
+          <AppNavigation member={member} copyrightYear={new Date().getFullYear()}>
             <ToastProvider>{children}{member && <UnlockToast />}</ToastProvider>
           </AppNavigation>
         </ThemeProvider>

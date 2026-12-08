@@ -16,14 +16,18 @@ const destinations = [
   { href: '/my-profile', label: 'Profile', icon: User },
 ] as const
 
-export function AppNavigation({ member, children }: { member: AccountIdentity | null; children: React.ReactNode }) {
+export function AppNavigation({ member, copyrightYear, children }: {
+  member: AccountIdentity | null
+  copyrightYear: number
+  children: React.ReactNode
+}) {
   const pathname = usePathname()
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
   if (isUiKitPath(pathname)) return children
 
   return (
     <GlobalSearchProvider>
-      <div className="app-shell">
+      <div className="app-shell flex flex-col">
         {/* First stop for keyboard and screen-reader users (WCAG 2.4.1). Every page's <main> carries id="main-content". */}
         <a
           href="#main-content"
@@ -32,7 +36,11 @@ export function AppNavigation({ member, children }: { member: AccountIdentity | 
           Skip to content
         </a>
         <GlobalHeader pathname={pathname} member={member} />
-        {children}
+        <div className="min-w-0 flex-1">{children}</div>
+        <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground">
+          <p className="font-semibold">Show Tracker</p>
+          <p>EDM Adoption Clinic · © {copyrightYear}</p>
+        </footer>
         <MobileNavigation pathname={pathname} />
       </div>
     </GlobalSearchProvider>
