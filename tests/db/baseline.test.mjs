@@ -1208,7 +1208,7 @@ const SEARCH = '20261207140000_global_search.sql'
 const EVENT_GROUP_TYPE = '20261207162728_event_group_type.sql'
 const AUDIT_LOG = '20261207174410_audit_log.sql'
 const BADGE_REDESIGN = '20261207230000_badge_redesign.sql'
-// MAINT-15 (MIG-041 to MIG-043): prepared and tested locally, not applied to hosted V2, so not pinned.
+// MAINT-15 (MIG-041 to MIG-043): applied to hosted V2 and pinned in tests/migration-integrity.test.mjs.
 const MAINT15 = ['20261208120000_release_credits.sql', '20261208130000_badge_date_corrections.sql', '20261208140000_entity_slugs.sql']
 const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15]
 ok('the badge redesign and MAINT-15 migrations follow the immutable chain in order',
