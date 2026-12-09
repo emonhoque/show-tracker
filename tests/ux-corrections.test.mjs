@@ -219,3 +219,107 @@ test('B: the row is a stretched disclosure, the title link and poster sit above 
   assert.match(source, /aria-expanded=\{expanded\}/)
   assert.match(source, /<ExpenseList /)
 })
+
+// ---- B (extension): artist and member chips on the expanded card ------------------------------------------------------------
+
+const ART1 = '30000000-0000-4000-8000-0000000000b1'
+const ART2 = '30000000-0000-4000-8000-0000000000b2'
+const ME = '30000000-0000-4000-8000-0000000000c1'
+const OTHER = '30000000-0000-4000-8000-0000000000c2'
+const chipShow = () => myShow({
+  show_artists: [
+    { artist: 'Headline Act', position: 'Headliner', artist_id: ART1, artist_slug: 'headline-act', image_url: '/art.png' },
+    { artist: 'Support Act', position: 'Support', artist_id: ART2, artist_slug: null },
+    { artist: 'Local Act', position: 'Local', artist_id: ART2, artist_slug: 'local-act' },
+    { artist: 'Unlinked Act', position: 'Support', artist_id: null },
+  ],
+  rsvps: { going: [
+    { userId: ME, displayName: 'Me Myself', username: 'me_myself' },
+    { userId: OTHER, displayName: 'Other Member', username: null },
+    { userId: null, displayName: 'Old Friend' },
+  ], maybe: [], not_going: [] },
+})
+const chipCard = (isPast = true) => createElement(FinancialPrivacyProvider, null, createElement(ShowCostsCard, { show: chipShow(), isPast, onCostsChanged() {} }))
+const panelOf = (document) => document.getElementById(document.querySelector('button[aria-expanded]').getAttribute('aria-controls'))
+
+test('B: every billed artist with an identity opens its profile (headliner, support and local), an unlinked one stays plain', async () => {
+  for (const isPast of [true, false]) {
+    await mount(chipCard(isPast), async ({ act, document }) => {
+      await act(() => document.querySelector('button[aria-expanded]').click())
+      const panel = panelOf(document)
+      const link = (name) => [...panel.querySelectorAll('a')].find((a) => a.textContent.trim() === name)
+      assert.equal(link('Headline Act').getAttribute('href'), '/artists/headline-act', 'the slug when the data carries one')
+      assert.equal(link('Support Act').getAttribute('href'), `/artists/${ART2}`, 'the id otherwise')
+      assert.equal(link('Local Act').getAttribute('href'), '/artists/local-act')
+      assert.equal(link('Unlinked Act'), undefined, 'no identity, no link, no dead end')
+      assert.ok([...panel.querySelectorAll('div')].some((d) => d.textContent.trim() === 'Unlinked Act'), 'it is still shown as a chip')
+      // Artwork is decorative next to the name (one announcement), and the linked chip keeps its artwork.
+      assert.equal(link('Headline Act').querySelector('img').getAttribute('alt'), '')
+    })
+  }
+})
+
+test('B: Going members open their community profile, the viewer included; an unclaimed name does not link; the heading follows past or upcoming', async () => {
+  for (const [isPast, heading] of [[true, 'Who went'], [false, 'Who’s going']]) {
+    await mount(chipCard(isPast), async ({ act, document }) => {
+      await act(() => document.querySelector('button[aria-expanded]').click())
+      const panel = panelOf(document)
+      assert.ok(panel.textContent.includes(heading), heading)
+      const link = (name) => [...panel.querySelectorAll('a')].find((a) => a.textContent.trim() === name)
+      assert.equal(link('Me Myself').getAttribute('href'), '/members/me_myself', 'the canonical username address, for the viewer too')
+      assert.equal(link('Other Member').getAttribute('href'), `/members/id/${OTHER}`, 'the stable id route when there is no username')
+      assert.equal(link('Old Friend'), undefined, 'a historical name has no profile')
+      assert.ok([...panel.querySelectorAll('span')].some((s) => s.textContent.trim() === 'Old Friend'), 'it is still listed')
+    })
+  }
+})
+
+test('B: the chips keep their look, have hover and keyboard states, and reuse the app routes', async () => {
+  await mount(chipCard(), async ({ act, document }) => {
+    await act(() => document.querySelector('button[aria-expanded]').click())
+    const panel = panelOf(document)
+    const head = [...panel.querySelectorAll('a')].find((a) => a.textContent.trim() === 'Headline Act')
+    const support = [...panel.querySelectorAll('a')].find((a) => a.textContent.trim() === 'Support Act')
+    const plain = [...panel.querySelectorAll('div')].find((d) => d.textContent.trim() === 'Unlinked Act' && d.className.includes('rounded-chip'))
+    for (const token of ['bg-primary/10', 'border-primary/20', 'rounded-chip', 'px-2', 'py-1']) assert.ok(head.className.includes(token), `headliner keeps ${token}`)
+    for (const token of ['bg-muted/50', 'border-border', 'rounded-chip']) assert.ok(support.className.includes(token) && plain.className.includes(token), `support keeps ${token}`)
+    assert.ok(head.className.includes('hover:bg-') && support.className.includes('hover:bg-'), 'a hover state')
+    const member = [...panel.querySelectorAll('a')].find((a) => a.textContent.trim() === 'Me Myself')
+    for (const token of ['bg-success/15', 'rounded-full', 'font-medium', 'hover:bg-success/25', 'min-h-6']) assert.ok(member.className.includes(token), `member chip keeps ${token}`)
+    // Real anchors: reachable and activated by the keyboard with no handler of their own, and a visible focus ring comes from the shared style.
+    for (const a of panel.querySelectorAll('a')) assert.ok(a.hasAttribute('href') && a.tabIndex !== -1)
+  })
+  const source = read('components/CostsComponents.tsx')
+  assert.match(source, /artistPath\(\{ id: artist\.artist_id, slug: artist\.artist_slug \}\)/)
+  assert.match(source, /memberPath\(\{ userId: member\.userId, username: member\.username \}\)/)
+  assert.doesNotMatch(source, /onClick=\{[^}]*(artist|member)/i, 'no custom click handlers: ordinary links')
+})
+
+test('B: following a chip never expands, collapses or edits anything, and the show title link and expense controls still work', async () => {
+  await mount(chipCard(), async ({ act, document }) => {
+    const toggle = document.querySelector('button[aria-expanded]')
+    const title = document.querySelector('h3 a')
+    assert.equal(title.getAttribute('href'), `/shows/${SHOW}`, 'the show title link is preserved')
+    await act(() => toggle.click())
+    const panel = panelOf(document)
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true')
+    // Chips sit in the panel, which is outside the row that carries the stretched disclosure.
+    assert.ok(!document.querySelector('.cost-show-card > div:first-child').contains(panel))
+    const toggled = []
+    toggle.addEventListener('click', () => toggled.push('toggle'))
+    for (const a of panel.querySelectorAll('a')) {
+      a.addEventListener('click', (event) => event.preventDefault())
+      await act(() => a.click())
+    }
+    assert.equal(toggled.length, 0, 'no chip activates the disclosure')
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true', 'still expanded')
+    const labels = [...panel.querySelectorAll('button')].map((b) => b.textContent.trim())
+    assert.ok(labels.some((l) => /Add expense/.test(l)) && labels.some((l) => /Edit expenses/.test(l)), 'individual and batch expense controls remain')
+    for (const control of document.querySelectorAll('a, button')) {
+      assert.equal(control.querySelector('a, button'), null, 'no interactive control inside another')
+      assert.equal(control.parentElement.closest('a, button'), null, 'no interactive ancestor')
+    }
+    await act(() => toggle.click())
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false', 'the row still collapses')
+  })
+})

@@ -16,11 +16,7 @@ export interface RawRsvpRow {
  * authenticated writers — see MIG-006). Resolve display names for a batch
  * of rows with one profiles lookup instead of one per row.
  */
-async function fetchRsvpProfiles(
-  supabase: SupabaseClient,
-  rows: RawRsvpRow[],
-  includeAvatar: boolean,
-) {
+export async function fetchRsvpMemberIdentities(supabase: SupabaseClient, rows: RawRsvpRow[]) {
   const userIds = Array.from(
     new Set(rows.map((r) => r.user_id).filter((id): id is string => !!id)),
   )
@@ -30,21 +26,12 @@ async function fetchRsvpProfiles(
   // Only these columns are ever read: no email, role, or preference fields. The username builds the member link.
   const { data } = await supabase
     .from('profiles')
-    .select(includeAvatar ? 'id, display_name, avatar_url, username' : 'id, display_name')
+    .select('id, display_name, avatar_url, username')
     .in('id', userIds)
     .overrideTypes<Array<{ id: string; display_name: string; avatar_url?: string | null; username?: string | null }>, { merge: false }>()
 
   data?.forEach((profile) => profiles.set(profile.id, profile))
   return profiles
-}
-
-export async function fetchProfileDisplayNames(supabase: SupabaseClient, rows: RawRsvpRow[]) {
-  const profiles = await fetchRsvpProfiles(supabase, rows, false)
-  return new Map(Array.from(profiles, ([id, profile]) => [id, profile.display_name]))
-}
-
-export async function fetchRsvpMemberIdentities(supabase: SupabaseClient, rows: RawRsvpRow[]) {
-  return fetchRsvpProfiles(supabase, rows, true)
 }
 
 export function summarizeRsvps(

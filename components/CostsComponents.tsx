@@ -3,13 +3,15 @@
 import { useState, useId } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Badge } from '@/components/ui/badge'
+import { Badge, badgeVariants } from '@/components/ui/badge'
 import { ChevronDown, Music, DollarSign, Users } from 'lucide-react'
 import { ImageModal } from '@/components/ImageModal'
 import { ExpenseList } from '@/components/ExpenseEditor'
-import { formatMinorUnits, type MyShowStatus, type ShowCost } from '@/lib/costs'
+import { formatMinorUnits, type MyShowStatus, type ShowCardArtist, type ShowCost, type ShowMemberRef } from '@/lib/costs'
 import { PrivateValue } from '@/components/FinancialPrivacy'
 import { showPath } from '@/lib/show-share'
+import { artistPath, memberPath } from '@/lib/entities'
+import { cn } from '@/lib/utils'
 
 interface ShowCostsCardProps {
   show: {
@@ -19,14 +21,14 @@ interface ShowCostsCardProps {
     venue: string
     city: string
     poster_url?: string | null
-    show_artists?: Array<{ artist: string; position: string; image_url?: string }>
+    show_artists?: ShowCardArtist[]
     costs: ShowCost[]
     total_cents: number
     my_status: MyShowStatus
     rsvps: {
-      going: string[]
-      maybe: string[]
-      not_going: string[]
+      going: ShowMemberRef[]
+      maybe: ShowMemberRef[]
+      not_going: ShowMemberRef[]
     }
   }
   isPast: boolean
@@ -44,6 +46,49 @@ export function showStatusLabel(isPast: boolean, status: MyShowStatus): string |
   if (status === 'maybe') return 'Maybe'
   if (status === 'not_going') return 'Not going'
   return 'No RSVP'
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * One billed artist on an expanded card (UX-B). An artist with an identity opens its profile through the same route the
+ * lineup uses; an entry with none stays the plain chip it was. The chip keeps its colours and artwork either way, and sits
+ * inside the expanded panel, outside the row's click layer, so it never expands, collapses or edits anything.
+ */
+function ArtistChip({ artist, headliner }: { artist: ShowCardArtist; headliner: boolean }) {
+  const tone = headliner ? 'bg-primary/10 border border-primary/20' : 'bg-muted/50 border border-border'
+  const chip = cn('flex items-center gap-1.5 px-2 py-1 rounded-chip', tone)
+  const content = (
+    <>
+      {artist.image_url ? (
+        <Image src={artist.image_url} alt="" width={20} height={20} className="w-5 h-5 rounded-full object-cover" />
+      ) : (
+        <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center">
+          <Music aria-hidden="true" className="w-2.5 h-2.5 text-muted-foreground" />
+        </div>
+      )}
+      <span className={headliner ? 'text-sm font-medium' : 'text-sm text-muted-foreground'}>{artist.artist}</span>
+    </>
+  )
+  return typeof artist.artist_id === 'string' && UUID.test(artist.artist_id)
+    ? (
+      <Link href={artistPath({ id: artist.artist_id, slug: artist.artist_slug })} className={cn(chip, 'transition-colors', headliner ? 'hover:bg-primary/20' : 'hover:bg-accent')}>
+        {content}
+      </Link>
+    )
+    : <div className={chip}>{content}</div>
+}
+
+/** A Going name. A member account opens its community profile, the viewer's own included; an unclaimed historical name has none. */
+function AttendeeChip({ member }: { member: ShowMemberRef }) {
+  const chip = cn(badgeVariants({ variant: 'success' }), 'rounded-full px-2 font-medium')
+  return member.userId
+    ? (
+      <Link href={memberPath({ userId: member.userId, username: member.username })} className={cn(chip, 'min-h-6 transition-colors hover:bg-success/25')}>
+        {member.displayName}
+      </Link>
+    )
+    : <Badge variant="success" className="rounded-full px-2 font-medium">{member.displayName}</Badge>
 }
 
 export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardProps) {
@@ -159,30 +204,8 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                   Artists
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {headliners.map(a => (
-                    <div key={a.artist} className="flex items-center gap-1.5 px-2 py-1 rounded-chip bg-primary/10 border border-primary/20">
-                      {a.image_url ? (
-                        <Image src={a.image_url} alt={a.artist} width={20} height={20} className="w-5 h-5 rounded-full object-cover" />
-                      ) : (
-                        <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center">
-                          <Music className="w-2.5 h-2.5 text-muted-foreground" />
-                        </div>
-                      )}
-                      <span className="text-sm font-medium">{a.artist}</span>
-                    </div>
-                  ))}
-                  {supports.map(a => (
-                    <div key={a.artist} className="flex items-center gap-1.5 px-2 py-1 rounded-chip bg-muted/50 border border-border">
-                      {a.image_url ? (
-                        <Image src={a.image_url} alt={a.artist} width={20} height={20} className="w-5 h-5 rounded-full object-cover" />
-                      ) : (
-                        <div className="w-5 h-5 rounded-full bg-muted flex items-center justify-center">
-                          <Music className="w-2.5 h-2.5 text-muted-foreground" />
-                        </div>
-                      )}
-                      <span className="text-sm text-muted-foreground">{a.artist}</span>
-                    </div>
-                  ))}
+                  {headliners.map(a => <ArtistChip key={a.artist} artist={a} headliner />)}
+                  {supports.map(a => <ArtistChip key={a.artist} artist={a} headliner={false} />)}
                 </div>
               </div>
             )}
@@ -195,11 +218,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                   {isPast ? 'Who went' : 'Who’s going'}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {attendees.map((name, index) => (
-                    <Badge key={name + index} variant="success" className="rounded-full px-2 font-medium">
-                      {name}
-                    </Badge>
-                  ))}
+                  {attendees.map((member, index) => <AttendeeChip key={(member.userId ?? member.displayName) + index} member={member} />)}
                 </div>
               </div>
             )}

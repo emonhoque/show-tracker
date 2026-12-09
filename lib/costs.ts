@@ -75,6 +75,22 @@ export interface ShowCost {
   updated_at: string
 }
 
+/** A member on a My Shows card: enough to open their community profile (UX-B); an unclaimed historical name has no userId. */
+export interface ShowMemberRef {
+  userId: string | null
+  displayName: string
+  username?: string | null
+}
+
+/** One artist billing as My Shows reads it; the identity and slug (added by the lineup overlay) let the chip open the profile. */
+export interface ShowCardArtist {
+  artist: string
+  position: string
+  image_url?: string
+  artist_id?: string | null
+  artist_slug?: string | null
+}
+
 export interface ShowWithCosts {
   id: string
   title: string
@@ -82,15 +98,15 @@ export interface ShowWithCosts {
   venue: string
   city: string
   poster_url?: string | null
-  show_artists?: Array<{ artist: string; position: string; image_url?: string }>
+  show_artists?: ShowCardArtist[]
   costs: ShowCost[]
   total_cents: number
   /** The member's own RSVP, so a missed, upcoming or RSVP-less show is labelled as what it is. */
   my_status: MyShowStatus
   rsvps: {
-    going: string[]
-    maybe: string[]
-    not_going: string[]
+    going: ShowMemberRef[]
+    maybe: ShowMemberRef[]
+    not_going: ShowMemberRef[]
   }
 }
 

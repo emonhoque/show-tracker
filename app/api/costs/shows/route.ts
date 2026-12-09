@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
+import { fetchRsvpMemberIdentities, rsvpDisplayName } from '@/lib/rsvp-display'
 import { hasShowStarted } from '@/lib/attendance'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
 import { withCurrentLineupArtists } from '@/lib/show-read'
-import { type MyShowStatus, type ShowCost, type ShowWithCosts } from '@/lib/costs'
+import { type MyShowStatus, type ShowCost, type ShowMemberRef, type ShowWithCosts } from '@/lib/costs'
 
 export async function GET(request: NextRequest) {
   try {
@@ -51,17 +51,24 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Could not load RSVPs' }, { status: 500 })
     }
     const allRsvps = allRsvpsResult.data || []
-    const profileNames = await fetchProfileDisplayNames(supabase, allRsvps)
+    // The same profile read as before, now with the username, so each member name can open their community profile (UX-B).
+    // Names and usernames only; nothing else about a member reaches this response.
+    const profiles = await fetchRsvpMemberIdentities(supabase, allRsvps)
+    const profileNames = new Map(Array.from(profiles, ([id, profile]) => [id, profile.display_name]))
 
-    const rsvpsByShow: Record<string, { going: string[]; maybe: string[]; not_going: string[] }> = {}
+    const rsvpsByShow: Record<string, { going: ShowMemberRef[]; maybe: ShowMemberRef[]; not_going: ShowMemberRef[] }> = {}
     for (const rsvp of allRsvps) {
       if (!rsvpsByShow[rsvp.show_id]) {
         rsvpsByShow[rsvp.show_id] = { going: [], maybe: [], not_going: [] }
       }
-      const displayName = rsvpDisplayName(rsvp, profileNames)
-      if (rsvp.status === 'going') rsvpsByShow[rsvp.show_id].going.push(displayName)
-      else if (rsvp.status === 'maybe') rsvpsByShow[rsvp.show_id].maybe.push(displayName)
-      else if (rsvp.status === 'not_going') rsvpsByShow[rsvp.show_id].not_going.push(displayName)
+      const member: ShowMemberRef = {
+        userId: rsvp.user_id,
+        displayName: rsvpDisplayName(rsvp, profileNames),
+        ...(rsvp.user_id ? { username: profiles.get(rsvp.user_id)?.username ?? null } : {}),
+      }
+      if (rsvp.status === 'going') rsvpsByShow[rsvp.show_id].going.push(member)
+      else if (rsvp.status === 'maybe') rsvpsByShow[rsvp.show_id].maybe.push(member)
+      else if (rsvp.status === 'not_going') rsvpsByShow[rsvp.show_id].not_going.push(member)
     }
 
     const allShows: ShowWithCosts[] = shows.map(show => {

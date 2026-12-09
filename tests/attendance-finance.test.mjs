@@ -1336,3 +1336,29 @@ test('MAINT-14: requestedYear and validateDate accept historic years down to 200
   assert.equal(validateDate('2000-01-01').isValid, true)
   assert.equal(validateDate('1999-12-31').isValid, false)
 })
+
+test('UX-B: My Shows names each Going member with the identity their profile link needs, and nothing more about them', async () => {
+  resetStore()
+  signInAs(A)
+  store.profiles.push(
+    { id: A, display_name: 'Member A', username: 'member_a', avatar_url: 'https://example.invalid/a.png', bio: 'private bio', email: 'a@example.invalid' },
+    { id: B, display_name: 'Member B', username: null, avatar_url: null, bio: null },
+  )
+  const show = addShow(1, '2026-03-10T00:00:00Z', {
+    show_artists: [{ artist: 'Aurora Vale', artist_id: artistId(1), position: 'Headliner', spotify_id: spotifyId(1) }, { artist: 'The Larks', position: 'Support' }],
+  })
+  rsvp(show, A, 'going'); rsvp(show, B, 'going'); cost(1, show, 6000)
+  store.rsvps.push({ id: crypto.randomUUID(), show_id: show, user_id: null, name: 'Old Friend', status: 'going' })
+  await withNow(NOW, async () => {
+    const [entry] = (await myShows()).past
+    assert.deepEqual(entry.rsvps.going.map((m) => [m.userId, m.displayName, m.username ?? null]),
+      [[A, 'Member A', 'member_a'], [B, 'Member B', null], [null, 'Old Friend', null]],
+      'the viewer, another member without a username, and an unclaimed historical name')
+    for (const member of entry.rsvps.going) assert.deepEqual(Object.keys(member).filter((k) => !['userId', 'displayName', 'username'].includes(k)), [], 'only the link identity')
+    const body = JSON.stringify(entry)
+    for (const withheld of ['private bio', 'a@example.invalid', 'example.invalid/a.png']) assert.ok(!body.includes(withheld), `${withheld} is not part of the response`)
+    // The lineup already carries the artist identity the chips link by; the unresolved entry carries none.
+    assert.equal(entry.show_artists.find((a) => a.artist === 'Aurora Vale').artist_id, artistId(1))
+    assert.ok(!entry.show_artists.find((a) => a.artist === 'The Larks').artist_id)
+  })
+})

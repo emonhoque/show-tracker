@@ -128,7 +128,8 @@ test('integration B: the My Shows card keeps the MAINT-19 editor and the title l
   assert.match(card, /<Link href=\{showPath\(show\.id\)\}/)
   assert.match(card, /ExpenseList/)
   assert.match(card, /onCostsChanged/)
-  assert.equal((card.match(/<Link /g) ?? []).length, 1, 'one link per card')
+  // The artist and member chips (UX-B extension) are links too; what must stay single is the link to the show page.
+  assert.equal((card.match(/showPath\(/g) ?? []).length, 1, 'one link to the show page per card')
 })
 
 // ---- Release-version matching (owner clarification) ----------------------------------------------------------------------------
