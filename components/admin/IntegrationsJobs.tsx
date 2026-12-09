@@ -9,6 +9,8 @@ import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { ProgressBar } from '@/components/ui/progress'
 import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import {
@@ -16,7 +18,7 @@ import {
   stateForSpotify, type IntegrationFacts, type IntegrationState, type JobRun,
 } from '@/lib/admin-integrations'
 import { formatAdminTimestamp } from '@/lib/admin-time'
-import { STOP_LABEL, type MatchingRun } from '@/lib/release-apple-music'
+import { MATCHING_PACE, STOP_LABEL, estimateBackfill, type MatchingRun } from '@/lib/release-apple-music'
 import './admin-directories.css'
 
 // MAINT-22 (22C): Integrations & Jobs. One card per real integration or job, each with an honest state taken from facts
@@ -26,7 +28,7 @@ import './admin-directories.css'
 
 type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; facts: IntegrationFacts }
 
-const RELEASES_HREF = '/my-profile/settings/admin/releases'
+const RELEASES_HREF = '/my-profile/settings/admin/releases?tab=apple-music'
 
 export default function IntegrationsJobs() {
   return (
@@ -67,7 +69,7 @@ function Dashboard() {
       <ul className="admin-cards">
         <SpotifyCard facts={facts} />
         <AppleMusicCard facts={facts} />
-        <ReleaseMatchingCard status={facts.release_matching} onChanged={reload} />
+        <ReleaseMatchingCard status={facts.release_matching} cronConfigured={facts.cron_secret_configured} onChanged={reload} />
         <DiscordCard facts={facts} />
         <BackfillCard facts={facts} />
         <ImportCard runs={facts.bulk_import.recent} />
@@ -159,51 +161,76 @@ function runLine(run: MatchingRun): string {
   return parts.join(', ')
 }
 
-function ReleaseMatchingCard({ status, onChanged }: { status: IntegrationFacts['release_matching']; onChanged: () => void }) {
+function ReleaseMatchingCard({ status, cronConfigured, onChanged }: { status: IntegrationFacts['release_matching']; cronConfigured: boolean; onChanged: () => void }) {
   const { showToast } = useToast()
-  const [busy, setBusy] = useState<'run' | 'retry' | null>(null)
+  const [busy, setBusy] = useState<'switch' | 'run' | 'retry' | null>(null)
+  const [confirmOff, setConfirmOff] = useState(false)
   const [error, setError] = useState('')
   const state = stateForReleaseMatching(status)
 
-  const send = async (action: 'run' | 'retry_failed') => {
-    setBusy(action === 'run' ? 'run' : 'retry')
+  const send = async (kind: 'switch' | 'run' | 'retry', init: RequestInit) => {
+    setBusy(kind)
     setError('')
     try {
-      const response = await fetch('/api/releases/apple-music/matching', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }),
-      })
+      const response = await fetch('/api/releases/apple-music/matching', { ...init, headers: { 'Content-Type': 'application/json' } })
       const data = await response.json().catch(() => ({})) as Record<string, unknown>
       if (!response.ok) throw new Error(typeof data.error === 'string' ? data.error : 'Something went wrong. Try again.')
-      if (action === 'run') {
-        showToast(data.status === 'busy'
-          ? { title: 'A batch is already running', description: 'Try again when it finishes.', type: 'info', duration: 4000 }
-          : { title: 'Batch finished', description: 'The run is listed below.', type: 'success', duration: 4000 })
-      } else {
-        const n = typeof data.retried === 'number' ? data.retried : 0
-        showToast({ title: n ? 'Failed searches queued' : 'Nothing to retry', description: n ? `${n} due at the next run.` : 'No failed search is waiting.', type: 'success', duration: 4000 })
-      }
-      onChanged()
+      return data
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.')
+      return null
     } finally {
       setBusy(null)
+      setConfirmOff(false)
     }
+  }
+
+  const toggle = async (enabled: boolean) => {
+    const data = await send('switch', { method: 'PATCH', body: JSON.stringify({ enabled }) })
+    if (!data) return
+    showToast({
+      title: enabled ? 'Automatic matching on' : 'Automatic matching off',
+      description: enabled ? 'Releases are searched in small batches on the schedule.' : 'No further automatic searches. Links already made are kept.',
+      type: 'success', duration: 5000,
+    })
+    onChanged()
+  }
+
+  const runAction = async (action: 'run' | 'retry_failed') => {
+    const data = await send(action === 'run' ? 'run' : 'retry', {
+      method: 'POST', body: JSON.stringify({ action }),
+    })
+    if (!data) return
+    if (action === 'run') {
+      showToast(data.status === 'busy'
+        ? { title: 'A batch is already running', description: 'Try again when it finishes.', type: 'info', duration: 4000 }
+        : { title: 'Batch finished', description: 'The run is listed below.', type: 'success', duration: 4000 })
+    } else {
+      const n = typeof data.retried === 'number' ? data.retried : 0
+      showToast({ title: n ? 'Failed searches queued' : 'Nothing to retry', description: n ? `${n} due at the next run.` : 'No failed search is waiting.', type: 'success', duration: 4000 })
+    }
+    onChanged()
   }
 
   if (!status) {
     return <Card title="Apple Music release matching" icon={<AppleMusicIcon />} state="unknown" lede="The matching status could not be read." />
   }
   const c = status.counts
+  const searchedOnce = c.all - c.not_searched
+  const estimate = status.enabled ? estimateBackfill(c.due) : null
   return (
     <Card title="Apple Music release matching" icon={<AppleMusicIcon />} state={state}
-      lede={`${status.enabled ? 'On: scheduled runs search unlinked releases in small batches.' : 'Off: scheduled runs do nothing.'} Runs happen only when the scheduled endpoint is called; this page does not create or change a schedule. Turning matching on or off is on Releases.`}
+      lede={`${status.enabled ? 'On: scheduled runs search unlinked releases in small batches.' : 'Off: scheduled runs do nothing.'} Runs happen only when the external scheduler calls the cron endpoint; this page does not create or modify a schedule.`}
       actions={(
         <>
-          <Button variant="outline" onClick={() => void send('run')} loading={busy === 'run'} disabled={busy !== null || status.running || c.due === 0}>
+          {status.enabled
+            ? <Button variant="outline" onClick={() => setConfirmOff(true)} disabled={busy !== null}>Turn off</Button>
+            : <Button onClick={() => void toggle(true)} loading={busy === 'switch'} disabled={busy !== null}>Turn on automatic matching</Button>}
+          <Button variant="outline" onClick={() => void runAction('run')} loading={busy === 'run'} disabled={busy !== null || status.running || c.due === 0}>
             <Play aria-hidden="true" />Run a batch now
           </Button>
           {c.failed > 0 && (
-            <Button variant="outline" onClick={() => void send('retry_failed')} loading={busy === 'retry'} disabled={busy !== null}>
+            <Button variant="outline" onClick={() => void runAction('retry_failed')} loading={busy === 'retry'} disabled={busy !== null}>
               <RotateCcw aria-hidden="true" />Retry failed searches
             </Button>
           )}
@@ -216,7 +243,18 @@ function ReleaseMatchingCard({ status, onChanged }: { status: IntegrationFacts['
         ['Due now', String(c.due)],
         ['Not searched yet', String(c.not_searched)],
         ['Failed searches', String(c.failed)],
+        ['Schedule pace', `External cron (${setLabel(cronConfigured)}) · ~${MATCHING_PACE.releasesPerRun} per run, up to ${MATCHING_PACE.runsPerHour}/hr`],
+        ['Shared Apple budget', `${status.budget.total} of 15/min (${status.budget.background} of 8/min background)${status.budget.paused ? ' · Paused by Apple' : ''}`],
       ]} />
+      {c.all > 0 && (
+        <div className="release-matching-progress">
+          <ProgressBar value={searchedOnce} max={c.all} label="Releases searched at least once" size="sm" />
+          <p className="admin-card-lede">
+            Initial search: {searchedOnce} of {c.all} searched at least once.
+            {c.due > 0 ? ` ${c.due} ${c.due === 1 ? 'is' : 'are'} due now${estimate ? `, ${estimate} at the scheduled pace` : ''}.` : ' Nothing is due now.'}
+          </p>
+        </div>
+      )}
       {status.runs.length > 0 ? (
         <div className="admin-runs-wrap">
           <table className="admin-runs">
@@ -236,6 +274,10 @@ function ReleaseMatchingCard({ status, onChanged }: { status: IntegrationFacts['
         </div>
       ) : <p className="admin-card-lede">No run has been recorded.</p>}
       {error && <Alert tone="danger">{error}</Alert>}
+      <ConfirmDialog open={confirmOff} onOpenChange={setConfirmOff} title="Turn off automatic matching?"
+        description="No further releases are searched automatically; a batch already running finishes its current release. Links already made, manual links and Don't search choices are kept. You can still link releases by hand and run a batch here."
+        confirmLabel="Turn off" loadingLabel="Turning off…" loading={busy === 'switch'} error={error}
+        onConfirm={() => void toggle(false)} />
     </Card>
   )
 }

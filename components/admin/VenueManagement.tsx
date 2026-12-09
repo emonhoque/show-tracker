@@ -54,6 +54,7 @@ export default function VenueManagement() {
 
 function Workspace() {
   const [view, setView] = useState<View>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('view') === 'duplicates' ? 'duplicates' : 'directory'))
+  const [adding, setAdding] = useState(false)
   const [merge, setMerge] = useState<{ source: MergeVenue; target: MergeVenue | null; pair: boolean } | null>(null)
   const [version, setVersion] = useState(0)
   const { showToast } = useToast()
@@ -67,11 +68,24 @@ function Workspace() {
 
   return (
     <div className="admin-directory-page">
-      <SegmentedControl label="Venue view" value={view} onValueChange={setView}
-        options={[{ value: 'directory', label: 'All venues' }, { value: 'duplicates', label: 'Possible duplicates' }]} />
+      <div className="admin-directory-head">
+        <SegmentedControl className="shrink-0" label="Venue view" value={view} onValueChange={setView}
+          options={[{ value: 'directory', label: 'All venues' }, { value: 'duplicates', label: 'Possible duplicates' }]} />
+        <div className="admin-directory-actions">
+          <Button type="button" onClick={() => setAdding(true)}><Plus aria-hidden="true" />Add venue</Button>
+        </div>
+      </div>
       {view === 'directory'
-        ? <Directory key={`d${version}`} onMerge={(source) => setMerge({ source, target: null, pair: false })} />
+        ? <Directory key={`d${version}`} onAdd={() => setAdding(true)} onMerge={(source) => setMerge({ source, target: null, pair: false })} />
         : <Duplicates key={`p${version}`} onMerge={(a, b) => setMerge({ source: a, target: b, pair: true })} />}
+      {adding && (
+        <VenueEditDialog open value={EMPTY_VENUE} onOpenChange={(open) => { if (!open) setAdding(false) }}
+          onSaved={(saved) => {
+            showToast({ title: 'Venue added', description: `${saved.name}, ${saved.city}`, type: 'success', duration: 4000 })
+            setView('directory')
+            setVersion((value) => value + 1)
+          }} />
+      )}
       {merge && (
         <MergeDialog key={`${merge.source.id}-${merge.target?.id ?? ''}`} source={merge.source} target={merge.target} pair={merge.pair}
           onClose={() => setMerge(null)}
@@ -87,7 +101,7 @@ function Workspace() {
 
 // ---- Directory -----------------------------------------------------------------------------------------------------
 
-function Directory({ onMerge }: { onMerge: (venue: MergeVenue) => void }) {
+function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: MergeVenue) => void }) {
   const { showToast } = useToast()
   const [query, setQuery] = useState('')
   const [q, setQ] = useState('')
@@ -162,21 +176,18 @@ function Directory({ onMerge }: { onMerge: (venue: MergeVenue) => void }) {
             <FilterChip key={value} selected={filter === value} onClick={() => { setFilter(filter === value ? null : value); setOffset(0) }}>{VENUE_FILTER_LABELS[value]}</FilterChip>
           ))}
         </ChipGroup>
-        <Button variant="outline" onClick={() => setEditing(EMPTY_VENUE)}><Plus aria-hidden="true" />Add venue</Button>
       </div>
 
-      <div ref={listTop} className="admin-directory-bar">
-        <p className="admin-directory-count" role="status">
-          {page ? (filtered ? `${countLabel(page.total, 'venue')} match` : countLabel(page.total, 'venue')) : 'Loading venues'}
-        </p>
-      </div>
+      <p ref={listTop} className="admin-directory-count" role="status">
+        {page ? (filtered ? `${countLabel(page.total, 'venue')} match` : countLabel(page.total, 'venue')) : 'Loading venues'}
+      </p>
 
       {load.phase === 'loading' && <AdminRecordsLoading label="Loading venues" />}
       {load.phase === 'error' && <ErrorState title="Could not load venues" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); reload() }} />}
       {page && page.venues.length === 0 && (
         filtered
           ? <EmptyState icon={MapPin} title="No venues match" description="Try a different search or filter." actionLabel="Clear search and filters" onAction={clearAll} />
-          : <EmptyState icon={MapPin} title="No venues yet" description="Venues are added from a show or with Add venue." actionLabel="Add venue" onAction={() => setEditing(EMPTY_VENUE)} />
+          : <EmptyState icon={MapPin} title="No venues yet" description="Venues are added from a show or with Add venue." actionLabel="Add venue" onAction={onAdd} />
       )}
       {page && page.venues.length > 0 && (
         <>

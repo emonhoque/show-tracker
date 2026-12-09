@@ -10,7 +10,7 @@ export const segmentedListClasses =
 
 /** Shared look of one segment (works for buttons, tab triggers and radio labels). */
 export const segmentClasses =
-  "inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 px-3.5 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 not-first:border-s not-first:border-border first:rounded-s-[calc(var(--radius-control)-1px)] last:rounded-e-[calc(var(--radius-control)-1px)]"
+  "inline-flex min-w-0 flex-auto cursor-pointer items-center justify-center gap-1.5 px-4 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 not-first:border-s not-first:border-border first:rounded-s-[calc(var(--radius-control)-1px)] last:rounded-e-[calc(var(--radius-control)-1px)]"
 
 export const segmentActiveClasses = "bg-accent text-selected-foreground hover:text-selected-foreground"
 

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ExternalLink, MoreHorizontal, Music, Pencil, Play, RefreshCw, Square, UserRound } from 'lucide-react'
+import { AddArtistModal } from '@/components/AddArtistModal'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { AppleMusicMatcher } from '@/components/artists/AppleMusicMatcher'
@@ -57,6 +58,7 @@ function Directory() {
   const [sort, setSort] = useState<DirectorySort>('name')
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [linking, setLinking] = useState<DirectoryArtist | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
   const [appleLinking, setAppleLinking] = useState<DirectoryArtist | null>(null)
   const [matching, setMatching] = useState(false)
   const [opening, setOpening] = useState(false)
@@ -177,6 +179,9 @@ function Directory() {
 
   return (
     <div className="artist-directory">
+      <div className="admin-directory-actions">
+        <AddArtistModal open={addOpen} onOpenChange={setAddOpen} onArtistAdded={() => setAttempt((value) => value + 1)} />
+      </div>
       {!load.counts && <Alert tone="warning">Show and release counts could not be read right now, so they are not shown.</Alert>}
       <div className="artist-directory-controls">
         <SearchField label="Search artists" placeholder="Artist name or note" value={search} maxLength={100}
@@ -201,7 +206,7 @@ function Directory() {
       {actionError && <Alert tone="danger">{actionError}</Alert>}
 
       {artists.length === 0 ? (
-        <EmptyState icon={Music} title="No artists yet" description="Artists appear here once they are added to a show or tracked." />
+        <EmptyState icon={Music} title="No artists yet" description="Artists appear here once they are added to a show or tracked." actionLabel="Add artist" onAction={() => setAddOpen(true)} />
       ) : shown.length === 0 ? (
         <EmptyState icon={Music} title="No artists match" description="Try a different search or filter." actionLabel={filtered ? 'Clear search and filters' : undefined} onAction={filtered ? clear : undefined} />
       ) : (

@@ -72,6 +72,11 @@ function Overview() {
           <div key={key} className="admin-stat"><dt>{label}</dt><dd>{overview.counts[key].toLocaleString('en-US')}</dd></div>
         ))}
       </dl>
+      <p className="admin-card-lede">
+        Review tracked releases and Spotify metadata consistency in{' '}
+        <Link href="/my-profile/settings/admin/releases?tab=spotify" className="underline">Release Management</Link>.
+        {' '}Missing Apple Music links are optional extras, not data defects.
+      </p>
 
       <h2 className="admin-section-title">Findings</h2>
       <p className="admin-card-lede">

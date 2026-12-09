@@ -11,8 +11,10 @@ export interface EntityOption { id: string; label: string; detail?: string }
  * asks an existing member search route for at most a handful of matches; nothing is downloaded up front. Results are
  * ordinary buttons, so keyboard and screen reader use need nothing special.
  */
-export function EntitySearchFilter({ label, placeholder, search, onChoose }: {
+export function EntitySearchFilter({ label, visibleLabel, placeholder, search, onChoose }: {
   label: string
+  /** Optional visible heading above the search field to align horizontally with labelled fields. */
+  visibleLabel?: string
   placeholder: string
   /** Returns up to a few matches for a query of two or more characters. */
   search: (query: string, signal: AbortSignal) => Promise<EntityOption[]>
@@ -37,6 +39,7 @@ export function EntitySearchFilter({ label, placeholder, search, onChoose }: {
   const short = query.trim().length < 2
   return (
     <div className="admin-entity-filter">
+      {visibleLabel && <span aria-hidden="true" className="admin-entity-filter-heading">{visibleLabel}</span>}
       <SearchField label={label} placeholder={placeholder} value={query} maxLength={100}
         onValueChange={(value) => { setQuery(value); if (value.trim().length < 2) setResults(null) }} />
       {!short && failed && <p className="admin-entity-filter-note" role="status">Search is unavailable right now.</p>}

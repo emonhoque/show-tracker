@@ -41,19 +41,19 @@ export async function maint22DatabaseChecks(db, ok) {
   await seedPeople(db)
 
   const venue = async (name, city, address = null) => (await one('insert into venues(name, city, address) values ($1, $2, $3) returning id', [name, city, address])).id
-  const sinclair = await venue('The Lanternworks', 'Cambridge')
-  const sinclair2 = await venue('Lanternworks', 'Cambridge')
-  const sinclairBoston = await venue('The Lanternworks', 'Boston')
-  const royale = await venue('Meridian', 'Boston')
-  const royaleBoston = await venue('Meridian Boston', 'Boston')
-  const paradise = await venue('Harborview Rock Club', 'Boston', '967 Commonwealth Ave')
-  const paradise2 = await venue('Harborview', 'Boston', '967 Commonwealth Ave.')
+  const lantern = await venue('The Lanternworks', 'Cambridge')
+  const lantern2 = await venue('Lanternworks', 'Cambridge')
+  const lanternBoston = await venue('The Lanternworks', 'Boston')
+  const meridian = await venue('Meridian', 'Boston')
+  const meridianBoston = await venue('Meridian Boston', 'Boston')
+  const harborview = await venue('Harborview Rock Club', 'Boston', '12 Harbor Way')
+  const harborview2 = await venue('Harborview', 'Boston', '12 Harbor Way.')
   const empty = await venue('Empty Room', 'Somerville')
 
   const artist = async (name, extra = {}) => (await one('insert into artists(artist_name, spotify_id, is_active) values ($1, $2, $3) returning id',
     [name, extra.spotify ?? null, extra.tracked ?? false])).id
   const daily = await artist('Morning Loaf', { spotify: 'MORNINGLOAF00000000001', tracked: true })
-  const steller = await artist('Stellan')
+  const stellan = await artist('Stellan')
   const dup1 = await artist('Same Name')
   await artist('Same  name') // the second record of a same-name pair
   const unused = await artist('Nobody Booked')
@@ -70,16 +70,16 @@ export async function maint22DatabaseChecks(db, ok) {
     }
     await q('update shows set show_artists = $2 where id = $1', [showId, JSON.stringify(entries.map(([artist, position]) => ({ artist, position })))])
   }
-  const s1 = await show('Morning Loaf: Vanishing Point Tour', '2025-03-01T01:00:00Z', sinclair, 'The Lanternworks', 'Cambridge',
+  const s1 = await show('Morning Loaf: Vanishing Point Tour', '2025-03-01T01:00:00Z', lantern, 'The Lanternworks', 'Cambridge',
     { poster: 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/posters/a.jpg', series: group })
-  await lineup(s1, [['Morning Loaf', 'Headliner', daily], ['Stellan', 'Support', steller], ['Motive Nine', 'Support', null]])
-  const s2 = await show('Spring Night', '2099-04-01T00:00:00Z', sinclair2, 'Lanternworks', 'Cambridge')
-  const s3 = await show('Meridian Party', '2024-06-01T00:00:00Z', royale, 'Meridian', 'Boston', { time: '8pm' })
+  await lineup(s1, [['Morning Loaf', 'Headliner', daily], ['Stellan', 'Support', stellan], ['Motive Nine', 'Support', null]])
+  const s2 = await show('Spring Night', '2099-04-01T00:00:00Z', lantern2, 'Lanternworks', 'Cambridge')
+  const s3 = await show('Meridian Party', '2024-06-01T00:00:00Z', meridian, 'Meridian', 'Boston', { time: '8pm' })
   await lineup(s3, [['Same Name', 'Support', dup1]])
   const s4 = await show('Mystery Show', '2099-05-01T00:00:00Z', null, 'TBA', 'Boston')
   const s5 = await show('Lost Venue Show', '2023-05-01T00:00:00Z', null, 'Somewhere Hall', 'Boston')
-  const s6 = await show('Meridian Boston Night', '2026-01-10T00:00:00Z', royaleBoston, 'Meridian Boston', 'Boston')
-  const s7 = await show('Harborview Night', '2023-07-01T00:00:00Z', paradise2, 'Harborview', 'Boston')
+  const s6 = await show('Meridian Boston Night', '2026-01-10T00:00:00Z', meridianBoston, 'Meridian Boston', 'Boston')
+  const s7 = await show('Harborview Night', '2023-07-01T00:00:00Z', harborview2, 'Harborview', 'Boston')
   void s4; void s6; void s7
 
   // -- Authorization -------------------------------------------------------------------------------------------------------------
@@ -88,9 +88,9 @@ export async function maint22DatabaseChecks(db, ok) {
     ['admin_venue_directory', "select public.admin_venue_directory('{}')", []],
     ['admin_venue_duplicates', 'select public.admin_venue_duplicates()', []],
     ['admin_data_overview', 'select public.admin_data_overview()', []],
-    ['add_venue_alias', "select public.add_venue_alias($1, 'Lant')", [sinclair]],
-    ['remove_venue_alias', "select public.remove_venue_alias($1, 'Lant')", [sinclair]],
-    ['merge_venues', 'select public.merge_venues($1, $2, 1)', [sinclair2, sinclair]],
+    ['add_venue_alias', "select public.add_venue_alias($1, 'Lant')", [lantern]],
+    ['remove_venue_alias', "select public.remove_venue_alias($1, 'Lant')", [lantern]],
+    ['merge_venues', 'select public.merge_venues($1, $2, 1)', [lantern2, lantern]],
   ]) {
     const e = await failure(() => member(() => q(sql, params)))
     ok(`MIG-052: a member cannot call ${label} (administrator check inside, 42501)`, e?.code === '42501', e?.message)
@@ -99,7 +99,7 @@ export async function maint22DatabaseChecks(db, ok) {
       ok(`MIG-052: ${role} cannot call ${label} (no execute privilege)`, denied?.code === '42501', denied?.message)
     }
   }
-  const direct = await failure(() => admin(() => q("insert into venue_aliases(venue_id, alias, alias_key) values ($1, 'Direct', 'direct')", [sinclair])))
+  const direct = await failure(() => admin(() => q("insert into venue_aliases(venue_id, alias, alias_key) values ($1, 'Direct', 'direct')", [lantern])))
   ok('MIG-052: nobody writes venue_aliases directly, not even an administrator (only the checked functions)', direct?.code === '42501', direct?.message)
   const directDelete = await failure(() => admin(() => q('delete from venue_aliases')))
   ok('MIG-052: no API role may delete venue aliases directly', directDelete?.code === '42501', directDelete?.message)
@@ -109,57 +109,57 @@ export async function maint22DatabaseChecks(db, ok) {
   // -- Aliases -------------------------------------------------------------------------------------------------------------------
   const add = (id, alias) => admin(async () => (await one('select public.add_venue_alias($1, $2) r', [id, alias])).r)
   const remove = (id, alias) => admin(async () => (await one('select public.remove_venue_alias($1, $2) r', [id, alias])).r)
-  const added = await add(sinclair, '  The   Lant ')
+  const added = await add(lantern, '  The   Lant ')
   ok('an administrator adds an alias (whitespace tidied)', added.status === 'added' && JSON.stringify(added.aliases) === '["The Lant"]', JSON.stringify(added))
-  ok('the same alias again changes nothing', (await add(sinclair, 'the sinc')).status === 'unchanged')
-  ok('the venue\'s own name is refused as an alias', (await add(sinclair, 'THE SINCLAIR')).status === 'same_as_name')
-  const ambiguous = await add(sinclair2, 'The Lant')
-  ok('an alias another venue in the same city already answers to is refused as ambiguous', ambiguous.status === 'ambiguous' && ambiguous.conflict?.id === sinclair, JSON.stringify(ambiguous))
-  const otherCity = await add(sinclairBoston, 'The Lant')
+  ok('the same alias again changes nothing', (await add(lantern, 'the lant')).status === 'unchanged')
+  ok('the venue\'s own name is refused as an alias', (await add(lantern, 'THE LANTERNWORKS')).status === 'same_as_name')
+  const ambiguous = await add(lantern2, 'The Lant')
+  ok('an alias another venue in the same city already answers to is refused as ambiguous', ambiguous.status === 'ambiguous' && ambiguous.conflict?.id === lantern, JSON.stringify(ambiguous))
+  const otherCity = await add(lanternBoston, 'The Lant')
   ok('the same alias for a venue in another city is allowed (different places stay distinct)', otherCity.status === 'added', JSON.stringify(otherCity))
-  const nameClash = await add(royale, 'Meridian Boston')
-  ok('an alias equal to another same-city venue\'s name is refused as ambiguous', nameClash.status === 'ambiguous' && nameClash.conflict?.id === royaleBoston, JSON.stringify(nameClash))
-  const tooLong = await failure(() => add(sinclair, 'x'.repeat(201)))
+  const nameClash = await add(meridian, 'Meridian Boston')
+  ok('an alias equal to another same-city venue\'s name is refused as ambiguous', nameClash.status === 'ambiguous' && nameClash.conflict?.id === meridianBoston, JSON.stringify(nameClash))
+  const tooLong = await failure(() => add(lantern, 'x'.repeat(201)))
   ok('an alias over 200 characters is refused', tooLong?.code === '22023', tooLong?.message)
-  const blank = await failure(() => add(sinclair, '   '))
+  const blank = await failure(() => add(lantern, '   '))
   ok('an empty alias is refused', blank?.code === '22023', blank?.message)
   ok('an alias for a missing venue answers not_found', (await add('00000000-0000-4000-8000-000000000000', 'Ghost')).status === 'not_found')
-  await add(sinclair2, 'Lanternworks Cambridge')
-  ok('members read aliases (the show editor searches them)', (await member(() => q('select alias from venue_aliases where venue_id = $1', [sinclair]))).length === 1)
-  const auditAlias = await one("select c.changes from private.audit_changes c where c.entity_type = 'venue' and c.entity_id = $1 and c.changes ? 'aliases' order by c.id desc limit 1", [sinclair])
+  await add(lantern2, 'Lanternworks Cambridge')
+  ok('members read aliases (the show editor searches them)', (await member(() => q('select alias from venue_aliases where venue_id = $1', [lantern]))).length === 1)
+  const auditAlias = await one("select c.changes from private.audit_changes c where c.entity_type = 'venue' and c.entity_id = $1 and c.changes ? 'aliases' order by c.id desc limit 1", [lantern])
   ok('adding an alias is audited as a venue change with the before and after lists',
     JSON.stringify(auditAlias?.changes?.aliases?.from) === '[]' && JSON.stringify(auditAlias?.changes?.aliases?.to) === '["The Lant"]', JSON.stringify(auditAlias))
-  const auditActor = await one("select e.actor_kind, e.actor_id, e.actor_is_admin from private.audit_events e join private.audit_changes c on c.event_id = e.id where c.entity_id = $1 and c.changes ? 'aliases' order by e.id desc limit 1", [sinclair])
+  const auditActor = await one("select e.actor_kind, e.actor_id, e.actor_is_admin from private.audit_events e join private.audit_changes c on c.event_id = e.id where c.entity_id = $1 and c.changes ? 'aliases' order by e.id desc limit 1", [lantern])
   ok('the alias audit names the administrator', auditActor?.actor_id === ADMIN && auditActor.actor_is_admin === true, JSON.stringify(auditActor))
-  await add(royale, 'Meridian Nightclub')
-  ok('removing an alias works and is audited', (await remove(royale, 'royale nightclub')).status === 'removed'
-    && (await one("select count(*)::int c from private.audit_changes where entity_id = $1 and changes ? 'aliases'", [royale])).c === 2)
-  ok('removing it again changes nothing', (await remove(royale, 'Meridian Nightclub')).status === 'unchanged')
+  await add(meridian, 'Meridian Nightclub')
+  ok('removing an alias works and is audited', (await remove(meridian, 'meridian nightclub')).status === 'removed'
+    && (await one("select count(*)::int c from private.audit_changes where entity_id = $1 and changes ? 'aliases'", [meridian])).c === 2)
+  ok('removing it again changes nothing', (await remove(meridian, 'Meridian Nightclub')).status === 'unchanged')
 
   // -- Duplicate suggestions -----------------------------------------------------------------------------------------------------
   const dups = await admin(async () => (await one('select public.admin_venue_duplicates() r')).r)
   const pair = (x, y) => dups.pairs.find((p) => (p.a.id === x && p.b.id === y) || (p.a.id === y && p.b.id === x))
-  ok('"The Lanternworks" and "Lanternworks" in the same city are suggested as duplicates (same name)', pair(sinclair, sinclair2)?.reasons.includes('same_name'), JSON.stringify(dups.pairs.map((p) => [p.a.name, p.a.city, p.b.name, p.b.city, p.reasons])))
-  ok('"Meridian" and "Meridian Boston" in Boston are suggested (similar name)', pair(royale, royaleBoston)?.reasons.includes('similar_name'))
-  ok('two venues at the same address in the same city are suggested (same address)', pair(paradise, paradise2)?.reasons.includes('same_address'))
-  ok('venues with the same name in different cities are never suggested', !pair(sinclair, sinclairBoston) && !pair(sinclair2, sinclairBoston))
-  ok('a duplicate suggestion carries both venues\' show counts and aliases', typeof pair(sinclair, sinclair2)?.a.show_count === 'number' && Array.isArray(pair(sinclair, sinclair2)?.a.aliases))
+  ok('"The Lanternworks" and "Lanternworks" in the same city are suggested as duplicates (same name)', pair(lantern, lantern2)?.reasons.includes('same_name'), JSON.stringify(dups.pairs.map((p) => [p.a.name, p.a.city, p.b.name, p.b.city, p.reasons])))
+  ok('"Meridian" and "Meridian Boston" in Boston are suggested (similar name)', pair(meridian, meridianBoston)?.reasons.includes('similar_name'))
+  ok('two venues at the same address in the same city are suggested (same address)', pair(harborview, harborview2)?.reasons.includes('same_address'))
+  ok('venues with the same name in different cities are never suggested', !pair(lantern, lanternBoston) && !pair(lantern2, lanternBoston))
+  ok('a duplicate suggestion carries both venues\' show counts and aliases', typeof pair(lantern, lantern2)?.a.show_count === 'number' && Array.isArray(pair(lantern, lantern2)?.a.aliases))
 
   // -- Show directory ------------------------------------------------------------------------------------------------------------
   const shows = (p) => admin(async () => (await one('select public.admin_show_directory($1) r', [JSON.stringify(p)])).r)
   const all = await shows({})
   ok('the show directory lists every show with a total', all.total === 7 && all.shows.length === 7, JSON.stringify(all.total))
   ok('newest first by default', all.shows[0].date_time >= all.shows[1].date_time)
-  const byArtist = await shows({ q: 'steller' })
+  const byArtist = await shows({ q: 'stellan' })
   ok('search finds a show by a lineup artist', byArtist.total === 1 && byArtist.shows[0].id === s1)
-  ok('search finds a show by its venue alias', (await shows({ q: 'the sinc' })).shows.some((s) => s.id === s1))
+  ok('search finds a show by its venue alias', (await shows({ q: 'the lant' })).shows.some((s) => s.id === s1))
   ok('search finds a show by its group name', (await shows({ q: 'vanishing' })).total === 1)
   ok('search treats % and _ literally', (await shows({ q: '%' })).total === 0 && (await shows({ q: '_' })).total === 0)
   const upcoming = await shows({ when: 'upcoming' })
   ok('the upcoming filter', upcoming.shows.every((s) => s.upcoming) && upcoming.total === 2)
   ok('the past filter', (await shows({ when: 'past' })).total === 5)
   ok('the year filter uses the Eastern calendar year', (await shows({ year: 2025 })).total === 1 && (await shows({ year: 2025 })).shows[0].id === s1)
-  ok('the venue filter', (await shows({ venue_id: royale })).total === 1)
+  ok('the venue filter', (await shows({ venue_id: meridian })).total === 1)
   ok('the artist filter', (await shows({ artist_id: daily })).total === 1)
   ok('the group filter', (await shows({ group_id: group })).total === 1)
   ok('completeness: no lineup', (await shows({ flag: 'no_lineup' })).total === 5)
@@ -170,7 +170,7 @@ export async function maint22DatabaseChecks(db, ok) {
   ok('completeness: irregular time', (await shows({ flag: 'time' })).shows.map((s) => s.id).join() === s3)
   const first = all.shows.find((s) => s.id === s1)
   ok('a row carries lineup (billing order), group, venue identity and counts', first.lineup.map((e) => e.name).join() === 'Morning Loaf,Stellan,Motive Nine'
-    && first.lineup[0].billing === 'Headliner' && first.group?.name === 'Vanishing Point Tour' && first.venue_identity?.id === sinclair
+    && first.lineup[0].billing === 'Headliner' && first.group?.name === 'Vanishing Point Tour' && first.venue_identity?.id === lantern
     && first.lineup_count === 3 && first.headliner_count === 1 && first.unlinked_count === 1)
   const titleSort = await shows({ sort: 'title' })
   ok('sort by title', titleSort.shows.map((s) => s.title).join('|') === [...titleSort.shows.map((s) => s.title)].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())).join('|'))
@@ -186,10 +186,10 @@ export async function maint22DatabaseChecks(db, ok) {
   // -- Venue directory -----------------------------------------------------------------------------------------------------------
   const venues = (p) => admin(async () => (await one('select public.admin_venue_directory($1) r', [JSON.stringify(p)])).r)
   const vAll = await venues({ limit: 100 })
-  ok('the venue directory lists every venue with counts', vAll.total === 8 && vAll.venues.find((v) => v.id === sinclair).show_count === 1)
-  ok('upcoming and past counts', vAll.venues.find((v) => v.id === sinclair2).upcoming_count === 1 && vAll.venues.find((v) => v.id === sinclair2).past_count === 0)
-  ok('search covers aliases', (await venues({ q: 'sinc' })).venues.some((v) => v.id === sinclairBoston))
-  ok('filter: unused venues', (await venues({ filter: 'unused' })).venues.map((v) => v.id).sort().join() === [empty, paradise, sinclairBoston].sort().join())
+  ok('the venue directory lists every venue with counts', vAll.total === 8 && vAll.venues.find((v) => v.id === lantern).show_count === 1)
+  ok('upcoming and past counts', vAll.venues.find((v) => v.id === lantern2).upcoming_count === 1 && vAll.venues.find((v) => v.id === lantern2).past_count === 0)
+  ok('search covers aliases', (await venues({ q: 'lant' })).venues.some((v) => v.id === lanternBoston))
+  ok('filter: unused venues', (await venues({ filter: 'unused' })).venues.map((v) => v.id).sort().join() === [empty, harborview, lanternBoston].sort().join())
   ok('filter: possible duplicates', (await venues({ filter: 'duplicates' })).venues.every((v) => v.possible_duplicate) && (await venues({ filter: 'duplicates' })).total === 6)
   ok('filter: with aliases', (await venues({ filter: 'aliases' })).total === 3)
   ok('sort by show count', (await venues({ sort: 'shows' })).venues[0].show_count >= 1)
@@ -219,44 +219,44 @@ export async function maint22DatabaseChecks(db, ok) {
 
   // -- Consolidation -------------------------------------------------------------------------------------------------------------
   const merge = (source, target, expected) => admin(async () => (await one('select public.merge_venues($1, $2, $3) r', [source, target, expected])).r)
-  ok('merging a venue into itself is refused', (await merge(sinclair, sinclair, 0)).status === 'invalid')
-  ok('merging a missing venue answers not_found', (await merge('00000000-0000-4000-8000-000000000000', sinclair, 0)).status === 'not_found')
+  ok('merging a venue into itself is refused', (await merge(lantern, lantern, 0)).status === 'invalid')
+  ok('merging a missing venue answers not_found', (await merge('00000000-0000-4000-8000-000000000000', lantern, 0)).status === 'not_found')
   const before = JSON.stringify(await q('select id, venue_id from shows order by id'))
-  const stale = await merge(sinclair2, sinclair, 5)
+  const stale = await merge(lantern2, lantern, 5)
   ok('a stale preview (the show count changed) is refused and changes nothing', stale.status === 'stale' && stale.show_count === 1
     && JSON.stringify(await q('select id, venue_id from shows order by id')) === before)
 
   // A failure part-way rolls everything back: a temporary dependent row makes the final delete fail.
   await q('create table public.mig052_blocker (venue_id uuid references public.venues (id) on delete restrict)')
-  await q('insert into public.mig052_blocker values ($1)', [sinclair2])
-  const blocked = await failure(() => merge(sinclair2, sinclair, 1))
+  await q('insert into public.mig052_blocker values ($1)', [lantern2])
+  const blocked = await failure(() => merge(lantern2, lantern, 1))
   ok('a merge that fails part-way changes nothing (shows, aliases, slugs stay as they were)', blocked !== null
     && JSON.stringify(await q('select id, venue_id from shows order by id')) === before
-    && (await one('select count(*)::int c from venue_aliases where venue_id = $1', [sinclair2])).c === 1
-    && (await one("select count(*)::int c from entity_slugs where entity_type = 'venue' and entity_id = $1", [sinclair2])).c >= 1, blocked?.message)
+    && (await one('select count(*)::int c from venue_aliases where venue_id = $1', [lantern2])).c === 1
+    && (await one("select count(*)::int c from entity_slugs where entity_type = 'venue' and entity_id = $1", [lantern2])).c >= 1, blocked?.message)
   await q('drop table public.mig052_blocker')
 
-  const sourceSlugs = (await q("select slug from entity_slugs where entity_type = 'venue' and entity_id = $1", [sinclair2])).map((r) => r.slug)
+  const sourceSlugs = (await q("select slug from entity_slugs where entity_type = 'venue' and entity_id = $1", [lantern2])).map((r) => r.slug)
   const showText = await one('select venue, city from shows where id = $1', [s2])
-  const merged = await merge(sinclair2, sinclair, 1)
+  const merged = await merge(lantern2, lantern, 1)
   ok('a confirmed merge moves the shows and reports the outcome', merged.status === 'merged' && merged.shows_moved === 1, JSON.stringify(merged))
-  ok('the moved show points at the destination and keeps its own venue and city text', (await one('select venue_id from shows where id = $1', [s2])).venue_id === sinclair
+  ok('the moved show points at the destination and keeps its own venue and city text', (await one('select venue_id from shows where id = $1', [s2])).venue_id === lantern
     && JSON.stringify(await one('select venue, city from shows where id = $1', [s2])) === JSON.stringify(showText))
-  ok('the source venue is gone', (await one('select count(*)::int c from venues where id = $1', [sinclair2])).c === 0)
+  ok('the source venue is gone', (await one('select count(*)::int c from venues where id = $1', [lantern2])).c === 0)
   ok('the source\'s aliases and its name become aliases of the destination', JSON.stringify(merged.aliases) === '["Lanternworks","Lanternworks Cambridge","The Lant"]'
     && merged.name_kept_as_alias === true && merged.aliases_moved === 1 && merged.aliases_dropped.length === 0, JSON.stringify(merged))
   ok('every old slug of the source now opens the destination', sourceSlugs.length > 0
-    && (await q("select entity_id from entity_slugs where entity_type = 'venue' and slug = any($1)", [sourceSlugs])).every((r) => r.entity_id === sinclair))
+    && (await q("select entity_id from entity_slugs where entity_type = 'venue' and slug = any($1)", [sourceSlugs])).every((r) => r.entity_id === lantern))
   const resolved = await member(async () => (await one('select public.resolve_entity_slug($1, $2) r', ['venue', sourceSlugs[0]])).r)
-  ok('a member following an old link of the merged venue reaches the destination', resolved === sinclair)
+  ok('a member following an old link of the merged venue reaches the destination', resolved === lantern)
   const event = await one(`select e.id, e.actor_id from private.audit_events e join private.audit_changes c on c.event_id = e.id
-    where c.entity_id = $1 and c.changes ? 'merged_venue' order by e.id desc limit 1`, [sinclair])
+    where c.entity_id = $1 and c.changes ? 'merged_venue' order by e.id desc limit 1`, [lantern])
   const changes = await q('select entity_type, entity_id, operation from private.audit_changes where event_id = $1 order by id', [event?.id])
   ok('the merge is one audit event by the administrator: the show move, the merge note and the deletion', event?.actor_id === ADMIN
     && changes.some((c) => c.entity_type === 'show' && c.entity_id === s2 && c.operation === 'updated')
-    && changes.some((c) => c.entity_type === 'venue' && c.entity_id === sinclair2 && c.operation === 'deleted')
-    && changes.some((c) => c.entity_type === 'venue' && c.entity_id === sinclair && c.operation === 'updated'), JSON.stringify(changes))
-  ok('venues in different cities with the same name remain distinct after a merge', (await one('select count(*)::int c from venues where id = $1', [sinclairBoston])).c === 1)
+    && changes.some((c) => c.entity_type === 'venue' && c.entity_id === lantern2 && c.operation === 'deleted')
+    && changes.some((c) => c.entity_type === 'venue' && c.entity_id === lantern && c.operation === 'updated'), JSON.stringify(changes))
+  ok('venues in different cities with the same name remain distinct after a merge', (await one('select count(*)::int c from venues where id = $1', [lanternBoston])).c === 1)
 }
 
 export async function maint22UpgradeChecks(db, ok, apply) {

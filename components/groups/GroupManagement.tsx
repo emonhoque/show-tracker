@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Layers, Pencil, Trash2 } from 'lucide-react'
+import { Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { SeriesDialog } from '@/components/SeriesDialog'
 import { Alert } from '@/components/ui/alert'
@@ -59,6 +59,7 @@ function Directory() {
   const [sort, setSort] = useState<GroupSort>('name')
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<DirectoryGroup | null>(null)
   const [removing, setRemoving] = useState<DirectoryGroup[] | null>(null)
 
@@ -93,6 +94,9 @@ function Directory() {
 
   return (
     <div className="group-directory">
+      <div className="admin-directory-actions">
+        <Button type="button" onClick={() => setCreating(true)}><Plus aria-hidden="true" />Add group</Button>
+      </div>
       <div className="group-directory-controls">
         <SearchField label="Search groups" placeholder="Group name or city" value={search} maxLength={100}
           onValueChange={(value) => { setSearch(value); setVisible(PAGE_SIZE) }} />
@@ -117,7 +121,7 @@ function Directory() {
       </p>
 
       {groups.length === 0 ? (
-        <EmptyState icon={Layers} title="No groups yet" description="Tours, festivals and other groups appear here once they are created." />
+        <EmptyState icon={Layers} title="No groups yet" description="Tours, festivals and other groups appear here once they are created." actionLabel="Add group" onAction={() => setCreating(true)} />
       ) : shown.length === 0 ? (
         <EmptyState icon={Layers} title="No groups match" description="Try a different search or filter." actionLabel={filtered ? 'Clear search and filters' : undefined} onAction={filtered ? clear : undefined} />
       ) : (
@@ -144,6 +148,13 @@ function Directory() {
         </div>
       )}
 
+      {creating && (
+        <SeriesDialog open onOpenChange={setCreating}
+          onSaved={(saved: SeriesRef) => {
+            setAttempt((value) => value + 1)
+            showToast({ title: 'Group created', description: `“${saved.name}” was created.`, type: 'success', duration: 3000 })
+          }} />
+      )}
       {editing && (
         <SeriesDialog open onOpenChange={(open) => { if (!open) setEditing(null) }} series={editing}
           onSaved={(saved: SeriesRef) => {

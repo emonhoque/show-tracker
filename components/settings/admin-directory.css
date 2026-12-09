@@ -6,6 +6,16 @@
   .admin-directory .identity-row-actions { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; padding-inline-start: 0; }
 }
 
+/* Shared right-aligned creation/action bar above search and filtering controls (consistent with Secret Badges). */
+.admin-directory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
 /* MAINT-19B: independent filter groups share one toolbar. When the panel is wide enough for them to share a row, a
    hairline separates the groups; narrower, they wrap naturally and the gap separates them. Theme tokens only. */
 .admin-filter-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

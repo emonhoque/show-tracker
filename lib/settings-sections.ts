@@ -22,7 +22,7 @@ export type AdministrationGroup = (typeof administrationGroups)[number]['id']
 export const administrationSections = [
   { id: 'show-management', group: 'content', label: 'Shows', summary: 'Find, review and edit every show, past and upcoming.', href: '/my-profile/settings/admin/shows' },
   { id: 'artist-management', group: 'content', label: 'Artists', summary: 'Find, link and tidy every artist, and control release tracking.', href: '/my-profile/settings/admin/artists' },
-  { id: 'release-management', group: 'content', label: 'Releases', summary: 'Link releases to Apple Music and control automatic matching.', href: '/my-profile/settings/admin/releases' },
+  { id: 'release-management', group: 'content', label: 'Releases', summary: 'Browse tracked releases, inspect Spotify metadata and manage Apple Music links.', href: '/my-profile/settings/admin/releases' },
   { id: 'venue-management', group: 'content', label: 'Venues', summary: 'Edit venues, record alternative names and review possible duplicates.', href: '/my-profile/settings/admin/venues' },
   { id: 'group-management', group: 'content', label: 'Groups', summary: 'Review tour, festival and other groups, and remove the ones you no longer need.', href: '/my-profile/settings/admin/groups' },
   { id: 'bulk-import', group: 'content', label: 'Bulk Import', summary: 'Review and import many shows at once from a prepared package.', href: '/my-profile/settings/admin/bulk-importer' },

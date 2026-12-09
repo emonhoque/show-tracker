@@ -1,10 +1,12 @@
 /* MAINT-22: Show Management, Venue Management, Integrations & Jobs and Data Management. Theme tokens only. Layout
    follows the admin content width (the settings-admin container), not the window. */
 .admin-directory-page { display: grid; gap: 12px; min-width: 0; }
+.admin-directory-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .admin-directory-controls { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 @container settings-admin (min-width: 34rem) {
   .admin-directory-controls { grid-template-columns: minmax(0, 1fr) 12rem; align-items: end; }
 }
+.admin-show-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .admin-year-select { width: auto; min-width: 8.5rem; }
 .admin-more-filters {
   display: grid; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-card, 12px);
@@ -14,6 +16,7 @@
   .admin-more-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
 }
 .admin-entity-filter { display: grid; gap: 6px; min-width: 0; }
+.admin-entity-filter-heading { font-size: 0.875rem; font-weight: 500; line-height: 1.375; color: var(--foreground); }
 .admin-entity-filter-note { font-size: 0.8125rem; color: var(--muted-foreground); }
 .admin-entity-filter-results { display: grid; gap: 2px; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); }
 .admin-entity-filter-option { width: 100%; height: auto; min-height: 40px; justify-content: flex-start; flex-wrap: wrap; gap: 0 8px; text-align: left; white-space: normal; }

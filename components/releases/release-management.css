@@ -1,13 +1,19 @@
-/* Release Management (MAINT-21, 21E/21F). Theme tokens only; layout follows the admin content width, as Artist Management. */
+/* Release Management (MAINT-21, 21E/21F, MAINT-22 AC-04). Theme tokens only; layout follows the admin content width. */
+.release-tabs { display: grid; gap: 12px; min-width: 0; }
 .release-directory { display: grid; gap: 12px; min-width: 0; }
 .release-directory-controls { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
 @container settings-admin (min-width: 34rem) {
   .release-directory-controls { grid-template-columns: minmax(0, 1fr) 12rem; align-items: end; }
 }
+.release-catalog-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.release-artist-select { width: auto; min-width: 11rem; max-width: 100%; }
 .release-directory-count { font-size: 0.8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .release-row-title { overflow-wrap: anywhere; }
 .release-row-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; }
 .release-row-searched { font-size: 0.75rem; color: var(--muted-foreground); }
+.release-details { display: grid; gap: 14px; }
+.release-details-section { display: grid; gap: 6px; }
+.release-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.8125rem; }
 
 /* The matching panel: switch, figures, the initial search and the last run. */
 .release-matching {

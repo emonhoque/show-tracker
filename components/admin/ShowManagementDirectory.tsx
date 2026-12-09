@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { CalendarDays, ExternalLink, Layers, MapPin, MoreHorizontal, Pencil, Trash2, UserRound, X } from 'lucide-react'
+import { CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, X } from 'lucide-react'
+import { AddShowModal } from '@/components/AddShowModal'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'
 import { useShowManagement } from '@/components/ShowManagement'
@@ -23,6 +24,7 @@ import {
   countLabel, showGaps, type DirectoryShow, type ShowDirectoryPage, type ShowFlag, type ShowSort, type ShowWhen,
 } from '@/lib/admin-directories'
 import { artistPath, isTrustedArtworkUrl, venuePath } from '@/lib/entities'
+import { settingsHref } from '@/lib/settings-sections'
 import { seriesPath, showPath } from '@/lib/show-share'
 import { formatUserTime } from '@/lib/time'
 import type { Show } from '@/lib/types'
@@ -95,6 +97,8 @@ function Directory() {
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [adding, setAdding] = useState(false)
+  const [addSession, setAddSession] = useState(0)
   const [grouping, setGrouping] = useState(false)
   const [moreFilters, setMoreFilters] = useState(Boolean(filters.venue || filters.artist || filters.group))
   const [groups, setGroups] = useState<EntityOption[] | null>(null)
@@ -171,8 +175,18 @@ function Directory() {
     return next
   })
 
+  const openAddShow = () => { setAddSession((value) => value + 1); setAdding(true) }
+
   return (
     <div className="admin-directory-page">
+      <div className="admin-directory-actions">
+        <Button variant="outline" asChild>
+          <Link href={settingsHref('bulk-import')}><FileUp aria-hidden="true" />Bulk Import</Link>
+        </Button>
+        <Button type="button" onClick={openAddShow}>
+          <Plus aria-hidden="true" />Add show
+        </Button>
+      </div>
       <div className="admin-directory-controls">
         <SearchField label="Search shows" placeholder="Title, artist, venue, city or group" value={query} maxLength={100}
           onValueChange={setQuery} onClear={() => change({ q: '' })} />
@@ -180,8 +194,8 @@ function Directory() {
           {SHOW_SORTS.map((value) => <option key={value} value={value}>{SHOW_SORT_LABELS[value]}</option>)}
         </NativeSelect>
       </div>
-      <div className="admin-filter-toolbar">
-        <SegmentedControl label="When" value={filters.when} onValueChange={(when) => change({ when })}
+      <div className="admin-show-filters">
+        <SegmentedControl className="shrink-0" label="When" value={filters.when} onValueChange={(when) => change({ when })}
           options={SHOW_WHEN.map((value) => ({ value, label: SHOW_WHEN_LABELS[value] }))} />
         <NativeSelect aria-label="Year" value={filters.year} wrapperClassName="admin-year-select" onChange={(event) => change({ year: event.target.value })}>
           <option value="">Any year</option>
@@ -193,8 +207,8 @@ function Directory() {
       </div>
       {moreFilters && (
         <div id="show-more-filters" className="admin-more-filters">
-          <EntitySearchFilter label="Filter by venue" placeholder="Venue name" search={searchVenues} onChoose={(venue) => change({ venue })} />
-          <EntitySearchFilter label="Filter by artist" placeholder="Artist name" search={searchArtists} onChoose={(artist) => change({ artist })} />
+          <EntitySearchFilter label="Filter by venue" visibleLabel="Filter by venue" placeholder="Venue name" search={searchVenues} onChoose={(venue) => change({ venue })} />
+          <EntitySearchFilter label="Filter by artist" visibleLabel="Filter by artist" placeholder="Artist name" search={searchArtists} onChoose={(artist) => change({ artist })} />
           <Field label="Filter by group">
             <NativeSelect value={filters.group?.id ?? ''} disabled={!groups}
               onChange={(event) => {
@@ -240,7 +254,7 @@ function Directory() {
       {page && page.shows.length === 0 && (
         filtered
           ? <EmptyState icon={CalendarDays} title="No shows match" description="Try a different search or filter." actionLabel="Clear search and filters" onAction={clearAll} />
-          : <EmptyState icon={CalendarDays} title="No shows yet" description="Shows appear here once they are added." />
+          : <EmptyState icon={CalendarDays} title="No shows yet" description="Shows appear here once they are added." actionLabel="Add show" onAction={openAddShow} />
       )}
       {page && page.shows.length > 0 && (
         <>
@@ -257,6 +271,15 @@ function Directory() {
         </>
       )}
 
+      <AddShowModal
+        key={addSession}
+        open={adding}
+        onOpenChange={setAdding}
+        onShowAdded={() => {
+          showToast({ title: 'Show added', type: 'success', duration: 4000 })
+          reload()
+        }}
+      />
       {management.dialogs}
       <AddToGroup open={grouping} onOpenChange={setGrouping} groups={groups} showIds={[...selected]}
         onDone={(name, added) => {

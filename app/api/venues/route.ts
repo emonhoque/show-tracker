@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { searchQueryParam } from '@/lib/api-schemas'
-import { VENUE_COLUMNS, entityWriteError, venueFieldsSchema } from '@/lib/entities'
+import { VENUE_COLUMNS, entityWriteError, isMissingTableError, venueFieldsSchema } from '@/lib/entities'
 
 // Venue identities for the show editor's selector (DEC-137). Runs on the member's session: members read and create
 // venues; RLS and column grants decide. Two venues may share a name (different cities, or a renamed room); nothing
@@ -24,14 +24,22 @@ export async function GET(request: NextRequest) {
         .order('name', { ascending: true }).order('city', { ascending: true }).limit(20),
       supabase.from('venue_aliases').select('venue_id, alias').ilike('alias', pattern).order('alias', { ascending: true }).limit(20),
     ])
-    const error = byName.error ?? byAlias.error
-    if (error) {
-      console.error('Error searching venues:', error)
+    if (byName.error) {
+      console.error('Error searching venues:', byName.error)
       return NextResponse.json({ error: 'Search failed' }, { status: 500 })
+    }
+    // Alternative names only add matches: when MIG-052 is not yet applied (missing table), search answers by name
+    // alone, as it did before MAINT-22. Unrelated database or authorization errors are never swallowed.
+    if (byAlias.error) {
+      if (!isMissingTableError(byAlias.error, 'venue_aliases')) {
+        console.error('Error searching venue aliases:', byAlias.error)
+        return NextResponse.json({ error: 'Search failed' }, { status: 500 })
+      }
+      console.error('Venue alternative names unavailable; searching by name only:', byAlias.error)
     }
     const rows = (byName.data ?? []) as unknown as Array<Record<string, unknown> & { id: string }>
     const aliasOf = new Map<string, string>()
-    for (const row of (byAlias.data ?? []) as Array<{ venue_id: string; alias: string }>) {
+    for (const row of (byAlias.error ? [] : byAlias.data ?? []) as Array<{ venue_id: string; alias: string }>) {
       if (!aliasOf.has(row.venue_id)) aliasOf.set(row.venue_id, row.alias)
     }
     const missing = [...aliasOf.keys()].filter((id) => !rows.some((row) => row.id === id))

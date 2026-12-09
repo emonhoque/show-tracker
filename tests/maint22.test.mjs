@@ -52,10 +52,18 @@ registerHooks({
 globalThis.m22Client = () => ({
   from(table) {
     const rows = t().tables[table] ?? assert.fail(`unexpected table ${table}`)
-    const state = { filters: [], head: false, order: null, limit: Infinity }
+    // 'missing' answers as PostgREST does for a table that does not exist yet (a migration not applied);
+    // 'denied' answers as an authorization failure (which must never be swallowed by the missing-table fallback).
+    const missing = rows === 'missing'
+      ? { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` }
+      : rows === 'denied'
+        ? { code: '42501', message: `permission denied for table ${table}` }
+        : null
+    const state = { filters: [], head: false, order: null, limit: Infinity, range: null }
     const matches = () => {
       let list = rows.filter((row) => state.filters.every((f) => f(row)))
       if (state.order) list = [...list].sort((a, b) => (String(a[state.order.column]) < String(b[state.order.column]) ? -1 : 1) * (state.order.ascending ? 1 : -1))
+      if (state.range) return list.slice(state.range[0], state.range[1] + 1)
       return list.slice(0, state.limit)
     }
     const builder = {
@@ -68,9 +76,11 @@ globalThis.m22Client = () => ({
       },
       not(column, op, value) { assert.equal(op, 'is'); assert.equal(value, null); state.filters.push((row) => row[column] !== null && row[column] !== undefined); return builder },
       order(column, options) { state.order ??= { column, ascending: options?.ascending !== false }; return builder },
+      range(from, to) { state.range = [from, to]; return builder },
       limit(n) { state.limit = n; return builder },
       async maybeSingle() { return { data: matches()[0] ?? null, error: null } },
       then(resolve, reject) {
+        if (missing) return Promise.resolve({ data: null, error: missing }).then(resolve, reject)
         const list = matches()
         return Promise.resolve(state.head ? { data: null, count: list.length, error: null } : { data: list, error: null }).then(resolve, reject)
       },
@@ -86,6 +96,7 @@ globalThis.m22Client = () => ({
 const reset = (who = 'admin') => Object.assign(t(), { who, rpcCalls: [], tables: {}, rpc: null })
 
 const directories = await import('../lib/admin-directories.ts')
+const releaseDir = await import('../lib/release-directory.ts')
 const sections = await import('../lib/settings-sections.ts')
 const integrations = await import('../lib/admin-integrations.ts')
 const diagnostics = await import('../lib/data-diagnostics.ts')
@@ -94,6 +105,7 @@ const audit = await import('../lib/audit.ts')
 const text = await import('../lib/artwork/text.ts')
 const showDirectoryRoute = await import('../app/api/shows/directory/route.ts')
 const venueDirectoryRoute = await import('../app/api/venues/directory/route.ts')
+const releaseDirectoryRoute = await import('../app/api/releases/directory/route.ts')
 const aliasRoute = await import('../app/api/venues/[id]/aliases/route.ts')
 const mergeRoute = await import('../app/api/venues/merge/route.ts')
 const integrationsRoute = await import('../app/api/admin/integrations/route.ts')
@@ -146,7 +158,7 @@ test('22A/22B directory queries: strict, bounded, and only known filters and sor
   for (const bad of [{ limit: '101' }, { limit: '0' }, { offset: '-1' }, { flag: 'everything' }, { sort: 'random' }, { when: 'later' }, { venue_id: 'nope' }, { extra: '1' }, { q: 'x'.repeat(101) }]) {
     assert.ok(!ok(directories.showDirectoryQuery, bad), JSON.stringify(bad))
   }
-  assert.ok(ok(directories.venueDirectoryQuery, { q: 'sinc', filter: 'duplicates', sort: 'shows' }))
+  assert.ok(ok(directories.venueDirectoryQuery, { q: 'lant', filter: 'duplicates', sort: 'shows' }))
   for (const bad of [{ filter: 'all' }, { sort: 'size' }, { limit: '500' }, { view: 'duplicates' }]) assert.ok(!ok(directories.venueDirectoryQuery, bad))
   assert.ok(!ok(directories.aliasBody, { alias: '   ' }))
   assert.ok(!ok(directories.aliasBody, { alias: 'x'.repeat(201) }))
@@ -263,10 +275,30 @@ test('22B venue search: another name finds its venue, marked with the name it ma
     { id: V2, name: 'Harborview Rock Club', city: 'Boston', address: null, image_url: null, shows: [{ count: 9 }] },
   ]
   t().tables.venue_aliases = [{ venue_id: V1, alias: 'The Lant' }]
-  const found = await (await venuesRoute.GET(req('/api/venues?q=sinc'))).json()
+  const found = await (await venuesRoute.GET(req('/api/venues?q=lant'))).json()
   assert.deepEqual(found.venues.map((v) => [v.name, v.show_count, v.matched_alias ?? null]), [['Lanternworks Hall', 4, null]], 'a name match is not marked as an alias')
-  const byAlias = await (await venuesRoute.GET(req('/api/venues?q=the sin'))).json()
+  const byAlias = await (await venuesRoute.GET(req('/api/venues?q=the lan'))).json()
   assert.deepEqual(byAlias.venues.map((v) => [v.name, v.matched_alias]), [['Lanternworks Hall', 'The Lant']])
+})
+
+test('22B rollout order: before MIG-052 is applied, venue search and the Bulk Import review work by name as before, without swallowing real DB/auth errors', async () => {
+  reset()
+  t().tables.venues = [{ id: V1, name: 'Lanternworks Hall', city: 'Lakeport', address: null, image_url: null, shows: [{ count: 4 }] }]
+  t().tables.venue_aliases = 'missing'
+  const quiet = console.error
+  console.error = () => {}
+  try {
+    const response = await venuesRoute.GET(req('/api/venues?q=lant'))
+    assert.equal(response.status, 200, 'the venue search in the show editor keeps working without the new table')
+    assert.deepEqual((await response.json()).venues.map((v) => [v.name, v.show_count, v.matched_alias ?? null]), [['Lanternworks Hall', 4, null]])
+
+    t().tables.venue_aliases = 'denied'
+    const deniedResponse = await venuesRoute.GET(req('/api/venues?q=lant'))
+    assert.equal(deniedResponse.status, 500, 'an unrelated DB or authorization error is never silently swallowed')
+  } finally { console.error = quiet }
+  const resolve = source('app/api/show-import/admin/resolve/route.ts')
+  const read = resolve.slice(resolve.indexOf('async function readVenues'), resolve.indexOf('async function readVenues') + 1200)
+  assert.match(read, /from\('venue_aliases'\)[\s\S]*?isMissingTableError/, 'the import review falls back only on a missing table, never swallowing other errors')
 })
 
 test('22B Bulk Import: another name of one venue in the same city is a suggestion to confirm, never automatic', () => {
@@ -352,7 +384,7 @@ test('22C route: read only, built from existing records, configuration as boolea
   assert.match(code, /Boolean\(process\.env\.DISCORD_BOT_API_URL\)/)
   // No runner, schedule or backfill is started from Integrations & Jobs: the only actions are the existing Apple matching ones.
   const page = source('components/admin/IntegrationsJobs.tsx')
-  assert.doesNotMatch(page, /\/api\/cron\/|\/api\/badges\/backfill|method: 'PATCH'|cron\.schedule/)
+  assert.doesNotMatch(page, /\/api\/cron\/|\/api\/badges\/backfill|cron\.schedule/)
   assert.match(page, /'\/api\/releases\/apple-music\/matching'/)
 })
 
@@ -441,4 +473,113 @@ test('records: the seven export fixtures were captured before and after in all t
   for (const side of ['before', 'after']) for (const id of ids) for (const format of ['portrait', 'square', 'story']) {
     assert.ok(existsSync(new URL(`.local/maint-22/screenshots/export/${side}/${id}-${format}.png`, root)), `${side}/${id}-${format}`)
   }
+})
+
+// ---- AC-04 generalized Release Management ----------------------------------------------------------------------------------
+
+test('AC-04 release catalog route: auth, bounded filters, Spotify visibility, metadata inconsistencies and zero Apple requirement', async () => {
+  for (const [who, status] of [['anonymous', 401], ['member', 403]]) {
+    reset(who)
+    assert.equal((await releaseDirectoryRoute.GET(req('/api/releases/directory'))).status, status)
+    assert.deepEqual(t().rpcCalls, [])
+  }
+  reset('admin')
+  for (const bad of ['type=podcast', 'year=26', 'artist_id=nope', 'sort=random', 'limit=101', 'issues=maybe']) {
+    assert.equal((await releaseDirectoryRoute.GET(req(`/api/releases/directory?${bad}`))).status, 400, bad)
+  }
+
+  const A1 = '0d220000-0000-4000-8000-000000000a01'
+  const A2 = '0d220000-0000-4000-8000-000000000a02'
+  const SP1 = 'AAAAAAAAAAAAAAAAAAAA01'
+  const SP2 = 'BBBBBBBBBBBBBBBBBBBB02'
+  const SP3 = 'CCCCCCCCCCCCCCCCCCCC03'
+  const REL1 = '0d220000-0000-4000-8000-000000000b01'
+  const REL2 = '0d220000-0000-4000-8000-000000000b02'
+  const REL3 = '0d220000-0000-4000-8000-000000000b03'
+
+  t().tables.artists = [
+    { id: A1, slug: 'stellan', artist_name: 'Stellan', disambiguation: null, spotify_id: SP1, spotify_url: `https://open.spotify.com/artist/${SP1}`, is_active: true, last_checked: '2026-12-08T10:00:00Z' },
+    { id: A2, slug: 'motive-nine', artist_name: 'Motive Nine', disambiguation: 'Boston', spotify_id: SP2, spotify_url: `https://open.spotify.com/artist/${SP2}`, is_active: false, last_checked: '2026-11-20T10:00:00Z' },
+  ]
+  t().tables.releases = [
+    {
+      id: REL1, artist_id: A1, spotify_id: 'SPOTIFYRELEASE00000001', name: 'Harbor Echoes', release_type: 'album',
+      release_date: '2026-11-15', spotify_url: 'https://open.spotify.com/album/SPOTIFYRELEASE00000001',
+      image_url: 'https://i.scdn.co/image/ab67616d0000b2730001', total_tracks: 10, created_at: '2026-11-16T00:00:00Z',
+      artists: [{ id: SP1, name: 'Stellan' }, { id: SP2, name: 'Motive Nine' }],
+      apple_music_id: null, apple_music_url: null, apple_music_kind: null,
+    },
+    {
+      id: REL2, artist_id: A2, spotify_id: 'SPOTIFYRELEASE00000002', name: 'Lantern Dawn', release_type: 'single',
+      release_date: '2025-07-04', spotify_url: 'https://open.spotify.com/album/SPOTIFYRELEASE00000002',
+      image_url: null, total_tracks: null, created_at: '2025-07-05T00:00:00Z',
+      artists: [{ id: SP2, name: 'Motive Nine' }, { id: SP3, name: 'Guest Act' }],
+      apple_music_id: '12345678', apple_music_url: 'https://music.apple.com/us/album/lantern-dawn/12345678', apple_music_kind: 'album',
+    },
+    {
+      id: REL3, artist_id: A1, spotify_id: 'SPOTIFYRELEASE00000003', name: 'Meridian Nights', release_type: 'ep',
+      release_date: '2026-03-01', spotify_url: 'https://open.spotify.com/album/SPOTIFYRELEASE00000003',
+      image_url: 'https://i.scdn.co/image/ab67616d0000b2730003', total_tracks: 4, created_at: '2026-03-02T00:00:00Z',
+      artists: [{ id: SP1, name: 'Stellan' }],
+      apple_music_id: null, apple_music_url: null, apple_music_kind: null,
+    },
+  ]
+
+  const allRes = await releaseDirectoryRoute.GET(req('/api/releases/directory?limit=2&offset=0'))
+  assert.equal(allRes.status, 200)
+  const allData = await allRes.json()
+  assert.equal(allData.total, 3)
+  assert.equal(allData.total_all, 3)
+  assert.equal(allData.releases.length, 2, 'paged to limit')
+  assert.deepEqual(allData.releases.map((r) => r.id), [REL1, REL3], 'newest release date first, including releases without Apple Music')
+  assert.deepEqual(allData.releases[0].inconsistencies, [], 'missing Apple Music is never flagged as an inconsistency')
+  assert.deepEqual(allData.years, ['2026', '2025'])
+  assert.deepEqual(allData.type_counts, { all: 3, album: 1, single: 1, ep: 1, compilation: 0 })
+  assert.equal(allData.inconsistency_total, 1, 'only REL2 has metadata notes')
+  assert.equal(allData.spotify.tracked_artists, 1)
+  assert.equal(allData.spotify.newest_check, '2026-12-08T10:00:00Z')
+
+  // Collaboration filtering: filtering by A2 matches REL2 (owner) AND REL1 (credited collaboration).
+  const byA2 = await (await releaseDirectoryRoute.GET(req(`/api/releases/directory?artist_id=${A2}`))).json()
+  assert.deepEqual(byA2.releases.map((r) => r.id), [REL1, REL2])
+
+  // Search by credited artist, Spotify ID, and release type / year.
+  const bySearch = await (await releaseDirectoryRoute.GET(req('/api/releases/directory?search=Guest%20Act'))).json()
+  assert.deepEqual(bySearch.releases.map((r) => r.id), [REL2])
+  const bySpotifyId = await (await releaseDirectoryRoute.GET(req('/api/releases/directory?search=SPOTIFYRELEASE00000003'))).json()
+  assert.deepEqual(bySpotifyId.releases.map((r) => r.id), [REL3])
+  const byYear = await (await releaseDirectoryRoute.GET(req('/api/releases/directory?year=2026&type=ep'))).json()
+  assert.deepEqual(byYear.releases.map((r) => r.id), [REL3])
+  const issuesOnly = await (await releaseDirectoryRoute.GET(req('/api/releases/directory?issues=only'))).json()
+  assert.deepEqual(issuesOnly.releases.map((r) => r.id), [REL2])
+  assert.ok(issuesOnly.releases[0].inconsistencies.includes('owner_untracked'))
+  assert.ok(issuesOnly.releases[0].inconsistencies.includes('missing_artwork'))
+  assert.ok(issuesOnly.releases[0].inconsistencies.includes('missing_track_count'))
+  assert.ok(issuesOnly.releases[0].inconsistencies.includes('unlinked_credits'))
+
+  // Client-safe module sanity check.
+  assert.equal(releaseDir.isSpotifyAlbumUrl('https://open.spotify.com/album/SPOTIFYRELEASE00000001'), true)
+  assert.equal(releaseDir.isSpotifyAlbumUrl('https://evil.example/album/SPOTIFYRELEASE00000001'), false)
+})
+
+test('AC-04 UI & operational split: ReleaseManagement tabs, Integrations & Jobs controls, Data Management link', () => {
+  const rm = source('components/releases/ReleaseManagement.tsx')
+  assert.match(rm, /<Tabs value=\{tab\}/)
+  assert.match(rm, /<TabsTrigger value="catalog">Catalog<\/TabsTrigger>/)
+  assert.match(rm, /<TabsTrigger value="spotify">Spotify<\/TabsTrigger>/)
+  assert.match(rm, /<TabsTrigger value="apple-music">Apple Music<\/TabsTrigger>/)
+  assert.match(rm, /\/api\/releases\/directory/)
+  assert.match(rm, /\/api\/releases\/apple-music/)
+  assert.doesNotMatch(rm, /method:\s*'(POST|PATCH|DELETE)'[^}]*\/api\/releases\/directory/)
+
+  const ij = source('components/admin/IntegrationsJobs.tsx')
+  assert.match(ij, /method:\s*'PATCH'/)
+  assert.match(ij, /runAction\('run'\)/)
+  assert.match(ij, /runAction\('retry_failed'\)/)
+  assert.match(ij, /ProgressBar/)
+  assert.match(ij, /Shared Apple budget/)
+  assert.match(ij, /Schedule pace/)
+
+  const dm = source('components/admin/DataManagement.tsx')
+  assert.match(dm, /\/my-profile\/settings\/admin\/releases\?tab=spotify/)
 })
