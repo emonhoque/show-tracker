@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Check, Monitor, Moon, RotateCcw, Sun, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/form'
@@ -38,8 +38,20 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
   const [saveFailed, setSaveFailed] = useState(false)
   const groupName = useId()
   const disabled = saving || accountStatus === 'loading'
+  // The groups are disabled while a choice saves, which drops keyboard focus to the page. It goes back to the control
+  // in use, so arrow keys keep moving through the choices.
+  const rootRef = useRef<HTMLDivElement>(null)
+  const inUse = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (saving) return
+    const control = inUse.current
+    inUse.current = null
+    if (control && document.activeElement === document.body) control.focus({ preventScroll: true })
+  }, [saving])
 
   async function changePreferences(patch: Partial<ThemePreferences>) {
+    inUse.current = rootRef.current?.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
     setSaving(true)
     setSaveFailed(false)
     setSaveFailed(!(await savePreferences(patch)))
@@ -139,7 +151,7 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
   )
 
   return (
-    <div aria-busy={saving} className="appearance" data-variant={variant}>
+    <div ref={rootRef} aria-busy={saving} className="appearance" data-variant={variant}>
       <div className="appearance-header">
         <h2 id={headingId} className="appearance-heading" tabIndex={-1}>Appearance</h2>
         <p className="appearance-status" role="status">

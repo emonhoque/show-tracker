@@ -308,6 +308,32 @@ test('the dialog: appearance first, then six steps; Back and Continue, progress,
   })
 })
 
+test('the appearance choices keep keyboard focus while a choice saves', async (t) => {
+  await withDom(async ({ window, doc, render, settle }) => {
+    const { ThemeProvider } = await import('../components/ThemeProvider.tsx')
+    const { AppearancePicker } = await import('../components/AppearancePicker.tsx')
+    const saved = { theme_id: 'monochrome', appearance_mode: 'system' }
+    let finishSave
+    t.mock.method(globalThis, 'fetch', (url, init) => (init?.method === 'PATCH'
+      ? new Promise((resolve) => { finishSave = () => resolve(json(200, { ...saved, ...JSON.parse(init.body) })) })
+      : Promise.resolve(json(200, saved))))
+    window.matchMedia ??= () => ({ matches: false, addEventListener() {}, removeEventListener() {} })
+    await render(createElement(ThemeProvider, { initialPreferences: saved }, createElement(AppearancePicker, { variant: 'compact' })))
+    const choice = doc.querySelector('input[type="radio"][value="crimson"]')
+    choice.focus()
+    await act(async () => choice.click())
+    assert.ok(choice.closest('fieldset').disabled, 'the group is disabled while saving')
+    // A browser moves focus off a control that becomes disabled; jsdom does not, so do it as the browser would.
+    const elsewhere = doc.body.appendChild(doc.createElement('button'))
+    elsewhere.focus()
+    elsewhere.remove()
+    assert.equal(doc.activeElement, doc.body)
+    await act(async () => finishSave())
+    await settle()
+    assert.equal(doc.activeElement, choice, 'focus returns to the control in use')
+  })
+})
+
 test('the dialog: a member who chose their look during setup starts at the welcome step', async () => {
   const { WelcomeIntroduction } = await import('../components/introduction/WelcomeIntroduction.tsx')
   await withDom(async ({ render, dialog }) => {

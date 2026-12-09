@@ -851,7 +851,7 @@ export function UiKit() {
         <ResponsiveFrame
           name="introduction"
           title="One-time introduction"
-          description="MAINT-16. The shared sized dialog: centred from 640px, the full-screen sheet below it. Open any step; Skip, Back and Continue work; the last step embeds the compact appearance picker."
+          description="MAINT-16. The shared sized dialog: centred from 640px, the full-screen sheet below it. Open any step; Skip, Back and Continue work; the first step embeds the compact appearance picker."
           height={760}
         />
         <ResponsiveFrame
