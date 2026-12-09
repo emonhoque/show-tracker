@@ -1910,7 +1910,7 @@ const settingsPage = async () => { if (window.location.pathname === '/') window.
 const memberProfile = { ...profile, username: 'fixture', bio: 'Synthetic bio.' }
 const adminProfile = { ...memberProfile, is_admin: true }
 const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/profile/expense-visibility': json({ show_expenses_by_default: false }) })
-const adminHrefs = ['/my-profile/settings/admin/registration', '/my-profile/settings/admin/invitations', '/my-profile/settings/admin/badges', '/my-profile/settings/admin/audit']
+const adminHrefs = ['/my-profile/settings/admin/registration', '/my-profile/settings/admin/invitations', '/my-profile/settings/admin/badges', '/my-profile/settings/admin/bulk-importer', '/my-profile/settings/admin/audit']
 
 const categoryLinks = (view) => [...view.container.querySelectorAll('.settings-nav-link')].map((link) => link.dataset.section)
 const visibleHeadings = (view) => [...view.container.querySelectorAll('h2')].filter((heading) => !heading.closest('[hidden]')).map((heading) => heading.textContent)
@@ -1987,7 +1987,7 @@ test('Settings: the canonical Account includes identity, read-only community row
 })
 
 test('Integrated administration pages authorize on the server before returning management components', async () => {
-  for (const path of ['app/my-profile/settings/admin/page.tsx', 'app/my-profile/settings/admin/registration/page.tsx', 'app/my-profile/settings/admin/invitations/page.tsx', 'app/my-profile/settings/admin/badges/page.tsx', 'app/my-profile/settings/admin/audit/page.tsx', 'app/my-profile/settings/registration/page.tsx', 'app/my-profile/invitations/admin/page.tsx', 'app/my-profile/badges/admin/page.tsx']) {
+  for (const path of ['app/my-profile/settings/admin/page.tsx', 'app/my-profile/settings/admin/registration/page.tsx', 'app/my-profile/settings/admin/invitations/page.tsx', 'app/my-profile/settings/admin/badges/page.tsx', 'app/my-profile/settings/admin/bulk-importer/page.tsx', 'app/my-profile/settings/admin/audit/page.tsx', 'app/my-profile/settings/registration/page.tsx', 'app/my-profile/invitations/admin/page.tsx', 'app/my-profile/badges/admin/page.tsx']) {
     const Page = (await import(new URL(path, root).href)).default
     for (const status of [401, 403]) {
       globalThis.routeStatesAccess = { ok: false, response: { status } }
@@ -2044,7 +2044,7 @@ test('Settings: Administration is one mobile directory row or one desktop disclo
       if (who.is_admin) {
         await follow(view, category('administration'))
         assert.equal(view.window.location.pathname, '/my-profile/settings/admin')
-        assert.equal(view.container.querySelectorAll('.settings-rows > li').length, 4)
+        assert.equal(view.container.querySelectorAll('.settings-rows > li').length, 5)
         await follow(view, 'a.settings-back')
         assert.equal(view.window.location.pathname, '/my-profile/settings')
       }
@@ -2288,7 +2288,7 @@ test('Account: global sign-out decisions are confirmed explicitly and pending re
 
 test('Settings routes: all canonical paths round-trip; legacy redirects preserve repeated legitimate query values', async () => {
   const { settingsHref, settingsSectionFromPath, settingsRedirectHref } = await import(new URL('lib/settings-sections.ts', root).href)
-  const mapping = [[null, '/my-profile/settings'], ['account', '/my-profile/settings/account'], ['appearance', '/my-profile/settings/appearance'], ['privacy', '/my-profile/settings/privacy'], ['administration', '/my-profile/settings/admin'], ['registration', '/my-profile/settings/admin/registration'], ['invitations', '/my-profile/settings/admin/invitations'], ['secret-badges', '/my-profile/settings/admin/badges'], ['audit-log', '/my-profile/settings/admin/audit']]
+  const mapping = [[null, '/my-profile/settings'], ['account', '/my-profile/settings/account'], ['appearance', '/my-profile/settings/appearance'], ['privacy', '/my-profile/settings/privacy'], ['administration', '/my-profile/settings/admin'], ['registration', '/my-profile/settings/admin/registration'], ['invitations', '/my-profile/settings/admin/invitations'], ['secret-badges', '/my-profile/settings/admin/badges'], ['bulk-import', '/my-profile/settings/admin/bulk-importer'], ['audit-log', '/my-profile/settings/admin/audit']]
   for (const [id, path] of mapping) {
     assert.equal(settingsHref(id), path)
     assert.equal(settingsSectionFromPath(path), id)
@@ -2313,7 +2313,7 @@ test('Settings workspace: normal and administrative path changes retain the shel
     await type(view, view.container.querySelector('#settings-bio'), 'Retain through canonical paths')
     const shell = view.container.querySelector('.settings')
     await view.click('Administration')
-    for (const id of ['privacy', 'registration', 'invitations', 'secret-badges', 'audit-log', 'appearance', 'account']) {
+    for (const id of ['privacy', 'registration', 'invitations', 'secret-badges', 'bulk-import', 'audit-log', 'appearance', 'account']) {
       await follow(view, category(id))
       assert.equal(view.container.querySelector('.settings'), shell)
       assert.equal(view.container.querySelector('#settings-bio').value, 'Retain through canonical paths')

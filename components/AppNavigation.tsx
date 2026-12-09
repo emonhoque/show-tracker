@@ -39,7 +39,7 @@ export function AppNavigation({ member, copyrightYear, children }: {
         <div className="min-w-0 flex-1">{children}</div>
         <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground">
           <p className="font-semibold">Show Tracker</p>
-          <p>EDM Adoption Clinic · © {copyrightYear}</p>
+          <p>EDM Adoption Clinic · {copyrightYear}</p>
         </footer>
         <MobileNavigation pathname={pathname} />
       </div>

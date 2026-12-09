@@ -21,6 +21,7 @@ import { auditLogChecks } from '../helpers/audit-log.mjs'
 import { badgeRedesignChecks } from '../helpers/badge-redesign.mjs'
 import { maint15DatabaseChecks } from '../helpers/maint15-database.mjs'
 import { introductionDatabaseChecks } from '../helpers/introduction-database.mjs'
+import { showImportDatabaseChecks } from '../helpers/show-import-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -1213,8 +1214,10 @@ const BADGE_REDESIGN = '20261207230000_badge_redesign.sql'
 const MAINT15 = ['20261208120000_release_credits.sql', '20261208130000_badge_date_corrections.sql', '20261208140000_entity_slugs.sql']
 // MAINT-16 (MIG-044): prepared locally, not applied to hosted V2 and not pinned.
 const MAINT16 = '20261208150000_member_introduction.sql'
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16]
-ok('the badge redesign, MAINT-15 and MAINT-16 migrations follow the immutable chain in order',
+// MAINT-17 (MIG-045): prepared locally, not applied to hosted V2 and not pinned.
+const MAINT17 = '20261208170000_show_import.sql'
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17]
+ok('the badge redesign, MAINT-15, MAINT-16 and MAINT-17 migrations follow the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -2129,6 +2132,33 @@ ok('the MAINT-15 upgrade changes no award, RSVP, release or lineup row, no entit
       prefsAfter.every((r) => r.introduction_claimed_at === null))
 }
 
+// MAINT-17 (MIG-045) on the upgraded database: all or nothing, refuses a second run, and changes no existing row
+// (shows, artists, venues, groups, lineups and the audit log keep exactly their rows).
+{
+  const sql = readFileSync(join(dir, MAINT17), 'utf8')
+  const dataDigest = async () => JSON.stringify((await U.query(`select
+    (select md5(coalesce(string_agg(s::text, '|' order by s.id), '')) from public.shows s) shows,
+    (select md5(coalesce(string_agg(a::text, '|' order by a.id), '')) from public.artists a) artists,
+    (select md5(coalesce(string_agg(v::text, '|' order by v.id), '')) from public.venues v) venues,
+    (select md5(coalesce(string_agg(g::text, '|' order by g.id), '')) from public.show_series g) groups,
+    (select md5(coalesce(string_agg(l::text, '|' order by l.id), '')) from public.show_lineup l) lineup,
+    (select count(*) from private.audit_changes) audit`)).rows[0])
+  const dataBefore = await dataDigest()
+  const schema = await fingerprint(U, SCHEMA_DIGEST)
+  let aborted = false
+  try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
+  await U.exec('rollback').catch(() => {})
+  ok(`a failure at the end of ${MAINT17} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
+  try { await U.exec(sql); ok(`apply ${MAINT17} to the upgraded database (history included)`, true) }
+  catch (e) { ok(`apply ${MAINT17} to the upgraded database (history included)`, false, e.message); throw e }
+  const applied = await fingerprint(U, SCHEMA_DIGEST)
+  let rerun = ''
+  try { await U.exec(sql) } catch (e) { rerun = e.message }
+  await U.exec('rollback').catch(() => {})
+  ok(`running ${MAINT17} a second time is refused and changes nothing`, /already exists/.test(rerun) && await fingerprint(U, SCHEMA_DIGEST) === applied, rerun)
+  ok('the MAINT-17 upgrade changes no show, artist, venue, group or lineup row and records no audit change', await dataDigest() === dataBefore)
+}
+
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2195,6 +2225,13 @@ await introduction.exec(STUBS)
 for (const file of files) await introduction.exec(readFileSync(join(dir, file), 'utf8'))
 await introductionDatabaseChecks(introduction, ok)
 await introduction.close()
+
+console.log('MAINT-17: bulk show import (MIG-045)')
+const showImport = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showImport.exec(STUBS)
+for (const file of files) await showImport.exec(readFileSync(join(dir, file), 'utf8'))
+await showImportDatabaseChecks(showImport, ok)
+await showImport.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

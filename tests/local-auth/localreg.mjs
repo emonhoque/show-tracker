@@ -154,7 +154,13 @@ const ROUTINES = {
     // MAINT-15 (MIG-041, MIG-043): release association reads and slug resolution, under the member's own RLS.
     'public.release_feed(date)', 'public.artist_releases(uuid, date)', 'public.resolve_entity_slug(text, text)',
     // MAINT-16 (MIG-044): the member's own one-time introduction claim.
-    'public.claim_introduction()'],
+    'public.claim_introduction()',
+    // MAINT-17 (MIG-045): bulk show import. Each refuses anyone but an administrator; the private ones are reachable only
+    // from run_show_import (the private schema is not exposed), and import_name_key only normalizes its argument.
+    'public.begin_show_import(uuid, text, integer, text[])', 'public.record_show_import_poster(uuid, text, text)', 'public.show_import_status(uuid)',
+    'public.release_show_import_posters(uuid)', 'public.run_show_import(uuid, text, jsonb)', 'private.claim_show_import(uuid, text)',
+    'private.complete_show_import(uuid, jsonb)', 'private.import_duplicate_kind(text, text, uuid, text, text, text[], text, text, uuid, text, text, text[])',
+    'private.import_name_key(text)'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)',
@@ -297,7 +303,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_input_epoch', 'private.registration_policy', 'private.registration_policy_audit']))
+    JSON.stringify(['private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_input_epoch', 'private.registration_policy', 'private.registration_policy_audit', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -1060,6 +1066,40 @@ rec('LR-83', 'one-time introduction between real sessions (MIG-044): of eight si
   introAnswered(burstA) && introWins(burstA) === 1 && introAnswered(burstM) && introWins(burstM) === 1 && introAgain.status === 200 && introAgain.json === false &&
   introOther.status === 200 && introOther.json?.length === 0 && introClear.status >= 400 && introAnon.status >= 400 && introServer.status >= 400 && introKept === '2',
   `rows before ${rowBeforeA}/${rowBeforeM}, wins ${introWins(burstA)}/${introWins(burstM)}, again ${introAgain.json}, other ${introOther.json?.length}, clear ${introClear.status}, anon ${introAnon.status}, server ${introServer.status}, kept ${introKept}`)
+
+// MAINT-17 (MIG-045): bulk import through the real Data API. Two operations of the same approved batch run at the same
+// moment from two sign-ins of one administrator: exactly one creates the show, the other waits on the import lock and
+// returns the first result. Members, anonymous and secret-key callers are refused; nothing is left behind.
+psql(`insert into public.app_admins (user_id) values ('${siA.id}')`)
+const IMPORT_DIGEST = 'f'.repeat(64)
+const importBatch = {
+  venues: [{ key: 'v', create: { name: 'Import Fixture Hall', city: 'Boston', address: null } }],
+  artists: [{ key: 'a', create: { name: 'Import Fixture Band', disambiguation: null, spotify_id: null, spotify_url: null, image_url: null } }],
+  groups: [],
+  shows: [{ import_id: 's1', date: '2027-03-03', venue: 'v', group: null, poster: null, separate: [],
+    show: { title: 'Import Fixture Night', date_time: '2027-03-04T00:00:00.000Z', time_local: '19:00', venue: 'Import Fixture Hall', city: 'Boston', ticket_url: null, ticket_provider: null, notes: null },
+    lineup: [{ artist: 'a', name: 'Import Fixture Band', position: 'Headliner' }] }],
+}
+const importOps = [crypto.randomUUID(), crypto.randomUUID()]
+const importBegin = await Promise.all(importOps.map((id, i) => rpc('begin_show_import', { p_id: id, p_digest: IMPORT_DIGEST, p_show_count: 1, p_posters: [] }, [siA.token, siA2.token][i])))
+const importRuns = await Promise.all(importOps.map((id, i) => rpc('run_show_import', { p_id: id, p_digest: IMPORT_DIGEST, p_batch: importBatch }, [siA.token, siA2.token][i])))
+const importShows = rows("select id from public.shows where title = 'Import Fixture Night'")
+const importMember = await rpc('run_show_import', { p_id: crypto.randomUUID(), p_digest: IMPORT_DIGEST, p_batch: importBatch }, uM.token)
+const importMemberBegin = await rpc('begin_show_import', { p_id: crypto.randomUUID(), p_digest: IMPORT_DIGEST, p_show_count: 1, p_posters: [] }, uM.token)
+const importAnon = await rpc('run_show_import', { p_id: crypto.randomUUID(), p_digest: IMPORT_DIGEST, p_batch: importBatch })
+const importServer = await serverRpc('begin_show_import', { p_id: crypto.randomUUID(), p_digest: IMPORT_DIGEST, p_show_count: 1, p_posters: [] })
+const importTable = await rest('/show_imports?select=*', { token: siA.token })
+const importAudit = psql(`select count(*) from private.audit_changes where entity_type = 'show_import'`)
+const importRsvps = psql(`select count(*) from public.rsvps r join public.shows s on s.id = r.show_id where s.title = 'Import Fixture Night'`)
+rec('LR-84', 'bulk import between real sessions (MIG-045): two simultaneous runs of the same approved batch create the show once and both report the same result; members, anonymous and secret-key callers are refused; the operation table is unreachable; one audit summary, no RSVP',
+  importBegin.every((r) => r.status === 200 && r.json?.status === 'pending') && importRuns.every((r) => r.status === 200 && r.json?.status === 'completed') &&
+  importShows.length === 1 && importRuns.every((r) => r.json?.shows?.[0]?.id === importShows[0].id) &&
+  importRuns.filter((r) => r.json?.replayed === true).length === 1 &&
+  importMember.status === 403 && importMemberBegin.status === 403 && importAnon.status === 401 && importServer.status >= 400 &&
+  importTable.status >= 400 && importAudit === '1' && importRsvps === '0',
+  `begin ${importBegin.map((r) => r.status).join('/')}, runs ${importRuns.map((r) => `${r.status} ${r.json?.replayed ?? ''}`).join('/')}, shows ${importShows.length}, member ${importMember.status}/${importMemberBegin.status}, anon ${importAnon.status}, server ${importServer.status}, table ${importTable.status}, audit ${importAudit}, rsvps ${importRsvps}`)
+psql(`delete from public.shows where title = 'Import Fixture Night'; delete from public.artists where artist_name = 'Import Fixture Band';
+  delete from public.venues where name = 'Import Fixture Hall'; delete from private.show_imports; delete from public.app_admins where user_id = '${siA.id}';`)
 
 // Hold the exact transaction until PostgreSQL confirms the competing Data API session is blocked.
 async function atBadgeWriteBoundary(change, competing, finish = 'commit') {

@@ -10,11 +10,11 @@ import { getTicketProvider } from '@/lib/ticket-providers'
 
 export const AUDIT_RECORDS = [
   ['show', 'Shows'], ['group', 'Groups'], ['artist', 'Artists'], ['venue', 'Venues'], ['secret_badge', 'Secret badges'],
-  ['badge_backfill', 'Badge backfills'],
+  ['badge_backfill', 'Badge backfills'], ['show_import', 'Bulk imports'],
 ] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
-export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill'
+export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -54,7 +54,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
   from: day.optional(),
@@ -98,10 +98,12 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
   },
   // Counts only: no member or award is named (MAINT-12 §11.2).
   badge_backfill: { members: 'Members evaluated', awards: 'Awards added', failures: 'Members that failed' },
+  // Counts only: the created records are listed as their own changes in the same event (MAINT-17).
+  show_import: { shows: 'Shows created', venues: 'Venues created', artists: 'Artists created', groups: 'Groups created', posters: 'Posters stored' },
 }
 const NOUN: Record<AuditEntityType, string> = {
   show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge',
-  badge_backfill: 'badge backfill',
+  badge_backfill: 'badge backfill', show_import: 'bulk import',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
@@ -145,6 +147,18 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     return { title: event.summary.label, detail: importCounts(event.summary), kind: 'import' }
   }
   const of = (type: AuditEntityType) => event.changes.filter((change) => change.entity_type === type)
+  const bulk = of('show_import')[0]
+  if (bulk) {
+    const count = (field: string) => Number((bulk.changes[field] as { to?: number } | undefined)?.to ?? 0)
+    const created = [['venues', 'venue'], ['artists', 'artist'], ['groups', 'group']].filter(([field]) => count(field) > 0)
+      .map(([field, one]) => `${plural(count(field), one)}`)
+    return {
+      title: `Bulk imported ${plural(count('shows'), 'show')}`,
+      detail: [created.length ? `New: ${created.join(', ')}` : 'No new venues, artists or groups',
+        ...(count('posters') ? [`${plural(count('posters'), 'poster')} stored`] : [])].join(' · '),
+      kind: 'created',
+    }
+  }
   const shows = of('show')
   const lineups = of('lineup')
   const records = new Set(event.changes.map(recordKey))
