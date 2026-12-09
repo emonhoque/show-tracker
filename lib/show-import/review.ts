@@ -136,11 +136,10 @@ export type Resolution =
   | { mode: 'existing'; id: string }
   /**
    * Create a record. For an artist, `spotify` says whether the package's Spotify ID is kept (false: an explicit "no Spotify
-   * profile"). For a group, `override` marks the administrator's deliberate choice to create it for every show that names it,
-   * whatever the cities; without it a group is created only where the proposal rule holds (MAINT-18A).
+   * profile"). A new group is created only while it qualifies under the grouping rule (MAINT-18A).
    */
-  | { mode: 'new'; spotify?: boolean; override?: boolean }
-  /** Groups only (MAINT-18A): no group. The show keeps its title, including an advertised tour name. */
+  | { mode: 'new'; spotify?: boolean }
+  /** Groups only (MAINT-18A): keep the shows separate. Each show keeps its title, including an advertised tour name. */
   | { mode: 'none' }
   /**
    * Artists only (MAINT-18): create the artist with the Spotify profile the administrator chose in review. The name and
@@ -215,26 +214,36 @@ export function initialEntityState(manifest: ImportManifest, kind: EntityKind, r
     return state(null, null, NO_MATCH_NOTE)
   }
 
-  const candidates = kind === 'venue' ? resolved.venues[ref] ?? [] : resolved.groups[ref] ?? []
-  const exact = candidates.filter((c) => c.reason === 'exact')
-  const noun = kind === 'venue' ? 'venue' : 'group'
-  if (earlierTwin) return state(null, { mode: 'same', ref: earlierTwin }, `Another ${noun} in this package has the same name.`)
-  if (exact.length === 1) {
-    if (kind === 'group') {
-      const crossCity = crossCityJoin(manifest, ref, (exact[0] as Candidate<ExistingGroup>).stats)
-      if (crossCity) return state(null, null, crossCity)
-    }
-    return state(null, { mode: 'existing', id: exact[0].id }, `A ${noun} with this name${kind === 'venue' ? ' and city' : ''} exists: confirm it is the same one.`)
-  }
-  if (candidates.length) return state(null, null, `Similar ${noun}s exist. Choose one or create a new ${noun}.`)
   if (kind === 'group') {
-    // MAINT-18A: the importer proposes a group only where the rule holds; the administrator approves it. Otherwise no group.
-    const analysis = analyzeGroup(manifestGroupInput(manifest, ref))
-    return analysis.qualifying.length
-      ? state(null, { mode: 'new' }, groupProposalNote(analysis))
-      : state({ mode: 'none' }, null, groupNoneNote(analysis))
+    if (earlierTwin) return state(null, { mode: 'same', ref: earlierTwin }, 'Another group in this package has the same name.')
+    return initialGroupState(manifest, ref, resolved.groups[ref] ?? [], state)
   }
+  const candidates = resolved.venues[ref] ?? []
+  const exact = candidates.filter((c) => c.reason === 'exact')
+  if (earlierTwin) return state(null, { mode: 'same', ref: earlierTwin }, 'Another venue in this package has the same name.')
+  if (exact.length === 1) return state(null, { mode: 'existing', id: exact[0].id }, 'A venue with this name and city exists: confirm it is the same one.')
+  if (candidates.length) return state(null, null, 'Similar venues exist. Choose one or create a new venue.')
   return state({ mode: 'new' }, null, null)
+}
+
+/**
+ * MAINT-18A, simplified at owner acceptance. A group that qualifies is proposed (create it, keep the shows separate, or use
+ * an existing group); one that does not qualify starts as "no group" and needs no decision. An existing group is offered
+ * only where it applies (see `existingGroupApplies`).
+ */
+function initialGroupState(manifest: ImportManifest, ref: string, candidates: readonly Candidate<ExistingGroup>[],
+  state: (resolution: Resolution | null, suggestion: Resolution | null, note: string | null) => EntityState): EntityState {
+  const input = manifestGroupInput(manifest, ref)
+  const analysis = analyzeGroup(input)
+  const usable = applicableGroups(input, candidates)
+  const exact = usable.filter((c) => c.reason === 'exact')
+  if (exact.length === 1) return state(null, { mode: 'existing', id: exact[0].id }, 'A group with this name exists: confirm it is the same one.')
+  if (analysis.qualifies) {
+    return usable.length
+      ? state(null, null, `${groupProposalNote(analysis)} Similar groups exist: use one, create a new group, or keep the shows separate.`)
+      : state(null, { mode: 'new' }, groupProposalNote(analysis))
+  }
+  return state({ mode: 'none' }, null, groupNoneNote(analysis))
 }
 
 function listOf(manifest: ImportManifest, kind: EntityKind): ReadonlyArray<{ ref: string }> {
@@ -399,63 +408,79 @@ export function effectiveArtist(ctx: Pick<ReviewContext, 'manifest' | 'entities'
 
 // ---- Groups (MAINT-18A) ---------------------------------------------------------------------------------------------------
 //
-// A tour name on a flyer is not a reason to create a group. The importer PROPOSES a relationship and the administrator
-// approves it before anything is created:
-//   tour      two or more confirmed shows in the SAME city; each city that qualifies on its own gets its own group
-//   festival  two or more confirmed days (one group; a single festival day is not grouped)
+// Simplified at owner acceptance (supersedes per-city splitting, partial city grouping and importer cross-city overrides).
+// A tour name on a flyer is not a reason to create a group. The importer PROPOSES a group and the administrator approves it:
+//   tour      two or more shows, ALL in the same city. Stops in more than one city: no group at all (nothing is split
+//             into city groups or partly grouped). A lone stop: no group.
+//   festival  two or more days (one group; a single festival day is not grouped)
 //   other     two or more shows of a relationship the source states (a lone show is not grouped)
-// Shows in different cities are never grouped automatically; an existing group is never altered; the administrator may
-// deliberately create or join a group anyway (`override`), which the review labels as theirs.
+// A group that does not qualify starts as "no group" and needs no decision. Shows in different cities are grouped by hand
+// (Add/Edit Show, Group Management), never by the importer. An existing group is never altered.
 
-export interface GroupBucket { key: string; label: string; imports: string[]; dates: string[] }
 export interface GroupAnalysis {
   type: 'tour' | 'festival' | 'other'
   name: string
   total: number
-  buckets: GroupBucket[]
-  /** The buckets that satisfy the proposal rule on their own. */
-  qualifying: GroupBucket[]
+  /** The distinct cities of the shows, as written (first spelling of each). */
+  cities: string[]
+  dates: string[]
+  /** A show without a usable city. A tour with one cannot be shown to be in a single city. */
+  unknownCity: boolean
+  qualifies: boolean
 }
 export interface GroupInputShow { import_id: string; date: string; city: string }
 export interface GroupInput { name: string; type: GroupAnalysis['type']; shows: GroupInputShow[] }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const shortDate = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1] ?? date.slice(5, 7)} ${Number(date.slice(8, 10))}`
+const cityKey = (city: string) => cityAttendanceKey({ city: city.trim() })
 
-/** Buckets a group's shows and applies the rule. A tour is bucketed by city, a festival or other group as one. */
+/** Applies the rule: two or more shows, and for a tour every show in one known city. */
 export function analyzeGroup(input: GroupInput): GroupAnalysis {
-  const buckets: GroupBucket[] = []
+  const keys = new Set<string>()
+  const cities: string[] = []
+  let unknownCity = false
   for (const show of input.shows) {
-    const city = show.city.trim()
-    const key = input.type === 'tour' ? cityAttendanceKey({ city }) ?? `unknown:${show.import_id}` : 'all'
-    const label = input.type === 'tour' ? city || 'an unknown city' : 'all dates'
-    const bucket = buckets.find((b) => b.key === key) ?? (buckets[buckets.push({ key, label, imports: [], dates: [] }) - 1])
-    bucket.imports.push(show.import_id)
-    bucket.dates.push(show.date)
+    const key = cityKey(show.city)
+    if (!key) { unknownCity = true; continue }
+    if (!keys.has(key)) { keys.add(key); cities.push(show.city.trim()) }
   }
-  return { type: input.type, name: input.name, total: input.shows.length, buckets, qualifying: buckets.filter((b) => b.imports.length >= 2 && !b.key.startsWith('unknown:')) }
+  const total = input.shows.length
+  const qualifies = total >= 2 && (input.type !== 'tour' || (!unknownCity && keys.size === 1))
+  return { type: input.type, name: input.name, total, cities, dates: input.shows.map((show) => show.date), unknownCity, qualifies }
 }
 
-const dates = (bucket: GroupBucket) => bucket.dates.slice().sort().map(shortDate).join(', ')
-const stops = (n: number) => `${n} stop${n === 1 ? '' : 's'}`
+const dateList = (analysis: GroupAnalysis) => analysis.dates.slice().sort().map(shortDate).join(', ')
 
 export function groupProposalNote(analysis: GroupAnalysis): string {
-  if (analysis.type !== 'tour') return `Proposed: ${analysis.total} shows (${dates(analysis.buckets[0])}).`
-  if (analysis.qualifying.length === 1) {
-    const [one] = analysis.qualifying
-    const left = analysis.total - one.imports.length
-    return `Proposed: ${stops(one.imports.length)} in ${one.label} (${dates(one)}).${left ? ` The other ${left === 1 ? 'stop is' : 'stops are'} in a different city and ${left === 1 ? 'is' : 'are'} not grouped.` : ''}`
-  }
-  return `Proposed as separate groups, one per city: ${analysis.qualifying.map((b) => `${b.label} (${b.imports.length})`).join(', ')}. Stops in any other city are not grouped.`
+  return analysis.type === 'tour'
+    ? `Proposed: ${analysis.total} stops in ${analysis.cities[0]} (${dateList(analysis)}).`
+    : `Proposed: ${analysis.total} shows (${dateList(analysis)}).`
 }
 
 export function groupNoneNote(analysis: GroupAnalysis): string {
-  if (analysis.type === 'tour') {
-    return analysis.total <= 1
-      ? `Not grouped: only one stop, in ${analysis.buckets[0]?.label ?? 'one city'}. The tour name stays in the show title.`
-      : `Not grouped: no city has two or more stops (${analysis.buckets.map((b) => b.label).join(', ')}). The tour name stays in the show titles.`
-  }
-  return `Not grouped: ${analysis.total <= 1 ? 'only one date' : 'fewer than two shows'}. The name stays in the show title.`
+  if (analysis.type !== 'tour') return `Not grouped: ${analysis.total <= 1 ? 'only one date' : 'fewer than two shows'}. The name stays in the show title.`
+  if (analysis.total <= 1) return `Not grouped: only one stop${analysis.cities[0] ? `, in ${analysis.cities[0]}` : ''}. The tour name stays in the show title.`
+  if (analysis.cities.length > 1) return `Not grouped: the stops are in different cities (${analysis.cities.join(', ')}). The tour name stays in the show titles. To group them anyway, use Edit Show after the import.`
+  return 'Not grouped: a stop has no city, so the stops cannot be shown to be in one city. The tour name stays in the show titles.'
+}
+
+/**
+ * Whether an existing group can take these shows. Festival and "other" groups: always (an existing group is the
+ * administrator's choice). A tour: only when the package shows and the shows the group already holds are all in one city.
+ * Without stored figures (an older resolve response) the group is offered, as before.
+ */
+export function existingGroupApplies(input: GroupInput, stats: ExistingGroup['stats'] | undefined): boolean {
+  if (input.type !== 'tour') return true
+  const keys = new Set(input.shows.map((show) => cityKey(show.city) ?? `unknown:${show.import_id}`))
+  if (keys.size > 1 || [...keys].some((key) => key.startsWith('unknown:'))) return false
+  if (!stats || stats.count === 0) return true
+  return stats.cities.every((city) => { const key = cityKey(city); return key !== null && (keys.size === 0 || keys.has(key)) })
+}
+
+/** The existing groups offered for a package group: those that apply (see `existingGroupApplies`). */
+export function applicableGroups<T extends Candidate<ExistingGroup>>(input: GroupInput, candidates: readonly T[]): T[] {
+  return candidates.filter((candidate) => existingGroupApplies(input, candidate.stats))
 }
 
 /** The package shows that name a group, as the analysis input; the package's own venue cities (the starting view). */
@@ -466,16 +491,6 @@ function manifestGroupInput(manifest: ImportManifest, ref: string): GroupInput {
     // A same-name twin ref will be merged into this one with "Same as", so its shows count here too.
     shows: manifest.shows.filter((show) => show.group === ref || (show.group && packageTwins(manifest, 'group', ref).includes(show.group))).map((show) => ({ import_id: show.import_id, date: show.date, city: manifest.venues.find((v) => v.ref === show.venue)?.city ?? '' })),
   }
-}
-
-/** For an existing group that holds shows only in other cities than the package group's: a warning, never a suggestion. */
-function crossCityJoin(manifest: ImportManifest, ref: string, stats: ExistingGroup['stats']): string | null {
-  const input = manifestGroupInput(manifest, ref)
-  if (!stats || stats.count === 0 || input.type !== 'tour') return null
-  const mine = new Set(input.shows.map((show) => cityAttendanceKey({ city: show.city })))
-  const stored = stats.cities.map((city) => cityAttendanceKey({ city }))
-  if (stored.some((city) => mine.has(city))) return null
-  return `A group with this name exists, but its ${stats.count} show${stats.count === 1 ? ' is' : 's are'} in ${stats.cities.join(', ')}, not ${[...new Set(input.shows.map((s) => s.city))].join(', ') || 'the same city'}. Join it only if that is intentional.`
 }
 
 /** The current drafts that name a group (following "same as"), with the city each will store. */
@@ -493,9 +508,8 @@ export type PlannedGroupRef = { key: string; id: string } | { key: string; creat
 
 /**
  * The group a selected show joins in the approved batch, or null for none. An existing group is the administrator's
- * choice and is kept as chosen. A new group is created only where the proposal rule holds among the SELECTED shows (a
- * partial selection never leaves a lone show in a new group), city by city for a tour, with the city in the name when
- * several cities each qualify. An override creates one group for every selected show that names it.
+ * choice and is kept as chosen. A new group is created only while the rule holds for the SELECTED shows: a partial
+ * selection never leaves a lone show in a new group, and a tour whose selected stops span cities is not grouped.
  */
 export function planGroup(ctx: Pick<ReviewContext, 'manifest' | 'resolved' | 'entities' | 'shows'>, show: ShowDraft): PlannedGroupRef | null {
   if (!show.group) return null
@@ -503,16 +517,9 @@ export function planGroup(ctx: Pick<ReviewContext, 'manifest' | 'resolved' | 'en
   const resolution = entity?.resolution
   if (!entity || !resolution || resolution.mode === 'none') return null
   if (resolution.mode === 'existing') return { key: entity.ref, id: resolution.id }
+  if (resolution.mode !== 'new' || !analyzeGroup(groupInput(ctx, entity.ref, true)).qualifies) return null
   const source = (ctx.manifest.groups ?? []).find((g) => g.ref === entity.ref)!
-  const create = { type: source.type, description: source.description?.trim() || null }
-  if (resolution.mode === 'new' && resolution.override) return { key: entity.ref, create: { name: source.name.trim(), ...create } }
-  const analysis = analyzeGroup(groupInput(ctx, entity.ref, true))
-  const bucket = analysis.qualifying.find((b) => b.imports.includes(show.import_id))
-  if (!bucket) return null
-  if (analysis.type !== 'tour' || analysis.qualifying.length === 1) return { key: entity.ref, create: { name: source.name.trim(), ...create } }
-  const index = analysis.qualifying.indexOf(bucket)
-  const suffix = ` (${bucket.label})`
-  return { key: `${entity.ref.slice(0, 58)}.c${index + 1}`, create: { name: `${source.name.trim().slice(0, 120 - suffix.length)}${suffix}`, ...create } }
+  return { key: entity.ref, create: { name: source.name.trim(), type: source.type, description: source.description?.trim() || null } }
 }
 
 interface DuplicateKey { date: string; title: string; time: string; venueId: string | null; venue: string; city: string; artists: Set<string> }

@@ -12,7 +12,7 @@ import { SUGGESTION_LIMITS, type SuggestionQueue } from '@/lib/spotify-suggestio
 import { ArtistSpotify } from './ArtistSpotify'
 import type { ImportManifest } from '@/lib/show-import/contract'
 import {
-  analyzeGroup, canonicalEntity, entityKey, groupInput, groupNoneNote, groupProposalNote, packageTwins, remainingWithoutSpotify, spotifyChoiceConflict,
+  analyzeGroup, applicableGroups, canonicalEntity, entityKey, groupInput, groupNoneNote, groupProposalNote, packageTwins, remainingWithoutSpotify, spotifyChoiceConflict,
   type Candidate, type EntityKind, type EntityState, type ExistingArtist, type ExistingGroup, type ExistingVenue, type Resolution, type ResolveResult, type ShowDraft,
 } from '@/lib/show-import/review'
 
@@ -24,7 +24,7 @@ function encode(resolution: Resolution | null): string {
   if (!resolution) return ''
   if (resolution.mode === 'existing') return `existing:${resolution.id}`
   if (resolution.mode === 'same') return `same:${resolution.ref}`
-  if (resolution.mode === 'new') return resolution.override ? 'new-all' : resolution.spotify ? 'new-spotify' : 'new'
+  if (resolution.mode === 'new') return resolution.spotify ? 'new-spotify' : 'new'
   if (resolution.mode === 'none') return 'none'
   if (resolution.mode === 'spotify') return `spotify:${resolution.spotify_id}`
   return 'unlinked'
@@ -34,7 +34,6 @@ function decode(value: string): Resolution | null {
   if (value.startsWith('existing:')) return { mode: 'existing', id: value.slice(9) }
   if (value.startsWith('same:')) return { mode: 'same', ref: value.slice(5) }
   if (value === 'new-spotify') return { mode: 'new', spotify: true }
-  if (value === 'new-all') return { mode: 'new', override: true }
   if (value === 'none') return { mode: 'none' }
   if (value === 'new') return { mode: 'new', spotify: false }
   if (value === 'unlinked') return { mode: 'unlinked' }
@@ -160,8 +159,13 @@ function EntityRow({ row, manifest, resolved, entities, shows, queue, onResolve,
 }) {
   const id = useId()
   const state = entities.get(entityKey(row.kind, row.ref))
+  // A group is judged on all the package shows that name it, as they are now (the batch re-checks the selected ones);
+  // only existing groups that apply are offered (MAINT-18A).
+  const groupShows = row.kind === 'group' ? groupInput({ manifest, resolved, entities, shows }, row.ref, false) : null
+  const group = groupShows ? analyzeGroup(groupShows) : null
   const candidates: AnyCandidate[] = row.kind === 'venue' ? resolved.venues[row.ref] ?? []
-    : row.kind === 'group' ? resolved.groups[row.ref] ?? [] : resolved.artists[row.ref]?.candidates ?? []
+    : groupShows ? applicableGroups(groupShows, resolved.groups[row.ref] ?? [])
+    : resolved.artists[row.ref]?.candidates ?? []
   const spotify = row.kind === 'artist' ? resolved.artists[row.ref]?.spotify ?? null : null
   const hasSpotify = row.kind === 'artist' && Boolean(manifest.artists.find((a) => a.ref === row.ref)?.spotify_id)
   const twins = packageTwins(manifest, row.kind, row.ref)
@@ -181,9 +185,9 @@ function EntityRow({ row, manifest, resolved, entities, shows, queue, onResolve,
         {row.detail ? `${row.detail} · ` : ''}{row.uses} show{row.uses === 1 ? '' : 's'}
         {spotify?.state === 'verified' ? ` · Spotify: ${spotify.name}` : spotify?.state === 'missing' ? ' · not found on Spotify' : ''}
       </p>
-      {state?.note && <p className="import-note">{state.note}</p>}
-      {row.kind === 'group' && (
-        <GroupProposal row={row} manifest={manifest} resolved={resolved} entities={entities} shows={shows} resolution={state?.resolution ?? null}
+      {state?.note && row.kind !== 'group' && <p className="import-note">{state.note}</p>}
+      {group && (
+        <GroupProposal row={row} analysis={group} offersExisting={candidates.length > 0} resolution={state?.resolution ?? null}
           onResolve={(resolution) => onResolve('group', row.ref, resolution)} />
       )}
       <label className="sr-only" htmlFor={`${id}-choice`}>Decision for {noun} {row.name}</label>
@@ -206,13 +210,16 @@ function EntityRow({ row, manifest, resolved, entities, shows, queue, onResolve,
             ))}
           </optgroup>
         )}
-        <optgroup label={`Create a new ${noun}`}>
-          {hasSpotify && <option value="new-spotify">New {noun} with the package&apos;s Spotify ID</option>}
-          {state?.resolution?.mode === 'spotify' && <option value={`spotify:${state.resolution.spotify_id}`}>New artist with the Spotify profile {state.resolution.name}</option>}
-          <option value="new">{row.kind === 'artist' ? 'New artist without a Spotify profile' : row.kind === 'group' ? 'New group where it qualifies (proposed)' : `New ${noun}`}</option>
-          {row.kind === 'group' && <option value="new-all">New group for all its shows, whatever the city</option>}
-        </optgroup>
-        {row.kind === 'group' && <option value="none">No group (keep the name in the show titles)</option>}
+        {row.kind === 'group' ? (
+          (group?.qualifies || state?.resolution?.mode === 'new') && <option value="new">Create group</option>
+        ) : (
+          <optgroup label={`Create a new ${noun}`}>
+            {hasSpotify && <option value="new-spotify">New {noun} with the package&apos;s Spotify ID</option>}
+            {state?.resolution?.mode === 'spotify' && <option value={`spotify:${state.resolution.spotify_id}`}>New artist with the Spotify profile {state.resolution.name}</option>}
+            <option value="new">{row.kind === 'artist' ? 'New artist without a Spotify profile' : `New ${noun}`}</option>
+          </optgroup>
+        )}
+        {row.kind === 'group' && <option value="none">Keep shows separate (no group)</option>}
         {twins.length > 0 && (
           <optgroup label="Same as another package entry">
             {twins.map((ref) => <option key={ref} value={`same:${ref}`}>Same as “{twinName(ref)}” ({ref})</option>)}
@@ -297,43 +304,37 @@ function ExistingSearch({ kind, name, onPick }: { kind: EntityKind; name: string
 }
 
 /**
- * The grouping rule for one package group, in words (MAINT-18A). The importer proposes; the administrator decides. A lone
- * stop is not grouped, and creating a group for it anyway, or across cities, is the administrator's deliberate override.
+ * The grouping rule for one package group, in words (MAINT-18A, simplified at owner acceptance). A qualifying group is a
+ * proposal: create it, keep the shows separate, or use an existing group. One that does not qualify is not grouped and
+ * needs no decision; shows in different cities are grouped by hand in Edit Show, never here.
  */
-function GroupProposal({ row, manifest, resolved, entities, shows, resolution, onResolve }: {
+function GroupProposal({ row, analysis, offersExisting, resolution, onResolve }: {
   row: Row
-  manifest: ImportManifest
-  resolved: ResolveResult
-  entities: ReadonlyMap<string, EntityState>
-  shows: readonly ShowDraft[]
+  analysis: ReturnType<typeof analyzeGroup>
+  offersExisting: boolean
   resolution: Resolution | null
   onResolve: (resolution: Resolution | null) => void
 }) {
-  const analysis = analyzeGroup(groupInput({ manifest, resolved, entities, shows }, row.ref, false))
   if (analysis.total === 0) return <p className="import-muted">No show in this package uses this group.</p>
-  const where = analysis.buckets.map((bucket) => `${bucket.label} ${bucket.imports.length}`).join(' · ')
-  const override = resolution?.mode === 'new' && resolution.override
+  if (resolution?.mode === 'existing' || resolution?.mode === 'same') return null
+  if (!analysis.qualifies) {
+    if (!offersExisting || resolution?.mode === 'none') return <p className="import-note">{groupNoneNote(analysis)}</p>
+    return <p className="import-muted">An existing group in the same city can take {analysis.total === 1 ? 'this show' : 'these shows'}: choose it below, or keep {analysis.total === 1 ? 'it' : 'them'} separate.</p>
+  }
   return (
     <div className="import-group-rule">
-      <p className="import-muted">{analysis.type === 'tour' ? `Stops by city: ${where}.` : `${analysis.total} show${analysis.total === 1 ? '' : 's'}.`}</p>
-      {resolution?.mode === 'none' && (
-        <>
-          <p className="import-note">{groupNoneNote(analysis)}</p>
-          <div className="import-actions">
-            <Button variant="outline" size="sm" aria-label={`Create the group ${row.name} anyway`} onClick={() => onResolve({ mode: 'new', override: true })}>Create the group anyway</Button>
-          </div>
-        </>
-      )}
-      {resolution?.mode === 'new' && (
-        <>
-          {override
-            ? <p className="import-muted"><Badge variant="info">Your choice</Badge> One group for all {analysis.total} show{analysis.total === 1 ? '' : 's'}{analysis.type === 'tour' && analysis.buckets.length > 1 ? `, across ${analysis.buckets.length} cities` : ''}. This is not the automatic proposal.</p>
-            : <p className="import-muted">{analysis.qualifying.length ? groupProposalNote(analysis) : groupNoneNote(analysis)}</p>}
-          <div className="import-actions">
-            <Button variant="outline" size="sm" aria-label={`Do not group ${row.name}`} onClick={() => onResolve({ mode: 'none' })}>Don’t group</Button>
-          </div>
-        </>
-      )}
+      <p className="import-muted">
+        {groupProposalNote(analysis)}{' '}
+        {resolution?.mode === 'new' ? 'The group will be created.' : resolution?.mode === 'none' ? 'The shows stay separate.' : 'Create the group, keep the shows separate, or use an existing group.'}
+      </p>
+      <div className="import-actions">
+        {resolution?.mode !== 'new' && (
+          <Button variant="outline" size="sm" aria-label={`Create the group ${row.name}`} onClick={() => onResolve({ mode: 'new' })}>Create group</Button>
+        )}
+        {resolution?.mode !== 'none' && (
+          <Button variant="outline" size="sm" aria-label={`Keep the shows of ${row.name} separate`} onClick={() => onResolve({ mode: 'none' })}>Keep shows separate</Button>
+        )}
+      </div>
     </div>
   )
 }

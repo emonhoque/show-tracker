@@ -77,9 +77,9 @@ export const artistSchema = z.strictObject({
 export const groupSchema = z.strictObject({
   ref,
   name: z.string().max(200).describe('Tour or festival name as the source writes it.'),
-  type: z.enum(GROUP_TYPES).describe('tour: two or more shows of one tour in the same city; festival: two or more days of one festival (each day is its own show); other: a relationship the source states between two or more shows, such as a residency.'),
+  type: z.enum(GROUP_TYPES).describe('tour: two or more shows of one tour, all in the same city (never for stops in different cities); festival: two or more days of one festival (each day is its own show); other: a relationship the source states between two or more shows, such as a residency.'),
   description: nullableText(2000, 'Optional short description from the source.'),
-}).describe('A proposed group of two or more shows: a tour in one city, a multi-day festival, or a stated relationship. Never for a lone show. The administrator approves it during review.')
+}).describe('A proposed group of two or more shows: a tour whose shows are all in one city, a multi-day festival, or a stated relationship. Never for a lone show. The administrator approves it during review.')
 
 export const lineupEntrySchema = z.strictObject({
   artist: ref.describe('The ref of an entry in "artists".'),
@@ -95,7 +95,7 @@ export const showSchema = z.strictObject({
     .describe('Eastern start (24-hour HH:MM). Use advertised doors when there is no distinct show time. Null only when no reliable time can be established.'),
   venue: ref.describe('The ref of an entry in "venues".'),
   lineup: z.array(lineupEntrySchema).max(IMPORT_LIMITS.lineup).describe('Every performer confirmed for this specific show, in billing order, headliners first. May be empty when none is confirmed.'),
-  group: ref.nullable().optional().describe('The ref of an entry in "groups" only when the show qualifies: one of two or more shows of the same tour in the same city, or one of two or more days of a festival. Omit or null for a lone tour stop, a single festival day, or stops in different cities; keep an advertised tour name in the title instead.'),
+  group: ref.nullable().optional().describe('The ref of an entry in "groups" only when the show qualifies: one of two or more shows of the same tour that are all in the same city, or one of two or more days of a festival. Omit or null for a lone tour stop, a single festival day, or any stop of a tour whose stops are in more than one city; keep an advertised tour name in the title instead.'),
   ticket_url: nullableText(2048, 'Ticket page address (http or https) when the source gives one.'),
   ticket_provider: z.enum(TICKET_PROVIDERS.map(({ key }) => key) as [string, ...string[]]).nullable().optional()
     .describe('Ticketing company, only when certain: ' + TICKET_PROVIDERS.map(({ key, name }) => `${key} (${name})`).join(', ') + '.'),

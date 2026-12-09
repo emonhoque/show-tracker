@@ -681,11 +681,12 @@ const planned = (f) => Object.fromEntries(f.shows.map((show) => [show.import_id,
 const groupNames = (f) => review.plannedEntities(f, f.shows.filter((s) => s.selected)).groups.map((g) => g.create?.name ?? g.id)
 const T = 'tour'
 
-test('18A one stop of a tour is not grouped: it keeps the tour name in its title and no group is proposed', () => {
+test('18A one stop of a tour is not grouped: it keeps the tour name in its title and needs no decision', () => {
   const f = groupFixture([['s1', 'Boston', '2027-02-12', T]])
-  assert.deepEqual(groupState(f).resolution, { mode: 'none' })
+  assert.deepEqual(groupState(f).resolution, { mode: 'none' }, 'no group, decided without the administrator')
   assert.equal(groupState(f).suggestion, null)
   assert.match(groupState(f).note, /Not grouped: only one stop, in Boston\. The tour name stays in the show title\./)
+  assert.equal(review.assessShow(f, f.shows[0]).issues.some((i) => /Group: choose/.test(i.message)), false, 'the show does not wait for a decision')
   assert.deepEqual(planned(f), { s1: null })
   assert.deepEqual(groupNames(f), [])
   const batch = review.buildBatch(f, new Map())
@@ -697,45 +698,53 @@ test('18A one stop of a tour is not grouped: it keeps the tour name in its title
   assert.equal(summary.notGrouped.length, 1)
 })
 
-test('18A two confirmed stops in the same city are a proposed group the administrator approves', () => {
+test('18A two stops in the same city are a proposed group: create it or keep the shows separate', () => {
   const f = groupFixture([['s1', 'Boston', '2027-03-31', T], ['s2', 'Boston', '2027-04-01', T]])
   assert.equal(groupState(f).resolution, null, 'a proposal is not created until approved')
   assert.deepEqual(groupState(f).suggestion, { mode: 'new' })
   assert.match(groupState(f).note, /Proposed: 2 stops in Boston \(Mar 31, Apr 1\)\./)
   assert.equal(review.assessShow(f, f.shows[0]).issues.some((i) => /Group: choose/.test(i.message)), true, 'the show waits for the decision')
   accept(f)
-  assert.deepEqual(groupNames(f), ['Electric Helix Tour'], 'one city: the plain tour name')
-  const batch = review.buildBatch(f, new Map())
-  assert.deepEqual(batch.shows.map((s) => s.group), ['tour', 'tour'])
+  assert.deepEqual(groupNames(f), ['Electric Helix Tour'])
+  assert.deepEqual(review.buildBatch(f, new Map()).shows.map((s) => s.group), ['tour', 'tour'])
+  f.entities.set(review.entityKey('group', 'tour'), { ...groupState(f), resolution: { mode: 'none' } })
+  assert.deepEqual(groupNames(f), [], 'keep the shows separate')
+  assert.deepEqual(review.buildBatch(f, new Map()).shows.map((s) => s.group), [null, null])
 })
 
-test('18A different cities are never grouped by default, and a lone stop elsewhere stays out of a city\'s group', () => {
+test('18A a tour with stops in more than one city is not grouped at all: never split, never partly grouped', async () => {
   let f = groupFixture([['s1', 'Boston', '2027-03-31', T], ['s2', 'New York', '2027-04-02', T]])
-  assert.deepEqual(groupState(f).resolution, { mode: 'none' }, 'one Boston and one New York stop: no group')
-  assert.match(groupState(f).note, /no city has two or more stops \(Boston, New York\)/)
+  assert.deepEqual(groupState(f).resolution, { mode: 'none' }, 'one Boston and one New York stop: no group, no decision')
+  assert.match(groupState(f).note, /Not grouped: the stops are in different cities \(Boston, New York\)\..*Edit Show/)
   f = groupFixture([['s1', 'Boston', '2027-03-31', T], ['s2', 'Boston', '2027-04-01', T], ['s3', 'New York', '2027-04-02', T]])
-  assert.match(groupState(f).note, /2 stops in Boston.*The other stop is in a different city and is not grouped/)
-  accept(f)
-  assert.deepEqual(planned(f).s3, null, 'the New York stop is not silently put in the Boston group')
-  assert.deepEqual(groupNames(f), ['Electric Helix Tour'], 'two Boston stops and one New York stop: the Boston group only')
-  assert.deepEqual(review.buildBatch(f, new Map()).shows.map((s) => s.group), ['tour', 'tour', null])
-})
-
-test('18A several cities that each qualify get their own city-named groups, never the first or largest city only', async () => {
-  const f = groupFixture([['b1', 'Boston', '2027-03-31', T], ['b2', 'Boston', '2027-04-01', T],
+  assert.deepEqual(groupState(f).resolution, { mode: 'none' }, 'two Boston stops do not make a Boston group while New York is in the tour')
+  assert.equal(groupState(f).suggestion, null)
+  assert.deepEqual(planned(f), { s1: null, s2: null, s3: null })
+  f = groupFixture([['b1', 'Boston', '2027-03-31', T], ['b2', 'Boston', '2027-04-01', T],
     ['n1', 'New York', '2027-04-03', T], ['n2', 'New York', '2027-04-04', T], ['n3', 'New York', '2027-04-05', T], ['c1', 'Chicago', '2027-04-07', T]])
-  assert.match(groupState(f).note, /separate groups, one per city: Boston \(2\), New York \(3\)/)
-  accept(f)
-  assert.deepEqual(groupNames(f), ['Electric Helix Tour (Boston)', 'Electric Helix Tour (New York)'])
+  assert.deepEqual(groupState(f).resolution, { mode: 'none' }, 'several cities that each have two stops: still one decision, no group')
   const batch = review.buildBatch(f, new Map())
-  const byShow = Object.fromEntries(batch.shows.map((s) => [s.import_id, s.group]))
-  assert.equal(byShow.b1, byShow.b2); assert.equal(byShow.n1, byShow.n2); assert.equal(byShow.n2, byShow.n3)
-  assert.notEqual(byShow.b1, byShow.n1)
-  assert.equal(byShow.c1, null, 'the single Chicago stop is not grouped')
-  assert.deepEqual(batch.groups.map((g) => g.key).sort(), [byShow.b1, byShow.n1].sort())
+  assert.deepEqual(batch.groups, [])
+  assert.ok(batch.shows.every((s) => s.group === null))
   const prepared = await batchServer.prepareBatch(globalThis.m18Client(), { venues: batch.venues, artists: batch.artists, groups: batch.groups, shows: batch.shows })
   assert.equal(prepared.ok, true, prepared.error)
-  assert.deepEqual(prepared.batch.payload.groups.map((g) => g.create.name).sort(), ['Electric Helix Tour (Boston)', 'Electric Helix Tour (New York)'])
+  assert.deepEqual(prepared.batch.payload.groups, [])
+})
+
+test('18A there is no cross-city override: "create" on stops in different cities creates nothing', () => {
+  const f = groupFixture([['s1', 'Boston', '2027-03-31', T], ['s2', 'New York', '2027-04-02', T]])
+  f.entities.set(review.entityKey('group', 'tour'), { ...groupState(f), resolution: { mode: 'new' } })
+  assert.deepEqual(groupNames(f), [])
+  assert.deepEqual(review.buildBatch(f, new Map()).shows.map((s) => s.group), [null, null])
+  assert.deepEqual(Object.keys(review.analyzeGroup(review.groupInput(f, 'tour', true))).sort(), ['cities', 'dates', 'name', 'qualifies', 'total', 'type', 'unknownCity'], 'no per-city buckets remain')
+})
+
+test('18A a package whose tour plays more than one city is not proposed, even when the other city is deselected', () => {
+  const f = groupFixture([['s1', 'Boston', '2027-03-31', T], ['s2', 'Boston', '2027-04-01', T], ['s3', 'New York', '2027-04-02', T]])
+  f.shows[2].selected = false
+  assert.deepEqual(groupState(f).resolution, { mode: 'none' })
+  assert.equal(review.analyzeGroup(review.groupInput(f, 'tour', false)).qualifies, false, 'the review judges the whole package')
+  assert.deepEqual(groupNames(f), [], 'nothing is created; the owner groups the Boston nights by hand if wanted')
 })
 
 test('18A a partial selection never leaves a lone show in a new group', () => {
@@ -744,6 +753,13 @@ test('18A a partial selection never leaves a lone show in a new group', () => {
   f.shows[1].selected = false
   assert.deepEqual(planned(f).s1, null, 'only one selected stop is not grouped')
   assert.deepEqual(review.buildBatch(f, new Map()).groups, [])
+})
+
+test('18A a stop with no city cannot be shown to be in one city, so the tour is not grouped', () => {
+  const input = { name: 'X', type: 'tour', shows: [{ import_id: 'a', date: '2027-03-31', city: 'Boston' }, { import_id: 'b', date: '2027-04-01', city: '' }] }
+  const analysis = review.analyzeGroup(input)
+  assert.equal(analysis.qualifies, false)
+  assert.match(review.groupNoneNote(analysis), /has no city/)
 })
 
 test('18A festivals: two or more days are a proposed group, one day is not; "other" needs two shows', () => {
@@ -758,39 +774,31 @@ test('18A festivals: two or more days are a proposed group, one day is not; "oth
   f = groupFixture([['r1', 'Boston', '2027-06-12', T]], { type: 'other' })
   assert.deepEqual(groupState(f).resolution, { mode: 'none' })
   f = groupFixture([['r1', 'Boston', '2027-06-12', T], ['r2', 'Cambridge', '2027-06-19', T]], { type: 'other' })
-  assert.deepEqual(groupState(f).suggestion, { mode: 'new' }, 'a stated relationship is not a tour: it is not bucketed by city')
+  assert.deepEqual(groupState(f).suggestion, { mode: 'new' }, 'a stated relationship is not a tour: the city rule is for tours')
 })
 
-test('18A the administrator can deliberately group anyway: a lone stop or all cities, labelled as an override', () => {
-  const f = groupFixture([['s1', 'Boston', '2027-03-31', T], ['s2', 'New York', '2027-04-02', T]])
-  const key = review.entityKey('group', 'tour')
-  f.entities.set(key, { ...groupState(f), resolution: { mode: 'new', override: true } })
-  assert.deepEqual(groupNames(f), ['Electric Helix Tour'])
-  assert.deepEqual(review.buildBatch(f, new Map()).shows.map((s) => s.group), ['tour', 'tour'], 'cross-city grouping is allowed when intentional')
-  f.shows[1].selected = false
-  assert.deepEqual(groupNames(f), ['Electric Helix Tour'], 'a single-show group is allowed when the administrator insists')
-  assert.equal(groupState(f).resolution.override, true)
-  assert.notDeepEqual(groupState(f).resolution, { mode: 'new' }, 'an override is distinguishable from the automatic proposal')
-})
-
-test('18A an existing group is the administrator\'s choice and is kept as chosen; the importer never alters one', () => {
+test('18A an existing group the administrator chose is kept as chosen; the importer never alters one', () => {
   const EXISTING = { id: '0c000000-0000-4000-8000-000000000c01', name: 'Electric Helix Tour', type: 'tour', slug: 'electric-helix-tour' }
-  const f = groupFixture([['s1', 'Boston', '2027-03-31', T], ['s2', 'New York', '2027-04-02', T]], { existing: [EXISTING] })
+  const f = groupFixture([['s1', 'Boston', '2027-03-31', T], ['s2', 'Boston', '2027-04-01', T]], { existing: [EXISTING] })
   f.entities.set(review.entityKey('group', 'tour'), { ...groupState(f), resolution: { mode: 'existing', id: EXISTING.id } })
-  assert.deepEqual(review.buildBatch(f, new Map()).shows.map((s) => s.group), ['tour', 'tour'], 'manual cross-city association is preserved')
-  assert.deepEqual(review.buildBatch(f, new Map()).groups, [{ key: 'tour', id: EXISTING.id }])
+  assert.deepEqual(review.buildBatch(f, new Map()).shows.map((s) => s.group), ['tour', 'tour'])
+  assert.deepEqual(review.buildBatch(f, new Map()).groups, [{ key: 'tour', id: EXISTING.id }], 'used by id; nothing about the group is sent')
 })
 
-test('18A joining an existing group is judged on the shows it holds now: same city suggests, other cities warn, empty groups suggest', () => {
+test('18A an existing group is offered only where it applies: same city or empty, never for a multi-city tour', () => {
   const EXISTING = { id: '0c000000-0000-4000-8000-000000000c01', name: 'Electric Helix Tour', type: 'tour', slug: 'x' }
-  const withStats = (stats) => { const f = groupFixture([['s1', 'Boston', '2027-03-31', T]]); f.resolved.groups.tour = [{ ...EXISTING, reason: 'exact', ...(stats ? { stats } : {}) }]; return review.initialEntityState(f.manifest, 'group', 'tour', f.resolved) }
-  assert.deepEqual(withStats({ count: 2, cities: ['Boston'], first: '2027-03-30', last: '2027-03-31' }).suggestion, { mode: 'existing', id: EXISTING.id }, 'a legitimate same-city join')
+  const withStats = (stats, shows = [['s1', 'Boston', '2027-03-31', T]]) => { const f = groupFixture(shows); f.resolved.groups.tour = [{ ...EXISTING, reason: 'exact', ...(stats ? { stats } : {}) }]; return review.initialEntityState(f.manifest, 'group', 'tour', f.resolved) }
+  assert.deepEqual(withStats({ count: 2, cities: ['Boston'], first: '2027-03-30', last: '2027-03-31' }).suggestion, { mode: 'existing', id: EXISTING.id }, 'a lone stop joining a same-city group')
   assert.deepEqual(withStats({ count: 0, cities: [], first: null, last: null }).suggestion, { mode: 'existing', id: EXISTING.id })
   assert.deepEqual(withStats(undefined).suggestion, { mode: 'existing', id: EXISTING.id }, 'no stats: the earlier behaviour')
   const cross = withStats({ count: 3, cities: ['New York'], first: '2027-04-01', last: '2027-04-03' })
-  assert.equal(cross.suggestion, null, 'a cross-city join is not suggested')
-  assert.equal(cross.resolution, null)
-  assert.match(cross.note, /its 3 shows are in New York, not Boston\. Join it only if that is intentional\./)
+  assert.deepEqual(cross.resolution, { mode: 'none' }, 'a group in another city is not offered; the lone stop is simply not grouped')
+  assert.equal(cross.suggestion, null)
+  const multi = withStats(undefined, [['s1', 'Boston', '2027-03-31', T], ['s2', 'New York', '2027-04-02', T]])
+  assert.deepEqual(multi.resolution, { mode: 'none' }, 'a multi-city tour is not joined to an existing group either')
+  const input = { name: 'Electric Helix Tour', type: 'tour', shows: [{ import_id: 's1', date: '2027-03-31', city: 'Boston' }] }
+  assert.equal(review.applicableGroups(input, [{ ...EXISTING, reason: 'exact', stats: { count: 1, cities: ['New York'], first: null, last: null } }]).length, 0)
+  assert.equal(review.existingGroupApplies({ ...input, type: 'festival' }, { count: 1, cities: ['New York'], first: null, last: null }), true, 'festival and other groups are not judged by city')
 })
 
 test('18A a repeated import finds the group it created before and creates no second one', () => {
@@ -816,22 +824,26 @@ test('18A the formatter instructions, JSON Schema and reference state the groupi
   const refs = JSON.stringify(instructionsLib.IMPORT_REFERENCE)
   assert.match(text, /Preserve an advertised tour name in the show title/)
   assert.match(text, /does not by itself justify a group/)
-  assert.match(text, /at least two shows of the same tour in the same city/)
-  assert.match(text, /Do not group a lone tour stop, stops in different cities/)
+  assert.match(text, /at least two shows of the same tour and every one of those shows is in the same city/)
+  assert.match(text, /Do not group a lone tour stop/)
+  assert.match(text, /in more than one city, do not group any of them, and do not split the tour into separate groups per city/)
   assert.match(text, /A single festival day is not grouped/)
   assert.match(text, /The administrator approves every proposed group/)
   assert.doesNotMatch(text, /Group confirmed tour dates under one tour group when the source identifies the tour/, 'the old wording is gone')
   assert.match(text, /Show Tracker offers Spotify suggestions to the administrator during review/)
   assert.match(text, /Never guess or look one up/, 'the AI still must not guess Spotify IDs')
-  assert.match(schema, /two or more shows of one tour in the same city/)
-  assert.match(schema, /Omit or null for a lone tour stop/)
+  assert.match(schema, /two or more shows of one tour, all in the same city/)
+  assert.match(schema, /Omit or null for a lone tour stop, a single festival day, or any stop of a tour whose stops are in more than one city/)
   assert.match(schema, /Show Tracker offers Spotify suggestions to the administrator during review/)
   assert.match(refs, /A lone stop is not grouped/)
+  assert.match(refs, /all in the same city/)
   assert.equal(contract.IMPORT_SCHEMA_VERSION, 1)
   assert.ok(contract.parseManifest(JSON.stringify(contract.EXAMPLE_MANIFEST)).ok)
   // A package that grouped a lone stop was valid before and still is: only the importer's proposal changes.
   const older = groupFixture([['s1', 'Boston', '2027-02-12', T]]).manifest
   assert.ok(contract.parseManifest(JSON.stringify(older)).ok)
+  const crossCity = groupFixture([['s1', 'Boston', '2027-03-31', T], ['s2', 'New York', '2027-04-02', T]]).manifest
+  assert.ok(contract.parseManifest(JSON.stringify(crossCity)).ok, 'a version-1 package that groups across cities still parses; the importer just does not group it')
   assert.deepEqual(Object.keys(contract.groupSchema.shape), ['ref', 'name', 'type', 'description'])
 })
 
