@@ -163,6 +163,31 @@
   gap: 8px;
 }
 
+/* MAINT-20 acceptance correction: compact, subtly branded platform links (Spotify, Apple Music) on the artist page. The
+   tint is the theme's own success (Spotify) or danger (Apple Music) text colour mixed into the surface, so the label keeps
+   its contrast in every theme; the overflow menu stays neutral. Below 360px the label hides and the icon alone remains (the
+   link keeps its full accessible name). */
+.platform-action {
+  --platform-tone: var(--foreground);
+  gap: 6px;
+  padding-inline: 12px;
+  color: var(--platform-tone);
+  background: color-mix(in srgb, var(--platform-tone) 10%, var(--background));
+  border-color: color-mix(in srgb, var(--platform-tone) 38%, var(--background));
+}
+.platform-action:hover,
+.platform-action:focus-visible {
+  color: var(--platform-tone);
+  background: color-mix(in srgb, var(--platform-tone) 18%, var(--background));
+  border-color: color-mix(in srgb, var(--platform-tone) 55%, var(--background));
+}
+.platform-action[data-platform="spotify"] { --platform-tone: var(--palette-success); }
+.platform-action[data-platform="apple-music"] { --platform-tone: var(--palette-danger); }
+@media (max-width: 359.98px) {
+  .platform-action { width: var(--action-control-size); padding-inline: 0; }
+  .platform-action-label { display: none; }
+}
+
 .detail-figures {
   grid-area: figures;
   display: grid;

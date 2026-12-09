@@ -96,16 +96,16 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
               primary={(isSpotifyArtistUrl(artist.spotify_url) || isAppleMusicArtistUrl(artist.apple_music_url)) && (
                 <>
                   {isSpotifyArtistUrl(artist.spotify_url) && (
-                    <ActionButton asChild>
-                      <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer">
-                        <SpotifyIcon />Open in Spotify
+                    <ActionButton asChild className="platform-action" data-platform="spotify">
+                      <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer" aria-label="Open in Spotify" title="Open this artist on Spotify">
+                        <SpotifyIcon /><span className="platform-action-label">Spotify</span>
                       </a>
                     </ActionButton>
                   )}
                   {isAppleMusicArtistUrl(artist.apple_music_url) && (
-                    <ActionButton asChild>
-                      <a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer" title="Open this artist on Apple Music">
-                        <AppleMusicIcon />Open in Apple Music
+                    <ActionButton asChild className="platform-action" data-platform="apple-music">
+                      <a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer" aria-label="Open in Apple Music" title="Open this artist on Apple Music">
+                        <AppleMusicIcon /><span className="platform-action-label">Apple Music</span>
                       </a>
                     </ActionButton>
                   )}
