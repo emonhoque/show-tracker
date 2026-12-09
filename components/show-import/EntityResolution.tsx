@@ -18,7 +18,7 @@ import {
 
 type AnyCandidate = Candidate<ExistingVenue> | Candidate<ExistingArtist> | Candidate<ExistingGroup>
 
-const REASON_LABEL = { spotify: 'same Spotify ID', exact: 'same name', similar: 'similar name', picked: 'chosen by search' } as const
+const REASON_LABEL = { spotify: 'same Spotify ID', exact: 'same name', alias: 'another name of this venue', similar: 'similar name', picked: 'chosen by search' } as const
 
 function encode(resolution: Resolution | null): string {
   if (!resolution) return ''

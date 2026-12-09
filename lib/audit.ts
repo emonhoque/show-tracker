@@ -96,7 +96,8 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
     apple_music_artist_id: 'Apple Music ID', apple_music_url: 'Apple Music link',
     image_url: 'Image', is_active: 'Release tracking',
   },
-  venue: { name: 'Name', city: 'City', address: 'Address', image_url: 'Image' },
+  // MAINT-22 (MIG-052): alternative names, and the summary a merge records on the venue that stays.
+  venue: { name: 'Name', city: 'City', address: 'Address', image_url: 'Image', aliases: 'Other names', merged_venue: 'Merged venue', shows_moved: 'Shows moved' },
   secret_badge: {
     name: 'Name', description: 'Description', spotify_id: 'Spotify artist ID', scope: 'Unlock type', image_url: 'Artwork',
     archived_at: 'Archived',
@@ -198,6 +199,13 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     const title = to && from ? `Moved ${subject} from ${quoted(from)} to ${quoted(to)}`
       : to ? `Added ${subject} to ${quoted(to)}` : `Removed ${subject} from ${quoted(from ?? 'a group')}`
     return { title, detail: moves.length > 1 ? 'One action' : '', kind: 'updated' }
+  }
+  // MAINT-22: a venue merge is one event (the kept venue's note, each moved show, the removed venue): one headline.
+  const merge = of('venue').find((change) => 'merged_venue' in change.changes)
+  if (merge) {
+    const from = (merge.changes.merged_venue as { to?: string }).to ?? 'a venue'
+    const moved = Number((merge.changes.shows_moved as { to?: number } | undefined)?.to ?? 0)
+    return { title: `Merged venue ${quoted(from)} into ${quoted(merge.entity_label)}`, detail: `${plural(moved, 'show')} moved`, kind: 'updated' }
   }
   if (records.size > 1) {
     return { title: `Changed ${records.size} records`, detail: 'One action', kind: 'updated' }
@@ -318,6 +326,7 @@ export function isAuditImage(url: string): boolean {
 function fieldValue(field: string, value: unknown): AuditValue {
   if (value === undefined || value === null) return null
   if (typeof value === 'boolean') return { text: value ? 'On' : 'Off' }
+  if (Array.isArray(value)) return { text: value.length ? value.map(String).join(', ') : 'None' }
   if (typeof value === 'object') return { text: refName(value) ?? 'Unknown' }
   const text = String(value)
   if (IMAGE_FIELDS.has(field) && isAuditImage(text)) return { image: text }

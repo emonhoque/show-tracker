@@ -141,12 +141,15 @@ export function drawBlock(pen: Pen, block: Block, x: number, top: number, color:
   return top + block.height
 }
 
-interface FlowItem { text: string; width: number; lead?: boolean }
+/** `strong` items (headliners in an inline lineup, MAINT-22) are set in the flow's `strongWeight`. */
+interface FlowItem { text: string; width: number; lead?: boolean; strong?: boolean }
 
 export interface Flow {
   rows: { items: FlowItem[]; width: number }[]
   size: number
   weight: number
+  /** The weight of `strong` items; the same as `weight` when there are none. */
+  strongWeight: number
   lineHeight: number
   height: number
   /** Names left out; the last item then says how many. */
@@ -168,12 +171,18 @@ export interface FlowOptions {
   noun?: string
   /** The closing count when some names are left out; "+4 more" by default. */
   more?: (omitted: number) => string
+  /**
+   * MAINT-22 (22F): the first `strong` names are set in `strongWeight` (headliners leading an inline lineup) and are
+   * never left out: when even they and a count do not fit at `min`, the whole line shrinks instead.
+   */
+  strong?: number
+  strongWeight?: number
 }
 
 const flowGap = (size: number) => size * 0.9
 const leadGap = (size: number) => size * 0.4
 
-function arrange(pen: Pen, items: Omit<FlowItem, 'width'>[], width: number, size: number): Flow['rows'] {
+function arrange(pen: Pen, items: Omit<FlowItem, 'width'>[], width: number, size: number, weight: number, strongWeight = weight): Flow['rows'] {
   const rows: Flow['rows'] = []
   let row: FlowItem[] = []
   let used = 0
@@ -183,6 +192,7 @@ function arrange(pen: Pen, items: Omit<FlowItem, 'width'>[], width: number, size
     used = 0
   }
   for (const item of items) {
+    setType(pen, item.strong ? strongWeight : weight, size)
     const own = widthOf(pen, item.text)
     if (own > width) {
       // A name wider than the column wraps onto rows of its own; it is never cut.
@@ -205,16 +215,16 @@ function arrange(pen: Pen, items: Omit<FlowItem, 'width'>[], width: number, size
 /** Names flowing in rows. Names that cannot fit are counted in a visible "+N more", never dropped silently. */
 export function fitFlow(pen: Pen, names: string[], options: FlowOptions): Flow {
   const { width, weight, max, min, maxHeight, lead, leading = 1.35, keepAll = false, noun = 'more', more = (omitted: number) => `+${omitted} more` } = options
+  const strong = Math.min(names.length, Math.max(0, options.strong ?? 0))
+  const strongWeight = options.strongWeight ?? weight
   const label = lead ? [{ text: lead, lead: true }] : []
   const result = (rows: Flow['rows'], size: number, omitted = 0): Flow =>
-    ({ rows, size, weight, lineHeight: size * leading, height: rows.length * size * leading, omitted })
-  const at = (list: Omit<FlowItem, 'width'>[], size: number) => {
-    setType(pen, weight, size)
-    return arrange(pen, list, width, size)
-  }
+    ({ rows, size, weight, strongWeight, lineHeight: size * leading, height: rows.length * size * leading, omitted })
+  const at = (list: Omit<FlowItem, 'width'>[], size: number) => arrange(pen, list, width, size, weight, strongWeight)
+  const items = (list: string[]) => list.map((text, i) => ({ text, ...(i < strong ? { strong: true } : {}) }))
   if (!names.length) return result([], min)
 
-  const all = [...label, ...names.map((text) => ({ text }))]
+  const all = [...label, ...items(names)]
   const floor = keepAll ? 8 : min
   let rows: Flow['rows'] = []
   let size = Math.max(max, min)
@@ -225,18 +235,26 @@ export function fitFlow(pen: Pen, names: string[], options: FlowOptions): Flow {
   if (keepAll) return result(rows, size + 2)
 
   const maxRows = Math.max(1, Math.floor(maxHeight / (min * leading)))
-  for (let count = names.length - 1; count > 0; count--) {
-    rows = at([...label, ...names.slice(0, count).map((text) => ({ text })), { text: more(names.length - count) }], min)
+  for (let count = names.length - 1; count >= Math.max(1, strong); count--) {
+    rows = at([...label, ...items(names.slice(0, count)), { text: more(names.length - count) }], min)
     if (rows.length <= maxRows) return result(rows, min, names.length - count)
+  }
+  if (strong) {
+    // The strong names are never dropped: they and the count shrink together until they fit.
+    const kept = [...label, ...items(names.slice(0, strong)), ...(strong < names.length ? [{ text: more(names.length - strong) }] : [])]
+    for (size = min - 2; size > 8; size -= 2) {
+      rows = at(kept, size)
+      if (rows.length * size * leading <= maxHeight) break
+    }
+    return result(at(kept, Math.max(8, size)), Math.max(8, size), names.length - strong)
   }
   return result(at([{ text: `+${names.length} ${noun}` }], min), min, names.length)
 }
 
 /** Draws a flow and returns its bottom edge. `x` is the left edge, or the centre when centred. */
 export function drawFlow(pen: Pen, flow: Flow, x: number, top: number,
-  colors: { text: string; dot: string; lead?: string }, align: Align = 'left') {
+  colors: { text: string; dot: string; lead?: string; strong?: string }, align: Align = 'left') {
   if (!flow.rows.length) return top
-  setType(pen, flow.weight, flow.size)
   flow.rows.forEach((row, index) => {
     const baseline = top + index * flow.lineHeight + (flow.lineHeight - flow.size) / 2 + flow.size * 0.8
     let left = align === 'center' ? x - row.width / 2 : x
@@ -251,7 +269,8 @@ export function drawFlow(pen: Pen, flow: Flow, x: number, top: number,
           left += flowGap(flow.size)
         }
       }
-      write(pen, item.text, left, baseline, item.lead ? (colors.lead ?? colors.text) : colors.text)
+      setType(pen, item.strong ? flow.strongWeight : flow.weight, flow.size)
+      write(pen, item.text, left, baseline, item.lead ? (colors.lead ?? colors.text) : item.strong ? (colors.strong ?? colors.text) : colors.text)
       left += item.width
     })
   })

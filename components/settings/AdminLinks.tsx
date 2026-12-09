@@ -1,29 +1,35 @@
 import Link from 'next/link'
-import { ChevronRight, Disc3, FileUp, History, Layers, Mic2, Shield, UserRoundPlus } from 'lucide-react'
-import { administrationSections } from '@/lib/settings-sections'
+import { ChevronRight } from 'lucide-react'
+import { administrationIcons } from '@/components/settings/admin-icons'
+import { administrationByGroup } from '@/lib/settings-sections'
 
-// Administrative destinations. Each is also protected server-side; this list only decides what an administrator sees,
-// and the page renders it for administrators only.
-const icons = { registration: UserRoundPlus, 'secret-badges': Shield, 'bulk-import': FileUp, 'artist-management': Mic2, 'release-management': Disc3, 'group-management': Layers, 'audit-log': History }
-
+// Administrative destinations, grouped by category (MAINT-22, 22E). Each is also protected server-side; this list only
+// decides what an administrator sees, and the page renders it for administrators only.
 export function AdminLinks() {
   return (
-    <ul className="settings-rows">
-      {administrationSections.map(({ id, href, label, summary }) => {
-        const Icon = icons[id]
-        return (
-        <li key={href}>
-          <Link href={href} className="settings-row">
-            <span className="settings-row-icon" aria-hidden="true"><Icon /></span>
-            <span className="settings-row-text">
-              <span className="settings-row-label">{label}</span>
-              <span className="settings-row-desc">{summary}</span>
-            </span>
-            <ChevronRight aria-hidden="true" className="settings-row-chevron" />
-          </Link>
-        </li>
-        )
-      })}
-    </ul>
+    <div className="settings-admin-directory">
+      {administrationByGroup().map((group) => (
+        <section key={group.id} aria-labelledby={`settings-admin-directory-${group.id}`}>
+          <h3 id={`settings-admin-directory-${group.id}`} className="settings-admin-group-label">{group.label}</h3>
+          <ul className="settings-rows">
+            {group.sections.map(({ id, href, label, summary }) => {
+              const Icon = administrationIcons[id]
+              return (
+                <li key={href}>
+                  <Link href={href} className="settings-row">
+                    <span className="settings-row-icon" aria-hidden="true"><Icon /></span>
+                    <span className="settings-row-text">
+                      <span className="settings-row-label">{label}</span>
+                      <span className="settings-row-desc">{summary}</span>
+                    </span>
+                    <ChevronRight aria-hidden="true" className="settings-row-chevron" />
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
   )
 }

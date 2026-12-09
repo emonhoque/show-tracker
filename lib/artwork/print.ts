@@ -4,7 +4,7 @@ import type { ArtworkFormat } from './formats'
 import type { ArtworkInput } from './input'
 import type { Palette } from './palette'
 import {
-  drawBlock, drawFlow, fitBlock, fitFlow, setType, titleNamesAll, write, type Align, type Block, type Pen,
+  drawBlock, drawFlow, fitBlock, fitFlow, setType, write, type Align, type Block, type Pen,
 } from './text'
 
 export interface Flyer {
@@ -25,8 +25,6 @@ const BLEED_RATIO = 1.3
 const SHORT_UNDERCARD = 4
 /** Past this many support and local acts the header and title tighten, so the names keep their room. */
 const LONG_BILL = 12
-/** The most headliners set in capitals; a longer run is set as written, which is narrower. */
-const CAPITALS_LIMIT = 5
 
 const upper = (text: string) => text.toLocaleUpperCase('en-US')
 const longBill = (input: ArtworkInput) => input.support.length + input.local.length > LONG_BILL
@@ -83,7 +81,16 @@ interface CaptionOptions {
   sizes: Sizes
 }
 
-/** Title, headliners, support, local: smaller by rank. Headliners are never omitted; others are counted. */
+/** The weights of the inline lineup (MAINT-22, 22F): headliners bold, support and local support regular. */
+const HEAD_WEIGHT = 900
+const NAME_WEIGHT = 400
+
+/**
+ * Title, then one inline lineup, then local support. The lineup lists every headliner first, in bold and in billing
+ * order, then the support acts in regular weight, separated by accent dots ("Harbor Lights · Marlow Vance · Pallas"). Every
+ * headliner is listed even when the title already names them: the lineup comes from the billing, never from the
+ * title. Headliners are never omitted; support and local acts that cannot fit are counted.
+ */
 function caption(pen: Pen, input: ArtworkInput, palette: Palette, { width, maxHeight, align, titleLines, sizes }: CaptionOptions) {
   const title = fitBlock(pen, upper(input.title), {
     width, weight: 900, max: sizes.title, min: 40, floor: 24, maxLines: titleLines,
@@ -92,50 +99,39 @@ function caption(pen: Pen, input: ArtworkInput, palette: Palette, { width, maxHe
   const lines = column()
   lines.block(pen, 0, title, WHITE, align)
 
-  // A title that already names every headliner is not repeated underneath.
-  const named = !title.truncated && titleNamesAll(input.title, input.headliners)
-  const capitals = input.headliners.length <= CAPITALS_LIMIT
-  const heads = named ? [] : input.headliners.map((name) => (capitals ? upper(name) : name))
-  const { support, local } = input
+  const { headliners, support, local } = input
+  const billed = [...headliners, ...support]
   const row = 26 * 1.35
-  // A short undercard has all its height set aside; a long one is guaranteed a row and counted off.
+  // A short local list has all its height set aside; a long one is guaranteed a row and counted off.
   const short = support.length + local.length <= SHORT_UNDERCARD
-  const reserve = (names: string[], lead?: string) => !names.length ? 0 : 16 + (short
-    ? fitFlow(pen, names, { width, weight: 500, max: 26, min: 26, lead, maxHeight: Infinity }).height : row)
-  const localReserve = reserve(local, 'Local support')
-  const colors = { text: SOFT, dot: palette.accent, lead: palette.accent }
+  const localReserve = !local.length ? 0 : 10 + (short
+    ? fitFlow(pen, local, { width, weight: NAME_WEIGHT, max: 26, min: 26, lead: 'Local support', maxHeight: Infinity }).height : row)
+  const colors = { text: SOFT, strong: WHITE, dot: palette.accent, lead: palette.accent }
   /** Height left for the next group, after its gap. */
   const room = (gap: number) => maxHeight - lines.height() - gap
-  let headSize = Math.min(sizes.head, 38)
+  let lineupSize = Math.min(sizes.head, 38)
   let omitted = 0
 
-  if (heads.length) {
-    const flow = fitFlow(pen, heads, {
-      width, weight: 900, max: sizes.head, min: 28, keepAll: true, leading: 1.2,
-      maxHeight: Math.max(row, room(18) - reserve(support) - localReserve),
+  if (billed.length) {
+    const flow = fitFlow(pen, billed, {
+      width, weight: NAME_WEIGHT, strong: headliners.length, strongWeight: HEAD_WEIGHT, leading: 1.3,
+      max: sizes.head, min: headliners.length ? 28 : 26,
+      noun: headliners.length ? 'more' : support.length === 1 ? 'support act' : 'support acts',
+      maxHeight: Math.max(row, room(18) - localReserve),
     })
-    headSize = flow.size
-    lines.add(18, flow.height, (x, y) => drawFlow(pen, flow, x, y, { text: WHITE, dot: palette.accent }, align))
-  }
-  // Support and local stay smaller than the headliners, even when a huge bill shrinks those.
-  const size = Math.min(sizes.rest, Math.max(10, headSize - 4))
-  if (support.length) {
-    const gap = heads.length ? 16 : 18
-    const left = room(gap)
-    const flow = fitFlow(pen, support, {
-      width, weight: 700, max: size, min: Math.min(26, size), noun: support.length === 1 ? 'support act' : 'support acts',
-      maxHeight: Math.max(row, local.length ? Math.min(left - localReserve, short ? left : left * 0.72) : left),
-    })
+    lineupSize = flow.size
     omitted += flow.omitted
-    lines.add(gap, flow.height, (x, y) => drawFlow(pen, flow, x, y, colors, align))
+    lines.add(18, flow.height, (x, y) => drawFlow(pen, flow, x, y, colors, align))
   }
   if (local.length) {
+    // Local support stays its own labelled line, never larger than the lineup above it.
+    const size = Math.min(sizes.rest - 2, Math.max(10, lineupSize - 4))
     const flow = fitFlow(pen, local, {
-      width, weight: 500, max: Math.min(sizes.rest - 2, size), min: Math.min(26, size), lead: 'Local support',
+      width, weight: NAME_WEIGHT, max: size, min: Math.min(26, size), lead: 'Local support',
       noun: local.length === 1 ? 'local act' : 'local acts', maxHeight: Math.max(row, room(10)),
     })
     omitted += flow.omitted
-    lines.add(10, flow.height, (x, y) => drawFlow(pen, flow, x, y, colors, align))
+    lines.add(billed.length ? 10 : 18, flow.height, (x, y) => drawFlow(pen, flow, x, y, colors, align))
   }
 
   return {
@@ -144,7 +140,7 @@ function caption(pen: Pen, input: ArtworkInput, palette: Palette, { width, maxHe
     omitted,
     truncated: title.truncated,
     titleSize: title.size,
-    headSize: heads.length ? headSize : Infinity,
+    headSize: headliners.length ? lineupSize : Infinity,
   }
 }
 
@@ -225,7 +221,7 @@ function wordsFit(pen: Pen, input: ArtworkInput, width: number) {
     setType(pen, weight, size)
     return names.every((name) => name.split(' ').every((word) => pen.ctx.measureText(word).width <= width))
   }
-  return fits(input.headliners.map(upper), 900, 28) && fits([...input.support, ...input.local], 700, 26)
+  return fits(input.headliners, HEAD_WEIGHT, 28) && fits([...input.support, ...input.local], NAME_WEIGHT, 26)
 }
 
 /**

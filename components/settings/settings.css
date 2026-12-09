@@ -288,6 +288,23 @@
   color: var(--foreground);
 }
 
+/* ---- Administration categories (MAINT-22, 22E): static labels, never controls ---- */
+
+.settings-admin-group-label {
+  margin: 0;
+  padding: 6px 10px 2px;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.settings-admin-directory { display: grid; margin: 0 -16px -16px; }
+.settings-admin-directory .settings-admin-group-label { padding: 14px 16px 6px; border-top: 1px solid var(--border); }
+.settings-admin-directory .settings-rows { margin: 0; }
+.settings-admin-directory section:not(:last-child) .settings-rows li:last-child .settings-row { border-radius: 0; }
+
 /* ---- Appearance: five compact previews, in one row when there is room ---- */
 
 .settings-appearance {
@@ -340,7 +357,27 @@
 
   .settings-nav .settings-admin-toggle { display: flex; width: 100%; justify-content: flex-start; }
   .settings-nav .settings-admin-toggle .settings-row-chevron { display: block; margin-left: auto; }
-  .settings-admin-children:not([hidden]) { display: grid; padding-left: 20px; }
+  .settings-admin-children:not([hidden]) { display: grid; gap: 6px; padding: 2px 0 2px 12px; }
+
+  /* MAINT-22 (22E): the sidebar grew to eleven administrative destinations. It scrolls inside itself rather than running
+     past the viewport, so the open category's row stays reachable on a short laptop screen. */
+  .settings[data-view] .settings-nav {
+    max-height: calc(100dvh - var(--app-nav-top, 0px) - var(--app-sticky-header-offset, 0px) - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  /* Personal settings and Administration are separated by a hairline. */
+  .settings-nav li:has(> .settings-admin-toggle) {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+  }
+
+  .settings-admin-group ul { display: grid; gap: 1px; }
+  .settings-nav .settings-admin-group li + li { margin-top: 0; }
+  .settings-admin-group .settings-nav-link { min-height: 36px; padding-block: 6px; }
 
   .settings-card {
     padding: 24px;
@@ -353,6 +390,9 @@
   .settings-rows .settings-row {
     padding-inline: 24px;
   }
+
+  .settings-admin-directory { margin: 0 -24px -24px; }
+  .settings-admin-directory .settings-admin-group-label { padding-inline: 24px; }
 
   .settings-nav li + li {
     margin-top: 2px;

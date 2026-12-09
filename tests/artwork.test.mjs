@@ -119,25 +119,44 @@ test('every fixture, format and layout: no overlapping text, safe bounds, whole 
 })
 
 test('headliner, support and local support stay distinct', () => {
-  for (const [flyer, name] of [[undefined, (text) => text], [null, (text) => text.toUpperCase()]]) {
-    const { texts } = draw(byId('triple'), 'portrait', flyer)
-    const item = (text) => texts.find((entry) => entry.text === text)
-    assert.ok(item(name('VELA')).size > item('Brass Weather').size, 'headliners are set larger than support')
-    assert.ok(item('Brass Weather').size >= item('DJ Halcyon').size)
-    assert.ok(item('Local support'), 'local acts are labelled')
-  }
+  // Billing: sized by rank.
+  const billing = draw(byId('triple'), 'portrait', null).texts
+  const sized = (text) => billing.find((entry) => entry.text === text)
+  assert.ok(sized('VELA').size > sized('Brass Weather').size, 'Billing: headliners are set larger than support')
+  assert.ok(sized('Brass Weather').size >= sized('DJ Halcyon').size)
+  assert.ok(sized('Local support'), 'Billing: local acts are labelled')
+  // Print (MAINT-22, 22F): one inline lineup, headliners bold and support regular, local support on its own labelled line.
+  const print = draw(byId('triple'), 'portrait')
+  const weightOf = (text) => Number(/^(\d+) /.exec(print.log.find((entry) => entry[0] === 'text' && entry[1] === text)[4])[1])
+  const set = (text) => print.texts.find((entry) => entry.text === text)
+  for (const name of ['VELA', 'Kaito Ruin', 'Ottoline']) assert.equal(weightOf(name), 900, `Print: headliner ${name} is bold`)
+  assert.equal(weightOf('Brass Weather'), 400, 'Print: support is regular weight')
+  assert.equal(set('VELA').size, set('Brass Weather').size, 'Print: headliners and support share one inline line size')
+  assert.equal(set('VELA').top, set('Kaito Ruin').top, 'Print: headliners sit inline')
+  assert.ok(set('Local support'), 'Print: local acts are labelled')
+  assert.ok(set('DJ Halcyon').size <= set('Brass Weather').size, 'Print: local support is never larger than the lineup')
+  assert.ok(set('DJ Halcyon').top > set('Brass Weather').top, 'Print: local support follows the lineup')
 })
 
-test('titles and artist names are not repeated', () => {
+test('titles and artist names: Billing does not repeat them; Print always lists every headliner (MAINT-22)', () => {
   const count = (result, needle) => result.words.filter((text) => squash(text).includes(squash(needle))).length
-  for (const flyer of [undefined, null]) assert.equal(count(draw(byId('short'), 'portrait', flyer), 'KOI'), 1)
-  assert.equal(count(draw(byId('typical'), 'portrait'), 'Night Orchard'), 1, 'Print: the title already names the headliner')
+  assert.equal(count(draw(byId('short'), 'portrait', null), 'KOI'), 1, 'Billing: the headliner is the title')
   const billing = draw(byId('typical'), 'portrait', null)
   assert.ok(billing.words.includes('Afterbloom Tour') && billing.words.includes('NIGHT'), 'Billing: only the tour name sits above the headliner')
   assert.equal(count(billing, 'Night'), 1)
+  // Print: the lineup comes from the billing, so a headliner named in the title is still listed, once, in the lineup.
+  const print = draw(byId('typical'), 'portrait')
+  assert.equal(count(print, 'Night Orchard'), 2, 'Print: title and lineup')
+  assert.ok(print.words.includes('Night Orchard'), 'Print: the headliner is listed as billed')
+  assert.equal(count(draw(byId('short'), 'portrait'), 'KOI'), 2, 'Print: a title that is only the headliner still has a lineup')
   // A name inside a longer word is not a mention.
   const koinonia = { ...byId('short'), title: 'Koinonia Social' }
   assert.ok(draw(koinonia, 'portrait').words.includes('KOI'), 'Print still lists the headliner')
+  // No act appears twice in the lineup, and billing order is kept: headliners, then support.
+  const triple = draw(byId('triple'), 'portrait').words
+  const order = ['VELA', 'Kaito Ruin', 'Ottoline', 'Brass Weather'].map((name) => triple.indexOf(name))
+  assert.deepEqual([...order].sort((x, y) => x - y), order, 'Print: billing order')
+  for (const name of ['VELA', 'Kaito Ruin', 'Ottoline', 'Brass Weather', 'DJ Halcyon']) assert.equal(triple.filter((text) => text === name).length, 1, name)
 })
 
 test('a very long title is the one thing that may be shortened, and says so', () => {

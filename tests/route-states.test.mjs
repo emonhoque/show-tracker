@@ -1943,7 +1943,8 @@ const memberProfile = { ...profile, username: 'fixture', bio: 'Synthetic bio.' }
 const adminProfile = { ...memberProfile, is_admin: true }
 const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/profile/expense-visibility': json({ show_expenses_by_default: false }) })
 const registrationTabsPath = 'app/my-profile/settings/registration/RegistrationMembersTabs.tsx'
-const adminHrefs = ['/my-profile/settings/admin/registration', '/my-profile/settings/admin/badges', '/my-profile/settings/admin/bulk-importer', '/my-profile/settings/admin/artists', '/my-profile/settings/admin/releases', '/my-profile/settings/admin/groups', '/my-profile/settings/admin/audit']
+// MAINT-22 (22E): grouped as Content management, Community and System, in that order.
+const adminHrefs = ['/my-profile/settings/admin/shows', '/my-profile/settings/admin/artists', '/my-profile/settings/admin/releases', '/my-profile/settings/admin/venues', '/my-profile/settings/admin/groups', '/my-profile/settings/admin/bulk-importer', '/my-profile/settings/admin/registration', '/my-profile/settings/admin/badges', '/my-profile/settings/admin/integrations', '/my-profile/settings/admin/data', '/my-profile/settings/admin/audit']
 
 const categoryLinks = (view) => [...view.container.querySelectorAll('.settings-nav-link')].map((link) => link.dataset.section)
 const visibleHeadings = (view) => [...view.container.querySelectorAll('h2')].filter((heading) => !heading.closest('[hidden]')).map((heading) => heading.textContent)
@@ -2020,7 +2021,7 @@ test('Settings: the canonical Account includes identity, read-only community row
 })
 
 test('Integrated administration pages authorize on the server before returning management components', async () => {
-  for (const path of ['app/my-profile/settings/admin/page.tsx', 'app/my-profile/settings/admin/registration/page.tsx', 'app/my-profile/settings/admin/invitations/page.tsx', 'app/my-profile/settings/admin/badges/page.tsx', 'app/my-profile/settings/admin/bulk-importer/page.tsx', 'app/my-profile/settings/admin/artists/page.tsx', 'app/my-profile/settings/admin/groups/page.tsx', 'app/my-profile/settings/admin/audit/page.tsx', 'app/my-profile/settings/registration/page.tsx', 'app/my-profile/invitations/admin/page.tsx', 'app/my-profile/badges/admin/page.tsx']) {
+  for (const path of ['app/my-profile/settings/admin/page.tsx', 'app/my-profile/settings/admin/registration/page.tsx', 'app/my-profile/settings/admin/invitations/page.tsx', 'app/my-profile/settings/admin/badges/page.tsx', 'app/my-profile/settings/admin/bulk-importer/page.tsx', 'app/my-profile/settings/admin/artists/page.tsx', 'app/my-profile/settings/admin/groups/page.tsx', 'app/my-profile/settings/admin/audit/page.tsx', 'app/my-profile/settings/admin/shows/page.tsx', 'app/my-profile/settings/admin/venues/page.tsx', 'app/my-profile/settings/admin/integrations/page.tsx', 'app/my-profile/settings/admin/data/page.tsx', 'app/my-profile/settings/registration/page.tsx', 'app/my-profile/invitations/admin/page.tsx', 'app/my-profile/badges/admin/page.tsx']) {
     const Page = (await import(new URL(path, root).href)).default
     for (const status of [401, 403]) {
       globalThis.routeStatesAccess = { ok: false, response: { status } }
@@ -2033,7 +2034,7 @@ test('Integrated administration pages authorize on the server before returning m
 test('Integrated administration keeps the shared Settings and Profile navigation, highlights its destination and expands on direct entry', async (t) => {
   for (const [file, id, label, api, data] of [
     [registrationTabsPath, 'registration', 'Registration & Members', '/api/invitations/admin', { invitations: [] }],
-    ['app/my-profile/badges/admin/BadgesAdmin.tsx', 'secret-badges', 'Secret badges', '/api/badges/admin', { definitions: [] }],
+    ['app/my-profile/badges/admin/BadgesAdmin.tsx', 'secret-badges', 'Secret Badges', '/api/badges/admin', { definitions: [] }],
   ]) {
     await mount(t, adminPage(file), { '/api/profile': json(adminProfile), [api]: json(data) }, async (view) => {
       assert.equal(view.container.querySelectorAll('main#main-content').length, 1)
@@ -2151,7 +2152,7 @@ test('Settings: Administration is listed and rendered for administrators only, a
     assert.ok(!categoryLinks(view).includes('administration'))
     assert.equal(view.window.location.pathname, '/my-profile/settings', 'a member is returned to the directory')
     assert.deepEqual(adminLinks(view), [])
-    assert.doesNotMatch(view.text(), /Registration settings|Secret badges/)
+    assert.doesNotMatch(view.text(), /Registration settings|Secret [Bb]adges|Integrations & Jobs|Data Management/)
   })
   await mount(t, direct, settingsRoutes(adminProfile), async (view) => {
     assert.ok(categoryLinks(view).includes('administration'))
@@ -2378,7 +2379,7 @@ test('Account: global sign-out decisions are confirmed explicitly and pending re
 
 test('Settings routes: canonical paths round-trip and legacy registration and invitation links reach the right tab', async () => {
   const { settingsHref, settingsSectionFromPath, settingsRedirectHref, registrationTabFromSearch, registrationTabHref } = await import(new URL('lib/settings-sections.ts', root).href)
-  const mapping = [[null, '/my-profile/settings'], ['account', '/my-profile/settings/account'], ['appearance', '/my-profile/settings/appearance'], ['privacy', '/my-profile/settings/privacy'], ['administration', '/my-profile/settings/admin'], ['registration', '/my-profile/settings/admin/registration'], ['secret-badges', '/my-profile/settings/admin/badges'], ['bulk-import', '/my-profile/settings/admin/bulk-importer'], ['artist-management', '/my-profile/settings/admin/artists'], ['release-management', '/my-profile/settings/admin/releases'], ['group-management', '/my-profile/settings/admin/groups'], ['audit-log', '/my-profile/settings/admin/audit']]
+  const mapping = [[null, '/my-profile/settings'], ['account', '/my-profile/settings/account'], ['appearance', '/my-profile/settings/appearance'], ['privacy', '/my-profile/settings/privacy'], ['administration', '/my-profile/settings/admin'], ['registration', '/my-profile/settings/admin/registration'], ['secret-badges', '/my-profile/settings/admin/badges'], ['bulk-import', '/my-profile/settings/admin/bulk-importer'], ['artist-management', '/my-profile/settings/admin/artists'], ['release-management', '/my-profile/settings/admin/releases'], ['group-management', '/my-profile/settings/admin/groups'], ['audit-log', '/my-profile/settings/admin/audit'], ['show-management', '/my-profile/settings/admin/shows'], ['venue-management', '/my-profile/settings/admin/venues'], ['integrations', '/my-profile/settings/admin/integrations'], ['data-management', '/my-profile/settings/admin/data']]
   for (const [id, path] of mapping) {
     assert.equal(settingsHref(id), path)
     assert.equal(settingsSectionFromPath(path), id)

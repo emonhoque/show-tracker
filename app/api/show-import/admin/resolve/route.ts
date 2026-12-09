@@ -112,6 +112,17 @@ async function checkSpotify(ids: string[]): Promise<Map<string, SpotifyCheck>> {
   return checks
 }
 
+/** Every venue with its alternative names (MAINT-22), for name, alias and similarity suggestions. */
+async function readVenues(supabase: SupabaseClient): Promise<ExistingVenue[]> {
+  const [venues, aliases] = await Promise.all([
+    readAll<ExistingVenue>((from, to) => supabase.from('venues').select('id, name, city, address, slug').order('id').range(from, to) as unknown as PromiseLike<{ data: ExistingVenue[] | null; error: unknown }>),
+    readAll<{ id: string; venue_id: string; alias: string }>((from, to) => supabase.from('venue_aliases').select('id, venue_id, alias').order('id').range(from, to) as unknown as PromiseLike<{ data: Array<{ id: string; venue_id: string; alias: string }> | null; error: unknown }>),
+  ])
+  const byVenue = new Map<string, string[]>()
+  for (const row of aliases) byVenue.set(row.venue_id, [...(byVenue.get(row.venue_id) ?? []), row.alias])
+  return venues.map((venue) => (byVenue.has(venue.id) ? { ...venue, aliases: byVenue.get(venue.id) } : venue))
+}
+
 export async function POST(request: NextRequest) {
   try {
     const session = await importAdminSession()
@@ -122,7 +133,7 @@ export async function POST(request: NextRequest) {
     const { supabase } = session
 
     const [allVenues, allArtists, allGroups, shows] = await Promise.all([
-      venues.length ? readAll<ExistingVenue>((from, to) => supabase.from('venues').select('id, name, city, address, slug').order('id').range(from, to) as unknown as PromiseLike<{ data: ExistingVenue[] | null; error: unknown }>) : [],
+      venues.length ? readVenues(supabase) : [],
       artists.length ? readAll<ExistingArtist>((from, to) => supabase.from('artists').select('id, artist_name, disambiguation, spotify_id, slug, image_url').order('id').range(from, to) as unknown as PromiseLike<{ data: ExistingArtist[] | null; error: unknown }>) : [],
       groups.length ? readAll<ExistingGroup>((from, to) => supabase.from('show_series').select('id, name, type, slug').order('id').range(from, to) as unknown as PromiseLike<{ data: ExistingGroup[] | null; error: unknown }>) : [],
       existingShows(supabase, dates),

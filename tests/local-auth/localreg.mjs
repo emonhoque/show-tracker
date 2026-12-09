@@ -119,7 +119,7 @@ for (const c of ['id', 'type']) allow('col', `public.show_series.${c}`, 'service
 // Artist attendance (MAINT-09): readable under row level security, written only by two server functions.
 const ATTENDANCE_TABLES = ['show_attendance_selections', 'show_attendance_entries', 'member_attendance_state']
 for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', 'r')
-for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', member_usernames: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])) })) allow('rel', 'public.' + t, 'authenticated', p)
+for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_usernames: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])) })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
 const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'ticket_provider']
 const SERIES = ['name', 'description', 'artwork_url', 'type']
@@ -173,7 +173,14 @@ const ROUTINES = {
     // MAINT-21 (MIG-051): administrator-only release links, the matching switch and the Release Management reads; each checks private.is_admin() inside.
     'public.set_release_apple_music(uuid, text, text, text, text, boolean)', 'public.set_release_apple_music_search(uuid, boolean)',
     'public.set_apple_music_release_matching(boolean)', 'public.admin_release_apple_music(jsonb)', 'public.admin_apple_music_release_status()',
-    'public.retry_failed_release_apple_music()'],
+    'public.retry_failed_release_apple_music()',
+    // MAINT-22 (MIG-052): administrator directories, venue aliases, consolidation and the data overview; each public function
+    // checks private.is_admin() inside. The private helpers only normalize text or list duplicate suggestions under the
+    // caller's own RLS (the directories call them as the administrator).
+    'public.admin_show_directory(jsonb)', 'public.admin_venue_directory(jsonb)', 'public.admin_venue_duplicates()',
+    'public.add_venue_alias(uuid, text)', 'public.remove_venue_alias(uuid, text)', 'public.merge_venues(uuid, uuid, integer)',
+    'public.admin_data_overview()', 'private.venue_key(text)', 'private.venue_loose_key(text)', 'private.venue_duplicate_pairs()',
+    'private.admin_like(text)'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)',

@@ -1,0 +1,82 @@
+/* MAINT-22: Show Management, Venue Management, Integrations & Jobs and Data Management. Theme tokens only. Layout
+   follows the admin content width (the settings-admin container), not the window. */
+.admin-directory-page { display: grid; gap: 12px; min-width: 0; }
+.admin-directory-controls { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+@container settings-admin (min-width: 34rem) {
+  .admin-directory-controls { grid-template-columns: minmax(0, 1fr) 12rem; align-items: end; }
+}
+.admin-year-select { width: auto; min-width: 8.5rem; }
+.admin-more-filters {
+  display: grid; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-card, 12px);
+  background: var(--card);
+}
+@container settings-admin (min-width: 46rem) {
+  .admin-more-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+}
+.admin-entity-filter { display: grid; gap: 6px; min-width: 0; }
+.admin-entity-filter-note { font-size: 0.8125rem; color: var(--muted-foreground); }
+.admin-entity-filter-results { display: grid; gap: 2px; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); }
+.admin-entity-filter-option { width: 100%; height: auto; min-height: 40px; justify-content: flex-start; flex-wrap: wrap; gap: 0 8px; text-align: left; white-space: normal; }
+.admin-entity-filter-label { font-weight: 600; color: var(--foreground); }
+.admin-entity-filter-detail { font-size: 0.8125rem; font-weight: 400; color: var(--muted-foreground); }
+
+.admin-directory-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 44px; scroll-margin-top: 96px; }
+.admin-directory-count { font-size: 0.8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.admin-selection { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.875rem; color: var(--foreground); }
+
+.admin-row-lead { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.admin-row-check { min-height: 44px; padding-inline: 2px; }
+.admin-row-line { display: block; overflow-wrap: anywhere; }
+.admin-row-lineup { margin-top: 2px; color: var(--foreground); }
+.admin-lineup-head { font-weight: 700; }
+.admin-row-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.admin-row-flags:empty { display: none; }
+.admin-row-hint { display: block; margin-top: 4px; font-size: 0.8125rem; color: var(--muted-foreground); }
+.admin-row-hint a { text-decoration: underline; text-underline-offset: 2px; }
+
+.admin-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; padding-top: 4px; }
+.admin-pager-status { font-size: 0.875rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+
+/* Venue Management: alternative names and the merge review. */
+.admin-alias-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.admin-alias-item { display: inline-flex; align-items: center; gap: 2px; padding-left: 10px; border: 1px solid var(--border); border-radius: var(--radius-chip, 999px); font-size: 0.875rem; color: var(--foreground); }
+.admin-alias-form { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.admin-pair { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-card, 12px); background: var(--card); min-width: 0; }
+.admin-pair-venues { display: grid; gap: 8px; }
+@container settings-admin (min-width: 40rem) {
+  .admin-pair-venues { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+.admin-pair-venue { display: grid; gap: 2px; min-width: 0; padding: 10px; border-radius: var(--radius-control, 8px); background: var(--muted); overflow-wrap: anywhere; }
+.admin-pair-venue strong { color: var(--foreground); }
+.admin-pair-venue span { font-size: 0.8125rem; color: var(--muted-foreground); }
+.admin-pair-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.admin-merge-summary { display: grid; gap: 6px; margin: 0; padding-left: 1.1rem; list-style: disc; font-size: 0.875rem; color: var(--foreground); }
+.admin-merge-choice { display: grid; gap: 4px; }
+
+/* Integrations & Jobs and Data Management: one card per integration or check. */
+.admin-cards { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.admin-card { display: grid; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-card, 12px); background: var(--card); }
+.admin-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.admin-card-title { display: inline-flex; align-items: center; gap: 8px; font-size: 1rem; font-weight: 700; color: var(--foreground); }
+.admin-card-title svg { width: 1.125rem; height: 1.125rem; flex: none; }
+.admin-card-lede { font-size: 0.875rem; color: var(--muted-foreground); max-width: 70ch; }
+.admin-facts { display: grid; gap: 4px 16px; margin: 0; font-size: 0.875rem; }
+@container settings-admin (min-width: 40rem) {
+  .admin-facts { grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr); }
+}
+.admin-facts dt { color: var(--muted-foreground); }
+.admin-facts dd { margin: 0; color: var(--foreground); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.admin-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.admin-runs { width: 100%; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.admin-runs th, .admin-runs td { padding: 6px 8px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
+.admin-runs th { color: var(--muted-foreground); font-weight: 600; }
+.admin-runs-wrap { overflow-x: auto; }
+.admin-stats { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); margin: 0; }
+.admin-stat { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); background: var(--card); }
+.admin-stat dt { order: 2; font-size: 0.8125rem; color: var(--muted-foreground); }
+.admin-stat dd { order: 1; margin: 0; font-size: 1.25rem; font-weight: 800; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.admin-stat-note { font-size: 0.75rem; color: var(--muted-foreground); }
+.admin-section-title { margin-top: 8px; font-size: 0.9375rem; font-weight: 700; color: var(--foreground); }
+.admin-samples { display: grid; gap: 4px; margin: 0; padding-left: 1.1rem; list-style: disc; font-size: 0.875rem; }
+.admin-samples a { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
+.admin-samples span { color: var(--muted-foreground); }

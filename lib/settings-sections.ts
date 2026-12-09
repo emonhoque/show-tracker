@@ -7,20 +7,38 @@ export const settingsSections = [
   { id: 'appearance', label: 'Appearance', summary: 'Theme and light or dark mode' },
   { id: 'privacy', label: 'Privacy', summary: 'Expense amount visibility' },
   /** Listed for administrators only. Visibility is not authorization: every destination checks on the server. */
-  { id: 'administration', label: 'Administration', summary: 'Registration and members, secret badges, bulk import, artists, releases, groups and the audit log', adminOnly: true },
+  { id: 'administration', label: 'Administration', summary: 'Shows, artists, releases, venues, groups, members, badges, integrations, data and the audit log', adminOnly: true },
 ] as const
 
+/** MAINT-22 (22E): the Administration categories, in order. Their headings are labels, never collapsible. */
+export const administrationGroups = [
+  { id: 'content', label: 'Content management' },
+  { id: 'community', label: 'Community' },
+  { id: 'system', label: 'System' },
+] as const
+export type AdministrationGroup = (typeof administrationGroups)[number]['id']
+
+// Navigation labels are short (MAINT-22, 22E); each page keeps its full title. Ids and URLs never change with a label.
 export const administrationSections = [
-  { id: 'registration', label: 'Registration & Members', summary: 'Set registration policy, manage invitations and view registered members.', href: '/my-profile/settings/admin/registration' },
-  { id: 'secret-badges', label: 'Secret badges', summary: 'Create and maintain secret artist badges.', href: '/my-profile/settings/admin/badges' },
-  { id: 'bulk-import', label: 'Bulk Import', summary: 'Review and import many shows at once from a prepared package.', href: '/my-profile/settings/admin/bulk-importer' },
-  { id: 'artist-management', label: 'Artist Management', summary: 'Find, link and tidy every artist, and control release tracking.', href: '/my-profile/settings/admin/artists' },
-  { id: 'release-management', label: 'Release Management', summary: 'Link releases to Apple Music and control automatic matching.', href: '/my-profile/settings/admin/releases' },
-  { id: 'group-management', label: 'Group Management', summary: 'Review tour, festival and other groups, and remove the ones you no longer need.', href: '/my-profile/settings/admin/groups' },
-  { id: 'audit-log', label: 'Audit log', summary: 'See who changed shows, lineups, groups, artists and venues.', href: '/my-profile/settings/admin/audit' },
+  { id: 'show-management', group: 'content', label: 'Shows', summary: 'Find, review and edit every show, past and upcoming.', href: '/my-profile/settings/admin/shows' },
+  { id: 'artist-management', group: 'content', label: 'Artists', summary: 'Find, link and tidy every artist, and control release tracking.', href: '/my-profile/settings/admin/artists' },
+  { id: 'release-management', group: 'content', label: 'Releases', summary: 'Link releases to Apple Music and control automatic matching.', href: '/my-profile/settings/admin/releases' },
+  { id: 'venue-management', group: 'content', label: 'Venues', summary: 'Edit venues, record alternative names and review possible duplicates.', href: '/my-profile/settings/admin/venues' },
+  { id: 'group-management', group: 'content', label: 'Groups', summary: 'Review tour, festival and other groups, and remove the ones you no longer need.', href: '/my-profile/settings/admin/groups' },
+  { id: 'bulk-import', group: 'content', label: 'Bulk Import', summary: 'Review and import many shows at once from a prepared package.', href: '/my-profile/settings/admin/bulk-importer' },
+  { id: 'registration', group: 'community', label: 'Registration & Members', summary: 'Set registration policy, manage invitations and view registered members.', href: '/my-profile/settings/admin/registration' },
+  { id: 'secret-badges', group: 'community', label: 'Secret Badges', summary: 'Create and maintain secret artist badges.', href: '/my-profile/settings/admin/badges' },
+  { id: 'integrations', group: 'system', label: 'Integrations & Jobs', summary: 'See the state of Spotify, Apple Music, Discord and background jobs.', href: '/my-profile/settings/admin/integrations' },
+  { id: 'data-management', group: 'system', label: 'Data Management', summary: 'Review data health: counts, possible duplicates and missing information.', href: '/my-profile/settings/admin/data' },
+  { id: 'audit-log', group: 'system', label: 'Audit Log', summary: 'See who changed shows, lineups, groups, artists and venues.', href: '/my-profile/settings/admin/audit' },
 ] as const
 
 export type AdministrationSection = (typeof administrationSections)[number]['id']
+
+/** The destinations of each category, in order. */
+export function administrationByGroup() {
+  return administrationGroups.map((group) => ({ ...group, sections: administrationSections.filter((section) => section.group === group.id) }))
+}
 export type SettingsSection = (typeof settingsSections)[number]['id'] | AdministrationSection
 
 export function isAdministrationSection(value: unknown): value is AdministrationSection {

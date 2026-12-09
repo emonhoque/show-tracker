@@ -27,6 +27,7 @@ import { maint18DatabaseChecks } from '../helpers/maint18-database.mjs'
 import { maint19DatabaseChecks, maint19UpgradeChecks } from '../helpers/maint19-database.mjs'
 import { maint20DatabaseChecks, maint20UpgradeChecks } from '../helpers/maint20-database.mjs'
 import { maint21DatabaseChecks, maint21UpgradeChecks } from '../helpers/maint21-database.mjs'
+import { maint22DatabaseChecks, maint22UpgradeChecks } from '../helpers/maint22-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -105,7 +106,7 @@ await db.exec(`
 ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 34)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 35)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -1070,13 +1071,13 @@ ok('shows.series_id is a nullable uuid whose foreign key detaches (ON DELETE SET
   JSON.stringify(await q(`select data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'shows' and column_name = 'series_id'`)) === '[{"data_type":"uuid","is_nullable":"YES"}]' &&
   (await q(`select confdeltype d from pg_constraint where conname = 'shows_series_id_fkey'`))[0].d === 'n' &&
   (await q(`select indexdef from pg_indexes where indexname = 'idx_shows_series_id'`))[0].indexdef.includes('WHERE (series_id IS NOT NULL)'))
-ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch and the slug (MIG-043)',
+ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-040) on show_series, and its only functions and triggers belong to the audit log, the badge epoch and the slug (MIG-043); the MAINT-22 data overview only counts and lists groups (MIG-052)',
   (await q(`select relrowsecurity r from pg_class where oid = 'public.show_series'::regclass`))[0].r === true &&
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
   JSON.stringify(await q(`select grantee, privilege_type p, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC') order by 1, 2, 3`)) ===
     JSON.stringify([{ grantee: 'service_role', p: 'SELECT', c: 'id' }, { grantee: 'service_role', p: 'SELECT', c: 'type' }]) &&
   (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug')`))[0].c === 0 &&
-  (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_'))`))[0].c === 0)
+  (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_')) and not (pronamespace = 'public'::regnamespace and proname = 'admin_data_overview')`))[0].c === 0)
 const seriesWritePrivileges = await q(`select privilege_type, array_agg(column_name order by column_name) columns
   from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series'
   and grantee = 'authenticated' and privilege_type in ('INSERT', 'UPDATE') group by privilege_type order by privilege_type`)
@@ -1230,8 +1231,10 @@ const MAINT19 = ['20261209120000_show_cost_batch_save.sql', '20261209130000_secr
 const MAINT20 = '20261209150000_artist_apple_music.sql'
 // MAINT-21 (MIG-051): prepared locally, not applied to hosted V2 and not pinned.
 const MAINT21 = '20261209170000_release_apple_music.sql'
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21]
-ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20 and MAINT-21 migrations follow the immutable chain in order',
+// MAINT-22 (MIG-052): prepared locally, not applied to hosted V2 and not pinned.
+const MAINT22 = '20261209190000_administration_expansion.sql'
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21, MAINT22]
+ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20, MAINT-21 and MAINT-22 migrations follow the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -2270,6 +2273,30 @@ for (const file of MAINT19) {
   ok(`${MAINT21} changes no release or artist row and records no audit change`, await dataDigest() === dataBefore)
 }
 
+// MAINT-22 (MIG-052) on the upgraded database: all or nothing, refuses a second run, and changes no existing row.
+{
+  const sql = readFileSync(join(dir, MAINT22), 'utf8')
+  const dataDigest = async () => JSON.stringify((await U.query(`select
+    (select md5(coalesce(string_agg(v::text, '|' order by v.id), '')) from public.venues v) venues,
+    (select md5(coalesce(string_agg(row(s.id, s.venue_id, s.venue, s.city, s.series_id)::text, '|' order by s.id), '')) from public.shows s) shows,
+    (select md5(coalesce(string_agg(e::text, '|' order by e.entity_type, e.slug), '')) from public.entity_slugs e) slugs,
+    (select count(*) from private.audit_changes) audit`)).rows[0])
+  const dataBefore = await dataDigest()
+  const schema = await fingerprint(U, SCHEMA_DIGEST)
+  let aborted = false
+  try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
+  await U.exec('rollback').catch(() => {})
+  ok(`a failure at the end of ${MAINT22} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
+  try { await U.exec(sql); ok(`apply ${MAINT22} to the upgraded database (history included)`, true) }
+  catch (e) { ok(`apply ${MAINT22} to the upgraded database (history included)`, false, e.message); throw e }
+  const applied = await fingerprint(U, SCHEMA_DIGEST)
+  let rerun = ''
+  try { await U.exec(sql) } catch (e) { rerun = e.message }
+  await U.exec('rollback').catch(() => {})
+  ok(`running ${MAINT22} a second time is refused and changes nothing`, /already exists/.test(rerun) && await fingerprint(U, SCHEMA_DIGEST) === applied, rerun)
+  ok(`${MAINT22} changes no venue, show or slug row and records no audit change`, await dataDigest() === dataBefore)
+}
+
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2400,6 +2427,20 @@ await releaseUpgrade.exec(STUBS)
 for (const file of files.filter((name) => name < MAINT21)) await releaseUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
 await maint21UpgradeChecks(releaseUpgrade, ok, () => releaseUpgrade.exec(readFileSync(join(dir, MAINT21), 'utf8')))
 await releaseUpgrade.close()
+
+console.log('MAINT-22: venue aliases, consolidation, administration directories and the data overview (MIG-052)')
+const maint22 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await maint22.exec(STUBS)
+for (const file of files) await maint22.exec(readFileSync(join(dir, file), 'utf8'))
+await maint22DatabaseChecks(maint22, ok)
+await maint22.close()
+
+// MIG-052 on a database that already holds venues and shows: the hosted state.
+const adminUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await adminUpgrade.exec(STUBS)
+for (const file of files.filter((name) => name < MAINT22)) await adminUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
+await maint22UpgradeChecks(adminUpgrade, ok, () => adminUpgrade.exec(readFileSync(join(dir, MAINT22), 'utf8')))
+await adminUpgrade.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

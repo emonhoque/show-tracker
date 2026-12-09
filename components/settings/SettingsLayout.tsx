@@ -7,7 +7,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
-import { administrationSections, defaultSettingsSection, isAdministrationSection, settingsHref, settingsSections, type SettingsSection } from '@/lib/settings-sections'
+import { administrationIcons } from '@/components/settings/admin-icons'
+import { administrationByGroup, defaultSettingsSection, isAdministrationSection, settingsHref, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import './settings.css'
 
 /** From this width the directory is a sidebar beside the open category (matches settings.css). */
@@ -75,17 +76,30 @@ export function SettingsLayout({ section, showAdministration, unsaved, onNavigat
                     </Link>
                   )}
                   {id === 'administration' && sidebar && (
-                    <ul id="settings-admin-navigation" className="settings-admin-children" hidden={!expanded}>
-                      {administrationSections.map((entry) => (
-                        <li key={entry.id}>
-                          <Link href={entry.href} prefetch={false} className="settings-row settings-nav-link" data-section={entry.id}
-                            aria-current={current === entry.id ? 'page' : undefined}
-                            onNavigate={(event) => { event.preventDefault(); onNavigate(entry.id) }}>
-                            <span className="settings-row-label">{entry.label}</span>
-                          </Link>
-                        </li>
+                    // MAINT-22 (22E): three fixed categories under the one collapsible Administration control. Their
+                    // headings are labels only; nothing inside collapses.
+                    <div id="settings-admin-navigation" className="settings-admin-children" hidden={!expanded}>
+                      {administrationByGroup().map((group) => (
+                        <div key={group.id} role="group" aria-labelledby={`settings-admin-group-${group.id}`} className="settings-admin-group">
+                          <p id={`settings-admin-group-${group.id}`} className="settings-admin-group-label">{group.label}</p>
+                          <ul>
+                            {group.sections.map((entry) => {
+                              const EntryIcon = administrationIcons[entry.id]
+                              return (
+                                <li key={entry.id}>
+                                  <Link href={entry.href} prefetch={false} className="settings-row settings-nav-link" data-section={entry.id}
+                                    aria-current={current === entry.id ? 'page' : undefined}
+                                    onNavigate={(event) => { event.preventDefault(); onNavigate(entry.id) }}>
+                                    <span className="settings-row-icon" aria-hidden="true"><EntryIcon /></span>
+                                    <span className="settings-row-label">{entry.label}</span>
+                                  </Link>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        </div>
                       ))}
-                    </ul>
+                    </div>
                   )}
                 </li>
               )

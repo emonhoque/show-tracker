@@ -16,20 +16,39 @@ export async function GET(request: NextRequest) {
     const parsed = searchQueryParam.safeParse(new URL(request.url).searchParams.get('q'))
     if (!parsed.success) return NextResponse.json({ error: 'Query parameter is required' }, { status: 400 })
 
-    const { data, error } = await supabase
-      .from('venues')
-      .select(`${VENUE_COLUMNS}, shows(count)`)
-      .ilike('name', likePattern(parsed.data))
-      .order('name', { ascending: true })
-      .order('city', { ascending: true })
-      .limit(20)
+    // A venue also answers to its alternative names (MAINT-22): a match on one is listed with the name it matched, as a
+    // suggestion the member still chooses; nothing is linked automatically.
+    const pattern = likePattern(parsed.data)
+    const [byName, byAlias] = await Promise.all([
+      supabase.from('venues').select(`${VENUE_COLUMNS}, shows(count)`).ilike('name', pattern)
+        .order('name', { ascending: true }).order('city', { ascending: true }).limit(20),
+      supabase.from('venue_aliases').select('venue_id, alias').ilike('alias', pattern).order('alias', { ascending: true }).limit(20),
+    ])
+    const error = byName.error ?? byAlias.error
     if (error) {
       console.error('Error searching venues:', error)
       return NextResponse.json({ error: 'Search failed' }, { status: 500 })
     }
-    const venues = ((data ?? []) as unknown as Array<Record<string, unknown>>).map(({ shows, ...venue }) => ({
+    const rows = (byName.data ?? []) as unknown as Array<Record<string, unknown> & { id: string }>
+    const aliasOf = new Map<string, string>()
+    for (const row of (byAlias.data ?? []) as Array<{ venue_id: string; alias: string }>) {
+      if (!aliasOf.has(row.venue_id)) aliasOf.set(row.venue_id, row.alias)
+    }
+    const missing = [...aliasOf.keys()].filter((id) => !rows.some((row) => row.id === id))
+    if (missing.length > 0 && rows.length < 20) {
+      const { data: extra, error: extraError } = await supabase.from('venues').select(`${VENUE_COLUMNS}, shows(count)`)
+        .in('id', missing.slice(0, 20 - rows.length)).order('name', { ascending: true })
+      if (extraError) {
+        console.error('Error searching venues:', extraError)
+        return NextResponse.json({ error: 'Search failed' }, { status: 500 })
+      }
+      rows.push(...((extra ?? []) as unknown as Array<Record<string, unknown> & { id: string }>))
+    }
+    const venues = rows.map(({ shows, ...venue }) => ({
       ...venue,
       show_count: Array.isArray(shows) ? Number((shows[0] as { count?: number } | undefined)?.count ?? 0) : 0,
+      ...(aliasOf.has(venue.id) && !String(venue.name).toLowerCase().includes(parsed.data.toLowerCase())
+        ? { matched_alias: aliasOf.get(venue.id) } : {}),
     }))
     return NextResponse.json({ venues })
   } catch (error) {

@@ -47,7 +47,15 @@ export function similarNames(a: string, b: string): boolean {
 
 // ---- Existing records (from /resolve) ---------------------------------------------------------------------------------
 
-export interface ExistingVenue { id: string; name: string; city: string; address: string | null; slug: string | null }
+export interface ExistingVenue {
+  id: string
+  name: string
+  city: string
+  address: string | null
+  slug: string | null
+  /** Alternative names (MAINT-22). A match on one in the same city is a suggestion, never an automatic link. */
+  aliases?: string[]
+}
 export interface ExistingArtist { id: string; artist_name: string; disambiguation: string | null; spotify_id: string | null; slug: string | null; image_url: string | null }
 export interface ExistingGroup {
   id: string
@@ -80,7 +88,7 @@ export interface ExistingShow {
   }
 }
 
-export type MatchReason = 'spotify' | 'exact' | 'similar' | 'picked'
+export type MatchReason = 'spotify' | 'exact' | 'alias' | 'similar' | 'picked'
 export type Candidate<T> = T & { reason: MatchReason }
 export type SpotifyCheck =
   | { state: 'verified'; name: string; image_url: string | null }
@@ -102,6 +110,7 @@ export function venueCandidates(venue: { name: string; city: string }, all: read
   const found: Candidate<ExistingVenue>[] = []
   for (const existing of all) {
     if (nameKey(existing.name) === name && nameKey(existing.city) === city) found.push({ ...existing, reason: 'exact' })
+    else if (nameKey(existing.city) === city && (existing.aliases ?? []).some((alias) => nameKey(alias) === name)) found.push({ ...existing, reason: 'alias' })
     else if (similarNames(existing.name, venue.name)) found.push({ ...existing, reason: 'similar' })
   }
   return rank(found)
@@ -124,7 +133,7 @@ export function groupCandidates(group: { name: string }, all: readonly ExistingG
     : similarNames(existing.name, group.name) ? [{ ...existing, reason: 'similar' }] : []))
 }
 
-const REASON_ORDER: Record<MatchReason, number> = { spotify: 0, exact: 1, similar: 2, picked: 3 }
+const REASON_ORDER: Record<MatchReason, number> = { spotify: 0, exact: 1, alias: 2, similar: 3, picked: 4 }
 function rank<T extends { reason: MatchReason }>(list: T[]): T[] {
   return list.sort((a, b) => REASON_ORDER[a.reason] - REASON_ORDER[b.reason]).slice(0, CANDIDATE_LIMIT)
 }
@@ -222,6 +231,11 @@ export function initialEntityState(manifest: ImportManifest, kind: EntityKind, r
   const exact = candidates.filter((c) => c.reason === 'exact')
   if (earlierTwin) return state(null, { mode: 'same', ref: earlierTwin }, 'Another venue in this package has the same name.')
   if (exact.length === 1) return state(null, { mode: 'existing', id: exact[0].id }, 'A venue with this name and city exists: confirm it is the same one.')
+  // MAINT-22: another name of exactly one venue in the city is a suggestion to confirm, like an exact name; never automatic.
+  const byAlias = candidates.filter((c) => c.reason === 'alias')
+  if (exact.length === 0 && byAlias.length === 1) {
+    return state(null, { mode: 'existing', id: byAlias[0].id }, `${byAlias[0].name} in this city is also known by this name: confirm it is the same venue.`)
+  }
   if (candidates.length) return state(null, null, 'Similar venues exist. Choose one or create a new venue.')
   return state({ mode: 'new' }, null, null)
 }

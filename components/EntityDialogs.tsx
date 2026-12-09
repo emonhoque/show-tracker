@@ -176,6 +176,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
   )
 }
 
+/** Edits a venue; with an empty `id` it adds one instead (Venue Management, MAINT-22), through the same form and checks. */
 export function VenueEditDialog(props: DialogProps<VenueIdentity>) {
   return <VenueEditForm key={`${props.open}-${props.value.id}`} {...props} />
 }
@@ -190,6 +191,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
   const [discardOpen, setDiscardOpen] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
   const cityRef = useRef<HTMLInputElement>(null)
+  const creating = value.id === ''
 
   const isDirty =
     name.trim() !== value.name ||
@@ -216,6 +218,17 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
     setSaving(true)
     try {
       const image = await artwork.resolve()
+      if (creating) {
+        const response = await fetch('/api/venues', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: name.trim(), city: city.trim(), address: address.trim() || null, image_url: image ?? null }),
+        })
+        const data = await response.json().catch(() => ({}))
+        if (!response.ok || !data.venue) throw new Error(data.error || 'Could not add the venue.')
+        onSaved(data.venue)
+        onOpenChange(false)
+        return
+      }
       const body: Record<string, unknown> = {}
       if (name.trim() !== value.name) body.name = name.trim()
       if (city.trim() !== value.city) body.city = city.trim()
@@ -246,9 +259,11 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
           onInteractOutside={(event) => { if (isDirty) { event.preventDefault(); setDiscardOpen(true) } }}
         >
           <DialogHeader>
-            <DialogTitle>Edit venue</DialogTitle>
+            <DialogTitle>{creating ? 'Add venue' : 'Edit venue'}</DialogTitle>
             <DialogDescription>
-              The venue and city saved on each show stay as they were until that show is edited.
+              {creating
+                ? 'Shows link to the venue when they are added or edited. Check that it is not already listed under another name.'
+                : 'The venue and city saved on each show stay as they were until that show is edited.'}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={submit}>
@@ -266,7 +281,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
             </DialogBody>
             <DialogFooter error={error || artwork.error}>
               <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
-              <Button type="submit" loading={saving}>{saving ? 'Saving…' : 'Save venue'}</Button>
+              <Button type="submit" loading={saving}>{saving ? 'Saving…' : creating ? 'Add venue' : 'Save venue'}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

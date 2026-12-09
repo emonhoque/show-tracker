@@ -18,7 +18,7 @@ export interface VenueValue {
   city: string
 }
 
-type VenueResult = VenueIdentity & { show_count?: number }
+type VenueResult = VenueIdentity & { show_count?: number; matched_alias?: string }
 
 export function VenueField({ value, onChange, disabled, venueRef, cityRef }: {
   value: VenueValue
@@ -149,6 +149,7 @@ export function VenueField({ value, onChange, disabled, venueRef, cityRef }: {
                     {[venue.address, venue.city].filter(Boolean).join(' · ')}
                     {typeof venue.show_count === 'number' && ` · ${venue.show_count} ${venue.show_count === 1 ? 'show' : 'shows'}`}
                   </p>
+                  {venue.matched_alias && <p className="truncate text-xs text-muted-foreground">Also called {venue.matched_alias}</p>}
                 </div>
                 <Button type="button" size="sm" disabled={disabled} onClick={() => choose(venue)}
                   aria-label={`Use ${venue.name}, ${venue.city}`}>

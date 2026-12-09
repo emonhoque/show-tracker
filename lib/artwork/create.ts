@@ -25,7 +25,7 @@ export async function loadFontFamily(): Promise<string> {
   const satoshi = getComputedStyle(document.body).getPropertyValue('--font-satoshi').trim()
   if (!satoshi || !document.fonts) return FALLBACK_FAMILY
   try {
-    await within(Promise.all([500, 700, 900].map((weight) => document.fonts.load(`${weight} 40px ${satoshi}`))), FONT_TIMEOUT_MS)
+    await within(Promise.all([400, 500, 700, 900].map((weight) => document.fonts.load(`${weight} 40px ${satoshi}`))), FONT_TIMEOUT_MS)
   } catch {
     return FALLBACK_FAMILY
   }
