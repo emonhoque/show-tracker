@@ -58,9 +58,6 @@ export function getReleaseArtistNames(value: unknown): string[] {
 
 export const normalizeReleaseSearch = normalizeSearchText
 
-/** Artist pages show releases from this many weeks back (the Music page window, P6-11). */
-export const ARTIST_RELEASE_WEEKS = 13
-
 export async function readReleaseCatalog(
   { days, weeks }: { days: number; weeks: number },
   signal: AbortSignal

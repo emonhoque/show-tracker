@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { isSpotifyArtistId, isSpotifyImageUrl } from '@/lib/entities'
-import { ARTIST_RELEASE_WEEKS, storedCredits } from '@/lib/release-catalog'
+import { storedCredits } from '@/lib/release-catalog'
+import { ARTIST_RELEASES_MAX } from '@/lib/artist-releases'
 import { withReleaseCredits } from '@/lib/release-credits'
 import { lookalikesFor, readUnlinkedArtists } from '@/lib/unlinked-lookalikes'
 import type { Release, SpotifyArtist } from '@/lib/types'
@@ -34,9 +35,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       .contains('artists', JSON.stringify([{ id: spotifyId }]))
       .order('release_date', { ascending: false })
       .order('id', { ascending: true })
-    const cutoff = new Date()
-    cutoff.setDate(cutoff.getDate() - ARTIST_RELEASE_WEEKS * 7)
-    const recent = await creditedReleases().gte('release_date', cutoff.toISOString().slice(0, 10)).limit(50)
+    // The latest stored releases crediting this ID by count, newest first, whatever their age (same rule as the profile).
+    const recent = await creditedReleases().limit(ARTIST_RELEASES_MAX)
     if (recent.error) console.error('Error reading credited releases:', recent.error)
     const releases = (recent.error ? [] : recent.data ?? []) as Release[]
 

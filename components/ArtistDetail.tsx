@@ -21,7 +21,7 @@ import {
   type EntityStatsPayload, type LoadedShow,
 } from '@/components/EntityPage'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
-import { ReleaseCard } from '@/components/ReleaseCard'
+import { ArtistReleases } from '@/components/ArtistReleases'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
@@ -77,7 +77,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   else {
     const { artist, stats, billing, shows, releases, releasesUnavailable } = state.data
     const trustedArt = artist.image_url && isTrustedArtworkUrl(artist.image_url) ? artist.image_url : null
-    const billingNote = `Billed: headlined ${billing.Headliner} · support ${billing.Support} · local support ${billing.Local}`
+    const billingNote = `Past: headlined ${billing.Headliner} · support ${billing.Support} · local support ${billing.Local}`
 
     content = (
       <>
@@ -145,20 +145,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           billingFor={(show) => artistShowBilling(show, artist.id)}
           personal={SEEN_BY_ME}
           onPersonalChange={() => void page.refresh()}
-          between={(
-            <section aria-labelledby="artist-releases" className="detail-section">
-              <div className="detail-section-head">
-                <h2 id="artist-releases">Recent releases</h2>
-              </div>
-              {releasesUnavailable
-                ? <p className="detail-quiet">Releases could not be loaded right now.</p>
-                : releases.length === 0
-                  ? <p className="detail-quiet">
-                      {artist.is_active ? 'No releases in the last 13 weeks.' : 'Releases appear here for artists tracked on the Music page.'}
-                    </p>
-                  : <div className="entity-releases">{releases.map((release) => <ReleaseCard key={release.id} release={release} currentArtistId={artist.id} showTracklist />)}</div>}
-            </section>
-          )}
+          between={<ArtistReleases releases={releases} unavailable={releasesUnavailable} artistId={artist.id} />}
         />
       </>
     )

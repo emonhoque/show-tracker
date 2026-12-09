@@ -2018,7 +2018,8 @@ test('the Spotify artist view reads by exact Spotify ID, writes nothing, and deg
   assert.equal('stats' in found || 'shows' in found, false, 'no attendance figures or show history')
   const catalogRead = db.requests.find((request) => request.table === 'releases')
   assert.equal(catalogRead.params.get('artists'), 'cs.' + JSON.stringify([{ id }]), 'credits are matched by ID containment')
-  assert.match(catalogRead.params.get('release_date'), /^gte\./)
+  assert.equal(catalogRead.params.get('release_date'), null, 'no age window: the latest releases by count (MAINT-21 integration of UX-A)')
+  assert.equal(catalogRead.params.get('limit'), '10', 'at most the ten the page can show')
 
   // Spotify down or an untrusted image: the stored credit names the artist.
   spotify = () => new Response('down', { status: 503 })

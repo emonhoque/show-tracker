@@ -12,7 +12,7 @@ import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { EntityError, EntityLoading, EntityMissing, EntityPageFrame, useEntityPage } from '@/components/EntityPage'
-import { ReleaseCard } from '@/components/ReleaseCard'
+import { ArtistReleases } from '@/components/ArtistReleases'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { artistPath, spotifyArtistUrl } from '@/lib/entities'
@@ -110,16 +110,7 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
             : ' Tracking adds the artist to the Music page for everyone.'}
         </p>
 
-        <section aria-labelledby="artist-releases" className="detail-section">
-          <div className="detail-section-head">
-            <h2 id="artist-releases">Recent releases</h2>
-          </div>
-          {releasesUnavailable
-            ? <p className="detail-quiet">Releases could not be loaded right now.</p>
-            : releases.length === 0
-              ? <p className="detail-quiet">No releases from the last 13 weeks include this artist.</p>
-              : <div className="entity-releases">{releases.map((release) => <ReleaseCard key={release.id} release={release} currentSpotifyId={artist.spotifyId} showTracklist />)}</div>}
-        </section>
+        <ArtistReleases releases={releases} unavailable={releasesUnavailable} spotifyId={artist.spotifyId} />
       </>
     )
   }

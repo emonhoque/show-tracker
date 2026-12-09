@@ -8,7 +8,7 @@ import { idChunks, readAll, readShowRsvps, readOverrides, rsvpsByShow } from '@/
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
 import { isAttended } from '@/lib/attendance'
 import { withReleaseCredits } from '@/lib/release-credits'
-import { ARTIST_RELEASE_WEEKS } from '@/lib/release-catalog'
+import { ARTIST_RELEASES_MAX, ARTIST_RELEASES_SINCE } from '@/lib/artist-releases'
 import type { Release } from '@/lib/types'
 
 // One artist identity (DEC-137). Members edit identities through their own session (RLS and column grants decide);
@@ -54,15 +54,14 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const [rsvps, overrides] = await Promise.all([readShowRsvps(supabase, showIds), readOverrides(supabase, showIds)])
     const byShow = rsvpsByShow(rsvps)
 
-    const cutoff = new Date()
-    cutoff.setDate(cutoff.getDate() - ARTIST_RELEASE_WEEKS * 7)
-    // Releases this identity recorded or is credited on by exact Spotify ID, so a collaboration is on every credited
-    // artist's page whichever artist's refresh stored it (MAINT-15 part D, MIG-041).
+    // The latest releases this identity recorded or is credited on by exact Spotify ID, so a collaboration is on every
+    // credited artist's page whichever artist's refresh stored it (MAINT-15 part D, MIG-041). Chosen by count, newest
+    // first, whatever their age; the page shows five and expands to ten. Stored records only, no music-service request.
     const { data: releases, error: releasesError } = await supabase
-      .rpc('artist_releases', { p_artist: id, p_since: cutoff.toISOString().slice(0, 10) })
+      .rpc('artist_releases', { p_artist: id, p_since: ARTIST_RELEASES_SINCE })
       .order('release_date', { ascending: false })
       .order('id', { ascending: true })
-      .limit(50)
+      .limit(ARTIST_RELEASES_MAX)
     if (releasesError) console.error('Error reading artist releases:', releasesError)
     const credited = releasesError ? [] : await withReleaseCredits(supabase, (releases ?? []) as Release[])
 
