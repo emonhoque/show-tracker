@@ -45,6 +45,9 @@ const applied = {
   '20261208150000_member_introduction.sql': '6caccf902aa8a3ae346d9a84b020eb1a21199d4a922c77d67ff7e7371c0d99d3',
   '20261208170000_show_import.sql': '862153ab2cc3c7a683dc3be01623116a6effb6e942f3ca514c19a507ef1e5e07',
   '20261208180000_show_import_enrichment.sql': '040535b534c1dcc347b4fcb639a2bd875eb77b01824adf90835b4907fd3c4e35',
+  '20261209120000_show_cost_batch_save.sql': 'b0ddf60dee95cd46a0cf3004eaed76132a25b50edb9d538b72d96d736244de66',
+  '20261209130000_secret_badge_revocation.sql': '218964cdecf7844ee2a288da93731156af2c73bfc89e5e9c2bf3e550f44752ef',
+  '20261209140000_secret_badge_reactivation.sql': 'd134c9a71e1bd9b619d8783ecd0af269cf551ab2618266c68d959a527d825c74',
 }
 
 const digest = (name) => createHash('sha256')
