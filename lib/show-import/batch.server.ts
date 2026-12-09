@@ -17,6 +17,25 @@ import { validateCity, validateDate, validateNotes, validateTime, validateTitle,
 const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)
 const uuid = z.string().uuid()
 const hash = z.string().regex(/^[0-9a-f]{64}$/)
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+const updateSchema = z.strictObject({
+  import_id: key,
+  id: uuid,
+  date,
+  match: z.strictObject({
+    title: z.string().max(300), date_time: z.string().max(64), time_local: z.string().max(25),
+    venue: z.string().max(300), city: z.string().max(100), venue_id: uuid.nullable(), series_id: uuid.nullable(),
+  }),
+  revision: z.number().int().min(0).max(2147483647),
+  expected: z.strictObject({
+    ticket_url: z.string().max(2048).nullable().optional(), ticket_provider: z.string().max(100).nullable().optional(),
+    poster_url: z.string().max(2048).nullable().optional(),
+  }),
+  patch: z.strictObject({ ticket_url: z.string().max(2048).optional(), ticket_provider: z.string().max(40).optional() }),
+  poster: hash.nullable(),
+  lineup: z.array(z.strictObject({ artist: key.nullable(), name: z.string().max(300), position: z.enum(['Headliner', 'Support', 'Local']),
+    distinct: z.boolean().optional() })).max(IMPORT_LIMITS.lineup),
+})
 
 export const batchSchema = z.strictObject({
   venues: z.array(z.union([
@@ -45,7 +64,8 @@ export const batchSchema = z.strictObject({
     poster: hash.nullable(),
     lineup: z.array(z.strictObject({ artist: key.nullable(), name: z.string().max(300), position: z.enum(['Headliner', 'Support', 'Local']) })).max(IMPORT_LIMITS.lineup),
     separate: z.array(z.union([uuid, z.string().regex(/^pkg:[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)])).max(200),
-  })).min(1).max(IMPORT_LIMITS.shows),
+  })).max(IMPORT_LIMITS.shows),
+  updates: z.array(updateSchema).min(1).max(IMPORT_LIMITS.shows).optional(),
 })
 export type BatchRequest = z.infer<typeof batchSchema>
 
@@ -61,6 +81,7 @@ export interface PreparedBatch {
       lineup: Array<{ artist: string | null; name: string; position: string }>
       separate: string[]
     }>
+    updates?: z.infer<typeof updateSchema>[]
   }
   digest: string
   posters: string[]
@@ -85,8 +106,13 @@ export async function prepareBatch(supabase: SupabaseClient, input: unknown): Pr
   const fail = (error: string, status = 400): PrepareResult => ({ ok: false, status, error })
 
   const unique = (keys: string[]) => new Set(keys).size === keys.length
+  const updates = batch.updates ?? []
+  if (batch.shows.length + updates.length < 1 || batch.shows.length + updates.length > IMPORT_LIMITS.shows) {
+    return fail('The import has no shows or too many.')
+  }
   if (!unique(batch.venues.map((v) => v.key)) || !unique(batch.artists.map((a) => a.key)) || !unique(batch.groups.map((g) => g.key))
-    || !unique(batch.shows.map((s) => s.import_id))) return fail('The import lists something twice.')
+    || !unique([...batch.shows, ...updates].map((s) => s.import_id))
+    || !unique(updates.map((s) => s.id))) return fail('The import lists something twice.')
 
   const linked = batch.venues.flatMap((v) => ('id' in v ? [v.id] : []))
   const venueText = new Map<string, { name: string; city: string }>()
@@ -186,7 +212,29 @@ export async function prepareBatch(supabase: SupabaseClient, input: unknown): Pr
     })
   }
 
-  const payload = { venues, artists, groups, shows }
+  for (const update of updates) {
+    if (!isRealDate(update.date) || !Number.isFinite(Date.parse(update.match.date_time))) return fail('An update has an invalid show date.')
+    const { patch, expected, lineup, poster } = update
+    if (Object.keys(patch).length === 0 && !poster && !lineup.length) return fail('An update has no changes.')
+    if ((Object.keys(patch).length && (expected.ticket_url === undefined || expected.ticket_provider === undefined))
+      || (poster && expected.poster_url === undefined)) return fail('An update needs its original values. Check the package again.')
+    if (patch.ticket_url !== undefined) {
+      const result = validateUrl(patch.ticket_url)
+      if (!result.isValid || !result.sanitizedValue) return fail(result.error ?? 'Enter a ticket URL.')
+      patch.ticket_url = result.sanitizedValue
+    }
+    if (patch.ticket_provider !== undefined && !showProviderSchema.safeParse(patch.ticket_provider).data) {
+      return fail('Unknown ticketing provider.')
+    }
+    for (const entry of lineup) {
+      entry.name = entry.name.trim()
+      if (!entry.name || entry.name.length > 200 || (entry.artist && !artistKeys.has(entry.artist))) {
+        return fail('An update names an invalid lineup entry.')
+      }
+    }
+    if (poster) posters.add(poster)
+  }
+  const payload = { venues, artists, groups, shows, ...(updates.length ? { updates } : {}) }
   const digest = createHash('sha256').update(JSON.stringify(payload)).digest('hex')
   return { ok: true, batch: { payload, digest, posters: [...posters] } }
 }

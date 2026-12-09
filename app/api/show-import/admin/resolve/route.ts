@@ -44,21 +44,29 @@ async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data
 async function existingShows(supabase: SupabaseClient, dates: string[]): Promise<ExistingShow[]> {
   if (!dates.length) return []
   const sorted = [...new Set(dates)].sort()
-  const start = bostonToUTC(sorted[0], '00:00').toISOString()
-  const last = new Date(sorted.at(-1)! + 'T00:00:00Z')
-  last.setUTCDate(last.getUTCDate() + 1)
-  const end = bostonToUTC(last.toISOString().slice(0, 10), '00:00').toISOString()
-  const wanted = new Set(sorted)
   type Row = { id: string; slug: string | null; title: string; date_time: string; time_local: string; venue: string; city: string; venue_id: string | null
-    poster_url: string | null; show_artists: Array<{ artist?: string; artist_id?: string | null }> | null; series: { name: string } | null }
-  const rows = await readAll<Row>((from, to) => supabase.from('shows')
-    .select('id, slug, title, date_time, time_local, venue, city, venue_id, poster_url, show_artists, series:show_series(name)')
-    .gte('date_time', start).lt('date_time', end).order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>)
-  return rows.filter((row) => wanted.has(showDay(row.date_time))).map((row) => ({
+    series_id: string | null; lineup_revision: number; ticket_url: string | null; ticket_provider: string | null
+    poster_url: string | null; show_artists: Array<{ artist?: string; artist_id?: string | null; position?: string }> | null; series: { name: string } | null }
+  // Limit reads to requested Eastern days, including schedules spanning many years.
+  const rows: Row[] = []
+  for (let i = 0; i < sorted.length; i += 15) {
+    const ranges = sorted.slice(i, i + 15).map((day) => {
+      const next = new Date(day + 'T00:00:00Z')
+      next.setUTCDate(next.getUTCDate() + 1)
+      const start = bostonToUTC(day, '00:00').toISOString()
+      const end = bostonToUTC(next.toISOString().slice(0, 10), '00:00').toISOString()
+      return `and(date_time.gte.${start},date_time.lt.${end})`
+    })
+    rows.push(...await readAll<Row>((from, to) => supabase.from('shows')
+      .select('id, slug, title, date_time, time_local, venue, city, venue_id, poster_url, show_artists, series_id, lineup_revision, ticket_url, ticket_provider, series:show_series(name)')
+      .or(ranges.join(',')).order('date_time').order('id').range(from, to) as unknown as PromiseLike<{ data: Row[] | null; error: unknown }>))
+  }
+  return rows.map((row) => ({
     id: row.id, slug: row.slug, title: row.title, date: showDay(row.date_time), time_local: row.time_local, venue: row.venue, city: row.city,
     venue_id: row.venue_id, poster_url: row.poster_url, group_name: row.series?.name ?? null,
+    enrichment: { date_time: row.date_time, series_id: row.series_id, lineup_revision: row.lineup_revision, ticket_url: row.ticket_url, ticket_provider: row.ticket_provider },
     artists: (Array.isArray(row.show_artists) ? row.show_artists : []).filter((a) => typeof a?.artist === 'string')
-      .map((a) => ({ name: a.artist as string, artist_id: a.artist_id ?? null })),
+      .map((a) => ({ name: a.artist as string, artist_id: a.artist_id ?? null, billing: a.position ?? null })),
   }))
 }
 

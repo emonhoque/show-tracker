@@ -1571,6 +1571,12 @@ test('theme accents and body text keep AA contrast on every surface they are dra
         if (status === 'declined') continue
         const badge = ratio(rgb(p[status]), mix(rgb(p[status]), rgb(p.surface), 0.15))
         if (badge < 4.5) failures.push(`${id}/${appearance} ${status} badge: ${badge.toFixed(2)}`)
+        // The shipped badge pulls the label 15% toward the foreground (components/ui/badge.tsx) so it also holds on `selected`.
+        for (const surface of ['background', 'surface', 'raised', 'selected']) {
+          const label = mix(rgb(p[status]), rgb(p.foreground), 0.85)
+          const shipped = ratio(label, mix(rgb(p[status]), rgb(p[surface]), 0.15))
+          if (shipped < 4.5) failures.push(`${id}/${appearance} ${status} badge label on ${surface}: ${shipped.toFixed(2)}`)
+        }
       }
       // Icon-only destructive controls may hover onto the selected fill, where graphics need 3:1.
       if (ratio(rgb(p.danger), rgb(p.selected)) < 3) failures.push(`${id}/${appearance} danger icon on selected`)

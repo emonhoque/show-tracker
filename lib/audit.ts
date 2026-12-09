@@ -152,8 +152,13 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     const count = (field: string) => Number((bulk.changes[field] as { to?: number } | undefined)?.to ?? 0)
     const created = [['venues', 'venue'], ['artists', 'artist'], ['groups', 'group']].filter(([field]) => count(field) > 0)
       .map(([field, one]) => `${plural(count(field), one)}`)
+    // MIG-046 adds `updated`: existing shows enriched by the same run. Older events carry no such field.
+    const added = count('shows')
+    const updated = count('updated')
+    const title = added && updated ? `Bulk imported ${plural(added, 'show')} and updated ${plural(updated, 'show')}`
+      : updated ? `Bulk updated ${plural(updated, 'show')}` : `Bulk imported ${plural(added, 'show')}`
     return {
-      title: `Bulk imported ${plural(count('shows'), 'show')}`,
+      title,
       detail: [created.length ? `New: ${created.join(', ')}` : 'No new venues, artists or groups',
         ...(count('posters') ? [`${plural(count('posters'), 'poster')} stored`] : [])].join(' · '),
       kind: 'created',

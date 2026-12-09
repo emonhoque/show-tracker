@@ -61,7 +61,7 @@ export const posterPathPattern = /^posters\/[^/\\:*?"<>|\u0000-\u001f]{1,120}\.(
 
 export const venueSchema = z.strictObject({
   ref,
-  name: z.string().max(300).describe('Venue name exactly as the source writes it.'),
+  name: z.string().max(300).describe('Established venue name. Omit a redundant city qualifier when the venue is unambiguous.'),
   city: z.string().max(100).describe('City exactly as the source writes it, without the state or country (for example "Boston").'),
   address: nullableText(300, 'Street address when the source gives one; otherwise null or omitted.'),
 }).describe('A venue used by one or more shows.')
@@ -83,7 +83,7 @@ export const groupSchema = z.strictObject({
 
 export const lineupEntrySchema = z.strictObject({
   artist: ref.describe('The ref of an entry in "artists".'),
-  billing: z.enum(BILLINGS).describe('headliner, support or local (local support act).'),
+  billing: z.enum(BILLINGS).describe('headliner: the primary act and explicitly advertised co-headliners. support: openers, special guests and any confirmed act whose billing is uncertain. local: only an explicitly identified local support act.'),
   billed_name: nullableText(300, 'Only when the show bills the artist under a different name than artists[].name.'),
 })
 
@@ -92,18 +92,18 @@ export const showSchema = z.strictObject({
   title: z.string().max(300).describe('Show title. Usually "Headliner" or "Headliner: Tour name", 2 to 100 characters.'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD.').describe('Local calendar date of the show (YYYY-MM-DD). One show per date: list each festival day separately.'),
   time: z.string().regex(/^\d{2}:\d{2}$/, 'Use 24-hour HH:MM.').nullable().optional()
-    .describe('Local start time (24-hour HH:MM, for example "19:30"). Null when the source does not give one; never guess.'),
+    .describe('Eastern start (24-hour HH:MM). Use advertised doors when there is no distinct show time. Null only when no reliable time can be established.'),
   venue: ref.describe('The ref of an entry in "venues".'),
-  lineup: z.array(lineupEntrySchema).max(IMPORT_LIMITS.lineup).describe('Performers in billing order, headliners first. May be empty when unknown.'),
+  lineup: z.array(lineupEntrySchema).max(IMPORT_LIMITS.lineup).describe('Every performer confirmed for this specific show, in billing order, headliners first. May be empty when none is confirmed.'),
   group: ref.nullable().optional().describe('The ref of an entry in "groups" when the show is part of a tour or festival.'),
   ticket_url: nullableText(2048, 'Ticket page address (http or https) when the source gives one.'),
   ticket_provider: z.enum(TICKET_PROVIDERS.map(({ key }) => key) as [string, ...string[]]).nullable().optional()
     .describe('Ticketing company, only when certain: ' + TICKET_PROVIDERS.map(({ key, name }) => `${key} (${name})`).join(', ') + '.'),
-  notes: nullableText(500, 'Short public note from the source (for example "All ages"). Not for uncertainty: use review_flags.'),
+  notes: nullableText(500, 'Short public note from the source (for example "18+ · Doors at 7:00 PM"). Write times in 12-hour form with AM or PM. Not for uncertainty: use review_flags.'),
   poster: z.string().regex(posterPathPattern, 'Use posters/<file name>.jpg, .jpeg, .png or .webp.').nullable().optional()
     .describe('Path of the poster image inside the ZIP, for example "posters/show-001.jpg". Several shows may use the same poster.'),
   review_flags: z.array(z.string().min(1).max(300)).max(IMPORT_LIMITS.reviewFlags).optional()
-    .describe('Anything the administrator should double-check (for example "Date partly hidden on poster").'),
+    .describe('Only actionable uncertainty the administrator must check, such as conflicting dates, times or age limits, an uncertain artist or venue identity, or a missing required fact. Not for routine defaults, a missing poster or Spotify ID, or an advertised doors time.'),
 }).describe('One show on one date at one venue.')
 
 export const manifestSchema = z.strictObject({
@@ -218,7 +218,7 @@ export const EXAMPLE_MANIFEST: ImportManifest = {
         { artist: 'example-headliner', billing: 'headliner' },
         { artist: 'sample-support', billing: 'support' },
       ],
-      ticket_url: 'https://www.ticketmaster.com/event/example', ticket_provider: 'ticketmaster', notes: 'All ages',
+      ticket_url: 'https://www.ticketmaster.com/event/example', ticket_provider: 'ticketmaster', notes: 'All ages · Doors at 6:30 PM',
       poster: 'posters/show-001.png',
     },
     {

@@ -185,6 +185,11 @@ test('audit wording: each event reads as one sentence', () => {
     'Started release tracking for “Glass Harbor”')
   assert.deepEqual(headline([], { actor_kind: 'migration', summary: { label: 'V1 data import', counts: { shows: { created: 214 }, show_lineup: { created: 1 } } } }),
     { title: 'V1 data import', detail: '214 shows, 1 lineup entry', kind: 'import' })
+  // MAINT-17B: a mixed import names what it created and what it updated; a create-only event reads as before.
+  const bulk = (counts) => headline([change('show_import', Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, { to: v }])), { entity_label: 'Bulk import' })])
+  assert.equal(bulk({ shows: 4, venues: 0, artists: 1, groups: 0, posters: 2 }).title, 'Bulk imported 4 shows')
+  assert.equal(bulk({ shows: 0, updated: 3, venues: 0, artists: 0, groups: 0, posters: 2 }).title, 'Bulk updated 3 shows')
+  assert.equal(bulk({ shows: 2, updated: 1, venues: 0, artists: 0, groups: 0, posters: 0 }).title, 'Bulk imported 2 shows and updated 1 show')
   assert.equal(audit.auditActorName(event([], { actor_kind: 'system', actor_name: null })), 'System')
   assert.equal(audit.auditActorName(event([], { actor_kind: 'operator', actor_name: null })), 'Database operator')
 })

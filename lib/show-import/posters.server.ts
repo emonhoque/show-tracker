@@ -17,8 +17,8 @@ export type ImportPosterType = (typeof IMPORT_POSTER_TYPES)[number]
 
 const FORMATS = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp' } as const
 
-export const importPosterPath = (operation: string, sha256: string, type: ImportPosterType) =>
-  `posters/import-${operation}-${sha256.slice(0, 16)}.${imageExtensionFor(type)}`
+export const importPosterPath = (operation: string, sha256: string, type: ImportPosterType, mixed = false) =>
+  `posters/import-${operation}-${mixed ? sha256 : sha256.slice(0, 16)}.${imageExtensionFor(type)}`
 
 export const sha256Of = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 

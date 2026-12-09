@@ -25,7 +25,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!session.ok) return session.response
     const { id } = await params
     if (!OPERATION_ID.test(id)) return reply({ error: 'Import not found.' }, 404)
-    const body = await request.json().catch(() => null) as { batch?: unknown } | null
+    const body = await request.json().catch(() => null) as { batch?: unknown; mixed?: boolean } | null
+    if (body?.mixed === true) {
+      const { data, error } = await session.supabase.rpc('run_show_import', { p_id: id, p_digest: null, p_batch: null })
+      if (!error) return reply({ outcome: 'completed', result: data })
+      if (!error.code) return reply({ outcome: 'unknown', error: 'The import did not answer. Check its status before trying again.' }, 503)
+      const mapped = importDatabaseError(error)
+      return reply({ outcome: 'failed', error: mapped.error }, mapped.status)
+    }
     const prepared = await prepareBatch(session.supabase, body?.batch)
     if (!prepared.ok) return reply({ error: prepared.error }, prepared.status)
     const { payload, digest } = prepared.batch

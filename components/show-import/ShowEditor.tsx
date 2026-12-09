@@ -71,7 +71,7 @@ export function ShowEditor({ show, manifest, assess, venueLabel, artistLabel, po
           {assessment.issues.length > 0 && (
             <ul className="import-issues" aria-label="What needs attention">
               {assessment.issues.map((issue, index) => (
-                <li key={index}><Alert tone={LEVEL_TONE[issue.level]}>{issue.message}</Alert></li>
+                <li key={index}><Alert tone={issue.existing ? 'info' : LEVEL_TONE[issue.level]}>{issue.message}</Alert></li>
               ))}
             </ul>
           )}

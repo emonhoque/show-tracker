@@ -1,5 +1,6 @@
 import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { bostonToUTC } from '@/lib/time'
@@ -17,6 +18,12 @@ import {
   validateDate,
   validateTime
 } from '@/lib/validation'
+
+const expectedDetails = z.strictObject({
+  ticket_url: z.string().max(2048).nullable().optional(),
+  ticket_provider: z.string().max(100).nullable().optional(),
+  poster_url: z.string().max(2048).nullable().optional(),
+})
 
 /** One show with the member's own RSVP, the community attendance and the member's private ticket record. */
 export async function GET(
@@ -114,7 +121,10 @@ export async function PUT(
     const parsedId = uuidParam.safeParse((await params).id)
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const id = parsedId.data
-    const body = await request.json()
+    const body = await request.json().catch(() => null)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'Invalid show details' }, { status: 400 })
+    const expected = expectedDetails.safeParse(body.expected_details ?? {})
+    if (!expected.success) return NextResponse.json({ error: 'Invalid original show details' }, { status: 400 })
     const { title, date_local, time_local, ticket_url, ticket_provider, google_photos_url, poster_url, notes } = body
 
     // Lineup and venue identities (Phase 6, DEC-137). A linked venue supplies the venue and city text; a request
@@ -198,14 +208,14 @@ export async function PUT(
       time_local: timeValidation.sanitizedValue ?? null,
       city: cityValidation.sanitizedValue ?? null,
       venue: venueValidation.sanitizedValue ?? null,
-      ticket_url: ticketUrlValidation.sanitizedValue || null,
-      ticket_provider: providerValidation.data,
+      ...(Object.hasOwn(body, 'ticket_url') ? { ticket_url: ticketUrlValidation.sanitizedValue || null } : {}),
+      ...(Object.hasOwn(body, 'ticket_provider') ? { ticket_provider: providerValidation.data } : {}),
       google_photos_url: googlePhotosUrlValidation.sanitizedValue || null,
-      poster_url: posterUrlValidation.sanitizedValue || null,
+      ...(Object.hasOwn(body, 'poster_url') ? { poster_url: posterUrlValidation.sanitizedValue || null } : {}),
       notes: notesValidation.sanitizedValue || null,
       ...(venueLink.present ? { venue_id: venueLink.venueId } : {}),
       ...(Object.hasOwn(body, 'series_id') ? { series_id: seriesValidation.data || null } : {})
-    }, lineup.lineup, lineupRevision)
+    }, lineup.lineup, lineupRevision, expected.data)
 
     if (!saved.ok) {
       return NextResponse.json(

@@ -53,6 +53,9 @@ export function ImportFormat() {
         <Button variant="outline" size="sm" onClick={() => downloadFile('show-import.schema.json', JSON.stringify(importJsonSchema(), null, 2) + '\n', 'application/schema+json')}>
           <Download aria-hidden="true" />JSON Schema
         </Button>
+        <Button variant="outline" size="sm" asChild>
+          <a href="/api/show-import/admin/venues" download="show-tracker-venues.json"><Download aria-hidden="true" />Venue directory (JSON)</a>
+        </Button>
       </div>
       <p className="import-muted" role="status">
         {copied === 'failed' ? 'The browser did not allow copying. Download the JSON Schema and example instead.' : ''}

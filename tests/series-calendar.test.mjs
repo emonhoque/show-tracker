@@ -223,7 +223,7 @@ test('Add Show and Edit Show: series_id is validated, optional on edit, cleared 
   // Since B-54 the show and its lineup are written by one call, public.save_show; its p_show holds the show fields.
   const writes = []
   handleRequest = (url, init) => {
-    assert.match(String(url), /\/rpc\/save_show$/, 'show writes go through save_show only')
+    assert.match(String(url), /\/rpc\/save_show(_checked)?$/, 'show writes go through save_show (or its checked edit form) only')
     const sent = init.body ? JSON.parse(init.body) : null
     writes.push({ method: init.method, body: sent?.p_show, showId: sent?.p_show_id })
     return Response.json({ id: SHOW, title: 'T', date_time: '2030-01-01T01:00:00Z', venue: 'V', city: 'Boston' })
@@ -265,8 +265,10 @@ test('B-54: Add, Edit and Duplicate Show send the show and its lineup in one sav
   }
   assert.equal((await showsRoute.POST(json('POST', body))).status, 200)
   assert.equal((await showRoute.PUT(json('PUT', body), ctx({ id: SHOW }))).status, 200)
-  const saves = calls.filter((c) => c.url.endsWith('/rpc/save_show'))
+  const saves = calls.filter((c) => /\/rpc\/save_show(_checked)?$/.test(c.url))
   assert.equal(saves.length, 2)
+  assert.deepEqual(saves.map((c) => c.url.endsWith('_checked')), [false, true], 'Add uses save_show; Edit uses the checked form so a stale tab cannot replace ticket or poster details (MAINT-17B)')
+  assert.deepEqual(saves[1].sent.p_expected, {}, 'an edit that sends no ticket or poster keys expects nothing')
   assert.equal(calls.length, 2, 'no separate show insert, update or lineup call')
   for (const save of saves) {
     assert.deepEqual(save.sent.p_lineup.map((e) => [e.name, e.position, e.artist_id]), [['Billed Act', 'Headliner', SERIES], ['Legacy Shape', 'Support', null]], 'billing, order and identity links travel with the show')
@@ -282,7 +284,7 @@ test('B-54: Add, Edit and Duplicate Show send the show and its lineup in one sav
 
   calls.length = 0
   assert.equal((await duplicateRoute.POST(new Request('http://x', { method: 'POST' }), ctx({ id: SHOW }))).status, 200)
-  const dup = calls.find((c) => c.url.endsWith('/rpc/save_show'))
+  const dup = calls.find((c) => /\/rpc\/save_show(_checked)?$/.test(c.url))
   assert.equal(dup.sent.p_show_id, null)
   assert.deepEqual(dup.sent.p_lineup.map((e) => [e.name, e.position, e.artist_id]), [['Kept', 'Headliner', SERIES]], 'the copy keeps the linked lineup; unsaveable entries are left out')
   assert.equal(Object.hasOwn(dup.sent.p_show, 'series_id'), false, 'the copy never joins the series')

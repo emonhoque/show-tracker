@@ -44,7 +44,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const mapped = importDatabaseError(stateError)
       return reply({ error: mapped.error }, mapped.status)
     }
-    const operation = state as { status: string; expected: string[]; stored: string[] }
+    const operation = state as { status: string; expected: string[]; mixed?: boolean }
     if (operation.status !== 'pending') return reply({ error: 'This import has already finished.' }, 409)
     if (!operation.expected.includes(sha256)) return reply({ error: 'That poster is not part of this import.' }, 400)
 
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     let url: string
     try {
-      url = await storeImportPoster(importPosterPath(id, sha256, processed.type), processed.data, processed.type)
+      url = await storeImportPoster(importPosterPath(id, sha256, processed.type, operation.mixed), processed.data, processed.type)
     } catch (error) {
       if (error instanceof BlobTargetError) console.error('Import poster upload refused: ' + error.message)
       else console.error('Could not store an import poster')

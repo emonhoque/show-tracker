@@ -45,6 +45,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
   /** The stored lineup this edit started from, and its revision. The lineup is sent only when it differs. */
   const [stored, setStored] = useState<{ artists: ShowArtist[]; revision: number | null }>({ artists: [], revision: null })
   const [lineupConflict, setLineupConflict] = useState(false)
+  const [detailsConflict, setDetailsConflict] = useState(false)
   const [reloading, setReloading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -86,6 +87,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     setShowArtists(show.show_artists || [])
     setStored({ artists: show.show_artists || [], revision: show.lineup_revision ?? null })
     setLineupConflict(false)
+    setDetailsConflict(false)
     setSelectedFile(null)
     setPreviewUrl(show.poster_url || null)
     setDiscardOpen(false)
@@ -145,6 +147,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
 
     setSaving(true)
     setLineupConflict(false)
+    setDetailsConflict(false)
     try {
       // Upload poster if file is selected
       let posterUrl = formData.poster_url
@@ -168,11 +171,20 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
         setUploading(false)
       }
 
+      const { ticket_url, ticket_provider, poster_url, ...otherFields } = formData
+      const ticketChanged = ticket_url !== initialForm?.ticket_url || ticket_provider !== initialForm?.ticket_provider
+      const posterChanged = Boolean(selectedFile) || poster_url !== initialForm?.poster_url
       const response = await fetch(`/api/shows/${show.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...formData, poster_url: posterUrl,
+          ...otherFields,
+          ...(ticketChanged ? { ticket_url, ticket_provider } : {}),
+          ...(posterChanged ? { poster_url: posterUrl } : {}),
+          expected_details: {
+            ...(ticketChanged ? { ticket_url: initialForm?.ticket_url || null, ticket_provider: initialForm?.ticket_provider || null } : {}),
+            ...(posterChanged ? { poster_url: initialForm?.poster_url || null } : {}),
+          },
           ...(lineupChanged ? { show_artists: showArtists, lineup_revision: stored.revision } : {}),
         })
       })
@@ -180,6 +192,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       if (!response.ok) {
         const errorData = await response.json()
         if (response.status === 409 && errorData.reason === 'lineup') setLineupConflict(true)
+        if (response.status === 409 && errorData.reason === 'details') setDetailsConflict(true)
         throw new Error(errorData.error || 'Could not update show')
       }
 
@@ -194,6 +207,27 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
         : message)
     } finally {
       setSaving(false)
+    }
+  }
+
+  const reloadDetails = async () => {
+    if (!show) return
+    setReloading(true)
+    try {
+      const response = await fetch(`/api/shows/${show.id}`, { cache: 'no-store' })
+      if (!response.ok) throw new Error('reload failed')
+      const fresh = await response.json() as Show
+      const details = { ticket_url: fresh.ticket_url || '', ticket_provider: fresh.ticket_provider || '', poster_url: fresh.poster_url || '' }
+      setFormData((current) => ({ ...current, ...details }))
+      setInitialForm((current) => current ? { ...current, ...details } : current)
+      setSelectedFile(null)
+      setPreviewUrl(details.poster_url || null)
+      setDetailsConflict(false)
+      setError('')
+    } catch {
+      setError('Could not reload the ticket information and poster. Try again.')
+    } finally {
+      setReloading(false)
     }
   }
 
@@ -303,7 +337,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     }
   }
 
-  const footerError = (error || lineupConflict) ? (
+  const footerError = (error || lineupConflict || detailsConflict) ? (
     <div className="grid gap-2">
       {error && <Alert tone="danger">{error}</Alert>}
       {lineupConflict && (
@@ -311,6 +345,14 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
           <p>Reloading replaces your lineup changes with the current lineup. Everything else you typed stays.</p>
           <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void reloadLineup()} loading={reloading}>
             Reload lineup
+          </Button>
+        </Alert>
+      )}
+      {detailsConflict && (
+        <Alert tone="warning">
+          <p>Reloading uses the current ticket information and poster. Your other edits stay in the form.</p>
+          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void reloadDetails()} loading={reloading}>
+            Reload ticket information and poster
           </Button>
         </Alert>
       )}

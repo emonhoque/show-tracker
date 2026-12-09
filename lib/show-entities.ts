@@ -92,14 +92,19 @@ export function showSaveError(error: { code?: string; message?: string }): { sta
  * starts with none). Changing an existing lineup needs the revision it was read at (MIG-034); otherwise the call is a
  * conflict and nothing is saved. Runs on the member's session; the shows grants and RLS apply as for a direct write.
  */
-export async function saveShow(supabase: SupabaseClient, showId: string | null, show: ShowFields, lineup: LineupEntry[] | null, lineupRevision: number | null = null) {
+export async function saveShow(supabase: SupabaseClient, showId: string | null, show: ShowFields, lineup: LineupEntry[] | null, lineupRevision: number | null = null,
+  expected?: Partial<Pick<ShowFields, 'ticket_url' | 'ticket_provider' | 'poster_url'>>) {
   // A new show has no stored entries, so ids copied from another show's lineup are dropped.
   const entries = showId === null && lineup ? lineup.map((entry) => ({ ...entry, entry_id: undefined, same_act: undefined })) : lineup
-  const { data, error } = await supabase.rpc('save_show', { p_show_id: showId, p_show: show, p_lineup: entries, p_lineup_revision: lineupRevision })
+  const args = { p_show_id: showId, p_show: show, p_lineup: entries, p_lineup_revision: lineupRevision }
+  const { data, error } = expected === undefined
+    ? await supabase.rpc('save_show', args)
+    : await supabase.rpc('save_show_checked', { ...args, p_expected: expected })
   if (error || !data) {
     const mapped = error ? showSaveError(error) : { status: 500, message: 'Something went wrong. Try again.' }
     if (mapped.status === 500) console.error('Error saving show:', error)
-    return { ok: false as const, status: mapped.status, error: mapped.message, reason: error?.code === 'PT409' ? 'lineup' as const : undefined }
+    const reason = error?.code === 'PT409' ? (error.details === 'show_details_changed' ? 'details' : 'lineup') : undefined
+    return { ok: false as const, status: mapped.status, error: mapped.message, reason }
   }
   return { ok: true as const, show: data as Record<string, unknown> & { id: string; title: string; date_time: string; venue: string; city: string } }
 }

@@ -59,9 +59,17 @@ export interface ExistingShow {
   venue: string
   city: string
   venue_id: string | null
-  artists: Array<{ name: string; artist_id: string | null }>
+  artists: Array<{ name: string; artist_id: string | null; billing?: string | null }>
   poster_url: string | null
   group_name: string | null
+  /** Current values captured with the candidate, checked against the locked show at apply time. */
+  enrichment?: {
+    date_time: string
+    series_id: string | null
+    lineup_revision: number
+    ticket_url: string | null
+    ticket_provider: string | null
+  }
 }
 
 export type MatchReason = 'spotify' | 'exact' | 'similar' | 'picked'
@@ -268,7 +276,12 @@ export interface PosterState {
 }
 
 export type IssueLevel = 'blocked' | 'error' | 'review' | 'warning'
-export interface ShowIssue { level: IssueLevel; message: string }
+export interface ShowIssue {
+  level: IssueLevel
+  message: string
+  /** The entry matches a show already in Show Tracker. It cannot be created again, but it may be enriched: informational, not an error. */
+  existing?: true
+}
 export type ShowStatus = 'blocked' | 'invalid' | 'review' | 'ready'
 export interface DuplicateMatch {
   /** An existing show id, or `pkg:<import_id>` for another show in this package. */
@@ -354,7 +367,7 @@ function draftKey(ctx: ReviewContext, show: ShowDraft): DuplicateKey {
 
 export function assessShow(ctx: ReviewContext, show: ShowDraft): ShowAssessment {
   const issues: ShowIssue[] = []
-  const add = (level: IssueLevel, message: string) => issues.push({ level, message })
+  const add = (level: IssueLevel, message: string, existing?: true) => issues.push(existing ? { level, message, existing } : { level, message })
 
   const title = validateTitle(show.title)
   if (!title.isValid) add('error', `Title: ${title.error}.`)
@@ -393,7 +406,10 @@ export function assessShow(ctx: ReviewContext, show: ShowDraft): ShowAssessment 
 
   const duplicates = findDuplicates(ctx, show)
   const confirmed = duplicates.find((d) => d.kind === 'confirmed')
-  if (confirmed) add('blocked', confirmed.id.startsWith('pkg:') ? `Duplicate of ${confirmed.id.slice(4)} in this package.` : 'This show already exists in Show Tracker.')
+  if (confirmed) {
+    if (confirmed.id.startsWith('pkg:')) add('blocked', `Duplicate of ${confirmed.id.slice(4)} in this package.`)
+    else add('blocked', 'This show is already in Show Tracker, so it is not created again. Use Match existing to add a poster, ticket link or new artists.', true)
+  }
   const unreviewedDuplicates = confirmed ? 0 : duplicates.filter((d) => d.kind === 'possible' && !show.separate.includes(d.id)).length
   if (unreviewedDuplicates) add('review', unreviewedDuplicates === 1 ? 'Possible duplicate: compare and confirm it is a separate show.' : `${unreviewedDuplicates} possible duplicates: compare and confirm.`)
 
@@ -422,6 +438,38 @@ export function findDuplicates(ctx: ReviewContext, show: ShowDraft): DuplicateMa
     }
   }
   return found
+}
+
+// ---- Row status -------------------------------------------------------------------------------------------------------
+
+/** True when the create duplicate rule stopped this entry only because it matches a show already in Show Tracker. */
+export function matchesExistingShow(assessment: ShowAssessment): boolean {
+  return assessment.status === 'blocked' && assessment.issues.some((issue) => issue.existing)
+    && !assessment.duplicates.some((duplicate) => duplicate.kind === 'confirmed' && duplicate.id.startsWith('pkg:'))
+}
+
+/** What the review has done with an entry's match: nothing yet, a suggestion, an approved update, a no-op or a stale choice. */
+export type RowMatchState = 'none' | 'suggested' | 'update' | 'unchanged' | 'recheck'
+export type RowStatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
+export interface RowStatus { key: 'new' | 'suggested' | 'existing' | 'update' | 'unchanged' | 'recheck' | 'review' | 'invalid' | 'package-duplicate' | 'blocked'; label: string; tone: RowStatusTone }
+
+/**
+ * The one status shown beside a package entry. Error styling is reserved for entries that cannot proceed (invalid
+ * data, a duplicate inside the package, or an existing show that cannot be matched); a show that already exists and
+ * may be enriched is informational.
+ */
+export function rowStatus(assessment: ShowAssessment, match: RowMatchState, canMatch: boolean): RowStatus {
+  if (match === 'update') return { key: 'update', label: 'Ready to update', tone: 'success' }
+  if (match === 'unchanged') return { key: 'unchanged', label: 'Unchanged', tone: 'neutral' }
+  if (match === 'recheck') return { key: 'recheck', label: 'Needs review', tone: 'warning' }
+  if (assessment.status === 'blocked') {
+    if (!matchesExistingShow(assessment)) return { key: 'package-duplicate', label: 'Duplicate in package', tone: 'danger' }
+    if (!canMatch) return { key: 'blocked', label: 'Already exists', tone: 'danger' }
+    return match === 'suggested' ? { key: 'suggested', label: 'Suggested match', tone: 'info' } : { key: 'existing', label: 'Matches an existing show', tone: 'info' }
+  }
+  if (assessment.status === 'invalid') return { key: 'invalid', label: 'Invalid', tone: 'danger' }
+  if (assessment.status === 'review') return { key: 'review', label: 'Needs review', tone: 'warning' }
+  return { key: 'new', label: 'New show', tone: 'success' }
 }
 
 // ---- Summary and batch ------------------------------------------------------------------------------------------------
@@ -478,7 +526,7 @@ export type PlannedArtist = { key: string } & ({ id: string } | { create: { name
 export type PlannedGroup = { key: string } & ({ id: string } | { create: { name: string; type: 'tour' | 'festival' | 'other'; description: string | null } })
 
 /** The venues, artists and groups the given shows need, after following "same as" links; unlinked artists need none. */
-export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'>, shows: readonly ShowDraft[]) {
+export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'>, shows: readonly ShowDraft[], additions: readonly LineupDraft[] = []) {
   const venues = new Map<string, PlannedVenue>()
   const artists = new Map<string, PlannedArtist>()
   const groups = new Map<string, PlannedGroup>()
@@ -495,7 +543,8 @@ export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'
       groups.set(group.ref, group.resolution!.mode === 'existing' ? { key: group.ref, id: group.resolution!.id }
         : { key: group.ref, create: { name: source.name.trim(), type: source.type, description: source.description?.trim() || null } })
     }
-    for (const entry of show.lineup) {
+  }
+  for (const entry of [...shows.flatMap((show) => show.lineup), ...additions]) {
       const artist = canonicalEntity(ctx.entities, 'artist', entry.artist)
       if (!artist || artist.resolution!.mode === 'unlinked' || artists.has(artist.ref)) continue
       const source = ctx.manifest.artists.find((a) => a.ref === artist.ref)!
@@ -503,7 +552,6 @@ export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'
       artists.set(artist.ref, resolution.mode === 'existing' ? { key: artist.ref, id: resolution.id }
         : { key: artist.ref, create: { name: source.name.trim(), disambiguation: source.disambiguation?.trim() || null,
           spotify_id: resolution.mode === 'new' && resolution.spotify && source.spotify_id ? source.spotify_id : null } })
-    }
   }
   return { venues: [...venues.values()], artists: [...artists.values()], groups: [...groups.values()] }
 }
@@ -523,7 +571,19 @@ export interface BatchShow {
   lineup: Array<{ artist: string | null; name: string; position: 'Headliner' | 'Support' | 'Local' }>
   separate: string[]
 }
-export interface ImportBatch { venues: PlannedVenue[]; artists: PlannedArtist[]; groups: PlannedGroup[]; shows: BatchShow[] }
+export interface BatchUpdate {
+  import_id: string
+  id: string
+  date: string
+  match: Pick<ExistingShow, 'title' | 'time_local' | 'venue' | 'city' | 'venue_id'>
+    & Pick<NonNullable<ExistingShow['enrichment']>, 'date_time' | 'series_id'>
+  revision: number
+  expected: { ticket_url?: string | null; ticket_provider?: string | null; poster_url?: string | null }
+  patch: { ticket_url?: string; ticket_provider?: string }
+  poster: string | null
+  lineup: Array<BatchShow['lineup'][number] & { distinct?: boolean }>
+}
+export interface ImportBatch { venues: PlannedVenue[]; artists: PlannedArtist[]; groups: PlannedGroup[]; shows: BatchShow[]; updates?: BatchUpdate[] }
 
 /** The approved batch: the selected shows (all must be ready) with the entities they need. */
 export function buildBatch(ctx: ReviewContext, posterHashes: ReadonlyMap<string, string>): ImportBatch {

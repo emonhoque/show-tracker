@@ -120,8 +120,8 @@ export interface ImportResult {
   status: 'completed'
   operation: string
   replayed?: boolean
-  shows: Array<{ import_id: string; id: string; slug: string | null; title: string; date_time: string; poster: boolean }>
-  counts: { shows: number; venues: number; artists: number; groups: number; posters: number }
+  shows: Array<{ import_id: string; id: string; slug: string | null; title: string; date_time: string; poster: boolean; updated?: boolean }>
+  counts: { shows: number; venues: number; artists: number; groups: number; posters: number; updated?: number }
 }
 
 export type ImportOutcome =
@@ -163,8 +163,9 @@ export async function runImport(
       }
     }
 
-    onProgress({ stage: 'creating', done: pending.length, total: pending.length, label: `Creating ${batch.shows.length} show${batch.shows.length === 1 ? '' : 's'}` })
-    const run = await fetch(`${base}/${operationId}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch }) })
+    onProgress({ stage: 'creating', done: pending.length, total: pending.length, label: 'Saving approved changes' })
+    const run = await fetch(`${base}/${operationId}/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(batch.updates?.length ? { mixed: true } : { batch }) })
     const body = await json(run)
     if (run.ok && body.outcome === 'completed') {
       const result = body.result as ImportResult

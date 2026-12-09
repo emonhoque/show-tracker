@@ -106,3 +106,7 @@
 .import-confirm-list li:first-child { border-top: 0; }
 .import-result-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .import-result-icon { width: 1rem; height: 1rem; color: var(--color-success); flex-shrink: 0; }
+.import-enrichment-pair { margin-block: .5rem 1rem; overflow-wrap: anywhere; }
+.import-enrichment-pair dd { margin: 0; }
+.import-enrichment-poster { margin: 0; }
+.import-enrichment-poster img { display: block; width: auto; max-width: 100%; max-height: 8rem; object-fit: contain; }

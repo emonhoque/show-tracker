@@ -160,7 +160,12 @@ const ROUTINES = {
     'public.begin_show_import(uuid, text, integer, text[])', 'public.record_show_import_poster(uuid, text, text)', 'public.show_import_status(uuid)',
     'public.release_show_import_posters(uuid)', 'public.run_show_import(uuid, text, jsonb)', 'private.claim_show_import(uuid, text)',
     'private.complete_show_import(uuid, jsonb)', 'private.import_duplicate_kind(text, text, uuid, text, text, text[], text, text, uuid, text, text, text[])',
-    'private.import_name_key(text)'],
+    'private.import_name_key(text)',
+    // MAINT-17B (MIG-046): mixed import and the checked Edit Show save. begin_mixed_show_import and the append writer refuse anyone
+    // but an administrator; save_show_checked is a member-level invoker wrapper around save_show; the lock helper only takes the
+    // existing badge write fence and refuses non-members.
+    'public.begin_mixed_show_import(uuid, jsonb, text[])', 'public.save_show_checked(uuid, jsonb, jsonb, integer, jsonb)',
+    'private.append_show_import_lineup(uuid, jsonb, integer)', 'private.lock_checked_show_write()'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)',
@@ -1100,6 +1105,51 @@ rec('LR-84', 'bulk import between real sessions (MIG-045): two simultaneous runs
   `begin ${importBegin.map((r) => r.status).join('/')}, runs ${importRuns.map((r) => `${r.status} ${r.json?.replayed ?? ''}`).join('/')}, shows ${importShows.length}, member ${importMember.status}/${importMemberBegin.status}, anon ${importAnon.status}, server ${importServer.status}, table ${importTable.status}, audit ${importAudit}, rsvps ${importRsvps}`)
 psql(`delete from public.shows where title = 'Import Fixture Night'; delete from public.artists where artist_name = 'Import Fixture Band';
   delete from public.venues where name = 'Import Fixture Hall'; delete from private.show_imports; delete from public.app_admins where user_id = '${siA.id}';`)
+
+// MAINT-17B (MIG-046): mixed import through the real Data API. Two operations carrying the same approved plan run at the same
+// moment: exactly one appends the artists and fills the ticket link, the other returns the first result. A stale Edit Show
+// save is refused with 409 in both orders, a member, anonymous and secret-key callers are refused, and nothing is left behind.
+psql(`insert into public.app_admins (user_id) values ('${siA.id}')`)
+const mixedAuditBefore = Number(psql(`select count(*) from private.audit_changes where entity_type = 'show_import'`))
+const mixedShow = await rpc('save_show', { p_show_id: null, p_show: { title: 'Mixed Fixture Night', date_time: '2027-06-05T23:00:00Z', time_local: '19:00', venue: 'Mixed Fixture Hall', city: 'Boston' },
+  p_lineup: [{ name: 'Mixed Fixture Headliner', position: 'Headliner' }] }, siA.token)
+const mixedRow = mixedShow.json
+const mixedPlan = {
+  venues: [], groups: [], shows: [],
+  artists: [{ key: 'n', create: { name: 'Mixed Fixture Newcomer', disambiguation: null, spotify_id: null, spotify_url: null, image_url: null } }],
+  updates: [{ import_id: 'u1', id: mixedRow.id, date: '2027-06-05', revision: mixedRow.lineup_revision,
+    match: { title: mixedRow.title, time_local: mixedRow.time_local, venue: mixedRow.venue, city: mixedRow.city, venue_id: mixedRow.venue_id, date_time: mixedRow.date_time, series_id: mixedRow.series_id },
+    expected: { ticket_url: null, ticket_provider: null }, patch: { ticket_url: 'https://www.ticketmaster.com/event/mixed', ticket_provider: 'ticketmaster' }, poster: null,
+    lineup: [{ artist: null, name: 'Mixed Fixture Opener', position: 'Support' }, { artist: 'n', name: 'Mixed Fixture Newcomer', position: 'Local' }] }],
+}
+const mixedOps = [crypto.randomUUID(), crypto.randomUUID()]
+const mixedBegin = await Promise.all(mixedOps.map((id, i) => rpc('begin_mixed_show_import', { p_id: id, p_batch: mixedPlan, p_posters: [] }, [siA.token, siA2.token][i])))
+const mixedRuns = await Promise.all(mixedOps.map((id, i) => rpc('run_show_import', { p_id: id, p_digest: null, p_batch: null }, [siA.token, siA2.token][i])))
+const mixedAfter = rows(`select ticket_url, ticket_provider, lineup_revision, (select count(*) from public.show_lineup l where l.show_id = s.id) entries from public.shows s where id = '${mixedRow.id}'`)[0]
+const mixedMember = await rpc('begin_mixed_show_import', { p_id: crypto.randomUUID(), p_batch: mixedPlan, p_posters: [] }, uM.token)
+const mixedAnon = await rpc('begin_mixed_show_import', { p_id: crypto.randomUUID(), p_batch: mixedPlan, p_posters: [] })
+const mixedServer = await serverRpc('begin_mixed_show_import', { p_id: crypto.randomUUID(), p_batch: mixedPlan, p_posters: [] })
+const mixedMemberRun = await rpc('run_show_import', { p_id: mixedOps[0], p_digest: null, p_batch: null }, uM.token)
+const mixedAppend = await rpc('append_show_import_lineup', { p_id: mixedRow.id, p_lineup: [], p_revision: 0 }, siA.token)
+const mixedAudit = Number(psql(`select count(*) from private.audit_changes where entity_type = 'show_import'`)) - mixedAuditBefore
+const staleEdit = await rpc('save_show_checked', { p_show_id: mixedRow.id, p_show: { ticket_url: 'https://www.example.org/typed' }, p_lineup: null, p_lineup_revision: null, p_expected: { ticket_url: null, ticket_provider: null } }, uM.token)
+const harmlessEdit = await rpc('save_show_checked', { p_show_id: mixedRow.id, p_show: { notes: 'Edited without touching tickets' }, p_lineup: null, p_lineup_revision: null, p_expected: {} }, uM.token)
+const currentEdit = await rpc('save_show_checked', { p_show_id: mixedRow.id, p_show: { ticket_url: 'https://www.example.org/final' }, p_lineup: null, p_lineup_revision: null,
+  p_expected: { ticket_url: 'https://www.ticketmaster.com/event/mixed', ticket_provider: 'ticketmaster' } }, uM.token)
+const mixedLate = await rpc('begin_mixed_show_import', { p_id: crypto.randomUUID(), p_batch: { ...mixedPlan, artists: [], updates: [{ ...mixedPlan.updates[0], import_id: 'u2', lineup: [],
+  patch: { ticket_url: 'https://www.example.org/from-package' }, expected: { ticket_url: null, ticket_provider: null } }] }, p_posters: [] }, siA.token)
+const mixedLateRun = await rpc('run_show_import', { p_id: mixedLate.json?.id, p_digest: null, p_batch: null }, siA.token)
+const mixedTable = await rest('/show_imports?select=approved_plan', { token: siA.token })
+rec('LR-85', 'mixed import and checked Edit Show saves between real sessions (MIG-046): two simultaneous runs of one approved plan append the two artists and fill the ticket link exactly once under one revision step; members, anonymous and secret-key callers are refused, so is the private append writer; a stale Edit Show is refused with 409 and a harmless or current one saves; an import reviewed before a later edit is refused; one audit summary; the plan table is unreachable',
+  mixedBegin.every((r) => r.status === 200 && r.json?.status === 'pending') && mixedRuns.every((r) => r.status === 200 && r.json?.status === 'completed') &&
+  mixedRuns.filter((r) => r.json?.replayed === true).length === 1 && mixedRuns.every((r) => r.json?.counts?.updated === 1) &&
+  mixedAfter?.ticket_provider === 'ticketmaster' && Number(mixedAfter?.entries) === 3 && Number(mixedAfter?.lineup_revision) === Number(mixedRow.lineup_revision) + 1 &&
+  mixedMember.status === 403 && mixedAnon.status === 401 && mixedServer.status >= 400 && mixedMemberRun.status === 403 && mixedAppend.status >= 400 &&
+  mixedAudit === 1 && staleEdit.status === 409 && harmlessEdit.status === 200 && currentEdit.status === 200 &&
+  mixedLate.status === 200 && mixedLateRun.status === 409 && mixedTable.status >= 400,
+  `begin ${mixedBegin.map((r) => r.status).join('/')}, runs ${mixedRuns.map((r) => `${r.status} ${r.json?.replayed ?? ''}`).join('/')}, after ${JSON.stringify(mixedAfter)}, member ${mixedMember.status}/${mixedMemberRun.status}, anon ${mixedAnon.status}, server ${mixedServer.status}, append ${mixedAppend.status}, audit ${mixedAudit}, stale ${staleEdit.status}, harmless ${harmlessEdit.status}, current ${currentEdit.status}, late ${mixedLate.status}/${mixedLateRun.status}, table ${mixedTable.status}`)
+psql(`delete from public.shows where title = 'Mixed Fixture Night'; delete from public.artists where artist_name = 'Mixed Fixture Newcomer';
+  delete from private.show_imports; delete from public.app_admins where user_id = '${siA.id}';`)
 
 // Hold the exact transaction until PostgreSQL confirms the competing Data API session is blocked.
 async function atBadgeWriteBoundary(change, competing, finish = 'commit') {
