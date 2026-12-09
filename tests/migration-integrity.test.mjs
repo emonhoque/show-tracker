@@ -43,6 +43,7 @@ const applied = {
   '20261208130000_badge_date_corrections.sql': '45e298f994943c665c230215a3f721f8a7529303d3665e2ccbbd72464b10fdd0',
   '20261208140000_entity_slugs.sql': 'ec985bbd8ce6c7fa27fd34b78898ef0acb550893fea8a7913f141ff661af6b14',
   '20261208150000_member_introduction.sql': '6caccf902aa8a3ae346d9a84b020eb1a21199d4a922c77d67ff7e7371c0d99d3',
+  '20261208170000_show_import.sql': '862153ab2cc3c7a683dc3be01623116a6effb6e942f3ca514c19a507ef1e5e07',
 }
 
 const digest = (name) => createHash('sha256')
