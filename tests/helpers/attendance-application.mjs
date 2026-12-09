@@ -100,7 +100,12 @@ export async function attendanceApplicationChecks(db, ok) {
 
   const logs = [], originalLog = console.error
   console.error = (...args) => logs.push(args)
+  // Fake only the application's clock (`new Date()`). PostgreSQL inside PGlite times its own interrupts with
+  // `Date.now()`; moving that months back while one of its timers is pending overflows `setTimeout`, and Node prints
+  // the warning through `console.error`, where it fails the "no errors logged" assertion below.
+  const engineNow = Date.now
   mock.timers.enable({ apis: ['Date'], now: NOW })
+  Date.now = engineNow
   try {
     await evaluateAndUnlockBadges(ALEX)
     await drain()
