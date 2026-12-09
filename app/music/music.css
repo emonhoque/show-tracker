@@ -48,6 +48,12 @@
   color: var(--palette-success);
 }
 
+/* MAINT-20: the Apple Music profile link takes the text colour so it keeps its contrast in every theme. */
+.music-apple-action,
+.music-apple-action:hover {
+  color: var(--foreground);
+}
+
 .release-weeks {
   display: grid;
   gap: 16px;

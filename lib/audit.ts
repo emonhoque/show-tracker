@@ -89,6 +89,8 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
   group: { name: 'Name', type: 'Type', description: 'Description', artwork_url: 'Artwork' },
   artist: {
     artist_name: 'Name', disambiguation: 'Disambiguation', spotify_id: 'Spotify ID', spotify_url: 'Spotify link',
+    // MAINT-20 (MIG-050): the Apple Music profile, an administrator-only link.
+    apple_music_artist_id: 'Apple Music ID', apple_music_url: 'Apple Music link',
     image_url: 'Image', is_active: 'Release tracking',
   },
   venue: { name: 'Name', city: 'City', address: 'Address', image_url: 'Image' },

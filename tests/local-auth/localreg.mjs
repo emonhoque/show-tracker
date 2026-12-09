@@ -167,7 +167,9 @@ const ROUTINES = {
     'public.begin_mixed_show_import(uuid, jsonb, text[])', 'public.save_show_checked(uuid, jsonb, jsonb, integer, jsonb)',
     'private.append_show_import_lineup(uuid, jsonb, integer)', 'private.lock_checked_show_write()',
     // MAINT-19A (MIG-047): the member's own batch expense save, an invoker function under the existing show_costs policies.
-    'public.save_show_costs(uuid, jsonb, jsonb)'],
+    'public.save_show_costs(uuid, jsonb, jsonb)',
+    // MAINT-20 (MIG-050): administrator-only Apple Music profile writes and the shared request budget; each checks private.is_admin() inside.
+    'public.set_artist_apple_music(uuid, text, text, text)', 'public.link_artists_apple_music(jsonb)', 'public.claim_apple_music_request(text)'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)',
@@ -314,7 +316,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_input_epoch', 'private.registration_policy', 'private.registration_policy_audit', 'private.show_imports']))
+    JSON.stringify(['private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_input_epoch', 'private.registration_policy', 'private.registration_policy_audit', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'

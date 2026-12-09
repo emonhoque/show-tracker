@@ -9,3 +9,34 @@
 .artist-row-hint { margin-top: 4px; font-size: 0.8125rem; color: var(--muted-foreground); }
 .artist-row-hint a { text-decoration: underline; }
 .artist-row-figures { font-variant-numeric: tabular-nums; }
+
+/* Apple Music bulk matching (MAINT-20, 20D). Theme tokens only. */
+.apple-match { display: grid; gap: 12px; min-width: 0; }
+.apple-match-head { display: grid; gap: 6px; justify-items: start; }
+.apple-match-title { display: inline-flex; align-items: center; gap: 8px; font-size: 1.125rem; font-weight: 600; color: var(--foreground); }
+.apple-match-title svg { width: 1.25rem; height: 1.25rem; flex: none; }
+.apple-match-lede, .apple-match-fine { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.apple-match-panel { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-card, 12px); background: var(--card); }
+.apple-match-progress { font-size: 0.875rem; font-variant-numeric: tabular-nums; color: var(--foreground); }
+.apple-match-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.apple-match-row { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-card, 12px); background: var(--card); min-width: 0; }
+.apple-match-who { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.apple-match-name { display: grid; gap: 2px; min-width: 0; font-weight: 600; color: var(--foreground); overflow-wrap: anywhere; }
+.apple-match-sub { font-size: 0.8125rem; font-weight: 400; color: var(--muted-foreground); }
+.apple-match-body { display: grid; gap: 8px; min-width: 0; }
+.apple-match-body:empty { display: none; }
+.apple-match-strong { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.apple-match-warn { font-size: 0.8125rem; color: var(--danger); }
+.apple-match-bar {
+  position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-card, 12px); background: var(--card);
+  box-shadow: 0 -6px 12px -10px color-mix(in srgb, var(--foreground) 40%, transparent);
+}
+.apple-match-bar p { font-size: 0.875rem; font-variant-numeric: tabular-nums; color: var(--foreground); }
+@media (max-width: 30rem) {
+  .apple-match-who { grid-template-columns: auto minmax(0, 1fr); }
+  .apple-match-who > [data-slot=badge] { grid-column: 2; justify-self: start; }
+}
+.artist-row-platforms { display: flex; flex-wrap: wrap; gap: 4px; }
+.artist-directory-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.artist-directory-bar svg { width: 1rem; height: 1rem; }

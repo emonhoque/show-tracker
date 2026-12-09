@@ -1,0 +1,36 @@
+/* Apple Music artist picker (MAINT-20). Tokens only; sizes follow the 44px control standard. Apple supplies no artwork, so a
+   candidate shows the platform glyph, its name and (when Apple gives one) its primary genre. */
+
+.apple-picker { display: grid; gap: 10px; min-width: 0; }
+.apple-picker-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.apple-picker-status { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.apple-picker-status:empty { display: none; }
+.apple-picker-note { font-size: 0.8125rem; color: var(--foreground); overflow-wrap: anywhere; }
+.apple-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.apple-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.apple-link svg { width: 0.875rem; height: 0.875rem; }
+
+.apple-candidates { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.apple-candidate {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px;
+  min-height: 56px; padding: 6px 8px 6px 12px; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); background: var(--card);
+}
+.apple-candidate[data-selected='true'] { border-color: var(--primary); background: var(--accent); }
+.apple-candidate[data-taken='true'] { opacity: 0.75; }
+.apple-candidate label { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: var(--control-height); cursor: pointer; }
+.apple-candidate[data-taken='true'] label { cursor: default; }
+.apple-candidate input[type='radio'] { width: 1.125rem; height: 1.125rem; flex: none; accent-color: var(--primary); }
+.apple-candidate-glyph {
+  flex: none; width: 40px; height: 40px; border-radius: 9999px; display: grid; place-items: center;
+  background: var(--muted); color: var(--muted-foreground);
+}
+.apple-candidate-glyph svg { width: 1.25rem; height: 1.25rem; }
+.apple-candidate-text { display: grid; gap: 2px; min-width: 0; }
+.apple-candidate-name { font-size: 0.9375rem; font-weight: 600; color: var(--foreground); overflow-wrap: anywhere; }
+.apple-candidate-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.apple-candidate-meta [data-slot=badge] { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+.apple-candidate-open { justify-self: end; }
+@media (max-width: 30rem) {
+  .apple-candidate { grid-template-columns: minmax(0, 1fr); }
+  .apple-candidate-open { justify-self: start; }
+}

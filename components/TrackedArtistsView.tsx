@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Music, SearchX, X } from 'lucide-react'
+import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { ActionButton } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -10,6 +11,7 @@ import { IdentityRow, IdentityThumb } from '@/components/ui/identity-row'
 import { Spinner } from '@/components/ui/spinner'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
+import { isAppleMusicArtistUrl } from '@/lib/apple-music'
 import { artistPath } from '@/lib/entities'
 import { normalizeReleaseSearch } from '@/lib/release-catalog'
 import type { Artist } from '@/lib/types'
@@ -168,6 +170,19 @@ export function TrackedArtistsView({
                           aria-label={`Open ${artist.artist_name} on Spotify`}
                         >
                           <SpotifyIcon />
+                        </a>
+                      </ActionButton>
+                    )}
+                    {isAppleMusicArtistUrl(artist.apple_music_url) && (
+                      <ActionButton asChild iconOnly className="music-icon-action music-apple-action">
+                        <a
+                          href={artist.apple_music_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Open ${artist.artist_name} on Apple Music`}
+                          title="Open on Apple Music"
+                        >
+                          <AppleMusicIcon />
                         </a>
                       </ActionButton>
                     )}

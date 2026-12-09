@@ -6,6 +6,8 @@ import { ArtistsSeen, type AttendanceRequest } from '@/components/ArtistsSeen'
 import { EntityFigures } from '@/components/EntityPage'
 import { MemberIdentity } from '@/components/MemberIdentity'
 import { PossibleExistingNote } from '@/components/PossibleExistingNote'
+import { AppleCandidateList } from '@/components/AppleMusicArtistPicker'
+import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { SpotifyCandidateList } from '@/components/SpotifyArtistPicker'
 import { ReleaseCard } from '@/components/ReleaseCard'
 import { ShowArtistsManager } from '@/components/ShowArtistsManager'
@@ -18,8 +20,10 @@ import { Badge } from '@/components/ui/badge'
 import { ActionButton, IconButton } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { IdentityList, IdentityRow, IdentityThumb, SelectedIdentity } from '@/components/ui/identity-row'
+import type { AppleMusicCandidate } from '@/lib/apple-music'
 import type { SpotifyCandidate } from '@/lib/spotify-suggestions'
 import type { Release, ShowArtist } from '@/lib/types'
+import '@/components/apple-music-picker.css'
 import '@/components/spotify-picker.css'
 import '@/app/shows/shows.css'
 import '@/app/music/music.css'
@@ -70,6 +74,20 @@ function SpotifyCandidateSpecimen() {
       <SpotifyCandidateList name="Example Headliner" candidates={kitCandidates} value={value} onChange={(candidate) => setValue(candidate.id)}
         groupName="kit-spotify-candidates" legend="Spotify profiles for Example Headliner" />
     </div>
+  )
+}
+
+const kitAppleCandidates: AppleMusicCandidate[] = [
+  { id: '1000000001', name: 'Example Headliner', genre: 'Alternative', profile_url: 'https://music.apple.com/us/artist/example-headliner/1000000001', show_tracker: null },
+  { id: '1000000002', name: 'Example Headliner', genre: null, profile_url: 'https://music.apple.com/us/artist/example-headliner/1000000002', show_tracker: { id: KIT_ARTIST, artist_name: 'Example Headliner (Boston)' } },
+  { id: '1000000003', name: 'Examples of Headliners', genre: 'House', profile_url: 'https://music.apple.com/us/artist/examples-of-headliners/1000000003', show_tracker: null },
+]
+
+function AppleCandidateSpecimen() {
+  const [value, setValue] = useState<string | null>(null)
+  return (
+    <AppleCandidateList name="Example Headliner" candidates={kitAppleCandidates} value={value} onChange={(candidate) => setValue(candidate.id)}
+      groupName="kit-apple-candidates" legend="Apple Music profiles for Example Headliner" />
   )
 }
 
@@ -201,6 +219,17 @@ export function IdentitySpecimens() {
 
       <Specimen label="Spotify suggestions (Bulk Import review, artist Spotify dialog): nothing pre-selected; a same name is a label, not a choice; a profile Show Tracker already holds says so" className="max-w-xl">
         <SpotifyCandidateSpecimen />
+      </Specimen>
+
+      <Specimen label="Apple Music profiles (artist Apple Music dialog, Bulk matching): nothing pre-selected here; a same name is a label; a profile another artist holds says so and cannot be chosen" className="max-w-xl">
+        <AppleCandidateSpecimen />
+      </Specimen>
+
+      <Specimen label="Apple Music profile link beside Spotify (artist page, Tracked artists): shown only for a valid linked profile; the name is on the control, the glyph is decorative" className="max-w-md">
+        <div className="flex flex-wrap gap-2">
+          <ActionButton variant="outline" asChild><a href="https://open.spotify.com/artist/kitSpotifyAAAAAAAAAAA1" target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Spotify</a></ActionButton>
+          <ActionButton variant="outline" asChild><a href="https://music.apple.com/us/artist/example-headliner/1000000001" target="_blank" rel="noopener noreferrer"><AppleMusicIcon />Open in Apple Music</a></ActionButton>
+        </div>
       </Specimen>
 
       <Specimen label="Possible existing artist (B-91): informational note where a Spotify artist can be tracked" className="max-w-md">

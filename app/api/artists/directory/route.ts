@@ -5,7 +5,7 @@ import type { DirectoryArtist } from '@/lib/artist-directory'
 // only, checked on the server. It reads with the administrator's own session, so row-level security applies as it does
 // everywhere else; a count that cannot be read comes back null, never zero. Nothing is written.
 
-const COLUMNS = 'id, slug, artist_name, disambiguation, spotify_id, spotify_url, image_url, is_active, created_at'
+const COLUMNS = 'id, slug, artist_name, disambiguation, spotify_id, spotify_url, apple_music_artist_id, apple_music_url, image_url, is_active, created_at'
 const PAGE = 1000
 const MAX_PAGES = 20
 

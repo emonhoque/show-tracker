@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ExternalLink, MoreHorizontal, Music, Pencil, Play, RefreshCw, Square, UserRound } from 'lucide-react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AppleMusicIcon } from '@/components/AppleMusicIcon'
+import { AppleMusicMatcher } from '@/components/artists/AppleMusicMatcher'
+import { ArtistAppleMusicDialog } from '@/components/ArtistAppleMusicDialog'
 import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
@@ -22,6 +25,7 @@ import {
   DIRECTORY_FILTERS, DIRECTORY_FILTER_LABELS, DIRECTORY_SORTS, DIRECTORY_SORT_LABELS,
   countText, duplicateHints, filterArtists, sortArtists, type DirectoryArtist, type DirectoryFilter, type DirectorySort,
 } from '@/lib/artist-directory'
+import { isAppleMusicArtistUrl } from '@/lib/apple-music'
 import { artistPath, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
 import './artist-management.css'
 import '@/components/settings/admin-directory.css'
@@ -29,12 +33,14 @@ import '@/components/settings/admin-directory.css'
 // MAINT-18 (18D): the administrator's directory of every artist. The route and every action check administrator status
 // on the server; this page only decides what is shown. Linking and refreshing go through the Spotify dialog (its own
 // route); tracking uses the Music page's existing start and stop. Linking never turns tracking on.
+// MAINT-20: Apple Music is a second, independent profile link (its own dialog and route, its own filters and bulk
+// matching). It is a profile link only: it has no release tracking, artwork or metadata.
 
 const PAGE_SIZE = 50
 
 export default function ArtistManagement() {
   return (
-    <AdminWorkspaceLayout section="artist-management" title="Artist Management" description="Every artist in Show Tracker: link to Spotify, refresh artwork, edit and control release tracking.">
+    <AdminWorkspaceLayout section="artist-management" title="Artist Management" description="Every artist in Show Tracker: link Spotify and Apple Music profiles, refresh artwork, edit and control release tracking.">
       <Directory />
     </AdminWorkspaceLayout>
   )
@@ -51,6 +57,9 @@ function Directory() {
   const [sort, setSort] = useState<DirectorySort>('name')
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [linking, setLinking] = useState<DirectoryArtist | null>(null)
+  const [appleLinking, setAppleLinking] = useState<DirectoryArtist | null>(null)
+  const [matching, setMatching] = useState(false)
+  const [opening, setOpening] = useState(false)
   const [editing, setEditing] = useState<DirectoryArtist | null>(null)
   const [stopping, setStopping] = useState<DirectoryArtist | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -71,6 +80,7 @@ function Directory() {
 
   const artists = useMemo(() => (load.phase === 'ready' ? load.artists : []), [load])
   const hints = useMemo(() => duplicateHints(artists), [artists])
+  const duplicateIds = useMemo(() => new Set(hints.keys()), [hints])
   const shown = useMemo(() => sortArtists(filterArtists(artists, { search, filters }, hints), sort), [artists, search, filters, hints, sort])
 
   const patch = useCallback((id: string, change: Partial<DirectoryArtist>) => {
@@ -80,7 +90,8 @@ function Directory() {
   }, [])
   const merge = (updated: ArtistIdentity) => patch(updated.id, {
     artist_name: updated.artist_name, disambiguation: updated.disambiguation, spotify_id: updated.spotify_id,
-    spotify_url: updated.spotify_url, image_url: updated.image_url, is_active: updated.is_active,
+    spotify_url: updated.spotify_url, apple_music_artist_id: updated.apple_music_artist_id, apple_music_url: updated.apple_music_url,
+    image_url: updated.image_url, is_active: updated.is_active,
   })
 
   const toggleFilter = (filter: DirectoryFilter) => {
@@ -130,6 +141,23 @@ function Directory() {
     }
   }
 
+  // Entering bulk matching re-reads the directory first, so an artist linked elsewhere since this page loaded is not offered.
+  const openMatcher = async () => {
+    setOpening(true)
+    setActionError('')
+    try {
+      const response = await fetch('/api/artists/directory', { cache: 'no-store' })
+      const data = await response.json().catch(() => null)
+      if (!response.ok || !data?.artists) throw new Error('load')
+      setLoad({ phase: 'ready', artists: data.artists, counts: data.counts !== false })
+      setMatching(true)
+    } catch {
+      setActionError('Could not refresh the artists before matching. Check your connection and try again.')
+    } finally {
+      setOpening(false)
+    }
+  }
+
   if (load.phase === 'loading') return <AdminRecordsLoading label="Loading artists" />
   if (load.phase === 'error') {
     return <ErrorState title="Could not load artists" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); setAttempt(attempt + 1) }} />
@@ -137,6 +165,15 @@ function Directory() {
 
   const filtered = Boolean(search.trim()) || filters.size > 0
   const page = shown.slice(0, visible)
+
+  if (matching) {
+    return (
+      <div className="artist-directory">
+        <AppleMusicMatcher artists={artists} duplicates={duplicateIds} onBack={() => setMatching(false)}
+          onLinked={(id, apple) => patch(id, apple)} />
+      </div>
+    )
+  }
 
   return (
     <div className="artist-directory">
@@ -153,9 +190,14 @@ function Directory() {
           <FilterChip key={filter} selected={filters.has(filter)} onClick={() => toggleFilter(filter)}>{DIRECTORY_FILTER_LABELS[filter]}</FilterChip>
         ))}
       </ChipGroup>
-      <p className="artist-directory-count" role="status">
-        {shown.length === artists.length ? `${artists.length} ${artists.length === 1 ? 'artist' : 'artists'}` : `${shown.length} of ${artists.length} artists`}
-      </p>
+      <div className="artist-directory-bar">
+        <p className="artist-directory-count" role="status">
+          {shown.length === artists.length ? `${artists.length} ${artists.length === 1 ? 'artist' : 'artists'}` : `${shown.length} of ${artists.length} artists`}
+        </p>
+        <Button variant="outline" onClick={() => void openMatcher()} loading={opening} disabled={artists.length === 0}>
+          <AppleMusicIcon />Match Apple Music
+        </Button>
+      </div>
       {actionError && <Alert tone="danger">{actionError}</Alert>}
 
       {artists.length === 0 ? (
@@ -167,7 +209,7 @@ function Directory() {
           <IdentityList className="admin-directory">
             {page.map((artist) => (
               <ArtistRow key={artist.id} artist={artist} others={hints.get(artist.id) ?? []} busy={busyId === artist.id}
-                onLink={() => setLinking(artist)} onEdit={() => setEditing(artist)}
+                onLink={() => setLinking(artist)} onApple={() => setAppleLinking(artist)} onEdit={() => setEditing(artist)}
                 onStart={() => void startTracking(artist)} onStop={() => { setStopError(''); setStopping(artist) }} />
             ))}
           </IdentityList>
@@ -181,6 +223,13 @@ function Directory() {
 
       {linking && (
         <ArtistSpotifyDialog open onOpenChange={(open) => { if (!open) setLinking(null) }} artist={linking}
+          onDone={(updated, message) => {
+            merge(updated)
+            showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
+          }} />
+      )}
+      {appleLinking && (
+        <ArtistAppleMusicDialog open onOpenChange={(open) => { if (!open) setAppleLinking(null) }} artist={appleLinking}
           onDone={(updated, message) => {
             merge(updated)
             showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
@@ -202,16 +251,18 @@ function Directory() {
   )
 }
 
-function ArtistRow({ artist, others, busy, onLink, onEdit, onStart, onStop }: {
+function ArtistRow({ artist, others, busy, onLink, onApple, onEdit, onStart, onStop }: {
   artist: DirectoryArtist
   others: DirectoryArtist[]
   busy: boolean
   onLink: () => void
+  onApple: () => void
   onEdit: () => void
   onStart: () => void
   onStop: () => void
 }) {
   const linked = Boolean(artist.spotify_id)
+  const appleLinked = Boolean(artist.apple_music_artist_id)
   const tracking = artist.is_active === true
   const art = artist.image_url && isTrustedArtworkUrl(artist.image_url) ? artist.image_url : null
   const profile = artistPath({ id: artist.id, slug: artist.slug })
@@ -224,7 +275,8 @@ function ArtistRow({ artist, others, busy, onLink, onEdit, onStart, onStop }: {
           {artist.disambiguation && <span>{artist.disambiguation} · </span>}
           <span className="artist-row-figures">{countText(artist.show_count, 'show')} · {countText(artist.release_count, 'release')}</span>
           <span className="artist-row-flags">
-            <Badge variant={linked ? 'success' : 'outline'}>{linked ? 'Linked to Spotify' : 'Not linked'}</Badge>
+            <Badge variant={linked ? 'success' : 'outline'}>{linked ? 'Linked to Spotify' : 'No Spotify'}</Badge>
+            <Badge variant={appleLinked ? 'success' : 'outline'}>{appleLinked ? 'Linked to Apple Music' : 'No Apple Music'}</Badge>
             <Badge variant={tracking ? 'info' : 'outline'}>{tracking ? 'Tracking on' : 'Tracking off'}</Badge>
             {!artist.image_url && <Badge variant="outline">No artwork</Badge>}
             {others.length > 0 && <Badge variant="warning">Possible duplicate</Badge>}
@@ -245,6 +297,9 @@ function ArtistRow({ artist, others, busy, onLink, onEdit, onStart, onStop }: {
           <Button variant="outline" onClick={onLink} disabled={busy}>
             <SpotifyIcon />{linked ? 'Spotify' : 'Find on Spotify'}
           </Button>
+          <Button variant="outline" onClick={onApple} disabled={busy}>
+            <AppleMusicIcon />{appleLinked ? 'Apple Music' : 'Find on Apple Music'}
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton type="button" label={`More actions for ${artist.artist_name}`} variant="outline" disabled={busy}>
@@ -258,6 +313,10 @@ function ArtistRow({ artist, others, busy, onLink, onEdit, onStart, onStop }: {
               {linked && artist.spotify_url && (
                 <DropdownMenuItem asChild><a href={artist.spotify_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Spotify</a></DropdownMenuItem>
               )}
+              {appleLinked && isAppleMusicArtistUrl(artist.apple_music_url) && (
+                <DropdownMenuItem asChild><a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Apple Music</a></DropdownMenuItem>
+              )}
+              {appleLinked && <DropdownMenuItem onSelect={onApple}><AppleMusicIcon />Change or remove Apple Music link</DropdownMenuItem>}
               {tracking
                 ? <DropdownMenuItem variant="destructive" onSelect={onStop}><Square aria-hidden="true" />Stop tracking</DropdownMenuItem>
                 : <DropdownMenuItem disabled={!linked} onSelect={onStart}><Play aria-hidden="true" />{linked ? 'Start tracking' : 'Start tracking (link to Spotify first)'}</DropdownMenuItem>}

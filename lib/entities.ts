@@ -64,10 +64,13 @@ export interface ArtistIdentity {
   disambiguation: string | null
   spotify_id: string | null
   spotify_url: string | null
+  /** MAINT-20 (MIG-050): the optional Apple Music profile, independent of Spotify. */
+  apple_music_artist_id: string | null
+  apple_music_url: string | null
   image_url: string | null
   is_active: boolean | null
 }
-export const ARTIST_IDENTITY_COLUMNS = 'id, artist_name, disambiguation, spotify_id, spotify_url, image_url, is_active'
+export const ARTIST_IDENTITY_COLUMNS = 'id, artist_name, disambiguation, spotify_id, spotify_url, apple_music_artist_id, apple_music_url, image_url, is_active'
 
 export interface VenueIdentity {
   id: string

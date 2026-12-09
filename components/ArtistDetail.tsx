@@ -12,6 +12,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
+import { AppleMusicIcon } from '@/components/AppleMusicIcon'
+import { ArtistAppleMusicDialog } from '@/components/ArtistAppleMusicDialog'
 import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
 import {
@@ -23,6 +25,7 @@ import { ReleaseCard } from '@/components/ReleaseCard'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { isAppleMusicArtistUrl } from '@/lib/apple-music'
 import { artistShowBilling, isSpotifyArtistUrl, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
 import type { Release } from '@/lib/types'
 
@@ -43,6 +46,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const page = useEntityPage<ArtistPayload>(`/api/artists/${artistId}`)
   const [editing, setEditing] = useState(false)
   const [spotifyOpen, setSpotifyOpen] = useState(false)
+  const [appleOpen, setAppleOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -89,12 +93,23 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           actions={(
             <EntityActions
               label="Artist actions"
-              primary={isSpotifyArtistUrl(artist.spotify_url) && (
-                <ActionButton asChild>
-                  <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer">
-                    <SpotifyIcon />Open in Spotify
-                  </a>
-                </ActionButton>
+              primary={(isSpotifyArtistUrl(artist.spotify_url) || isAppleMusicArtistUrl(artist.apple_music_url)) && (
+                <>
+                  {isSpotifyArtistUrl(artist.spotify_url) && (
+                    <ActionButton asChild>
+                      <a href={artist.spotify_url} target="_blank" rel="noopener noreferrer">
+                        <SpotifyIcon />Open in Spotify
+                      </a>
+                    </ActionButton>
+                  )}
+                  {isAppleMusicArtistUrl(artist.apple_music_url) && (
+                    <ActionButton asChild>
+                      <a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer" title="Open this artist on Apple Music">
+                        <AppleMusicIcon />Open in Apple Music
+                      </a>
+                    </ActionButton>
+                  )}
+                </>
               )}
               menu={[
                 { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
@@ -102,6 +117,11 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                   label: artist.spotify_id ? 'Spotify profile…' : 'Find on Spotify…',
                   icon: <SpotifyIcon />,
                   onSelect: () => setSpotifyOpen(true),
+                },
+                profile?.is_admin && {
+                  label: artist.apple_music_artist_id ? 'Apple Music profile…' : 'Find on Apple Music…',
+                  icon: <AppleMusicIcon />,
+                  onSelect: () => setAppleOpen(true),
                 },
                 profile?.is_admin && {
                   label: 'Delete artist',
@@ -154,6 +174,13 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
             onDone={(updated, message) => {
               page.setData((data) => ({ ...data, artist: updated }))
               void page.refresh()
+              showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
+            }} />
+        )}
+        {profile?.is_admin && (
+          <ArtistAppleMusicDialog open={appleOpen} onOpenChange={setAppleOpen} artist={artist}
+            onDone={(updated, message) => {
+              page.setData((data) => ({ ...data, artist: updated }))
               showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
             }} />
         )}

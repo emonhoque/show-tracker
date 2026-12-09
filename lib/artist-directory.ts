@@ -10,6 +10,9 @@ export interface DirectoryArtist {
   disambiguation: string | null
   spotify_id: string | null
   spotify_url: string | null
+  /** MAINT-20: the optional Apple Music profile, independent of Spotify. */
+  apple_music_artist_id: string | null
+  apple_music_url: string | null
   image_url: string | null
   is_active: boolean | null
   created_at: string | null
@@ -19,12 +22,14 @@ export interface DirectoryArtist {
   release_count: number | null
 }
 
-export const DIRECTORY_FILTERS = ['linked', 'unlinked', 'tracking', 'not-tracking', 'no-artwork', 'conflicts'] as const
+export const DIRECTORY_FILTERS = ['linked', 'unlinked', 'apple-linked', 'apple-unlinked', 'tracking', 'not-tracking', 'no-artwork', 'conflicts'] as const
 export type DirectoryFilter = (typeof DIRECTORY_FILTERS)[number]
 
 export const DIRECTORY_FILTER_LABELS: Record<DirectoryFilter, string> = {
   linked: 'Linked to Spotify',
-  unlinked: 'Not linked',
+  unlinked: 'Not linked to Spotify',
+  'apple-linked': 'Linked to Apple Music',
+  'apple-unlinked': 'Not linked to Apple Music',
   tracking: 'Tracking on',
   'not-tracking': 'Tracking off',
   'no-artwork': 'No artwork',
@@ -81,6 +86,8 @@ const matchesFilter = (artist: DirectoryArtist, filter: DirectoryFilter, hints: 
   switch (filter) {
     case 'linked': return Boolean(artist.spotify_id)
     case 'unlinked': return !artist.spotify_id
+    case 'apple-linked': return Boolean(artist.apple_music_artist_id)
+    case 'apple-unlinked': return !artist.apple_music_artist_id
     case 'tracking': return artist.is_active === true
     case 'not-tracking': return artist.is_active !== true
     case 'no-artwork': return !artist.image_url

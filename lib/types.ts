@@ -93,6 +93,9 @@ export interface Artist {
   artist_name: string
   spotify_id: string
   spotify_url?: string | null
+  /** MAINT-20: the optional Apple Music profile, independent of Spotify. */
+  apple_music_artist_id?: string | null
+  apple_music_url?: string | null
   image_url?: string | null
   genres?: string[] | null
   popularity?: number | null
