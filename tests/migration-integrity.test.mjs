@@ -42,6 +42,7 @@ const applied = {
   '20261208120000_release_credits.sql': 'f68d7a2ebc288d73f708aa95cd3504578677d02448c19e363e83d97532b2ab59',
   '20261208130000_badge_date_corrections.sql': '45e298f994943c665c230215a3f721f8a7529303d3665e2ccbbd72464b10fdd0',
   '20261208140000_entity_slugs.sql': 'ec985bbd8ce6c7fa27fd34b78898ef0acb550893fea8a7913f141ff661af6b14',
+  '20261208150000_member_introduction.sql': '6caccf902aa8a3ae346d9a84b020eb1a21199d4a922c77d67ff7e7371c0d99d3',
 }
 
 const digest = (name) => createHash('sha256')
