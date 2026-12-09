@@ -206,6 +206,22 @@ html[data-color-theme="prism"] :is([data-slot="button"], [data-slot="action-butt
   border-color: var(--palette-primary);
 }
 
+/* MAINT-20 acceptance correction: the artist page platform links keep Prism's glass surface and add their subtle tint over it
+   (the generic outline rule above would otherwise replace the tint). */
+html[data-color-theme="prism"] .platform-action[data-slot="action-button"][data-variant="outline"]:not([data-status][aria-pressed="true"]) {
+  border-color: color-mix(in srgb, var(--platform-tone) 38%, var(--palette-surface));
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--platform-tone) 10%, transparent), color-mix(in srgb, var(--platform-tone) 10%, transparent)),
+    linear-gradient(var(--glass-tint), var(--glass-tint));
+}
+
+html[data-color-theme="prism"] .platform-action[data-slot="action-button"][data-variant="outline"]:not([data-status][aria-pressed="true"]):is(:hover, :focus-visible) {
+  border-color: color-mix(in srgb, var(--platform-tone) 55%, var(--palette-surface));
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--platform-tone) 16%, transparent), color-mix(in srgb, var(--platform-tone) 16%, transparent)),
+    linear-gradient(var(--glass-tint), var(--glass-tint));
+}
+
 html[data-color-theme="prism"] [data-slot="segmented-control"],
 html[data-color-theme="prism"] [data-slot="tabs-list"] {
   background-color: var(--glass-tint);
