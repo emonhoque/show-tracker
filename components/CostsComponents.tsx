@@ -2,12 +2,14 @@
 
 import { useState, useId } from 'react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { Badge } from '@/components/ui/badge'
 import { ChevronDown, Music, DollarSign, Users } from 'lucide-react'
 import { ImageModal } from '@/components/ImageModal'
 import { ExpenseList } from '@/components/ExpenseEditor'
 import { formatMinorUnits, type MyShowStatus, type ShowCost } from '@/lib/costs'
 import { PrivateValue } from '@/components/FinancialPrivacy'
+import { showPath } from '@/lib/show-share'
 
 interface ShowCostsCardProps {
   show: {
@@ -86,13 +88,15 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
   return (
     <>
       <div className="cost-show-card focus-inset-stack bg-card rounded-card border border-border overflow-hidden">
-        <div className="flex items-center hover:bg-muted/30 transition-colors">
+        {/* The row opens the details anywhere on it: the chevron button below stretches over the row (its ::after), and the
+            poster button and the title link sit above that layer. Neither is nested inside another control. */}
+        <div className="relative flex items-center hover:bg-muted/30 transition-colors">
           {show.poster_url && (
             <button
               type="button"
               onClick={() => setPosterOpen(true)}
               aria-label={`View poster for ${show.title}`}
-              className="ml-3 my-2.5 shrink-0 rounded-control overflow-hidden cursor-pointer hover:opacity-80 transition-opacity"
+              className="relative z-10 ml-3 my-2.5 shrink-0 rounded-control overflow-hidden cursor-pointer hover:opacity-80 transition-opacity"
             >
               <Image
                 src={show.poster_url}
@@ -103,13 +107,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
               />
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setExpanded(!expanded)}
-            aria-expanded={expanded}
-            aria-controls={panelId}
-            className="flex-1 min-w-0 flex items-center gap-3 py-2.5 px-3 text-left cursor-pointer"
-          >
+          <div className="flex-1 min-w-0 flex items-center gap-3 py-2.5 px-3">
             {!show.poster_url && (
               <div className="w-14 h-14 rounded-control bg-muted flex items-center justify-center shrink-0" aria-hidden="true">
                 <Music className="w-6 h-6 text-muted-foreground" />
@@ -118,7 +116,9 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
 
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h3 className="font-semibold text-foreground">{show.title}</h3>
+                <h3 className="font-semibold text-foreground">
+                  <Link href={showPath(show.id)} className="relative z-10 hover:underline underline-offset-4">{show.title}</Link>
+                </h3>
                 {statusLabel && <Badge variant="outline">{statusLabel}</Badge>}
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
@@ -135,9 +135,18 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                   <PrivateValue size="sm">{formatMinorUnits(totalCents)}</PrivateValue>
                 </span>
               )}
-              <ChevronDown aria-hidden="true" className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
+              <button
+                type="button"
+                onClick={() => setExpanded(!expanded)}
+                aria-expanded={expanded}
+                aria-controls={panelId}
+                aria-label={`Details and expenses for ${show.title}`}
+                className="cursor-pointer rounded-control p-1.5 text-muted-foreground after:absolute after:inset-0"
+              >
+                <ChevronDown aria-hidden="true" className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
+              </button>
             </div>
-          </button>
+          </div>
         </div>
 
         {expanded && (

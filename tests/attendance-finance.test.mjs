@@ -217,6 +217,9 @@ const stubs = {
   '@/lib/auth/claims': 'export const claimLegacyIdentities = async () => {}',
   '@/components/ui/toast': 'export const useToast = () => ({ showToast() {} })',
   'server-only': '',
+  // My Shows titles link to the show page (UX correction B), so the card imports next/link.
+  'next/link': `import { createElement } from ${JSON.stringify(import.meta.resolve('react'))}
+    export default function Link({ href, children, prefetch, ...rest }) { return createElement('a', { href: String(href), ...rest }, children) }`,
   'next/image': `import imageModule from ${JSON.stringify(new URL('node_modules/next/image.js', root).href)};
     export default imageModule.default`,
 }
