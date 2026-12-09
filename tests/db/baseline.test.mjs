@@ -24,6 +24,7 @@ import { introductionDatabaseChecks } from '../helpers/introduction-database.mjs
 import { showImportDatabaseChecks } from '../helpers/show-import-database.mjs'
 import { showImportEnrichmentChecks } from '../helpers/show-import-enrichment-database.mjs'
 import { maint18DatabaseChecks } from '../helpers/maint18-database.mjs'
+import { maint19DatabaseChecks } from '../helpers/maint19-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -1220,8 +1221,10 @@ const MAINT16 = '20261208150000_member_introduction.sql'
 const MAINT17 = '20261208170000_show_import.sql'
 // MAINT-17B (MIG-046): prepared locally, not applied to hosted V2 and not pinned.
 const MAINT17B = '20261208180000_show_import_enrichment.sql'
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B]
-ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17 and MAINT-17B migrations follow the immutable chain in order',
+// MAINT-19 (MIG-047, MIG-048): prepared locally, not applied to hosted V2 and not pinned.
+const MAINT19 = ['20261209120000_show_cost_batch_save.sql', '20261209130000_secret_badge_revocation.sql']
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19]
+ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B and MAINT-19 migrations follow the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -2189,6 +2192,31 @@ ok('the MAINT-15 upgrade changes no award, RSVP, release or lineup row, no entit
   ok('the MAINT-17B upgrade changes no show, artist, venue, group or lineup row and records no audit change', await dataDigest() === dataBefore)
 }
 
+// MAINT-19 (MIG-047, MIG-048) on the upgraded database: each all or nothing, refuses a second run, and changes no existing row.
+for (const file of MAINT19) {
+  const sql = readFileSync(join(dir, file), 'utf8')
+  const dataDigest = async () => JSON.stringify((await U.query(`select
+    (select md5(coalesce(string_agg(c::text, '|' order by c.id), '')) from public.show_costs c) costs,
+    (select md5(coalesce(string_agg(b::text, '|' order by b::text), '')) from public.user_badges b) awards,
+    (select md5(coalesce(string_agg(row(d.id, d.key, d.spotify_id, d.name, d.description, d.image_url, d.scope, d.created_at,
+      d.archived_at, d.first_awarded_at)::text, '|' order by d.id), '')) from public.secret_badge_definitions d) definitions,
+    (select count(*) from private.audit_changes) audit`)).rows[0])
+  const dataBefore = await dataDigest()
+  const schema = await fingerprint(U, SCHEMA_DIGEST)
+  let aborted = false
+  try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
+  await U.exec('rollback').catch(() => {})
+  ok(`a failure at the end of ${file} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
+  try { await U.exec(sql); ok(`apply ${file} to the upgraded database (history included)`, true) }
+  catch (e) { ok(`apply ${file} to the upgraded database (history included)`, false, e.message); throw e }
+  const applied = await fingerprint(U, SCHEMA_DIGEST)
+  let rerun = ''
+  try { await U.exec(sql) } catch (e) { rerun = e.message }
+  await U.exec('rollback').catch(() => {})
+  ok(`running ${file} a second time is refused and changes nothing`, /already exists/.test(rerun) && await fingerprint(U, SCHEMA_DIGEST) === applied, rerun)
+  ok(`${file} changes no expense, award or secret badge definition and records no audit change`, await dataDigest() === dataBefore)
+}
+
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2276,6 +2304,13 @@ await maint18.exec(STUBS)
 for (const file of files) await maint18.exec(readFileSync(join(dir, file), 'utf8'))
 await maint18DatabaseChecks(maint18, ok)
 await maint18.close()
+
+console.log('MAINT-19: batch expense save (MIG-047) and global secret badge revocation (MIG-048)')
+const maint19 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await maint19.exec(STUBS)
+for (const file of files) await maint19.exec(readFileSync(join(dir, file), 'utf8'))
+await maint19DatabaseChecks(maint19, ok)
+await maint19.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

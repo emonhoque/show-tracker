@@ -51,9 +51,15 @@ export function ExpenseVisibilitySettings() {
   }
 
   return (
-    <div className="settings-form">
-      <fieldset className="grid gap-2" disabled={state !== 'ready' || saving} aria-busy={saving || state === 'loading'}>
-        <legend className="mb-2 text-sm font-medium text-foreground">Expense amounts</legend>
+    <div className="settings-form settings-form-wide">
+      <fieldset className="privacy-group" disabled={state !== 'ready' || saving} aria-busy={saving || state === 'loading'}>
+        <legend className="privacy-group-title">Expense visibility</legend>
+        <p className="privacy-group-lead" role="status">
+          {state === 'loading' ? 'Loading your preference…'
+            : state === 'unavailable' ? 'Your preference could not be loaded. Your expense amounts stay hidden until it can be.'
+            : saved === 'shown' ? 'Your expense amounts are shown by default on My Shows, Recap, Merch and show pages.'
+            : 'Your expense amounts are hidden by default.'}
+        </p>
         <SegmentedControl
           label="Expense amounts by default"
           value={saved ?? 'hidden'}
@@ -64,17 +70,12 @@ export function ExpenseVisibilitySettings() {
           ]}
           className="w-full sm:w-72"
         />
-        <p className="text-sm text-muted-foreground" role="status">
-          {state === 'loading' ? 'Loading your preference…'
-            : state === 'unavailable' ? 'Your preference could not be loaded. Amounts stay hidden until it can be.'
-            : saved === 'shown' ? 'Your amounts are shown when you open My Shows, Recap, Merch and show pages.'
-            : 'Your amounts are hidden until you choose Reveal.'}
-        </p>
-        <p className="text-sm text-muted-foreground">
-          Reveal and Hide on a page only last until you leave it. This setting follows your account across devices and only
-          affects what you see. Other members never see your expenses.
-        </p>
         {error && <FieldError>{error}</FieldError>}
+        <ul className="privacy-group-notes">
+          <li>Temporarily revealing or hiding expenses on a page does not change your saved preference.</li>
+          <li>Your preference applies across all your devices.</li>
+          <li>Other members cannot see your expenses.</li>
+        </ul>
       </fieldset>
     </div>
   )

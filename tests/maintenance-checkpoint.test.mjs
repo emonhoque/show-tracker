@@ -182,7 +182,8 @@ test('a red text button hovers on a red tint, never on the selected fill where C
       if (!/hover:bg-danger\//.test(tag) && !/\biconOnly\b/.test(tag)) problems.push(`${file.pathname.split('/show-tracker/').pop()}: ${tag.slice(0, 90)}`)
     }
   }
-  assert.ok(found >= 8, `found ${found} red buttons`)
+  // MAINT-19C moved the badge catalog's red Delete buttons into its overflow menu (destructive menu items).
+  assert.ok(found >= 7, `found ${found} red buttons`)
   assert.deepEqual(problems, [])
 })
 

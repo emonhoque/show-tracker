@@ -23,6 +23,8 @@ export function RegistrationMembersTabs({ tab, policy, memberCount, members }: {
   const search = useSearchParams()
   const invitationsTab = useRef<HTMLButtonElement>(null)
   const [visitedInvitations, setVisitedInvitations] = useState(tab === 'invitations')
+  // MAINT-19D: Overview's Invite a member opens the Invitations tab with its invite dialog.
+  const [inviteRequest, setInviteRequest] = useState(0)
   if (tab === 'invitations' && !visitedInvitations) setVisitedInvitations(true)
   const records = useInvitationRecords(tab !== 'members')
 
@@ -60,7 +62,7 @@ export function RegistrationMembersTabs({ tab, policy, memberCount, members }: {
                 { label: 'Invitations', value: countStatus ?? records.invitations.length, text: countStatus !== null },
                 { label: 'Pending invitations', value: countStatus ?? records.pendingCount, text: countStatus !== null },
               ]} />
-              <Button type="button" variant="outline" onClick={() => { invitationsTab.current?.focus(); navigate('invitations') }}>
+              <Button type="button" variant="outline" onClick={() => { invitationsTab.current?.focus(); setInviteRequest((n) => n + 1); navigate('invitations') }}>
                 <Plus aria-hidden="true" />Invite a member
               </Button>
             </div>
@@ -70,7 +72,7 @@ export function RegistrationMembersTabs({ tab, policy, memberCount, members }: {
         </TabsContent>
         {/* Keep creation state mounted so the one-time signup link survives a tab switch. */}
         <TabsContent value="invitations" forceMount hidden={tab !== 'invitations'}>
-          {visitedInvitations && <InvitationWorkspace records={records} />}
+          {visitedInvitations && <InvitationWorkspace records={records} inviteRequest={inviteRequest} />}
         </TabsContent>
         <TabsContent value="members">{members}</TabsContent>
       </Tabs>

@@ -1,13 +1,13 @@
 'use client'
 
-// The member's own expenses for one show, on the dedicated show page. Reuses the existing expense rows, dialog
-// and routes from My Shows (components/CostsComponents.tsx); nothing about ownership changes. Amounts are
-// concealed until the member reveals them (FinancialPrivacy), the read is limited to the session member, and a
+// The member's own expenses for one show, on the dedicated show page. Uses the same expense editor as My Shows
+// (components/ExpenseEditor.tsx, MAINT-19A: one editing session, one save); nothing about ownership changes. Amounts
+// are concealed until the member reveals them (FinancialPrivacy), the read is limited to the session member, and a
 // failed read says so rather than showing an empty list.
 
 import { useCallback, useEffect, useState } from 'react'
 import { PrivacyToggle, FinancialPrivacyProvider, PrivateValue } from '@/components/FinancialPrivacy'
-import { AddCostRow, CostItemRow, DeleteCostDialog } from '@/components/CostsComponents'
+import { ExpenseList } from '@/components/ExpenseEditor'
 import { Button } from '@/components/ui/button'
 import { formatMinorUnits, type ShowCost } from '@/lib/costs'
 
@@ -23,7 +23,6 @@ export function ShowExpenses({ showId }: { showId: string }) {
 function ExpensesSection({ showId }: { showId: string }) {
   const [costs, setCosts] = useState<ShowCost[] | null>(null)
   const [failed, setFailed] = useState(false)
-  const [deleting, setDeleting] = useState<ShowCost | null>(null)
   const [attempt, setAttempt] = useState(0)
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -65,19 +64,7 @@ function ExpensesSection({ showId }: { showId: string }) {
           <Button type="button" variant="outline" size="sm" onClick={() => setAttempt(count => count + 1)}>Try again</Button>
         </div>
       )}
-      {costs && (
-        <div className="space-y-1">
-          {costs.length === 0 && <p className="py-1 text-center text-sm text-muted-foreground">No expenses recorded</p>}
-          {costs.map(cost => (
-            <CostItemRow key={cost.id} cost={cost}
-              onUpdated={(updated) => setCosts(list => (list ?? []).map(item => item.id === updated.id ? updated : item))}
-              onDelete={setDeleting} />
-          ))}
-          <AddCostRow showId={showId} onCostAdded={(cost) => setCosts(list => [...(list ?? []), cost])} />
-        </div>
-      )}
-      <DeleteCostDialog open={!!deleting} onOpenChange={(open) => { if (!open) setDeleting(null) }} cost={deleting}
-        onDeleted={(costId) => setCosts(list => (list ?? []).filter(item => item.id !== costId))} />
+      {costs && <ExpenseList showId={showId} costs={costs} onChange={setCosts} />}
     </section>
   )
 }

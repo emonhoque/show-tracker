@@ -905,10 +905,13 @@ test('Registration & Members streams only the active tab’s server data and rep
     assert.deepEqual(calls.filter(([name]) => name === 'list_registration_members'), [['list_registration_members', 0], ['list_registration_members', 25]])
     calls.length = 0
     const directory = await render({ page: '2' })
-    assert.match(directory, /Fixture Account Role Administrator.*Joined.*Last sign-in.*Sign-in methods Google.*Email Verified/)
+    assert.match(directory, /Member Joined Last sign-in Sign-in methods Email/, 'one column header row')
+    assert.match(directory, /Fixture Account Role Administrator Joined .*Last sign-in .*Sign-in methods Google Email Verified/)
     assert.deepEqual(calls, [['list_registration_members', 25]])
     calls.length = 0
-    assert.match(await render({ tab: 'invitations' }), /Invite a member/)
+    const invitationsTab = await render({ tab: 'invitations' })
+    assert.match(invitationsTab, /Invite member/)
+    assert.doesNotMatch(invitationsTab, /Invite a member/, 'Overview owns the shortcut; the tab has its own button')
     assert.deepEqual(calls, [])
   } finally {
     console.error = quiet
@@ -1979,7 +1982,7 @@ test('Settings: each category has a canonical path and the base route remains th
 
     await go(view, '/privacy')
     assert.deepEqual(visibleHeadings(view), ['Privacy'])
-    assert.match(view.text(), /Other members never see your expenses/)
+    assert.match(view.text(), /Expense visibility.*Your expense amounts are hidden by default.*Temporarily revealing or hiding expenses on a page does not change your saved preference.*Your preference applies across all your devices.*Other members cannot see your expenses/)
   })
 })
 
@@ -2068,11 +2071,24 @@ test('Registration & Members shares invitation counts, keeps the signup link acr
     await view.click('Invite a member')
     assert.equal(view.window.location.search, '?tab=invitations')
     assert.equal(selectedTab(), 'Invitations')
-    assert.equal(view.window.document.activeElement?.textContent, 'Invitations')
-    await type(view, view.container.querySelector('input[name="email"]'), invitation.email)
-    await view.click('Create invitation')
+    // MAINT-19D: the Overview shortcut opens the Invitations tab with its Invite member dialog, focused on Email.
+    const dialog = () => view.window.document.querySelector('[role="dialog"]')
+    const clickInDialog = async (label) => {
+      const button = [...(dialog()?.querySelectorAll('button') ?? [])].find((candidate) => candidate.textContent.trim() === label)
+      assert.ok(button, `no "${label}" button in the dialog`)
+      await act(async () => { button.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+      await view.settle()
+    }
+    assert.match(dialog()?.textContent ?? '', /Invite a member/)
+    assert.equal(view.window.document.activeElement?.getAttribute('name'), 'email')
+    await type(view, dialog().querySelector('input[name="email"]'), invitation.email)
+    await clickInDialog('Create invitation')
+    assert.match(dialog()?.textContent ?? '', /Invitation ready/)
+    assert.match(dialog()?.querySelector('input[readonly]')?.value ?? '', /\/auth\/signup\?token=fixture$/)
+    await clickInDialog('Done')
+    assert.equal(dialog(), null)
     const signupLink = () => view.container.querySelector('input[readonly]')
-    assert.match(signupLink()?.value ?? '', /\/auth\/signup\?token=fixture$/)
+    assert.match(signupLink()?.value ?? '', /\/auth\/signup\?token=fixture$/, 'the link stays available on the Invitations tab after the dialog closes')
     await openTab('Members')
     assert.equal(view.window.location.search, '?tab=members')
     assert.equal(selectedTab(), 'Members')

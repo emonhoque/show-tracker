@@ -95,6 +95,8 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
   secret_badge: {
     name: 'Name', description: 'Description', spotify_id: 'Spotify artist ID', scope: 'Unlock type', image_url: 'Artwork',
     archived_at: 'Archived',
+    // MAINT-19F (MIG-048): a revocation, its reason and counts only (no member is named).
+    revoked_at: 'Revoked', revoked_reason: 'Reason', revoked_awards: 'Awards removed', revoked_members: 'Members affected',
   },
   // Counts only: no member or award is named (MAINT-12 §11.2).
   badge_backfill: { members: 'Members evaluated', awards: 'Awards added', failures: 'Members that failed' },
@@ -217,6 +219,14 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
       kind: 'created',
     }
   }
+  if (change.entity_type === 'secret_badge' && 'revoked_at' in change.changes) {
+    const count = (field: string) => Number((change.changes[field] as { to?: number } | undefined)?.to ?? 0)
+    return {
+      title: `Revoked secret badge ${quoted(change.entity_label)}`,
+      detail: `${plural(count('revoked_awards'), 'award')} removed from ${plural(count('revoked_members'), 'member')}`,
+      kind: 'deleted',
+    }
+  }
   if (change.entity_type === 'secret_badge' && onlyFields(change, 'archived_at')) {
     const archived = (change.changes.archived_at as { to?: string }).to !== undefined
     return { title: `${archived ? 'Archived' : 'Restored'} secret badge ${quoted(change.entity_label)}`, detail: '', kind: 'updated' }
@@ -283,7 +293,7 @@ function fieldValue(field: string, value: unknown): AuditValue {
   if (field === 'ticket_provider') return { text: getTicketProvider(text)?.name ?? text }
   if (field === 'type') return { text: SERIES_TYPE_LABELS[text as keyof typeof SERIES_TYPE_LABELS] ?? text }
   if (field === 'scope') return { text: text === 'year' ? 'Yearly' : text === 'lifetime' ? 'Lifetime' : text }
-  if (field === 'archived_at') return { text: formatAdminTimestamp(text, text) }
+  if (field === 'archived_at' || field === 'revoked_at') return { text: formatAdminTimestamp(text, text) }
   return { text }
 }
 

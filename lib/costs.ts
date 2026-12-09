@@ -27,6 +27,9 @@ export function getCategoryEmoji(category: string): string {
   return COST_CATEGORIES.find(c => c.value === category)?.emoji || '📦'
 }
 
+/** The largest single expense, in cents ($10,000,000.00): the editor, the batch route and MIG-047 share it. */
+export const MAX_AMOUNT_MINOR = 1_000_000_000
+
 export function parseAmountToMinorUnits(amountString: string): number | null {
   if (!amountString || typeof amountString !== 'string') return null
 
@@ -38,7 +41,7 @@ export function parseAmountToMinorUnits(amountString: string): number | null {
   if (isNaN(num) || num <= 0 || !isFinite(num)) return null
 
   const cents = Math.round(num * 100)
-  if (cents > 1_000_000_000) return null
+  if (cents > MAX_AMOUNT_MINOR) return null
 
   return cents
 }

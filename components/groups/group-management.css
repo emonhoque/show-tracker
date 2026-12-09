@@ -4,7 +4,6 @@
 @container settings-admin (min-width: 34rem) {
   .group-directory-controls { grid-template-columns: minmax(0, 1fr) 12rem; align-items: end; }
 }
-.group-chips { display: grid; gap: 8px; }
 .group-directory-count { font-size: 0.8125rem; color: var(--muted-foreground); }
 .group-selection {
   position: sticky; bottom: 8px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;

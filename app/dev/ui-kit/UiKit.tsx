@@ -26,6 +26,8 @@ import { MerchCard } from '@/components/MerchCard'
 import { MerchFilters } from '@/components/MerchFilters'
 import { MerchStatsBar } from '@/components/MerchStatsBar'
 import { ProfileAvatar, ProfileAvatarPreview } from '@/components/ProfileAvatar'
+import { ExpenseList } from '@/components/ExpenseEditor'
+import '@/components/settings/admin-directory.css'
 import { useTheme } from '@/components/ThemeProvider'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -69,7 +71,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
 import { Tooltip } from '@/components/ui/tooltip'
 import { YearSelector } from '@/components/ui/year-selector'
-import { COST_CATEGORIES } from '@/lib/costs'
+import { COST_CATEGORIES, type ShowCost } from '@/lib/costs'
 import { MERCH_CATEGORIES, PURCHASE_SOURCES } from '@/lib/merch'
 import { matchesSearch } from '@/lib/search'
 import { AchievementSpecimens } from './AchievementSpecimens'
@@ -383,6 +385,21 @@ export function UiKit() {
             <FilterChip selected={false} icon={<Search aria-hidden="true" />} className="outline-2 outline-offset-2 outline-ring">Focus (static)</FilterChip>
           </ChipGroup>
         </Specimen>
+        <Specimen label="Administration filter toolbar (MAINT-19B; two chip groups, one row with a separator in a wide administration panel, wrapping when narrow)">
+          <div style={{ containerType: 'inline-size', containerName: 'settings-admin' }}>
+            <div className="admin-filter-toolbar">
+              <ChipGroup label="Badge type">
+                <FilterChip selected={Boolean(chips.lifetime)} onClick={() => setChips((c) => ({ ...c, lifetime: !c.lifetime }))}>Lifetime</FilterChip>
+                <FilterChip selected={Boolean(chips.yearly)} onClick={() => setChips((c) => ({ ...c, yearly: !c.yearly }))}>Yearly</FilterChip>
+              </ChipGroup>
+              <ChipGroup label="Status">
+                {['Active', 'Archived', 'Revoked'].map((label) => (
+                  <FilterChip key={label} selected={Boolean(chips[label])} onClick={() => setChips((c) => ({ ...c, [label]: !c[label] }))}>{label}</FilterChip>
+                ))}
+              </ChipGroup>
+            </div>
+          </div>
+        </Specimen>
         <Specimen label="Year selector">
           <YearSelector years={[2026, 2025, 2024, 2023]} value={year} onValueChange={setYear} />
         </Specimen>
@@ -676,6 +693,9 @@ export function UiKit() {
             </ConcealableField>
           </div>
         </FinancialPrivacyProvider>
+        <Specimen label="Expense editor (MAINT-19A; made-up expenses: Edit expenses opens one session, and Save changes is refused here because the show does not exist)" className="max-w-xl">
+          <ExpenseEditorSpecimen />
+        </Specimen>
       </Section>
 
       {/* ───────────── Domain components ───────────── */}
@@ -869,6 +889,21 @@ export function UiKit() {
         <p className="flex items-center gap-2 text-xs text-muted-foreground"><Check aria-hidden="true" className="size-3.5" />End of kit. Tab through every control to review focus order and indicators.</p>
       </Section>
     </main>
+  )
+}
+
+const KIT_SHOW = '00000000-0000-4000-8000-00000000c057'
+const kitCost = (n: number, category: ShowCost['category'], amount_minor: number, note: string | null): ShowCost => ({
+  id: `00000000-0000-4000-8000-00000000c0${n}0`, show_id: KIT_SHOW, user_id: 'kit', category, amount_minor, currency: 'USD', note,
+  created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+})
+
+function ExpenseEditorSpecimen() {
+  const [costs, setCosts] = useState<ShowCost[]>(() => [kitCost(1, 'ticket', 8550, 'GA, two days'), kitCost(2, 'parking', 2000, null)])
+  return (
+    <FinancialPrivacyProvider>
+      <div className="rounded-card border bg-card p-4"><ExpenseList showId={KIT_SHOW} costs={costs} onChange={setCosts} /></div>
+    </FinancialPrivacyProvider>
   )
 }
 

@@ -165,12 +165,16 @@ const ROUTINES = {
     // but an administrator; save_show_checked is a member-level invoker wrapper around save_show; the lock helper only takes the
     // existing badge write fence and refuses non-members.
     'public.begin_mixed_show_import(uuid, jsonb, text[])', 'public.save_show_checked(uuid, jsonb, jsonb, integer, jsonb)',
-    'private.append_show_import_lineup(uuid, jsonb, integer)', 'private.lock_checked_show_write()'],
+    'private.append_show_import_lineup(uuid, jsonb, integer)', 'private.lock_checked_show_write()',
+    // MAINT-19A (MIG-047): the member's own batch expense save, an invoker function under the existing show_costs policies.
+    'public.save_show_costs(uuid, jsonb, jsonb)'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)',
     // MAINT-15 (MIG-042): achieved-date corrections of held awards.
-    'public.correct_badge_dates(uuid, text, jsonb)'],
+    'public.correct_badge_dates(uuid, text, jsonb)',
+    // MAINT-19F (MIG-048): global secret badge revocation; the function also requires an administrator as the audited actor.
+    'public.revoke_secret_badge(uuid, text, integer, integer)'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')

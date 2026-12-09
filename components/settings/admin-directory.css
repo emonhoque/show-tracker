@@ -5,3 +5,13 @@
   .admin-directory .identity-row-text { flex: 1 1 10rem; }
   .admin-directory .identity-row-actions { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; padding-inline-start: 0; }
 }
+
+/* MAINT-19B: independent filter groups share one toolbar. When the panel is wide enough for them to share a row, a
+   hairline separates the groups; narrower, they wrap naturally and the gap separates them. Theme tokens only. */
+.admin-filter-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+@container settings-admin (min-width: 40rem) {
+  .admin-filter-toolbar > [data-slot='chip-group'] + [data-slot='chip-group'] {
+    padding-inline-start: 12px;
+    border-inline-start: 1px solid var(--border);
+  }
+}

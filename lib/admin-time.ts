@@ -17,3 +17,16 @@ export function formatAdminTimestamp(value: string | Date | null | undefined, fa
   const date = value instanceof Date ? value : new Date(value)
   return Number.isNaN(date.getTime()) ? fallback : adminTimestamp.format(date)
 }
+
+const adminDate = new Intl.DateTimeFormat('en-US', {
+  timeZone: ADMIN_TIME_ZONE,
+  year: 'numeric', month: 'short', day: 'numeric',
+})
+
+/** The date part only, e.g. "Jul 4, 2026", in the same zone, for compact directories (MAINT-19D). Pair it with the
+ *  full formatAdminTimestamp for hover and assistive technology. Returns `fallback` like formatAdminTimestamp. */
+export function formatAdminDate(value: string | Date | null | undefined, fallback = 'Unknown'): string {
+  if (value === null || value === undefined || value === '') return fallback
+  const date = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(date.getTime()) ? fallback : adminDate.format(date)
+}

@@ -100,7 +100,7 @@ function Directory() {
           {GROUP_SORTS.map((value) => <option key={value} value={value}>{GROUP_SORT_LABELS[value]}</option>)}
         </NativeSelect>
       </div>
-      <div className="group-chips">
+      <div className="admin-filter-toolbar">
         <ChipGroup label="Filter groups by type">
           {GROUP_TYPE_FILTERS.map((type) => (
             <FilterChip key={type} selected={types.has(type)} onClick={() => { setTypes(flip(types, type)); setVisible(PAGE_SIZE) }}>{GROUP_TYPE_LABELS[type]}</FilterChip>

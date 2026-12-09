@@ -1,0 +1,18 @@
+/* MAINT-19C secret badge catalog. Theme tokens only. Layout follows the admin content width, not the window. */
+.badge-catalog { display: grid; gap: 12px; }
+.badge-catalog-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.badge-catalog-intro { flex: 1 1 16rem; font-size: 0.875rem; color: var(--muted-foreground); }
+.badge-catalog-controls { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+@container settings-admin (min-width: 34rem) {
+  .badge-catalog-controls { grid-template-columns: minmax(0, 1fr) 12rem; align-items: end; }
+}
+.badge-catalog-count { font-size: 0.8125rem; color: var(--muted-foreground); }
+.badge-row-medal { display: grid; flex: none; }
+.badge-row-description { display: block; }
+.badge-row-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; }
+.badge-row-earned { font-size: 0.8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.badge-revoke-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.badge-revoke-figures > div { padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.badge-revoke-figures dt { font-size: 0.75rem; color: var(--muted-foreground); }
+.badge-revoke-figures dd { margin: 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.badge-revoke-consequences { display: grid; gap: 6px; margin: 0; padding-inline-start: 1.1rem; list-style: disc; font-size: 0.875rem; }
