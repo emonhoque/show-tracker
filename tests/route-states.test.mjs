@@ -45,7 +45,7 @@ const stubs = {
       window.addEventListener('popstate', change)
       return () => window.removeEventListener('popstate', change)
     }
-    export const useSearchParams = () => new URLSearchParams(useSyncExternalStore(subscribe, () => globalThis.routeStatesSearch ?? window.routerSearch ?? window.location.search))
+    export const useSearchParams = () => new URLSearchParams(useSyncExternalStore(subscribe, () => globalThis.routeStatesSearch ?? window.routerSearch ?? window.location.search, () => globalThis.routeStatesSearch ?? ''))
     export const redirect = (path) => { throw new Error('redirect:' + path) }`,
   'next/link': `import { createElement } from ${reactUrl}
     export default function Link({ href, children, prefetch, onNavigate, onClick, ...rest }) {
@@ -64,7 +64,7 @@ const stubs = {
   '@/app/auth/actions': 'export const signOut = async () => {}',
   // Only the Registration Settings server-render test uses these.
   '@/lib/admin': 'export const requireAdmin = async () => globalThis.routeStatesAccess ?? ({ ok: true, userId: "fixture-admin" })',
-  '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ supabase: {}, user: globalThis.routeStatesUser ?? null }); export const createSupabaseServerClient = async () => ({ rpc: async (name) => globalThis.routeStatesRpc(name) })',
+  '@/lib/supabase/server': 'const supabase = { rpc: async (name, args) => globalThis.routeStatesRpc(name, args) }; export const getAuthenticatedUser = async () => ({ supabase, user: globalThis.routeStatesUser ?? null }); export const createSupabaseServerClient = async () => supabase',
 }
 const inRepo = (url) => url.startsWith(root.href) && !url.includes('/node_modules/')
 const withExtension = (url) => {
@@ -816,7 +816,7 @@ test('the Apple Music link renders for a show with an Apple Music URL and no lin
 test('Server-authorized administrator content: loading, empty and error states with a retry', async (t) => {
   const admin = json({ ...profile, is_admin: true })
   const pages = [
-    { path: 'app/my-profile/invitations/admin/InvitationsAdmin.tsx', api: '/api/invitations/admin', loading: /Loading invitations/, empty: /No invitations yet/, failed: /Could not load invitations/, ok: { invitations: [] } },
+    { path: 'app/my-profile/settings/registration/RegistrationMembersTabs.tsx', api: '/api/invitations/admin', loading: /Loading invitations/, empty: /No invitations yet/, failed: /Could not load invitations/, ok: { invitations: [] } },
     { path: 'app/my-profile/badges/admin/BadgesAdmin.tsx', api: '/api/badges/admin', loading: /Loading badge catalog/, empty: /No secret badges yet/, failed: /Could not load badges/, ok: { definitions: [] } },
     { path: 'components/audit/AuditLog.tsx', api: '/api/audit/admin', loading: /Loading the audit log/, empty: /No changes recorded since the log began/, failed: /Could not load the audit log/, ok: { events: [], more: false, actors: [] } },
   ]
@@ -868,32 +868,52 @@ test('a failed profile request is an error with a retry on every page that needs
   }
 })
 
-test('Registration Settings shows error panels, not blank columns, when its data cannot be loaded', async () => {
+test('Registration & Members streams only the active tab’s server data and reports unavailable records', async () => {
   const { prerender } = await import('react-dom/static')
   const Page = (await import(new URL('app/my-profile/settings/admin/registration/page.tsx', root).href)).default
-  const render = async () => {
-    const { prelude } = await prerender(await Page({ searchParams: Promise.resolve({}) }))
+  const render = async (search = {}) => {
+    const { prelude } = await prerender(await Page({ searchParams: Promise.resolve(search) }))
     return (await new Response(prelude).text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
   }
   const quiet = console.error
   console.error = () => {}
   try {
+    globalThis.routeStatesUser = { id: 'fixture-admin' }
     globalThis.routeStatesRpc = () => ({ data: null, error: { message: 'down' } })
     const failed = await render()
     assert.match(failed, /Registration settings are unavailable/)
     assert.match(failed, /Reload this page to try again/)
+    assert.match(failed, /Unavailable/)
+    assert.match(await render({ tab: 'members' }), /Could not load members/)
 
     // A malformed response is treated the same way: never a half-rendered form.
     globalThis.routeStatesRpc = () => ({ data: { mode: 'sideways' }, error: null })
     assert.match(await render(), /Registration settings are unavailable/)
 
-    globalThis.routeStatesRpc = (name) => name === 'get_registration_settings'
-      ? { data: { mode: 'invite_only', revision: 1, updated_at: '2026-12-04T00:00:00Z', changed_by_name: null }, error: null }
-      : { data: { members: [], has_more: false }, error: null }
-    assert.doesNotMatch(await render(), /Registration settings are unavailable/)
+    const member = { display_name: 'Fixture Account', joined_at: '2026-12-04T00:00:00Z', last_sign_in_at: '2026-12-05T00:00:00Z', email_verified: true, is_admin: true, providers: ['google'] }
+    const calls = []
+    globalThis.routeStatesRpc = (name, args) => {
+      calls.push([name, args?.p_offset])
+      return name === 'get_registration_settings'
+        ? { data: { mode: 'invite_only', revision: 1, updated_at: '2026-12-04T00:00:00Z', changed_by_name: null }, error: null }
+        : { data: { members: args.p_offset === 0 ? Array(25).fill(member) : [member], has_more: args.p_offset === 0 }, error: null }
+    }
+    const overview = await render()
+    assert.match(overview, /Current mode · Invite only/)
+    assert.match(overview, /Members 26/)
+    assert.doesNotMatch(overview, /Fixture Account/)
+    assert.deepEqual(calls.filter(([name]) => name === 'list_registration_members'), [['list_registration_members', 0], ['list_registration_members', 25]])
+    calls.length = 0
+    const directory = await render({ page: '2' })
+    assert.match(directory, /Fixture Account Role Administrator.*Joined.*Last sign-in.*Sign-in methods Google.*Email Verified/)
+    assert.deepEqual(calls, [['list_registration_members', 25]])
+    calls.length = 0
+    assert.match(await render({ tab: 'invitations' }), /Invite a member/)
+    assert.deepEqual(calls, [])
   } finally {
     console.error = quiet
     delete globalThis.routeStatesRpc
+    delete globalThis.routeStatesUser
   }
 })
 
@@ -1896,12 +1916,21 @@ test('Dialogs from a menu return focus to its button; a confirmation declared be
 
 // ---- Settings categories (MAINT-08.3) --------------------------------------------------------------------------------
 
-function adminPage(path) {
+function adminPage(path, registrationSearch = '?tab=invitations') {
   return async () => {
-    const id = path.includes('/invitations/') ? 'invitations' : path.includes('/audit/') ? 'audit-log' : 'secret-badges'
-    const { settingsHref } = await import(new URL('lib/settings-sections.ts', root).href)
-    window.history.replaceState(null, '', settingsHref(id))
+    const id = path.includes('/registration/') ? 'registration' : path.includes('/audit/') ? 'audit-log' : 'secret-badges'
+    const { settingsHref, registrationTabFromSearch } = await import(new URL('lib/settings-sections.ts', root).href)
+    window.history.replaceState(null, '', settingsHref(id) + (id === 'registration' ? registrationSearch : ''))
     const Workspace = (await page('components/settings/SettingsWorkspace.tsx')()).default
+    if (id === 'registration') {
+      const { RegistrationMembersTabs } = await import(new URL(path, root).href)
+      const { useSearchParams } = await import('next/navigation')
+      function Content() {
+        const tab = registrationTabFromSearch(Object.fromEntries(useSearchParams()))
+        return createElement(RegistrationMembersTabs, { tab, memberCount: 3, policy: 'Registration mode options', members: 'Member directory' })
+      }
+      return { default: () => createElement(Workspace, null, createElement(Content)) }
+    }
     const Content = (await page(path)()).default
     return { default: () => createElement(Workspace, null, createElement(Content)) }
   }
@@ -1910,7 +1939,8 @@ const settingsPage = async () => { if (window.location.pathname === '/') window.
 const memberProfile = { ...profile, username: 'fixture', bio: 'Synthetic bio.' }
 const adminProfile = { ...memberProfile, is_admin: true }
 const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/profile/expense-visibility': json({ show_expenses_by_default: false }) })
-const adminHrefs = ['/my-profile/settings/admin/registration', '/my-profile/settings/admin/invitations', '/my-profile/settings/admin/badges', '/my-profile/settings/admin/bulk-importer', '/my-profile/settings/admin/audit']
+const registrationTabsPath = 'app/my-profile/settings/registration/RegistrationMembersTabs.tsx'
+const adminHrefs = ['/my-profile/settings/admin/registration', '/my-profile/settings/admin/badges', '/my-profile/settings/admin/bulk-importer', '/my-profile/settings/admin/artists', '/my-profile/settings/admin/groups', '/my-profile/settings/admin/audit']
 
 const categoryLinks = (view) => [...view.container.querySelectorAll('.settings-nav-link')].map((link) => link.dataset.section)
 const visibleHeadings = (view) => [...view.container.querySelectorAll('h2')].filter((heading) => !heading.closest('[hidden]')).map((heading) => heading.textContent)
@@ -1987,7 +2017,7 @@ test('Settings: the canonical Account includes identity, read-only community row
 })
 
 test('Integrated administration pages authorize on the server before returning management components', async () => {
-  for (const path of ['app/my-profile/settings/admin/page.tsx', 'app/my-profile/settings/admin/registration/page.tsx', 'app/my-profile/settings/admin/invitations/page.tsx', 'app/my-profile/settings/admin/badges/page.tsx', 'app/my-profile/settings/admin/bulk-importer/page.tsx', 'app/my-profile/settings/admin/audit/page.tsx', 'app/my-profile/settings/registration/page.tsx', 'app/my-profile/invitations/admin/page.tsx', 'app/my-profile/badges/admin/page.tsx']) {
+  for (const path of ['app/my-profile/settings/admin/page.tsx', 'app/my-profile/settings/admin/registration/page.tsx', 'app/my-profile/settings/admin/invitations/page.tsx', 'app/my-profile/settings/admin/badges/page.tsx', 'app/my-profile/settings/admin/bulk-importer/page.tsx', 'app/my-profile/settings/admin/artists/page.tsx', 'app/my-profile/settings/admin/groups/page.tsx', 'app/my-profile/settings/admin/audit/page.tsx', 'app/my-profile/settings/registration/page.tsx', 'app/my-profile/invitations/admin/page.tsx', 'app/my-profile/badges/admin/page.tsx']) {
     const Page = (await import(new URL(path, root).href)).default
     for (const status of [401, 403]) {
       globalThis.routeStatesAccess = { ok: false, response: { status } }
@@ -1998,15 +2028,15 @@ test('Integrated administration pages authorize on the server before returning m
 })
 
 test('Integrated administration keeps the shared Settings and Profile navigation, highlights its destination and expands on direct entry', async (t) => {
-  for (const [file, id, api, data] of [
-    ['InvitationsAdmin', 'invitations', '/api/invitations/admin', { invitations: [] }],
-    ['BadgesAdmin', 'secret-badges', '/api/badges/admin', { definitions: [] }],
+  for (const [file, id, label, api, data] of [
+    [registrationTabsPath, 'registration', 'Registration & Members', '/api/invitations/admin', { invitations: [] }],
+    ['app/my-profile/badges/admin/BadgesAdmin.tsx', 'secret-badges', 'Secret badges', '/api/badges/admin', { definitions: [] }],
   ]) {
-    const folder = id === 'invitations' ? 'invitations' : 'badges'
-    await mount(t, adminPage(`app/my-profile/${folder}/admin/${file}.tsx`), { '/api/profile': json(adminProfile), [api]: json(data) }, async (view) => {
+    await mount(t, adminPage(file), { '/api/profile': json(adminProfile), [api]: json(data) }, async (view) => {
       assert.equal(view.container.querySelectorAll('main#main-content').length, 1)
       assert.ok(view.has('nav[aria-label="Profile"]'))
-      assert.equal(view.container.querySelector(`${category(id)}[aria-current="page"]`)?.textContent, id === 'invitations' ? 'Invitations' : 'Secret badges')
+      assert.equal(view.container.querySelector(`${category(id)}[aria-current="page"]`)?.textContent, label)
+      assert.ok(!view.has(category('invitations')))
       const toggle = view.container.querySelector('.settings-admin-toggle')
       assert.equal(toggle.getAttribute('aria-expanded'), 'true')
       assert.ok(!view.container.querySelector('#settings-admin-navigation').hidden)
@@ -2020,6 +2050,50 @@ test('Integrated administration keeps the shared Settings and Profile navigation
     // Member/signed-out denial is exercised against the actual server leaves above. Mounting their raw
     // client content bypasses that boundary and would not represent an application entry point.
   }
+})
+
+test('Registration & Members shares invitation counts, keeps the signup link across tabs and honors old member bookmarks', async (t) => {
+  const invitation = { id: 'fixture-invite', email: 'example@example.invalid', status: 'pending', created_at: '2026-12-04T00:00:00Z', expires_at: '2026-12-11T00:00:00Z', note: null }
+  const load = (init) => init?.method === 'POST' ? json({ invitation, signupUrl: '/auth/signup?token=fixture' }, 201) : json({ invitations: [invitation] })
+  const routes = { ...settingsRoutes(adminProfile), '/api/invitations/admin': load }
+
+  await mount(t, adminPage(registrationTabsPath, ''), routes, async (view) => {
+    const selectedTab = () => view.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent
+    const openTab = async (name) => {
+      const tab = [...view.container.querySelectorAll('[role="tab"]')].find((item) => item.textContent === name)
+      await act(async () => tab.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    }
+    assert.equal(selectedTab(), 'Overview')
+    assert.match(view.text(), /Members3Invitations1Pending invitations1/)
+    await view.click('Invite a member')
+    assert.equal(view.window.location.search, '?tab=invitations')
+    assert.equal(selectedTab(), 'Invitations')
+    assert.equal(view.window.document.activeElement?.textContent, 'Invitations')
+    await type(view, view.container.querySelector('input[name="email"]'), invitation.email)
+    await view.click('Create invitation')
+    const signupLink = () => view.container.querySelector('input[readonly]')
+    assert.match(signupLink()?.value ?? '', /\/auth\/signup\?token=fixture$/)
+    await openTab('Members')
+    assert.equal(view.window.location.search, '?tab=members')
+    assert.equal(selectedTab(), 'Members')
+    assert.equal(signupLink()?.closest('[role="tabpanel"]').hidden, true)
+    await openTab('Invitations')
+    assert.equal(selectedTab(), 'Invitations')
+    assert.match(signupLink()?.value ?? '', /\/auth\/signup\?token=fixture$/)
+  })
+
+  await mount(t, adminPage(registrationTabsPath, '#members'), routes, async (view) => {
+    assert.equal(view.window.location.search, '?tab=members')
+    assert.equal(view.container.querySelector('[role="tab"][aria-selected="true"]')?.textContent, 'Members')
+  })
+
+  await mount(t, adminPage(registrationTabsPath, ''), routes, async (view) => {
+    await act(async () => {
+      view.window.history.replaceState(null, '', '#members')
+      view.window.dispatchEvent(new view.window.Event('hashchange'))
+    })
+    assert.equal(view.window.location.search, '?tab=members')
+  })
 })
 
 test('Settings: Administration is one mobile directory row or one desktop disclosure through live breakpoint changes', async (t) => {
@@ -2044,7 +2118,7 @@ test('Settings: Administration is one mobile directory row or one desktop disclo
       if (who.is_admin) {
         await follow(view, category('administration'))
         assert.equal(view.window.location.pathname, '/my-profile/settings/admin')
-        assert.equal(view.container.querySelectorAll('.settings-rows > li').length, 5)
+        assert.equal(view.container.querySelectorAll('.settings-rows > li').length, adminHrefs.length)
         await follow(view, 'a.settings-back')
         assert.equal(view.window.location.pathname, '/my-profile/settings')
       }
@@ -2286,23 +2360,33 @@ test('Account: global sign-out decisions are confirmed explicitly and pending re
 })
 
 
-test('Settings routes: all canonical paths round-trip; legacy redirects preserve repeated legitimate query values', async () => {
-  const { settingsHref, settingsSectionFromPath, settingsRedirectHref } = await import(new URL('lib/settings-sections.ts', root).href)
-  const mapping = [[null, '/my-profile/settings'], ['account', '/my-profile/settings/account'], ['appearance', '/my-profile/settings/appearance'], ['privacy', '/my-profile/settings/privacy'], ['administration', '/my-profile/settings/admin'], ['registration', '/my-profile/settings/admin/registration'], ['invitations', '/my-profile/settings/admin/invitations'], ['secret-badges', '/my-profile/settings/admin/badges'], ['bulk-import', '/my-profile/settings/admin/bulk-importer'], ['audit-log', '/my-profile/settings/admin/audit']]
+test('Settings routes: canonical paths round-trip and legacy registration and invitation links reach the right tab', async () => {
+  const { settingsHref, settingsSectionFromPath, settingsRedirectHref, registrationTabFromSearch, registrationTabHref } = await import(new URL('lib/settings-sections.ts', root).href)
+  const mapping = [[null, '/my-profile/settings'], ['account', '/my-profile/settings/account'], ['appearance', '/my-profile/settings/appearance'], ['privacy', '/my-profile/settings/privacy'], ['administration', '/my-profile/settings/admin'], ['registration', '/my-profile/settings/admin/registration'], ['secret-badges', '/my-profile/settings/admin/badges'], ['bulk-import', '/my-profile/settings/admin/bulk-importer'], ['artist-management', '/my-profile/settings/admin/artists'], ['group-management', '/my-profile/settings/admin/groups'], ['audit-log', '/my-profile/settings/admin/audit']]
   for (const [id, path] of mapping) {
     assert.equal(settingsHref(id), path)
     assert.equal(settingsSectionFromPath(path), id)
   }
   assert.equal(settingsSectionFromPath('/my-profile/settings/not-a-section'), undefined)
   assert.equal(settingsRedirectHref('registration', { section: 'administration', page: '2', filter: ['a', 'b'] }), '/my-profile/settings/admin/registration?page=2&filter=a&filter=b')
+  assert.equal(registrationTabFromSearch({ page: '2' }), 'members')
+  assert.equal(registrationTabFromSearch({ tab: 'unsupported', page: '2' }), 'overview')
+  assert.equal(registrationTabHref('members', new URLSearchParams('tab=members&page=2'), 1), '/my-profile/settings/admin/registration?tab=members')
+  assert.equal(registrationTabHref('overview', new URLSearchParams('tab=members&page=2&filter=a&filter=b')), '/my-profile/settings/admin/registration?filter=a&filter=b')
   const Base = (await import(new URL('app/my-profile/settings/page.tsx', root).href)).default
   assert.equal(await Base({ searchParams: Promise.resolve({}) }), null)
-  for (const [section, target] of [['account', 'account'], ['community-profile', 'account'], ['appearance', 'appearance'], ['privacy', 'privacy'], ['administration', 'admin'], ['registration', 'admin/registration'], ['invitations', 'admin/invitations'], ['secret-badges', 'admin/badges']]) {
-    await assert.rejects(() => Base({ searchParams: Promise.resolve({ section, page: '2', filter: ['a', 'b'] }) }), { message: 'redirect:/my-profile/settings/' + target + '?page=2&filter=a&filter=b' })
+  for (const [section, target] of [['account', 'account'], ['community-profile', 'account'], ['appearance', 'appearance'], ['privacy', 'privacy'], ['administration', 'admin'], ['registration', 'admin/registration'], ['invitations', 'admin/registration'], ['secret-badges', 'admin/badges']]) {
+    const tab = section === 'invitations' ? '&tab=invitations' : ''
+    await assert.rejects(() => Base({ searchParams: Promise.resolve({ section, page: '2', filter: ['a', 'b'] }) }), { message: 'redirect:/my-profile/settings/' + target + '?page=2&filter=a&filter=b' + tab })
   }
-  for (const [file, target] of [['app/my-profile/settings/registration/page.tsx', 'registration'], ['app/my-profile/invitations/admin/page.tsx', 'invitations'], ['app/my-profile/badges/admin/page.tsx', 'badges']]) {
+  for (const [file, target, tab = ''] of [
+    ['app/my-profile/settings/registration/page.tsx', 'registration'],
+    ['app/my-profile/invitations/admin/page.tsx', 'registration', '&tab=invitations'],
+    ['app/my-profile/settings/admin/invitations/page.tsx', 'registration', '&tab=invitations'],
+    ['app/my-profile/badges/admin/page.tsx', 'badges'],
+  ]) {
     const Page = (await import(new URL(file, root).href)).default
-    await assert.rejects(() => Page({ searchParams: Promise.resolve({ page: '2', filter: ['a', 'b'] }) }), { message: 'redirect:/my-profile/settings/admin/' + target + '?page=2&filter=a&filter=b' })
+    await assert.rejects(() => Page({ searchParams: Promise.resolve({ page: '2', filter: ['a', 'b'] }) }), { message: 'redirect:/my-profile/settings/admin/' + target + '?page=2&filter=a&filter=b' + tab })
   }
 })
 
@@ -2313,7 +2397,7 @@ test('Settings workspace: normal and administrative path changes retain the shel
     await type(view, view.container.querySelector('#settings-bio'), 'Retain through canonical paths')
     const shell = view.container.querySelector('.settings')
     await view.click('Administration')
-    for (const id of ['privacy', 'registration', 'invitations', 'secret-badges', 'bulk-import', 'audit-log', 'appearance', 'account']) {
+    for (const id of ['privacy', 'registration', 'secret-badges', 'bulk-import', 'artist-management', 'group-management', 'audit-log', 'appearance', 'account']) {
       await follow(view, category(id))
       assert.equal(view.container.querySelector('.settings'), shell)
       assert.equal(view.container.querySelector('#settings-bio').value, 'Retain through canonical paths')

@@ -7,6 +7,7 @@ import {
   type StatisticsRsvp,
 } from '@/lib/statistics-read'
 import { isAttended } from '@/lib/attendance'
+import { overlayLineup, type LineupArtistFields } from '@/lib/lineup-overlay'
 import { myTicketFrom, ticketStatusByMember, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
 
@@ -47,12 +48,13 @@ export async function shapeShows(supabase: SupabaseClient, rows: Row[], viewerId
   })) as unknown as ShowWithMemberData[]
 }
 
-type LinkSlugs = { venues: Map<string, string>; artists: Map<string, string> }
+type LinkSlugs = { venues: Map<string, string>; artists: Map<string, LineupArtistFields> }
 type LineupJson = Array<Record<string, unknown> & { artist_id?: string | null }>
 
 /**
- * Readable addresses of the venues and lineup artists the shows link to (MAINT-15), read under the member's session.
- * A failure is not fatal: the links then use UUIDs, which the pages redirect to the current slug.
+ * Readable addresses of the venues and lineup artists the shows link to (MAINT-15), plus the linked artists' current
+ * Spotify identity and artwork (MAINT-18, decision 6), read under the member's session. A failure is not fatal: the
+ * links then use UUIDs, which the pages redirect to the current slug, and the stored lineup copies are shown as saved.
  */
 async function readLinkSlugs(supabase: SupabaseClient, rows: Row[]): Promise<LinkSlugs> {
   const slugs: LinkSlugs = { venues: new Map(), artists: new Map() }
@@ -65,12 +67,15 @@ async function readLinkSlugs(supabase: SupabaseClient, rows: Row[]): Promise<Lin
     }
   }
   try {
-    for (const [table, ids, into] of [['venues', venueIds, slugs.venues], ['artists', artistIds, slugs.artists]] as const) {
-      for (const chunk of idChunks([...ids])) {
-        const found = await readAll<{ id: string; slug: string }>((from, to) => supabase.from(table)
-          .select('id, slug', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)
-        for (const row of found) into.set(row.id, row.slug)
-      }
+    for (const chunk of idChunks([...venueIds])) {
+      const found = await readAll<{ id: string; slug: string }>((from, to) => supabase.from('venues')
+        .select('id, slug', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)
+      for (const row of found) slugs.venues.set(row.id, row.slug)
+    }
+    for (const chunk of idChunks([...artistIds])) {
+      const found = await readAll<{ id: string } & LineupArtistFields>((from, to) => supabase.from('artists')
+        .select('id, slug, spotify_id, spotify_url, image_url', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)
+      for (const row of found) slugs.artists.set(row.id, { slug: row.slug, spotify_id: row.spotify_id, spotify_url: row.spotify_url, image_url: row.image_url })
     }
   } catch (error) {
     logStatisticsError('link slugs', error)
@@ -83,11 +88,19 @@ function withLinkSlugs(show: Record<string, unknown>, slugs: LinkSlugs) {
   const lineup = Array.isArray(show.show_artists) ? show.show_artists as LineupJson : null
   return {
     ...(venue ? { venue_slug: venue } : {}),
-    ...(lineup ? { show_artists: lineup.map((entry) => {
-      const slug = typeof entry.artist_id === 'string' ? slugs.artists.get(entry.artist_id) : undefined
-      return slug ? { ...entry, artist_slug: slug } : entry
-    }) } : {}),
+    ...(lineup ? { show_artists: overlayLineup(lineup, slugs.artists) } : {}),
   }
+}
+
+/**
+ * The same presentation overlay for a surface that reads shows by its own select (the Costs page): the lineup shows each
+ * linked artist's current Spotify identity and artwork. Billed names, positions and every other field are unchanged,
+ * and a failed read leaves the stored copies as saved.
+ */
+export async function withCurrentLineupArtists<T extends { show_artists?: unknown }>(supabase: SupabaseClient, shows: T[]): Promise<T[]> {
+  const slugs = await readLinkSlugs(supabase, shows as unknown as Row[])
+  return shows.map((show) => Array.isArray(show.show_artists)
+    ? { ...show, show_artists: overlayLineup(show.show_artists as LineupJson, slugs.artists) } : show)
 }
 
 export type ReadShowResult =

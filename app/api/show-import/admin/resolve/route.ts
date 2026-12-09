@@ -70,6 +70,26 @@ async function existingShows(supabase: SupabaseClient, dates: string[]): Promise
   }))
 }
 
+/** What each candidate group holds now: show count, cities and first and last dates (MAINT-18A). Read only, the administrator's session. */
+async function groupStats(supabase: SupabaseClient, ids: string[]): Promise<Map<string, NonNullable<ExistingGroup['stats']>>> {
+  const stats = new Map<string, NonNullable<ExistingGroup['stats']>>()
+  for (let i = 0; i < ids.length; i += 50) {
+    const rows = await readAll<{ id: string; series_id: string; city: string; date_time: string }>((from, to) => supabase.from('shows')
+      .select('id, series_id, city, date_time').in('series_id', ids.slice(i, i + 50)).order('id').range(from, to) as unknown as PromiseLike<{ data: Array<{ id: string; series_id: string; city: string; date_time: string }> | null; error: unknown }>)
+    for (const row of rows) {
+      const current = stats.get(row.series_id) ?? { count: 0, cities: [], first: null, last: null }
+      const day = showDay(row.date_time)
+      current.count += 1
+      if (row.city && !current.cities.includes(row.city)) current.cities.push(row.city)
+      if (!current.first || day < current.first) current.first = day
+      if (!current.last || day > current.last) current.last = day
+      stats.set(row.series_id, current)
+    }
+  }
+  for (const id of ids) if (!stats.has(id)) stats.set(id, { count: 0, cities: [], first: null, last: null })
+  return stats
+}
+
 async function checkSpotify(ids: string[]): Promise<Map<string, SpotifyCheck>> {
   const checks = new Map<string, SpotifyCheck>()
   if (!isSpotifyConfigured) {
@@ -111,6 +131,11 @@ export async function POST(request: NextRequest) {
     const result: ResolveResult = { venues: {}, artists: {}, groups: {}, shows }
     for (const venue of venues) result.venues[venue.ref] = venueCandidates(venue, allVenues)
     for (const group of groups) result.groups[group.ref] = groupCandidates(group, allGroups)
+    const groupIds = [...new Set(Object.values(result.groups).flatMap((list) => list.map((candidate) => candidate.id)))]
+    if (groupIds.length) {
+      const stats = await groupStats(supabase, groupIds)
+      for (const list of Object.values(result.groups)) for (const candidate of list) candidate.stats = stats.get(candidate.id)
+    }
     const unmatched: string[] = []
     for (const artist of artists) {
       const candidates = artistCandidates(artist, allArtists)

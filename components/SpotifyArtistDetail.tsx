@@ -17,6 +17,8 @@ import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { artistPath, spotifyArtistUrl } from '@/lib/entities'
 import type { Release } from '@/lib/types'
+import { PossibleExistingNote } from '@/components/PossibleExistingNote'
+import type { LookalikeArtist } from '@/lib/unlinked-lookalikes'
 
 type SpotifyArtistPayload =
   | { record: { id: string; slug: string | null }; shows?: never }
@@ -25,6 +27,7 @@ type SpotifyArtistPayload =
     shows?: never
     artist: { spotifyId: string; name: string; imageUrl: string | null; genres: string[] }
     detailsUnavailable: boolean
+    possibleExisting?: LookalikeArtist[]
     releases: Release[]
     releasesUnavailable: boolean
   }
@@ -68,7 +71,7 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
   else if (state.phase === 'missing') content = <EntityMissing icon={Music} noun="artist" />
   else if (state.phase === 'error' || state.data.record) content = <EntityError noun="artist" onRetry={page.retry} />
   else {
-    const { artist, detailsUnavailable, releases, releasesUnavailable } = state.data
+    const { artist, detailsUnavailable, possibleExisting, releases, releasesUnavailable } = state.data
     content = (
       <>
         <EntityHeader
@@ -99,6 +102,7 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
         />
 
         {trackError && <p role="alert" className="detail-quiet">{trackError}</p>}
+        {!detailsUnavailable && possibleExisting && possibleExisting.length > 0 && <p className="detail-quiet"><PossibleExistingNote artists={possibleExisting} /></p>}
         <p className="detail-quiet">
           This artist has no Show Tracker profile yet, so there is no show history here.
           {detailsUnavailable

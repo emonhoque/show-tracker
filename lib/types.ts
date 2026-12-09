@@ -146,6 +146,8 @@ export interface SpotifyArtist {
     width: number
   }>
   genres: string[]
+  /** B-91 hint from the search route: unlinked Show Tracker artists with a similar name. */
+  possible_existing?: Array<{ id: string; slug: string | null; artist_name: string; disambiguation: string | null }>
   // Feb 2026: popularity and followers removed from Spotify API responses
   popularity?: number
   followers?: {

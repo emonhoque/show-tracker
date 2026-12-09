@@ -1,0 +1,7 @@
+/* Shared by Artist Management and Group Management (MAINT-18). On a narrow admin panel the actions drop under the text
+   instead of squeezing it into a thin column. Theme tokens only. */
+@container settings-admin (max-width: 38rem) {
+  .admin-directory .identity-row { flex-wrap: wrap; align-items: flex-start; }
+  .admin-directory .identity-row-text { flex: 1 1 10rem; }
+  .admin-directory .identity-row-actions { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; padding-inline-start: 0; }
+}

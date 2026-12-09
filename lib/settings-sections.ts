@@ -7,14 +7,15 @@ export const settingsSections = [
   { id: 'appearance', label: 'Appearance', summary: 'Theme and light or dark mode' },
   { id: 'privacy', label: 'Privacy', summary: 'Expense amount visibility' },
   /** Listed for administrators only. Visibility is not authorization: every destination checks on the server. */
-  { id: 'administration', label: 'Administration', summary: 'Registration, invitations, secret badges, bulk import and the audit log', adminOnly: true },
+  { id: 'administration', label: 'Administration', summary: 'Registration and members, secret badges, bulk import, artists, groups and the audit log', adminOnly: true },
 ] as const
 
 export const administrationSections = [
-  { id: 'registration', label: 'Registration settings', summary: 'Choose who can create a Show Tracker account.', href: '/my-profile/settings/admin/registration' },
-  { id: 'invitations', label: 'Invitations', summary: 'Invite members and approve access to their historical show records.', href: '/my-profile/settings/admin/invitations' },
+  { id: 'registration', label: 'Registration & Members', summary: 'Set registration policy, manage invitations and view registered members.', href: '/my-profile/settings/admin/registration' },
   { id: 'secret-badges', label: 'Secret badges', summary: 'Create and maintain secret artist badges.', href: '/my-profile/settings/admin/badges' },
   { id: 'bulk-import', label: 'Bulk Import', summary: 'Review and import many shows at once from a prepared package.', href: '/my-profile/settings/admin/bulk-importer' },
+  { id: 'artist-management', label: 'Artist Management', summary: 'Find, link and tidy every artist, and control release tracking.', href: '/my-profile/settings/admin/artists' },
+  { id: 'group-management', label: 'Group Management', summary: 'Review tour, festival and other groups, and remove the ones you no longer need.', href: '/my-profile/settings/admin/groups' },
   { id: 'audit-log', label: 'Audit log', summary: 'See who changed shows, lineups, groups, artists and venues.', href: '/my-profile/settings/admin/audit' },
 ] as const
 
@@ -49,17 +50,37 @@ export function isSettingsPath(pathname: string) {
 
 export type SettingsSearch = Record<string, string | string[] | undefined>
 
+export const registrationTabs = ['overview', 'invitations', 'members'] as const
+export type RegistrationTab = (typeof registrationTabs)[number]
+
+export function registrationTabFromSearch({ tab, page }: SettingsSearch): RegistrationTab {
+  if (tab === 'invitations' || tab === 'members') return tab
+  // Older member pagination links have a page and a #members fragment but no tab.
+  return tab === undefined && typeof page === 'string' && /^[1-9]\d{0,5}$/.test(page) ? 'members' : 'overview'
+}
+
+export function registrationTabHref(tab: RegistrationTab, search: URLSearchParams, page?: number) {
+  const query = new URLSearchParams(search)
+  if (tab === 'overview') query.delete('tab')
+  else query.set('tab', tab)
+  if (tab !== 'members' || page === 1) query.delete('page')
+  else if (page !== undefined) query.set('page', String(page))
+  return settingsHref('registration') + (query.size ? `?${query}` : '')
+}
+
 /** Drop only the retired navigation parameter; repeated pagination/filter values are preserved. */
-export function settingsRedirectHref(section: SettingsSection | null, search: SettingsSearch) {
+export function settingsRedirectHref(section: SettingsSection | 'invitations' | null, search: SettingsSearch) {
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(search)) {
     if (key === 'section') continue
     for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) query.append(key, item)
   }
-  return settingsHref(section) + (query.size ? `?${query}` : '')
+  if (section === 'invitations') query.set('tab', 'invitations')
+  return settingsHref(section === 'invitations' ? 'registration' : section) + (query.size ? `?${query}` : '')
 }
 
-export function legacySettingsSection(value: unknown): SettingsSection | null {
+export function legacySettingsSection(value: unknown): SettingsSection | 'invitations' | null {
   if (value === 'community-profile') return 'account'
+  if (value === 'invitations') return value
   return isSettingsSection(value) ? value : null
 }

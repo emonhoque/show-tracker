@@ -4,18 +4,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { approvedEnrichment, buildUpdate, describeEnrichment, type EnrichmentChoice } from '@/lib/show-import/enrichment'
 import { EnrichmentEditor } from './EnrichmentEditor'
 import Link from 'next/link'
-import { ArrowLeft, CheckCircle2, FileUp, RotateCcw } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, ClipboardPaste, FileUp, RotateCcw } from 'lucide-react'
 import { AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { FigureGroup } from '@/components/ui/figure-group'
-import { CheckboxField } from '@/components/ui/form'
+import { CheckboxField, Field } from '@/components/ui/form'
+import { Textarea } from '@/components/ui/input'
 import { ProgressBar } from '@/components/ui/progress'
 import { ErrorState } from '@/components/ui/state-panel'
 import { IMPORT_LIMITS, type ContractIssue, type ImportManifest } from '@/lib/show-import/contract'
 import {
-  closePackage, loadPoster, openPackage, preparePosterUpload, readImportStatus, runImport,
+  closePackage, loadPoster, openPackage, openPastedPackage, preparePosterUpload, readImportStatus, runImport,
   type ImportProgress, type ImportResult, type LoadedPoster, type OpenedPackage, type PosterUpload,
 } from '@/lib/show-import/client'
 import {
@@ -23,6 +24,7 @@ import {
   type EntityKind, type EntityState, type ImportBatch, type PosterState, type Resolution, type ResolveResult, type ReviewContext, type ShowAssessment, type ShowDraft,
 } from '@/lib/show-import/review'
 import { showPath } from '@/lib/show-share'
+import { SuggestionQueue } from '@/lib/spotify-suggestions'
 import { EntityResolution } from './EntityResolution'
 import { ImportFormat } from './ImportFormat'
 import { ShowEditor } from './ShowEditor'
@@ -33,6 +35,8 @@ type PreparedImport = { batch: ImportBatch; uploads: PosterUpload[] }
 
 type Phase =
   | { name: 'start' }
+  | { name: 'reading-clipboard' }
+  | { name: 'paste'; notice?: string; issues?: ContractIssue[] }
   | { name: 'opening' }
   | { name: 'invalid'; file: string; issues: ContractIssue[] }
   | { name: 'resolving' }
@@ -59,6 +63,7 @@ function newOperationId(): string {
 
 function BulkImport() {
   const [phase, setPhase] = useState<Phase>({ name: 'start' })
+  const [pasteText, setPasteText] = useState('')
   const [pkg, setPkg] = useState<OpenedPackage | null>(null)
   const [manifest, setManifest] = useState<ImportManifest | null>(null)
   const [resolved, setResolved] = useState<ResolveResult | null>(null)
@@ -70,16 +75,25 @@ function BulkImport() {
   const [editing, setEditing] = useState<string | null>(null)
   const [matching, setMatching] = useState<string | null>(null)
   const [approved, setApproved] = useState(false)
+  // Spotify suggestions for this review session: cached by name, capped and paced (MAINT-18, decision 5).
+  const [queue, setQueue] = useState(() => new SuggestionQueue())
   const operation = useRef<string>('')
   const fileInput = useRef<HTMLInputElement>(null)
+  const pasteButton = useRef<HTMLButtonElement>(null)
+  const pasteField = useRef<HTMLTextAreaElement>(null)
   const stepHeading = useRef<HTMLHeadingElement>(null)
   const editorOpener = useRef<HTMLButtonElement | null>(null)
   const pkgRef = useRef<{ pkg: OpenedPackage | null; added: Map<string, LoadedPoster> }>({ pkg: null, added: new Map() })
   useEffect(() => { pkgRef.current = { pkg, added } }, [pkg, added])
   useEffect(() => () => closePackage(pkgRef.current.pkg, pkgRef.current.added.values()), [])
+  useEffect(() => () => queue.dispose(), [queue])
+  const freshQueue = () => setQueue(new SuggestionQueue())
 
   const busy = phase.name === 'preparing' || phase.name === 'importing'
-  useEffect(() => { stepHeading.current?.focus() }, [phase.name])
+  useEffect(() => {
+    if (phase.name === 'paste') pasteField.current?.focus()
+    else stepHeading.current?.focus()
+  }, [phase.name])
   const dirty = Boolean(manifest) && phase.name !== 'done'
   useEffect(() => {
     if (!busy && !dirty) return
@@ -95,6 +109,18 @@ function BulkImport() {
 
   const ctx: ReviewContext | null = useMemo(() => manifest && resolved
     ? { manifest, resolved, entities, posters: posterStates, shows } : null, [manifest, resolved, entities, posterStates, shows])
+
+  // Ask Spotify for suggestions for artists that need a decision and have no package Spotify ID. Suggestions are only
+  // shown; the administrator chooses. The queue applies the session cap, concurrency and rate-limit pause.
+  const reviewing = phase.name === 'review'
+  useEffect(() => {
+    if (!reviewing || !manifest) return
+    for (const artist of manifest.artists) {
+      const state = entities.get(entityKey('artist', artist.ref))
+      if (!artist.spotify_id && state && !state.resolution) queue.suggest(artist.name)
+    }
+    // Decisions do not restart anything: names already asked are cached by the queue.
+  }, [reviewing, manifest, entities, queue])
 
   const assessments = useMemo(() => {
     const map = new Map<string, ShowAssessment>()
@@ -142,11 +168,17 @@ function BulkImport() {
 
   // ---- Opening -------------------------------------------------------------------------------------------------------
 
-  const reset = () => {
+  const clearPackage = () => {
     closePackage(pkg, added.values())
     setPkg(null); setManifest(null); setResolved(null); setEntities(new Map()); setShows([]); setAdded(new Map())
     setFilter('all'); setEditing(null); setMatching(null); setEnrichment(new Map()); setApproved(false)
     operation.current = ''
+    freshQueue()
+  }
+
+  const reset = () => {
+    clearPackage()
+    setPasteText('')
     setPhase({ name: 'start' })
   }
 
@@ -186,17 +218,50 @@ function BulkImport() {
     }
   }
 
+  const reviewPackage = (opened: OpenedPackage) => {
+    setPasteText('')
+    setPkg(opened)
+    setManifest(opened.manifest)
+    void resolve(opened.manifest)
+  }
+
   const choose = async (file: File | undefined) => {
     if (!file) return
-    closePackage(pkg, added.values())
-    setPkg(null); setAdded(new Map()); setManifest(null); setResolved(null)
-    setShows([]); setEnrichment(new Map())
+    clearPackage()
+    setPasteText('')
     setPhase({ name: 'opening' })
     const opened = await openPackage(file)
     if (!opened.ok) { setPhase({ name: 'invalid', file: file.name, issues: opened.issues }); return }
-    setPkg(opened.pkg)
-    setManifest(opened.pkg.manifest)
-    await resolve(opened.pkg.manifest)
+    reviewPackage(opened.pkg)
+  }
+
+  const reviewPastedJson = (text: string) => {
+    const opened = openPastedPackage(text)
+    if (!opened.ok) {
+      setPasteText(text)
+      setPhase({ name: 'paste', issues: opened.issues })
+      return
+    }
+    reviewPackage(opened.pkg)
+  }
+
+  const pasteFromClipboard = async () => {
+    clearPackage()
+    setPhase({ name: 'reading-clipboard' })
+    let text: string | undefined
+    try {
+      // Safari requires the read to start in the button's user gesture.
+      text = await navigator.clipboard?.readText()
+    } catch {
+      // A denied or dismissed browser prompt also leads to manual paste.
+    }
+    if (text === undefined) {
+      setPhase({ name: 'paste', notice: 'Clipboard access is unavailable. Paste into this field using your device’s Paste command.' })
+    } else if (!text.trim()) {
+      setPhase({ name: 'paste', notice: 'The clipboard has no text. Copy your JSON and paste it here.' })
+    } else {
+      reviewPastedJson(text)
+    }
   }
 
   // ---- Review actions ------------------------------------------------------------------------------------------------
@@ -228,6 +293,17 @@ function BulkImport() {
   const acceptSuggestions = () => {
     setEntities((current) => new Map([...current].map(([key, state]) =>
       [key, !state.resolution && state.suggestion ? { ...state, resolution: state.suggestion } : state])))
+  }
+
+  const createRemaining = (refs: string[]) => {
+    setEntities((current) => {
+      const next = new Map(current)
+      for (const ref of refs) {
+        const state = next.get(entityKey('artist', ref))
+        if (state && !state.resolution) next.set(entityKey('artist', ref), { ...state, resolution: { mode: 'new', spotify: false } })
+      }
+      return next
+    })
   }
 
   const addArtist = (name: string): string => {
@@ -382,31 +458,44 @@ function BulkImport() {
       onChange={(event) => { void choose(event.target.files?.[0]); event.target.value = '' }} />
   )
 
-  if (phase.name === 'start' || phase.name === 'opening' || phase.name === 'invalid' || phase.name === 'resolving' || phase.name === 'resolve-failed') {
+  if (phase.name === 'start' || phase.name === 'reading-clipboard' || phase.name === 'paste' || phase.name === 'opening' || phase.name === 'invalid' || phase.name === 'resolving' || phase.name === 'resolve-failed') {
+    const checking = phase.name === 'opening' || phase.name === 'resolving'
+    const readingClipboard = phase.name === 'reading-clipboard'
     return (
       <div className="import-flow">
         {picker}
         <section className="import-start" aria-labelledby="import-start-heading">
           <h2 id="import-start-heading" className="import-section-title">Choose a package</h2>
           <p className="import-muted">
-            Choose a .zip package or a shows.json file. It is opened and checked in this browser; nothing is uploaded or
-            saved until you approve the final summary.
+            Choose a ZIP package or a shows.json file, or paste JSON. Review the package and approve the final summary to save changes.
           </p>
           <div className="import-actions">
-            <Button onClick={() => fileInput.current?.click()} loading={phase.name === 'opening' || phase.name === 'resolving'}>
+            <Button onClick={() => fileInput.current?.click()} loading={checking} disabled={readingClipboard}>
               <FileUp aria-hidden="true" />{phase.name === 'invalid' || phase.name === 'resolve-failed' ? 'Choose another file' : 'Choose a package'}
+            </Button>
+            <Button ref={pasteButton} variant="outline" loading={readingClipboard} disabled={checking} onClick={pasteFromClipboard}>
+              <ClipboardPaste aria-hidden="true" />Paste JSON
             </Button>
           </div>
           <p className="import-muted" role="status">
-            {phase.name === 'opening' ? 'Opening and checking the package…' : phase.name === 'resolving' ? 'Comparing the package with Show Tracker…' : ''}
+            {readingClipboard ? 'Reading the clipboard…' : phase.name === 'opening' ? 'Opening and checking the package…' : phase.name === 'resolving' ? 'Comparing the package with Show Tracker…' : ''}
           </p>
+          {phase.name === 'paste' && (
+            <form className="import-paste" onSubmit={(event) => { event.preventDefault(); reviewPastedJson(pasteText) }}>
+              <Field label="Show Tracker JSON" description={phase.notice ?? 'Paste the contents of shows.json or a single Markdown JSON code block.'}>
+                <Textarea ref={pasteField} value={pasteText} onChange={(event) => setPasteText(event.target.value)} rows={6}
+                  autoCapitalize="off" autoComplete="off" autoCorrect="off" spellCheck={false}
+                  aria-invalid={phase.issues ? true : undefined} aria-describedby={phase.issues ? 'import-paste-issues' : undefined} />
+              </Field>
+              {phase.issues && <PackageIssues id="import-paste-issues" title="Correct the pasted JSON or paste a replacement." issues={phase.issues} />}
+              <div className="import-actions">
+                <Button type="submit">Review JSON</Button>
+                <Button type="button" variant="ghost" onClick={() => { reset(); pasteButton.current?.focus() }}>Cancel</Button>
+              </div>
+            </form>
+          )}
           {phase.name === 'invalid' && (
-            <Alert tone="danger" className="import-invalid">
-              <p className="import-strong">{phase.file} cannot be imported. Nothing was created.</p>
-              <ul className="import-issue-list">
-                {phase.issues.map((issue, index) => <li key={index}>{issue.path ? <code>{issue.path}</code> : null}{issue.path ? ': ' : ''}{issue.message}</li>)}
-              </ul>
-            </Alert>
+            <PackageIssues title={`${phase.file} cannot be imported. Nothing was created.`} issues={phase.issues} />
           )}
           {phase.name === 'resolve-failed' && (
             <ErrorState title="The package could not be checked" description={phase.error} onRetry={() => manifest && void resolve(manifest, shows.length > 0)} />
@@ -521,12 +610,15 @@ function BulkImport() {
             { label: 'Skipped', value: tally('Skipped') },
             { label: 'New venues', value: summary.newVenues.length },
             { label: 'New artists', value: newArtists.length },
+            { label: 'With Spotify', value: prepared ? prepared.batch.artists.flatMap((artist) => 'create' in artist && artist.create.spotify_id ? [artist] : []).length : summary.newSpotifyArtists.length },
             { label: 'New groups', value: summary.newGroups.length },
+            { label: 'Not grouped', value: summary.notGrouped.length },
             ...(prepared ? [{ label: 'Posters', value: prepared.uploads.length }] : []),
           ]} />
           {summary.newVenues.length > 0 && <NameList title="New venues" names={summary.newVenues} />}
-          {newArtists.length > 0 && <NameList title="New untracked artists" names={newArtists} />}
+          {newArtists.length > 0 && <NameList title="New artists (release tracking off)" names={newArtists} />}
           {summary.newGroups.length > 0 && <NameList title="New groups" names={summary.newGroups} />}
+          {summary.notGrouped.length > 0 && <NameList title="Named a group but not grouped (the name stays in the title)" names={summary.notGrouped} />}
           {shared > 0 && <p className="import-muted">{shared} poster{shared === 1 ? ' is' : 's are'} shared by more than one show and stored once.</p>}
           <ul className="import-confirm-list">
             {rows.map(({ show, action, details, target }) => (
@@ -583,6 +675,9 @@ function BulkImport() {
         ]} />
         {(pkg?.ignored.length ?? 0) > 0 && <p className="import-muted">Ignored system files: {pkg!.ignored.join(', ')}</p>}
         {summary.unreferencedPosters.length > 0 && <p className="import-muted">Posters no show uses (not imported): {summary.unreferencedPosters.join(', ')}</p>}
+        {pkg?.kind === 'json' && shows.some((show) => show.poster && !posterFor(show.poster)) && (
+          <Alert>JSON includes poster references only. To add an image, open Review package details and select the poster file, or open a ZIP package containing the poster files.</Alert>
+        )}
         <div className="import-actions">
           <Button onClick={prepareSummary}>
             Continue to the summary ({selectedCount})
@@ -591,7 +686,8 @@ function BulkImport() {
           <Button variant="ghost" onClick={reset}>Start over</Button>
         </div>
       </section>
-      <EntityResolution manifest={manifest} resolved={resolved} entities={entities} onResolve={setResolution} onPick={pick} onAcceptSuggestions={acceptSuggestions} />
+      <EntityResolution manifest={manifest} resolved={resolved} entities={entities} shows={shows} queue={queue} onResolve={setResolution} onPick={pick}
+        onAcceptSuggestions={acceptSuggestions} onCreateRemaining={createRemaining} />
       <ShowList
         shows={shows}
         assessments={reviewAssessments}
@@ -671,6 +767,19 @@ function BulkImport() {
         />
       )}
     </div>
+  )
+}
+
+function PackageIssues({ id, title, issues }: { id?: string; title: string; issues: ContractIssue[] }) {
+  return (
+    <Alert id={id} tone="danger">
+      <div className="import-invalid">
+        <p className="import-strong">{title}</p>
+        <ul className="import-issue-list">
+          {issues.map((issue, index) => <li key={index}>{issue.path && <><code>{issue.path}</code>{': '}</>}{issue.message}</li>)}
+        </ul>
+      </div>
+    </Alert>
   )
 }
 

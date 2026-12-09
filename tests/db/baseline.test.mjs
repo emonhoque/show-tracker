@@ -23,6 +23,7 @@ import { maint15DatabaseChecks } from '../helpers/maint15-database.mjs'
 import { introductionDatabaseChecks } from '../helpers/introduction-database.mjs'
 import { showImportDatabaseChecks } from '../helpers/show-import-database.mjs'
 import { showImportEnrichmentChecks } from '../helpers/show-import-enrichment-database.mjs'
+import { maint18DatabaseChecks } from '../helpers/maint18-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -2268,6 +2269,13 @@ await enrichment.exec(STUBS)
 for (const file of files) await enrichment.exec(readFileSync(join(dir, file), 'utf8'))
 await showImportEnrichmentChecks(enrichment, ok)
 await enrichment.close()
+
+console.log('MAINT-18: Spotify link writes on existing columns (no migration)')
+const maint18 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await maint18.exec(STUBS)
+for (const file of files) await maint18.exec(readFileSync(join(dir, file), 'utf8'))
+await maint18DatabaseChecks(maint18, ok)
+await maint18.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

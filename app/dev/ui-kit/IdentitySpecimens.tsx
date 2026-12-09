@@ -5,6 +5,8 @@ import { ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ArtistsSeen, type AttendanceRequest } from '@/components/ArtistsSeen'
 import { EntityFigures } from '@/components/EntityPage'
 import { MemberIdentity } from '@/components/MemberIdentity'
+import { PossibleExistingNote } from '@/components/PossibleExistingNote'
+import { SpotifyCandidateList } from '@/components/SpotifyArtistPicker'
 import { ReleaseCard } from '@/components/ReleaseCard'
 import { ShowArtistsManager } from '@/components/ShowArtistsManager'
 import { ShowLineup } from '@/components/ShowLineup'
@@ -16,7 +18,9 @@ import { Badge } from '@/components/ui/badge'
 import { ActionButton, IconButton } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { IdentityList, IdentityRow, IdentityThumb, SelectedIdentity } from '@/components/ui/identity-row'
+import type { SpotifyCandidate } from '@/lib/spotify-suggestions'
 import type { Release, ShowArtist } from '@/lib/types'
+import '@/components/spotify-picker.css'
 import '@/app/shows/shows.css'
 import '@/app/music/music.css'
 
@@ -51,6 +55,22 @@ const kitRelease: Release = {
     { name: 'Guest Without Profile', artistId: null, slug: null, spotifyId: 'x'.repeat(22) },
     { name: 'Unlinked Guest', artistId: null, slug: null, spotifyId: null },
   ],
+}
+
+const kitCandidates: SpotifyCandidate[] = [
+  { id: 'kitSpotifyAAAAAAAAAAA1', name: 'Example Headliner', genres: ['melodic bass', 'future garage'], image_url: null, profile_url: 'https://open.spotify.com/artist/kitSpotifyAAAAAAAAAAA1', show_tracker: null },
+  { id: 'kitSpotifyBBBBBBBBBBB2', name: 'Example Headliner', genres: [], image_url: null, profile_url: 'https://open.spotify.com/artist/kitSpotifyBBBBBBBBBBB2', show_tracker: { id: KIT_ARTIST, artist_name: 'Example Headliner (Boston)', is_active: true } },
+  { id: 'kitSpotifyCCCCCCCCCCC3', name: 'Examples of Headliners', genres: ['house'], image_url: null, profile_url: 'https://open.spotify.com/artist/kitSpotifyCCCCCCCCCCC3', show_tracker: null },
+]
+
+function SpotifyCandidateSpecimen() {
+  const [value, setValue] = useState<string | null>(null)
+  return (
+    <div className="spotify-picker">
+      <SpotifyCandidateList name="Example Headliner" candidates={kitCandidates} value={value} onChange={(candidate) => setValue(candidate.id)}
+        groupName="kit-spotify-candidates" legend="Spotify profiles for Example Headliner" />
+    </div>
+  )
 }
 
 const kitNames = [
@@ -177,6 +197,14 @@ export function IdentitySpecimens() {
           action="Clear"
           onAction={() => {}}
         />
+      </Specimen>
+
+      <Specimen label="Spotify suggestions (Bulk Import review, artist Spotify dialog): nothing pre-selected; a same name is a label, not a choice; a profile Show Tracker already holds says so" className="max-w-xl">
+        <SpotifyCandidateSpecimen />
+      </Specimen>
+
+      <Specimen label="Possible existing artist (B-91): informational note where a Spotify artist can be tracked" className="max-w-md">
+        <PossibleExistingNote artists={[{ id: KIT_ARTIST, slug: 'example-headliner', artist_name: 'Example Headliner', disambiguation: 'Boston' }]} />
       </Specimen>
 
       <Specimen label="Collaborative release on its first artist's page: each other credit links on its own, always in the app (profile, else the Spotify artist view, else plain text), with an expandable tracklist" className="release-grid max-w-sm">

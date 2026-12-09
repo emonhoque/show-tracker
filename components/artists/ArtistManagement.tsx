@@ -1,0 +1,270 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { ExternalLink, MoreHorizontal, Music, Pencil, Play, RefreshCw, Square, UserRound } from 'lucide-react'
+import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
+import { ArtistEditDialog } from '@/components/EntityDialogs'
+import { SpotifyIcon } from '@/components/SpotifyIcon'
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button, IconButton } from '@/components/ui/button'
+import { ChipGroup, FilterChip } from '@/components/ui/chip'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { IdentityList, IdentityRow, IdentityThumb } from '@/components/ui/identity-row'
+import { SearchField } from '@/components/ui/search-field'
+import { NativeSelect } from '@/components/ui/select'
+import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { useToast } from '@/components/ui/toast'
+import {
+  DIRECTORY_FILTERS, DIRECTORY_FILTER_LABELS, DIRECTORY_SORTS, DIRECTORY_SORT_LABELS,
+  countText, duplicateHints, filterArtists, sortArtists, type DirectoryArtist, type DirectoryFilter, type DirectorySort,
+} from '@/lib/artist-directory'
+import { artistPath, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
+import './artist-management.css'
+import '@/components/settings/admin-directory.css'
+
+// MAINT-18 (18D): the administrator's directory of every artist. The route and every action check administrator status
+// on the server; this page only decides what is shown. Linking and refreshing go through the Spotify dialog (its own
+// route); tracking uses the Music page's existing start and stop. Linking never turns tracking on.
+
+const PAGE_SIZE = 50
+
+export default function ArtistManagement() {
+  return (
+    <AdminWorkspaceLayout section="artist-management" title="Artist Management" description="Every artist in Show Tracker: link to Spotify, refresh artwork, edit and control release tracking.">
+      <Directory />
+    </AdminWorkspaceLayout>
+  )
+}
+
+type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; artists: DirectoryArtist[]; counts: boolean }
+
+function Directory() {
+  const { showToast } = useToast()
+  const [load, setLoad] = useState<Load>({ phase: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  const [search, setSearch] = useState('')
+  const [filters, setFilters] = useState<ReadonlySet<DirectoryFilter>>(new Set())
+  const [sort, setSort] = useState<DirectorySort>('name')
+  const [visible, setVisible] = useState(PAGE_SIZE)
+  const [linking, setLinking] = useState<DirectoryArtist | null>(null)
+  const [editing, setEditing] = useState<DirectoryArtist | null>(null)
+  const [stopping, setStopping] = useState<DirectoryArtist | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [stopError, setStopError] = useState('')
+  const [actionError, setActionError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/artists/directory', { cache: 'no-store', signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json().catch(() => null)
+        if (!response.ok || !data?.artists) throw new Error('load')
+        setLoad({ phase: 'ready', artists: data.artists, counts: data.counts !== false })
+      })
+      .catch(() => { if (!controller.signal.aborted) setLoad({ phase: 'error' }) })
+    return () => controller.abort()
+  }, [attempt])
+
+  const artists = useMemo(() => (load.phase === 'ready' ? load.artists : []), [load])
+  const hints = useMemo(() => duplicateHints(artists), [artists])
+  const shown = useMemo(() => sortArtists(filterArtists(artists, { search, filters }, hints), sort), [artists, search, filters, hints, sort])
+
+  const patch = useCallback((id: string, change: Partial<DirectoryArtist>) => {
+    setLoad((current) => current.phase === 'ready'
+      ? { ...current, artists: current.artists.map((artist) => (artist.id === id ? { ...artist, ...change } : artist)) }
+      : current)
+  }, [])
+  const merge = (updated: ArtistIdentity) => patch(updated.id, {
+    artist_name: updated.artist_name, disambiguation: updated.disambiguation, spotify_id: updated.spotify_id,
+    spotify_url: updated.spotify_url, image_url: updated.image_url, is_active: updated.is_active,
+  })
+
+  const toggleFilter = (filter: DirectoryFilter) => {
+    setFilters((current) => {
+      const next = new Set(current)
+      if (!next.delete(filter)) next.add(filter)
+      return next
+    })
+    setVisible(PAGE_SIZE)
+  }
+  const clear = () => { setSearch(''); setFilters(new Set()); setVisible(PAGE_SIZE) }
+
+  const startTracking = async (artist: DirectoryArtist) => {
+    if (!artist.spotify_id) return
+    setBusyId(artist.id)
+    setActionError('')
+    try {
+      const response = await fetch('/api/artists', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spotifyId: artist.spotify_id }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || 'Could not start tracking.')
+      patch(artist.id, { is_active: true })
+      showToast({ title: 'Tracking started', description: `New releases by “${artist.artist_name}” will appear on Music.`, type: 'success', duration: 4000 })
+    } catch (error) {
+      setActionError(`${artist.artist_name}: ${error instanceof Error ? error.message : 'Could not start tracking.'}`)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const stopTracking = async () => {
+    if (!stopping) return
+    setBusyId(stopping.id)
+    setStopError('')
+    try {
+      const response = await fetch(`/api/artists/${stopping.id}/tracking`, { method: 'DELETE' })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || 'Could not stop tracking.')
+      patch(stopping.id, { is_active: false })
+      showToast({ title: 'Tracking stopped', description: `“${stopping.artist_name}” keeps its shows and stored releases.`, type: 'success', duration: 4000 })
+      setStopping(null)
+    } catch (error) {
+      setStopError(error instanceof Error ? error.message : 'Could not stop tracking.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  if (load.phase === 'loading') return <AdminRecordsLoading label="Loading artists" />
+  if (load.phase === 'error') {
+    return <ErrorState title="Could not load artists" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); setAttempt(attempt + 1) }} />
+  }
+
+  const filtered = Boolean(search.trim()) || filters.size > 0
+  const page = shown.slice(0, visible)
+
+  return (
+    <div className="artist-directory">
+      {!load.counts && <Alert tone="warning">Show and release counts could not be read right now, so they are not shown.</Alert>}
+      <div className="artist-directory-controls">
+        <SearchField label="Search artists" placeholder="Artist name or note" value={search} maxLength={100}
+          onValueChange={(value) => { setSearch(value); setVisible(PAGE_SIZE) }} />
+        <NativeSelect aria-label="Sort artists" value={sort} onChange={(event) => setSort(event.target.value as DirectorySort)}>
+          {DIRECTORY_SORTS.map((value) => <option key={value} value={value}>{DIRECTORY_SORT_LABELS[value]}</option>)}
+        </NativeSelect>
+      </div>
+      <ChipGroup label="Filter artists">
+        {DIRECTORY_FILTERS.map((filter) => (
+          <FilterChip key={filter} selected={filters.has(filter)} onClick={() => toggleFilter(filter)}>{DIRECTORY_FILTER_LABELS[filter]}</FilterChip>
+        ))}
+      </ChipGroup>
+      <p className="artist-directory-count" role="status">
+        {shown.length === artists.length ? `${artists.length} ${artists.length === 1 ? 'artist' : 'artists'}` : `${shown.length} of ${artists.length} artists`}
+      </p>
+      {actionError && <Alert tone="danger">{actionError}</Alert>}
+
+      {artists.length === 0 ? (
+        <EmptyState icon={Music} title="No artists yet" description="Artists appear here once they are added to a show or tracked." />
+      ) : shown.length === 0 ? (
+        <EmptyState icon={Music} title="No artists match" description="Try a different search or filter." actionLabel={filtered ? 'Clear search and filters' : undefined} onAction={filtered ? clear : undefined} />
+      ) : (
+        <>
+          <IdentityList className="admin-directory">
+            {page.map((artist) => (
+              <ArtistRow key={artist.id} artist={artist} others={hints.get(artist.id) ?? []} busy={busyId === artist.id}
+                onLink={() => setLinking(artist)} onEdit={() => setEditing(artist)}
+                onStart={() => void startTracking(artist)} onStop={() => { setStopError(''); setStopping(artist) }} />
+            ))}
+          </IdentityList>
+          {shown.length > page.length && (
+            <Button variant="outline" className="justify-self-center" onClick={() => setVisible(visible + PAGE_SIZE)}>
+              Show more ({shown.length - page.length} remaining)
+            </Button>
+          )}
+        </>
+      )}
+
+      {linking && (
+        <ArtistSpotifyDialog open onOpenChange={(open) => { if (!open) setLinking(null) }} artist={linking}
+          onDone={(updated, message) => {
+            merge(updated)
+            showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
+          }} />
+      )}
+      {editing && (
+        <ArtistEditDialog open onOpenChange={(open) => { if (!open) setEditing(null) }} value={editing}
+          onSaved={(saved) => {
+            merge(saved)
+            showToast({ title: 'Artist saved', description: `“${saved.artist_name}” was updated.`, type: 'success', duration: 3000 })
+          }} />
+      )}
+      <ConfirmDialog open={Boolean(stopping)} onOpenChange={(open) => { if (!open) setStopping(null) }}
+        title={`Stop tracking ${stopping?.artist_name ?? 'this artist'}?`}
+        description="The artist, its shows, stored releases and any Discord follow are kept. New releases stop being checked and leave Music as they age out."
+        confirmLabel="Stop tracking" loadingLabel="Stopping…" loading={busyId === stopping?.id} error={stopError}
+        onConfirm={() => void stopTracking()} />
+    </div>
+  )
+}
+
+function ArtistRow({ artist, others, busy, onLink, onEdit, onStart, onStop }: {
+  artist: DirectoryArtist
+  others: DirectoryArtist[]
+  busy: boolean
+  onLink: () => void
+  onEdit: () => void
+  onStart: () => void
+  onStop: () => void
+}) {
+  const linked = Boolean(artist.spotify_id)
+  const tracking = artist.is_active === true
+  const art = artist.image_url && isTrustedArtworkUrl(artist.image_url) ? artist.image_url : null
+  const profile = artistPath({ id: artist.id, slug: artist.slug })
+  return (
+    <IdentityRow
+      thumb={<IdentityThumb src={art} kind="artist" size={44} />}
+      title={<Link href={profile} className="hover:underline">{artist.artist_name}</Link>}
+      meta={(
+        <>
+          {artist.disambiguation && <span>{artist.disambiguation} · </span>}
+          <span className="artist-row-figures">{countText(artist.show_count, 'show')} · {countText(artist.release_count, 'release')}</span>
+          <span className="artist-row-flags">
+            <Badge variant={linked ? 'success' : 'outline'}>{linked ? 'Linked to Spotify' : 'Not linked'}</Badge>
+            <Badge variant={tracking ? 'info' : 'outline'}>{tracking ? 'Tracking on' : 'Tracking off'}</Badge>
+            {!artist.image_url && <Badge variant="outline">No artwork</Badge>}
+            {others.length > 0 && <Badge variant="warning">Possible duplicate</Badge>}
+          </span>
+          {others.length > 0 && (
+            <span className="artist-row-hint">
+              Same name as{' '}
+              {others.slice(0, 3).map((other, index) => (
+                <span key={other.id}>{index > 0 && ', '}<Link href={artistPath({ id: other.id, slug: other.slug })}>{other.disambiguation ? `${other.artist_name} (${other.disambiguation})` : other.artist_name}</Link></span>
+              ))}
+              {others.length > 3 && ` and ${others.length - 3} more`}. Check before linking; nothing is merged here.
+            </span>
+          )}
+        </>
+      )}
+      actions={(
+        <>
+          <Button variant="outline" onClick={onLink} disabled={busy}>
+            <SpotifyIcon />{linked ? 'Spotify' : 'Find on Spotify'}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton type="button" label={`More actions for ${artist.artist_name}`} variant="outline" disabled={busy}>
+                <MoreHorizontal aria-hidden="true" />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem asChild><Link href={profile}><UserRound aria-hidden="true" />Open profile and review shows</Link></DropdownMenuItem>
+              <DropdownMenuItem onSelect={onEdit}><Pencil aria-hidden="true" />Edit artist</DropdownMenuItem>
+              {linked && <DropdownMenuItem onSelect={onLink}><RefreshCw aria-hidden="true" />Refresh from Spotify</DropdownMenuItem>}
+              {linked && artist.spotify_url && (
+                <DropdownMenuItem asChild><a href={artist.spotify_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Spotify</a></DropdownMenuItem>
+              )}
+              {tracking
+                ? <DropdownMenuItem variant="destructive" onSelect={onStop}><Square aria-hidden="true" />Stop tracking</DropdownMenuItem>
+                : <DropdownMenuItem disabled={!linked} onSelect={onStart}><Play aria-hidden="true" />{linked ? 'Start tracking' : 'Start tracking (link to Spotify first)'}</DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
+      )}
+    />
+  )
+}

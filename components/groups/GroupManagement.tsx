@@ -1,0 +1,279 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import { Layers, Pencil, Trash2 } from 'lucide-react'
+import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { SeriesDialog } from '@/components/SeriesDialog'
+import { Alert } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { ChipGroup, FilterChip } from '@/components/ui/chip'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { CheckboxField } from '@/components/ui/form'
+import { IdentityList, IdentityRow, IdentityThumb } from '@/components/ui/identity-row'
+import { SearchField } from '@/components/ui/search-field'
+import { NativeSelect } from '@/components/ui/select'
+import { EmptyState, ErrorState } from '@/components/ui/state-panel'
+import { useToast } from '@/components/ui/toast'
+import {
+  GROUP_SIZE_FILTERS, GROUP_SIZE_LABELS, GROUP_SORTS, GROUP_SORT_LABELS, GROUP_TYPE_FILTERS, GROUP_TYPE_LABELS,
+  filterGroups, removalSummary, removeGroups, showCountText, sortGroups,
+  type DirectoryGroup, type GroupSizeFilter, type GroupSort, type GroupTypeFilter, type RemovalOutcome,
+} from '@/lib/group-directory'
+import { seriesPath } from '@/lib/show-share'
+import { isTrustedBlobUrl } from '@/lib/blob-store'
+import type { SeriesRef } from '@/lib/types'
+import './group-management.css'
+import '@/components/settings/admin-directory.css'
+
+// MAINT-18 (18E): the administrator's directory of every group. The route checks administrator status on the server;
+// removal is the existing DELETE /api/series/[id], which the database authorizes for administrators. Removing a group
+// keeps every show: nothing is ever selected for removal until the administrator picks it.
+
+const PAGE_SIZE = 50
+
+export default function GroupManagement() {
+  return (
+    <AdminWorkspaceLayout section="group-management" title="Group Management" description="Every tour, festival and other group: review what each holds, edit it, or remove groups you no longer need.">
+      <Directory />
+    </AdminWorkspaceLayout>
+  )
+}
+
+type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; groups: DirectoryGroup[] }
+
+const formatDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' })
+function dateText(group: DirectoryGroup) {
+  if (!group.first_date || !group.last_date) return 'No shows yet'
+  return group.first_date === group.last_date ? formatDay(group.first_date) : `${formatDay(group.first_date)} – ${formatDay(group.last_date)}`
+}
+
+function Directory() {
+  const { showToast } = useToast()
+  const [load, setLoad] = useState<Load>({ phase: 'loading' })
+  const [attempt, setAttempt] = useState(0)
+  const [search, setSearch] = useState('')
+  const [types, setTypes] = useState<ReadonlySet<GroupTypeFilter>>(new Set())
+  const [sizes, setSizes] = useState<ReadonlySet<GroupSizeFilter>>(new Set())
+  const [sort, setSort] = useState<GroupSort>('name')
+  const [visible, setVisible] = useState(PAGE_SIZE)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [editing, setEditing] = useState<DirectoryGroup | null>(null)
+  const [removing, setRemoving] = useState<DirectoryGroup[] | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/series/directory', { cache: 'no-store', signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json().catch(() => null)
+        if (!response.ok || !data?.groups) throw new Error('load')
+        setLoad({ phase: 'ready', groups: data.groups })
+      })
+      .catch(() => { if (!controller.signal.aborted) setLoad({ phase: 'error' }) })
+    return () => controller.abort()
+  }, [attempt])
+
+  const groups = useMemo(() => (load.phase === 'ready' ? load.groups : []), [load])
+  const shown = useMemo(() => sortGroups(filterGroups(groups, { search, types, sizes }), sort), [groups, search, types, sizes, sort])
+
+  const flip = <T,>(set: ReadonlySet<T>, value: T) => { const next = new Set(set); if (!next.delete(value)) next.add(value); return next }
+  const clear = () => { setSearch(''); setTypes(new Set()); setSizes(new Set()); setVisible(PAGE_SIZE) }
+  const toggleSelected = (id: string) => setSelected((current) => flip(current, id))
+
+  const chosen = groups.filter((group) => selected.has(group.id))
+
+  if (load.phase === 'loading') return <AdminRecordsLoading label="Loading groups" />
+  if (load.phase === 'error') {
+    return <ErrorState title="Could not load groups" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); setAttempt(attempt + 1) }} />
+  }
+
+  const filtered = Boolean(search.trim()) || types.size > 0 || sizes.size > 0
+  const page = shown.slice(0, visible)
+
+  return (
+    <div className="group-directory">
+      <div className="group-directory-controls">
+        <SearchField label="Search groups" placeholder="Group name or city" value={search} maxLength={100}
+          onValueChange={(value) => { setSearch(value); setVisible(PAGE_SIZE) }} />
+        <NativeSelect aria-label="Sort groups" value={sort} onChange={(event) => setSort(event.target.value as GroupSort)}>
+          {GROUP_SORTS.map((value) => <option key={value} value={value}>{GROUP_SORT_LABELS[value]}</option>)}
+        </NativeSelect>
+      </div>
+      <div className="group-chips">
+        <ChipGroup label="Filter groups by type">
+          {GROUP_TYPE_FILTERS.map((type) => (
+            <FilterChip key={type} selected={types.has(type)} onClick={() => { setTypes(flip(types, type)); setVisible(PAGE_SIZE) }}>{GROUP_TYPE_LABELS[type]}</FilterChip>
+          ))}
+        </ChipGroup>
+        <ChipGroup label="Filter groups by size">
+          {GROUP_SIZE_FILTERS.map((size) => (
+            <FilterChip key={size} selected={sizes.has(size)} onClick={() => { setSizes(flip(sizes, size)); setVisible(PAGE_SIZE) }}>{GROUP_SIZE_LABELS[size]}</FilterChip>
+          ))}
+        </ChipGroup>
+      </div>
+      <p className="group-directory-count" role="status">
+        {shown.length === groups.length ? `${groups.length} ${groups.length === 1 ? 'group' : 'groups'}` : `${shown.length} of ${groups.length} groups`}
+      </p>
+
+      {groups.length === 0 ? (
+        <EmptyState icon={Layers} title="No groups yet" description="Tours, festivals and other groups appear here once they are created." />
+      ) : shown.length === 0 ? (
+        <EmptyState icon={Layers} title="No groups match" description="Try a different search or filter." actionLabel={filtered ? 'Clear search and filters' : undefined} onAction={filtered ? clear : undefined} />
+      ) : (
+        <>
+          <IdentityList className="admin-directory">
+            {page.map((group) => (
+              <GroupRow key={group.id} group={group} checked={selected.has(group.id)} onToggle={() => toggleSelected(group.id)}
+                onEdit={() => setEditing(group)} onRemove={() => setRemoving([group])} />
+            ))}
+          </IdentityList>
+          {shown.length > page.length && (
+            <Button variant="outline" className="justify-self-center" onClick={() => setVisible(visible + PAGE_SIZE)}>
+              Show more ({shown.length - page.length} remaining)
+            </Button>
+          )}
+        </>
+      )}
+
+      {chosen.length > 0 && (
+        <div className="group-selection" role="region" aria-label="Selected groups">
+          <p role="status">{chosen.length} {chosen.length === 1 ? 'group' : 'groups'} selected</p>
+          <Button variant="outline" onClick={() => setSelected(new Set())}>Clear selection</Button>
+          <Button variant="destructive" onClick={() => setRemoving(chosen)}><Trash2 aria-hidden="true" />Remove selected…</Button>
+        </div>
+      )}
+
+      {editing && (
+        <SeriesDialog open onOpenChange={(open) => { if (!open) setEditing(null) }} series={editing}
+          onSaved={(saved: SeriesRef) => {
+            setLoad((current) => current.phase === 'ready' ? { ...current, groups: current.groups.map((group) => group.id === saved.id
+              ? { ...group, name: saved.name, type: saved.type, description: saved.description ?? null, artwork_url: saved.artwork_url ?? null } : group) } : current)
+            showToast({ title: 'Group saved', description: `“${saved.name}” was updated.`, type: 'success', duration: 3000 })
+          }} />
+      )}
+      {removing && (
+        <RemoveGroupsDialog groups={removing} onClose={() => setRemoving(null)}
+          onRemoved={(ids) => {
+            setLoad((current) => current.phase === 'ready' ? { ...current, groups: current.groups.filter((group) => !ids.includes(group.id)) } : current)
+            setSelected((current) => new Set([...current].filter((id) => !ids.includes(id))))
+          }} />
+      )}
+    </div>
+  )
+}
+
+function GroupRow({ group, checked, onToggle, onEdit, onRemove }: {
+  group: DirectoryGroup
+  checked: boolean
+  onToggle: () => void
+  onEdit: () => void
+  onRemove: () => void
+}) {
+  const art = group.artwork_url && isTrustedBlobUrl(group.artwork_url) ? group.artwork_url : null
+  return (
+    <IdentityRow
+      thumb={(
+        <span className="group-row-lead">
+          <CheckboxField label={<span className="sr-only">Select {group.name}</span>} checked={checked} onChange={onToggle} />
+          <IdentityThumb src={art} kind="group" size={36} />
+        </span>
+      )}
+      title={<Link href={seriesPath({ id: group.id, slug: group.slug })} className="hover:underline">{group.name}</Link>}
+      meta={(
+        <>
+          <span className="group-row-meta">{showCountText(group.show_count)} · {dateText(group)}</span>
+          <span className="group-row-meta">{group.cities.length > 0 ? group.cities.join(', ') : 'No cities'}</span>
+          <span className="group-row-flags">
+            <Badge variant="outline">{group.type ? GROUP_TYPE_LABELS[group.type] : 'No type'}</Badge>
+            {group.show_count === 1 && <Badge variant="warning">Single show</Badge>}
+            {group.show_count === 0 && <Badge variant="warning">Empty</Badge>}
+            {group.cities.length > 1 && <Badge variant="info">{group.cities.length} cities</Badge>}
+          </span>
+        </>
+      )}
+      actions={(
+        <>
+          <Button variant="outline" onClick={onEdit} aria-label={`Edit ${group.name}`}><Pencil aria-hidden="true" />Edit</Button>
+          <Button variant="outline" onClick={onRemove} aria-label={`Remove ${group.name}`}><Trash2 aria-hidden="true" />Remove</Button>
+        </>
+      )}
+    />
+  )
+}
+
+async function deleteGroup(id: string): Promise<{ ok: boolean; error?: string }> {
+  const response = await fetch(`/api/series/${id}`, { method: 'DELETE' })
+  if (response.ok) return { ok: true }
+  const data = await response.json().catch(() => ({}))
+  return { ok: false, error: data.error || 'Could not remove the group.' }
+}
+
+/** One confirmation for one or many groups, then each group's own result. Cancel has the initial focus. */
+function RemoveGroupsDialog({ groups, onClose, onRemoved }: {
+  groups: DirectoryGroup[]
+  onClose: () => void
+  onRemoved: (ids: string[]) => void
+}) {
+  const { showToast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const [outcomes, setOutcomes] = useState<RemovalOutcome[] | null>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const summary = removalSummary(groups)
+
+  const confirm = async () => {
+    setBusy(true)
+    const results = await removeGroups(groups, deleteGroup)
+    setOutcomes(results)
+    setBusy(false)
+    const done = results.filter((result) => result.ok)
+    if (done.length > 0) {
+      onRemoved(done.map((result) => result.id))
+      showToast({ title: done.length === 1 ? 'Group removed' : 'Groups removed', description: `${done.length} of ${results.length} removed. Their shows were kept.`, type: done.length === results.length ? 'success' : 'info', duration: 5000 })
+    }
+  }
+
+  const failed = outcomes?.filter((outcome) => !outcome.ok) ?? []
+  const noun = groups.length === 1 ? 'group' : 'groups'
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
+      <DialogContent size="confirm" busy={busy} onOpenAutoFocus={(event) => { event.preventDefault(); cancelRef.current?.focus() }}>
+        <DialogHeader>
+          <DialogTitle>{outcomes ? 'Removal finished' : `Remove ${groups.length} ${noun}?`}</DialogTitle>
+          <DialogDescription>
+            {outcomes
+              ? `${outcomes.length - failed.length} of ${outcomes.length} removed. Every show stays, with its RSVPs, attendance, expenses and achievements.`
+              : `${showCountText(summary.shows)} will be kept. Only the ${noun} ${groups.length === 1 ? 'is' : 'are'} removed; each show stays, with its RSVPs, attendance, expenses and achievements, and simply has no group.`}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <ul className="group-removal-list" aria-label={outcomes ? 'Results' : 'Groups to remove'}>
+            {(outcomes ?? summary.groups.map((group) => ({ ...group, ok: undefined as boolean | undefined }))).map((item) => {
+              const outcome = outcomes?.find((entry) => entry.id === item.id)
+              const count = summary.groups.find((group) => group.id === item.id)?.show_count ?? 0
+              return (
+                <li key={item.id} className="group-removal-result" data-ok={outcome ? String(outcome.ok) : undefined}>
+                  <span>{item.name}</span>
+                  <span>{outcome ? (outcome.ok ? 'Removed' : outcome.error) : showCountText(count)}</span>
+                </li>
+              )
+            })}
+          </ul>
+          {failed.length > 0 && <Alert tone="danger">{failed.length} {failed.length === 1 ? 'group was' : 'groups were'} not removed and {failed.length === 1 ? 'is' : 'are'} still listed. Nothing else was changed.</Alert>}
+        </DialogBody>
+        <DialogFooter>
+          {outcomes ? (
+            <Button type="button" onClick={onClose}>Done</Button>
+          ) : (
+            <>
+              <Button type="button" variant="outline" ref={cancelRef} onClick={onClose} disabled={busy}>Cancel</Button>
+              <Button type="button" variant="destructive" loading={busy} onClick={() => void confirm()}>
+                {busy ? 'Removing…' : `Remove ${groups.length} ${noun}`}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

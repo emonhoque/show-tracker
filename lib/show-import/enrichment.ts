@@ -52,8 +52,10 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
     const { id, name, resolved } = effectiveArtist(ctx, entry)
     const entity = canonicalEntity(ctx.entities, 'artist', entry.artist)
     const mode = entity?.resolution?.mode
-    const linked = entity && (mode === 'existing' || mode === 'new') ? entity.ref : null
-    const key = id ?? (mode === 'new' ? `new:${linked}` : nameKey(name))
+    // A created artist (with or without a Spotify profile chosen in review) is new to the show and to Show Tracker.
+    const created = mode === 'new' || mode === 'spotify'
+    const linked = entity && (mode === 'existing' || created) ? entity.ref : null
+    const key = id ?? (created ? `new:${linked}` : nameKey(name))
     const existing = target.artists.find((a) => id && a.artist_id === id)
     const sameNames = target.artists.filter((a) => nameKey(a.name) === nameKey(name))
     let message = ''
@@ -69,7 +71,7 @@ export function describeEnrichment(ctx: ReviewContext, show: ShowDraft, target: 
     const distinct = sameNames.length > 0
     proposals.push({
       key: `artist:${entry.artist}:${key}:${entry.billing}:${name}`, kind: 'artist', name, entry, artist: linked,
-      distinct, review: distinct || entry.billing === 'headliner' || mode === 'new',
+      distinct, review: distinct || entry.billing === 'headliner' || created,
     })
   }
   return { proposals, artistNotes, past }

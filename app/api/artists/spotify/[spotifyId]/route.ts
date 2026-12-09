@@ -4,6 +4,7 @@ import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { isSpotifyArtistId, isSpotifyImageUrl } from '@/lib/entities'
 import { ARTIST_RELEASE_WEEKS, storedCredits } from '@/lib/release-catalog'
 import { withReleaseCredits } from '@/lib/release-credits'
+import { lookalikesFor, readUnlinkedArtists } from '@/lib/unlinked-lookalikes'
 import type { Release, SpotifyArtist } from '@/lib/types'
 
 // A credited artist with no artist record (MAINT-15, DEC-272): the identity is the exact Spotify ID, never a name.
@@ -72,6 +73,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
         genres: (details?.genres ?? []).slice(0, 3),
       },
       detailsUnavailable: !details,
+      // B-91 hint: an unlinked artist with a similar name. Informational only; tracking is never blocked.
+      possibleExisting: lookalikesFor(await readUnlinkedArtists(supabase), name),
       releases: await withReleaseCredits(supabase, releases),
       releasesUnavailable: Boolean(recent.error),
     }, { headers })

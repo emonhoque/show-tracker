@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { fetchProfileDisplayNames, rsvpDisplayName } from '@/lib/rsvp-display'
 import { hasShowStarted } from '@/lib/attendance'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
+import { withCurrentLineupArtists } from '@/lib/show-read'
 import { type MyShowStatus, type ShowCost, type ShowWithCosts } from '@/lib/costs'
 
 export async function GET(request: NextRequest) {
@@ -25,7 +26,9 @@ export async function GET(request: NextRequest) {
     if (!data.ok) {
       return NextResponse.json({ error: data.message }, { status: 500 })
     }
-    const { shows, statusByShow, costs } = data
+    const { statusByShow, costs } = data
+    // Show each linked artist's current artwork without rewriting any saved lineup (MAINT-18).
+    const shows = await withCurrentLineupArtists(supabase, data.shows)
     if (shows.length === 0) {
       return NextResponse.json({ upcoming: [], past: [] })
     }

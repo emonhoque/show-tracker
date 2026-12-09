@@ -11,6 +11,7 @@ import { SpotifyArtist, Artist } from '@/lib/types'
 import { SpotifyDisclaimer } from '@/components/SpotifyDisclaimer'
 import { useToast } from '@/components/ui/toast'
 import { Spinner } from '@/components/ui/spinner'
+import { PossibleExistingNote } from '@/components/PossibleExistingNote'
 
 interface AddArtistModalProps {
   onArtistAdded?: (artist: Artist) => void
@@ -172,7 +173,7 @@ export function AddArtistModal({ onArtistAdded, open: controlledOpen, onOpenChan
                         key={artist.id}
                         thumb={<IdentityThumb src={artist.images?.[0]?.url} kind="artist" />}
                         title={artist.name}
-                        meta={meta || undefined}
+                        meta={(meta || artist.possible_existing?.length) ? <>{meta}<PossibleExistingNote artists={artist.possible_existing} /></> : undefined}
                         actions={
                           <IconButton
                             type="button"

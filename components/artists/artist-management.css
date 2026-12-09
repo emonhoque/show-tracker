@@ -1,0 +1,11 @@
+/* Artist Management (MAINT-18, 18D). Theme tokens only. Layout follows the admin content width, not the window. */
+.artist-directory { display: grid; gap: 12px; }
+.artist-directory-controls { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+@container settings-admin (min-width: 34rem) {
+  .artist-directory-controls { grid-template-columns: minmax(0, 1fr) 12rem; align-items: end; }
+}
+.artist-directory-count { font-size: 0.8125rem; color: var(--muted-foreground); }
+.artist-row-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.artist-row-hint { margin-top: 4px; font-size: 0.8125rem; color: var(--muted-foreground); }
+.artist-row-hint a { text-decoration: underline; }
+.artist-row-figures { font-variant-numeric: tabular-nums; }

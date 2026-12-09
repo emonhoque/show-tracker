@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { settingsHref } from '@/lib/settings-sections'
+import { registrationTabHref } from '@/lib/settings-sections'
 import { useActionState, useState, startTransition } from 'react'
 import { Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -15,13 +15,6 @@ import { loadMembersForSearch } from './actions'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 
 const providerLabels = { email: 'Email', google: 'Google', discord: 'Discord' }
-
-function pageHref(page: number, search: string) {
-  const query = new URLSearchParams(search)
-  if (page === 1) query.delete('page')
-  else query.set('page', String(page))
-  return settingsHref('registration') + (query.size ? `?${query}` : '') + '#members'
-}
 
 export function RegistrationMembers({ list, page, pageSize }: {
   list: MemberPage | null
@@ -93,11 +86,11 @@ export function RegistrationMembers({ list, page, pageSize }: {
             <nav aria-label="Member pages" className="flex flex-wrap items-center gap-3">
               {currentPage > 1 && (searching
                 ? <Button variant="outline" onClick={() => setSearchPage(searchPage - 1)}>Previous</Button>
-                : <Button asChild variant="outline"><Link href={pageHref(page - 1, search.toString())}>Previous</Link></Button>)}
+                : <Button asChild variant="outline"><Link href={registrationTabHref('members', search, page - 1)} scroll={false}>Previous</Link></Button>)}
               <span className="text-sm text-muted-foreground">Page {currentPage}</span>
               {hasMore && (searching
                 ? <Button variant="outline" onClick={() => setSearchPage(searchPage + 1)}>Next</Button>
-                : <Button asChild variant="outline"><Link href={pageHref(page + 1, search.toString())}>Next</Link></Button>)}
+                : <Button asChild variant="outline"><Link href={registrationTabHref('members', search, page + 1)} scroll={false}>Next</Link></Button>)}
             </nav>
           )}
         </>

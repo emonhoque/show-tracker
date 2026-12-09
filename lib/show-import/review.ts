@@ -3,6 +3,7 @@
 // /resolve; the duplicate rules are repeated in SQL inside public.run_show_import (MIG-045), which is authoritative at
 // execution. Nothing here writes anything.
 import { normalizedArtistName } from '@/lib/artist-attendance'
+import { cityAttendanceKey } from '@/lib/entities'
 import { BILLING_POSITION, type Billing, type ImportManifest } from '@/lib/show-import/contract'
 import { isTicketProviderKey } from '@/lib/ticket-providers'
 import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue } from '@/lib/validation'
@@ -48,7 +49,14 @@ export function similarNames(a: string, b: string): boolean {
 
 export interface ExistingVenue { id: string; name: string; city: string; address: string | null; slug: string | null }
 export interface ExistingArtist { id: string; artist_name: string; disambiguation: string | null; spotify_id: string | null; slug: string | null; image_url: string | null }
-export interface ExistingGroup { id: string; name: string; type: 'tour' | 'festival' | 'other' | null; slug: string | null }
+export interface ExistingGroup {
+  id: string
+  name: string
+  type: 'tour' | 'festival' | 'other' | null
+  slug: string | null
+  /** The shows the group holds now (MAINT-18A), read with the candidates so a join is judged on what is stored, not on the package. */
+  stats?: { count: number; cities: string[]; first: string | null; last: string | null }
+}
 export interface ExistingShow {
   id: string
   slug: string | null
@@ -126,8 +134,19 @@ function rank<T extends { reason: MatchReason }>(list: T[]): T[] {
 export type EntityKind = 'venue' | 'artist' | 'group'
 export type Resolution =
   | { mode: 'existing'; id: string }
-  /** Create a record. For an artist, `spotify` says whether the package's Spotify ID is kept. */
-  | { mode: 'new'; spotify?: boolean }
+  /**
+   * Create a record. For an artist, `spotify` says whether the package's Spotify ID is kept (false: an explicit "no Spotify
+   * profile"). For a group, `override` marks the administrator's deliberate choice to create it for every show that names it,
+   * whatever the cities; without it a group is created only where the proposal rule holds (MAINT-18A).
+   */
+  | { mode: 'new'; spotify?: boolean; override?: boolean }
+  /** Groups only (MAINT-18A): no group. The show keeps its title, including an advertised tour name. */
+  | { mode: 'none' }
+  /**
+   * Artists only (MAINT-18): create the artist with the Spotify profile the administrator chose in review. The name and
+   * artwork are what the administrator saw; the server verifies the ID again and stores Spotify's own artwork.
+   */
+  | { mode: 'spotify'; spotify_id: string; name: string; image_url: string | null }
   /** The same thing as another package entry of the same kind, which is itself created or linked. */
   | { mode: 'same'; ref: string }
   /** Artists only: keep the billed name without an artist record (an unresolved lineup entry). */
@@ -156,6 +175,8 @@ export function packageTwins(manifest: ImportManifest, kind: EntityKind, ref: st
   const group = (manifest.groups ?? []).find((g) => g.ref === ref)!
   return (manifest.groups ?? []).filter((g) => g.ref !== ref && looseKey(g.name) === looseKey(group.name)).map((g) => g.ref)
 }
+
+export const NO_MATCH_NOTE = 'No match in Show Tracker. Pick the artist’s Spotify profile, or create the artist without one.'
 
 /**
  * The starting resolution for one package entry. Only a Spotify-ID match is decided automatically; a name match is a
@@ -190,15 +211,29 @@ export function initialEntityState(manifest: ImportManifest, kind: EntityKind, r
     }
     if (exact.length === 1) return state(null, { mode: 'existing', id: exact[0].id }, 'An artist with this name exists. A matching name is not proof it is the same act: confirm.')
     if (candidates.length) return state(null, null, exact.length ? 'Several artists have this name. Choose one or create a new artist.' : 'Similar artists exist. Choose one or create a new artist.')
-    return state({ mode: 'new' }, null, null)
+    // MAINT-18: no silent "new artist". The administrator picks a Spotify profile, or deliberately creates the artist without one.
+    return state(null, null, NO_MATCH_NOTE)
   }
 
   const candidates = kind === 'venue' ? resolved.venues[ref] ?? [] : resolved.groups[ref] ?? []
   const exact = candidates.filter((c) => c.reason === 'exact')
   const noun = kind === 'venue' ? 'venue' : 'group'
   if (earlierTwin) return state(null, { mode: 'same', ref: earlierTwin }, `Another ${noun} in this package has the same name.`)
-  if (exact.length === 1) return state(null, { mode: 'existing', id: exact[0].id }, `A ${noun} with this name${kind === 'venue' ? ' and city' : ''} exists: confirm it is the same one.`)
+  if (exact.length === 1) {
+    if (kind === 'group') {
+      const crossCity = crossCityJoin(manifest, ref, (exact[0] as Candidate<ExistingGroup>).stats)
+      if (crossCity) return state(null, null, crossCity)
+    }
+    return state(null, { mode: 'existing', id: exact[0].id }, `A ${noun} with this name${kind === 'venue' ? ' and city' : ''} exists: confirm it is the same one.`)
+  }
   if (candidates.length) return state(null, null, `Similar ${noun}s exist. Choose one or create a new ${noun}.`)
+  if (kind === 'group') {
+    // MAINT-18A: the importer proposes a group only where the rule holds; the administrator approves it. Otherwise no group.
+    const analysis = analyzeGroup(manifestGroupInput(manifest, ref))
+    return analysis.qualifying.length
+      ? state(null, { mode: 'new' }, groupProposalNote(analysis))
+      : state({ mode: 'none' }, null, groupNoneNote(analysis))
+  }
   return state({ mode: 'new' }, null, null)
 }
 
@@ -216,6 +251,36 @@ export function canonicalEntity(entities: ReadonlyMap<string, EntityState>, kind
     current = entities.get(entityKey(kind, current.resolution.ref))
   }
   return current && current.resolution && current.resolution.mode !== 'same' ? current : null
+}
+
+/**
+ * The package artist that will already be created with this Spotify ID (the package's own verified ID, or another entry's
+ * chosen profile), if any. One Spotify profile is one artist: the second entry must use "Same as" instead (MAINT-18).
+ */
+export function spotifyChoiceConflict(manifest: ImportManifest, entities: ReadonlyMap<string, EntityState>, ref: string, spotifyId: string): string | null {
+  for (const artist of manifest.artists) {
+    if (artist.ref === ref) continue
+    const resolution = entities.get(entityKey('artist', artist.ref))?.resolution
+    const holds = resolution?.mode === 'spotify' ? resolution.spotify_id
+      : resolution?.mode === 'new' && resolution.spotify ? artist.spotify_id ?? null : null
+    if (holds === spotifyId) return artist.ref
+  }
+  return null
+}
+
+/**
+ * Artists the administrator may create without a Spotify profile in one deliberate action (MAINT-18, decision 4): still
+ * undecided, with no similar Show Tracker artist, no same-name twin in the package and no package Spotify ID. Anything
+ * that is a possible identity conflict or a same-name ambiguity is left for its own decision.
+ */
+export function remainingWithoutSpotify(manifest: ImportManifest, entities: ReadonlyMap<string, EntityState>, resolved: ResolveResult): string[] {
+  return manifest.artists.filter((artist) => {
+    const state = entities.get(entityKey('artist', artist.ref))
+    if (!state || state.resolution || state.suggestion) return false
+    if (artist.spotify_id) return false
+    if ((resolved.artists[artist.ref]?.candidates ?? []).length > 0) return false
+    return packageTwins(manifest, 'artist', artist.ref).length === 0
+  }).map((artist) => artist.ref)
 }
 
 // ---- Shows ------------------------------------------------------------------------------------------------------------
@@ -330,6 +395,124 @@ export function effectiveArtist(ctx: Pick<ReviewContext, 'manifest' | 'entities'
   const name = entry.billed_name.trim() || own?.name || ''
   const entity = canonicalEntity(ctx.entities, 'artist', entry.artist)
   return { id: entity?.resolution?.mode === 'existing' ? entity.resolution.id : null, name, resolved: Boolean(entity) }
+}
+
+// ---- Groups (MAINT-18A) ---------------------------------------------------------------------------------------------------
+//
+// A tour name on a flyer is not a reason to create a group. The importer PROPOSES a relationship and the administrator
+// approves it before anything is created:
+//   tour      two or more confirmed shows in the SAME city; each city that qualifies on its own gets its own group
+//   festival  two or more confirmed days (one group; a single festival day is not grouped)
+//   other     two or more shows of a relationship the source states (a lone show is not grouped)
+// Shows in different cities are never grouped automatically; an existing group is never altered; the administrator may
+// deliberately create or join a group anyway (`override`), which the review labels as theirs.
+
+export interface GroupBucket { key: string; label: string; imports: string[]; dates: string[] }
+export interface GroupAnalysis {
+  type: 'tour' | 'festival' | 'other'
+  name: string
+  total: number
+  buckets: GroupBucket[]
+  /** The buckets that satisfy the proposal rule on their own. */
+  qualifying: GroupBucket[]
+}
+export interface GroupInputShow { import_id: string; date: string; city: string }
+export interface GroupInput { name: string; type: GroupAnalysis['type']; shows: GroupInputShow[] }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const shortDate = (date: string) => `${MONTHS[Number(date.slice(5, 7)) - 1] ?? date.slice(5, 7)} ${Number(date.slice(8, 10))}`
+
+/** Buckets a group's shows and applies the rule. A tour is bucketed by city, a festival or other group as one. */
+export function analyzeGroup(input: GroupInput): GroupAnalysis {
+  const buckets: GroupBucket[] = []
+  for (const show of input.shows) {
+    const city = show.city.trim()
+    const key = input.type === 'tour' ? cityAttendanceKey({ city }) ?? `unknown:${show.import_id}` : 'all'
+    const label = input.type === 'tour' ? city || 'an unknown city' : 'all dates'
+    const bucket = buckets.find((b) => b.key === key) ?? (buckets[buckets.push({ key, label, imports: [], dates: [] }) - 1])
+    bucket.imports.push(show.import_id)
+    bucket.dates.push(show.date)
+  }
+  return { type: input.type, name: input.name, total: input.shows.length, buckets, qualifying: buckets.filter((b) => b.imports.length >= 2 && !b.key.startsWith('unknown:')) }
+}
+
+const dates = (bucket: GroupBucket) => bucket.dates.slice().sort().map(shortDate).join(', ')
+const stops = (n: number) => `${n} stop${n === 1 ? '' : 's'}`
+
+export function groupProposalNote(analysis: GroupAnalysis): string {
+  if (analysis.type !== 'tour') return `Proposed: ${analysis.total} shows (${dates(analysis.buckets[0])}).`
+  if (analysis.qualifying.length === 1) {
+    const [one] = analysis.qualifying
+    const left = analysis.total - one.imports.length
+    return `Proposed: ${stops(one.imports.length)} in ${one.label} (${dates(one)}).${left ? ` The other ${left === 1 ? 'stop is' : 'stops are'} in a different city and ${left === 1 ? 'is' : 'are'} not grouped.` : ''}`
+  }
+  return `Proposed as separate groups, one per city: ${analysis.qualifying.map((b) => `${b.label} (${b.imports.length})`).join(', ')}. Stops in any other city are not grouped.`
+}
+
+export function groupNoneNote(analysis: GroupAnalysis): string {
+  if (analysis.type === 'tour') {
+    return analysis.total <= 1
+      ? `Not grouped: only one stop, in ${analysis.buckets[0]?.label ?? 'one city'}. The tour name stays in the show title.`
+      : `Not grouped: no city has two or more stops (${analysis.buckets.map((b) => b.label).join(', ')}). The tour name stays in the show titles.`
+  }
+  return `Not grouped: ${analysis.total <= 1 ? 'only one date' : 'fewer than two shows'}. The name stays in the show title.`
+}
+
+/** The package shows that name a group, as the analysis input; the package's own venue cities (the starting view). */
+function manifestGroupInput(manifest: ImportManifest, ref: string): GroupInput {
+  const group = (manifest.groups ?? []).find((g) => g.ref === ref)!
+  return {
+    name: group.name, type: group.type,
+    // A same-name twin ref will be merged into this one with "Same as", so its shows count here too.
+    shows: manifest.shows.filter((show) => show.group === ref || (show.group && packageTwins(manifest, 'group', ref).includes(show.group))).map((show) => ({ import_id: show.import_id, date: show.date, city: manifest.venues.find((v) => v.ref === show.venue)?.city ?? '' })),
+  }
+}
+
+/** For an existing group that holds shows only in other cities than the package group's: a warning, never a suggestion. */
+function crossCityJoin(manifest: ImportManifest, ref: string, stats: ExistingGroup['stats']): string | null {
+  const input = manifestGroupInput(manifest, ref)
+  if (!stats || stats.count === 0 || input.type !== 'tour') return null
+  const mine = new Set(input.shows.map((show) => cityAttendanceKey({ city: show.city })))
+  const stored = stats.cities.map((city) => cityAttendanceKey({ city }))
+  if (stored.some((city) => mine.has(city))) return null
+  return `A group with this name exists, but its ${stats.count} show${stats.count === 1 ? ' is' : 's are'} in ${stats.cities.join(', ')}, not ${[...new Set(input.shows.map((s) => s.city))].join(', ') || 'the same city'}. Join it only if that is intentional.`
+}
+
+/** The current drafts that name a group (following "same as"), with the city each will store. */
+export function groupInput(ctx: Pick<ReviewContext, 'manifest' | 'resolved' | 'entities' | 'shows'>, ref: string, selectedOnly: boolean): GroupInput {
+  const source = (ctx.manifest.groups ?? []).find((g) => g.ref === ref)!
+  return {
+    name: source.name, type: source.type,
+    shows: ctx.shows.filter((show) => show.group && (selectedOnly ? show.selected : true)
+      && (canonicalEntity(ctx.entities, 'group', show.group)?.ref ?? show.group) === ref)
+      .map((show) => ({ import_id: show.import_id, date: show.date, city: effectiveVenue(ctx, show.venue).city })),
+  }
+}
+
+export type PlannedGroupRef = { key: string; id: string } | { key: string; create: { name: string; type: 'tour' | 'festival' | 'other'; description: string | null } }
+
+/**
+ * The group a selected show joins in the approved batch, or null for none. An existing group is the administrator's
+ * choice and is kept as chosen. A new group is created only where the proposal rule holds among the SELECTED shows (a
+ * partial selection never leaves a lone show in a new group), city by city for a tour, with the city in the name when
+ * several cities each qualify. An override creates one group for every selected show that names it.
+ */
+export function planGroup(ctx: Pick<ReviewContext, 'manifest' | 'resolved' | 'entities' | 'shows'>, show: ShowDraft): PlannedGroupRef | null {
+  if (!show.group) return null
+  const entity = canonicalEntity(ctx.entities, 'group', show.group)
+  const resolution = entity?.resolution
+  if (!entity || !resolution || resolution.mode === 'none') return null
+  if (resolution.mode === 'existing') return { key: entity.ref, id: resolution.id }
+  const source = (ctx.manifest.groups ?? []).find((g) => g.ref === entity.ref)!
+  const create = { type: source.type, description: source.description?.trim() || null }
+  if (resolution.mode === 'new' && resolution.override) return { key: entity.ref, create: { name: source.name.trim(), ...create } }
+  const analysis = analyzeGroup(groupInput(ctx, entity.ref, true))
+  const bucket = analysis.qualifying.find((b) => b.imports.includes(show.import_id))
+  if (!bucket) return null
+  if (analysis.type !== 'tour' || analysis.qualifying.length === 1) return { key: entity.ref, create: { name: source.name.trim(), ...create } }
+  const index = analysis.qualifying.indexOf(bucket)
+  const suffix = ` (${bucket.label})`
+  return { key: `${entity.ref.slice(0, 58)}.c${index + 1}`, create: { name: `${source.name.trim().slice(0, 120 - suffix.length)}${suffix}`, ...create } }
 }
 
 interface DuplicateKey { date: string; title: string; time: string; venueId: string | null; venue: string; city: string; artists: Set<string> }
@@ -488,7 +671,11 @@ export interface ReviewSummary {
   skipped: number
   newVenues: string[]
   newArtists: string[]
+  /** The new artists that will carry a Spotify profile (the rest are created without one). */
+  newSpotifyArtists: string[]
   newGroups: string[]
+  /** Selected shows that name a group but join none (title kept), for the summary's "Not grouped" line. */
+  notGrouped: string[]
   /** Usable file keys the selected shows reference, before preparing and hashing the bytes. */
   posters: string[]
   unreferencedPosters: string[]
@@ -515,7 +702,9 @@ export function summarize(ctx: ReviewContext, assessments: ReadonlyMap<string, S
     skipped: ctx.shows.length - selected.length,
     newVenues: plan.venues.filter((v) => 'create' in v).map((v) => v.create.name),
     newArtists: plan.artists.filter((a) => 'create' in a).map((a) => a.create.name),
-    newGroups: plan.groups.filter((g) => 'create' in g).map((g) => g.create.name),
+    newSpotifyArtists: plan.artists.flatMap((a) => 'create' in a && a.create.spotify_id ? [a.create.name] : []),
+    newGroups: plan.groups.flatMap((g) => 'create' in g ? [g.create.name] : []),
+    notGrouped: selected.filter((show) => show.group && canonicalEntity(ctx.entities, 'group', show.group) && !planGroup(ctx, show)).map((show) => show.title),
     posters: [...posters],
     unreferencedPosters: [...ctx.posters.keys()].filter((key) => !key.startsWith('file:') && !referenced.has(key)),
   }
@@ -523,10 +712,12 @@ export function summarize(ctx: ReviewContext, assessments: ReadonlyMap<string, S
 
 export type PlannedVenue = { key: string } & ({ id: string } | { create: { name: string; city: string; address: string | null } })
 export type PlannedArtist = { key: string } & ({ id: string } | { create: { name: string; disambiguation: string | null; spotify_id: string | null } })
-export type PlannedGroup = { key: string } & ({ id: string } | { create: { name: string; type: 'tour' | 'festival' | 'other'; description: string | null } })
+export type PlannedGroup = PlannedGroupRef
 
 /** The venues, artists and groups the given shows need, after following "same as" links; unlinked artists need none. */
-export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'>, shows: readonly ShowDraft[], additions: readonly LineupDraft[] = []) {
+export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'> & Partial<Pick<ReviewContext, 'resolved' | 'shows'>>, shows: readonly ShowDraft[], additions: readonly LineupDraft[] = []) {
+  // Groups are judged on the selected shows (MAINT-18A); `shows` here is that selection.
+  const groupContext = { manifest: ctx.manifest, entities: ctx.entities, resolved: ctx.resolved ?? { venues: {}, artists: {}, groups: {}, shows: [] }, shows: shows.map((show) => ({ ...show, selected: true })) }
   const venues = new Map<string, PlannedVenue>()
   const artists = new Map<string, PlannedArtist>()
   const groups = new Map<string, PlannedGroup>()
@@ -537,12 +728,8 @@ export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'
       venues.set(venue.ref, venue.resolution!.mode === 'existing' ? { key: venue.ref, id: venue.resolution!.id }
         : { key: venue.ref, create: { name: source.name.trim(), city: source.city.trim(), address: source.address?.trim() || null } })
     }
-    const group = show.group ? canonicalEntity(ctx.entities, 'group', show.group) : null
-    if (group && !groups.has(group.ref)) {
-      const source = (ctx.manifest.groups ?? []).find((g) => g.ref === group.ref)!
-      groups.set(group.ref, group.resolution!.mode === 'existing' ? { key: group.ref, id: group.resolution!.id }
-        : { key: group.ref, create: { name: source.name.trim(), type: source.type, description: source.description?.trim() || null } })
-    }
+    const group = planGroup(groupContext, show)
+    if (group && !groups.has(group.key)) groups.set(group.key, group)
   }
   for (const entry of [...shows.flatMap((show) => show.lineup), ...additions]) {
       const artist = canonicalEntity(ctx.entities, 'artist', entry.artist)
@@ -551,7 +738,8 @@ export function plannedEntities(ctx: Pick<ReviewContext, 'manifest' | 'entities'
       const resolution = artist.resolution!
       artists.set(artist.ref, resolution.mode === 'existing' ? { key: artist.ref, id: resolution.id }
         : { key: artist.ref, create: { name: source.name.trim(), disambiguation: source.disambiguation?.trim() || null,
-          spotify_id: resolution.mode === 'new' && resolution.spotify && source.spotify_id ? source.spotify_id : null } })
+          spotify_id: resolution.mode === 'spotify' ? resolution.spotify_id
+            : resolution.mode === 'new' && resolution.spotify && source.spotify_id ? source.spotify_id : null } })
   }
   return { venues: [...venues.values()], artists: [...artists.values()], groups: [...groups.values()] }
 }
@@ -597,7 +785,7 @@ export function buildBatch(ctx: ReviewContext, posterHashes: ReadonlyMap<string,
       date: show.date,
       time: show.time.trim(),
       venue: canonicalEntity(ctx.entities, 'venue', show.venue)!.ref,
-      group: show.group ? canonicalEntity(ctx.entities, 'group', show.group)!.ref : null,
+      group: planGroup(ctx, show)?.key ?? null,
       ticket_url: show.ticket_url.trim() || null,
       ticket_provider: show.ticket_provider || null,
       notes: show.notes.trim() || null,

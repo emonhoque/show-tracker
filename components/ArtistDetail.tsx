@@ -12,6 +12,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useToast } from '@/components/ui/toast'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
+import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
 import {
   EntityError, EntityFigures, EntityLoading, EntityMissing, EntityPageFrame, EntityShowSections, SEEN_BY_ME, useEntityPage,
@@ -41,6 +42,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const { profile, loadFailed, retry: retryProfile } = useOwnProfile<{ is_admin: boolean }>({ noCache: true })
   const page = useEntityPage<ArtistPayload>(`/api/artists/${artistId}`)
   const [editing, setEditing] = useState(false)
+  const [spotifyOpen, setSpotifyOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -97,6 +99,11 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
               menu={[
                 { label: 'Edit artist', icon: <Pencil aria-hidden="true" />, onSelect: () => setEditing(true) },
                 profile?.is_admin && {
+                  label: artist.spotify_id ? 'Spotify profile…' : 'Find on Spotify…',
+                  icon: <SpotifyIcon />,
+                  onSelect: () => setSpotifyOpen(true),
+                },
+                profile?.is_admin && {
                   label: 'Delete artist',
                   icon: <Trash2 aria-hidden="true" />,
                   danger: true,
@@ -142,6 +149,14 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
             page.setData((data) => ({ ...data, artist: saved }))
             showToast({ title: 'Artist saved', description: `“${saved.artist_name}” was updated.`, type: 'success', duration: 3000 })
           }} />
+        {profile?.is_admin && (
+          <ArtistSpotifyDialog open={spotifyOpen} onOpenChange={setSpotifyOpen} artist={artist}
+            onDone={(updated, message) => {
+              page.setData((data) => ({ ...data, artist: updated }))
+              void page.refresh()
+              showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
+            }} />
+        )}
         <ConfirmDialog open={deleting} onOpenChange={setDeleting}
           title="Delete this artist?"
           description={`“${artist.artist_name}” can be deleted only when no show, release, tracking, follow, merchandise or badge uses it.`}

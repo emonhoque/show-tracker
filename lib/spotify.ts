@@ -43,24 +43,33 @@ async function getAccessToken(): Promise<string> {
   return accessToken
 }
 
-export async function searchArtists(query: string, limit: number = 10): Promise<SpotifyArtist[]> {
+/**
+ * Throws on an upstream error, carrying Spotify's HTTP `status` and, for a 429, `retryAfter` in whole seconds when
+ * Spotify gives it (MAINT-18, so callers can pause instead of retrying). `signal` bounds the request.
+ */
+export async function searchArtists(query: string, limit: number = 10, signal?: AbortSignal): Promise<SpotifyArtist[]> {
   const token = await getAccessToken()
   // Feb 2026: Search limit max reduced from 50 to 10
   const clampedLimit = Math.min(limit, 10)
-  
+
   const response = await fetch(
     `https://api.spotify.com/v1/search?q=${encodeURIComponent(query)}&type=artist&limit=${clampedLimit}`,
     {
       headers: {
         'Authorization': `Bearer ${token}`
-      }
+      },
+      signal
     }
   )
 
   if (!response.ok) {
     const errorBody = await response.text().catch(() => 'no body')
     console.error(`Spotify search error: ${response.status} ${response.statusText}`, errorBody)
-    throw new Error(`Spotify API error: ${response.status} ${response.statusText}`)
+    const retryAfter = Number(response.headers.get('retry-after'))
+    throw Object.assign(new Error(`Spotify API error: ${response.status} ${response.statusText}`), {
+      status: response.status,
+      ...(response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfter: Math.ceil(retryAfter) } : {}),
+    })
   }
 
   const data = await response.json()

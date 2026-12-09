@@ -29,6 +29,7 @@ export interface OpenedPackage {
 export type OpenResult = { ok: true; pkg: OpenedPackage } | { ok: false; issues: ContractIssue[] }
 
 const fail = (message: string): OpenResult => ({ ok: false, issues: [{ path: '', message }] })
+const manifestTooLarge = () => fail('The manifest is larger than 1 MB.')
 
 export function loadPoster(key: string, name: string, bytes: Uint8Array): LoadedPoster {
   const info = readImageInfo(bytes)
@@ -43,6 +44,24 @@ export function closePackage(pkg: OpenedPackage | null, extra: Iterable<LoadedPo
   for (const poster of [...(pkg?.posters.values() ?? []), ...extra]) if (poster.url) URL.revokeObjectURL(poster.url)
 }
 
+function openJsonManifest(name: string, text: string): OpenResult {
+  const parsed = parseManifest(text)
+  if (!parsed.ok) return parsed
+  return { ok: true, pkg: { name, kind: 'json', manifest: parsed.manifest, posters: new Map(), ignored: [] } }
+}
+
+/** Accepts raw JSON or one enclosing Markdown block, with the same byte limit as a JSON file. */
+export function openPastedPackage(text: string): OpenResult {
+  if (text.length > IMPORT_LIMITS.manifestBytes || new TextEncoder().encode(text).length > IMPORT_LIMITS.manifestBytes) {
+    return manifestTooLarge()
+  }
+  const trimmed = text.trim()
+  const fenced = /^(`{3,}|~{3,})(?:json)?[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?[ \t]*\1$/i.exec(trimmed)
+  const manifest = fenced ? (fenced[2] ?? '').trim() : trimmed
+  if (!manifest) return fail('Paste the contents of a shows.json manifest, then select Review JSON.')
+  return openJsonManifest('Pasted JSON', manifest)
+}
+
 /** Opens a ZIP or JSON package chosen by the administrator. Every limit is checked before the content is used. */
 export async function openPackage(file: File): Promise<OpenResult> {
   if (file.size > IMPORT_LIMITS.packageBytes) return fail('The file is larger than 60 MB.')
@@ -50,12 +69,10 @@ export async function openPackage(file: File): Promise<OpenResult> {
   const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b
   if (!isZip) {
     if (!/\.json$/i.test(file.name) && bytes[0] !== 0x7b && bytes[0] !== 0xef) return fail('Choose a .zip package or a .json manifest.')
-    if (bytes.length > IMPORT_LIMITS.manifestBytes) return fail('The manifest is larger than 1 MB.')
+    if (bytes.length > IMPORT_LIMITS.manifestBytes) return manifestTooLarge()
     const text = decode(bytes)
     if (text === null) return fail('The manifest is not UTF-8 text.')
-    const parsed = parseManifest(text)
-    if (!parsed.ok) return parsed
-    return { ok: true, pkg: { name: file.name, kind: 'json', manifest: parsed.manifest, posters: new Map(), ignored: [] } }
+    return openJsonManifest(file.name, text)
   }
   try {
     const directory = readZipDirectory(bytes)

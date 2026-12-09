@@ -148,6 +148,22 @@ export async function prepareBatch(supabase: SupabaseClient, input: unknown): Pr
       spotify_id: artist.create.spotify_id, spotify_url: artist.create.spotify_id ? spotifyArtistUrl(artist.create.spotify_id) : null, image_url: null } })
   }
 
+  // One Spotify profile is one artist (MAINT-18). Refuse a repeated or already-held profile here, with a message the
+  // administrator can act on, before the transaction. The unique index in the database stays the final authority.
+  const creating = artists.flatMap((artist) => 'create' in artist && artist.create.spotify_id ? [{ name: artist.create.name, id: artist.create.spotify_id }] : [])
+  const claimed = new Map<string, string>()
+  for (const { name, id } of creating) {
+    const other = claimed.get(id)
+    if (other) return fail(`${name} and ${other} are set to the same Spotify profile. Mark one as “Same as” the other so a single artist is created.`)
+    claimed.set(id, name)
+  }
+  if (creating.length) {
+    const { data, error } = await supabase.from('artists').select('artist_name, spotify_id').in('spotify_id', creating.map(({ id }) => id))
+    if (error) return fail('Could not check the Spotify profiles. Try again.', 500)
+    const held = (data ?? [])[0] as { artist_name: string; spotify_id: string } | undefined
+    if (held) return fail(`${claimed.get(held.spotify_id) ?? 'An artist'} is set to a Spotify profile that already belongs to “${held.artist_name}” in Show Tracker. Review the import again and use that artist.`, 409)
+  }
+
   const groups: PreparedBatch['payload']['groups'] = []
   for (const group of batch.groups) {
     if ('id' in group) { groups.push({ key: group.key, id: group.id }); continue }

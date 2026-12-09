@@ -1,16 +1,19 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useId, useState, useSyncExternalStore } from 'react'
 import { Search } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { FilterChip, ChipGroup } from '@/components/ui/chip'
 import { Input } from '@/components/ui/input'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { NativeSelect } from '@/components/ui/select'
+import { SUGGESTION_LIMITS, type SuggestionQueue } from '@/lib/spotify-suggestions'
+import { ArtistSpotify } from './ArtistSpotify'
 import type { ImportManifest } from '@/lib/show-import/contract'
 import {
-  canonicalEntity, entityKey, packageTwins,
-  type Candidate, type EntityKind, type EntityState, type ExistingArtist, type ExistingGroup, type ExistingVenue, type Resolution, type ResolveResult,
+  analyzeGroup, canonicalEntity, entityKey, groupInput, groupNoneNote, groupProposalNote, packageTwins, remainingWithoutSpotify, spotifyChoiceConflict,
+  type Candidate, type EntityKind, type EntityState, type ExistingArtist, type ExistingGroup, type ExistingVenue, type Resolution, type ResolveResult, type ShowDraft,
 } from '@/lib/show-import/review'
 
 type AnyCandidate = Candidate<ExistingVenue> | Candidate<ExistingArtist> | Candidate<ExistingGroup>
@@ -21,7 +24,9 @@ function encode(resolution: Resolution | null): string {
   if (!resolution) return ''
   if (resolution.mode === 'existing') return `existing:${resolution.id}`
   if (resolution.mode === 'same') return `same:${resolution.ref}`
-  if (resolution.mode === 'new') return resolution.spotify ? 'new-spotify' : 'new'
+  if (resolution.mode === 'new') return resolution.override ? 'new-all' : resolution.spotify ? 'new-spotify' : 'new'
+  if (resolution.mode === 'none') return 'none'
+  if (resolution.mode === 'spotify') return `spotify:${resolution.spotify_id}`
   return 'unlinked'
 }
 
@@ -29,6 +34,8 @@ function decode(value: string): Resolution | null {
   if (value.startsWith('existing:')) return { mode: 'existing', id: value.slice(9) }
   if (value.startsWith('same:')) return { mode: 'same', ref: value.slice(5) }
   if (value === 'new-spotify') return { mode: 'new', spotify: true }
+  if (value === 'new-all') return { mode: 'new', override: true }
+  if (value === 'none') return { mode: 'none' }
   if (value === 'new') return { mode: 'new', spotify: false }
   if (value === 'unlinked') return { mode: 'unlinked' }
   return null
@@ -46,15 +53,22 @@ function describeCandidate(kind: EntityKind, candidate: AnyCandidate): string {
 
 interface Row { kind: EntityKind; ref: string; name: string; detail: string; uses: number }
 
-export function EntityResolution({ manifest, resolved, entities, onResolve, onPick, onAcceptSuggestions }: {
+export function EntityResolution({ manifest, resolved, entities, shows, queue, onResolve, onPick, onAcceptSuggestions, onCreateRemaining }: {
   manifest: ImportManifest
   resolved: ResolveResult
   entities: ReadonlyMap<string, EntityState>
+  /** The package shows as they are now (their group, venue and date), so a group is judged on what will be imported. */
+  shows: readonly ShowDraft[]
+  queue: SuggestionQueue
   onResolve: (kind: EntityKind, ref: string, resolution: Resolution | null) => void
   onPick: (kind: EntityKind, ref: string, record: AnyCandidate) => void
   onAcceptSuggestions: () => void
+  /** Creates the listed artists without a Spotify profile (decision 4): a separate, deliberate action. */
+  onCreateRemaining: (refs: string[]) => void
 }) {
   const [showAll, setShowAll] = useState(false)
+  const [confirmRemaining, setConfirmRemaining] = useState(false)
+  const status = useSyncExternalStore(queue.subscribe, queue.getStatus, queue.getStatus)
   const uses = (kind: EntityKind, ref: string) => manifest.shows.filter((show) =>
     kind === 'venue' ? show.venue === ref : kind === 'group' ? show.group === ref : show.lineup.some((entry) => entry.artist === ref)).length
 
@@ -67,6 +81,9 @@ export function EntityResolution({ manifest, resolved, entities, onResolve, onPi
   const pending = rows.filter((row) => !canonicalEntity(entities, row.kind, row.ref))
   const suggestions = pending.filter((row) => entities.get(entityKey(row.kind, row.ref))?.suggestion).length
   const visible = showAll ? rows : pending
+  const remaining = remainingWithoutSpotify(manifest, entities, resolved)
+  const remainingNames = remaining.map((ref) => manifest.artists.find((a) => a.ref === ref)!.name)
+  const waiting = status.used >= status.cap && !status.unavailable
 
   return (
     <section className="import-entities" aria-labelledby="import-entities-heading">
@@ -74,8 +91,16 @@ export function EntityResolution({ manifest, resolved, entities, onResolve, onPi
         <h2 id="import-entities-heading" className="import-section-title">Venues, artists and groups</h2>
         <p className="import-muted">
           {pending.length ? `${pending.length} ${pending.length === 1 ? 'needs a decision' : 'need a decision'}. ` : 'Everything is matched or will be created. '}
-          Only an exact Spotify ID links an artist automatically; a matching name is a suggestion to confirm.
+          Only an exact Spotify ID links an artist automatically; a matching name is a suggestion to confirm. Spotify suggestions are
+          offered for artists with no match, but you always choose.
         </p>
+        {(status.unavailable || status.pausedUntil !== null || waiting) && (
+          <p className="import-muted" role="status">
+            {status.unavailable ? 'Spotify search is not available right now. Create each artist without a Spotify profile, or link it later in Artist Management.'
+              : status.pausedUntil !== null ? `Spotify is busy, so automatic suggestions are paused for ${queue.secondsUntilResume()} seconds.`
+              : `Automatic Spotify suggestions are limited to ${status.cap} searches per review. Use “Find on Spotify” on any artist, or load more.`}
+          </p>
+        )}
       </div>
       <div className="import-actions">
         <ChipGroup label="Which entries to show">
@@ -85,13 +110,37 @@ export function EntityResolution({ manifest, resolved, entities, onResolve, onPi
         {suggestions > 0 && (
           <Button variant="secondary" size="sm" onClick={onAcceptSuggestions}>Accept {suggestions} suggestion{suggestions === 1 ? '' : 's'}</Button>
         )}
+        {waiting && <Button variant="outline" size="sm" onClick={() => queue.allowMore()}>Load suggestions for the next {SUGGESTION_LIMITS.more}</Button>}
+        {remaining.length > 0 && (
+          <Button variant="outline" size="sm" onClick={() => setConfirmRemaining(true)}>
+            Create the remaining {remaining.length} without Spotify profile{remaining.length === 1 ? '' : 's'}…
+          </Button>
+        )}
       </div>
+      <ConfirmDialog
+        open={confirmRemaining}
+        onOpenChange={setConfirmRemaining}
+        tone="default"
+        title={`Create ${remaining.length} artist${remaining.length === 1 ? '' : 's'} without Spotify profiles?`}
+        description={(
+          <>
+            <span className="block">
+              {remaining.length === 1 ? 'This artist' : `These ${remaining.length} artists`} will be created in Show Tracker with no Spotify profile, no artwork and no release tracking.
+              {' '}You can link them to Spotify later in Artist Management. Artists that match a Show Tracker artist, share a name in this package or need
+              another decision are not included.
+            </span>
+            <span className="mt-2 block font-medium">{remainingNames.slice(0, 12).join(', ')}{remainingNames.length > 12 ? ` and ${remainingNames.length - 12} more` : ''}</span>
+          </>
+        )}
+        confirmLabel={`Create ${remaining.length} without Spotify`}
+        onConfirm={() => { onCreateRemaining(remaining); setConfirmRemaining(false) }}
+      />
       {visible.length === 0 ? (
         <p className="import-muted">Nothing needs a decision.</p>
       ) : (
         <ul className="import-entity-list">
           {visible.map((row) => (
-            <EntityRow key={entityKey(row.kind, row.ref)} row={row} manifest={manifest} resolved={resolved} entities={entities} onResolve={onResolve} onPick={onPick} />
+            <EntityRow key={entityKey(row.kind, row.ref)} row={row} manifest={manifest} resolved={resolved} entities={entities} shows={shows} queue={queue} onResolve={onResolve} onPick={onPick} />
           ))}
         </ul>
       )}
@@ -99,11 +148,13 @@ export function EntityResolution({ manifest, resolved, entities, onResolve, onPi
   )
 }
 
-function EntityRow({ row, manifest, resolved, entities, onResolve, onPick }: {
+function EntityRow({ row, manifest, resolved, entities, shows, queue, onResolve, onPick }: {
   row: Row
   manifest: ImportManifest
   resolved: ResolveResult
   entities: ReadonlyMap<string, EntityState>
+  shows: readonly ShowDraft[]
+  queue: SuggestionQueue
   onResolve: (kind: EntityKind, ref: string, resolution: Resolution | null) => void
   onPick: (kind: EntityKind, ref: string, record: AnyCandidate) => void
 }) {
@@ -131,8 +182,22 @@ function EntityRow({ row, manifest, resolved, entities, onResolve, onPick }: {
         {spotify?.state === 'verified' ? ` · Spotify: ${spotify.name}` : spotify?.state === 'missing' ? ' · not found on Spotify' : ''}
       </p>
       {state?.note && <p className="import-note">{state.note}</p>}
+      {row.kind === 'group' && (
+        <GroupProposal row={row} manifest={manifest} resolved={resolved} entities={entities} shows={shows} resolution={state?.resolution ?? null}
+          onResolve={(resolution) => onResolve('group', row.ref, resolution)} />
+      )}
       <label className="sr-only" htmlFor={`${id}-choice`}>Decision for {noun} {row.name}</label>
-      <NativeSelect id={`${id}-choice`} value={encode(state?.resolution ?? null)} onChange={(event) => onResolve(row.kind, row.ref, decode(event.target.value))}>
+      {row.kind === 'artist' && (
+        <ArtistSpotify
+          name={row.name}
+          resolution={state?.resolution ?? null}
+          queue={queue}
+          conflict={(spotifyId) => spotifyChoiceConflict(manifest, entities, row.ref, spotifyId)}
+          onResolve={(resolution) => onResolve(row.kind, row.ref, resolution)}
+          onUseExisting={(record) => onPick(row.kind, row.ref, record)}
+        />
+      )}
+      <NativeSelect id={`${id}-choice`} value={encode(state?.resolution ?? null)} onChange={(event) => { if (!event.target.value.startsWith('spotify:')) onResolve(row.kind, row.ref, decode(event.target.value)) }}>
         <option value="">Choose…</option>
         {candidates.length > 0 && (
           <optgroup label="Use an existing record">
@@ -143,8 +208,11 @@ function EntityRow({ row, manifest, resolved, entities, onResolve, onPick }: {
         )}
         <optgroup label={`Create a new ${noun}`}>
           {hasSpotify && <option value="new-spotify">New {noun} with the package&apos;s Spotify ID</option>}
-          <option value="new">{hasSpotify ? `New ${noun} without a Spotify ID` : `New ${noun}`}</option>
+          {state?.resolution?.mode === 'spotify' && <option value={`spotify:${state.resolution.spotify_id}`}>New artist with the Spotify profile {state.resolution.name}</option>}
+          <option value="new">{row.kind === 'artist' ? 'New artist without a Spotify profile' : row.kind === 'group' ? 'New group where it qualifies (proposed)' : `New ${noun}`}</option>
+          {row.kind === 'group' && <option value="new-all">New group for all its shows, whatever the city</option>}
         </optgroup>
+        {row.kind === 'group' && <option value="none">No group (keep the name in the show titles)</option>}
         {twins.length > 0 && (
           <optgroup label="Same as another package entry">
             {twins.map((ref) => <option key={ref} value={`same:${ref}`}>Same as “{twinName(ref)}” ({ref})</option>)}
@@ -223,6 +291,48 @@ function ExistingSearch({ kind, name, onPick }: { kind: EntityKind; name: string
             ))}
           </ul>
         )
+      )}
+    </div>
+  )
+}
+
+/**
+ * The grouping rule for one package group, in words (MAINT-18A). The importer proposes; the administrator decides. A lone
+ * stop is not grouped, and creating a group for it anyway, or across cities, is the administrator's deliberate override.
+ */
+function GroupProposal({ row, manifest, resolved, entities, shows, resolution, onResolve }: {
+  row: Row
+  manifest: ImportManifest
+  resolved: ResolveResult
+  entities: ReadonlyMap<string, EntityState>
+  shows: readonly ShowDraft[]
+  resolution: Resolution | null
+  onResolve: (resolution: Resolution | null) => void
+}) {
+  const analysis = analyzeGroup(groupInput({ manifest, resolved, entities, shows }, row.ref, false))
+  if (analysis.total === 0) return <p className="import-muted">No show in this package uses this group.</p>
+  const where = analysis.buckets.map((bucket) => `${bucket.label} ${bucket.imports.length}`).join(' · ')
+  const override = resolution?.mode === 'new' && resolution.override
+  return (
+    <div className="import-group-rule">
+      <p className="import-muted">{analysis.type === 'tour' ? `Stops by city: ${where}.` : `${analysis.total} show${analysis.total === 1 ? '' : 's'}.`}</p>
+      {resolution?.mode === 'none' && (
+        <>
+          <p className="import-note">{groupNoneNote(analysis)}</p>
+          <div className="import-actions">
+            <Button variant="outline" size="sm" aria-label={`Create the group ${row.name} anyway`} onClick={() => onResolve({ mode: 'new', override: true })}>Create the group anyway</Button>
+          </div>
+        </>
+      )}
+      {resolution?.mode === 'new' && (
+        <>
+          {override
+            ? <p className="import-muted"><Badge variant="info">Your choice</Badge> One group for all {analysis.total} show{analysis.total === 1 ? '' : 's'}{analysis.type === 'tour' && analysis.buckets.length > 1 ? `, across ${analysis.buckets.length} cities` : ''}. This is not the automatic proposal.</p>
+            : <p className="import-muted">{analysis.qualifying.length ? groupProposalNote(analysis) : groupNoneNote(analysis)}</p>}
+          <div className="import-actions">
+            <Button variant="outline" size="sm" aria-label={`Do not group ${row.name}`} onClick={() => onResolve({ mode: 'none' })}>Don’t group</Button>
+          </div>
+        </>
       )}
     </div>
   )

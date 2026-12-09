@@ -1,10 +1,10 @@
 import Link from 'next/link'
-import { ChevronRight, FileUp, History, Mail, Shield, UserRoundPlus } from 'lucide-react'
+import { ChevronRight, FileUp, History, Layers, Mic2, Shield, UserRoundPlus } from 'lucide-react'
 import { administrationSections } from '@/lib/settings-sections'
 
 // Administrative destinations. Each is also protected server-side; this list only decides what an administrator sees,
 // and the page renders it for administrators only.
-const icons = { registration: UserRoundPlus, invitations: Mail, 'secret-badges': Shield, 'bulk-import': FileUp, 'audit-log': History }
+const icons = { registration: UserRoundPlus, 'secret-badges': Shield, 'bulk-import': FileUp, 'artist-management': Mic2, 'group-management': Layers, 'audit-log': History }
 
 export function AdminLinks() {
   return (

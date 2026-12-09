@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Ban, Check, ChevronDown, Copy, Mail, Plus } from 'lucide-react'
-import { AdminColumns, AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
+import { AdminColumns, AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -34,33 +34,11 @@ interface Invitation {
   status: InvitationStatus
 }
 
-export default function InvitationsAdminPage() {
-  return (
-    <AdminWorkspaceLayout section="invitations" title="Invitations" description="Invite members and approve access to their historical show records.">
-      <InvitationWorkspace />
-    </AdminWorkspaceLayout>
-  )
-}
-
-function InvitationWorkspace() {
-  const { showToast } = useToast()
+export function useInvitationRecords(enabled: boolean) {
   const [invitations, setInvitations] = useState<Invitation[]>([])
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('all')
-  const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [email, setEmail] = useState('')
-  const [note, setNote] = useState('')
-  const [creating, setCreating] = useState(false)
-  const [newLink, setNewLink] = useState<{ email: string; url: string } | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [revokeTarget, setRevokeTarget] = useState<Invitation | null>(null)
-  const [revoking, setRevoking] = useState(false)
-  const [revokeError, setRevokeError] = useState('')
   const latestLoad = useRef(0)
-  const revokeTrigger = useRef<HTMLButtonElement | null>(null)
-  const recordsSearch = useRef<HTMLInputElement>(null)
 
   const fetchInvitations = useCallback(async (signal?: AbortSignal) => {
     const load = ++latestLoad.current
@@ -80,12 +58,34 @@ function InvitationWorkspace() {
   }, [])
 
   useEffect(() => {
+    if (!enabled) return
     const request = new AbortController()
     queueMicrotask(() => {
       if (!request.signal.aborted) void fetchInvitations(request.signal)
     })
     return () => request.abort()
-  }, [fetchInvitations])
+  }, [enabled, fetchInvitations])
+
+  const pendingCount = invitations.filter((invitation) => invitation.status === 'pending').length
+  return { invitations, setInvitations, loading, loadFailed, fetchInvitations, pendingCount }
+}
+
+export function InvitationWorkspace({ records }: { records: ReturnType<typeof useInvitationRecords> }) {
+  const { invitations, setInvitations, loading, loadFailed, fetchInvitations, pendingCount } = records
+  const { showToast } = useToast()
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('all')
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [email, setEmail] = useState('')
+  const [note, setNote] = useState('')
+  const [creating, setCreating] = useState(false)
+  const [newLink, setNewLink] = useState<{ email: string; url: string } | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [revokeTarget, setRevokeTarget] = useState<Invitation | null>(null)
+  const [revoking, setRevoking] = useState(false)
+  const [revokeError, setRevokeError] = useState('')
+  const revokeTrigger = useRef<HTMLButtonElement | null>(null)
+  const recordsSearch = useRef<HTMLInputElement>(null)
 
   async function createInvitation() {
     if (creating || !email.trim()) return
@@ -148,7 +148,6 @@ function InvitationWorkspace() {
     }
   }
 
-  const pendingCount = invitations.filter((invitation) => invitation.status === 'pending').length
   const searchTerm = query.trim().toLowerCase()
   const visibleInvitations = invitations.filter((invitation) =>
     (status === 'all' || invitation.status === status) &&

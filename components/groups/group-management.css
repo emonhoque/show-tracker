@@ -1,0 +1,21 @@
+/* Group Management (MAINT-18, 18E). Theme tokens only. Layout follows the admin content width, not the window. */
+.group-directory { display: grid; gap: 12px; }
+.group-directory-controls { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+@container settings-admin (min-width: 34rem) {
+  .group-directory-controls { grid-template-columns: minmax(0, 1fr) 12rem; align-items: end; }
+}
+.group-chips { display: grid; gap: 8px; }
+.group-directory-count { font-size: 0.8125rem; color: var(--muted-foreground); }
+.group-selection {
+  position: sticky; bottom: 8px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card);
+}
+.group-selection p { flex: 1 1 10rem; font-size: 0.875rem; font-weight: 600; }
+.group-row-lead { display: flex; align-items: center; gap: 4px; }
+.group-row-lead [data-slot='checkbox-field'] { min-height: var(--control-height); min-width: var(--control-height); justify-content: center; padding: 0; }
+.group-row-meta { display: block; overflow-wrap: anywhere; }
+.group-row-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.group-removal-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; max-height: 14rem; overflow-y: auto; }
+.group-removal-list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 0.875rem; overflow-wrap: anywhere; }
+.group-removal-list li > span:last-child { flex-shrink: 0; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.group-removal-result[data-ok='false'] > span:last-child { color: var(--color-danger); }
