@@ -24,7 +24,7 @@ import { introductionDatabaseChecks } from '../helpers/introduction-database.mjs
 import { showImportDatabaseChecks } from '../helpers/show-import-database.mjs'
 import { showImportEnrichmentChecks } from '../helpers/show-import-enrichment-database.mjs'
 import { maint18DatabaseChecks } from '../helpers/maint18-database.mjs'
-import { maint19DatabaseChecks } from '../helpers/maint19-database.mjs'
+import { maint19DatabaseChecks, maint19UpgradeChecks } from '../helpers/maint19-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -1221,8 +1221,9 @@ const MAINT16 = '20261208150000_member_introduction.sql'
 const MAINT17 = '20261208170000_show_import.sql'
 // MAINT-17B (MIG-046): prepared locally, not applied to hosted V2 and not pinned.
 const MAINT17B = '20261208180000_show_import_enrichment.sql'
-// MAINT-19 (MIG-047, MIG-048): prepared locally, not applied to hosted V2 and not pinned.
-const MAINT19 = ['20261209120000_show_cost_batch_save.sql', '20261209130000_secret_badge_revocation.sql']
+// MAINT-19 (MIG-047, MIG-048 applied to hosted V2 by the owner, not yet pinned) and the acceptance correction MIG-049
+// (reactivation, local only).
+const MAINT19 = ['20261209120000_show_cost_batch_save.sql', '20261209130000_secret_badge_revocation.sql', '20261209140000_secret_badge_reactivation.sql']
 const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19]
 ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B and MAINT-19 migrations follow the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
@@ -2305,12 +2306,20 @@ for (const file of files) await maint18.exec(readFileSync(join(dir, file), 'utf8
 await maint18DatabaseChecks(maint18, ok)
 await maint18.close()
 
-console.log('MAINT-19: batch expense save (MIG-047) and global secret badge revocation (MIG-048)')
+console.log('MAINT-19: batch expense save (MIG-047), global secret badge revocation (MIG-048) and reactivation (MIG-049)')
 const maint19 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await maint19.exec(STUBS)
 for (const file of files) await maint19.exec(readFileSync(join(dir, file), 'utf8'))
 await maint19DatabaseChecks(maint19, ok)
 await maint19.close()
+
+// MIG-049 on a database that already holds a badge revoked under MIG-048: the hosted state of the owner's revoked badge.
+const reactivation = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await reactivation.exec(STUBS)
+const correction = MAINT19[MAINT19.length - 1]
+for (const file of files.filter((name) => name !== correction)) await reactivation.exec(readFileSync(join(dir, file), 'utf8'))
+await maint19UpgradeChecks(reactivation, ok, () => reactivation.exec(readFileSync(join(dir, correction), 'utf8')))
+await reactivation.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

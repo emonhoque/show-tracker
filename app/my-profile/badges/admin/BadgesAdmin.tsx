@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
-import { AlertTriangle, Archive, ArchiveRestore, Award, Ban, Lock, MoreHorizontal, Music, Pencil, Plus, Trash2 } from 'lucide-react'
+import { AlertTriangle, Archive, ArchiveRestore, Award, Ban, Lock, MoreHorizontal, Music, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { Alert } from '@/components/ui/alert'
@@ -24,8 +24,9 @@ import './badges-admin.css'
 
 // MAINT-19C: the secret badge catalog is the page; creating a badge happens in its own dialog. Every action is checked by
 // the server (requireAdmin) and the database lifecycle (MIG-040, MIG-048). Edit keeps awards, Archive stops new unlocks
-// and keeps awards, Restore resumes them, Delete is only for a badge never awarded, and Revoke (MAINT-19F) removes every
-// award and archives the badge for good.
+// and keeps awards, Restore resumes them, Delete is only for a badge never awarded, Revoke (MAINT-19F) removes every
+// award and keeps the badge archived, and Reactivate (MIG-049) is the one deliberate way back from a revocation: the badge
+// becomes active again and members earn it afresh through the ordinary evaluation (no award is restored).
 
 type BadgeScope = 'lifetime' | 'year'
 type BadgeStatus = 'active' | 'archived' | 'revoked'
@@ -34,6 +35,7 @@ type Sort = 'name' | 'newest' | 'earned'
 interface BadgeDefinition {
   id: string
   key: string
+  spotify_id: string
   name: string
   description: string
   image_url: string | null
@@ -41,7 +43,7 @@ interface BadgeDefinition {
   created_at: string
   /** Archived: no new awards; earned ones stay with their holders. */
   archived_at: string | null
-  /** Revoked (MIG-048): every award removed; archived for good. */
+  /** Revoked (MIG-048): every award removed and archived, until an administrator reactivates it (MIG-049). */
   revoked_at: string | null
   revoked_reason: string | null
   /** Ever awarded: the artist and unlock type are fixed, and the badge can be archived but not deleted. */
@@ -146,6 +148,7 @@ function BadgeWorkspace() {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
   const [revokeTarget, setRevokeTarget] = useState<BadgeDefinition | null>(null)
+  const [reactivateTarget, setReactivateTarget] = useState<BadgeDefinition | null>(null)
   const latestLoad = useRef(0)
   const actionTrigger = useRef<HTMLElement | null>(null)
   const recordsSearch = useRef<HTMLInputElement>(null)
@@ -310,13 +313,16 @@ function BadgeWorkspace() {
                 onEdit={opener(definition, setEditTarget)}
                 onArchive={() => void setArchived(definition, !definition.archived_at)}
                 onDelete={opener(definition, (target) => { setDeleteError(''); setDeleteTarget(target) })}
-                onRevoke={opener(definition, setRevokeTarget)} />
+                onRevoke={opener(definition, setRevokeTarget)}
+                onReactivate={opener(definition, setReactivateTarget)} />
             ))}
           </IdentityList>
         )}
       </div>
 
       <CreateBadgeDialog open={creating} onClose={() => setCreating(false)} returnFocus={() => createButton.current?.focus()}
+        definitions={definitions}
+        onReactivate={(definition) => { setCreating(false); setReactivateTarget(definition) }}
         onCreated={() => { showToast({ title: 'Badge created', type: 'success' }); void fetchDefinitions() }} />
       {editTarget && (
         <EditBadgeDialog definition={editTarget} onClose={() => setEditTarget(null)} onCloseAutoFocus={returnToRecord}
@@ -333,7 +339,21 @@ function BadgeWorkspace() {
             showToast({
               title: result.already ? 'Badge was already revoked' : 'Badge revoked',
               description: result.already ? 'Nothing else changed.'
-                : `${plural(result.awards, 'award')} removed from ${plural(result.members, 'member')}. It can no longer be unlocked.`,
+                : `${plural(result.awards, 'award')} removed from ${plural(result.members, 'member')}. It stays revoked until an administrator reactivates it.`,
+              type: 'success',
+              duration: 6000,
+            })
+            void fetchDefinitions()
+          }} />
+      )}
+      {reactivateTarget && (
+        <ReactivateBadgeDialog definition={reactivateTarget} onClose={() => setReactivateTarget(null)} onCloseAutoFocus={returnToRecord}
+          onReactivated={(reactivated) => {
+            showToast({
+              title: reactivated ? 'Badge reactivated' : 'Badge was already active',
+              description: reactivated
+                ? 'Members who qualify will earn it again the next time their achievements are checked.'
+                : 'Nothing changed.',
               type: 'success',
               duration: 6000,
             })
@@ -344,13 +364,14 @@ function BadgeWorkspace() {
   )
 }
 
-function BadgeRow({ definition, busy, onEdit, onArchive, onDelete, onRevoke }: {
+function BadgeRow({ definition, busy, onEdit, onArchive, onDelete, onRevoke, onReactivate }: {
   definition: BadgeDefinition
   busy: boolean
   onEdit: () => void
   onArchive: () => void
   onDelete: () => void
   onRevoke: () => void
+  onReactivate: () => void
 }) {
   const status = statusOf(definition)
   const earned = definition.members !== undefined && definition.awards !== undefined
@@ -397,7 +418,8 @@ function BadgeRow({ definition, busy, onEdit, onArchive, onDelete, onRevoke }: {
             <DropdownMenuContent align="end">
               {status === 'active' && <DropdownMenuItem onSelect={onArchive}><Archive aria-hidden="true" />Archive (stop new unlocks)</DropdownMenuItem>}
               {status === 'archived' && <DropdownMenuItem onSelect={onArchive}><ArchiveRestore aria-hidden="true" />Restore (allow unlocks again)</DropdownMenuItem>}
-              {status === 'revoked' && <DropdownMenuItem disabled><Ban aria-hidden="true" />Revoked: cannot be restored</DropdownMenuItem>}
+              {/* Reactivate is not Restore: it ends a revocation and lets members earn the badge afresh. */}
+              {status === 'revoked' && <DropdownMenuItem onSelect={onReactivate}><RotateCcw aria-hidden="true" />Reactivate badge…</DropdownMenuItem>}
               {(!definition.locked || status !== 'revoked') && <DropdownMenuSeparator />}
               {/* A badge members have earned is archived or revoked instead (MIG-040 refuses its deletion). */}
               {!definition.locked && (
@@ -414,11 +436,14 @@ function BadgeRow({ definition, busy, onEdit, onArchive, onDelete, onRevoke }: {
   )
 }
 
-function CreateBadgeDialog({ open, onClose, onCreated, returnFocus }: {
+function CreateBadgeDialog({ open, onClose, onCreated, returnFocus, definitions, onReactivate }: {
   open: boolean
   onClose: () => void
   onCreated: () => void
   returnFocus: () => void
+  definitions: readonly BadgeDefinition[]
+  /** The artist's badge was revoked: reactivating it replaces creating another. */
+  onReactivate: (definition: BadgeDefinition) => void
 }) {
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<SpotifyArtist[] | null>(null)
@@ -431,12 +456,16 @@ function CreateBadgeDialog({ open, onClose, onCreated, returnFocus }: {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [discardOpen, setDiscardOpen] = useState(false)
+  /** The badge the server named when it refused a duplicate (another administrator may have made it a moment ago). */
+  const [named, setNamed] = useState<{ id: string; name: string; revoked: boolean } | null>(null)
   const artistSearch = useRef<HTMLInputElement>(null)
   const badgeName = useRef<HTMLInputElement>(null)
   const dirty = artist !== null || Boolean(searchQuery.trim())
+  const found = artist ? definitions.find((definition) => definition.spotify_id === artist.id) : undefined
+  const existing = found ? { id: found.id, name: found.name, revoked: found.revoked_at !== null, archived: found.archived_at !== null } : named ? { ...named, archived: false } : null
 
   const reset = () => {
-    setSearchQuery(''); setSearchResults(null); setSearchFailed(false); setArtist(null)
+    setSearchQuery(''); setSearchResults(null); setSearchFailed(false); setArtist(null); setNamed(null)
     setName(''); setDescription(''); setScope('lifetime'); setError(''); setDiscardOpen(false)
   }
   const close = () => { reset(); onClose() }
@@ -470,11 +499,13 @@ function CreateBadgeDialog({ open, onClose, onCreated, returnFocus }: {
     setDescription('Saw ' + chosen.name + ' live')
     setScope('lifetime')
     setError('')
+    setNamed(null)
     requestAnimationFrame(() => badgeName.current?.focus())
   }
 
   function changeArtist() {
     setArtist(null)
+    setNamed(null)
     requestAnimationFrame(() => artistSearch.current?.focus())
   }
 
@@ -494,6 +525,10 @@ function CreateBadgeDialog({ open, onClose, onCreated, returnFocus }: {
       })
       if (!response.ok) {
         const data = await response.json().catch(() => ({}))
+        if (response.status === 409 && data.existing?.id) {
+          setNamed({ id: data.existing.id, name: data.existing.name, revoked: data.existing.revoked === true })
+          return
+        }
         setError(data.error || 'Try creating the badge again.')
         return
       }
@@ -554,12 +589,37 @@ function CreateBadgeDialog({ open, onClose, onCreated, returnFocus }: {
                   <p className="min-w-0 flex-1 text-sm font-bold [overflow-wrap:anywhere]">{artist.name}</p>
                   <Button type="button" variant="ghost" size="sm" onClick={changeArtist} disabled={saving}>Change artist</Button>
                 </div>
-                <BadgeFields nameRef={badgeName} name={name} description={description} scope={scope}
-                  onNameChange={setName} onDescriptionChange={setDescription} onScopeChange={setScope} />
+                {existing ? (
+                  <Alert tone={existing.revoked ? 'warning' : 'info'}>
+                    {existing.revoked ? (
+                      <>
+                        A badge for this artist, <strong className="[overflow-wrap:anywhere]">{existing.name}</strong>, was revoked. Reactivate it to let
+                        members earn it again; a second badge for the same artist cannot be created.
+                      </>
+                    ) : (
+                      <>
+                        <strong className="[overflow-wrap:anywhere]">{existing.name}</strong> already exists for this artist{existing.archived ? ' and is archived. Restore it from the catalog to let members unlock it again' : ''}.
+                        A second badge for the same artist cannot be created.
+                      </>
+                    )}
+                  </Alert>
+                ) : (
+                  <BadgeFields nameRef={badgeName} name={name} description={description} scope={scope}
+                    onNameChange={setName} onDescriptionChange={setDescription} onScopeChange={setScope} />
+                )}
               </DialogBody>
               <DialogFooter error={error}>
                 <Button type="button" variant="outline" disabled={saving} onClick={requestClose}>Cancel</Button>
-                <Button type="submit" loading={saving}>{saving ? 'Creating…' : 'Create badge'}</Button>
+                {existing?.revoked ? (
+                  <Button type="button" onClick={() => {
+                    const target = definitions.find((definition) => definition.id === existing.id)
+                    if (target) { reset(); onReactivate(target) }
+                  }} disabled={!definitions.some((definition) => definition.id === existing.id)}>
+                    <RotateCcw aria-hidden="true" />Reactivate “{existing.name}”
+                  </Button>
+                ) : (
+                  <Button type="submit" loading={saving} disabled={Boolean(existing)}>{saving ? 'Creating…' : 'Create badge'}</Button>
+                )}
               </DialogFooter>
             </form>
           )}
@@ -729,7 +789,7 @@ function RevokeBadgeDialog({ definition, onClose, onRevoked, onCloseAutoFocus }:
             <AlertTriangle aria-hidden="true" className="size-5 shrink-0 text-danger" />
             <DialogTitle>Revoke “{definition.name}” from every member?</DialogTitle>
           </div>
-          <DialogDescription>This is not archiving. It removes the badge from everyone who earned it, and it cannot be undone here.</DialogDescription>
+          <DialogDescription>This is not archiving. It removes the badge from everyone who earned it. The removed awards are not restored later.</DialogDescription>
         </DialogHeader>
         <form onSubmit={(event) => { event.preventDefault(); void revoke() }}>
           <DialogBody>
@@ -744,7 +804,7 @@ function RevokeBadgeDialog({ definition, onClose, onRevoked, onCloseAutoFocus }:
             )}
             <ul className="badge-revoke-consequences">
               <li><strong>Existing awards:</strong> every award of this badge is removed, including each yearly edition and the merch version. It disappears from these members’ achievements, profiles and totals.</li>
-              <li><strong>Future unlocks:</strong> nobody can unlock it again, including through re-checks, backfills and first sign-in. It stays archived and Restore is not available.</li>
+              <li><strong>Future unlocks:</strong> while it stays revoked nobody can unlock it, including through re-checks, backfills and first sign-in. Restore is not available. An administrator can later choose Reactivate badge, and members then earn it afresh from their attendance.</li>
               <li>The badge itself, attendance, merch and every other badge are kept. To only stop new unlocks, archive it instead.</li>
             </ul>
             <Field label="Reason (kept in the audit log)" required>
@@ -758,6 +818,85 @@ function RevokeBadgeDialog({ definition, onClose, onRevoked, onCloseAutoFocus }:
           <DialogFooter error={error}>
             <Button ref={cancelRef} type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
             <Button type="submit" variant="destructive" disabled={!ready} loading={busy}>{busy ? 'Revoking…' : 'Revoke badge'}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * MIG-049: reactivating ends a revocation. It restores no award; the badge becomes active and the ordinary evaluation
+ * awards it to every member who qualifies from their whole history, including members whose awards were revoked. A reason
+ * goes into the audit log, separate from the revocation event.
+ */
+function ReactivateBadgeDialog({ definition, onClose, onReactivated, onCloseAutoFocus }: {
+  definition: BadgeDefinition
+  onClose: () => void
+  onReactivated: (reactivated: boolean) => void
+  onCloseAutoFocus: (event: Event) => void
+}) {
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const ready = reason.trim().length >= 3 && !busy
+
+  async function reactivate() {
+    if (!ready) return
+    setBusy(true)
+    setError('')
+    try {
+      const response = await fetch('/api/badges/admin/reactivation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: definition.id, reason: reason.trim() }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        setError(data.error || 'Could not reactivate the badge. Try again.')
+        return
+      }
+      onClose()
+      onReactivated(data.reactivated === true)
+    } catch {
+      setError('Could not reactivate the badge. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
+      <DialogContent size="form" busy={busy} onCloseAutoFocus={onCloseAutoFocus}
+        onOpenAutoFocus={(event) => { event.preventDefault(); cancelRef.current?.focus() }}>
+        <DialogHeader>
+          <div className="flex items-center gap-2">
+            <RotateCcw aria-hidden="true" className="size-5 shrink-0 text-primary" />
+            <DialogTitle>Reactivate “{definition.name}”?</DialogTitle>
+          </div>
+          <DialogDescription>This is not Restore. It ends the revocation so members can earn the badge again.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={(event) => { event.preventDefault(); void reactivate() }}>
+          <DialogBody>
+            {definition.revoked_at && (
+              <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                Revoked {new Date(definition.revoked_at).toLocaleString()}{definition.revoked_reason ? `: ${definition.revoked_reason}` : ''}
+              </p>
+            )}
+            <ul className="badge-revoke-consequences">
+              <li><strong>Who can earn it:</strong> the badge becomes active again. Members who qualify under its unlock rules earn it, from their whole attendance and merch history, including members whose awards were revoked. Members who do not qualify do not.</li>
+              <li><strong>Awards:</strong> the revoked awards are not restored. Each member receives it the next time their achievements are checked, once per edition, and may see the unlock.</li>
+              <li><strong>Record:</strong> the revocation stays in the audit log, and this reactivation is recorded separately. You can archive or revoke the badge again later.</li>
+            </ul>
+            <Field label="Reason (kept in the audit log)" required>
+              <Textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} maxLength={300} disabled={busy}
+                placeholder="For example: revoked by mistake" />
+            </Field>
+          </DialogBody>
+          <DialogFooter error={error}>
+            <Button ref={cancelRef} type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={!ready} loading={busy}>{busy ? 'Reactivating…' : 'Reactivate badge'}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

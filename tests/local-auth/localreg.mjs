@@ -174,7 +174,9 @@ const ROUTINES = {
     // MAINT-15 (MIG-042): achieved-date corrections of held awards.
     'public.correct_badge_dates(uuid, text, jsonb)',
     // MAINT-19F (MIG-048): global secret badge revocation; the function also requires an administrator as the audited actor.
-    'public.revoke_secret_badge(uuid, text, integer, integer)'],
+    'public.revoke_secret_badge(uuid, text, integer, integer)',
+    // MIG-049: the deliberate reversal of a revocation, same actor rules.
+    'public.reactivate_secret_badge(uuid, text)'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')

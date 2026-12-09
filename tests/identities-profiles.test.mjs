@@ -460,7 +460,7 @@ test('E3: secret-key use is confined to the documented files', () => {
     'lib/supabase/admin.ts', 'lib/admin.ts', 'lib/badges.ts', 'lib/attendance-selection.ts',
     'app/api/cron/check-releases/route.ts', 'app/api/releases/route.ts', 'app/api/artists/route.ts',
     'app/api/artists/[id]/tracking/route.ts', 'app/api/badges/admin/route.ts', 'app/api/profile/route.ts',
-    'app/api/shows/[id]/route.ts', 'app/api/badges/admin/revocation/route.ts', 'app/api/invitations/admin/route.ts', 'app/api/invitations/admin/[id]/route.ts',
+    'app/api/shows/[id]/route.ts', 'app/api/badges/admin/revocation/route.ts', 'app/api/badges/admin/reactivation/route.ts', 'app/api/invitations/admin/route.ts', 'app/api/invitations/admin/[id]/route.ts',
     'app/api/invitations/admin/[id]/legacy-identities/route.ts',
     'app/api/invitations/admin/[id]/legacy-identities/[legacyIdentityId]/route.ts', 'app/api/legacy-identities/admin/route.ts',
   ])

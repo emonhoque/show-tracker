@@ -1,7 +1,8 @@
 // MAINT-19: expense management, administration UI consistency and secret badge revocation. Component by component:
 // 19A the expense editing session (model and PUT /api/shows/[id]/costs), 19F revocation (route, counts, audit wording),
-// and source contracts for 19B to 19E. Nothing here reaches Supabase: the clients are stubbed. The database rules of
-// MIG-047 and MIG-048 (atomicity, stale sessions, ownership, revocation guards) are in the canonical database suite.
+// and source contracts for 19B to 19E, plus the acceptance correction (MIG-049): reactivation of a revoked badge. Nothing
+// here reaches Supabase: the clients are stubbed. The database rules of MIG-047 to MIG-049 (atomicity, stale sessions,
+// ownership, revocation guards, reactivation) are in the canonical database suite.
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { readFileSync } from 'node:fs'
@@ -17,7 +18,7 @@ const COST_2 = '0c000000-0000-4000-8000-0000000000c2'
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
 // ---- Stubs ---------------------------------------------------------------------------------------------------------------
-globalThis.m19 = { who: 'admin', rpc: null, rpcCalls: [], definition: null, awardRows: [], readError: null, auditActors: [] }
+globalThis.m19 = { who: 'admin', rpc: null, rpcCalls: [], definition: null, awardRows: [], readError: null, auditActors: [], insertError: null }
 const stubs = {
   'server-only': '',
   '@/lib/admin': `export async function requireAdmin() {
@@ -54,6 +55,10 @@ globalThis.m19Client = () => ({
     const state = { range: null, filters: [] }
     const builder = {
       select() { return builder },
+      insert() { state.insert = true; return builder },
+      single() { return builder },
+      or() { return builder },
+      limit() { return builder },
       eq(column, value) { state.filters.push((row) => row[column] === value); return builder },
       in(column, values) { state.filters.push((row) => values.includes(row[column])); return builder },
       order() { return builder },
@@ -62,6 +67,7 @@ globalThis.m19Client = () => ({
       overrideTypes() { return builder },
       then(resolve, reject) {
         if (t.readError) return Promise.resolve({ data: null, error: t.readError }).then(resolve, reject)
+        if (state.insert) return Promise.resolve({ data: null, error: t.insertError }).then(resolve, reject)
         if (table === 'secret_badge_definitions') {
           const row = t.definition && state.filters.every((f) => f(t.definition)) ? t.definition : null
           return Promise.resolve({ data: row, error: null }).then(resolve, reject)
@@ -76,7 +82,7 @@ globalThis.m19Client = () => ({
 })
 
 function reset(overrides = {}) {
-  Object.assign(globalThis.m19, { who: 'admin', rpc: null, rpcCalls: [], definition: null, awardRows: [], readError: null, auditActors: [] }, overrides)
+  Object.assign(globalThis.m19, { who: 'admin', rpc: null, rpcCalls: [], definition: null, awardRows: [], readError: null, auditActors: [], insertError: null }, overrides)
 }
 
 const editor = await import('../lib/expense-editor.ts')
@@ -84,6 +90,8 @@ const awards = await import('../lib/secret-badge-awards.ts')
 const audit = await import('../lib/audit.ts')
 const costsRoute = await import('../app/api/shows/[id]/costs/route.ts')
 const revocation = await import('../app/api/badges/admin/revocation/route.ts')
+const reactivation = await import('../app/api/badges/admin/reactivation/route.ts')
+const catalog = await import('../app/api/badges/admin/route.ts')
 
 // ---- 19A: the editing session --------------------------------------------------------------------------------------------
 const cost = (id, category, amount_minor, note = null, updated_at = '2026-12-09T10:00:00.000001Z') =>
@@ -296,8 +304,95 @@ test('19F: a revoked badge cannot be restored through the catalog route, and the
   assert.match(route, /cannot be restored/)
   const ui = read('app/my-profile/badges/admin/BadgesAdmin.tsx')
   assert.match(ui, /Revoke from all members…/)
-  assert.match(ui, /Revoked: cannot be restored/)
+  assert.match(ui, /Reactivate badge…/, 'a revoked badge offers Reactivate, not Restore')
   assert.match(ui, /\/api\/badges\/admin\/revocation/)
+})
+
+// ---- MIG-049: reactivation of a revoked badge (acceptance correction) -----------------------------------------------------
+const reactivate = (body) => reactivation.POST(new NextRequest('http://localhost/api/badges/admin/reactivation',
+  { method: 'POST', body: JSON.stringify(body) }))
+const reactivateBody = { id: BADGE, reason: ' Revoked by mistake ' }
+
+test('reactivation route: only administrators can reactivate, and nothing reaches the database for anyone else', async () => {
+  for (const who of ['anonymous', 'member']) {
+    reset({ who })
+    assert.equal((await reactivate(reactivateBody)).status, who === 'anonymous' ? 401 : 403)
+    assert.deepEqual(globalThis.m19.rpcCalls, [])
+  }
+})
+
+test('reactivation route: a missing reason or an invalid id reactivates nothing', async () => {
+  reset()
+  for (const body of [{ id: BADGE, reason: ' x ' }, { id: BADGE }, { id: 'not-a-uuid', reason: 'Revoked by mistake' }, { id: BADGE, reason: 'x'.repeat(301) }]) {
+    assert.equal((await reactivate(body)).status, 400, JSON.stringify(body).slice(0, 40))
+  }
+  assert.equal((await reactivation.POST(new NextRequest('http://localhost/api/badges/admin/reactivation', { method: 'POST', body: 'nope' }))).status, 400)
+  assert.deepEqual(globalThis.m19.rpcCalls, [])
+})
+
+test('reactivation route: the database function receives the trimmed reason, as the signed-in administrator, and a repeat is harmless', async () => {
+  reset({ rpc: () => ({ data: { reactivated: true, revoked_at: '2026-12-09T12:00:00Z' }, error: null }) })
+  const response = await reactivate(reactivateBody)
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), { reactivated: true }, 'the revoked timestamp and reason are not echoed')
+  assert.deepEqual(globalThis.m19.rpcCalls, [['reactivate_secret_badge', { p_id: BADGE, p_reason: 'Revoked by mistake' }]])
+  assert.deepEqual(globalThis.m19.auditActors, [ADMIN])
+  reset({ rpc: () => ({ data: { reactivated: false }, error: null }) })
+  const repeat = await reactivate(reactivateBody)
+  assert.equal(repeat.status, 200)
+  assert.deepEqual(await repeat.json(), { reactivated: false })
+})
+
+test('reactivation route: database refusals keep their meaning and details stay out of the response', async () => {
+  for (const [code, status] of [['42501', 403], ['P0002', 404], ['22023', 400], ['XX000', 500]]) {
+    reset({ rpc: () => ({ data: null, error: { code, message: 'internal detail Halcyon' } }) })
+    const response = await reactivate(reactivateBody)
+    assert.equal(response.status, status, code)
+    assert.doesNotMatch(JSON.stringify(await response.json()), /internal detail|Halcyon/)
+  }
+})
+
+test('reactivation audit: it reads as its own event, apart from the revocation, with a labelled reason', () => {
+  const change = {
+    entity_type: 'secret_badge', entity_id: BADGE, entity_label: 'Halcyon Nights', entity_detail: null, operation: 'updated', replaced: null,
+    changes: { archived_at: { from: '2026-12-09T12:00:00Z' }, revoked_at: { from: '2026-12-09T12:00:00Z' }, revoked_reason: { from: 'Awarded by mistake' },
+      reactivation_reason: { to: 'Revoked in error' } },
+  }
+  const event = { id: 2, occurred_at: '2026-12-09T13:00:00Z', actor_kind: 'member', actor_id: ADMIN, actor_name: 'Ada', actor_username: 'ada', actor_is_admin: true, summary: null, changes: [change] }
+  const headline = audit.auditHeadline(event)
+  assert.equal(headline.title, 'Reactivated secret badge “Halcyon Nights”')
+  assert.equal(headline.kind, 'updated')
+  assert.ok(audit.auditFieldRows(change).map((row) => row.label).includes('Reactivation reason'))
+})
+
+test('catalog route: creating a badge for an artist whose badge was revoked names that badge so it is reactivated, not duplicated', async () => {
+  const create = () => catalog.POST(new NextRequest('http://localhost/api/badges/admin', { method: 'POST',
+    body: JSON.stringify({ spotify_id: '4Z8W4fKeB5YxbusRsdQVPb', name: 'Halcyon Nights', description: 'Saw them live' }) }))
+  reset({ insertError: { code: '23505', message: 'duplicate key value violates unique constraint "secret_badge_definitions_spotify_id_key"' },
+    definition: { id: BADGE, name: 'Halcyon Nights', archived_at: '2026-12-09T12:00:00Z', revoked_at: '2026-12-09T12:00:00Z' } })
+  const revoked = await create()
+  assert.equal(revoked.status, 409)
+  const body = await revoked.json()
+  assert.deepEqual(body.existing, { id: BADGE, name: 'Halcyon Nights', revoked: true })
+  assert.match(body.error, /Reactivate it/)
+  reset({ insertError: { code: '23505', message: 'duplicate key' }, definition: { id: BADGE, name: 'Halcyon Nights', archived_at: null, revoked_at: null } })
+  const active = await (await create()).json()
+  assert.equal(active.existing.revoked, false)
+  assert.doesNotMatch(active.error, /Reactivate/)
+})
+
+test('reactivation UI: a distinct Reactivate badge action with confirmation and reason, offered when creating for a revoked artist', () => {
+  const ui = read('app/my-profile/badges/admin/BadgesAdmin.tsx')
+  assert.match(ui, /function ReactivateBadgeDialog/)
+  assert.match(ui, /\/api\/badges\/admin\/reactivation/)
+  assert.match(ui, /This is not Restore/)
+  assert.match(ui, /not restored/, 'the dialog says awards are not restored')
+  assert.match(ui, /including members whose awards were revoked/)
+  assert.match(ui, /Reason \(kept in the audit log\)/)
+  assert.match(ui, /Reactivate badge…/, 'a revoked row offers it in the overflow menu')
+  assert.match(ui, /was revoked\. Reactivate it/, 'the Create dialog points a revoked artist to Reactivate')
+  assert.match(ui, /status === 'revoked' && <DropdownMenuItem onSelect=\{onReactivate\}/)
+  assert.doesNotMatch(ui, /cannot be undone here|Restore is not available\.<\/li>/, 'the Revoke dialog no longer claims it is final')
 })
 
 // ---- 19B to 19E: presentation contracts ----------------------------------------------------------------------------------

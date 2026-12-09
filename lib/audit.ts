@@ -97,6 +97,8 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
     archived_at: 'Archived',
     // MAINT-19F (MIG-048): a revocation, its reason and counts only (no member is named).
     revoked_at: 'Revoked', revoked_reason: 'Reason', revoked_awards: 'Awards removed', revoked_members: 'Members affected',
+    // MIG-049: the reason recorded when a revoked badge is reactivated (the revocation itself stays its own event).
+    reactivation_reason: 'Reactivation reason',
   },
   // Counts only: no member or award is named (MAINT-12 §11.2).
   badge_backfill: { members: 'Members evaluated', awards: 'Awards added', failures: 'Members that failed' },
@@ -220,6 +222,10 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     }
   }
   if (change.entity_type === 'secret_badge' && 'revoked_at' in change.changes) {
+    const reactivated = (change.changes.revoked_at as { to?: string }).to === undefined
+    if (reactivated) {
+      return { title: `Reactivated secret badge ${quoted(change.entity_label)}`, detail: 'No award was restored; evaluation awards it again', kind: 'updated' }
+    }
     const count = (field: string) => Number((change.changes[field] as { to?: number } | undefined)?.to ?? 0)
     return {
       title: `Revoked secret badge ${quoted(change.entity_label)}`,

@@ -17,7 +17,10 @@ import { countSecretAwards, readSecretAwardRows } from '@/lib/secret-badge-award
 //            for good, even if every award is later revoked)
 //   archive  always: no new awards, earned ones stay; restore resumes awards
 //   delete   only a badge that was never awarded
-//   revoke   MAINT-19F (MIG-048, its own route): every award removed, archived for good; Restore is then refused
+//   revoke   MAINT-19F (MIG-048, its own route): every award removed, archived; Restore is then refused
+//   reactivate  MIG-049 (its own route): a revoked badge becomes an ordinary active badge; no award is restored, the
+//            evaluation awards it again. Creating a badge for an artist whose badge was revoked is answered with that
+//            badge, so the administrator reactivates it instead of making a second definition.
 
 const createBadgeSchema = z.object({
   spotify_id: spotifyIdParam,
@@ -69,7 +72,7 @@ function lifecycleError(error: { code?: string; message?: string }) {
     case 'secret_badge_awarded':
       return NextResponse.json({ error: 'Members have earned this badge, so it cannot be deleted. Archive it instead.' }, { status: 409 })
     case 'secret_badge_revoked':
-      return NextResponse.json({ error: 'This badge was revoked, so it stays archived and cannot be restored.' }, { status: 409 })
+      return NextResponse.json({ error: 'This badge was revoked, so it stays archived and cannot be restored. Use Reactivate badge instead.' }, { status: 409 })
   }
   if (error.code === '23505') {
     return NextResponse.json({ error: 'A badge for this artist already exists' }, { status: 409 })
@@ -141,6 +144,21 @@ export async function POST(request: NextRequest) {
     .overrideTypes<DefinitionRow, { merge: false }>()
 
   if (error) {
+    // An artist (or a name) that already has a definition: name it, so a revoked badge is reactivated, not duplicated.
+    if (error.code === '23505' && !error.message.startsWith('secret_')) {
+      const { data: existing } = await supabase.from('secret_badge_definitions').select('id, name, archived_at, revoked_at')
+        .or(`spotify_id.eq.${spotify_id},key.eq.${key}`).limit(1).maybeSingle()
+        .overrideTypes<{ id: string; name: string; archived_at: string | null; revoked_at: string | null } | null, { merge: false }>()
+      if (existing) {
+        const revoked = existing.revoked_at !== null
+        return NextResponse.json({
+          error: revoked
+            ? `A badge for this artist, “${existing.name}”, was revoked. Reactivate it instead of creating another.`
+            : `A badge named “${existing.name}” already exists for this artist or name.`,
+          existing: { id: existing.id, name: existing.name, revoked },
+        }, { status: 409 })
+      }
+    }
     const refused = lifecycleError(error)
     if (refused) return refused
     logStatisticsError('create secret badge', error)
