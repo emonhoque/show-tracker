@@ -184,7 +184,7 @@ export function IdentitySpecimens() {
         <MemberIdentity member={{ userId: null, displayName: 'Unclaimed Name', avatarUrl: null }} link />
       </Specimen>
 
-      <Specimen label="Identity rows and selected identity (artist, venue, show, group)" className="grid max-w-md gap-4">
+      <Specimen label="Identity rows and selected identity (artist, venue, show, group, release)" className="grid max-w-md gap-4">
         <Card>
           <CardContent className="py-2">
             <IdentityList>
@@ -203,6 +203,11 @@ export function IdentitySpecimens() {
                 thumb={<IdentityThumb kind="group" />}
                 title="Sample Tour"
                 meta="Tour · 4 stops"
+              />
+              <IdentityRow
+                thumb={<IdentityThumb kind="release" />}
+                title="Sample Single"
+                meta="Example Headliner · Single · Nov 14, 2026"
               />
             </IdentityList>
           </CardContent>
@@ -238,6 +243,14 @@ export function IdentitySpecimens() {
 
       <Specimen label="Collaborative release on its first artist's page: each other credit links on its own, always in the app (profile, else the Spotify artist view, else plain text), with an expandable tracklist" className="release-grid max-w-sm">
         <ReleaseCard release={kitRelease} currentArtistId={KIT_ARTIST} showTracklist />
+      </Specimen>
+
+      <Specimen label="Release with a stored Apple Music link (MAINT-21): icon-only Spotify and Apple Music actions; without a link the card is unchanged" className="release-grid max-w-sm">
+        <ReleaseCard release={{
+          ...kitRelease, id: '00000000-0000-4000-8000-00000000b002', name: 'Synthetic Single', release_type: 'single', total_tracks: 1,
+          spotify_url: 'https://open.spotify.com/album/kit', apple_music_id: '1000001', apple_music_kind: 'album',
+          apple_music_url: 'https://music.apple.com/us/album/synthetic-single/1000001',
+        }} />
       </Specimen>
     </>
   )

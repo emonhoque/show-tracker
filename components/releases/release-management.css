@@ -1,0 +1,43 @@
+/* Release Management (MAINT-21, 21E/21F). Theme tokens only; layout follows the admin content width, as Artist Management. */
+.release-directory { display: grid; gap: 12px; min-width: 0; }
+.release-directory-controls { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+@container settings-admin (min-width: 34rem) {
+  .release-directory-controls { grid-template-columns: minmax(0, 1fr) 12rem; align-items: end; }
+}
+.release-directory-count { font-size: 0.8125rem; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.release-row-title { overflow-wrap: anywhere; }
+.release-row-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; }
+.release-row-searched { font-size: 0.75rem; color: var(--muted-foreground); }
+
+/* The matching panel: switch, figures, the initial search and the last run. */
+.release-matching {
+  display: grid; gap: 10px; min-width: 0; padding: 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-card, 12px); background: var(--card);
+}
+.release-matching-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.release-matching-title { display: inline-flex; align-items: center; gap: 8px; margin-right: 4px; font-size: 1rem; font-weight: 600; color: var(--foreground); }
+.release-matching-title svg { width: 1.125rem; height: 1.125rem; flex: none; }
+.release-matching-fine { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.release-matching-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 6px 12px; margin: 0; }
+.release-matching-figures div { display: grid; gap: 0; min-width: 0; }
+.release-matching-figures dt { font-size: 0.75rem; color: var(--muted-foreground); }
+.release-matching-figures dd { margin: 0; font-size: 0.9375rem; font-weight: 600; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.release-matching-progress { display: grid; gap: 6px; }
+.release-matching-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.release-matching-actions svg { width: 1rem; height: 1rem; }
+
+/* Candidates in the release dialog: the reasons sit under the name. */
+.release-candidate-notes { font-size: 0.75rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.release-candidate-notes:empty { display: none; }
+
+/* The unlink choice. */
+.release-unlink-choices { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.release-unlink-legend { margin-bottom: 4px; font-size: 0.8125rem; font-weight: 600; color: var(--foreground); }
+.release-unlink-choice {
+  display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 10px 12px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: var(--radius-control, 8px); background: var(--card);
+}
+.release-unlink-choice:has(input:checked) { border-color: var(--primary); background: var(--accent); }
+.release-unlink-choice input { width: 1.125rem; height: 1.125rem; margin-top: 2px; flex: none; accent-color: var(--primary); }
+.release-unlink-choice > span { display: grid; gap: 2px; min-width: 0; font-size: 0.8125rem; color: var(--muted-foreground); }
+.release-unlink-choice strong { font-size: 0.9375rem; font-weight: 600; color: var(--foreground); }

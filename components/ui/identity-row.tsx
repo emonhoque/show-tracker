@@ -1,13 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { Layers, MapPin, Music2, User } from "lucide-react"
+import { Disc3, Layers, MapPin, Music2, User } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import "./identity-row.css"
 
-export type IdentityKind = "artist" | "member" | "venue" | "show" | "group"
+export type IdentityKind = "artist" | "member" | "venue" | "show" | "group" | "release"
 
 const FALLBACK_ICONS = {
   artist: Music2,
@@ -15,11 +15,12 @@ const FALLBACK_ICONS = {
   venue: MapPin,
   show: Music2,
   group: Layers,
+  release: Disc3,
 } as const
 
 /**
  * Identity thumbnail for compact rows: round for artists and members,
- * square for venues, portrait-proportioned for shows and event groups.
+ * square for venues and releases (MAINT-21), portrait-proportioned for shows and event groups.
  * Falls back to an entity icon when artwork is absent or fails to load.
  */
 function IdentityThumb({

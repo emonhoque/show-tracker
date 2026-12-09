@@ -11,10 +11,13 @@ import { getTicketProvider } from '@/lib/ticket-providers'
 export const AUDIT_RECORDS = [
   ['show', 'Shows'], ['group', 'Groups'], ['artist', 'Artists'], ['venue', 'Venues'], ['secret_badge', 'Secret badges'],
   ['badge_backfill', 'Badge backfills'], ['show_import', 'Bulk imports'],
+  // MAINT-21 (MIG-051): administrators' release link changes and the automatic matching switch.
+  ['release', 'Releases'], ['release_matching', 'Apple Music matching'],
 ] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
 export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
+  | 'release' | 'release_matching'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -54,7 +57,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
   from: day.optional(),
@@ -106,10 +109,13 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
   badge_backfill: { members: 'Members evaluated', awards: 'Awards added', failures: 'Members that failed' },
   // Counts only: the created records are listed as their own changes in the same event (MAINT-17).
   show_import: { shows: 'Shows created', venues: 'Venues created', artists: 'Artists created', groups: 'Groups created', posters: 'Posters stored' },
+  // MAINT-21 (MIG-051): manual changes only; automatic links are summarized in the matching runs, not logged one by one.
+  release: { apple_music_url: 'Apple Music link', apple_music_search: 'Automatic Apple Music search' },
+  release_matching: { enabled: 'Automatic matching' },
 }
 const NOUN: Record<AuditEntityType, string> = {
   show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge',
-  badge_backfill: 'badge backfill', show_import: 'bulk import',
+  badge_backfill: 'badge backfill', show_import: 'bulk import', release: 'release', release_matching: 'Apple Music matching',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
@@ -239,6 +245,24 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     const archived = (change.changes.archived_at as { to?: string }).to !== undefined
     return { title: `${archived ? 'Archived' : 'Restored'} secret badge ${quoted(change.entity_label)}`, detail: '', kind: 'updated' }
   }
+  if (change.entity_type === 'release_matching') {
+    const on = (change.changes.enabled as { to?: boolean } | undefined)?.to === true
+    return { title: `Turned ${on ? 'on' : 'off'} automatic Apple Music matching`, detail: '', kind: 'updated' }
+  }
+  if (change.entity_type === 'release' && 'apple_music_url' in change.changes) {
+    const link = change.changes.apple_music_url as { from?: unknown; to?: unknown }
+    const verb = link.from === undefined ? 'Linked' : link.to === undefined ? 'Removed the Apple Music link of' : 'Changed the Apple Music link of'
+    const search = change.changes.apple_music_search as { to?: string } | undefined
+    return {
+      title: verb === 'Linked' ? `Linked release ${quoted(change.entity_label)} to Apple Music` : `${verb} release ${quoted(change.entity_label)}`,
+      detail: search ? (search.to === 'off' ? "Set to Don't search" : 'Automatic search allowed again') : formatAuditShowDate(change.entity_detail),
+      kind: 'updated',
+    }
+  }
+  if (change.entity_type === 'release' && onlyFields(change, 'apple_music_search')) {
+    const off = (change.changes.apple_music_search as { to?: string }).to === 'off'
+    return { title: `${off ? "Set release" : 'Allowed automatic Apple Music search for'} ${quoted(change.entity_label)}${off ? " to Don't search" : ''}`, detail: formatAuditShowDate(change.entity_detail), kind: 'updated' }
+  }
   if (change.entity_type === 'artist' && onlyFields(change, 'is_active')) {
     const on = (change.changes.is_active as { to?: boolean }).to === true
     return { title: `${on ? 'Started' : 'Stopped'} release tracking for ${quoted(change.entity_label)}`, detail: '', kind: 'updated' }
@@ -302,6 +326,7 @@ function fieldValue(field: string, value: unknown): AuditValue {
   if (field === 'type') return { text: SERIES_TYPE_LABELS[text as keyof typeof SERIES_TYPE_LABELS] ?? text }
   if (field === 'scope') return { text: text === 'year' ? 'Yearly' : text === 'lifetime' ? 'Lifetime' : text }
   if (field === 'archived_at' || field === 'revoked_at') return { text: formatAdminTimestamp(text, text) }
+  if (field === 'apple_music_search') return { text: text === 'off' ? "Don't search" : 'Automatic' }
   return { text }
 }
 

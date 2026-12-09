@@ -26,6 +26,7 @@ import { showImportEnrichmentChecks } from '../helpers/show-import-enrichment-da
 import { maint18DatabaseChecks } from '../helpers/maint18-database.mjs'
 import { maint19DatabaseChecks, maint19UpgradeChecks } from '../helpers/maint19-database.mjs'
 import { maint20DatabaseChecks, maint20UpgradeChecks } from '../helpers/maint20-database.mjs'
+import { maint21DatabaseChecks, maint21UpgradeChecks } from '../helpers/maint21-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -1227,8 +1228,10 @@ const MAINT17B = '20261208180000_show_import_enrichment.sql'
 const MAINT19 = ['20261209120000_show_cost_batch_save.sql', '20261209130000_secret_badge_revocation.sql', '20261209140000_secret_badge_reactivation.sql']
 // MAINT-20 (MIG-050): prepared locally, not applied to hosted V2 and not pinned.
 const MAINT20 = '20261209150000_artist_apple_music.sql'
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20]
-ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19 and MAINT-20 migrations follow the immutable chain in order',
+// MAINT-21 (MIG-051): prepared locally, not applied to hosted V2 and not pinned.
+const MAINT21 = '20261209170000_release_apple_music.sql'
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21]
+ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20 and MAINT-21 migrations follow the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -2244,6 +2247,29 @@ for (const file of MAINT19) {
   ok(`${MAINT20} changes no artist or lineup row and records no audit change`, await dataDigest() === dataBefore)
 }
 
+// MAINT-21 (MIG-051) on the upgraded database: all or nothing, refuses a second run, and changes no existing row.
+{
+  const sql = readFileSync(join(dir, MAINT21), 'utf8')
+  const dataDigest = async () => JSON.stringify((await U.query(`select
+    (select md5(coalesce(string_agg(row(r.id, r.artist_id, r.spotify_id, r.name, r.release_type, r.release_date, r.spotify_url, r.image_url, r.total_tracks, r.external_urls, r.artists, r.created_at)::text, '|' order by r.id), '')) from public.releases r) releases,
+    (select md5(coalesce(string_agg(a::text, '|' order by a.id), '')) from public.artists a) artists,
+    (select count(*) from private.audit_changes) audit`)).rows[0])
+  const dataBefore = await dataDigest()
+  const schema = await fingerprint(U, SCHEMA_DIGEST)
+  let aborted = false
+  try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
+  await U.exec('rollback').catch(() => {})
+  ok(`a failure at the end of ${MAINT21} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
+  try { await U.exec(sql); ok(`apply ${MAINT21} to the upgraded database (history included)`, true) }
+  catch (e) { ok(`apply ${MAINT21} to the upgraded database (history included)`, false, e.message); throw e }
+  const applied = await fingerprint(U, SCHEMA_DIGEST)
+  let rerun = ''
+  try { await U.exec(sql) } catch (e) { rerun = e.message }
+  await U.exec('rollback').catch(() => {})
+  ok(`running ${MAINT21} a second time is refused and changes nothing`, /already exists/.test(rerun) && await fingerprint(U, SCHEMA_DIGEST) === applied, rerun)
+  ok(`${MAINT21} changes no release or artist row and records no audit change`, await dataDigest() === dataBefore)
+}
+
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2357,9 +2383,23 @@ await maint20.close()
 // MIG-050 on a database that already holds artists: the hosted state.
 const appleUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await appleUpgrade.exec(STUBS)
-for (const file of files.filter((name) => name !== MAINT20)) await appleUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
+for (const file of files.filter((name) => name < MAINT20)) await appleUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
 await maint20UpgradeChecks(appleUpgrade, ok, () => appleUpgrade.exec(readFileSync(join(dir, MAINT20), 'utf8')))
 await appleUpgrade.close()
+
+console.log('MAINT-21: Apple Music release links, automatic matching state, worker and administrator functions (MIG-051)')
+const maint21 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await maint21.exec(STUBS)
+for (const file of files) await maint21.exec(readFileSync(join(dir, file), 'utf8'))
+await maint21DatabaseChecks(maint21, ok)
+await maint21.close()
+
+// MIG-051 on a database that already holds releases: the hosted state.
+const releaseUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await releaseUpgrade.exec(STUBS)
+for (const file of files.filter((name) => name < MAINT21)) await releaseUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
+await maint21UpgradeChecks(releaseUpgrade, ok, () => releaseUpgrade.exec(readFileSync(join(dir, MAINT21), 'utf8')))
+await releaseUpgrade.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

@@ -1943,7 +1943,7 @@ const memberProfile = { ...profile, username: 'fixture', bio: 'Synthetic bio.' }
 const adminProfile = { ...memberProfile, is_admin: true }
 const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/profile/expense-visibility': json({ show_expenses_by_default: false }) })
 const registrationTabsPath = 'app/my-profile/settings/registration/RegistrationMembersTabs.tsx'
-const adminHrefs = ['/my-profile/settings/admin/registration', '/my-profile/settings/admin/badges', '/my-profile/settings/admin/bulk-importer', '/my-profile/settings/admin/artists', '/my-profile/settings/admin/groups', '/my-profile/settings/admin/audit']
+const adminHrefs = ['/my-profile/settings/admin/registration', '/my-profile/settings/admin/badges', '/my-profile/settings/admin/bulk-importer', '/my-profile/settings/admin/artists', '/my-profile/settings/admin/releases', '/my-profile/settings/admin/groups', '/my-profile/settings/admin/audit']
 
 const categoryLinks = (view) => [...view.container.querySelectorAll('.settings-nav-link')].map((link) => link.dataset.section)
 const visibleHeadings = (view) => [...view.container.querySelectorAll('h2')].filter((heading) => !heading.closest('[hidden]')).map((heading) => heading.textContent)
@@ -2378,7 +2378,7 @@ test('Account: global sign-out decisions are confirmed explicitly and pending re
 
 test('Settings routes: canonical paths round-trip and legacy registration and invitation links reach the right tab', async () => {
   const { settingsHref, settingsSectionFromPath, settingsRedirectHref, registrationTabFromSearch, registrationTabHref } = await import(new URL('lib/settings-sections.ts', root).href)
-  const mapping = [[null, '/my-profile/settings'], ['account', '/my-profile/settings/account'], ['appearance', '/my-profile/settings/appearance'], ['privacy', '/my-profile/settings/privacy'], ['administration', '/my-profile/settings/admin'], ['registration', '/my-profile/settings/admin/registration'], ['secret-badges', '/my-profile/settings/admin/badges'], ['bulk-import', '/my-profile/settings/admin/bulk-importer'], ['artist-management', '/my-profile/settings/admin/artists'], ['group-management', '/my-profile/settings/admin/groups'], ['audit-log', '/my-profile/settings/admin/audit']]
+  const mapping = [[null, '/my-profile/settings'], ['account', '/my-profile/settings/account'], ['appearance', '/my-profile/settings/appearance'], ['privacy', '/my-profile/settings/privacy'], ['administration', '/my-profile/settings/admin'], ['registration', '/my-profile/settings/admin/registration'], ['secret-badges', '/my-profile/settings/admin/badges'], ['bulk-import', '/my-profile/settings/admin/bulk-importer'], ['artist-management', '/my-profile/settings/admin/artists'], ['release-management', '/my-profile/settings/admin/releases'], ['group-management', '/my-profile/settings/admin/groups'], ['audit-log', '/my-profile/settings/admin/audit']]
   for (const [id, path] of mapping) {
     assert.equal(settingsHref(id), path)
     assert.equal(settingsSectionFromPath(path), id)

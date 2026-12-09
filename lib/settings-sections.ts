@@ -7,7 +7,7 @@ export const settingsSections = [
   { id: 'appearance', label: 'Appearance', summary: 'Theme and light or dark mode' },
   { id: 'privacy', label: 'Privacy', summary: 'Expense amount visibility' },
   /** Listed for administrators only. Visibility is not authorization: every destination checks on the server. */
-  { id: 'administration', label: 'Administration', summary: 'Registration and members, secret badges, bulk import, artists, groups and the audit log', adminOnly: true },
+  { id: 'administration', label: 'Administration', summary: 'Registration and members, secret badges, bulk import, artists, releases, groups and the audit log', adminOnly: true },
 ] as const
 
 export const administrationSections = [
@@ -15,6 +15,7 @@ export const administrationSections = [
   { id: 'secret-badges', label: 'Secret badges', summary: 'Create and maintain secret artist badges.', href: '/my-profile/settings/admin/badges' },
   { id: 'bulk-import', label: 'Bulk Import', summary: 'Review and import many shows at once from a prepared package.', href: '/my-profile/settings/admin/bulk-importer' },
   { id: 'artist-management', label: 'Artist Management', summary: 'Find, link and tidy every artist, and control release tracking.', href: '/my-profile/settings/admin/artists' },
+  { id: 'release-management', label: 'Release Management', summary: 'Link releases to Apple Music and control automatic matching.', href: '/my-profile/settings/admin/releases' },
   { id: 'group-management', label: 'Group Management', summary: 'Review tour, festival and other groups, and remove the ones you no longer need.', href: '/my-profile/settings/admin/groups' },
   { id: 'audit-log', label: 'Audit log', summary: 'See who changed shows, lineups, groups, artists and venues.', href: '/my-profile/settings/admin/audit' },
 ] as const

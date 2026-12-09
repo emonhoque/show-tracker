@@ -29,6 +29,7 @@ const stubs = {
   '@/components/ui/badge': `import { createElement } from ${reactUrl}
     export const Badge = ({ children }) => createElement('span', null, children)`,
   '@/components/SpotifyIcon': 'export const SpotifyIcon = () => null',
+  '@/components/AppleMusicIcon': 'export const AppleMusicIcon = () => null',
   '@/components/SpotifyArtistDetail': 'export const SpotifyArtistDetail = () => null',
   '@/lib/auth/account': 'export const getAccountIdentity = async () => globalThis.maint15Member',
 }

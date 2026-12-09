@@ -976,8 +976,9 @@ test('20E surfaces: the artist page and the Music page show Apple Music only for
   assert.match(tracked, /isAppleMusicArtistUrl\(artist\.apple_music_url\) && \(/)
   assert.match(tracked, /aria-label=\{`Open \$\{artist\.artist_name\} on Apple Music`\}/)
   assert.match(source('app/music/music.css'), /\.music-apple-action[\s\S]*color: var\(--foreground\)/, 'contrast comes from the theme text colour')
-  for (const untouched of ['components/ReleaseCard.tsx', 'components/ShowLineup.tsx', 'components/SpotifyArtistDetail.tsx']) {
-    assert.doesNotMatch(source(untouched), /apple/i, `${untouched} has no Apple Music link (no Apple Music release integration, and a lineup chip opens the artist page)`)
+  // MAINT-21 added Apple Music release links to ReleaseCard (tests/maint21.test.mjs); lineups and the Spotify view stay without.
+  for (const untouched of ['components/ShowLineup.tsx', 'components/SpotifyArtistDetail.tsx']) {
+    assert.doesNotMatch(source(untouched), /apple/i, `${untouched} has no Apple Music link (a lineup chip opens the artist page)`)
   }
 })
 

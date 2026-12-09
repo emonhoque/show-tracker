@@ -124,6 +124,13 @@ export interface Release {
   created_at: string
   /** Each credited artist and where its name leads (MAINT-15 part D), resolved by the server from exact Spotify IDs. */
   credits?: ReleaseCredit[]
+  /**
+   * MAINT-21 (MIG-051): the optional Apple Music release (album, single or EP, or one song on it). All three or none; a
+   * release without them is complete. Absent on rows read before MIG-051 is applied.
+   */
+  apple_music_id?: string | null
+  apple_music_url?: string | null
+  apple_music_kind?: 'album' | 'song' | null
 }
 
 /**

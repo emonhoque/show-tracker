@@ -243,18 +243,24 @@ export function recentBadgesFrom(awards: readonly Award[], watermark: { through:
 
 const releaseColumns =
   'id, artist_id, spotify_id, name, release_type, release_date, spotify_url, image_url, total_tracks, artists, created_at'
+/** MAINT-21 (MIG-051): the optional Apple Music link. */
+const appleReleaseColumns = 'apple_music_id, apple_music_url, apple_music_kind'
 
 /** The community catalog's newest releases, within the same 13-week window as the Music page. */
 export async function fetchRecentReleases(db: Db, now: Date): Promise<Release[]> {
   const cutoff = new Date(now)
   cutoff.setDate(cutoff.getDate() - NEW_MUSIC_WINDOW_WEEKS * 7)
-  const result = await db.from('releases')
-    .select(releaseColumns)
+  const read = (columns: string) => db.from('releases')
+    .select(columns)
     .gte('release_date', cutoff.toISOString().split('T')[0])
     .order('release_date', { ascending: false })
     .order('id', { ascending: true })
     .limit(NEW_MUSIC_COUNT)
     .overrideTypes<Release[], { merge: false }>()
+  let result = await read(`${releaseColumns}, ${appleReleaseColumns}`)
+  // Apple Music is never blocking (MAINT-21): where the Apple Music columns do not exist yet (code deployed before MIG-051),
+  // New Music is read exactly as before, without Apple Music links.
+  if (result.error?.code === '42703') result = await read(releaseColumns)
   // Each credited artist links on its own (MAINT-15 part D).
   return withReleaseCredits(db, must(result))
 }

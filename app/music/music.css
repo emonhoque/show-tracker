@@ -48,7 +48,8 @@
   color: var(--palette-success);
 }
 
-/* MAINT-20: the Apple Music profile link takes the text colour so it keeps its contrast in every theme. */
+/* MAINT-20: the Apple Music profile link takes the text colour so it keeps its contrast in every theme. MAINT-21 uses the
+   same treatment for release links. */
 .music-apple-action,
 .music-apple-action:hover {
   color: var(--foreground);
@@ -103,6 +104,13 @@
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
+}
+
+/* MAINT-21: the release's platform links, stacked in the action column (Spotify, then Apple Music when one is stored). */
+.release-actions {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
 }
 
 .release-art {
@@ -234,7 +242,8 @@
   .release-tiles .release-card { grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: 8px; padding: 8px; }
   .release-tiles .release-art { grid-area: 1 / 1; }
   .release-tiles .release-body { grid-area: 2 / 1; align-self: start; justify-content: flex-start; padding: 0 2px; }
-  .release-tiles .release-card > .music-spotify-action { grid-area: 1 / 1; align-self: end; justify-self: end; margin: 6px; background: var(--card); position: relative; }
+  .release-tiles .release-card > .release-actions { grid-area: 1 / 1; align-self: end; justify-self: end; display: flex; gap: 6px; margin: 6px; position: relative; }
+  .release-tiles .release-actions > .music-icon-action { background: var(--card); }
   .release-tiles .release-title { font-size: 0.9375rem; }
   .release-tiles .release-meta { margin-top: 2px; font-size: 0.75rem; gap: 4px 6px; }
 

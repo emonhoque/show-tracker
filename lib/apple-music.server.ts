@@ -2,6 +2,9 @@ import 'server-only'
 import {
   isAppleMusicArtistId, parseAppleResults, type AppleMusicCandidate, type AppleSearchKind,
 } from '@/lib/apple-music'
+import {
+  parseAppleReleaseResults, type AppleReleaseCandidate, type AppleReleaseKind, type AppleReleaseQuery,
+} from '@/lib/apple-music-release'
 
 // MAINT-20: the only code that calls Apple. Two fixed endpoints of the public iTunes Search API (no key, no account, no
 // cost). Every outbound request first claims a slot from the shared per-minute budget in the database
@@ -19,13 +22,21 @@ export const APPLE_SERVER = {
   cacheMs: 24 * 60 * 60 * 1000,
   cacheEntries: 500,
   limit: 10,
+  /** Results per release search (MAINT-21): enough for an artist's versions of one title. */
+  releaseLimit: 25,
 } as const
 
 export type AppleFailure = { ok: false; status: 429 | 502 | 503; error: string; retry_after?: number }
 export type AppleResult<T> = { ok: true; value: T; cached: boolean } | AppleFailure
 
+/**
+ * Who is asking: an administrator waiting on the answer (interactive), the artist bulk match (bulk), or the scheduled
+ * release matching (background, MAINT-21). The budget gives each a share of the same 15 requests a minute (MIG-051).
+ */
+export type AppleRequestKind = AppleSearchKind | 'background'
+
 /** Seconds to wait before the request may be sent, 0 to send it now, or null when the budget cannot be consulted. */
-export type ClaimSlot = (kind: AppleSearchKind | 'penalty') => Promise<number | null>
+export type ClaimSlot = (kind: AppleRequestKind | 'penalty') => Promise<number | null>
 
 interface Deps {
   fetch?: typeof fetch
@@ -56,7 +67,7 @@ export function createAppleMusicClient(deps: Deps = {}) {
   }
 
   /** One outbound request: claim a slot, send it, classify the answer. A retry claims its own slot. */
-  async function send(url: string, kind: AppleSearchKind, claim: ClaimSlot): Promise<Raw> {
+  async function send(url: string, kind: AppleRequestKind, claim: ClaimSlot): Promise<Raw> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const wait = await claim(kind)
       if (wait === null) return { ok: false, status: 503, error: 'Apple Music search is not available right now.' }
@@ -91,8 +102,9 @@ export function createAppleMusicClient(deps: Deps = {}) {
     return { ok: false, status: 502, error: UNAVAILABLE }
   }
 
-  async function get(url: string, kind: AppleSearchKind, claim: ClaimSlot): Promise<{ raw: Raw; cached: boolean }> {
-    const hit = cache.get(url)
+  /** `fresh` skips the stored answer (a daily retry must see what Apple holds today); a request in flight is still shared. */
+  async function get(url: string, kind: AppleRequestKind, claim: ClaimSlot, fresh = false): Promise<{ raw: Raw; cached: boolean }> {
+    const hit = fresh ? undefined : cache.get(url)
     if (hit && now() - hit.at < APPLE_SERVER.cacheMs) return { raw: { ok: true, body: hit.body }, cached: true }
     const running = inflight.get(url)
     if (running) return { raw: await running, cached: true }
@@ -132,17 +144,75 @@ export function createAppleMusicClient(deps: Deps = {}) {
       if (!candidates) return { ok: false, status: 502, error: UNAVAILABLE }
       return { ok: true, value: candidates.find((candidate) => candidate.id === id) ?? null, cached }
     },
+
+    /**
+     * MAINT-21: release candidates for one query of the matching engine. A catalog query is Apple's lookup of a linked
+     * artist's albums, singles and EPs (newest first, up to 200); a search query is Apple's song or album search. US
+     * storefront. Only the fixed endpoints; the term is a query parameter.
+     */
+    async releaseQuery(query: AppleReleaseQuery, kind: AppleRequestKind, claim: ClaimSlot, options: { fresh?: boolean } = {}): Promise<AppleResult<AppleReleaseCandidate[]>> {
+      let url: URL
+      if (query.type === 'catalog') {
+        if (!isAppleMusicArtistId(query.artistId)) return { ok: true, value: [], cached: true }
+        url = new URL(LOOKUP_URL)
+        url.search = new URLSearchParams({ id: query.artistId, entity: 'album', limit: '200', sort: 'recent', country: 'US' }).toString()
+      } else {
+        const term = query.term.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100)
+        if (!term) return { ok: true, value: [], cached: true }
+        url = new URL(SEARCH_URL)
+        url.search = new URLSearchParams({ term, media: 'music', entity: query.entity, country: 'US', limit: String(APPLE_SERVER.releaseLimit) }).toString()
+      }
+      const { raw, cached } = await get(url.toString(), kind, claim, options.fresh === true)
+      if (!raw.ok) return raw
+      const candidates = parseAppleReleaseResults(raw.body)
+      if (!candidates) return { ok: false, status: 502, error: UNAVAILABLE }
+      return { ok: true, value: candidates, cached }
+    },
+
+    /**
+     * MAINT-21: the album, single, EP or song Apple holds for an identifier in a storefront, or null when Apple has no such
+     * release of that kind (an artist, a playlist, an unknown number). The verification every manually chosen or pasted
+     * release link gets before it is stored.
+     */
+    async lookupRelease(id: string, kind: AppleReleaseKind, storefront: string, claim: ClaimSlot): Promise<AppleResult<AppleReleaseCandidate | null>> {
+      if (!isAppleMusicArtistId(id) || !/^[a-z]{2}$/.test(storefront)) return { ok: true, value: null, cached: true }
+      const url = new URL(LOOKUP_URL)
+      url.search = new URLSearchParams({ id, country: storefront }).toString()
+      const { raw, cached } = await get(url.toString(), 'interactive', claim)
+      if (!raw.ok) return raw
+      const candidates = parseAppleReleaseResults(raw.body)
+      if (!candidates) return { ok: false, status: 502, error: UNAVAILABLE }
+      return { ok: true, value: candidates.find((candidate) => candidate.kind === kind && candidate.id === id) ?? null, cached }
+    },
   }
 }
 
 const shared = createAppleMusicClient()
 export const searchAppleArtists = shared.searchArtists
 export const lookupAppleArtist = shared.lookupArtist
+export const queryAppleReleases = shared.releaseQuery
+export const lookupAppleRelease = shared.lookupRelease
+export type AppleMusicClient = ReturnType<typeof createAppleMusicClient>
 
 /** The budget claim for one request, through the administrator's own session (the function checks the administrator). */
 export function claimThrough(supabase: { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { code?: string } | null }> }): ClaimSlot {
   return async (kind) => {
     const { data, error } = await supabase.rpc('claim_apple_music_request', { p_kind: kind })
+    if (error) {
+      console.error('Apple Music request budget unavailable:', error.code ?? 'unknown')
+      return null
+    }
+    return typeof data === 'number' && Number.isFinite(data) && data >= 0 ? data : null
+  }
+}
+
+/**
+ * MAINT-21: the budget claim for the release-matching worker, through the service role (the worker has no session; the
+ * function is granted to the service role only and accepts background and penalty claims only).
+ */
+export function claimForWorker(supabase: { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { code?: string } | null }> }): ClaimSlot {
+  return async (kind) => {
+    const { data, error } = await supabase.rpc('claim_apple_music_worker_request', { p_kind: kind === 'penalty' ? 'penalty' : 'background' })
     if (error) {
       console.error('Apple Music request budget unavailable:', error.code ?? 'unknown')
       return null

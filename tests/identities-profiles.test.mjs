@@ -463,6 +463,9 @@ test('E3: secret-key use is confined to the documented files', () => {
     'app/api/shows/[id]/route.ts', 'app/api/badges/admin/revocation/route.ts', 'app/api/badges/admin/reactivation/route.ts', 'app/api/invitations/admin/route.ts', 'app/api/invitations/admin/[id]/route.ts',
     'app/api/invitations/admin/[id]/legacy-identities/route.ts',
     'app/api/invitations/admin/[id]/legacy-identities/[legacyIdentityId]/route.ts', 'app/api/legacy-identities/admin/route.ts',
+    // MAINT-21 (MIG-051): the release-matching worker functions are service-role only; created after the cron secret, or
+    // after the administrator check for "Run a batch now".
+    'app/api/cron/apple-music-releases/route.ts', 'app/api/releases/apple-music/matching/route.ts',
   ])
   const walk = (dir, prefix) => readdirSync(dir).flatMap((name) => {
     const path = new URL(name, dir)

@@ -22,6 +22,7 @@ const KIND: Record<AuditKind, { label: string; variant: 'success' | 'neutral' | 
 }
 const RECORD_NOUN = {
   show: 'show', lineup: 'show', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge', badge_backfill: 'backfill', show_import: 'import',
+  release: 'release', release_matching: 'setting',
 } as const
 
 export interface AuditRecordRef { id: string; label: string }

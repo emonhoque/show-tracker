@@ -7,8 +7,10 @@ import { format, parseISO } from 'date-fns'
 import { ChevronDown, Music } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { ImageModal } from '@/components/ImageModal'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
+import { appleReleaseLinkMatches } from '@/lib/apple-music-release'
 import { releaseCredits } from '@/lib/release-catalog'
 import { artistPath, spotifyArtistPath } from '@/lib/entities'
 import type { Release, ReleaseCredit } from '@/lib/types'
@@ -20,6 +22,9 @@ const NO_RECORDS = new Map<string, { id: string; slug: string | null }>()
  * application on its own: the artist's profile, else the Spotify artist view (DEC-272), else nowhere; on an artist's own
  * page (`currentArtistId`, or `currentSpotifyId` on the Spotify view) that artist's name is plain text. On those pages the
  * card can expand its tracklist (`showTracklist`), fetched from Spotify on demand through the server.
+ * MAINT-21 (21G): a stored Apple Music link adds a second icon-only action beside Spotify. It is read from the release row
+ * only (never a live Apple request), and a release without one shows exactly what it showed before: no placeholder, no
+ * status. Apple Music is an optional extra and never blocks or changes anything else on the card.
  */
 export function ReleaseCard({
   release,
@@ -38,6 +43,8 @@ export function ReleaseCard({
   // Credits come resolved from the server; without them, the stored credits still open the Spotify artist view.
   const credits = release.credits ?? releaseCredits(release, NO_RECORDS)
   const releaseType = release.release_type === 'ep' ? 'EP' : release.release_type
+  // Shown only when the stored link, its kind and its identifier agree (the same rule the database enforces).
+  const apple = appleReleaseLinkMatches(release.apple_music_url, release.apple_music_id, release.apple_music_kind) ? release.apple_music_url as string : null
   const imageSizes = layout === 'tile'
     ? '(min-width: 760px) 240px, (max-width: 359px) 56px, 64px'
     : '(min-width: 1240px) 84px, (min-width: 760px) 80px, (max-width: 359px) 56px, 64px'
@@ -94,12 +101,23 @@ export function ReleaseCard({
         </div>
       </div>
 
-      {release.spotify_url && (
-        <ActionButton asChild iconOnly className="music-icon-action music-spotify-action">
-          <a href={release.spotify_url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${release.name} on Spotify`}>
-            <SpotifyIcon />
-          </a>
-        </ActionButton>
+      {(release.spotify_url || apple) && (
+        <div className="release-actions">
+          {release.spotify_url && (
+            <ActionButton asChild iconOnly className="music-icon-action music-spotify-action">
+              <a href={release.spotify_url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${release.name} on Spotify`} title="Open on Spotify">
+                <SpotifyIcon />
+              </a>
+            </ActionButton>
+          )}
+          {apple && (
+            <ActionButton asChild iconOnly className="music-icon-action music-apple-action">
+              <a href={apple} target="_blank" rel="noopener noreferrer" aria-label={`Open ${release.name} on Apple Music`} title="Open on Apple Music">
+                <AppleMusicIcon />
+              </a>
+            </ActionButton>
+          )}
+        </div>
       )}
       {showTracklist && <ReleaseTracklist release={release} />}
     </article>
