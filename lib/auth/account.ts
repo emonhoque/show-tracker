@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchProfile } from '@/lib/dashboard/queries'
 import { readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
+import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 export interface AccountIdentity {
@@ -19,7 +20,7 @@ async function signedInMember(): Promise<{ supabase: SupabaseClient; userId: str
   const supabase = await createSupabaseServerClient()
   const { data } = await supabase.auth.getClaims()
   const claims = data?.claims
-  if (!claims?.sub || claims.is_anonymous === true) return null
+  if (!claims?.sub || claims.is_anonymous === true || !hasPrimaryCredential(claims)) return null
   return { supabase, userId: claims.sub }
 }
 

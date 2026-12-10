@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { cookies } from 'next/headers'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { safeNextPath } from '@/lib/auth/redirect'
+import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
 import { profileSetupDestination } from '@/lib/auth/onboarding'
 import { oauthFailureNotice } from '@/lib/auth/registration'
@@ -20,6 +21,15 @@ export async function GET(request: NextRequest) {
     const supabase = await createSupabaseServerClient()
     const { data, error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error && data.user) {
+      // A code that did not come from a provider sign-in (an email link sent through the PKCE flow) is not a sign-in
+      // (AUTH-D02): refuse it rather than keep a link session as an ordinary one.
+      const { data: claims } = await supabase.auth.getClaims()
+      if (!hasPrimaryCredential(claims?.claims)) {
+        await supabase.auth.signOut({ scope: 'local' })
+        const loginUrl = new URL('/auth/login', origin)
+        loginUrl.searchParams.set('error', 'auth_callback_failed')
+        return NextResponse.redirect(loginUrl)
+      }
       if (data.user.email && data.user.email_confirmed_at) {
         await claimLegacyIdentities(supabase)
         return NextResponse.redirect(new URL(profileSetupDestination(data.user, next), origin))

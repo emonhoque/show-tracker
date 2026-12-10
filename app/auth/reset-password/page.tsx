@@ -2,13 +2,14 @@ import Link from 'next/link'
 import { Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatePanel } from '@/components/ui/state-panel'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getRecoverySession } from '@/lib/supabase/link-session'
 import { AuthForm } from '../AuthForm'
 import { AuthScreen } from '../AuthScreen'
 
 export default async function ResetPassword() {
-  const { user } = await getAuthenticatedUser()
-  if (user) return <AuthForm mode="reset" signedIn />
+  // Only a live recovery session (opened from the reset email) sees the form; an ordinary signed-in session does not.
+  const { user } = await getRecoverySession()
+  if (user) return <AuthForm mode="reset" />
 
   return (
     <AuthScreen title="Open your reset email" description="Follow the link in your email to choose a new password.">

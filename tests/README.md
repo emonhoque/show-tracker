@@ -43,6 +43,7 @@ directories changed (WP-01, DEC-336).
 tests/
   README.md                          this guide
   achievements/    (1 suite)         catalogue, eligibility rules, presentation
+  auth/            (2)               link sessions are not sign-ins: the session-kind rule (TypeScript and SQL parity) and the recovery boundary guards (AUTH-D01 to D05)
   administration/  (3)               audit log route, Bulk Import (package, review, routes, paste)
   community/       (3)               member routes and RSVPs, artist/venue identities and profiles, the introduction
   infrastructure/  (7)               safety nets: environment, Supabase and Blob guards, migrations, CI, the PGlite adapter, the cron boundary
@@ -53,7 +54,7 @@ tests/
   db/                                database verification (below)
     baseline.test.mjs                the one test that applies the migrations to PGlite and runs ~1,680 checks
     features/    (10 modules)        checks for one feature, called by baseline
-    milestones/  (7 modules)         checks recorded per milestone (MAINT-15, MAINT-18 to MAINT-22, WP-02 and G-07a), called by baseline
+    milestones/  (8 modules)         checks recorded per milestone (MAINT-15, MAINT-18 to MAINT-22, WP-02 and G-07a, the MIG-056 session gate), called by baseline
   helpers/                           reusable code only; nothing here asserts a requirement
     env/                             the fail-closed environment: test-env-guard (preloaded), test-env-policy (the rules)
     app/                             loading application TypeScript and sending a request through the real proxy

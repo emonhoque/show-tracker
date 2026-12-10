@@ -715,10 +715,10 @@ test('MAINT-15: a festival filters its past shows to the ones I went to, day by 
 // MAINT-15 (DEC-275): signed-in members are sent Home from sign-in, so recovery pages offer Home, not "sign in".
 test('MAINT-15: the password recovery pages name where their way back leads', async (t) => {
   const { renderToStaticMarkup } = await import('react-dom/server')
-  t.after(() => { delete globalThis.routeStatesUser })
+  t.after(() => { delete globalThis.routeStatesUser; delete globalThis.routeStatesRecovery })
   const render = async (path, props) => renderToStaticMarkup(await (await import(new URL(path, root).href)).default(props ?? {}))
   const recovery = () => ({ searchParams: Promise.resolve({ purpose: 'recovery' }) })
-  const pages = [['app/auth/forgot-password/page.tsx'], ['app/auth/reset-password/page.tsx'], ['app/auth/verify-email/page.tsx', recovery]]
+  const pages = [['app/auth/forgot-password/page.tsx'], ['app/auth/verify-email/page.tsx', recovery]]
   for (const [path, props] of pages) {
     globalThis.routeStatesUser = { id: 'fixture-member' }
     const member = await render(path, props?.())
@@ -729,4 +729,16 @@ test('MAINT-15: the password recovery pages name where their way back leads', as
     assert.match(guest, /<a[^>]*href="\/auth\/login"[^>]*>.*?Back to sign in<\/a>/, path)
     assert.doesNotMatch(guest, /Back to Home/, path)
   }
+  // The reset page only ever leads back to sign in (AUTH-D02): with a recovery session its form carries a Back to sign in control that
+  // ends the recovery, and without one it says to open the email. An ordinary signed-in member is not offered the form and no Home link.
+  const reset = 'app/auth/reset-password/page.tsx'
+  globalThis.routeStatesUser = { id: 'fixture-member' }
+  globalThis.routeStatesRecovery = { id: 'fixture-member' }
+  const withRecovery = await render(reset)
+  assert.match(withRecovery, /Back to sign in/)
+  assert.doesNotMatch(withRecovery, /Back to Home/)
+  globalThis.routeStatesRecovery = null
+  const memberOnly = await render(reset)
+  assert.match(memberOnly, /<a[^>]*href="\/auth\/login"[^>]*>.*?Back to sign in<\/a>/)
+  assert.doesNotMatch(memberOnly, /Back to Home|Save password/)
 })

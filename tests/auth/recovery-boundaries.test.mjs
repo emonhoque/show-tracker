@@ -1,0 +1,92 @@
+// Structural guards for the password recovery design (AUTH-D01 to AUTH-D05, Phase 9 parallel A). The behaviour is proved against
+// the real Auth server by tests/local-auth/recovery-lifecycle.mjs; these keep the design from drifting in ways only a reader
+// would notice: where sessions are created, which cookie a link session may use, and what the reset form offers.
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import test from 'node:test'
+
+const root = new URL('../../', import.meta.url)
+const read = (path) => readFileSync(new URL(path, root), 'utf8').replace(/\r\n/g, '\n')
+const walk = (dir) => readdirSync(new URL(dir, root)).flatMap((name) => {
+  const rel = join(dir, name).replaceAll('\\', '/')
+  return statSync(new URL(rel, root)).isDirectory() ? walk(rel) : [rel]
+}).filter((path) => /\.(ts|tsx)$/.test(path))
+const sources = [...walk('app'), ...walk('lib'), ...walk('components'), 'proxy.ts']
+
+test('only the email-link route and the OAuth callback turn a link or code into a session', () => {
+  const minting = /\.(verifyOtp|exchangeCodeForSession|setSession|signInWithOtp|signInWithIdToken|signInAnonymously)\(/
+  const hits = sources.filter((path) => minting.test(read(path)))
+  assert.deepEqual(hits.sort(), ['app/auth/callback/route.ts', 'app/auth/confirm/route.ts'])
+})
+
+test('a password is changed only by the reset action, from a recovery session', () => {
+  const hits = sources.filter((path) => /updateUser\(\s*\{\s*password/.test(read(path)))
+  assert.deepEqual(hits, ['app/auth/actions.ts'])
+  const actions = read('app/auth/actions.ts')
+  const reset = actions.slice(actions.indexOf('export async function resetPassword'), actions.indexOf('export async function cancelRecovery'))
+  assert.match(reset, /getRecoverySession\(\)/)
+  assert.doesNotMatch(reset, /getAuthenticatedUser|createSupabaseServerClient/)
+  assert.match(reset, /signOut\(\{ scope: 'local' \}\)/, 'the recovery session is ended when the reset completes')
+  assert.match(reset, /redirect\('\/auth\/login\?notice=password_updated'\)/, 'a completed reset returns to sign-in, never to the application')
+  assert.doesNotMatch(reset, /profileSetupDestination|withUsernameStep|claimLegacyIdentities/, 'a reset claims and onboards nothing')
+})
+
+test('the email-link route keeps link sessions out of the ordinary cookie and never claims or onboards', () => {
+  const route = read('app/auth/confirm/route.ts')
+  assert.doesNotMatch(route, /createSupabaseServerClient|getAuthenticatedUser/, 'it does not use the ordinary session client')
+  assert.doesNotMatch(route, /claimLegacyIdentities|profileSetupDestination/, 'a link is not a sign-in: no claims, no onboarding')
+  assert.match(route, /createRecoveryClient\(\)/)
+  assert.match(route, /createLinkOnlyClient\(\)/)
+  assert.match(route, /isLinkOnlySession/)
+  assert.match(route, /ALLOWED_TYPES: readonly EmailOtpType\[\] = \['signup', 'email', 'recovery', 'email_change'\]/)
+})
+
+test('the OAuth callback refuses a session without a primary credential before it claims anything', () => {
+  const route = read('app/auth/callback/route.ts')
+  assert.ok(route.indexOf('hasPrimaryCredential') > 0 && route.indexOf('hasPrimaryCredential(') < route.indexOf('claimLegacyIdentities(supabase)'))
+})
+
+test('the recovery cookie is its own name, httpOnly, short lived and scoped to the reset page', () => {
+  const linkModule = read('lib/supabase/link-session.ts')
+  assert.match(linkModule, /RECOVERY_COOKIE = 'st-recovery'/)
+  assert.match(linkModule, /RECOVERY_PATH = '\/auth\/reset-password'/)
+  assert.match(linkModule, /RECOVERY_MAX_AGE_SECONDS = 30 \* 60/)
+  assert.match(linkModule, /httpOnly: true/)
+  assert.match(linkModule, /sameSite: 'lax'/)
+  assert.doesNotMatch(linkModule, /createSupabaseServerClient/)
+  // The ssr library forces its own 400-day maxAge, so the module must set the lifetime itself (found by the real-Auth suite, LR-90b).
+  assert.match(linkModule, /maxAge: RECOVERY_MAX_AGE_SECONDS/)
+})
+
+test('the session check trusts only an ordinary sign-in in the proxy, server code and the account shell', () => {
+  assert.match(read('lib/supabase/proxy.ts'), /isAuthenticated = [^\n]*hasPrimaryCredential\(claims\)/)
+  const server = read('lib/supabase/server.ts')
+  assert.match(server, /hasPrimaryCredential\(claims\.claims\)/)
+  assert.match(read('lib/auth/account.ts'), /hasPrimaryCredential\(claims\)/)
+})
+
+test('the reset page shows the form only for a recovery session and the form offers no way Home', () => {
+  const page = read('app/auth/reset-password/page.tsx')
+  assert.match(page, /getRecoverySession\(\)/)
+  assert.doesNotMatch(page, /getAuthenticatedUser/)
+  const form = read('app/auth/AuthForm.tsx')
+  assert.match(form, /mode === 'reset' && \(\s*\/\/[^\n]*\n\s*<form action=\{cancelRecovery\}>/, 'Back on the reset form ends the recovery session')
+  assert.match(form, /mode !== 'login' && mode !== 'reset' && \(/, 'the plain Back link is not offered on the reset form')
+  assert.doesNotMatch(page, /signedIn/)
+})
+
+test('the login page names the completed step and every notice it can be sent', () => {
+  const login = read('app/auth/login/page.tsx')
+  for (const key of ['password_updated', 'email_confirmed', 'email_changed']) assert.match(login, new RegExp(key))
+  const confirm = read('app/auth/confirm/route.ts')
+  for (const key of ['email_confirmed', 'email_changed']) assert.match(confirm, new RegExp(key))
+  assert.match(read('app/auth/actions.ts'), /notice=password_updated/)
+})
+
+test('a reset form failure says what to change, not what the server said', () => {
+  const actions = read('app/auth/actions.ts')
+  assert.match(actions, /same_password/)
+  assert.match(actions, /weak_password/)
+  assert.doesNotMatch(actions, /error\.message/, 'no Auth error text reaches the page')
+})

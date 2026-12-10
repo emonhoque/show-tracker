@@ -4,6 +4,7 @@ import { getSupabasePublicEnv } from './env'
 import { assertV2SupabaseEnv } from './project-guard'
 import { isGuestOnlyRequest, isPublicPath, isUiKitPath } from './public-paths'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
+import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { appearanceCookie, appearanceCookieName, parseAppearanceCookie } from '@/lib/theme-registry'
 import {
   PROFILE_SETUP_PATH, USERNAME_GATE_COOKIE, USERNAME_ONBOARDING_PATH, isProfileSetupComplete, isUsernameGatedRequest,
@@ -48,7 +49,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // Do not run code between client creation and getClaims().
   const { data } = await supabase.auth.getClaims()
   const claims = data?.claims
-  const isAuthenticated = Boolean(claims?.sub) && claims?.is_anonymous !== true
+  // An ordinary member session is a password or OAuth sign-in. A session an email link created (password recovery,
+  // confirmation, magic link) is not one, whatever else it holds, so it reaches nothing here (AUTH-D02).
+  const isAuthenticated = Boolean(claims?.sub) && claims?.is_anonymous !== true && hasPrimaryCredential(claims)
 
   if (!isAuthenticated && !isPublicPath(pathname)) {
     if (pathname.startsWith('/api/')) {

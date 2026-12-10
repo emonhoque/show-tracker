@@ -65,6 +65,8 @@ const stubs = {
   '@/app/auth/actions': 'export const signOut = async () => {}',
   // Only the Registration Settings server-render test uses these.
   '@/lib/admin': 'export const requireAdmin = async () => globalThis.routeStatesAccess ?? ({ ok: true, userId: "fixture-admin" })',
+  // The reset page reads the isolated recovery session, not the ordinary one (AUTH-D02).
+  '@/lib/supabase/link-session': 'export const getRecoverySession = async () => ({ user: globalThis.routeStatesRecovery ?? null })',
   '@/lib/supabase/server': 'const supabase = { rpc: async (name, args) => globalThis.routeStatesRpc(name, args) }; export const getAuthenticatedUser = async () => ({ supabase, user: globalThis.routeStatesUser ?? null }); export const createSupabaseServerClient = async () => supabase',
 }
 
@@ -83,7 +85,7 @@ registerHooks({
     if (stubbed) return stubbed
     // The authentication form's server actions: only their identity matters when it renders.
     if (specifier === './actions' && context.parentURL?.endsWith('/app/auth/AuthForm.tsx')) {
-      return stubResolution({ actions: 'export const forgotPassword = async () => "", login = forgotPassword, resetPassword = forgotPassword, signup = forgotPassword, startOAuth = forgotPassword' }, 'actions')
+      return stubResolution({ actions: 'export const forgotPassword = async () => "", login = forgotPassword, resetPassword = forgotPassword, cancelRecovery = forgotPassword, signup = forgotPassword, startOAuth = forgotPassword' }, 'actions')
     }
     if (specifier.endsWith('.css')) return { shortCircuit: true, url: 'data:text/javascript,' }
     if (specifier.startsWith('@/')) return next(withExtension(new URL(specifier.slice(2), root).href), context)

@@ -13,9 +13,17 @@ const messages: Record<string, string> = {
   auth_callback_failed: 'Sign-in could not be completed. Try again.',
 }
 
+const successes: Record<string, string> = {
+  password_updated: 'Your password has been updated. Sign in with your new password.',
+  email_confirmed: 'Your email address is confirmed. Sign in to continue.',
+  email_changed: 'Your email address has been updated. Sign in with it to continue.',
+  email_change_pending: 'Confirmed. Open the confirmation link sent to your other address to finish changing your email.',
+}
+
 export default async function Login({ searchParams }: PageProps<'/auth/login'>) {
-  const [{ next, error }, registrationMode] = await Promise.all([searchParams, getRegistrationMode()])
+  const [{ next, error, notice }, registrationMode] = await Promise.all([searchParams, getRegistrationMode()])
   return <AuthForm mode="login" next={safeNextPath(typeof next === 'string' ? next : null)}
     registrationMode={registrationMode}
+    success={typeof notice === 'string' && Object.hasOwn(successes, notice) ? successes[notice] : undefined}
     notice={typeof error === 'string' && Object.hasOwn(messages, error) ? messages[error] : undefined} />
 }

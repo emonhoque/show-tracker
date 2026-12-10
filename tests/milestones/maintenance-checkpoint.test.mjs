@@ -240,7 +240,7 @@ async function proxy({ path = '/shows', method = 'GET', userId = null, cookie = 
       auth: {
         getClaims: async () => {
           if (refresh) options.cookies.setAll([{ name: 'sb-refreshed', value: 'token', options: { path: '/' } }], { 'Cache-Control': 'private, no-store' })
-          return { data: userId ? { claims: { sub: userId, user_metadata: tokenSetup ? { profile_setup_complete: true } : {} } } : null }
+          return { data: userId ? { claims: { sub: userId, amr: [{ method: 'password', timestamp: 1 }], user_metadata: tokenSetup ? { profile_setup_complete: true } : {} } } : null }
         },
         getUser: async () => {
           getUserCalls += 1
