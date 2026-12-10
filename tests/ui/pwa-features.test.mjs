@@ -291,6 +291,45 @@ test('an overlay or menu opening during a gesture ends the pull', async () => {
   })
 })
 
+test('a state change after the final touchmove and before touchend cancels the refresh: an overlay opens, or the page leaves the top', async () => {
+  let refreshes = 0
+  await withView({}, async (view) => {
+    await view.render(() => { refreshes += 1 })
+    const doc = view.window.document
+    // A pull that clearly passes the threshold, with no further move after the change.
+    const pastThreshold = async (change) => {
+      await view.touch('touchstart', 100)
+      const move = await view.touch('touchmove', 260)
+      assert.equal(move.defaultPrevented, true, 'the pull was claimed')
+      assert.ok(view.pulled().pullDistance >= 80, 'and is past the threshold')
+      const undo = change()
+      await view.touch('touchend', 260)
+      undo?.()
+    }
+    for (const attributes of [{ role: 'dialog', 'data-state': 'open' }, { role: 'menu', 'data-state': 'open' }, { role: 'listbox', 'data-state': 'open' }, { 'aria-modal': 'true' }]) {
+      await pastThreshold(() => {
+        const overlay = doc.createElement('div')
+        for (const [k, v] of Object.entries(attributes)) overlay.setAttribute(k, v)
+        doc.body.append(overlay)
+        return () => overlay.remove()
+      })
+      assert.equal(refreshes, 0, `an overlay (${JSON.stringify(attributes)}) opened before touchend: no refresh`)
+      assert.equal(view.pulled().isRefreshing, false)
+      assert.equal(view.pulled().isPulling, false)
+      assert.equal(view.pulled().pullDistance, 0, 'the indicator is reset')
+    }
+    await pastThreshold(() => { view.window.scrollY = 40; return () => { view.window.scrollY = 0 } })
+    assert.equal(refreshes, 0, 'the page left its top position before touchend: no refresh')
+    assert.equal(view.pulled().isRefreshing, false)
+    assert.equal(view.pulled().pullDistance, 0)
+    // The gesture machinery is not wedged: a clean pull afterwards refreshes exactly once.
+    await view.touch('touchstart', 100)
+    await view.touch('touchmove', 260)
+    await view.touch('touchend', 260)
+    assert.equal(refreshes, 1)
+  })
+})
+
 test('header interactions: a tap on a header control is untouched, and nothing refreshes', async () => {
   let refreshes = 0
   await withView({}, async (view) => {

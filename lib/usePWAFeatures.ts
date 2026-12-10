@@ -148,7 +148,10 @@ export function usePWAFeatures(onRefresh?: () => void) {
       const wasPulling = phase === 'pulling'
       phase = 'idle'
       if (!wasPulling) return
-      const reached = distance >= pullThreshold
+      // The checks made on every move are repeated at the end: an overlay can open, or the page can leave its top position,
+      // after the final touchmove and before the finger lifts. Then there is no pull to complete.
+      const stillAtTop = window.scrollY <= 0 && !document.querySelector(openOverlaySelector)
+      const reached = stillAtTop && distance >= pullThreshold
       const refresh = onRefreshRef.current
       if (reached && refresh && !refreshing) {
         refreshing = true

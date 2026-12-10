@@ -411,6 +411,17 @@ export async function recoveryLifecycle(ctx) {
   rec('LR-102a', 'refreshing a recovery token (twice) keeps its method as email-link only, and the refreshed token is still refused everywhere',
     refreshed1.status === 200 && refreshed2.status === 200 && ['otp'].every((m) => methods(refreshed2.json.access_token).includes(m)) && !methods(refreshed2.json.access_token).some((m) => m === 'password' || m === 'oauth') &&
     afterRefresh.status >= 400 && claimAfterRefresh.json?.status === 'not_authenticated', JSON.stringify(methods(refreshed2.json?.access_token ?? 'e30.e30.x')))
+  // The application boundary, not only the database: the refreshed token, presented as an ordinary session cookie (the strongest
+  // thing a holder of the token could try), is no member to the real proxy, to getAuthenticatedUser or to a protected API route.
+  const wRefreshed = new Browser()
+  wRefreshed.store(ordinaryCookie, 'base64-' + Buffer.from(JSON.stringify(refreshed2.json)).toString('base64url'), { path: '/' })
+  const refreshedHome = await request(wRefreshed, 'GET', '/')
+  const refreshedApi = await request(wRefreshed, 'GET', '/api/profile', profileRoute)
+  stand(wRefreshed, '/')
+  const refreshedUser = await serverLib.getAuthenticatedUser()
+  rec('LR-102c', 'the refreshed recovery token, presented as an ordinary session cookie, is no member to the application: the proxy sends Home to sign in, a protected API route answers 401, and getAuthenticatedUser is null',
+    refreshed2.status === 200 && refreshedHome.gated && refreshedHome.status === 307 && /^\/auth\/login/.test(refreshedHome.location) && refreshedApi.status === 401 && refreshedUser.user === null,
+    `home ${refreshedHome.status} ${refreshedHome.location}; api ${refreshedApi.status}; user ${refreshedUser.user?.id ?? null}`)
   const [h, pl, sg] = adminRecovery.access_token.split('.')
   const forgedPayload = JSON.parse(Buffer.from(pl, 'base64url').toString())
   forgedPayload.amr = [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) }]
@@ -541,6 +552,11 @@ export async function recoveryLifecycle(ctx) {
   const otherUrl = new URL((await mailLink(otherEmail)).link)
   const signupLanding = await openLink(wK, otherUrl.searchParams.get('token'), 'email')
   const keepAfterSignup = wK.session(ordinaryCookie)
+  // What the cookie bytes cannot show: the member is still really signed in after the other account's confirmation link.
+  stand(wK, '/')
+  const signupUser = await serverLib.getAuthenticatedUser()
+  const signupApi = await request(wK, 'GET', '/api/profile', profileRoute)
+  const signupHome = await request(wK, 'GET', '/')
   const keepSigned = await auth('/token?grant_type=password', { method: 'POST', body: { email: keepEmail, password: keep.pass } })
   const movedEmail = `keep-moved-${rand()}@example.test`
   await clearMail()
@@ -550,7 +566,10 @@ export async function recoveryLifecycle(ctx) {
   stand(wK, '/')
   const keepUser = await serverLib.getAuthenticatedUser()
   const keepApi = await request(wK, 'GET', '/api/profile', profileRoute)
-  rec('LR-105', 'another account\'s signup confirmation and this account\'s own email-change links, opened on a browser holding a primary session, leave that ordinary session cookie untouched (same tokens) and the member signed in',
-    /email_confirmed/.test(signupLanding) && keepAfterSignup?.refresh_token === keepBefore?.refresh_token && keepAfterChange?.refresh_token === keepBefore?.refresh_token, `${signupLanding}; same after signup ${keepAfterSignup?.refresh_token === keepBefore?.refresh_token}; same after change ${keepAfterChange?.refresh_token === keepBefore?.refresh_token}; user ${keepUser.user?.id === keep.signIn.id}; api ${keepApi.status}`)
+  const signedInAfterSignup = signupUser.user?.id === keep.signIn.id && signupApi.status === 200 && signupHome.gated === false
+  const signedInAfterChange = keepUser.user?.id === keep.signIn.id && keepApi.status === 200
+  rec('LR-105', 'another account\'s signup confirmation and this account\'s own email-change links, opened on a browser holding a primary session, leave that ordinary session cookie untouched (same tokens) AND the member really signed in: getAuthenticatedUser is the member, the protected API answers 200 and Home is not gated, after each',
+    /email_confirmed/.test(signupLanding) && keepAfterSignup?.refresh_token === keepBefore?.refresh_token && keepAfterChange?.refresh_token === keepBefore?.refresh_token && signedInAfterSignup && signedInAfterChange,
+    `${signupLanding}; same after signup ${keepAfterSignup?.refresh_token === keepBefore?.refresh_token}; same after change ${keepAfterChange?.refresh_token === keepBefore?.refresh_token}; after signup: user ${signupUser.user?.id === keep.signIn.id} api ${signupApi.status} home gated ${signupHome.gated}; after change: user ${keepUser.user?.id === keep.signIn.id} api ${keepApi.status}`)
 
 }
