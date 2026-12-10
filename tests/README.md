@@ -45,6 +45,7 @@ tests/
   achievements/    (1 suite)         catalogue, eligibility rules, presentation
   administration/  (3)               audit log route, Bulk Import (package, review, routes, paste)
   community/       (3)               member routes and RSVPs, artist/venue identities and profiles, the introduction
+  import/          (2)               the V1 historical import pipeline (WP-10) on a synthetic snapshot and a PGlite copy of the schema; with the Bundle 2 reconciliation
   infrastructure/  (7)               safety nets: environment, Supabase and Blob guards, migrations, CI, the PGlite adapter, the cron boundary
   milestones/      (12)              historical milestone suites (MAINT-15 to MAINT-22, WP-02, the pre-Phase 4 checkpoint, UX corrections)
   recap/           (2)               Recap 2.0 calculations and stories, Recap artwork
@@ -57,9 +58,9 @@ tests/
   helpers/                           reusable code only; nothing here asserts a requirement
     env/                             the fail-closed environment: test-env-guard (preloaded), test-env-policy (the rules)
     app/                             loading application TypeScript and sending a request through the real proxy
-    database/                        db-session (role and JWT claims for a check), pglite-api (the SQL adapter)
+    database/                        db-session (role and JWT claims for a check), pglite-api (the SQL adapter), v2-target (a fresh PGlite database with every migration)
     ui/                              jsdom environment, the route-rendering harness, the recording canvas
-    fixtures/                        synthetic fixtures shared by suites
+    fixtures/                        synthetic fixtures shared by suites (including a synthetic V1 snapshot writer)
   local-auth/                        the real-Auth harness (npm run test:auth), kept whole; not part of npm test
 ```
 
