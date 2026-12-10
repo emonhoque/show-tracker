@@ -12,7 +12,9 @@
 // The one thing that is not a real network failure is scenario F ("COMMIT applied, acknowledgement dropped"): the server really commits
 // and the client then discards the answer and closes the session, because a reliable way to drop one reply from a local pipe does not
 // exist. Everything the importer decides from afterwards (the audit event written inside the transaction, the ended backend) is real.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { buildPlan, runLoad, verifyCommitted } from '../../scripts/lib/v1-import/index.mjs'
 import { dockerExecutor } from '../../scripts/lib/v1-import/executors.mjs'
 
@@ -44,6 +46,13 @@ drop trigger if exists zz_probe_commit on private.audit_events;
 create constraint trigger zz_probe_commit after insert on private.audit_events deferrable initially deferred for each row execute function private.zz_probe_sleep();
 truncate private.zz_probe;
 `
+// A genuinely rejected COMMIT: a deferred constraint trigger raises when the transaction commits, after the load and the mandatory verification passed.
+const REJECT_ON = `
+create or replace function private.zz_reject_at_commit() returns trigger language plpgsql as $$ begin raise exception 'rejected at commit' using errcode = 'P0001'; end $$;
+grant execute on function private.zz_reject_at_commit() to postgres;
+drop trigger if exists zz_reject_at_commit on private.audit_events;
+create constraint trigger zz_reject_at_commit after insert on private.audit_events deferrable initially deferred for each row execute function private.zz_reject_at_commit();`
+const REJECT_OFF = `drop trigger if exists zz_reject_at_commit on private.audit_events; drop function if exists private.zz_reject_at_commit();`
 const PROBE_OFF = `drop trigger if exists zz_probe_commit on private.audit_events; drop function if exists private.zz_probe_sleep(); drop table if exists private.zz_probe;`
 
 const counts = () => JSON.parse(psqlAdmin(`select json_build_object('shows',(select count(*) from public.shows),'artists',(select count(*) from public.artists),'legacy',(select count(*) from public.legacy_identities),'badges',(select count(*) from public.user_badges),'audit',(select count(*) from private.audit_events),'liveBackends',(select count(*) from pg_stat_activity where datname='postgres' and state = 'idle in transaction' and pid <> pg_backend_pid()))`))
@@ -56,10 +65,13 @@ const endBackend = async (session) => {
 }
 
 /** A session wrapper that applies one fault. `rule(call)` returns null or an action; call = { n, session, kind, text, afterBody, afterCommit, sinceBody }. */
-function faulty(rule) {
+function faulty(rule, onSettle = null) {
+  // onSettle runs once, before the first statement of any session after the first (the importer settling a lost transaction).
   const state = { afterBody: false, afterCommit: false, sinceBody: 0, sinceCommit: 0, log: [] }
+  let pending = onSettle
   const wrap = (session, number) => {
     const act = async (kind, text, delegate) => {
+      if (number >= 2 && pending) { const hook = pending; pending = null; state.log.push('another importer runs now'); await hook() }
       if (state.afterBody) state.sinceBody++
       if (state.afterCommit) state.sinceCommit++
       const action = rule({ n: number, kind, text, ...state })
@@ -80,15 +92,17 @@ const built = buildPlan({ snapshotDir })
 const results = []
 const record = (name, ok, detail) => { results.push({ name, ok }); console.log(ok ? 'PASS' : 'FAIL', name, '::', detail) }
 
-async function scenario(name, rule, expect, { probe = false, beforeVerify = null } = {}) {
+async function scenario(name, rule, expect, { probe = false, reject = false, beforeVerify = null, onSettle = null } = {}) {
   psqlAdmin(RESET)
   if (probe) psqlAdmin(PROBE_ON)
-  const { wrap, state } = faulty(rule)
+  if (reject) psqlAdmin(REJECT_ON)
+  const { wrap, state } = faulty(rule, onSettle)
   const ex = dockerExecutor(container, { wrapSession: wrap })
   let r = null, error = null
   try { r = await runLoad(built, ex, { mode: 'commit', expectTargetId: targetId, settle: { attempts: 40, waitMs: 250 }, ...(beforeVerify ? { beforeVerify } : {}) }) } catch (e) { error = e }
   await ex.close()
   if (probe) psqlAdmin(PROBE_OFF)
+  if (reject) psqlAdmin(REJECT_OFF)
   const c = counts()
   const status = r?.status ?? `threw ${error?.name}: ${String(error?.message ?? '').slice(0, 300)} ${JSON.stringify(error?.problems ?? null).slice(0, 400)}`
   const ok = !!r && expect(r, c) === true
@@ -117,6 +131,37 @@ await scenario('F  COMMIT applied by the server but its acknowledgement was lost
 // G. during the independent post-commit verification (the load is committed; only the check cannot complete)
 await scenario('G  backend ended during the independent post-commit verification', (c) => (c.afterCommit && c.sinceCommit === 3 ? 'end-before' : null),
   (r, c) => r.status === 'COMMITTED-POST-COMMIT-VERIFICATION-ERROR' && r.committed === true && r.retryAllowed === false && c.shows > 0)
+
+// I. a COMMIT the server really rejects (deferred constraint): rolled back, proved unchanged, reported as such, retry allowed.
+await scenario('I  COMMIT rejected by the server (deferred constraint) after a passing verification', () => null,
+  (r, c) => r.status === 'rolled-back-commit-rejected' && r.committed === false && r.retryAllowed === true && r.verification.ok === true && r.rollbackCheck.baselineCompared === true && pristine(c), { reject: true })
+
+// J. two importers of the identical plan: A's COMMIT is lost on the server (backend ended) and, before A settles, B commits. A must not be
+// credited with B's event, and must not call the target unchanged.
+{
+  let b = null
+  await scenario('J  interrupted importer A is not credited with the commit of importer B (same plan)', (c) => (c.n === 1 && c.text === 'commit;' ? 'end-during' : null),
+    (r, c) => r.status === 'rollback-not-clean' && r.committed === false && r.retryAllowed === false && r.interruption.state.committed === false && r.rollbackCheck.importEvents === 1 && r.rollbackCheck.ownImportEvents === 0 &&
+      b?.status === 'committed-verified' && b.attempt.contentLabel === r.attempt.contentLabel && b.attempt.label !== r.attempt.label && c.shows > 0,
+    { probe: true, onSettle: async () => { if (b) return; const exB = dockerExecutor(container); try { b = await runLoad(built, exB, { mode: 'commit', expectTargetId: targetId, attemptId: 'importer-B' }) } finally { await exB.close() } } })
+}
+
+// K. the real command line (a separate process, exit code observed): a rejected COMMIT exits 1, a dry run exits 0, a committed load exits 0.
+{
+  const cli = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'scripts', 'v1-import.mjs')
+  const run = (command, extra = []) => { const r = spawnSync(process.execPath, [cli, command, '--snapshot', snapshotDir, '--target', `docker:${container}`, '--expect-target-id', targetId, ...extra], { encoding: 'utf8' }); let status = null; try { status = JSON.parse(r.stdout).run?.status } catch { /* not JSON */ } return { code: r.status, status, stderr: r.stderr } }
+  psqlAdmin(RESET); psqlAdmin(REJECT_ON)
+  const rejected = run('load', ['--commit'])
+  psqlAdmin(REJECT_OFF)
+  const afterRejected = counts()
+  record('K1 command line, COMMIT rejected by the server', rejected.code === 1 && rejected.status === 'rolled-back-commit-rejected' && pristine(afterRejected), `exit ${rejected.code}; status ${rejected.status}; target shows ${afterRejected.shows}, audit ${afterRejected.audit}`)
+  const dry = run('dry-run')
+  record('K2 command line, dry run', dry.code === 0 && dry.status === 'dry-run-ok-rolled-back' && pristine(counts()), `exit ${dry.code}; status ${dry.status}`)
+  const loaded = run('load', ['--commit'])
+  record('K3 command line, committed load', loaded.code === 0 && loaded.status === 'committed-verified' && counts().shows > 0, `exit ${loaded.code}; status ${loaded.status}`)
+  const again = run('load', ['--commit'])
+  record('K4 command line, rerun on a committed target is refused', again.code === 2, `exit ${again.code}`)
+}
 
 // After G the data is committed: the independent check on a fresh session passes, and a rerun is refused (no automatic retry).
 {
