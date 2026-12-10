@@ -112,9 +112,9 @@ function pgValue(value, type) {
 
 /**
  * @param {string} dir  directory to create (the snapshot root)
- * @param {{ rows?: object, extraColumn?: [string,string], extraTable?: boolean, enumValues?: object, authUser?: boolean, dropColumn?: [string,string] }} options
+ * @param {{ rows?: object, extraColumn?: [string,string], extraTable?: boolean, enumValues?: object, authUser?: boolean, dropColumn?: [string,string], omitBlocks?: string[], truncate?: boolean }} options
  */
-export function writeSyntheticSnapshot(dir, { rows = defaultRows(), extraColumn, extraTable, enumValues = {}, authUser, dropColumn } = {}) {
+export function writeSyntheticSnapshot(dir, { rows = defaultRows(), extraColumn, extraTable, enumValues = {}, authUser, dropColumn, omitBlocks = [], truncate = false } = {}) {
   mkdirSync(join(dir, 'full-backup'), { recursive: true })
   mkdirSync(join(dir, 'profiling'), { recursive: true })
   const enums = { ...SCHEMA_ENUMS, ...enumValues }
@@ -128,20 +128,30 @@ export function writeSyntheticSnapshot(dir, { rows = defaultRows(), extraColumn,
     if (extraColumn?.[0] === table) lines.push(`    "${extraColumn[1]}" "text"`)
     schema += `CREATE TABLE IF NOT EXISTS "public"."${table}" (\n${lines.join(',\n')}\n);\n\n`
     const list = rows[table] ?? []
-    if (list.length === 0) continue
+    if (omitBlocks.includes(table)) continue
+    data += `--\n-- Data for Name: ${table}; Type: TABLE DATA; Schema: public; Owner: postgres\n--\n\n`
     const names = [...cols.map(([c]) => c), ...(extraColumn?.[0] === table ? [extraColumn[1]] : [])]
     data += `COPY "public"."${table}" (${names.map((c) => `"${c}"`).join(', ')}) FROM stdin;\n`
     for (const row of list) data += names.map((c) => pgValue(row[c], spec.columns[c])).join('\t') + '\n'
     data += '\\.\n\n'
   }
   if (extraTable) schema += 'CREATE TABLE IF NOT EXISTS "public"."surprise" (\n    "id" "uuid"\n);\n\n'
-  if (authUser) data += 'COPY "auth"."users" ("id", "email") FROM stdin;\n00000000-0000-4000-8000-0000000000aa\tsynthetic@example.test\n\\.\n\n'
+  // The accepted export writes an (empty) block for every table, including the tables V1 is expected not to use.
+  data += authUser ? 'COPY "auth"."users" ("id", "email") FROM stdin;\n00000000-0000-4000-8000-0000000000aa\tsynthetic@example.test\n\\.\n\n' : 'COPY "auth"."users" ("id", "email") FROM stdin;\n\\.\n\n'
+  data += 'COPY "auth"."identities" ("provider_id") FROM stdin;\n\\.\n\nCOPY "storage"."objects" ("id") FROM stdin;\n\\.\n\n'
+  if (!truncate) data += '--\n-- PostgreSQL database dump complete\n--\n'
   writeFileSync(join(dir, 'full-backup', 'schema.sql'), schema)
   writeFileSync(join(dir, 'full-backup', 'data.sql'), data)
   writeFileSync(join(dir, 'full-backup', 'roles.sql'), '-- synthetic\n')
   writeFileSync(join(dir, 'EXPORT-LOG.txt'), 'synthetic snapshot\n')
-  const files = ['EXPORT-LOG.txt', 'full-backup/roles.sql', 'full-backup/schema.sql', 'full-backup/data.sql']
-  writeFileSync(join(dir, 'MANIFEST.sha256'), files.map((f) => `${createHash('sha256').update(readFileSync(join(dir, f))).digest('hex')}  ${f.replace(/\//g, '\\')}`).join('\n') + '\n')
+  signSnapshot(dir)
   return dir
+}
+
+export const SNAPSHOT_FILES = ['EXPORT-LOG.txt', 'full-backup/roles.sql', 'full-backup/schema.sql', 'full-backup/data.sql']
+
+/** (Re)writes MANIFEST.sha256 for the given files in the layout the real export uses (hash, two spaces, backslash path). */
+export function signSnapshot(dir, files = SNAPSHOT_FILES) {
+  writeFileSync(join(dir, 'MANIFEST.sha256'), files.map((f) => `${createHash('sha256').update(readFileSync(join(dir, f))).digest('hex')}  ${f.replace(/\//g, '\\')}`).join('\n') + '\n')
 }
 

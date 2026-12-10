@@ -38,7 +38,11 @@ export function parseCopyBlocks(text) {
   const lines = text.split('\n')
   for (let i = 0; i < lines.length; i++) {
     const header = HEADER.exec(lines[i])
-    if (!header) continue
+    if (!header) {
+      // A COPY statement in any other shape (options, a column-less form) is not understood: stop instead of skipping its rows.
+      if (/^COPY\b/i.test(lines[i])) throw new Error('a COPY statement is not in the accepted pg_dump form')
+      continue
+    }
     const [, schema, table, columnList] = header
     const columns = columnList.split(',').map((c) => c.trim().replace(/^"|"$/g, ''))
     const rows = []
