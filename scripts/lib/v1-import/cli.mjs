@@ -5,10 +5,10 @@ import { isAbsolute, relative, resolve } from 'node:path'
 export class UsageError extends Error {}
 
 const PLAN_OPTIONS = ['snapshot', 'artist-decisions', 'venue-decisions', 'member-mappings', 'artist-report']
-const DB_OPTIONS = [...PLAN_OPTIONS, 'target', 'expect-target-id', 'as-of', 'out']
+const DB_OPTIONS = [...PLAN_OPTIONS, 'target', 'expect-target-id', 'as-of', 'out', 'private-out']
 
 export const COMMANDS = {
-  inventory: { options: ['snapshot'], flags: [] },
+  inventory: { options: ['snapshot', 'private-out'], flags: [] },
   plan: { options: [...PLAN_OPTIONS, 'out', 'private-out'], flags: ['allow-fixture'] },
   preflight: { options: DB_OPTIONS, flags: ['allow-fixture'] },
   'dry-run': { options: DB_OPTIONS, flags: ['allow-fixture'] },

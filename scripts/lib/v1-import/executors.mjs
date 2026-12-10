@@ -50,8 +50,10 @@ export function assertContainerIdentity(info, name) {
   if (name === 'supabase_db_st-p9-import' && info.project !== 'st-p9-import') throw new TargetRefused('The container does not belong to the st-p9-import stack.')
 }
 
-// Pinned client settings: nothing from a service file, password file, options string or default host can redirect psql.
-const PSQL_ENV = ['PGHOST=/var/run/postgresql', 'PGPORT=5432', 'PGDATABASE=postgres', 'PGUSER=postgres', 'PGHOSTADDR=', 'PGSERVICE=', 'PGSERVICEFILE=/nonexistent', 'PGPASSFILE=/nonexistent', 'PGSYSCONFDIR=/nonexistent', 'PGOPTIONS=', 'PGSSLMODE=disable']
+// Pinned client settings: connection details come only from the command line below. Every libpq variable that could redirect
+// psql (a service entry, a host address, extra options, a password or system config file) is removed from the container
+// process with `env -u` first, so nothing inherited from the container's environment can change the destination.
+const PSQL_UNSET = ['PGSERVICE', 'PGSERVICEFILE', 'PGHOSTADDR', 'PGHOST', 'PGPORT', 'PGDATABASE', 'PGUSER', 'PGOPTIONS', 'PGPASSFILE', 'PGPASSWORD', 'PGSYSCONFDIR', 'PGSSLMODE', 'PGTARGETSESSIONATTRS', 'PGCONNECT_TIMEOUT'].flatMap((v) => ['-u', v])
 const PSQL_ARGS = ['-h', '/var/run/postgresql', '-p', '5432', '-U', 'postgres', '-d', 'postgres', '-X', '-q', '-At']
 
 function inspectDocker(container) {
@@ -69,7 +71,7 @@ const STDOUT_END = '@@V1IMPORT-END@@'
 
 /** A persistent psql session inside the container (so one transaction can span many calls). Errors end the session, which rolls back. */
 function openPsql(container) {
-  const child = spawn('docker', ['exec', '-i', ...PSQL_ENV.flatMap((e) => ['-e', e]), container, 'psql', ...PSQL_ARGS], { stdio: ['pipe', 'pipe', 'pipe'] })
+  const child = spawn('docker', ['exec', '-i', container, 'env', ...PSQL_UNSET, 'psql', ...PSQL_ARGS], { stdio: ['pipe', 'pipe', 'pipe'] })
   const state = { out: '', err: '', exited: null, waiter: null }
   const wake = () => { if (state.waiter) { const w = state.waiter; state.waiter = null; w() } }
   child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8')
