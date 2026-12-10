@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -59,4 +59,14 @@ test('the same project is refused outside production because it is not the devel
   const { status, output } = run([], { VERCEL_ENV: 'preview', SUPABASE_PRODUCTION_PROJECT_REF_SHA256: sha(REF), NEXT_PUBLIC_SUPABASE_URL: `https://${REF}.supabase.co`, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: PUB })
   assert.equal(status, 1)
   assert.match(output, /not a known V2 project/)
+})
+
+test('G-47: loading the TypeScript project guard prints no module-format warning, and only that warning is filtered', () => {
+  const { status, output } = run(['--print-hash'], { NEXT_PUBLIC_SUPABASE_URL: `https://${REF}.supabase.co` })
+  assert.equal(status, 0)
+  assert.ok(!/MODULE_TYPELESS_PACKAGE_JSON|Reparsing as ES module/.test(output), `the verifier printed the module-format warning:\n${output}`)
+  // The filter is scoped to that one warning code (not a blanket silence) and restored once the guard has loaded.
+  const source = readFileSync(script, 'utf8')
+  assert.match(source, /code === 'MODULE_TYPELESS_PACKAGE_JSON' \? undefined : emitWarning\.call/)
+  assert.match(source, /finally \{ process\.emitWarning = emitWarning \}/)
 })

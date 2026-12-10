@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isTrustedBlobHost } from '@/lib/blob-store'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 
 // P1-APP-11 / SEC-005: the proxy previously fetched any caller-supplied URL,
 // an open SSRF primitive (internal metadata endpoints, localhost services,
@@ -9,13 +10,24 @@ import { isTrustedBlobHost } from '@/lib/blob-store'
 //   - rejects IP-literal hostnames (defense in depth if a host is ever
 //     mis-added, or a non-allowlisted literal is tried directly);
 //   - follows redirects manually, re-validating every hop (max 3);
-//   - requires an image/* response, with a time limit and a size cap.
+//   - requires a raster image response, with a time limit and a size cap.
+// G-28 (defense in depth, Bundle 3; SEC-005 stays closed):
+//   - the handler itself confirms a member session with the Auth server (the proxy only verifies the token's signature, so
+//     a revoked but unexpired token passed, and the handler would have served any caller if it were ever reached directly);
+//   - the response is cacheable by the member's own browser only (`private`), never by a shared cache: this is an
+//     authenticated endpoint, and the proxy's "authenticated API responses are never cached" rule applies to it;
+//   - only raster formats are returned, with nosniff: an upstream file that is not a plain image (SVG can carry script) is
+//     never served from this origin, whatever it claims to be;
+//   - an upstream failure is reported as 404 or 502, never as the upstream's own status.
 
 const ALLOWED_HOSTS = [
   'i.scdn.co',
   'mosaic.scdn.co',
 ] as const
 
+/** Formats the application shows. Spotify serves JPEG; uploads are JPEG, PNG or WebP. SVG is deliberately absent. */
+const RASTER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'])
+const MAX_URL_LENGTH = 2048
 const MAX_REDIRECTS = 3
 const FETCH_TIMEOUT_MS = 8000
 const MAX_BYTES = 15 * 1024 * 1024 // 15 MiB
@@ -40,6 +52,7 @@ function isIpLiteral(hostname: string): boolean {
 
 /** Validates a candidate URL (original request or a redirect hop). */
 function validateImageUrl(raw: string): URL | null {
+  if (raw.length > MAX_URL_LENGTH) return null
   let parsed: URL
   try {
     parsed = new URL(raw)
@@ -53,6 +66,10 @@ function validateImageUrl(raw: string): URL | null {
 }
 
 export async function GET(request: NextRequest) {
+  const { user } = await getAuthenticatedUser()
+  if (!user) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'private, no-store' } })
+  }
   const url = request.nextUrl.searchParams.get('url')
   if (!url) {
     return NextResponse.json({ error: 'Missing url parameter' }, { status: 400 })
@@ -88,11 +105,11 @@ export async function GET(request: NextRequest) {
     }
 
     if (!response || !response.ok) {
-      return NextResponse.json({ error: 'Could not load image' }, { status: response?.status || 502 })
+      return NextResponse.json({ error: 'Could not load image' }, { status: response?.status === 404 ? 404 : 502 })
     }
 
-    const contentType = response.headers.get('content-type') || ''
-    if (!contentType.toLowerCase().startsWith('image/')) {
+    const contentType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+    if (!RASTER_TYPES.has(contentType)) {
       return NextResponse.json({ error: 'Not an image' }, { status: 415 })
     }
 
@@ -119,7 +136,9 @@ export async function GET(request: NextRequest) {
     return new NextResponse(buffer, {
       headers: {
         'Content-Type': contentType,
-        'Cache-Control': 'public, max-age=86400',
+        'Cache-Control': 'private, max-age=86400',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
       },
     })
   } catch {
