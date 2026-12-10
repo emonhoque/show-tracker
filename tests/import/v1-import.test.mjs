@@ -123,6 +123,9 @@ test('review items are counted for the owner and never decided by the importer',
   assert.equal(count('b91_candidates_pending_owner_review'), 1)
   assert.equal(count('repeated_billed_name_pending_owner_review'), 1)
   assert.equal(plan.report.privateDetail.repeatedNameShows[0].showId, IDS.show(3))
+  // The fixture's Discord id ends in zeros: it is counted for the owner and carried exactly, never reconstructed.
+  assert.equal(count('discord_ids_suspected_rounded_carried_as_is'), 1)
+  assert.equal(plan.target.discord_user_mapping[0].discord_user_id, '123456789012345000')
 })
 
 test('ownership stays text: no account is created or guessed, and V1 awards are not imported', () => {

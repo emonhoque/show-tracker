@@ -230,6 +230,11 @@ export function transform(source, manifests = {}) {
     { rule: 'b91_candidates_pending_owner_review', count: b91.size },
     { rule: 'repeated_billed_name_pending_owner_review', count: repeatedNameShows.filter((r) => !repeatedDecided.has(r.showId)).length },
   )
+  // Discord snowflakes read through a lossy (double-precision) path end in zeros. They are carried exactly as stored and
+  // NEVER reconstructed or guessed; this only counts them so the owner knows which mappings cannot be trusted as-is.
+  const suspectRounded = (id) => typeof id === 'string' && /^[0-9]{17,20}$/.test(id) && /000$/.test(id)
+  const roundedIds = new Set([...source.discord_user_mapping.map((m) => m.discord_user_id), ...source.discord_rsvps.map((r) => r.discord_user_id)].filter(suspectRounded))
+  report.reviewItems.push({ rule: 'discord_ids_suspected_rounded_carried_as_is', count: roundedIds.size })
   report.privateDetail = { b91: [...b91], repeatedNameShows }
 
   // ---- shows ---------------------------------------------------------------------------------------------------------
