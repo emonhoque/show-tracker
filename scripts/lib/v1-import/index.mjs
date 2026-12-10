@@ -127,7 +127,7 @@ export async function runLoad(built, executor, { mode = 'rollback', expectTarget
   } catch (e) {
     if (e instanceof CommitOutcomeUncertain) return await settleUncertainCommit(built, ctx, base(), asOf)
     if (e instanceof CommitRejected) { executor.discardLostTransaction(); return await settleRolledBack(ctx, baseline, { ...base(), stage: 'commit-rejected' }, mode, verification, 'rolled-back-commit-rejected') }
-    if (e instanceof SessionLost) return await settleLostBeforeCommit(ctx, baseline, base(), mode)
+    if (e instanceof SessionLost) return await settleLostBeforeCommit(ctx, baseline, base())
     // Any other failure (a stop, a server error that ended the session): roll back on the bound session, prove the target is
     // pristine, then report the original failure.
     const outcome = await executor.rollbackTransaction().catch(() => 'session-lost')
@@ -136,7 +136,7 @@ export async function runLoad(built, executor, { mode = 'rollback', expectTarget
     throw Object.assign(e, { rollbackCheck: left })
   }
   // Settled outside the try: a failure while settling must not be mistaken for a failure of the load.
-  if (rolledBack === 'session-lost') return await settleLostBeforeCommit(ctx, baseline, base(), mode)
+  if (rolledBack === 'session-lost') return await settleLostBeforeCommit(ctx, baseline, base())
   if (rolledBack) return await settleRolledBack(ctx, baseline, base(), mode, verification)
   return await finishCommitted(built, ctx, { ...base(), committed: true, commitConfirmation: 'confirmed' }, asOf)
 }
@@ -150,7 +150,7 @@ async function settleRolledBack(ctx, baseline, base, mode, verification, rolledB
 }
 
 /** The session ended before COMMIT was sent: the server rolled the transaction back. Establish that on a new session. */
-async function settleLostBeforeCommit(ctx, baseline, base, mode) {
+async function settleLostBeforeCommit(ctx, baseline, base) {
   const info = ctx.executor.discardLostTransaction()
   const state = await establishState(ctx, info)
   if (state.established && state.committed === false) {

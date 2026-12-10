@@ -135,7 +135,7 @@ test('connection lost while awaiting COMMIT, commit not applied: a confirmed rol
 })
 
 test('connection lost while awaiting COMMIT and the old backend cannot be shown to have ended: uncertain, retry prohibited, nothing guessed', async () => {
-  const { db, result, done } = await scenario(({ sql }) => (/^commit;/.test(sql) ? 'lose-ack-applied' : undefined), {}, { backendEnded: async () => false })
+  const { result, done } = await scenario(({ sql }) => (/^commit;/.test(sql) ? 'lose-ack-applied' : undefined), {}, { backendEnded: async () => false })
   assert.equal(result.status, 'COMMIT-OUTCOME-UNCERTAIN')
   assert.equal(result.committed, null, 'an uncertain outcome is neither committed nor rolled back')
   assert.equal(result.retryAllowed, false)

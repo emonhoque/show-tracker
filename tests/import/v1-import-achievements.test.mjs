@@ -92,7 +92,7 @@ async function world(options = {}) {
 
 test('V1 awards are not imported; a verified claim recomputes silently, and an award completed by V2 activity is announced although history contributes', async () => {
   const w = await world()
-  const { db, one, rows, notifications, key } = w
+  const { one, rows, notifications, key } = w
   assert.equal((await one('select count(*)::int n from user_badges')).n, 0, 'no V1 award was imported')
   assert.equal((await one('select count(*)::int n from private.badge_archive')).n, 0)
   assert.equal((await one("select user_id from legacy_identities where legacy_name = 'Alex'")).user_id, null, 'the legacy identity exists, unclaimed')

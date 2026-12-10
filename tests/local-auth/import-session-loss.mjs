@@ -112,10 +112,10 @@ await scenario('D  backend ended just before COMMIT was sent', (c) => (c.n === 1
 // E. while awaiting COMMIT confirmation, the transaction not applied (a deferred trigger keeps COMMIT busy for 5 s; the backend is ended 1.5 s in)
 await scenario('E  backend ended while COMMIT was being processed (rolled back by the server, established on a new session)', (c) => (c.n === 1 && c.text === 'commit;' ? 'end-during' : null), (r, c) => rolledBack(r, c) && r.interruption.stage === 'commit' && r.interruption.session === 'lost-awaiting-commit', { probe: true })
 // F. while awaiting COMMIT confirmation, the transaction applied but the acknowledgement lost
-const f = await scenario('F  COMMIT applied by the server but its acknowledgement was lost', (c) => (c.n === 1 && c.text === 'commit;' ? 'drop-ack' : null),
+await scenario('F  COMMIT applied by the server but its acknowledgement was lost', (c) => (c.n === 1 && c.text === 'commit;' ? 'drop-ack' : null),
   (r, c) => r.committed === true && r.retryAllowed === false && r.commitConfirmation === 'recovered-after-connection-loss' && r.status === 'committed-verified' && c.shows > 0)
 // G. during the independent post-commit verification (the load is committed; only the check cannot complete)
-const g = await scenario('G  backend ended during the independent post-commit verification', (c) => (c.afterCommit && c.sinceCommit === 3 ? 'end-before' : null),
+await scenario('G  backend ended during the independent post-commit verification', (c) => (c.afterCommit && c.sinceCommit === 3 ? 'end-before' : null),
   (r, c) => r.status === 'COMMITTED-POST-COMMIT-VERIFICATION-ERROR' && r.committed === true && r.retryAllowed === false && c.shows > 0)
 
 // After G the data is committed: the independent check on a fresh session passes, and a rerun is refused (no automatic retry).
