@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/form'
 import { IdentityList, IdentityRow, IdentityThumb, SelectedIdentity } from '@/components/ui/identity-row'
 import { Input } from '@/components/ui/input'
 import type { Show, ShowArtist, SpotifyArtist } from '@/lib/types'
+import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 
 export type MerchShowOption = Pick<Show, 'id' | 'title' | 'date_time' | 'venue' | 'show_artists'>
 
@@ -38,6 +39,7 @@ export function MerchArtistPicker({
   onClear: () => void
   onLinkingChange: (linking: boolean) => void
 }) {
+  const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
   const inputId = useId()
   const selectedActionRef = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState('')
@@ -76,11 +78,13 @@ export function MerchArtistPicker({
     const imageUrl = artist.images?.[0]?.url || null
     let dbId: string | null = null
     try {
-      const res = await fetch('/api/artists', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ spotifyId: artist.id }),
-      })
+      const res = await postWithChoice('/api/artists', { spotifyId: artist.id })
+      if (!res) {
+        // The person cancelled the "this artist may already be here" choice: nothing is selected.
+        setLinkingId(null)
+        onLinkingChange(false)
+        return
+      }
       if (res.ok) {
         const dbArtist = await res.json()
         dbId = dbArtist.id ?? null
@@ -203,6 +207,7 @@ export function MerchArtistPicker({
           No artists found. Try another search.
         </p>
       )}
+      {choiceDialog}
     </div>
   )
 }

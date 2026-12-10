@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import {
+  choiceRequiredBody, choiceRequiredStatus, createSpotifyIdentity, identityDecisionSchema, isAdministrator,
+} from '@/lib/artist-identity-guard'
 import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { searchQueryParam } from '@/lib/api-schemas'
 import {
   ARTIST_IDENTITY_COLUMNS, artistCreateSchema, entityWriteError, isSpotifyImageUrl, spotifyArtistUrl,
 } from '@/lib/entities'
 
-// Artist identities for the show editor's selector (DEC-137). Everything runs on the member's session: members read
-// every identity and create untracked ones (RLS requires is_active false). Creating never starts tracking.
+// Artist identities for the show editor's selector (DEC-137). Reads run on the member's session: members read every
+// identity. Creating an identity WITHOUT a Spotify profile also runs on the member's session (RLS requires is_active
+// false). Creating one WITH a Spotify profile goes through the identity guard (WP-02, B-91): the database no longer lets
+// a member write a Spotify id, so after the session check the creation uses the secret-key client, and a same-name artist
+// without a Spotify profile makes the server answer 409 `choice_required` first. Creating never starts tracking.
 
 /** `%`, `_` and `\` are literal in a member's search, not LIKE wildcards. */
 const likePattern = (query: string) => `%${query.replace(/[\\%_]/g, (c) => '\\' + c)}%`
@@ -40,19 +47,20 @@ export async function GET(request: NextRequest) {
   }
 }
 
+const identityCreateSchema = artistCreateSchema.extend({ decision: identityDecisionSchema.optional() })
+
 export async function POST(request: NextRequest) {
   try {
     const { supabase, user } = await getAuthenticatedUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    const parsed = artistCreateSchema.safeParse(await request.json().catch(() => null))
+    const parsed = identityCreateSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })
     }
-    const { artist_name, disambiguation, spotify_id, image_url } = parsed.data
+    const { artist_name, disambiguation, spotify_id, image_url, decision } = parsed.data
 
-    let spotifyImage: string | null = null
     if (spotify_id) {
-      // One identity per Spotify artist: return the existing identity rather than creating a duplicate.
+      // One identity per Spotify artist: return the existing identity rather than creating a duplicate. Never asks.
       const { data: existing, error: existingError } = await supabase
         .from('artists').select(ARTIST_IDENTITY_COLUMNS).eq('spotify_id', spotify_id).maybeSingle()
       if (existingError) {
@@ -60,28 +68,38 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: 'Could not create the artist' }, { status: 500 })
       }
       if (existing) return NextResponse.json({ artist: existing, existing: true })
+      let spotifyImage: string | null = null
       if (isSpotifyConfigured) {
         const found = await getArtist(spotify_id).catch(() => null)
         if (!found) return NextResponse.json({ error: 'Spotify has no artist with that ID.' }, { status: 400 })
         const image = found.images?.[0]?.url
         spotifyImage = isSpotifyImageUrl(image) ? image : null
       }
+
+      const catalog = createSupabaseAdminClient({ auditActorId: user.id })
+      const role = (await isAdministrator(catalog, user.id)) ? 'administrator' : 'member'
+      const result = await createSpotifyIdentity<Record<string, unknown>>({
+        userClient: supabase, catalog, userId: user.id, role, decision, select: ARTIST_IDENTITY_COLUMNS,
+        row: { artist_name, disambiguation, spotify_id, spotify_url: spotifyArtistUrl(spotify_id), image_url: image_url ?? spotifyImage, is_active: false },
+      })
+      if (result.kind === 'choice_required') return NextResponse.json(choiceRequiredBody(result.candidates, role), { status: choiceRequiredStatus })
+      if (result.kind === 'forbidden') return NextResponse.json({ error: 'Only administrators can link an artist to a Spotify profile.' }, { status: 403 })
+      if (result.kind === 'failed') {
+        if (result.error.code === '23505') return NextResponse.json({ error: 'Another artist already uses that Spotify profile.' }, { status: 409 })
+        const mapped = entityWriteError(result.error)
+        if (mapped.status === 500) console.error('Error creating artist identity:', result.error)
+        return NextResponse.json({ error: mapped.message }, { status: mapped.status })
+      }
+      if (result.kind === 'linked') return NextResponse.json({ artist: result.artist, existing: true, linked: true })
+      return NextResponse.json({ artist: result.artist, existing: false }, { status: 201 })
     }
 
     const { data, error } = await supabase
       .from('artists')
-      .insert({
-        artist_name,
-        disambiguation,
-        spotify_id,
-        spotify_url: spotify_id ? spotifyArtistUrl(spotify_id) : null,
-        image_url: image_url ?? spotifyImage,
-        is_active: false,
-      })
+      .insert({ artist_name, disambiguation, spotify_id: null, spotify_url: null, image_url, is_active: false })
       .select(ARTIST_IDENTITY_COLUMNS)
       .single()
     if (error) {
-      if (error.code === '23505') return NextResponse.json({ error: 'Another artist already uses that Spotify profile.' }, { status: 409 })
       const mapped = entityWriteError(error)
       if (mapped.status === 500) console.error('Error creating artist identity:', error)
       return NextResponse.json({ error: mapped.message }, { status: mapped.status })

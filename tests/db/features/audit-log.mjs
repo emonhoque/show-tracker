@@ -60,7 +60,7 @@ export async function auditLogChecks(db, ok) {
 
   // -- Shows and lineups through the application's save function -------------------------------------------------
   const venue = (await member(ALEX, () => one("insert into venues(name, city) values ('Lantern Room', 'Boston') returning id"))).id
-  const artistA = (await member(ALEX, () => one("insert into artists(artist_name, is_active, spotify_id) values ('Glass Harbor', false, 'spAuditHarborAAAAAAAAA') returning id"))).id
+  const artistA = (await member(ADMIN, () => one("insert into artists(artist_name, is_active, spotify_id) values ('Glass Harbor', false, 'spAuditHarborAAAAAAAAA') returning id"))).id
   const artistB = (await member(ALEX, () => one("insert into artists(artist_name, is_active) values ('Neon Orchard', false) returning id"))).id
   const show = {
     title: 'Night Signals', date_time: '2027-03-06T01:00:00Z', time_local: '20:00', venue: 'Town Hall', city: 'Boston',

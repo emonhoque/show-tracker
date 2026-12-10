@@ -4,12 +4,19 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getArtist, mapSpotifyArtistToArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { spotifyIdParam } from '@/lib/api-schemas'
 import { isSpotifyArtistId } from '@/lib/entities'
+import {
+  choiceRequiredBody, choiceRequiredStatus, createSpotifyIdentity, identityDecisionSchema, isAdministrator, startTracking,
+} from '@/lib/artist-identity-guard'
 
 // The Music page's tracked artists (DEC-137): identity and tracking are separate. Every artist identity is readable by
 // members; this route lists and starts tracking. Tracking writes `is_active`, which members cannot set on an existing
 // identity, and on a new tracked identity the database's auto-follow trigger inserts the Discord follow placeholder,
 // which members cannot read or write. So starting to track keeps the secret-key client after the session check
 // (retained elevation, E3). Listing uses the member's session.
+//
+// WP-02 (B-91): creating a NEW identity from a Spotify profile goes through the identity guard. A same-name artist with
+// no Spotify profile makes the server answer 409 `choice_required` and create nothing; the person chooses "different
+// artist" (recorded, reviewed by an administrator) or, for an administrator only, links the profile to that artist.
 
 export async function GET() {
   try {
@@ -67,7 +74,7 @@ export async function POST(request: NextRequest) {
     const catalog = createSupabaseAdminClient({ auditActorId: user.id })
 
     // An identity with this Spotify ID may already exist (from a lineup, or tracked before): track that identity,
-    // never a second one, so its shows, releases and history stay together.
+    // never a second one, so its shows, releases and history stay together. Exact reuse never asks.
     const { data: existingArtist, error: existingError } = await catalog
       .from('artists')
       .select('*')
@@ -80,27 +87,10 @@ export async function POST(request: NextRequest) {
 
     if (existingArtist) {
       if (existingArtist.is_active) return NextResponse.json(existingArtist)
-      const { data: tracked, error: trackError } = await catalog
-        .from('artists')
-        .update({ is_active: true })
-        .eq('id', existingArtist.id)
-        .select()
-        .single()
+      const { artist: tracked, error: trackError } = await startTracking(catalog, existingArtist.id)
       if (trackError || !tracked) {
         console.error('Error tracking artist:', trackError)
         return NextResponse.json({ error: 'Could not add artist' }, { status: 500 })
-      }
-      // The auto-follow trigger fires on insert only. Starting to track an existing identity adds the same
-      // placeholder the trigger would, unless the identity already has a Discord follow (kept when tracking stopped).
-      const { count } = await catalog
-        .from('discord_artist_follows')
-        .select('id', { count: 'exact', head: true })
-        .eq('artist_id', tracked.id)
-      if (!count) {
-        const { error: followError } = await catalog
-          .from('discord_artist_follows')
-          .insert({ artist_id: tracked.id, notify_types: ['album', 'single'], is_paused: false })
-        if (followError) console.error('Error adding the Discord follow placeholder:', followError)
       }
       return NextResponse.json(tracked)
     }
@@ -112,18 +102,33 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Artist not found' }, { status: 404 })
     }
 
-    const { data: newArtist, error } = await catalog
-      .from('artists')
-      .insert(mapSpotifyArtistToArtist(spotifyArtist, createdBy ?? undefined))
-      .select()
-      .single()
+    // The choice the person made in the dialog, if any. A malformed decision is a bad request, never ignored.
+    const parsedDecision = body?.decision === undefined ? { success: true as const, data: undefined } : identityDecisionSchema.safeParse(body.decision)
+    if (!parsedDecision.success) return NextResponse.json({ error: 'Invalid choice' }, { status: 400 })
 
-    if (error) {
-      console.error('Error creating artist:', error)
+    const role = (await isAdministrator(catalog, user.id)) ? 'administrator' : 'member'
+    const mapped = mapSpotifyArtistToArtist(spotifyArtist, createdBy ?? undefined)
+    const result = await createSpotifyIdentity<Record<string, unknown>>({
+      userClient, catalog, userId: user.id, role, decision: parsedDecision.data, select: '*',
+      row: { ...mapped, spotify_id: mapped.spotify_id, spotify_url: mapped.spotify_url },
+    })
+
+    if (result.kind === 'choice_required') return NextResponse.json(choiceRequiredBody(result.candidates, role), { status: choiceRequiredStatus })
+    if (result.kind === 'forbidden') return NextResponse.json({ error: 'Only administrators can link an artist to a Spotify profile.' }, { status: 403 })
+    if (result.kind === 'failed') {
+      console.error('Error creating artist:', result.error)
       return NextResponse.json({ error: 'Could not create artist' }, { status: 500 })
     }
-
-    return NextResponse.json(newArtist)
+    if (result.kind === 'linked') {
+      // The existing manual artist now carries the Spotify profile; this request also tracks it.
+      const { artist: tracked, error: trackError } = await startTracking(catalog, result.artist.id as string)
+      if (trackError || !tracked) {
+        console.error('Error tracking linked artist:', trackError)
+        return NextResponse.json({ error: 'Could not add artist' }, { status: 500 })
+      }
+      return NextResponse.json(tracked)
+    }
+    return NextResponse.json(result.artist)
   } catch (error) {
     console.error('Error in POST /api/artists:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

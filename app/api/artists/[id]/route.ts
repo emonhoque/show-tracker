@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
-import { ARTIST_IDENTITY_COLUMNS, artistPatchSchema, entityWriteError, spotifyArtistUrl } from '@/lib/entities'
+import { ARTIST_IDENTITY_COLUMNS, artistPatchSchema, entityWriteError } from '@/lib/entities'
 import { billingBreakdown, entityShowStats } from '@/lib/entity-stats'
 import { idChunks, readAll, readShowRsvps, readOverrides, rsvpsByShow } from '@/lib/statistics-read'
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
@@ -103,21 +102,18 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const id = await readId(params)
     if (!id) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
 
-    const parsed = artistPatchSchema.safeParse(await request.json().catch(() => null))
+    // WP-02 (B-91): a Spotify profile is never written here. Linking one to an existing artist is the administrator's
+    // linking function (POST /api/artists/[id]/spotify); a new identity from a Spotify profile goes through the identity
+    // guard. A request that names the fields is refused, not quietly ignored.
+    const body = await request.json().catch(() => null)
+    if (body && typeof body === 'object' && ('spotify_id' in body || 'spotify_url' in body)) {
+      return NextResponse.json({ error: 'An artist\'s Spotify profile is linked by an administrator, not edited here.' }, { status: 400 })
+    }
+    const parsed = artistPatchSchema.safeParse(body)
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, { status: 400 })
     }
     const patch: Record<string, string | null> = { ...parsed.data }
-
-    if ('spotify_id' in parsed.data) {
-      const spotifyId = parsed.data.spotify_id ?? null
-      patch.spotify_url = spotifyId ? spotifyArtistUrl(spotifyId) : null
-      if (spotifyId && isSpotifyConfigured) {
-        // Link only to an artist Spotify confirms exists.
-        const found = await getArtist(spotifyId).catch(() => null)
-        if (!found) return NextResponse.json({ error: 'Spotify has no artist with that ID.' }, { status: 400 })
-      }
-    }
 
     const { data, error } = await supabase
       .from('artists')

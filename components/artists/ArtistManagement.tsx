@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 import Link from 'next/link'
 import { ExternalLink, MoreHorizontal, Music, Pencil, Play, RefreshCw, Square, UserRound } from 'lucide-react'
 import { AddArtistModal } from '@/components/AddArtistModal'
@@ -10,6 +11,7 @@ import { AppleMusicMatcher } from '@/components/artists/AppleMusicMatcher'
 import { ArtistAppleMusicDialog } from '@/components/ArtistAppleMusicDialog'
 import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
+import { IdentityDecisions } from '@/components/artists/IdentityDecisions'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -51,6 +53,7 @@ type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; artist
 
 function Directory() {
   const { showToast } = useToast()
+  const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [search, setSearch] = useState('')
@@ -111,9 +114,8 @@ function Directory() {
     setBusyId(artist.id)
     setActionError('')
     try {
-      const response = await fetch('/api/artists', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spotifyId: artist.spotify_id }),
-      })
+      const response = await postWithChoice('/api/artists', { spotifyId: artist.spotify_id })
+      if (!response) return
       const data = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(data.error || 'Could not start tracking.')
       patch(artist.id, { is_active: true })
@@ -182,6 +184,7 @@ function Directory() {
       <div className="admin-directory-actions">
         <AddArtistModal open={addOpen} onOpenChange={setAddOpen} onArtistAdded={() => setAttempt((value) => value + 1)} />
       </div>
+      <IdentityDecisions />
       {!load.counts && <Alert tone="warning">Show and release counts could not be read right now, so they are not shown.</Alert>}
       <div className="artist-directory-controls">
         <SearchField label="Search artists" placeholder="Artist name or note" value={search} maxLength={100}
@@ -252,6 +255,7 @@ function Directory() {
         description="The artist, its shows, stored releases and any Discord follow are kept. New releases stop being checked and leave Music as they age out."
         confirmLabel="Stop tracking" loadingLabel="Stopping…" loading={busyId === stopping?.id} error={stopError}
         onConfirm={() => void stopTracking()} />
+      {choiceDialog}
     </div>
   )
 }

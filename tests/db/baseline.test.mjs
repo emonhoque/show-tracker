@@ -28,6 +28,7 @@ import { maint19DatabaseChecks, maint19UpgradeChecks } from './milestones/maint1
 import { maint20DatabaseChecks, maint20UpgradeChecks } from './milestones/maint20-database.mjs'
 import { maint21DatabaseChecks, maint21UpgradeChecks } from './milestones/maint21-database.mjs'
 import { maint22DatabaseChecks, maint22UpgradeChecks } from './milestones/maint22-database.mjs'
+import { wp02DatabaseChecks, g07aDatabaseChecks, g07aUpgradeChecks } from './milestones/wp02-g07a-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -106,7 +107,7 @@ await db.exec(`
 ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 35)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 36)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -183,13 +184,13 @@ const r3 = (await q(`select private.apply_legacy_claims('${ALEX}') r`))[0].r
 ok('identity claimed by another account is not reassigned', r3.conflicting_identities.includes('Sam') && (await q(`select user_id from legacy_identities where legacy_name='Sam'`))[0].user_id === BOB, JSON.stringify(r3))
 ok('uninvited account claims nothing', (await q(`select private.apply_legacy_claims('${MAL}') r`))[0].r.identities_owned === 0)
 
-console.log('Discord sync compatibility')
+console.log('Discord RSVP synchronization is retired (MIG-054, DEC-352; the full checks are in the G-07a module)')
 await db.exec(`
   insert into discord_user_mapping (discord_user_id, user_name, discord_username) values ('d1', 'Sam', 'samd');
   insert into discord_rsvps (show_id, discord_user_id, discord_guild_id, status) values ('${S2}', 'd1', 'g', 'maybe');
   update discord_rsvps set status = 'going' where discord_user_id = 'd1';
 `)
-ok('Discord RSVP upserts by (show_id, name)', (await q(`select status from rsvps where show_id='${S2}' and name='Sam'`))[0]?.status === 'going')
+ok('a Discord RSVP no longer writes the main rsvps table (retired no-op, MIG-054)', (await q(`select count(*)::int c from rsvps where show_id='${S2}' and name='Sam'`))[0].c === 0)
 
 const ownedRecords = async (userId) => {
   const snapshot = {}
@@ -220,7 +221,7 @@ await db.exec(`insert into public.show_costs (show_id, user_id, category, amount
 console.log('RLS / grants: member (Alex)')
 await as('authenticated', ALEX, async () => {
   ok('member reads shows', (await q('select count(*)::int c from shows'))[0].c === 2)
-  ok('member sees all community RSVPs incl. unclaimed legacy', (await q('select count(*)::int c from rsvps'))[0].c === 5)
+  ok('member sees all community RSVPs incl. unclaimed legacy', (await q('select count(*)::int c from rsvps'))[0].c === 4)
   ok('member sees only own expenses', (await q('select count(*)::int c from show_costs'))[0].c === 1)
   ok('member sees only own merch', (await q('select count(*)::int c from merch_items'))[0].c === 1)
   ok('member reads profiles', (await q('select count(*)::int c from profiles'))[0].c === 3)
@@ -1233,8 +1234,11 @@ const MAINT20 = '20261209150000_artist_apple_music.sql'
 const MAINT21 = '20261209170000_release_apple_music.sql'
 // MAINT-22 (MIG-052): prepared locally, not applied to hosted V2 and not pinned.
 const MAINT22 = '20261209190000_administration_expansion.sql'
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21, MAINT22]
-ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20, MAINT-21 and MAINT-22 migrations follow the immutable chain in order',
+// WP-02 (MIG-053) and G-07a (MIG-054): prepared locally, not applied to hosted V2 and not pinned.
+const WP02 = '20261210120000_artist_identity_guard.sql'
+const G07A = '20261210130000_close_discord_rsvp_sync.sql'
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21, MAINT22, WP02, G07A]
+ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20, MAINT-21, MAINT-22, WP-02 and G-07a migrations follow the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -1620,23 +1624,23 @@ console.log('Artist identities (MIG-029)')
 const LN = '70000000-0000-0000-0000-0000000000c1'
 await db.exec(`insert into public.shows (id, title, date_time, venue, city, time_local) values ('${LN}', 'Lineup Show', now() + interval '40 days', 'Lineup Venue', 'Boston', '20:00')`)
 let localArtist, spotifyIdentity
+spotifyIdentity = (await q(`insert into public.artists (artist_name, spotify_id, spotify_url, image_url, is_active) values ('Spotify Act', 'spotifyActAAAAAAAAAAAA', 'https://open.spotify.com/artist/spotifyActAAAAAAAAAAAA', 'https://i.scdn.co/image/x', false) returning id`))[0]
 await as('authenticated', ALEX, async () => {
   localArtist = (await q(`insert into public.artists (artist_name, disambiguation, is_active) values ('DJ Local', 'Boston', false) returning id, spotify_id, is_active`))[0]
   ok('a member creates an identity without a Spotify profile, untracked', localArtist.spotify_id === null && localArtist.is_active === false)
   await q(`insert into public.artists (artist_name, disambiguation, is_active) values ('DJ Local', 'Providence', false)`)
   ok('two identities may share a name (told apart by the optional note)', (await q(`select count(*)::int c from public.artists where artist_name = 'DJ Local'`))[0].c === 2)
-  spotifyIdentity = (await q(`insert into public.artists (artist_name, spotify_id, spotify_url, image_url, is_active) values ('Spotify Act', 'spotifyActAAAAAAAAAAAA', 'https://open.spotify.com/artist/spotifyActAAAAAAAAAAAA', 'https://i.scdn.co/image/x', false) returning id`))[0]
-  await expectError('a member cannot create a tracked identity', `insert into public.artists (artist_name, spotify_id, is_active) values ('Tracked', 'trackedXXXXXXXXXXXXXXX', true)`, /row-level security/)
+  await expectError('a member cannot create a tracked identity', `insert into public.artists (artist_name, is_active) values ('Tracked', true)`, /row-level security/)
   await expectError('omitting is_active (default true, tracked) is refused for members', `insert into public.artists (artist_name) values ('Default')`, /row-level security/)
   await expectError('a member cannot change tracking', `update public.artists set is_active = true where id = '${localArtist.id}'`, /permission denied/)
   await expectError('a member cannot delete an identity directly', `delete from public.artists where id = '${localArtist.id}'`, /permission denied/)
-  await expectError('a malformed Spotify ID is refused', `update public.artists set spotify_id = '../me/x' where id = '${localArtist.id}'`, /artists_spotify_id_format/)
-  await expectError('a non-Spotify profile link is refused', `update public.artists set spotify_url = 'https://evil.example/artist' where id = '${localArtist.id}'`, /artists_spotify_url_format/)
+  await expectError('a member cannot write a Spotify ID at all (MIG-053; the format checks are exercised as an administrator in the WP-02 module)', `update public.artists set spotify_id = '../me/x' where id = '${localArtist.id}'`, /Only administrators can link/)
+  await expectError('a member cannot write a Spotify link at all (MIG-053)', `update public.artists set spotify_url = 'https://evil.example/artist' where id = '${localArtist.id}'`, /Only administrators can link/)
   await expectError('artwork from an untrusted host is refused', `update public.artists set image_url = 'https://evil.example/a.png' where id = '${localArtist.id}'`, /artists_image_url_trusted/)
   await expectError('a blank name is refused', `update public.artists set artist_name = '  ' where id = '${localArtist.id}'`, /artists_name_length/)
   await db.exec(`update public.artists set artist_name = 'DJ Local (renamed)', image_url = '${blob('artist.png')}' where id = '${localArtist.id}'`)
   ok('a member renames an identity and adds artwork from the trusted store', (await q(`select artist_name from public.artists where id = '${localArtist.id}'`))[0].artist_name === 'DJ Local (renamed)')
-  await expectError('a tracked artist cannot lose its Spotify ID', `update public.artists set spotify_id = null where id = '${A1}'`, /artists_tracking_requires_spotify/)
+  await expectError('a member cannot clear a Spotify ID (MIG-053; a tracked artist also cannot lose it: checked as an administrator in the WP-02 module)', `update public.artists set spotify_id = null where id = '${A1}'`, /Only administrators can link/)
 
   const saved = (await q(`select public.set_show_lineup('${LN}', $1::jsonb) r`, [JSON.stringify([
     { name: 'Headline Billing', position: 'Headliner', artist_id: spotifyIdentity.id },
@@ -2297,6 +2301,44 @@ for (const file of MAINT19) {
   ok(`${MAINT22} changes no venue, show or slug row and records no audit change`, await dataDigest() === dataBefore)
 }
 
+// WP-02 (MIG-053) on the upgraded database: all or nothing, refuses a second run where it creates objects, and changes no existing row.
+{
+  const sql = readFileSync(join(dir, WP02), 'utf8')
+  const dataDigest = async () => JSON.stringify((await U.query(`select
+    (select md5(coalesce(string_agg(a::text, '|' order by a.id), '')) from public.artists a) artists,
+    (select md5(coalesce(string_agg(r::text, '|' order by r.id), '')) from public.rsvps r) rsvps,
+    (select md5(coalesce(string_agg(d::text, '|' order by d::text), '')) from public.discord_rsvps d) discord,
+    (select count(*) from private.audit_changes) audit`)).rows[0])
+  const dataBefore = await dataDigest()
+  const schema = await fingerprint(U, SCHEMA_DIGEST)
+  let aborted = false
+  try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
+  await U.exec('rollback').catch(() => {})
+  ok(`a failure at the end of ${WP02} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
+  try { await U.exec(sql); ok(`apply ${WP02} to the upgraded database (history included)`, true) }
+  catch (e) { ok(`apply ${WP02} to the upgraded database (history included)`, false, e.message); throw e }
+  ok(`${WP02} changes no artist, RSVP or Discord history row and records no audit change`, await dataDigest() === dataBefore)
+}
+
+// G-07a (MIG-054) on the upgraded database: all or nothing, refuses a second run where it creates objects, and changes no existing row.
+{
+  const sql = readFileSync(join(dir, G07A), 'utf8')
+  const dataDigest = async () => JSON.stringify((await U.query(`select
+    (select md5(coalesce(string_agg(a::text, '|' order by a.id), '')) from public.artists a) artists,
+    (select md5(coalesce(string_agg(r::text, '|' order by r.id), '')) from public.rsvps r) rsvps,
+    (select md5(coalesce(string_agg(d::text, '|' order by d::text), '')) from public.discord_rsvps d) discord,
+    (select count(*) from private.audit_changes) audit`)).rows[0])
+  const dataBefore = await dataDigest()
+  const schema = await fingerprint(U, SCHEMA_DIGEST)
+  let aborted = false
+  try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
+  await U.exec('rollback').catch(() => {})
+  ok(`a failure at the end of ${G07A} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
+  try { await U.exec(sql); ok(`apply ${G07A} to the upgraded database (history included)`, true) }
+  catch (e) { ok(`apply ${G07A} to the upgraded database (history included)`, false, e.message); throw e }
+  ok(`${G07A} changes no artist, RSVP or Discord history row and records no audit change`, await dataDigest() === dataBefore)
+}
+
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2441,6 +2483,21 @@ await adminUpgrade.exec(STUBS)
 for (const file of files.filter((name) => name < MAINT22)) await adminUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
 await maint22UpgradeChecks(adminUpgrade, ok, () => adminUpgrade.exec(readFileSync(join(dir, MAINT22), 'utf8')))
 await adminUpgrade.close()
+
+console.log('Bundle 1: the artist identity guard (WP-02, MIG-053) and the retired Discord RSVP write path (G-07a, MIG-054)')
+const bundle1 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await bundle1.exec(STUBS)
+for (const file of files) await bundle1.exec(readFileSync(join(dir, file), 'utf8'))
+await wp02DatabaseChecks(bundle1, ok)
+await g07aDatabaseChecks(bundle1, ok)
+await bundle1.close()
+
+// MIG-054 on a database that already holds Discord history and the rows the old trigger wrote: the hosted state.
+const discordUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await discordUpgrade.exec(STUBS)
+for (const file of files.filter((name) => name < G07A)) await discordUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
+await g07aUpgradeChecks(discordUpgrade, ok, () => discordUpgrade.exec(readFileSync(join(dir, G07A), 'utf8')))
+await discordUpgrade.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

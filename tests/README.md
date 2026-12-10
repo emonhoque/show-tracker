@@ -46,14 +46,14 @@ tests/
   administration/  (3)               audit log route, Bulk Import (package, review, routes, paste)
   community/       (3)               member routes and RSVPs, artist/venue identities and profiles, the introduction
   infrastructure/  (7)               safety nets: environment, Supabase and Blob guards, migrations, CI, the PGlite adapter, the cron boundary
-  milestones/      (11)              historical milestone suites (MAINT-15 to MAINT-22, the pre-Phase 4 checkpoint, UX corrections)
+  milestones/      (12)              historical milestone suites (MAINT-15 to MAINT-22, WP-02, the pre-Phase 4 checkpoint, UX corrections)
   recap/           (2)               Recap 2.0 calculations and stories, Recap artwork
   shows-and-attendance/ (6)          Home, attendance and expenses, artist attendance, series and calendar, tickets, show artwork
   ui/              (10)              pages rendered in jsdom (route-*), the focus indicator, the UI Kit gate, global search
   db/                                database verification (below)
-    baseline.test.mjs                the one test that applies the migrations to PGlite and runs ~1,580 checks
+    baseline.test.mjs                the one test that applies the migrations to PGlite and runs ~1,680 checks
     features/    (10 modules)        checks for one feature, called by baseline
-    milestones/  (6 modules)         checks recorded per milestone (MAINT-15 and MAINT-18 to MAINT-22), called by baseline
+    milestones/  (7 modules)         checks recorded per milestone (MAINT-15, MAINT-18 to MAINT-22, WP-02 and G-07a), called by baseline
   helpers/                           reusable code only; nothing here asserts a requirement
     env/                             the fail-closed environment: test-env-guard (preloaded), test-env-policy (the rules)
     app/                             loading application TypeScript and sending a request through the real proxy
@@ -65,7 +65,7 @@ tests/
 
 | Where | What |
 | --- | --- |
-| `db/baseline.test.mjs` | **One** test: applies the 33 migrations to PGlite and runs ~1,580 database checks (RLS, grants, triggers, upgrade fingerprints). It imports the modules under `db/features/` and `db/milestones/` and runs them inside itself |
+| `db/baseline.test.mjs` | **One** test: applies the 35 migrations to PGlite and runs ~1,680 database checks (RLS, grants, triggers, upgrade fingerprints). It imports the modules under `db/features/` and `db/milestones/` and runs them inside itself |
 | `db/features/`, `db/milestones/` | Verification modules (they contain the checks), not helpers. Name = the feature, or the milestone that introduced the checks. Add checks for a new migration here and register the module in `baseline.test.mjs` |
 | `helpers/database/db-session.mjs` | The one place that switches a database role and sets the JWT claims for a check (`as`, `member`, `server`, `failure`). Every database module uses it; change it only with the database suite open |
 | `ui/route-*.test.mjs` | Client pages rendered in jsdom with a stubbed `fetch`, one file per feature: `route-states` (loading, empty and error states per route), `route-recap`, `route-shows-list`, `route-show-editing`, `route-settings`, `route-search-audit`, `route-refinements`. All use `helpers/ui/route-harness.mjs` (`mount`, module hooks, shared fixtures); add a test to the file for its feature |
@@ -73,8 +73,8 @@ tests/
 | `infrastructure/` | Safety nets for the environment (`test-env-guard`), migrations (`migration-integrity`), CI (`ci-workflow`), the test adapter (`pglite-api-isolation`), the Supabase and Blob guards, and the cron path through the proxy (`backfill-boundary`) |
 | `local-auth/` | The real-Auth harness (`localreg.mjs`, `config.toml`, its own README); one coherent subsystem, run by `npm run test:auth` |
 
-Counts are not additive: `npm test` reports ~792 tests, **one** of which is the database script (~1,580 checks); `npm run test:auth` is a
-separate ~81 checks. Each test file is its own process, so a new file costs about 2 to 5 s of loading; prefer adding to the
+Counts are not additive: `npm test` reports ~854 tests, **one** of which is the database script (~1,680 checks); `npm run test:auth` is a
+separate ~82 checks. Each test file is its own process, so a new file costs about 2 to 5 s of loading; prefer adding to the
 file for the feature unless it is already hard to navigate. A test that opens a PGlite must close it, and a test must not
 leave a long timer running, or the process stays alive after the last test.
 

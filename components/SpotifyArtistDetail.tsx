@@ -19,6 +19,7 @@ import { artistPath, spotifyArtistUrl } from '@/lib/entities'
 import type { Release } from '@/lib/types'
 import { PossibleExistingNote } from '@/components/PossibleExistingNote'
 import type { LookalikeArtist } from '@/lib/unlinked-lookalikes'
+import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 
 type SpotifyArtistPayload =
   | { record: { id: string; slug: string | null }; shows?: never }
@@ -38,6 +39,7 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
   const { showToast } = useToast()
   const page = useEntityPage<SpotifyArtistPayload>(`/api/artists/spotify/${spotifyId}`)
   const [tracking, setTracking] = useState(false)
+  const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
   const [trackError, setTrackError] = useState('')
   const { state } = page
   const record = state.phase === 'ready' ? state.data.record : undefined
@@ -51,11 +53,8 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
     setTrackError('')
     setTracking(true)
     try {
-      const response = await fetch('/api/artists', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ spotifyId }),
-      })
+      const response = await postWithChoice('/api/artists', { spotifyId })
+      if (!response) { setTracking(false); return }
       const body = await response.json().catch(() => ({}))
       if (!response.ok || typeof body.id !== 'string') throw new Error(body.error || 'Could not track the artist')
       showToast({ title: 'Artist tracked', description: `“${body.artist_name}” is now on the Music page.`, type: 'success', duration: 4000 })
@@ -115,5 +114,5 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
     )
   }
 
-  return <EntityPageFrame onRefresh={page.reload}>{content}</EntityPageFrame>
+  return <><EntityPageFrame onRefresh={page.reload}>{content}</EntityPageFrame>{choiceDialog}</>
 }

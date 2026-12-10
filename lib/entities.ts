@@ -106,7 +106,8 @@ export const artistCreateSchema = z.strictObject({
   image_url: z.union([z.string().refine(isTrustedBlobUrl, 'Upload the artwork again.'), z.literal(''), z.null()]).optional()
     .transform((value) => (value ? value : null)),
 })
-export const artistPatchSchema = artistCreateSchema.partial().refine((value) => Object.keys(value).length > 0, 'Nothing to change.')
+// WP-02: no spotify_id here. An existing artist's Spotify profile is linked by an administrator, never edited with the name.
+export const artistPatchSchema = artistCreateSchema.omit({ spotify_id: true }).partial().refine((value) => Object.keys(value).length > 0, 'Nothing to change.')
 
 export const venueFieldsSchema = z.strictObject({
   name: z.string().trim().min(1, 'Enter the venue name.').max(200, 'Venue names are at most 200 characters.'),

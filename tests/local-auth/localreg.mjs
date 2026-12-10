@@ -119,11 +119,16 @@ const collectAcl = (setup = '') => JSON.parse(psql(`begin;\n${setup};\n${ACL_SQL
 
 const ALLOW = new Set()
 const allow = (k, o, g, privs, into = ALLOW) => into.add(`${k} ${o} ${g} ${[...privs].sort().join('')}`)
-const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follows', 'discord_release_posts', 'discord_rsvps', 'discord_user_mapping', 'merch_item_images', 'merch_items',
+const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follows', 'discord_release_posts', 'merch_item_images', 'merch_items',
   'presale_guild_settings', 'presale_reminder_subscribers', 'presale_reminders', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
 for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', t === 'user_badges' ? 'r' : 'arwd')
 allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inputs; no writes (MAINT-09.3a)
+// G-07a (MIG-054): the Discord RSVP bot is retired. Its two tables are preserved history, read-only for the service role; the
+// music and presale bots never write them.
+for (const t of ['discord_rsvps', 'discord_user_mapping']) allow('rel', 'public.' + t, 'service_role', 'r')
+// WP-02 (MIG-053): the decision record is insert-only for the server (public.create_artist_with_decision); nobody reads it directly.
+allow('rel', 'public.artist_identity_decisions', 'service_role', 'a')
 // MAINT-12 (MIG-040): the evaluator reads venue city and group type, nothing else of either table.
 for (const c of ['id', 'city']) allow('col', `public.venues.${c}`, 'service_role', 'r')
 for (const c of ['id', 'type']) allow('col', `public.show_series.${c}`, 'service_role', 'r')
@@ -191,7 +196,10 @@ const ROUTINES = {
     'public.admin_show_directory(jsonb)', 'public.admin_venue_directory(jsonb)', 'public.admin_venue_duplicates()',
     'public.add_venue_alias(uuid, text)', 'public.remove_venue_alias(uuid, text)', 'public.merge_venues(uuid, uuid, integer)',
     'public.admin_data_overview()', 'private.venue_key(text)', 'private.venue_loose_key(text)', 'private.venue_duplicate_pairs()',
-    'private.admin_like(text)'],
+    'private.admin_like(text)',
+    // WP-02 (MIG-053): administrator-only identity link, review list and review; each is SECURITY DEFINER and checks private.is_admin() inside.
+    'public.link_artist_spotify(uuid, text, text, text, text, jsonb)', 'public.list_artist_identity_decisions(text, integer)',
+    'public.review_artist_identity_decision(uuid, text, text)'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)',
@@ -203,7 +211,9 @@ const ROUTINES = {
     'public.reactivate_secret_badge(uuid, text)',
     // MAINT-21 (MIG-051): the scheduled release-matching worker (claims, results, summary) and its background request budget.
     'public.claim_apple_music_worker_request(text)', 'public.apple_music_release_worker_begin(text, integer, integer, uuid)',
-    'public.apple_music_release_worker_record(bigint, uuid, uuid, text, text, text, text)', 'public.apple_music_release_worker_finish(bigint, jsonb, integer, text)'],
+    'public.apple_music_release_worker_record(bigint, uuid, uuid, text, text, text, text)', 'public.apple_music_release_worker_finish(bigint, jsonb, integer, text)',
+    // WP-02 (MIG-053): the guarded creation of an identity together with its decision record (service role only).
+    'public.create_artist_with_decision(jsonb, uuid, text, jsonb)'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
@@ -1308,7 +1318,7 @@ const auditSince = (m) => rows(`select e.actor_kind, e.actor_id, e.actor_name, e
 const adminId = adm.signIn.id
 let auditAt = auditMark()
 const auditVenue = await rest('/venues', { method: 'POST', body: { name: 'Audit Fixture Hall', city: 'Boston' }, token: uM.token, headers: { ...prefer, 'x-audit-actor': adminId } })
-const auditArtist = await rest('/artists', { method: 'POST', body: { artist_name: 'Audit Fixture Act', spotify_id: 'AuditFixture0000000000', is_active: false }, token: uM.token, headers: prefer })
+const auditArtist = await rest('/artists', { method: 'POST', body: { artist_name: 'Audit Fixture Act', is_active: false }, token: uM.token, headers: prefer }) // no Spotify id: a member cannot write one (WP-02, MIG-053)
 const auditShow = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Audit Fixture Show', now() + interval '60 days', 'V', '20:00') returning id`).split('\n')[0]
 const setup = auditSince(auditAt)
 auditAt = auditMark()
@@ -1321,6 +1331,24 @@ rec('LR-78', 'audit: direct Data API writes are recorded for the signed-in membe
   directEvents[0].changes[0].changes.ticket_url.to === 'https://tickets.example/\u2026' &&
   Number(psql("select count(*) from private.audit_changes where changes::text like '%AUDIT-%'")) === 0,
   `venue ${auditVenue.status}, patch ${direct.status}, actors ${setup.map((e) => e.actor_kind).join()}/${directEvents.map((e) => e.actor_kind).join()}`)
+
+// WP-02 (MIG-053, B-91): over the real Data API a member cannot write, change or clear a Spotify identity on an artist, nor create one with it;
+// an administrator can. The member's own session and the administrator's own session, through the gateway, as in production.
+const guardId = auditArtist.json?.[0]?.id
+const guardSpotify = 'AuditFixture0000000000'
+const memberSet = await rest(`/artists?id=eq.${guardId}`, { method: 'PATCH', body: { spotify_id: guardSpotify }, token: uM.token, headers: prefer })
+const memberCreate = await rest('/artists', { method: 'POST', body: { artist_name: 'Guard Fixture Act', spotify_id: 'GuardFixture0000000000', is_active: false }, token: uM.token, headers: prefer })
+const memberLink = await rest(`/artists?id=eq.${guardId}`, { method: 'PATCH', body: { spotify_url: `https://open.spotify.com/artist/${guardSpotify}` }, token: uM.token, headers: prefer })
+const memberOther = await rest(`/artists?id=eq.${guardId}`, { method: 'PATCH', body: { disambiguation: 'Guard Fixture' }, token: uM.token, headers: prefer })
+const memberRpc = await rpc('link_artist_spotify', { p_artist_id: guardId, p_spotify_id: guardSpotify, p_expected_spotify_id: null, p_expected_image_url: null, p_image_url: null, p_candidates: null }, uM.token)
+const adminLink = await rpc('link_artist_spotify', { p_artist_id: guardId, p_spotify_id: guardSpotify, p_expected_spotify_id: null, p_expected_image_url: null, p_image_url: null, p_candidates: null }, T)
+const guardState = one(`select spotify_id, spotify_url from public.artists where id = '${guardId}'`)
+rec('LR-78b', 'WP-02 guard over the real Data API: a member cannot set a Spotify id or link, nor create an artist that carries one, nor call the link function; a member can still edit the note; an administrator links through the function',
+  memberSet.status === 403 && /Only administrators can link/.test(message(memberSet)) && memberCreate.status === 403 && memberLink.status === 403 &&
+  memberOther.status === 200 && memberRpc.status === 403 && adminLink.status === 200 && adminLink.json?.status === 'linked' &&
+  guardState.spotify_id === guardSpotify && guardState.spotify_url === `https://open.spotify.com/artist/${guardSpotify}` &&
+  Number(psql("select count(*) from public.artists where artist_name = 'Guard Fixture Act'")) === 0,
+  `set ${memberSet.status}, create ${memberCreate.status}, url ${memberLink.status}, note ${memberOther.status}, member rpc ${memberRpc.status}, admin rpc ${adminLink.status} ${adminLink.json?.status ?? ''}`)
 
 // The application's own secret-key client and tracking route name the verified member.
 auditAt = auditMark()
@@ -1335,7 +1363,7 @@ let tracked, anonymousServer
 try {
   globalThis.localAuditSession = { user: { id: uM.id } }
   globalThis.localAuditKey = SEC
-  psql(`update public.artists set is_active = true where id = '${auditArtist.json[0].id}'`)
+  psql(`update public.artists set is_active = true where id = '${auditArtist.json[0].id}'`) // linked above by the administrator's function
   auditAt = auditMark()
   const { DELETE } = await import('../../app/api/artists/[id]/tracking/route.ts')
   tracked = await DELETE(new Request(API, { method: 'DELETE' }), { params: Promise.resolve({ id: auditArtist.json[0].id }) })

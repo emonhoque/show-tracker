@@ -12,6 +12,7 @@ import { SpotifyDisclaimer } from '@/components/SpotifyDisclaimer'
 import { useToast } from '@/components/ui/toast'
 import { Spinner } from '@/components/ui/spinner'
 import { PossibleExistingNote } from '@/components/PossibleExistingNote'
+import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 
 interface AddArtistModalProps {
   onArtistAdded?: (artist: Artist) => void
@@ -31,6 +32,7 @@ export function AddArtistModal({ onArtistAdded, open: controlledOpen, onOpenChan
   const [spotifyError, setSpotifyError] = useState<string | null>(null)
   const [inlineError, setInlineError] = useState<string | null>(null)
   const { showToast } = useToast()
+  const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
 
   const handleSearch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -68,15 +70,9 @@ export function AddArtistModal({ onArtistAdded, open: controlledOpen, onOpenChan
     setSpotifyError(null)
     setInlineError(null)
     try {
-      const response = await fetch('/api/artists', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          spotifyId: spotifyArtist.id,
-        }),
-      })
+      // The server asks for a choice first when a same-name artist without a Spotify profile exists (WP-02).
+      const response = await postWithChoice('/api/artists', { spotifyId: spotifyArtist.id })
+      if (!response) return
 
       if (response.ok) {
         const newArtist = await response.json()
@@ -111,6 +107,8 @@ export function AddArtistModal({ onArtistAdded, open: controlledOpen, onOpenChan
   }
 
   return (
+    <>
+    {choiceDialog}
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <ActionButton type="button" variant="default">
@@ -202,5 +200,6 @@ export function AddArtistModal({ onArtistAdded, open: controlledOpen, onOpenChan
         </DialogBody>
       </DialogContent>
     </Dialog>
+    </>
   )
 }

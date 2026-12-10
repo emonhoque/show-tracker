@@ -14,6 +14,7 @@ import type { ShowArtist } from '@/lib/types'
 import { LINEUP_MAX, artistIdentityLabel, isTrustedArtworkUrl, needsSameActAnswer, type ArtistIdentity } from '@/lib/entities'
 import { matchesSearch } from '@/lib/search'
 import { cn } from '@/lib/utils'
+import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 
 // The lineup editor of Add and Edit Show (Phase 6, DEC-137). Every artist a member adds is an artist identity: an
 // existing one, one created from a Spotify result, or a new one without Spotify (local and support acts). Billing and
@@ -60,6 +61,7 @@ function entryFromIdentity(identity: ArtistIdentity, billedName: string, positio
 
 export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists }: ShowArtistsManagerProps) {
   const { showToast } = useToast()
+  const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
   const panelId = useId()
   const [open, setOpen] = useState(false)
   /** Index of an existing entry being linked to an identity, or null when adding a new artist. */
@@ -155,11 +157,8 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
     setBusy(true)
     setCreateError('')
     try {
-      const response = await fetch('/api/artists/identities', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
+      const response = await postWithChoice('/api/artists/identities', body)
+      if (!response) return
       const data = await response.json().catch(() => ({}))
       if (!response.ok || !data.artist) throw new Error(data.error || 'Could not create the artist.')
       pickIdentity(data.artist as ArtistIdentity)
@@ -535,6 +534,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
       {showArtists.length === 0 && (
         <p className="py-4 text-center text-sm text-muted-foreground">No artists yet. Use &ldquo;Add artist&rdquo; to find or create one.</p>
       )}
+      {choiceDialog}
     </div>
   )
 }

@@ -51,6 +51,8 @@ const applied = {
   '20261209150000_artist_apple_music.sql': 'a824af0c1a9eb03b77697b243d9884e6e878ccf40ecbcb79d752834ad532a786',
   '20261209170000_release_apple_music.sql': 'bf04d55dda3b694f7a209d2764953dd6f8b547049856c175c6558fcfc18dd864',
   '20261209190000_administration_expansion.sql': 'bdc371c7b9e5dcf9121c8d6134f2f1cc6c1d01b202d096fc03aa16d190cd58eb',
+  '20261210120000_artist_identity_guard.sql': '1e2c217c34025546bbc75e9c19c031a5242bdbe0724d0f901bf2142e473de765',
+  '20261210130000_close_discord_rsvp_sync.sql': 'e7b061532b544c84ca04a59fa4367a199d4c51c71855e7ce11dd921bd3449712',
 }
 
 const digest = (name) => createHash('sha256')

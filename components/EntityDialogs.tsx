@@ -82,19 +82,15 @@ export function ArtistEditDialog(props: DialogProps<ArtistIdentity>) {
 function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<ArtistIdentity>) {
   const [name, setName] = useState(value.artist_name)
   const [note, setNote] = useState(value.disambiguation ?? '')
-  const [spotifyId, setSpotifyId] = useState(value.spotify_id ?? '')
   const artwork = useArtwork(value.image_url)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [discardOpen, setDiscardOpen] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
 
-  const normalizedSpotifyId =
-    spotifyId.trim().match(/open\.spotify\.com\/artist\/([A-Za-z0-9]{22})/)?.[1] ?? spotifyId.trim()
   const isDirty =
     name.trim() !== value.artist_name ||
     (note.trim() || null) !== value.disambiguation ||
-    (normalizedSpotifyId || null) !== value.spotify_id ||
     artwork.changed
 
   const requestClose = () => {
@@ -112,14 +108,12 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
       nameRef.current?.focus()
       return
     }
-    const id = normalizedSpotifyId
     setSaving(true)
     try {
       const image = await artwork.resolve()
       const body: Record<string, unknown> = {}
       if (name.trim() !== value.artist_name) body.artist_name = name.trim()
       if ((note.trim() || null) !== value.disambiguation) body.disambiguation = note.trim() || null
-      if ((id || null) !== value.spotify_id) body.spotify_id = id || null
       if (image !== undefined) body.image_url = image
       if (Object.keys(body).length === 0) { onOpenChange(false); return }
       const response = await fetch(`/api/artists/${value.id}`, {
@@ -159,8 +153,9 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
               <Field label="Note to tell artists apart" description="Optional, for example the city or genre.">
                 <Input value={note} maxLength={80} onChange={(event) => setNote(event.target.value)} />
               </Field>
-              <Field label="Spotify artist" description={value.is_active ? 'Tracked artists need a Spotify artist. Stop tracking on the Music page to remove it.' : 'Optional. Paste the artist’s Spotify link or ID.'}>
-                <Input value={spotifyId} maxLength={200} onChange={(event) => setSpotifyId(event.target.value)} placeholder="https://open.spotify.com/artist/…" />
+              {/* WP-02: a Spotify profile is linked by an administrator (Artist Management), never edited with the name. */}
+              <Field label="Spotify artist" description="Linked by an administrator in Artist Management.">
+                <Input value={value.spotify_id ? 'Linked to Spotify' : 'Not linked to Spotify'} readOnly aria-readonly="true" />
               </Field>
               {artwork.dropzone('artist-artwork-upload', 'Artwork', 'Optional. JPEG, PNG, WebP (max 10MB).')}
             </DialogBody>
