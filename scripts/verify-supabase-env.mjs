@@ -12,6 +12,22 @@
 //    - the secret key is accepted by /rest/v1/ (schema root; reads no rows).
 //    Supabase keys are project-scoped, so acceptance by the V2 URL shows the
 //    key belongs to V2. A valid prefix alone proves nothing.
+//
+// The guard applies the rules of the deployment kind in VERCEL_ENV. Without it (local) only the development
+// project passes.
+//
+// To get the value for SUPABASE_PRODUCTION_PROJECT_REF_SHA256 from a project's address (no guard, no network,
+// no key needed; a hash is not a secret and never reveals the project reference):
+//
+//   node --env-file=<private file holding NEXT_PUBLIC_SUPABASE_URL> scripts/verify-supabase-env.mjs --print-hash
+//
+// To check a production configuration before a build, put the production values, VERCEL_ENV=production and
+// SUPABASE_PRODUCTION_PROJECT_REF_SHA256 in a private file outside the repository and run (values already in
+// the shell are kept; the live checks send read-only requests to the project the file names):
+//
+//   node --env-file=<private file> scripts/verify-supabase-env.mjs
+//
+// Either run prints the 12-character prefix of the project's hash. No URL, key or reference is printed.
 
 import fs from 'node:fs'
 
@@ -25,8 +41,20 @@ process.emitWarning = (warning, ...args) => {
   const code = typeof args[0] === 'object' && args[0] !== null ? args[0].code : args[1]
   return code === 'MODULE_TYPELESS_PACKAGE_JSON' ? undefined : emitWarning.call(process, warning, ...args)
 }
-let assertV2SupabaseEnv
-try { ({ assertV2SupabaseEnv } = await import('../lib/supabase/project-guard.ts')) } finally { process.emitWarning = emitWarning }
+let assertV2SupabaseEnv, projectRefHashFromUrl, isProductionDeployment
+try { ({ assertV2SupabaseEnv, projectRefHashFromUrl, isProductionDeployment } = await import('../lib/supabase/project-guard.ts')) } finally { process.emitWarning = emitWarning }
+
+if (process.argv.includes('--print-hash')) {
+  try {
+    const hash = projectRefHashFromUrl(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+    console.log(hash ? `project hash prefix: ${hash.slice(0, 12)}
+SUPABASE_PRODUCTION_PROJECT_REF_SHA256=${hash}` : 'a local stack has no project hash')
+    process.exit(0)
+  } catch (error) {
+    console.log(`FAIL  NEXT_PUBLIC_SUPABASE_URL: ${error.message.replace(/^Supabase URL /, '')}`)
+    process.exit(1)
+  }
+}
 
 const hasSecret = Boolean(process.env.SUPABASE_URL || process.env.SUPABASE_SECRET_KEY)
 let failed = false
@@ -39,6 +67,10 @@ try {
   report(false, `static guard: ${error.message}`)
   process.exit(1)
 }
+
+const projectHash = projectRefHashFromUrl(process.env.NEXT_PUBLIC_SUPABASE_URL)
+console.log(`INFO  guard rules: ${isProductionDeployment() ? 'production deployment (only the project named by SUPABASE_PRODUCTION_PROJECT_REF_SHA256)' : 'non-production (development project only)'}`)
+console.log(`INFO  project hash prefix: ${projectHash ? projectHash.slice(0, 12) : 'none (local stack)'}`)
 
 const base = process.env.NEXT_PUBLIC_SUPABASE_URL.replace(/\/+$/, '')
 const get = async (path, key) => {
