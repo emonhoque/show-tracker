@@ -68,7 +68,7 @@ function ImageDropzone({
           htmlFor={id}
           {...dragHandlers}
           data-focus-proxy=""
-          className="flex cursor-pointer flex-col items-center gap-1.5 rounded-control border-2 border-dashed border-border p-4 text-center text-sm text-muted-foreground transition-colors hover:border-primary hover:bg-accent hover:text-foreground"
+          className="relative flex cursor-pointer flex-col items-center gap-1.5 rounded-control border-2 border-dashed border-border p-4 text-center text-sm text-muted-foreground transition-colors hover:border-primary hover:bg-accent hover:text-foreground"
         >
           <input id={id} type="file" accept="image/*" onChange={onSelect} className="sr-only" />
           <ImagePlus aria-hidden="true" className="size-5" />
