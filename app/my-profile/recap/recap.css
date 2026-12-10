@@ -450,6 +450,10 @@
 }
 
 .recap-panel-link {
+  /* A standalone link line is at least 24px tall (WCAG 2.5.8), as .member-identity-link is. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-size: 0.8125rem;
 }
 

@@ -340,8 +340,8 @@ function ShowCardsFrame() {
   const [layout, setLayout] = useState<'compact' | 'detailed'>('compact')
   return (
     <main className="show-page grid gap-4 py-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 flex-1 basis-48 text-sm text-muted-foreground">
           Click a Compact card to expand it. Names and photos are synthetic.
         </p>
         <SegmentedControl label="Show layout" value={layout} onValueChange={setLayout}
