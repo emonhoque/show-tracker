@@ -869,7 +869,9 @@ rec('LR-65', 'atomic show save through the Data API: a member creates a show wit
 psql(`delete from public.shows where id = '${ssId}'`)
 // Concurrency, deterministic (pattern of LR-42b): one side holds its transaction open on a real database session while the
 // other side runs through the Data API. Whichever commits first, a deletion restriction or a username claim holds.
-const asMemberSql = (uid, body) => `begin; set local role authenticated; select set_config('request.jwt.claims', '{"sub":"${uid}","role":"authenticated"}', true), set_config('request.jwt.claim.sub', '${uid}', true); ${body} select pg_sleep(1.5); commit;`
+// The claims PostgREST sets for a member who signed in with a password: private.is_member() requires a primary credential in amr (MIG-056).
+const memberClaims = (uid) => JSON.stringify({ sub: uid, role: 'authenticated', aal: 'aal1', amr: [{ method: 'password', timestamp: 1796900000 }] })
+const asMemberSql = (uid, body) => `begin; set local role authenticated; select set_config('request.jwt.claims', '${memberClaims(uid)}', true), set_config('request.jwt.claim.sub', '${uid}', true); ${body} select pg_sleep(1.5); commit;`
 const holdWhile = async (uid, body, apiCall) => {
   const hold = psqlAsync(asMemberSql(uid, body))
   await pause(500)
@@ -1042,7 +1044,7 @@ const sqlSave = (b) => `select public.save_attendance_selection('${b.p_user}', '
 const kept = () => asEntries().map((e) => e.id)
 // (1) A lineup edit is in flight: a selection save made against the old lineup waits, then is refused.
 let inFlight = saveBody(siA.id, [kept()[1], kept()[2]])
-const editFirst = await atBadgeWriteBoundary(`set local role authenticated; select set_config('request.jwt.claim.sub', '${uM.id}', true);
+const editFirst = await atBadgeWriteBoundary(`set local role authenticated; select set_config('request.jwt.claims', '${memberClaims(uM.id)}', true), set_config('request.jwt.claim.sub', '${uM.id}', true);
   select public.set_show_lineup('${AS}', '${JSON.stringify([...sent(), { name: 'Added While Choosing', position: 'Local' }])}', ${asRevision()});`,
   () => serverRpc('save_attendance_selection', inFlight))
 // (2) A selection save is in flight: a lineup edit waits for it, then applies; removing the chosen entry removes it from the selection.
@@ -1082,7 +1084,7 @@ const awardInFlight = await atBadgeWriteBoundary(`set local role service_role; s
   () => rpc('claim_badge_notifications', {}, siA.token))
 const afterFlight = await rpc('claim_badge_notifications', {}, siA.token)
 psql(`insert into public.user_badges (user_id, badge_key, scope_year, metadata) values ('${siA.id}', 'doubleheader', 2025, '${v1Meta('2025-06-01')}')`)
-const claimHeld = await atBadgeWriteBoundary(`set local role authenticated; select set_config('request.jwt.claim.sub', '${siA.id}', true); select public.claim_badge_notifications();`,
+const claimHeld = await atBadgeWriteBoundary(`set local role authenticated; select set_config('request.jwt.claims', '${memberClaims(siA.id)}', true), set_config('request.jwt.claim.sub', '${siA.id}', true); select public.claim_badge_notifications();`,
   () => rpc('claim_badge_notifications', {}, siA.token))
 const claimMark = psql(`select badges_acknowledged_through = (select unlocked_at from public.user_badges where user_id = '${siA.id}' and badge_key = 'doubleheader')
   from public.member_preferences where user_id = '${siA.id}'`)
@@ -1484,6 +1486,11 @@ const s2 = (await rpc('get_registration_settings', {}, adm.signIn.token)).json
 await setMode(adm.signIn.token, 'invite_only', s2.revision)
 rec('LR-35', 'back to Invite only through the setter; the audit trail lists every change in order',
   mode().mode === 'invite_only' && JSON.stringify(rows('select revision, previous_mode, mode from private.registration_policy_audit order by revision').map((r) => `${r.revision}:${r.previous_mode}>${r.mode}`)) === JSON.stringify(['1:invite_only>open', '2:open>closed', '3:closed>invite_only']))
+
+// ---------------------------------------------------------------- Email links are not sign-ins (Phase 9 parallel A, AUTH-D01 to AUTH-D05)
+// The application's real routes, actions and proxy against this stack's real Auth server (tests/local-auth/recovery-lifecycle.mjs).
+const { recoveryLifecycle } = await import('./recovery-lifecycle.mjs')
+await recoveryLifecycle({ rec, psql, rows, one, auth, http, API, PUB, SEC, rand, pause, REPO, clearMail, mailLink, addInvitation, provision, password, signIn, userByEmail })
 
 // ---------------------------------------------------------------- concurrency
 // (a) two administrators race from the same revision

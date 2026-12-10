@@ -30,6 +30,7 @@ import { maint21DatabaseChecks, maint21UpgradeChecks } from './milestones/maint2
 import { maint22DatabaseChecks, maint22UpgradeChecks } from './milestones/maint22-database.mjs'
 import { wp02DatabaseChecks, g07aDatabaseChecks, g07aUpgradeChecks } from './milestones/wp02-g07a-database.mjs'
 import { bundle2DatabaseChecks, bundle2UpgradeChecks } from './milestones/bundle2-database.mjs'
+import { sessionGateChecks, sessionGateUpgradeChecks } from './milestones/session-gate-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -70,8 +71,11 @@ const STUBS = `
   grant select, insert, update on auth.users, auth.identities to supabase_auth_admin;
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  -- A fixture that sets only a subject, or claims without amr, is an ordinary password sign-in, as every session these checks
+  -- stand for is (MIG-056 requires a primary credential in amr). A check of a link session sets its own amr, which wins.
   create function auth.jwt() returns jsonb language sql stable as
-    $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
+    $$ select jsonb_build_object('amr', jsonb_build_array(jsonb_build_object('method', 'password')))
+         || coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
   grant usage on schema auth, extensions, public to anon, authenticated, service_role, supabase_auth_admin;
   grant execute on function auth.uid(), auth.jwt() to anon, authenticated, service_role;
 `
@@ -1240,8 +1244,10 @@ const WP02 = '20261210120000_artist_identity_guard.sql'
 const G07A = '20261210130000_close_discord_rsvp_sync.sql'
 // Bundle 2 (MIG-055): prepared locally as a candidate, not applied to hosted V2 and not pinned.
 const HISTORY = '20261210150000_historical_reconciliation.sql'
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21, MAINT22, WP02, G07A, HISTORY]
-ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20, MAINT-21, MAINT-22, WP-02, G-07a and Bundle 2 migrations follow the immutable chain in order',
+// Phase 9 parallel assignment A (MIG-056): prepared locally as a candidate, not applied to hosted V2 and not pinned.
+const SESSION_GATE = '20261210160000_primary_session_gate.sql'
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21, MAINT22, WP02, G07A, HISTORY, SESSION_GATE]
+ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20, MAINT-21, MAINT-22, WP-02, G-07a, Bundle 2 and session gate migrations follow the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -2358,6 +2364,22 @@ for (const file of MAINT19) {
   ok(`running ${HISTORY} a second time is refused and changes nothing`, /already exists/.test(rerun) && await fingerprint(U, SCHEMA_DIGEST) === applied, rerun)
 }
 
+// Phase 9 parallel assignment A (MIG-056) on the upgraded database: all or nothing, refuses a second run, and changes no row.
+{
+  const sql = readFileSync(join(dir, SESSION_GATE), 'utf8')
+  const schema = await fingerprint(U, SCHEMA_DIGEST)
+  let aborted = false
+  try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
+  await U.exec('rollback').catch(() => {})
+  ok(`a failure at the end of ${SESSION_GATE} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
+  await sessionGateUpgradeChecks(U, ok, () => U.exec(sql))
+  const applied = await fingerprint(U, SCHEMA_DIGEST)
+  let rerun = ''
+  try { await U.exec(sql) } catch (e) { rerun = e.message }
+  await U.exec('rollback').catch(() => {})
+  ok(`running ${SESSION_GATE} a second time is refused and changes nothing`, /already exists/.test(rerun) && await fingerprint(U, SCHEMA_DIGEST) === applied, rerun)
+}
+
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2524,6 +2546,13 @@ await bundle2.exec(STUBS)
 for (const file of files) await bundle2.exec(readFileSync(join(dir, file), 'utf8'))
 await bundle2DatabaseChecks(bundle2, ok)
 await bundle2.close()
+
+console.log('Phase 9 parallel A: an email link is not a sign-in (MIG-056)')
+const sessionGate = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await sessionGate.exec(STUBS)
+for (const file of files) await sessionGate.exec(readFileSync(join(dir, file), 'utf8'))
+await sessionGateChecks(sessionGate, ok)
+await sessionGate.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

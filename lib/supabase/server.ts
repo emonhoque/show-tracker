@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import type { User } from '@supabase/supabase-js'
 import { getSupabasePublicEnv } from './env'
+import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { assertV2SupabaseEnv } from './project-guard'
 
 /**
@@ -43,6 +44,10 @@ export async function getAuthenticatedUser(): Promise<{
 }> {
   const supabase = await createSupabaseServerClient()
   const { data, error } = await supabase.auth.getUser()
-  const user = !error && data.user && !data.user.is_anonymous ? data.user : null
-  return { supabase, user }
+  if (error || !data.user || data.user.is_anonymous) return { supabase, user: null }
+  // Only an ordinary sign-in counts (AUTH-D02). A session created by an email link, such as a password recovery
+  // session, is verified by the Auth server but is not a member session, so no caller ever sees it as one.
+  const { data: claims } = await supabase.auth.getClaims()
+  if (claims?.claims.sub !== data.user.id || !hasPrimaryCredential(claims.claims)) return { supabase, user: null }
+  return { supabase, user: data.user }
 }

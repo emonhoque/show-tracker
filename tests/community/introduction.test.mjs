@@ -147,7 +147,7 @@ test('the status: no row or no claim is pending, a claim is consumed, any failur
 })
 
 test('the shell: one verified session; identity and status fail independently; no session reads nothing', async () => {
-  const shellClient = (claims, status) => ({ auth: { getClaims: async () => ({ data: claims ? { claims } : null }) }, ...statusClient(status) })
+  const shellClient = (claims, status) => ({ auth: { getClaims: async () => ({ data: claims ? { claims: { amr: [{ method: 'password', timestamp: 1 }], ...claims } } : null }) }, ...statusClient(status) })
   globalThis.introFetchProfile = async () => ({ displayName: 'Sample Member', avatarUrl: null })
   globalThis.introServerClient = shellClient(null, { data: null, error: null })
   assert.deepEqual(await getAccountShell(), { member: null, introduction: null })

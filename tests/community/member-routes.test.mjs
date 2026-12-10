@@ -33,6 +33,13 @@ const stubs = {
     export const createSupabaseServerClient = async () => globalThis.routeTestSession.supabase
   `,
   '@/lib/auth/claims': 'export const claimLegacyIdentities = async () => {}',
+  // Email-link sessions (AUTH-D02): the route under test decides what to do with them; the clients are the test's own.
+  '@/lib/supabase/link-session': `
+    export const createLinkOnlyClient = () => globalThis.routeTestLink.client
+    export const createRecoveryClient = async () => globalThis.routeTestLink.client
+    export const getRecoverySession = async () => globalThis.routeTestLink.recovery
+    export const endRecoverySession = async () => ({ revoked: true })
+  `,
   '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => {}',
   '@/lib/supabase/admin': `
     export const createSupabaseAdminClient = () => {
@@ -1058,7 +1065,7 @@ test('admin records and mutations reject signed-out visitors and non-admin membe
   }
 })
 
-test('password sign-in, email confirmation and OAuth callback route first-time members to setup', async () => {
+test('password sign-in and the OAuth callback route first-time members to setup; email links never sign anyone in', async () => {
   const session = globalThis.routeTestSession
   const user = { id: member, email: 'member@example.test', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: {} }
   const signedIn = { data: { user }, error: null }
@@ -1066,8 +1073,8 @@ test('password sign-in, email confirmation and OAuth callback route first-time m
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
     auth: {
       signInWithPassword: async () => signedIn,
-      verifyOtp: async () => signedIn,
       exchangeCodeForSession: async () => signedIn,
+      getClaims: async () => ({ data: { claims: { sub: member, amr: [{ method: 'oauth' }] } } }),
     },
   }
   const form = new FormData()
@@ -1076,28 +1083,70 @@ test('password sign-in, email confirmation and OAuth callback route first-time m
   form.set('next', '/my-profile')
   const destination = '/auth/setup-profile?next=%2Fmy-profile'
   await assert.rejects(login('', form), { message: destination })
-  for (const [handler, path] of [
-    [confirmEmail, '/auth/confirm?type=signup&token_hash=fixture&next=%2Fmy-profile'],
-    [callback, '/auth/callback?code=fixture&next=%2Fmy-profile'],
-  ]) {
-    const response = await handler(new NextRequest('http://localhost' + path))
-    assert.equal(response.headers.get('location'), 'http://localhost' + destination)
+  const response = await callback(new NextRequest('http://localhost/auth/callback?code=fixture&next=%2Fmy-profile'))
+  assert.equal(response.headers.get('location'), 'http://localhost' + destination)
+
+  // An email link confirms an address and discards the session it created: nothing is claimed, no setup step, sign in next.
+  const linkSession = (claims) => {
+    const calls = []
+    globalThis.routeTestLink = {
+      calls,
+      client: { auth: {
+        verifyOtp: async (args) => { calls.push(['verifyOtp', args.type]); return signedIn },
+        getClaims: async () => ({ data: { claims } }),
+        signOut: async (args) => { calls.push(['signOut', args.scope]); return { error: null } },
+      } },
+    }
+    return calls
   }
+  const signupCalls = linkSession({ sub: member, amr: [{ method: 'otp' }] })
+  const confirmed = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=signup&token_hash=fixture&next=%2Fmy-profile'))
+  assert.equal(confirmed.headers.get('location'), 'http://localhost/auth/login?notice=email_confirmed&next=%2Fmy-profile')
+  assert.deepEqual(signupCalls, [['verifyOtp', 'signup'], ['signOut', 'local']])
+  const changed = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=email_change&token_hash=fixture'))
+  assert.equal(changed.headers.get('location'), 'http://localhost/auth/login?notice=email_changed')
+  // Recovery keeps its session for the reset form only (and never signs it out unless it is not a link session).
+  const recoveryCalls = linkSession({ sub: member, amr: [{ method: 'otp' }] })
   const recovery = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=recovery&token_hash=fixture'))
   assert.equal(recovery.headers.get('location'), 'http://localhost/auth/reset-password')
+  assert.deepEqual(recoveryCalls, [['verifyOtp', 'recovery']])
+  // A recovery token that did not yield a link session is refused and revoked, not kept.
+  const oddCalls = linkSession({ sub: member, amr: [{ method: 'password' }] })
+  const odd = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=recovery&token_hash=fixture'))
+  assert.equal(odd.headers.get('location'), 'http://localhost/auth/login?error=link_invalid_or_expired')
+  assert.deepEqual(oddCalls, [['verifyOtp', 'recovery'], ['signOut', 'local']])
+  // A failed verification, an unsupported type and a missing token never create a session.
+  globalThis.routeTestLink.client.auth.verifyOtp = async () => ({ data: { user: null }, error: { message: 'expired' } })
+  for (const path of ['/auth/confirm?type=signup&token_hash=fixture', '/auth/confirm?type=recovery&token_hash=fixture', '/auth/confirm?type=magiclink&token_hash=fixture', '/auth/confirm?type=signup']) {
+    const refused = await confirmEmail(new NextRequest('http://localhost' + path))
+    assert.equal(refused.headers.get('location'), 'http://localhost/auth/login?error=link_invalid_or_expired')
+  }
+  // The callback refuses a code that did not come from a password or provider sign-in.
+  const refusedSignOut = []
+  session.supabase = { auth: {
+    exchangeCodeForSession: async () => signedIn,
+    getClaims: async () => ({ data: { claims: { sub: member, amr: [{ method: 'otp' }] } } }),
+    signOut: async (args) => { refusedSignOut.push(args.scope); return { error: null } },
+  } }
+  const linkCode = await callback(new NextRequest('http://localhost/auth/callback?code=fixture&next=%2Fmy-profile'))
+  assert.equal(linkCode.headers.get('location'), 'http://localhost/auth/login?error=auth_callback_failed')
+  assert.deepEqual(refusedSignOut, ['local'])
 })
 
 test('profile sign-out uses the session-scoped server client', async () => {
   const session = globalThis.routeTestSession
   let signOutCalls = 0
   let error = null
-  session.supabase = { auth: { signOut: async () => {
+  const scopes = []
+  session.supabase = { auth: { signOut: async (options) => {
     signOutCalls++
+    scopes.push(options?.scope ?? 'global')
     return { error }
   } } }
   session.user = null
   await assert.rejects(signOut(), { message: '/auth/login' })
-  assert.equal(signOutCalls, 0)
+  // No member session: a leftover non-member session is still cleared from this browser, locally only (AUTH-D02).
+  assert.deepEqual(scopes, ['local'])
 
   session.user = { id: member }
   error = { message: 'fixture error' }
@@ -1105,7 +1154,7 @@ test('profile sign-out uses the session-scoped server client', async () => {
   error = null
   globalThis.routeTestCookieOps = []
   await assert.rejects(signOut(), { message: '/auth/login' })
-  assert.equal(signOutCalls, 2)
+  assert.equal(signOutCalls, 3)
   // SEC-022: the next member to sign in on this device must not inherit these preferences.
   // The username onboarding marker (MAINT-01) is removed as well; it is keyed to the account that signed out.
   assert.deepEqual(globalThis.routeTestCookieOps, [['delete', 'show-tracker-appearance'], ['delete', 'st-username']])
@@ -1255,7 +1304,7 @@ test('password and both OAuth providers keep existing sessions and recovery acro
       auth: {
         signInWithPassword: async () => ({ data: { user }, error: null }),
         resetPasswordForEmail: async () => ({ error: null }),
-        verifyOtp: async () => ({ data: { user }, error: null }),
+        getClaims: async () => ({ data: { claims: { sub: member, amr: [{ method: 'oauth' }] } } }),
         signInWithOAuth: async ({ provider, options }) => {
           activeProvider = provider
           assert.deepEqual(options, { redirectTo: 'http://localhost/auth/callback' })
@@ -1269,8 +1318,12 @@ test('password and both OAuth providers keep existing sessions and recovery acro
     }
     await assert.rejects(login('', form), { message: '/my-profile' })
     await assert.rejects(forgotPassword('', form), { message: '/auth/verify-email?purpose=recovery' })
+    globalThis.routeTestLink = { client: { auth: {
+      verifyOtp: async () => ({ data: { user }, error: null }),
+      signOut: async () => ({ error: null }),
+    } } }
     const confirmation = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=signup&token_hash=fixture&next=%2Fmy-profile'))
-    assert.equal(confirmation.headers.get('location'), 'http://localhost/my-profile')
+    assert.equal(confirmation.headers.get('location'), 'http://localhost/auth/login?notice=email_confirmed&next=%2Fmy-profile')
     for (const provider of ['google', 'discord']) {
       form.set('provider', provider)
       await assert.rejects(startOAuth('', form), { message: `https://provider.example.test/${provider}` })
@@ -1290,6 +1343,7 @@ test('OAuth failures use safe notices and reject a session with missing or uncon
       assert.notEqual(code, 'cancelled')
       return { data: { user: { id: member, email: code === 'unverified' ? 'member@example.test' : null } }, error: null }
     },
+    getClaims: async () => ({ data: { claims: { sub: member, amr: [{ method: 'oauth' }] } } }),
     signOut: async (options) => {
       assert.deepEqual(options, { scope: 'local' })
       signedOut++

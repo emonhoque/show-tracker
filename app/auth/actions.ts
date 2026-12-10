@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { createSupabaseServerClient, getAuthenticatedUser } from '@/lib/supabase/server'
+import { endRecoverySession, getRecoverySession } from '@/lib/supabase/link-session'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
 import { profileSetupDestination } from '@/lib/auth/onboarding'
@@ -70,6 +71,9 @@ export async function signOut() {
   if (user) {
     const { error } = await supabase.auth.signOut()
     if (error) return 'Could not sign out. Try again.'
+  } else {
+    // A leftover session that is not a member session (for example one from before the primary-credential rule) is still removed from this browser.
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
   }
   // The next member to sign in on this device must not inherit these preferences (SEC-022).
   const cookieStore = await cookies()
@@ -136,9 +140,29 @@ export async function resetPassword(_: string, form: FormData) {
   const password = newPassword.safeParse(form.get('password'))
   if (!password.success) return 'Use a password of at least 8 characters.'
   if (password.data !== form.get('confirmation')) return 'The passwords do not match.'
-  const { supabase, user } = await getAuthenticatedUser()
+  // Only the recovery session (AUTH-D02) may set a password here, never an ordinary signed-in session.
+  const { supabase, user } = await getRecoverySession()
   if (!user) return 'Your reset link has expired. Request a new one.'
   const { error } = await supabase.auth.updateUser({ password: password.data })
-  if (error) return 'Could not update the password. Try a different password or request a new reset link.'
-  redirect(await withUsernameStep(supabase, user.id, profileSetupDestination(user, '/')))
+  if (error) return resetFailure(error)
+  // The reset is complete. End the recovery session now (it would otherwise stay valid) and make the member sign in:
+  // a reset link never doubles as a sign-in.
+  await endRecoverySession(supabase)
+  redirect('/auth/login?notice=password_updated')
+}
+
+/** The Back control on the reset form: end the recovery session (this one only), then return to sign-in without any access. */
+export async function cancelRecovery() {
+  await endRecoverySession()
+  redirect('/auth/login')
+}
+
+/** What the member can act on, from the Auth server's reason. Nothing from the error text is shown. */
+function resetFailure(error: { code?: string; status?: number }): string {
+  if (error.code === 'same_password') return 'Choose a password that is different from your current one.'
+  if (error.code === 'weak_password') return 'That password is too easy to guess. Choose a longer or less common one.'
+  if (error.status === 401 || error.status === 403 || error.code === 'session_expired' || error.code === 'session_not_found') {
+    return 'Your reset link has expired. Request a new one.'
+  }
+  return 'Could not update the password. Try a different password or request a new reset link.'
 }

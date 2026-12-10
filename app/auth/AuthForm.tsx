@@ -11,7 +11,7 @@ import { OAuthProviderButton } from '@/components/ui/oauth-provider-button'
 import { PasswordInput } from '@/components/ui/password-input'
 import { AuthScreen } from './AuthScreen'
 import { registrationClosed, registrationUnavailable, type RegistrationMode } from '@/lib/auth/registration'
-import { forgotPassword, login, resetPassword, signup, startOAuth } from './actions'
+import { cancelRecovery, forgotPassword, login, resetPassword, signup, startOAuth } from './actions'
 
 const modes = {
   login: {
@@ -44,11 +44,13 @@ const modes = {
   },
 }
 
-export function AuthForm({ mode, token, next = '/', notice, registrationMode = null, signedIn = false }: {
+export function AuthForm({ mode, token, next = '/', notice, success, registrationMode = null, signedIn = false }: {
   mode: keyof typeof modes
   token?: string
   next?: string
   notice?: string
+  /** A completed step (password updated, email confirmed), shown as a success message. */
+  success?: string
   registrationMode?: RegistrationMode | null
   /** A signed-in member cannot reach sign-in (they are sent Home), so the way back says Home. */
   signedIn?: boolean
@@ -75,6 +77,7 @@ export function AuthForm({ mode, token, next = '/', notice, registrationMode = n
   return (
     <AuthScreen title={title} description={description}>
       <div className="grid gap-4">
+        {success && <Alert tone="success">{success}</Alert>}
         {notice && <Alert tone="danger">{notice}</Alert>}
         {mode === 'login' && registrationNotice && <Alert>{registrationNotice} Existing members can still sign in.</Alert>}
         {needsInvitationLink && (
@@ -126,7 +129,13 @@ export function AuthForm({ mode, token, next = '/', notice, registrationMode = n
         )}
       </div>
       <nav aria-label="Account options" className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1">
-        {mode !== 'login' && (
+        {mode === 'reset' && (
+          // Ends the recovery session before leaving: the reset form is the only place that session works (AUTH-D02).
+          <form action={cancelRecovery}>
+            <Button type="submit" variant="link" className="min-h-9"><ArrowLeft aria-hidden="true" /> Back to sign in</Button>
+          </form>
+        )}
+        {mode !== 'login' && mode !== 'reset' && (
           <Button asChild variant="link" className="min-h-9">
             <Link href={signedIn ? '/' : '/auth/login'}><ArrowLeft aria-hidden="true" /> {signedIn ? 'Back to Home' : 'Back to sign in'}</Link>
           </Button>
