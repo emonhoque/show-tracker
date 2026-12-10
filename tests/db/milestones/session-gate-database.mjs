@@ -25,9 +25,13 @@ export async function sessionGateChecks(db, ok) {
     }
   }
   const failure = async (fn) => { try { await fn(); return null } catch (e) { await db.exec('rollback').catch(() => {}); return e } }
+  // Test contract: a step passes only when it returns exactly `true`. Anything else (a diagnostic array, object or string, `undefined`, a
+  // truthy number) is a failure and is printed. A step therefore reads `return <condition> || <diagnostic>`: the diagnostic can never pass.
   const step = async (title, fn) => {
-    try { const result = await fn(); ok(title, result === undefined ? true : !!result, result === true || result === undefined ? undefined : JSON.stringify(result)) }
-    catch (e) { ok(title, false, e.stack ?? e.message) }
+    try {
+      const result = await fn()
+      ok(title, result === true, result === true ? undefined : `step did not return true: ${JSON.stringify(result) ?? String(result)}`)
+    } catch (e) { ok(title, false, e.stack ?? e.message) }
   }
 
   // -- Fixture: a member and an administrator, each created through the invitation path --------------------------------------
@@ -100,18 +104,33 @@ export async function sessionGateChecks(db, ok) {
     }
     return leaked.length === 0 && password > 0 && objects.length > 20 || { leaked, password, objects: objects.length }
   })
-  await step('a link-only session cannot write: RSVP, ticket, profile and username changes are refused where a password session succeeds', async () => {
-    const write = (s) => s(async () => {
-      const results = []
-      results.push(await failure(() => q("select public.set_my_rsvp($1, 'going')", [showId])))
-      results.push(await failure(() => q('update public.profiles set bio = $1 where id = $2', ['gate bio', MEMBER])))
-      return results
+  await step('a link-only session cannot write: RSVP, ticket, username, profile and a direct table insert leave the database exactly as it was, and each distinct value is stored only by the password session', async () => {
+    const state = async () => ({
+      rsvp: (await one('select count(*)::int n from rsvps where show_id = $1 and user_id = $2', [showId, MEMBER])).n,
+      ticket: (await one('select count(*)::int n from show_ticket_status where show_id = $1 and user_id = $2', [showId, MEMBER])).n,
+      username: (await one('select count(*)::int n from member_usernames where user_id = $1', [MEMBER])).n,
+      bio: (await one('select bio from profiles where id = $1', [MEMBER])).bio,
+      preferences: (await one('select count(*)::int n from member_preferences where user_id = $1', [MEMBER])).n,
     })
-    const viaPassword = await write(sessions(MEMBER).password)
-    const viaLink = await write(sessions(MEMBER).link)
-    const rsvp = await one('select count(*)::int n from rsvps where show_id = $1 and user_id = $2', [showId, MEMBER])
-    const bio = await one('select bio from profiles where id = $1', [MEMBER])
-    return viaPassword.every((e) => e === null) && viaLink[0] !== null && rsvp.n === 1 && bio.bio === 'gate bio' && viaLink.length === 2 || { viaPassword: viaPassword.map((e) => e?.message), viaLink: viaLink.map((e) => e?.message) }
+    const attempt = (tag) => async () => ({
+      rsvp: await failure(() => q("select public.set_my_rsvp($1, 'going')", [showId])),
+      ticket: await failure(() => q("select public.save_my_ticket($1, 'secured', null, null)", [showId])),
+      username: await failure(() => q('select public.set_my_username($1)', ['gate' + tag])),
+      profile: await failure(() => q('update public.profiles set bio = $1 where id = $2 returning id', ['bio written by the ' + tag + ' session', MEMBER])),
+      profileRows: (await q('select 1 from public.profiles where id = $1', [MEMBER])).length,
+      // A plain table insert, with no function in between: only the table's own policy can refuse it.
+      preferences: await failure(() => q('insert into public.member_preferences(user_id) values ($1)', [MEMBER])),
+    })
+    const before = await state()
+    const viaLink = await sessions(MEMBER).link(attempt('link'))
+    const afterLink = await state()
+    const linkRefused = viaLink.rsvp !== null && viaLink.ticket !== null && viaLink.username !== null && viaLink.preferences !== null && viaLink.profileRows === 0
+    const unchanged = JSON.stringify(before) === JSON.stringify(afterLink) && afterLink.bio !== 'bio written by the link session'
+    const viaPassword = await sessions(MEMBER).password(attempt('password'))
+    const afterPassword = await state()
+    const passwordWrote = viaPassword.rsvp === null && viaPassword.ticket === null && viaPassword.username === null && viaPassword.profile === null && viaPassword.preferences === null &&
+      afterPassword.preferences === 1 && afterPassword.rsvp === 1 && afterPassword.ticket === 1 && afterPassword.username === 1 && afterPassword.bio === 'bio written by the password session'
+    return (linkRefused && unchanged && passwordWrote) || { before, afterLink, afterPassword, link: Object.fromEntries(Object.entries(viaLink).map(([k, v]) => [k, v?.message ?? v])), password: Object.fromEntries(Object.entries(viaPassword).map(([k, v]) => [k, v?.message ?? v])) }
   })
 
   // -- Functions ---------------------------------------------------------------------------------------------------------------
@@ -126,9 +145,29 @@ export async function sessionGateChecks(db, ok) {
     const password = await sessions(ADMIN).password(() => failure(() => q('select public.admin_data_overview()')))
     return link !== null && /forbidden|permission|not authorized|admin/i.test(link.message) && password === null || { link: link?.message, password: password?.message }
   })
-  await step('a member RPC (attendance review) refuses a link-only session', async () => {
-    const link = await sessions(MEMBER).link(() => failure(() => q('select * from public.attendance_overrides(array[$1::uuid])', [showId])))
-    return link !== null || 'a link-only session ran a member function'
+  await step('a member RPC that raises (claim_introduction) refuses a link-only session and stores nothing; the same account by password claims it', async () => {
+    const claimed = async () => (await one('select introduction_claimed_at is not null c from member_preferences where user_id = $1', [MEMBER]))?.c ?? false
+    const before = await claimed()
+    const link = await sessions(MEMBER).link(() => failure(() => q('select public.claim_introduction() r')))
+    const afterLink = await claimed()
+    const password = await sessions(MEMBER).password(() => one('select public.claim_introduction() r'))
+    return (before === false && link !== null && /Only members/.test(link.message) && afterLink === false && password.r === true && (await claimed()) === true) ||
+      { before, link: link?.message, afterLink, password: password?.r }
+  })
+  await step('a member RPC that returns rows (attendance_overrides) returns none to a link-only session where the same account by password receives its own', async () => {
+    // A past show the member attended and reviewed, so the function has something to return.
+    await db.query("insert into shows(title, date_time, time_local, venue, city) values ('Gate Past Show', now() - interval '30 days', '20:00', 'Gate Hall', 'Testville')")
+    const past = (await one("select id from shows where title = 'Gate Past Show'")).id
+    await db.query("insert into rsvps(show_id, user_id, status) values ($1, $2, 'going')", [past, MEMBER])
+    await db.query('insert into show_attendance_selections(user_id, show_id, reviewed_revision) values ($1, $2, 0)', [MEMBER, past])
+    // Two billed acts, one seen: a partial attendance, which is what the function reports.
+    await db.query("insert into show_lineup(show_id, slot, billed_name) values ($1, 0, 'Gate Act A'), ($1, 1, 'Gate Act B')", [past])
+    const seenAct = (await one("select id from show_lineup where show_id = $1 and slot = 0", [past])).id
+    await db.query('insert into show_attendance_entries(user_id, show_id, entry_id) values ($1, $2, $3)', [MEMBER, past, seenAct])
+    const read = (s) => s(async () => (await q('select * from public.attendance_overrides(array[$1::uuid])', [past])).length)
+    const viaPassword = await read(sessions(MEMBER).password)
+    const viaLink = await read(sessions(MEMBER).link)
+    return (viaPassword > 0 && viaLink === 0) || { viaPassword, viaLink }
   })
   await step('every function the API roles can run that decides on auth.uid() alone is SECURITY INVOKER (bound by the policies above); no definer function trusts a bare subject', async () => {
     const rows = await q(`select p.oid::regprocedure::text fn, p.prosecdef definer from pg_proc p
@@ -142,8 +181,8 @@ export async function sessionGateChecks(db, ok) {
   await step('every SECURITY DEFINER function an API role can run checks membership, administration or the primary session itself; the only exceptions are one public mode reader and two pure key normalisers', async () => {
     // Security Advisor register (AUTH-D06): these three are the intentional, ungated definers. get_registration_mode is the sign-up page's
     // read of a one-word policy; the two keys are pure string functions over their argument that touch no table.
-    const intentional = ['public.get_registration_mode()', 'private.import_name_key(text)', 'private.venue_key(text)']
-    const rows = await q(`select p.oid::regprocedure::text fn from pg_proc p
+    const intentional = ['public.get_registration_mode', 'private.import_name_key', 'private.venue_key']
+    const rows = await q(`select p.pronamespace::regnamespace::text || '.' || p.proname fn from pg_proc p
       where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prokind = 'f' and p.prosecdef
         and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))
         and p.prosrc !~ 'is_member|is_admin|has_primary_session'

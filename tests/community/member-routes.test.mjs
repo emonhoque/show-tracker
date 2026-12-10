@@ -38,6 +38,7 @@ const stubs = {
     export const createLinkOnlyClient = () => globalThis.routeTestLink.client
     export const createRecoveryClient = async () => globalThis.routeTestLink.client
     export const getRecoverySession = async () => globalThis.routeTestLink.recovery
+    export const endRecoverySession = async () => ({ revoked: true })
   `,
   '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => {}',
   '@/lib/supabase/admin': `

@@ -73,7 +73,7 @@ async function install(ctx) {
 }
 
 export async function recoveryLifecycle(ctx) {
-  const { rec, psql, one, auth, http, API, rand, clearMail, mailLink, addInvitation, provision, password, signIn } = ctx
+  const { rec, psql, one, auth, http, API, rand, pause, clearMail, mailLink, addInvitation, provision, password, signIn } = ctx
   await install(ctx)
   const base = new URL('../../', import.meta.url).href
   const load = (path) => import(new URL(path, base).href)
@@ -379,5 +379,178 @@ export async function recoveryLifecycle(ctx) {
   const nowEmail = one(`select email from auth.users where id = '${memberId}'`).email
   rec('LR-100e', 'an email-change takes both confirmation links, each ends at sign in with a notice (pending, then changed), the address changes, and no session of any kind is created',
     changing.status === 200 && /email_change_pending/.test(landings[0]) && /email_changed/.test(landings[1]) && nowEmail === newEmail.toLowerCase() && wE.names().length === 0, `${changing.status} ${landings.join(' , ')} ${nowEmail}`)
+
+  // ---- LR-101 an administrator's recovery session has no administrator, member or ownership rights ---------------------------------------------
+  const adminEmail = `recover-admin-${rand()}@example.test`, adminTok = 'tok-' + rand(12)
+  addInvitation(adminEmail, adminTok)
+  const admin = await provision(adminEmail, { token: adminTok })
+  const adminId = admin.signIn.id
+  psql(`insert into public.app_admins (user_id) values ('${adminId}')`)
+  const wAdmin = new Browser()
+  await openLink(wAdmin, (await recoveryToken(adminEmail)).hash, 'recovery')
+  const adminRecovery = wAdmin.session('st-recovery')
+  const rpcAs = (fn, body, token) => http(API, `/rest/v1/rpc/${fn}`, { method: 'POST', body, token })
+  const revisionBefore = one('select revision from private.registration_policy').revision
+  const adminRead = { password: await rpcAs('admin_data_overview', {}, admin.signIn.token), recovery: await rpcAs('admin_data_overview', {}, adminRecovery.access_token) }
+  const adminWrite = await rpcAs('set_registration_mode', { p_mode: 'closed', p_expected_revision: revisionBefore }, adminRecovery.access_token)
+  const adminSeed = await rpcAs('admin_seed_legacy_identities', {}, adminRecovery.access_token)
+  const prefsWrite = await http(API, '/rest/v1/member_preferences', { method: 'POST', body: { user_id: adminId }, token: adminRecovery.access_token })
+  const adminOwnRows = await http(API, `/rest/v1/profiles?select=id&id=eq.${adminId}`, { token: adminRecovery.access_token })
+  rec('LR-101a', 'an administrator\'s recovery session is refused by the administrator RPCs that the same account may call with a password session (read and policy write), the server-only seed function, and ownership-policy tables',
+    adminRead.password.status === 200 && adminRead.recovery.status >= 400 && adminWrite.status >= 400 && one('select revision from private.registration_policy').revision === revisionBefore &&
+    adminSeed.status >= 400 && prefsWrite.status >= 400 && Array.isArray(adminOwnRows.json) && adminOwnRows.json.length === 0 &&
+    Number(one(`select count(*) c from public.member_preferences where user_id = '${adminId}'`).c) === 0,
+    `overview pw ${adminRead.password.status} / recovery ${adminRead.recovery.status}; set mode ${adminWrite.status}; seed ${adminSeed.status}; prefs ${prefsWrite.status}; profile rows ${adminOwnRows.json?.length}`)
+
+  // ---- LR-102 a refresh can never turn a link session into a primary one; the method claim is the server's signed claim ------------------------
+  const methods = (jwt) => (JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString()).amr ?? []).map((a) => a.method ?? a)
+  const refreshed1 = await auth('/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: adminRecovery.refresh_token } })
+  const refreshed2 = await auth('/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: refreshed1.json?.refresh_token } })
+  const afterRefresh = await rpcAs('admin_data_overview', {}, refreshed2.json?.access_token)
+  const claimAfterRefresh = await rpcAs('claim_my_legacy_identities', {}, refreshed2.json?.access_token)
+  rec('LR-102a', 'refreshing a recovery token (twice) keeps its method as email-link only, and the refreshed token is still refused everywhere',
+    refreshed1.status === 200 && refreshed2.status === 200 && ['otp'].every((m) => methods(refreshed2.json.access_token).includes(m)) && !methods(refreshed2.json.access_token).some((m) => m === 'password' || m === 'oauth') &&
+    afterRefresh.status >= 400 && claimAfterRefresh.json?.status === 'not_authenticated', JSON.stringify(methods(refreshed2.json?.access_token ?? 'e30.e30.x')))
+  const [h, pl, sg] = adminRecovery.access_token.split('.')
+  const forgedPayload = JSON.parse(Buffer.from(pl, 'base64url').toString())
+  forgedPayload.amr = [{ method: 'password', timestamp: Math.floor(Date.now() / 1000) }]
+  const forgedToken = [h, Buffer.from(JSON.stringify(forgedPayload)).toString('base64url'), sg].join('.')
+  const forgedCall = await rpcAs('admin_data_overview', {}, forgedToken)
+  const wForged = new Browser()
+  wForged.store(ordinaryCookie, 'base64-' + Buffer.from(JSON.stringify({ ...adminRecovery, access_token: forgedToken })).toString('base64url'), { path: '/' })
+  const forgedGate = await request(wForged, 'GET', '/api/profile', profileRoute)
+  rec('LR-102b', 'a recovery token with its method claim rewritten to password is rejected by the Data API (signature) and by the application (no member, 401)',
+    forgedCall.status === 401 && forgedGate.status !== 200, `data api ${forgedCall.status}, app ${forgedGate.status}`)
+
+  // ---- LR-103 cancelling or completing revokes the recovery session only; the already-issued access token's remaining life is not claimed revoked ----------
+  const wCancel = new Browser()
+  await openLink(wCancel, (await recoveryToken(adminEmail)).hash, 'recovery')
+  const cancelSession = wCancel.session('st-recovery')
+  const primaryRefreshBefore = (await auth('/token?grant_type=password', { method: 'POST', body: { email: adminEmail, password: admin.pass } })).json?.refresh_token
+  stand(wCancel, '/auth/reset-password')
+  await redirectOf(() => actions.cancelRecovery())
+  const afterCancelPrimary = await auth('/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: primaryRefreshBefore } })
+  const issuedAccess = { auth: await userAs(cancelSession.access_token), dataApi: (await rpcAs('admin_data_overview', {}, cancelSession.access_token)).status }
+  rec('LR-103a', 'cancelling a recovery revokes the recovery session at Auth and leaves the same account\'s independent password session working; an access token issued earlier stays cryptographically valid until it expires but is refused by the database gate',
+    !(await refreshWorks(cancelSession.refresh_token)) && afterCancelPrimary.status === 200 && issuedAccess.dataApi >= 400, `recovery refresh revoked; primary refresh ${afterCancelPrimary.status}; old access token: auth /user ${issuedAccess.auth}, admin rpc ${issuedAccess.dataApi}`)
+
+  // ---- LR-103b revocation can fail: the browser still forgets the session (chunked cookie included), nothing claims it was revoked, the ordinary session is untouched ----
+  const realFetch = globalThis.fetch
+  const logoutDown = () => { globalThis.fetch = (input, init) => (String(input?.url ?? input).includes('/logout') ? Promise.reject(new TypeError('fetch failed')) : realFetch(input, init)) }
+  const logoutUp = () => { globalThis.fetch = realFetch }
+  const splitIntoChunks = (world) => {
+    const [key, base] = [...world.jar].find(([, c]) => c.name === 'st-recovery')
+    world.jar.delete(key)
+    const half = Math.ceil(base.value.length / 2)
+    world.store('st-recovery.0', base.value.slice(0, half), { path: base.path, httpOnly: true, maxAge: 1800 })
+    world.store('st-recovery.1', base.value.slice(half), { path: base.path, httpOnly: true, maxAge: 1800 })
+  }
+  // A fresh account: the earlier email-change check moved the first fixture's address.
+  const downEmail = `recover-down-${rand()}@example.test`, downTok = 'tok-' + rand(12)
+  addInvitation(downEmail, downTok)
+  const down = await provision(downEmail, { token: downTok })
+  const downId = down.signIn.id
+  const wDown = new Browser()
+  stand(wDown, '/auth/login')
+  await redirectOf(() => actions.login('', form({ email: downEmail, password: down.pass, next: '/' })))
+  const ordinaryDown = wDown.session(ordinaryCookie)
+  await openLink(wDown, (await recoveryToken(downEmail)).hash, 'recovery')
+  const recoveryDown = wDown.session('st-recovery')
+  splitIntoChunks(wDown)
+  stand(wDown, '/auth/reset-password')
+  const readsChunks = (await linkSession.getRecoverySession()).user?.id === downId
+  logoutDown()
+  let failedEnd, cancelled
+  try {
+    failedEnd = await linkSession.endRecoverySession()   // reports honestly
+  } finally { logoutUp() }
+  const chunksGoneAfterEnd = ![...wDown.jar.values()].some((c) => c.name.startsWith('st-recovery'))
+  rec('LR-103b', 'when Auth cannot be reached, ending a recovery reports revoked:false, still removes every chunk of the recovery cookie, and leaves the ordinary session cookie untouched',
+    readsChunks && failedEnd?.revoked === false && chunksGoneAfterEnd && wDown.session(ordinaryCookie)?.refresh_token === ordinaryDown.refresh_token,
+    `chunks read ${readsChunks}; revoked ${failedEnd?.revoked}; cookies left ${wDown.names().join(',')}`)
+  const stillValidAtAuth = await refreshWorks(recoveryDown.refresh_token)
+  const gateStill = (await rpcAs('claim_my_legacy_identities', {}, recoveryDown.access_token)).json?.status === 'not_authenticated'
+  rec('LR-103c', 'the failed revocation is not hidden: the session is still live at Auth (so nothing may say it was revoked), yet it reaches no member data because the database refuses a link-only token',
+    stillValidAtAuth === true && gateStill, `refresh still works ${stillValidAtAuth}; claim ${gateStill ? 'not_authenticated' : 'ran'}`)
+  // The Back control and a completed reset behave the same when revocation fails, and report what they can truthfully.
+  const wDown2 = new Browser()
+  await openLink(wDown2, (await recoveryToken(downEmail)).hash, 'recovery')
+  splitIntoChunks(wDown2)
+  stand(wDown2, '/auth/reset-password')
+  logoutDown()
+  try { cancelled = await redirectOf(() => actions.cancelRecovery()) } finally { logoutUp() }
+  const wDown3 = new Browser()
+  await openLink(wDown3, (await recoveryToken(downEmail)).hash, 'recovery')
+  splitIntoChunks(wDown3)
+  stand(wDown3, '/auth/reset-password')
+  const pDown = password()
+  logoutDown()
+  let completedDown
+  try { completedDown = await redirectOf(() => actions.resetPassword('', form({ password: pDown, confirmation: pDown }))) } finally { logoutUp() }
+  const newPasswordWorks = (await signIn(downEmail, pDown)).status === 200
+  rec('LR-103d', 'Back to sign in and a completed reset still end at sign in with the recovery cookie (all chunks) removed when revocation fails, and the new password works',
+    cancelled?.redirect === '/auth/login' && completedDown?.redirect === '/auth/login?notice=password_updated' && wDown2.names().length === 0 && wDown3.names().length === 0 && newPasswordWorks,
+    `${cancelled?.redirect}; ${completedDown?.redirect}; cookies ${wDown2.names().concat(wDown3.names()).join(',') || 'none'}; new password ${newPasswordWorks}`)
+
+  // ---- LR-104 Bundle 2: a recovery session cannot claim or reconcile; a primary sign-in still does ------------------------------------------------
+  const legacyId = psql(`insert into public.legacy_identities (legacy_name) values ('Recovery Claim Fixture') returning id`).split('\n')[0]
+  const legacyEmail = `recover-legacy-${rand()}@example.test`, legacyTok = 'tok-' + rand(12)
+  const legacyInvitation = addInvitation(legacyEmail, legacyTok)
+  psql(`insert into public.invitation_legacy_identities (invitation_id, legacy_identity_id) values ('${legacyInvitation}', '${legacyId}')`)
+  const legacy = await provision(legacyEmail, { token: legacyTok })
+  const markers = () => Number(one('select count(*) c from private.legacy_reconciliations').c)
+  const markersBefore = markers()
+  const wL = new Browser()
+  const landedL = await openLink(wL, (await recoveryToken(legacyEmail)).hash, 'recovery')
+  const recoveryL = wL.session('st-recovery')
+  const claimViaRecovery = await rpcAs('claim_my_legacy_identities', {}, recoveryL.access_token)
+  // Onboarding is the profile-setup page, which starts with getAuthenticatedUser and redirects to sign in without a member. The recovery cookie is not
+  // even sent there; and in the worst case, the same session copied into the ordinary cookie is still not a member.
+  const sentToSetup = wL.sent('/auth/setup-profile').map((c) => c.name)
+  const wWorst = new Browser()
+  wWorst.store(ordinaryCookie, 'base64-' + Buffer.from(JSON.stringify(recoveryL)).toString('base64url'), { path: '/' })
+  stand(wWorst, '/auth/setup-profile')
+  const setupUser = (await serverLib.getAuthenticatedUser()).user
+  stand(wL, '/auth/reset-password')
+  const mutation = await http(API, '/rest/v1/rpc/set_my_username', { method: 'POST', body: { p_username: 'recovery' + rand(3) }, token: recoveryL.access_token })
+  await pause(1500)
+  const stillUnclaimed = one(`select user_id from public.legacy_identities where id = '${legacyId}'`).user_id === null
+  rec('LR-104a', 'a recovery session cannot claim a historical identity, schedule reconciliation, reach onboarding or run a member mutation: nothing is attached, no reconciliation marker is written',
+    landedL === '/auth/reset-password' && claimViaRecovery.json?.status === 'not_authenticated' && stillUnclaimed && markers() === markersBefore && !sentToSetup.some((n) => n.startsWith('st-recovery')) && setupUser === null && mutation.status >= 400,
+    `${claimViaRecovery.json?.status}; unclaimed ${stillUnclaimed}; markers ${markersBefore}->${markers()}; recovery cookie sent to setup ${sentToSetup.length > 0}; setup user ${setupUser?.id ?? null}; mutation ${mutation.status}`)
+  const wL2 = new Browser()
+  stand(wL2, '/auth/login')
+  const legacyLogin = await redirectOf(() => actions.login('', form({ email: legacyEmail, password: legacy.pass, next: '/' })))
+  await pause(2500)
+  const claimedBy = one(`select user_id from public.legacy_identities where id = '${legacyId}'`).user_id
+  rec('LR-104b', 'a legitimate password sign-in still claims the approved identity and starts the reconciliation (marker written), as accepted in Bundle 2',
+    typeof legacyLogin.redirect === 'string' && claimedBy === legacy.signIn.id && markers() > markersBefore, `${legacyLogin.redirect}; claimed ${claimedBy === legacy.signIn.id}; markers ${markers()}`)
+
+  // ---- LR-105 an existing primary session is preserved while an email confirmation link is used on the same browser -------------------------------
+  const keepEmail = `keep-${rand()}@example.test`, keepTok = 'tok-' + rand(12)
+  addInvitation(keepEmail, keepTok)
+  const keep = await provision(keepEmail, { token: keepTok })
+  const wK = new Browser()
+  stand(wK, '/auth/login')
+  await redirectOf(() => actions.login('', form({ email: keepEmail, password: keep.pass, next: '/' })))
+  const keepBefore = wK.session(ordinaryCookie)
+  const otherEmail = `confirm-other-${rand()}@example.test`, otherTok = 'tok-' + rand(12), otherPass = password()
+  addInvitation(otherEmail, otherTok)
+  await clearMail()
+  await auth('/signup', { method: 'POST', body: { email: otherEmail, password: otherPass, data: { invite_token: otherTok } } })
+  const otherUrl = new URL((await mailLink(otherEmail)).link)
+  const signupLanding = await openLink(wK, otherUrl.searchParams.get('token'), 'email')
+  const keepAfterSignup = wK.session(ordinaryCookie)
+  const keepSigned = await auth('/token?grant_type=password', { method: 'POST', body: { email: keepEmail, password: keep.pass } })
+  const movedEmail = `keep-moved-${rand()}@example.test`
+  await clearMail()
+  await http(API, '/auth/v1/user', { method: 'PUT', token: keepSigned.json.access_token, body: { email: movedEmail } })
+  for (const to of [keepEmail, movedEmail]) { const u = new URL((await mailLink(to)).link); await openLink(wK, u.searchParams.get('token'), 'email_change') }
+  const keepAfterChange = wK.session(ordinaryCookie)
+  stand(wK, '/')
+  const keepUser = await serverLib.getAuthenticatedUser()
+  const keepApi = await request(wK, 'GET', '/api/profile', profileRoute)
+  rec('LR-105', 'another account\'s signup confirmation and this account\'s own email-change links, opened on a browser holding a primary session, leave that ordinary session cookie untouched (same tokens) and the member signed in',
+    /email_confirmed/.test(signupLanding) && keepAfterSignup?.refresh_token === keepBefore?.refresh_token && keepAfterChange?.refresh_token === keepBefore?.refresh_token, `${signupLanding}; same after signup ${keepAfterSignup?.refresh_token === keepBefore?.refresh_token}; same after change ${keepAfterChange?.refresh_token === keepBefore?.refresh_token}; user ${keepUser.user?.id === keep.signIn.id}; api ${keepApi.status}`)
 
 }

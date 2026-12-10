@@ -48,7 +48,11 @@ test('only a session with methods, none primary, is a link session (the one the 
   assert.equal(isLinkOnlySession(real.recovery), true)
   assert.equal(isLinkOnlySession(real.password), false)
   assert.equal(isLinkOnlySession(real.oauth), false)
-  for (const claims of [null, {}, { amr: [] }, { amr: null }, { amr: 'otp' }, { amr: [{ method: 'otp' }], is_anonymous: true }]) {
+  for (const claims of [null, {}, { amr: [] }, { amr: null }, { amr: 'otp' }, { amr: [{ method: 'otp' }], is_anonymous: true },
+    // Not a primary credential, and not an email link either: never accepted by the reset form.
+    { amr: [{ method: 'totp' }] }, { amr: [{ method: 'anonymous' }] }, { amr: [{ method: 'sso/saml' }] }, { amr: [{ method: 'mfa/totp' }] },
+    { amr: [{ method: 'magiclink' }] }, { amr: [{ method: 'Otp' }] }, { amr: [{ method: 'otp' }, { method: 'totp' }] }, { amr: [{ method: 'otp' }, { method: 'password' }] },
+    { amr: [{}] }, { amr: [{ method: 7 }] }, { amr: [null] }]) {
     assert.equal(isLinkOnlySession(claims), false, JSON.stringify(claims))
   }
 })

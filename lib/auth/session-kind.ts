@@ -15,6 +15,14 @@
  */
 export const PRIMARY_AUTH_METHODS: readonly string[] = ['password', 'oauth']
 
+/**
+ * The only method a session created by opening an email link carries, as verified against a real Auth server for password
+ * recovery, signup confirmation, email change and magic link (tests/local-auth/recovery-lifecycle.mjs). Anything else, such as
+ * an unknown, MFA, SSO, anonymous or future method, is not accepted as an email-link session: the reset form refuses it. If a
+ * hosted Auth version names the method differently, recovery fails closed and the hosted check in HANDOFF.md catches it.
+ */
+export const EMAIL_LINK_METHODS: readonly string[] = ['otp']
+
 /** The `amr` entries of verified claims as method names. Entries are `{ method }` objects (GoTrue) or plain strings (RFC 8176). */
 export function authMethods(claims: { amr?: unknown } | null | undefined): string[] {
   const amr = claims?.amr
@@ -36,10 +44,12 @@ export function hasPrimaryCredential(claims: { amr?: unknown } | null | undefine
 
 /**
  * True when the verified claims describe a session that exists only because an email link was opened: it has at least one
- * method and none of them is a primary credential. This is the only kind of session the password reset form accepts.
+ * method and every method is an email-link method (EMAIL_LINK_METHODS), so a primary credential, an unknown method or a mix
+ * is not one. This is the only kind of session the password reset form accepts. It cannot say the link was a recovery link:
+ * Supabase issues the same session for every email link (documented limitation, AUTH-D01).
  */
 export function isLinkOnlySession(claims: { amr?: unknown; is_anonymous?: unknown } | null | undefined): boolean {
   if (!claims || claims.is_anonymous === true) return false
   const methods = authMethods(claims)
-  return methods.length > 0 && !methods.some((method) => PRIMARY_AUTH_METHODS.includes(method))
+  return methods.length > 0 && methods.every((method) => EMAIL_LINK_METHODS.includes(method))
 }

@@ -4,7 +4,7 @@ import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { createSupabaseServerClient, getAuthenticatedUser } from '@/lib/supabase/server'
-import { createRecoveryClient, getRecoverySession } from '@/lib/supabase/link-session'
+import { endRecoverySession, getRecoverySession } from '@/lib/supabase/link-session'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
 import { profileSetupDestination } from '@/lib/auth/onboarding'
@@ -147,14 +147,13 @@ export async function resetPassword(_: string, form: FormData) {
   if (error) return resetFailure(error)
   // The reset is complete. End the recovery session now (it would otherwise stay valid) and make the member sign in:
   // a reset link never doubles as a sign-in.
-  await supabase.auth.signOut({ scope: 'local' })
+  await endRecoverySession(supabase)
   redirect('/auth/login?notice=password_updated')
 }
 
-/** The Back control on the reset form: end the recovery session, then return to sign-in without any access. */
+/** The Back control on the reset form: end the recovery session (this one only), then return to sign-in without any access. */
 export async function cancelRecovery() {
-  const supabase = await createRecoveryClient()
-  await supabase.auth.signOut({ scope: 'local' })
+  await endRecoverySession()
   redirect('/auth/login')
 }
 

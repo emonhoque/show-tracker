@@ -68,6 +68,34 @@ export async function createRecoveryClient(): Promise<SupabaseClient> {
 }
 
 /**
+ * Ends the recovery session: asks the Auth server to revoke it, then removes the recovery cookie (every chunk of it) from the browser
+ * whatever the answer was. Scope is `local`, so it revokes this one session and leaves every other session of the account, in particular
+ * an ordinary sign-in on this or another device, untouched; the ordinary cookie is never read or written here.
+ * `revoked` is true only when the Auth server accepted the request. When it did not (an outage, a network error), the browser still
+ * forgets the session, the session stays valid at Auth until it expires, and nothing may claim otherwise. Such a session still
+ * reaches no member data: the database refuses a link-only token (MIG-056).
+ */
+export async function endRecoverySession(client?: SupabaseClient): Promise<{ revoked: boolean }> {
+  const supabase = client ?? (await createRecoveryClient())
+  let revoked = false
+  try {
+    const { error } = await supabase.auth.signOut({ scope: 'local' })
+    revoked = !error
+    if (error) console.error('Recovery session revocation failed:', error.code ?? error.status ?? 'unknown')
+  } catch {
+    console.error('Recovery session revocation failed: unreachable')
+  }
+  // The client removes the cookie only when revocation succeeded, and only the names it knows about; remove all of them.
+  const cookieStore = await cookies()
+  for (const { name } of cookieStore.getAll()) {
+    if (name === RECOVERY_COOKIE || name.startsWith(`${RECOVERY_COOKIE}.`)) {
+      cookieStore.set(name, '', { path: RECOVERY_PATH, maxAge: 0, httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' })
+    }
+  }
+  return { revoked }
+}
+
+/**
  * The person holding a live recovery session, or null. Fails closed: the user is confirmed with the Auth server, and the
  * session must be link only. A password or OAuth session placed in this cookie is refused, so the reset form can never be
  * used to change a password from an ordinary signed-in session.
