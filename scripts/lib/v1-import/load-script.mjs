@@ -82,15 +82,20 @@ export function transactionGuard() {
 /**
  * The load BODY: statements only, no transaction control. The caller (runLoad) opens the transaction, takes the guard,
  * re-checks the target, runs this body, runs the mandatory verification in the same session and then commits or rolls back.
+ *
+ * The digest identifies the deterministic LOAD CONTENT only: it is computed over the script carrying the content label (pipeline,
+ * snapshot, plan). The script that runs may carry an attempt-specific label (`attemptLabel`: the content label plus an attempt id).
+ * That is execution metadata: it never changes the digest, and it is what lets a run recognise its own audit event and no other.
  * @param {{ target: object, report: object }} plan
- * @param {{ label: string, failAfterTable?: string }} options
+ * @param {{ label: string, attemptLabel?: string, failAfterTable?: string }} options
  * @returns {{ sql: string, digest: string }}
  */
-export function buildLoadScript(plan, { label, failAfterTable = null }) {
+export function buildLoadScript(plan, { label, attemptLabel = label, failAfterTable = null }) {
   const out = []
   const add = (s) => out.push(s)
+  const auditStatement = (auditLabel) => `select private.audit_begin_import(${q(auditLabel)});`
   add('-- Show Tracker V1 import body: generated, deterministic. Runs inside the caller\'s transaction; verified before commit.')
-  add(`select private.audit_begin_import(${q(label)});`)
+  add(auditStatement(label)) // the only execution-specific line; index 1
   for (const t of TRIGGER_DISABLE) add(`alter table public.${t.table} disable trigger ${t.name};`)
   for (const table of TARGET_LOAD_ORDER) {
     const rows = plan.target[table]
@@ -103,6 +108,7 @@ export function buildLoadScript(plan, { label, failAfterTable = null }) {
   for (const t of TRIGGER_DISABLE) add(`alter table public.${t.table} enable trigger ${t.name};`)
   add('select private.sync_billing_entry_ids();')
   add('select private.seed_legacy_identities();')
-  const sql = out.join('\n') + '\n'
-  return { sql, digest: createHash('sha256').update(sql).digest('hex') }
+  const contentSql = out.join('\n') + '\n'
+  const sql = attemptLabel === label ? contentSql : [out[0], auditStatement(attemptLabel), ...out.slice(2)].join('\n') + '\n'
+  return { sql, digest: createHash('sha256').update(contentSql).digest('hex') }
 }

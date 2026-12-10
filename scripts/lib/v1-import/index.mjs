@@ -1,6 +1,7 @@
 // The V1 import pipeline (WP-10): intake -> manifests -> transform -> preflight -> load -> verify.
 // Library only; the command line is scripts/v1-import.mjs. Authorized targets: isolated local databases (executors.mjs).
 import { readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { loadSnapshot } from './snapshot.mjs'
 import { transform } from './transform.mjs'
 import { validateArtistDecisions, validateVenueDecisions, validateMemberMappings, crossCheckReconciliationReport } from './manifests.mjs'
@@ -13,6 +14,8 @@ import { SessionLost, CommitOutcomeUncertain, CommitRejected } from './executors
 // Part of the evidence: a change to any transformation, namespace or load order must change this string.
 export const PIPELINE_VERSION = 'v1-import/1.1.0'
 
+// Stages before the pre-import baseline exists (and before anything is written): a run lost or stopped here has nothing to compare with.
+const PRE_BASELINE_STAGES = new Set(['begin', 'guard', 'target-recheck'])
 const lit = (v) => `'${String(v).replace(/'/g, "''")}'`
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'))
 
@@ -87,24 +90,29 @@ export function sanitizedEvidence({ snapshot, plan, manifestStatus }, extra = {}
  * After a confirmed commit, an independent read-only verification runs in a fresh session; a failed verification, or an
  * exception during it, is reported as COMMITTED and needing investigation, never as a rollback.
  *
+ * Every run has its own attempt id. The import's audit event carries the content label (pipeline version, snapshot, plan) plus that
+ * id, so a run recognises only ITS OWN event: a second importer of the identical plan, or an earlier attempt, can never be mistaken
+ * for it when an interrupted run settles. The script digest covers the deterministic load content and not the attempt id.
+ *
  * `beforeTransaction` and `beforeVerify` are test hooks (library only, never reachable from the command line): the first
  * runs after the outer preflight and before the transaction (to simulate a race), the second runs inside the transaction
  * after the load and before verification (to inject corruption).
  * @returns {Promise<{ status: string, committed: boolean|null, retryAllowed: boolean, preflight, scriptDigest: string, evidence: object, verification: object, postCommit: object|null }>}
  */
-export async function runLoad(built, executor, { mode = 'rollback', expectTargetId, failAfterTable = null, asOf = null, beforeTransaction = null, beforeVerify = null, settle = {} } = {}) {
+export async function runLoad(built, executor, { mode = 'rollback', expectTargetId, failAfterTable = null, asOf = null, beforeTransaction = null, beforeVerify = null, settle = {}, attemptId = randomUUID() } = {}) {
   if (!['commit', 'rollback'].includes(mode)) throw new Error('mode must be commit or rollback')
   const { snapshot, plan } = built
   const sourceEnums = snapshot.schema.enums
   const preflight = await preflightTarget(executor, { expectTargetId, sourceEnums })
   if (!preflight.ok) throw new StopRun('preflight', preflight.errors)
   if (beforeTransaction) await beforeTransaction(executor)
-  const label = `v1-import ${PIPELINE_VERSION} snapshot ${snapshot.snapshotFingerprint.slice(0, 12)} plan ${plan.digest.slice(0, 12)}`
-  const { sql: body, digest } = buildLoadScript(plan, { label, failAfterTable })
+  const contentLabel = `v1-import ${PIPELINE_VERSION} snapshot ${snapshot.snapshotFingerprint.slice(0, 12)} plan ${plan.digest.slice(0, 12)}`
+  const label = `${contentLabel} attempt ${attemptId}` // this run's audit event, and nobody else's
+  const { sql: body, digest } = buildLoadScript(plan, { label: contentLabel, attemptLabel: label, failAfterTable })
   const ctx = { executor, label, expectTargetId, sourceEnums, settle }
 
   let verification = null, evidence = null, baseline = null, stage = 'begin', rolledBack = null
-  const base = () => ({ preflight, scriptDigest: digest, evidence, verification, postCommit: null, stage })
+  const base = () => ({ preflight, scriptDigest: digest, attempt: { id: attemptId, label, contentLabel }, evidence, verification, postCommit: null, stage })
   try {
     await executor.beginTransaction()
     stage = 'guard'
@@ -125,15 +133,18 @@ export async function runLoad(built, executor, { mode = 'rollback', expectTarget
     stage = 'before-commit'
     if (mode === 'commit' && verification.ok) { stage = 'commit'; await executor.commitTransaction() } else { stage = 'rollback'; rolledBack = await executor.rollbackTransaction() }
   } catch (e) {
-    if (e instanceof CommitOutcomeUncertain) return await settleUncertainCommit(built, ctx, base(), asOf)
+    if (e instanceof CommitOutcomeUncertain) return await settleUncertainCommit(built, ctx, baseline, base(), asOf)
     if (e instanceof CommitRejected) { executor.discardLostTransaction(); return await settleRolledBack(ctx, baseline, { ...base(), stage: 'commit-rejected' }, mode, verification, 'rolled-back-commit-rejected') }
     if (e instanceof SessionLost) return await settleLostBeforeCommit(ctx, baseline, base())
     // Any other failure (a stop, a server error that ended the session): roll back on the bound session, prove the target is
     // pristine, then report the original failure.
     const outcome = await executor.rollbackTransaction().catch(() => 'session-lost')
     if (outcome === 'session-lost') executor.discardLostTransaction()
-    const left = await confirmPristine(ctx, baseline).catch((error) => ({ ok: false, error: error?.name ?? 'Error' }))
-    throw Object.assign(e, { rollbackCheck: left })
+    // Before the load nothing of this run was written, so there is no baseline to restore: what is proved is that the run left no
+    // trace and the target identity holds (a target that was refused for not being empty is not a rollback failure). From the load on,
+    // the captured baseline must be present and match, or the rollback is not reported as restoring the original state.
+    const left = (PRE_BASELINE_STAGES.has(stage) ? confirmNothingWritten(ctx) : confirmPristine(ctx, baseline, { baselineRequired: true })).catch((error) => ({ ok: false, error: error?.name ?? 'Error' }))
+    throw Object.assign(e, { rollbackCheck: await left })
   }
   // Settled outside the try: a failure while settling must not be mistaken for a failure of the load.
   if (rolledBack === 'session-lost') return await settleLostBeforeCommit(ctx, baseline, base())
@@ -143,7 +154,7 @@ export async function runLoad(built, executor, { mode = 'rollback', expectTarget
 
 /** The transaction ended (rolled back on its own session, or a dry run): prove on a fresh session that nothing remains. */
 async function settleRolledBack(ctx, baseline, base, mode, verification, rolledBackStatus = null) {
-  const left = await confirmPristine(ctx, baseline).catch((error) => ({ ok: false, error: error?.name ?? 'Error' }))
+  const left = await confirmPristine(ctx, baseline, { baselineRequired: !PRE_BASELINE_STAGES.has(base.stage) }).catch((error) => ({ ok: false, error: error?.name ?? 'Error' }))
   const common = { ...base, committed: false, retryAllowed: left.ok, rollbackCheck: left }
   if (!left.ok) return { ...common, status: 'rollback-not-clean' }
   return { ...common, status: rolledBackStatus ?? (mode === 'commit' ? 'rolled-back-verification-failed' : verification?.ok ? 'dry-run-ok-rolled-back' : 'dry-run-verification-failed-rolled-back') }
@@ -154,7 +165,7 @@ async function settleLostBeforeCommit(ctx, baseline, base) {
   const info = ctx.executor.discardLostTransaction()
   const state = await establishState(ctx, info)
   if (state.established && state.committed === false) {
-    const left = await confirmPristine(ctx, baseline, { reconnect: false }).catch((error) => ({ ok: false, error: error?.name ?? 'Error' }))
+    const left = await confirmPristine(ctx, baseline, { reconnect: false, baselineRequired: !PRE_BASELINE_STAGES.has(base.stage) }).catch((error) => ({ ok: false, error: error?.name ?? 'Error' }))
     return { ...base, committed: false, retryAllowed: left.ok, status: left.ok ? 'interrupted-rolled-back' : 'rollback-not-clean', rollbackCheck: left, interruption: { stage: base.stage, session: 'lost-before-commit', state } }
   }
   // Even without a COMMIT, an unconfirmed state is reported honestly: it is not called a rollback.
@@ -162,13 +173,14 @@ async function settleLostBeforeCommit(ctx, baseline, base) {
 }
 
 /** The connection ended while COMMIT awaited confirmation. */
-async function settleUncertainCommit(built, ctx, base, asOf) {
+async function settleUncertainCommit(built, ctx, baseline, base, asOf) {
   const info = ctx.executor.discardLostTransaction()
   const state = await establishState(ctx, info)
   const interruption = { stage: 'commit', session: 'lost-awaiting-commit', state }
   if (!state.established) return { ...base, committed: null, retryAllowed: false, status: 'COMMIT-OUTCOME-UNCERTAIN', interruption }
   if (state.committed) return await finishCommitted(built, ctx, { ...base, committed: true, commitConfirmation: 'recovered-after-connection-loss', interruption }, asOf)
-  const left = await confirmPristine(ctx, null, { reconnect: false }).catch((error) => ({ ok: false, error: error?.name ?? 'Error' }))
+  // The pre-import baseline is passed on: a rollback is only reported as restoring the original state when it was compared with it.
+  const left = await confirmPristine(ctx, baseline, { reconnect: false, baselineRequired: true }).catch((error) => ({ ok: false, error: error?.name ?? 'Error' }))
   return { ...base, committed: false, retryAllowed: left.ok, status: left.ok ? 'interrupted-rolled-back' : 'rollback-not-clean', rollbackCheck: left, interruption }
 }
 
@@ -210,12 +222,27 @@ async function establishState(ctx, info) {
 }
 
 /** A new session, identity checked again, and the target proved pristine: every table empty, no import event, triggers as before. */
-async function confirmPristine(ctx, baseline, { reconnect = true } = {}) {
+async function confirmPristine(ctx, baseline, { reconnect = true, baselineRequired = false } = {}) {
   const { executor, expectTargetId, sourceEnums } = ctx
   if (reconnect) await executor.reconnect()
   const pf = await preflightTarget(executor, { expectTargetId, sourceEnums })
-  const left = await pristineCheck(executor, baseline)
-  return { ...left, ok: left.ok && pf.ok, identityAndEmptyCheck: pf.ok, problems: pf.errors.map((x) => x.rule) }
+  const left = await pristineCheck(executor, baseline, ctx.label)
+  // When the run had captured a baseline, the comparison with it is part of the claim: without it the target is not called restored.
+  const baselineMissing = baselineRequired && !left.baselineCompared
+  return { ...left, ok: left.ok && pf.ok && !baselineMissing, identityAndEmptyCheck: pf.ok, problems: [...pf.errors.map((x) => x.rule), ...(baselineMissing ? ['baseline_comparison_not_performed'] : [])] }
+}
+
+/**
+ * The run was stopped before it wrote anything (before the load): on a new session, the target identity holds and this attempt's audit
+ * event does not exist. This is not a claim that a baseline was restored, because none had been captured; the target may legitimately
+ * hold data (that may be why the run stopped).
+ */
+async function confirmNothingWritten(ctx) {
+  const { executor, expectTargetId, sourceEnums, label } = ctx
+  await executor.reconnect()
+  const pf = await preflightTarget(executor, { expectTargetId, sourceEnums, requireEmpty: false, readOnly: true })
+  const [{ n }] = await executor.query(`select count(*)::int as n from private.audit_events where actor_kind = 'migration' and summary ->> 'label' = ${lit(label)}`)
+  return { ok: pf.ok && n === 0, scope: 'before-any-write', baselineCompared: false, identityAndEmptyCheck: pf.ok, ownImportEvents: n, problems: pf.errors.map((x) => x.rule) }
 }
 
 /** Independent post-commit verification: a fresh session, a read-only transaction, the same checks without the pre-import baseline. */
@@ -232,14 +259,16 @@ export async function verifyCommitted(built, executor, { expectTargetId, label =
 }
 
 /** After a rollback the target must be exactly as before: empty import tables, no import audit event, trigger states unchanged. */
-async function pristineCheck(executor, baseline) {
+async function pristineCheck(executor, baseline, label) {
   const rows = await executor.query(GUARDED_TABLES.map((t) => `select ${lit(t)} as t, count(*)::int as n from public.${t}`).join(' union all '))
   const events = await executor.query(`select count(*) filter (where actor_kind = 'migration')::int as migration, count(*) filter (where actor_kind <> 'migration')::int as other from private.audit_events`)
   const triggers = await triggerStates(executor)
   const nonEmpty = rows.filter((r) => r.n > 0).map((r) => r.t)
+  const [{ own, any }] = await executor.query(`select count(*) filter (where summary ->> 'label' = ${lit(label)})::int as own, count(*)::int as any from private.audit_events where actor_kind = 'migration' and summary ->> 'label' like 'v1-import %'`)
   const triggersChanged = baseline ? Object.keys({ ...triggers, ...baseline.triggers }).filter((k) => triggers[k] !== baseline.triggers[k]).length : 0
   const auditChanged = baseline ? events[0].migration !== baseline.migrationEvents || events[0].other !== baseline.otherEvents : false
-  return { ok: nonEmpty.length === 0 && triggersChanged === 0 && !auditChanged, nonEmptyTables: nonEmpty, triggersChanged, auditChanged }
+  // ownImportEvents: this attempt's event must not exist. importEvents: any import event (another importer's commit shows here).
+  return { ok: nonEmpty.length === 0 && triggersChanged === 0 && !auditChanged && own === 0, baselineCompared: !!baseline, nonEmptyTables: nonEmpty, triggersChanged, auditChanged, ownImportEvents: own, importEvents: any }
 }
 
 /** Evidence is computed from the open transaction and must agree with the plan; anything missing or malformed stops the run. */
