@@ -50,6 +50,7 @@ const applied = {
   '20261209140000_secret_badge_reactivation.sql': 'd134c9a71e1bd9b619d8783ecd0af269cf551ab2618266c68d959a527d825c74',
   '20261209150000_artist_apple_music.sql': 'a824af0c1a9eb03b77697b243d9884e6e878ccf40ecbcb79d752834ad532a786',
   '20261209170000_release_apple_music.sql': 'bf04d55dda3b694f7a209d2764953dd6f8b547049856c175c6558fcfc18dd864',
+  '20261209190000_administration_expansion.sql': 'bdc371c7b9e5dcf9121c8d6134f2f1cc6c1d01b202d096fc03aa16d190cd58eb',
 }
 
 const digest = (name) => createHash('sha256')
