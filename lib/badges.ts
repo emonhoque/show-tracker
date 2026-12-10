@@ -14,6 +14,11 @@
 // award never receives the new version as well. public.award_badges (MIG-040) enforces the same at the writer, drops
 // retired and superseded keys and keys of missing or archived secret definitions, and checks the badge input epoch.
 //
+// Historical reconciliation (Bundle 2, DEC-358): V1 awards are never imported. When approved historical identities are
+// claimed, this same evaluator recomputes every achievement from the member's complete history (reconcile.ts drives it).
+// A new award the member would not hold from records made in V2 alone is history: it is recorded with origin 'backfill',
+// so it is never announced; every other new award is live and announced as usual (lib/achievements/history.ts).
+//
 // Privilege (E3, DEC-137): evaluation reads attendance and merch across members and writes through award_badges, which
 // only the service role may execute, so it keeps the secret-key client. The client is created lazily and never
 // exported; every entry point is reached only after the caller verified the session (the member's own id) or an
@@ -31,8 +36,13 @@ import {
   progressFigures, qualifications, type ProgressFigures, type Qualification, type RuleGroup, type RuleInput, type RuleMerch,
   type RuleSecret, type RuleShow,
 } from '@/lib/achievements/rules'
-import { goingPeople, type GoingRow, type LegacyIdentityRow, type ShowGoing } from '@/lib/achievements/going'
-import { CORRECTION_BATCH, dateCorrections, datedRecordsOnly, ruleOf, type DateCorrection } from '@/lib/achievements/corrections'
+import {
+  approvedLinks, goingPeople, type GoingRow, type IdentityMappingRow, type InvitationRow, type LegacyIdentityRow,
+} from '@/lib/achievements/going'
+import { doubleCountedAwards, editionId, historyOnlyEditions } from '@/lib/achievements/history'
+import {
+  CORRECTION_BATCH, dateCorrections, datedRecordsOnly, ruleOf, type DateCorrection, type HeldAward,
+} from '@/lib/achievements/corrections'
 import { toAwards, type Award, type AwardRow, type SecretInfo } from '@/lib/achievements/present'
 import { currentQualifyingRecords, type QualifyingRecords } from '@/lib/achievements/qualifying'
 import type { SecretArtwork } from '@/lib/achievements/image'
@@ -62,12 +72,14 @@ interface ShowRow {
   city: string | null
   venue_id: string | null
   series_id: string | null
+  /** The member's own Going RSVP. A non-null `name` is a legacy name: the RSVP was carried over by an identity claim. */
+  rsvps?: Array<{ status: string; name: string | null }>
 }
 
 /** Past shows (stored start before `now`) with the member's Going RSVP. */
 async function fetchAttendedShowRows(userId: string, now: Date): Promise<ShowRow[]> {
   return readAll<ShowRow>((from, to) => db().from('shows')
-    .select('id, date_time, time_local, venue, city, venue_id, series_id, rsvps!inner(status)', { count: 'exact' })
+    .select('id, date_time, time_local, venue, city, venue_id, series_id, rsvps!inner(status, name)', { count: 'exact' })
     .eq('rsvps.user_id', userId).eq('rsvps.status', 'going').lt('date_time', now.toISOString())
     .order('date_time').order('id').range(from, to), (row) => row.id)
 }
@@ -103,30 +115,57 @@ async function fetchGroups(groupIds: readonly string[], now: Date): Promise<Map<
   return result
 }
 
+/** How the attended shows are counted for one evaluation. The default is what the member sees. */
+interface AttendanceView {
+  /** Count every linked identity as a separate person (the counterfactual of `doubleCountedAwards`). */
+  separate?: boolean
+  /** Leave out shows whose RSVP was carried over from a legacy identity: the records made in V2 alone. */
+  nativeOnly?: boolean
+}
+
 interface Attendance {
   /** The attended shows as the rules see them, for a given set of the member's artist selections. */
-  shows: (selections: Selections) => RuleShow[]
+  shows: (selections: Selections, view?: AttendanceView) => RuleShow[]
   groups: Map<string, RuleGroup>
+  /** Attended shows whose Going RSVP came from a claimed legacy identity. */
+  legacyShows: ReadonlySet<string>
+  /**
+   * Linked identities (claimed, or approved on an invitation an account used) with a Going RSVP of their own at an attended
+   * show. Where such an RSVP sits beside an RSVP of the account it resolves to, one person is counted twice until the link
+   * is verified; these are the identities a reconciliation archives against.
+   */
+  linkedIdentities: ReadonlySet<string>
 }
 
 async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
   const rows = await fetchAttendedShowRows(userId, now)
   const ids = rows.map((show) => show.id)
-  const [lineup, venues, groups, going] = await Promise.all([
+  const [lineup, venues, groups, goingInputs] = await Promise.all([
     readLineups(db(), ids),
     readByIds<{ id: string; city: string | null }>('venues', 'id, city', rows.flatMap((show) => (show.venue_id ? [show.venue_id] : []))),
     fetchGroups(rows.flatMap((show) => (show.series_id ? [show.series_id] : [])), now),
-    fetchGoing(ids),
+    fetchGoingInputs(ids),
   ])
+  const shownIds = new Set(ids)
   const byShow = lineupsByShow(lineup)
   const identities = await readByIds<{ id: string; spotify_id: string | null }>('artists', 'id, spotify_id',
     lineup.flatMap((row) => (row.artist_id ? [row.artist_id] : [])))
   if (identities.size !== new Set(lineup.flatMap((row) => (row.artist_id ? [row.artist_id] : []))).size) {
     throw new Error('Incomplete artist identities')
   }
+  const identityByName = new Map(goingInputs.identities.map((identity) => [identity.legacy_name, identity]))
+  const linkedIdentities = new Set(goingInputs.rows.flatMap((row) => {
+    const identity = !row.user_id && row.name ? identityByName.get(row.name) : undefined
+    return identity && (identity.user_id || goingInputs.approved.has(identity.id)) && shownIds.has(row.show_id) ? [identity.id] : []
+  }))
+  const legacyShows = new Set(rows.filter((show) => show.rsvps?.some((rsvp) => rsvp.name !== null)).map((show) => show.id))
   return {
     groups,
-    shows: (selections) => rows.map((show): RuleShow => {
+    legacyShows,
+    linkedIdentities,
+    shows: (selections, view = {}) => {
+      const going = goingPeople(goingInputs.rows, goingInputs.identities, { approved: goingInputs.approved, separate: view.separate })
+      return rows.filter((show) => !(view.nativeOnly && legacyShows.has(show.id))).map((show): RuleShow => {
       const group = show.series_id ? groups.get(show.series_id) : undefined
       const city = show.venue_id ? venues.get(show.venue_id)?.city : null
       return {
@@ -147,12 +186,17 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
         going: new Set([userId, ...(going.get(show.id)?.people ?? [])]),
         unnamedGoing: going.get(show.id)?.unnamed ?? 0,
       }
-    }),
+      })
+    },
   }
 }
 
-/** The people Going to each show (MAINT-15 D3): every Going RSVP and the pinned identities of those without an account. */
-async function fetchGoing(showIds: readonly string[]): Promise<Map<string, ShowGoing>> {
+/**
+ * What counting the people Going to each show needs (MAINT-15 D3, B-90): every Going RSVP, the pinned identities of
+ * those without an account, and the administrator-approved mappings of those identities to an invitation an account used.
+ * The counting itself is `goingPeople`, run per view so a counterfactual evaluation reads nothing twice.
+ */
+async function fetchGoingInputs(showIds: readonly string[]) {
   const rows: GoingRow[] = []
   for (const ids of idChunks(showIds)) {
     rows.push(...await readAll<GoingRow>((from, to) => db().from('rsvps')
@@ -165,21 +209,41 @@ async function fetchGoing(showIds: readonly string[]): Promise<Map<string, ShowG
     identities.push(...await readAll<LegacyIdentityRow>((from, to) => db().from('legacy_identities')
       .select('id, legacy_name, user_id', { count: 'exact' }).in('legacy_name', chunk).order('id').range(from, to), (row) => row.id))
   }
-  return goingPeople(rows, identities)
+  const approved = await readApprovedLinks(identities.filter((identity) => !identity.user_id).map((identity) => identity.id))
+  return { rows, identities, approved }
 }
 
-async function fetchMerch(userId: string): Promise<RuleMerch[]> {
-  const rows = await readAll<{
+/** Approved mappings of the given unclaimed identities, resolved to the accounts that used the invitations (B-90 req. 1 and 2). */
+async function readApprovedLinks(identityIds: readonly string[]): Promise<Map<string, string>> {
+  const mappings: IdentityMappingRow[] = []
+  for (const chunk of idChunks([...new Set(identityIds)])) {
+    mappings.push(...await readAll<IdentityMappingRow>((from, to) => db().from('invitation_legacy_identities')
+      .select('legacy_identity_id, invitation_id', { count: 'exact' }).in('legacy_identity_id', chunk)
+      .order('invitation_id').order('legacy_identity_id').range(from, to),
+    (row) => `${row.invitation_id}|${row.legacy_identity_id}`))
+  }
+  const invitations: InvitationRow[] = []
+  for (const chunk of idChunks([...new Set(mappings.map((mapping) => mapping.invitation_id))])) {
+    invitations.push(...await readAll<InvitationRow>((from, to) => db().from('invitations')
+      .select('id, used_by, revoked_at', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id))
+  }
+  return approvedLinks(mappings, invitations)
+}
+
+/** Merchandise as the rules see it; `legacy` marks an item carried over from a claimed legacy identity. */
+type OwnedMerch = RuleMerch & { legacy: boolean }
+
+async function fetchMerch(userId: string): Promise<OwnedMerch[]> {
+  type MerchRow = {
     id: string; artist_name: string | null; artist_id: string | null; is_signed: boolean; is_limited_edition: boolean
-    is_custom: boolean; purchase_date: string | null; artists: { spotify_id: string | null } | null
-  }>((from, to) => db().from('merch_items')
-    .select('id, artist_name, artist_id, is_signed, is_limited_edition, is_custom, purchase_date, artists(spotify_id)', { count: 'exact' })
+    is_custom: boolean; purchase_date: string | null; legacy_user_name: string | null; artists: { spotify_id: string | null } | null
+  }
+  const rows = await readAll<MerchRow>((from, to) => db().from('merch_items')
+    .select('id, artist_name, artist_id, is_signed, is_limited_edition, is_custom, purchase_date, legacy_user_name, artists(spotify_id)', { count: 'exact' })
     .eq('user_id', userId).order('id').range(from, to)
-    .overrideTypes<Array<{
-      id: string; artist_name: string | null; artist_id: string | null; is_signed: boolean; is_limited_edition: boolean
-      is_custom: boolean; purchase_date: string | null; artists: { spotify_id: string | null } | null
-    }>, { merge: false }>(), (row) => row.id)
+    .overrideTypes<MerchRow[], { merge: false }>(), (row) => row.id)
   return rows.map((row) => ({
+    legacy: row.legacy_user_name !== null,
     id: row.id,
     artistKey: artistKey({ artist_id: row.artist_id, billed_name: row.artist_name ?? '' }),
     artistId: row.artist_id,
@@ -351,7 +415,37 @@ async function correctDates(userId: string, epoch: string, corrections: readonly
   return current
 }
 
-async function evaluateOnce(userId: string, years: number[] | undefined, now: Date, origin: AwardOrigin): Promise<string[] | null> {
+/**
+ * Moves awards earned only through a double count out of the active collection (MIG-055, B-90 requirement 6). Only the
+ * archive function may do it, only for counting-dependent keys, only for identities with a verified link, under the same
+ * epoch. Returns the epoch to continue with; null when an input changed and nothing was written (evaluate again). Before
+ * MIG-055 is applied the function does not exist: nothing is archived and awarding goes on.
+ */
+async function archiveDoubleCounted(userId: string, epoch: string, awards: readonly HeldAward[], identityIds: readonly string[]): Promise<string | null> {
+  if (awards.length === 0) return epoch
+  const { data, error } = await db().rpc('archive_double_counted_badges', {
+    p_user: userId, p_badge_epoch: epoch, p_identity_ids: identityIds,
+    p_items: awards.map((row) => ({ badge_key: row.badge_key, scope_year: row.scope_year })),
+  })
+  if (error?.code === 'PGRST202' || error?.code === '42883') {
+    logStatisticsError('double-count archive unavailable', error)
+    return epoch
+  }
+  if (error?.code === '40001' || error?.code === '40P01') return null
+  if (error) throw new Error('Could not archive double-counted badges', { cause: error })
+  return typeof data === 'string' ? data : null
+}
+
+/** Options of a historical reconciliation run (lib/achievements/reconcile.ts). Ordinary evaluations pass none. */
+export interface EvaluateOptions {
+  /**
+   * Archive the awards the member holds only because an account and its own verified identity were counted as two people
+   * (B-90 requirement 6). The run never joins, and is never joined by, another evaluation.
+   */
+  archiveDoubleCounts?: boolean
+}
+
+async function evaluateOnce(userId: string, years: number[] | undefined, now: Date, origin: AwardOrigin, options: EvaluateOptions = {}): Promise<string[] | null> {
   const epoch = await readBadgeInputEpoch()
   const [attendance, selections, held, secrets, merch] = await Promise.all([
     fetchAttendance(userId, now),
@@ -364,27 +458,41 @@ async function evaluateOnce(userId: string, years: number[] | undefined, now: Da
   const shows = attendance.shows(selections)
   const input: RuleInput = { userId, shows, groups: attendance.groups, merch, secrets: ruleSecrets(active) }
   const all = qualifications(input)
+  // History: what the member would not hold from records made in V2 alone (null: they have no carried-over record).
+  const hasHistory = attendance.legacyShows.size > 0 || merch.some((item) => item.legacy)
+  const historyOnly = historyOnlyEditions(all, hasHistory
+    ? qualifications({ ...input, shows: attendance.shows(selections, { nativeOnly: true }), merch: merch.filter((item) => !item.legacy) })
+    : null)
   // Dates first (they never create a row or a notification), then new awards under the epoch the corrections left.
   // Every read above succeeded, so a stored date without a reconstructed one is judged on complete records.
   const context = {
     datedOnly: qualifications(datedRecordsOnly(input)),
     secrets: new Set(active.flatMap((secret) => [secret.key, secretTwinKey(secret.key)])),
   }
-  const awardEpoch = await correctDates(userId, epoch, dateCorrections(all, held, context))
+  let awardEpoch = await correctDates(userId, epoch, dateCorrections(all, held, context))
   if (awardEpoch === null) return null
+  if (options.archiveDoubleCounts && attendance.linkedIdentities.size > 0) {
+    // What was counted before any link was verified: every identity a separate person. Evidence is complete here: every
+    // read above succeeded, so a failed or partial read can never archive anything.
+    const unlinked = qualifications({ ...input, shows: attendance.shows(selections, { separate: true }) })
+    awardEpoch = await archiveDoubleCounted(userId, awardEpoch, doubleCountedAwards(held, all, unlinked), [...attendance.linkedIdentities])
+    if (awardEpoch === null) return null
+  }
   const awards = newAwards(all, held, years)
   const secretByKey = new Map(active.flatMap((secret) => [[secret.key, secret], [secretTwinKey(secret.key), secret]] as const))
   const artistNames = new Map(shows.flatMap((show) => show.artists.flatMap((a) => (a.spotifyId ? [[a.spotifyId, a.name] as const] : []))))
   const rows = awards.map((q) => {
     const secret = secretByKey.get(q.key)
-    return { badge_key: q.key, scope_year: q.scopeYear, metadata: metadataFor(q, origin, secret, secret ? artistNames.get(secret.spotify_id) ?? null : null) }
+    // A history award is never announced, whoever asked for the evaluation; a live award keeps the caller's origin.
+    const awardOrigin = historyOnly.has(editionId(q.key, q.scopeYear)) ? 'backfill' : origin
+    return { badge_key: q.key, scope_year: q.scopeYear, metadata: metadataFor(q, awardOrigin, secret, secret ? artistNames.get(secret.spotify_id) ?? null : null) }
   })
   if (!await persist(userId, awardEpoch, rows)) return null
   return awards.map((q) => (q.scopeYear ? `${q.key}:${q.scopeYear}` : q.key))
 }
 
 /** Concurrent evaluations of one member on this server instance share one run when it covers what they ask for. */
-const running = new Map<string, Array<{ years: number[] | undefined; origin: AwardOrigin; promise: Promise<string[]> }>>()
+const running = new Map<string, Array<{ years: number[] | undefined; origin: AwardOrigin; reconcile: boolean; promise: Promise<string[]> }>>()
 
 const covers = (run: number[] | undefined, asked: number[] | undefined) =>
   run === undefined || (asked !== undefined && asked.every((year) => run.includes(year)))
@@ -401,15 +509,20 @@ const covers = (run: number[] | undefined, asked: number[] | undefined) =>
  * asks for, so a narrower run never answers a broader request. Across instances the epoch protocol keeps results
  * correct; joining only avoids redundant work.
  */
-export function evaluateAndUnlockBadges(userId: string, years?: number[], now: Date = new Date(), origin: AwardOrigin = 'badges'): Promise<string[]> {
+export function evaluateAndUnlockBadges(
+  userId: string, years?: number[], now: Date = new Date(), origin: AwardOrigin = 'badges', options: EvaluateOptions = {},
+): Promise<string[]> {
   const runs = running.get(userId) ?? []
-  // A backfill never joins, and is never joined by, an evaluation whose awards may be celebrated.
-  const joined = runs.find((run) => covers(run.years, years) && (run.origin === 'backfill') === (origin === 'backfill'))
+  const reconcile = !!options.archiveDoubleCounts
+  // A backfill never joins, and is never joined by, an evaluation whose awards may be celebrated. A reconciliation run
+  // (it archives) is never joined and never joins: its result is specific to the identities it names.
+  const joined = reconcile ? undefined
+    : runs.find((run) => !run.reconcile && covers(run.years, years) && (run.origin === 'backfill') === (origin === 'backfill'))
   if (joined) return joined.promise
   const promise = (async () => {
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
-        const granted = await evaluateOnce(userId, years, now, origin)
+        const granted = await evaluateOnce(userId, years, now, origin, options)
         if (granted) return granted
       }
       throw new Error('Badge eligibility kept changing during evaluation')
@@ -418,7 +531,7 @@ export function evaluateAndUnlockBadges(userId: string, years?: number[], now: D
       throw new Error('Could not evaluate badges')
     }
   })()
-  const entry = { years: years ? [...years] : undefined, origin, promise }
+  const entry = { years: years ? [...years] : undefined, origin, reconcile, promise }
   running.set(userId, [...runs, entry])
   const release = () => {
     const left = (running.get(userId) ?? []).filter((run) => run !== entry)

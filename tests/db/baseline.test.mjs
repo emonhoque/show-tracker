@@ -29,6 +29,7 @@ import { maint20DatabaseChecks, maint20UpgradeChecks } from './milestones/maint2
 import { maint21DatabaseChecks, maint21UpgradeChecks } from './milestones/maint21-database.mjs'
 import { maint22DatabaseChecks, maint22UpgradeChecks } from './milestones/maint22-database.mjs'
 import { wp02DatabaseChecks, g07aDatabaseChecks, g07aUpgradeChecks } from './milestones/wp02-g07a-database.mjs'
+import { bundle2DatabaseChecks, bundle2UpgradeChecks } from './milestones/bundle2-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -1237,8 +1238,10 @@ const MAINT22 = '20261209190000_administration_expansion.sql'
 // WP-02 (MIG-053) and G-07a (MIG-054): prepared locally, not applied to hosted V2 and not pinned.
 const WP02 = '20261210120000_artist_identity_guard.sql'
 const G07A = '20261210130000_close_discord_rsvp_sync.sql'
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21, MAINT22, WP02, G07A]
-ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20, MAINT-21, MAINT-22, WP-02 and G-07a migrations follow the immutable chain in order',
+// Bundle 2 (MIG-055): prepared locally as a candidate, not applied to hosted V2 and not pinned.
+const HISTORY = '20261210150000_historical_reconciliation.sql'
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21, MAINT22, WP02, G07A, HISTORY]
+ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20, MAINT-21, MAINT-22, WP-02, G-07a and Bundle 2 migrations follow the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -2339,6 +2342,22 @@ for (const file of MAINT19) {
   ok(`${G07A} changes no artist, RSVP or Discord history row and records no audit change`, await dataDigest() === dataBefore)
 }
 
+// Bundle 2 (MIG-055) on the upgraded database: all or nothing, refuses a second run, and changes no existing row.
+{
+  const sql = readFileSync(join(dir, HISTORY), 'utf8')
+  const schema = await fingerprint(U, SCHEMA_DIGEST)
+  let aborted = false
+  try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
+  await U.exec('rollback').catch(() => {})
+  ok(`a failure at the end of ${HISTORY} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
+  await bundle2UpgradeChecks(U, ok, () => U.exec(sql))
+  const applied = await fingerprint(U, SCHEMA_DIGEST)
+  let rerun = ''
+  try { await U.exec(sql) } catch (e) { rerun = e.message }
+  await U.exec('rollback').catch(() => {})
+  ok(`running ${HISTORY} a second time is refused and changes nothing`, /already exists/.test(rerun) && await fingerprint(U, SCHEMA_DIGEST) === applied, rerun)
+}
+
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2498,6 +2517,13 @@ await discordUpgrade.exec(STUBS)
 for (const file of files.filter((name) => name < G07A)) await discordUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
 await g07aUpgradeChecks(discordUpgrade, ok, () => discordUpgrade.exec(readFileSync(join(dir, G07A), 'utf8')))
 await discordUpgrade.close()
+
+console.log('Bundle 2: historical reconciliation, the double-count archive and the notification rule (MIG-055)')
+const bundle2 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await bundle2.exec(STUBS)
+for (const file of files) await bundle2.exec(readFileSync(join(dir, file), 'utf8'))
+await bundle2DatabaseChecks(bundle2, ok)
+await bundle2.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

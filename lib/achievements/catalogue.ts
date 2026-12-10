@@ -286,6 +286,14 @@ export const FINANCIAL_KEYS: ReadonlySet<string> = new Set(['merch_big_spender',
 /** Artist-dependent keys: the MAINT-09 revocation set besides secret attendance keys (private.artist_dependent_badge). */
 export const ARTIST_DEPENDENT_KEYS: readonly string[] = ACTIVE_DEFINITIONS.filter((d) => d.artistDependent).map((d) => d.key)
 
+/**
+ * The achievements that can be earned only because two records of one person were counted as two people (B-90, DEC-267
+ * requirement 6): a pair, a crew, a squad and the member count. These are the only awards the double-count archive
+ * (MIG-055, `private.counting_dependent_badge`) may ever move out of the active collection; tests assert that the
+ * database list and this one agree. Flying Solo is not here: counting one person twice can only make it harder to earn.
+ */
+export const COUNTING_DEPENDENT_KEYS: readonly string[] = ['dynamic_duo', 'inseparable', 'the_crew', 'squad_goals', 'social_butterfly']
+
 export type KeyStatus = 'active' | 'superseded' | 'retired' | 'secret' | 'unknown'
 
 /** How a stored key is treated. Anything not in the catalogue and not a secret key is private and never shown. */

@@ -469,6 +469,9 @@ test('E3: secret-key use is confined to the documented files', () => {
     // MAINT-21 (MIG-051): the release-matching worker functions are service-role only; created after the cron secret, or
     // after the administrator check for "Run a batch now".
     'app/api/cron/apple-music-releases/route.ts', 'app/api/releases/apple-music/matching/route.ts',
+    // Bundle 2 (MIG-055): the historical reconciliation runs the evaluator and the service-role-only marker and archive functions
+    // for a member who has just claimed an identity, after the session check in the claim route and the badge route.
+    'lib/achievements/reconcile.ts',
   ])
   const walk = (dir, prefix) => readdirSync(dir).flatMap((name) => {
     const path = new URL(name, dir)

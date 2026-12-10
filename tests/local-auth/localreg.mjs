@@ -213,7 +213,9 @@ const ROUTINES = {
     'public.claim_apple_music_worker_request(text)', 'public.apple_music_release_worker_begin(text, integer, integer, uuid)',
     'public.apple_music_release_worker_record(bigint, uuid, uuid, text, text, text, text)', 'public.apple_music_release_worker_finish(bigint, jsonb, integer, text)',
     // WP-02 (MIG-053): the guarded creation of an identity together with its decision record (service role only).
-    'public.create_artist_with_decision(jsonb, uuid, text, jsonb)'],
+    'public.create_artist_with_decision(jsonb, uuid, text, jsonb)',
+    // Bundle 2 (MIG-055): the historical reconciliation marker and the double-count archive (service role only; no table is granted).
+    'public.pending_legacy_reconciliation(uuid)', 'public.mark_legacy_reconciled(uuid, uuid[])', 'public.archive_double_counted_badges(uuid, text, uuid[], jsonb)'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
@@ -351,7 +353,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_input_epoch', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
+    JSON.stringify(['private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.legacy_reconciliations', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'

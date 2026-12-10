@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { logStatisticsError } from '@/lib/statistics-read'
 import { evaluateAndUnlockBadges, getOwnAchievements } from '@/lib/badges'
+import { reconcileHistoricalAchievements } from '@/lib/achievements/reconcile'
 import { collectionTotals, conceptViews, recentAwards } from '@/lib/achievements/present'
 import { claimNotifications } from '@/lib/achievements/notify'
 import { resolveEvidence } from '@/lib/achievements/evidence'
@@ -23,6 +24,9 @@ export async function GET(request: NextRequest) {
 
     const acknowledge = request.nextUrl.searchParams.get('acknowledge') !== 'false'
     const now = new Date()
+    // Completes any historical reconciliation still pending for this member (a failed or interrupted sign-in step). It never
+    // throws and costs one read when nothing is pending.
+    await reconcileHistoricalAchievements(user.id, now)
     await evaluateAndUnlockBadges(user.id, undefined, now, acknowledge ? 'badges' : 'recap')
     const { awards, secretsHidden, details } = await getOwnAchievements(supabase, user.id, acknowledge ? now : undefined)
     if (!details) {
