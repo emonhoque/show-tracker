@@ -221,9 +221,15 @@ const after = rows(`select badge_key, scope_year, metadata from public.user_badg
 const originOf = (k) => after.find((b) => b.badge_key === k)?.metadata?.origin
 const delivered = await rpc('claim_badge_notifications', {}, alex.token)
 const deliveredKeys = (delivered.json?.items ?? []).map((i) => i.badge_key)
-rec('IC-14', 'live activity after the claim: awards that need no carried-over record are announced once; carried-over-dependent awards stay silent',
-  earned.includes('shows_10') && originOf('shows_10') === 'backfill' && !deliveredKeys.includes('shows_5') && !deliveredKeys.includes('shows_10') &&
-  originOf('venue_explorer') === 'backfill' && !deliveredKeys.includes('venue_explorer') &&
+// DEC-362: an award that the carried-over history alone already earned stays retrospective and silent (shows_5, first_merch);
+// an award that the new V2 activity completed is announced even though carried-over records contribute (shows_10: seven carried-over
+// attendances plus three new ones). Whatever is announced is exactly what is not recorded as retrospective, and nothing is repeated.
+const newlyHeld = after.filter((b) => !alexBadges.some((a) => a.badge_key === b.badge_key && String(a.scope_year ?? '') === String(b.scope_year ?? '')))
+rec('IC-14', 'live activity after the claim: an award completed by new V2 activity is announced once even when carried-over records contribute; awards the history alone earned stay silent (DEC-362)',
+  earned.includes('shows_10') && originOf('shows_10') !== 'backfill' && deliveredKeys.includes('shows_10') &&
+  originOf('shows_5') === 'backfill' && !deliveredKeys.includes('shows_5') && !deliveredKeys.includes('first_merch') &&
+  newlyHeld.every((b) => (b.metadata?.origin !== 'backfill') === deliveredKeys.includes(b.badge_key)) &&
+  deliveredKeys.every((k) => !announcedKeys.includes(k)) &&
   after.filter((b) => b.metadata?.origin !== 'backfill' && !announcedKeys.includes(b.badge_key)).map((b) => b.badge_key).sort().join() === deliveredKeys.slice().sort().join(),
   `shows_10 origin ${originOf('shows_10')}; announced: ${deliveredKeys.join(',') || 'none'}`)
 const second = await rpc('claim_badge_notifications', {}, alex.token)
