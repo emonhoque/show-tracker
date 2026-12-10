@@ -9,22 +9,16 @@ interface PWAFeaturesProps {
 }
 
 export function PWAFeatures({ onRefresh }: PWAFeaturesProps) {
-  const {
-    isPWA,
-    pullToRefreshState,
-    handleTouchStart,
-    handleTouchMove,
-    handleTouchEnd,
-    scrollToTop
-  } = usePWAFeatures()
+  const { isPWA, pullToRefreshState, scrollToTop } = usePWAFeatures(onRefresh)
 
   if (!isPWA) return null
 
   return (
     <>
-      {/* Pull to refresh indicator */}
+      {/* Pull to refresh indicator: decorative, and never intercepts a tap on the header beneath it */}
       <div
-        className="fixed top-0 left-0 right-0 z-50 flex items-center justify-center transition-all duration-200"
+        aria-hidden="true"
+        className="pointer-events-none fixed top-0 left-0 right-0 z-50 flex items-center justify-center transition-all duration-200"
         style={{
           transform: `translateY(${Math.max(0, pullToRefreshState.pullDistance - 60)}px)`,
           opacity: pullToRefreshState.pullDistance > 20 ? 1 : 0
@@ -51,14 +45,6 @@ export function PWAFeatures({ onRefresh }: PWAFeaturesProps) {
       >
         <ArrowUp className="w-5 h-5" />
       </Button>
-
-      {/* Touch handlers for pull to refresh */}
-      <div
-        className="fixed inset-0 pointer-events-none z-30"
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={() => handleTouchEnd(onRefresh)}
-      />
     </>
   )
 }
