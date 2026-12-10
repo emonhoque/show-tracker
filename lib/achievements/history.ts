@@ -4,9 +4,11 @@
 // every achievement from their complete history and dates each one by the records (lib/achievements/corrections.ts).
 // Two decisions are made here, both from evaluations the evaluator has already run:
 //
-//   1. Which new awards are HISTORY: the member would not have earned them from records made in V2 alone. They are
-//      recorded silently (origin 'backfill', which public.claim_badge_notifications excludes). Any other new award is a
-//      live V2 achievement and is announced as usual, even when it was found during a reconciliation.
+//   1. Which new awards are HISTORY (DEC-362): the carried-over records alone are enough to earn them, and the member's
+//      own V2 records alone are not (so no V2 activity was needed). They are recorded silently (origin 'backfill', which
+//      public.claim_badge_notifications excludes). Any other new award is a live V2 achievement and is announced as usual,
+//      even when carried-over records contribute to it and even when it was found during a reconciliation: an award that
+//      needed a record made in V2 to complete it was completed by V2 activity.
 //   2. Which held awards were earned ONLY through a double count and must be archived (B-90 requirement 6, DEC-268): the
 //      member qualified for them while an account and its own identity were counted as two people, and no longer
 //      qualify now that the verified link counts them once.
@@ -17,13 +19,19 @@ import type { Qualification } from '@/lib/achievements/rules'
 export const editionId = (key: string, scopeYear: number | null) => `${key}|${scopeYear ?? ''}`
 
 /**
- * The editions the member qualifies for with all their records but not with the records made in V2 alone. Empty when the
- * member has no history-attributed record (`native` is null): then every award is a live V2 award.
+ * The editions that are retrospective: the member's carried-over records alone satisfy them (`historical`) and their V2
+ * records alone do not (`native`). The rule depends only on which records exist and what the rules require, never on the
+ * order the identities were claimed in, on when a reconciliation ran, or on whether an evaluation was interrupted, so a
+ * repeated or late evaluation classifies an award the same way and an award is classified once, when it is first recorded.
+ *   - 7 carried-over shows, a five-show award: retrospective (silent).
+ *   - the same member later completes three V2 shows and reaches ten: neither set alone satisfies ten, so it is live.
+ *   - V2 records that satisfy an award by themselves: live, whatever else the member carried over.
+ * Empty when the member has no carried-over record (`historical` is null): then every award is a live V2 award.
  */
-export function historyOnlyEditions(all: readonly Qualification[], native: readonly Qualification[] | null): Set<string> {
-  if (!native) return new Set()
+export function retrospectiveEditions(historical: readonly Qualification[] | null, native: readonly Qualification[]): Set<string> {
+  if (!historical) return new Set()
   const live = new Set(native.map((q) => editionId(q.key, q.scopeYear)))
-  return new Set(all.map((q) => editionId(q.key, q.scopeYear)).filter((id) => !live.has(id)))
+  return new Set(historical.map((q) => editionId(q.key, q.scopeYear)).filter((id) => !live.has(id)))
 }
 
 const COUNTING = new Set(COUNTING_DEPENDENT_KEYS)

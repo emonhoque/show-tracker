@@ -39,7 +39,7 @@ import {
 import {
   approvedLinks, goingPeople, type GoingRow, type IdentityMappingRow, type InvitationRow, type LegacyIdentityRow,
 } from '@/lib/achievements/going'
-import { doubleCountedAwards, editionId, historyOnlyEditions } from '@/lib/achievements/history'
+import { doubleCountedAwards, editionId, retrospectiveEditions } from '@/lib/achievements/history'
 import {
   CORRECTION_BATCH, dateCorrections, datedRecordsOnly, ruleOf, type DateCorrection, type HeldAward,
 } from '@/lib/achievements/corrections'
@@ -121,6 +121,8 @@ interface AttendanceView {
   separate?: boolean
   /** Leave out shows whose RSVP was carried over from a legacy identity: the records made in V2 alone. */
   nativeOnly?: boolean
+  /** Keep only shows whose RSVP was carried over from a legacy identity: the historical records alone. */
+  historyOnly?: boolean
 }
 
 interface Attendance {
@@ -165,7 +167,7 @@ async function fetchAttendance(userId: string, now: Date): Promise<Attendance> {
     linkedIdentities,
     shows: (selections, view = {}) => {
       const going = goingPeople(goingInputs.rows, goingInputs.identities, { approved: goingInputs.approved, separate: view.separate })
-      return rows.filter((show) => !(view.nativeOnly && legacyShows.has(show.id))).map((show): RuleShow => {
+      return rows.filter((show) => !(view.nativeOnly && legacyShows.has(show.id)) && !(view.historyOnly && !legacyShows.has(show.id))).map((show): RuleShow => {
       const group = show.series_id ? groups.get(show.series_id) : undefined
       const city = show.venue_id ? venues.get(show.venue_id)?.city : null
       return {
@@ -458,11 +460,14 @@ async function evaluateOnce(userId: string, years: number[] | undefined, now: Da
   const shows = attendance.shows(selections)
   const input: RuleInput = { userId, shows, groups: attendance.groups, merch, secrets: ruleSecrets(active) }
   const all = qualifications(input)
-  // History: what the member would not hold from records made in V2 alone (null: they have no carried-over record).
+  // History (DEC-362): what the carried-over records alone earn and the member's V2 records alone do not. An award that needed a
+  // V2 record to complete it is a live achievement even when carried-over records contribute (null: no carried-over record).
   const hasHistory = attendance.legacyShows.size > 0 || merch.some((item) => item.legacy)
-  const historyOnly = historyOnlyEditions(all, hasHistory
-    ? qualifications({ ...input, shows: attendance.shows(selections, { nativeOnly: true }), merch: merch.filter((item) => !item.legacy) })
-    : null)
+  const historyOnly = hasHistory
+    ? retrospectiveEditions(
+      qualifications({ ...input, shows: attendance.shows(selections, { historyOnly: true }), merch: merch.filter((item) => item.legacy) }),
+      qualifications({ ...input, shows: attendance.shows(selections, { nativeOnly: true }), merch: merch.filter((item) => !item.legacy) }))
+    : new Set<string>()
   // Dates first (they never create a row or a notification), then new awards under the epoch the corrections left.
   // Every read above succeeded, so a stored date without a reconstructed one is judged on complete records.
   const context = {

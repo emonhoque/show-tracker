@@ -9,7 +9,7 @@ import '../helpers/app/load-app-typescript.mjs'
 
 const { approvedLinks, goingPeople } = await import('../../lib/achievements/going.ts')
 const { qualifications, LEGACY_PREFIX } = await import('../../lib/achievements/rules.ts')
-const { doubleCountedAwards, historyOnlyEditions, editionId } = await import('../../lib/achievements/history.ts')
+const { doubleCountedAwards, retrospectiveEditions, editionId } = await import('../../lib/achievements/history.ts')
 const { COUNTING_DEPENDENT_KEYS, ACTIVE_DEFINITIONS } = await import('../../lib/achievements/catalogue.ts')
 
 // ---- A tiny world --------------------------------------------------------------------------------------------------
@@ -108,13 +108,18 @@ test('requirement 3: counting never changes a row', () => {
 
 const q = (key, scopeYear = null) => ({ key, scopeYear, achievedOn: '2026-01-01', evidence: {} })
 
-test('an award the member would not hold from records made in V2 alone is history; any other is live', () => {
-  const all = [q('shows_5'), q('shows_10'), q('first_show'), q('artist_fan', 2025)]
-  const native = [q('first_show'), q('shows_5')]
-  assert.deepEqual([...historyOnlyEditions(all, native)].sort(), [editionId('artist_fan', 2025), editionId('shows_10', null)].sort())
-  assert.equal(historyOnlyEditions(all, null).size, 0, 'a member without carried-over records has no history: every award is live')
-  assert.equal(historyOnlyEditions(all, all).size, 0, 'everything a member earns natively is live, even when found during a reconciliation')
-  assert.equal(historyOnlyEditions([], native).size, 0)
+test('DEC-362: an award is history only when carried-over records alone earn it and V2 records alone do not; any other is live', () => {
+  // Carried-over records alone earn five shows and the fan award; V2 records alone earn the first show; together they reach ten.
+  const historical = [q('shows_5'), q('first_show'), q('artist_fan', 2025)]
+  const native = [q('first_show')]
+  assert.deepEqual([...retrospectiveEditions(historical, native)].sort(), [editionId('artist_fan', 2025), editionId('shows_5', null)].sort())
+  assert.ok(!retrospectiveEditions(historical, native).has(editionId('shows_10', null)), 'ten needed a V2 record: live although history contributes')
+  assert.ok(!retrospectiveEditions(historical, native).has(editionId('first_show', null)), 'V2 records alone earn it: live')
+  assert.equal(retrospectiveEditions(null, native).size, 0, 'a member without carried-over records has no history: every award is live')
+  assert.equal(retrospectiveEditions(historical, historical).size, 0, 'everything V2 records earn by themselves is live, even when found during a reconciliation')
+  assert.equal(retrospectiveEditions([], native).size, 0)
+  // The same inputs give the same answer however often or late they are evaluated, and in whatever order identities were claimed.
+  assert.deepEqual([...retrospectiveEditions([...historical].reverse(), native)].sort(), [...retrospectiveEditions(historical, native)].sort())
 })
 
 // ---- B-90 requirement 6: what the archive may take --------------------------------------------------------------------
