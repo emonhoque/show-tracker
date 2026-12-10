@@ -25,8 +25,11 @@ const STUBS = `
   grant select, insert, update on auth.users, auth.identities to supabase_auth_admin;
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  -- Same stub as tests/db/baseline.test.mjs: a fixture that claims no amr is an ordinary password sign-in (MIG-056 requires a
+  -- primary credential); a check of a link session sets its own amr, which wins.
   create function auth.jwt() returns jsonb language sql stable as
-    $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
+    $$ select jsonb_build_object('amr', jsonb_build_array(jsonb_build_object('method', 'password')))
+         || coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
   grant usage on schema auth, extensions, public to anon, authenticated, service_role, supabase_auth_admin;
   grant execute on function auth.uid(), auth.jwt() to anon, authenticated, service_role;
 `
