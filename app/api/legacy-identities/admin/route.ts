@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/admin'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { searchQueryParam } from '@/lib/api-schemas'
+import { containsPattern } from '@/lib/request-input'
 
 /**
  * GET /api/legacy-identities/admin — list V1 legacy display names an admin
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
     query = query.is('user_id', null)
   }
   if (q) {
-    query = query.ilike('legacy_name', `%${q}%`)
+    query = query.ilike('legacy_name', containsPattern(q))
   }
 
   const { data, error } = await query

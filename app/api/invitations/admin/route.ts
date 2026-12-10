@@ -3,6 +3,7 @@ import { randomBytes, createHash } from 'crypto'
 import { z } from 'zod'
 import { requireAdmin } from '@/lib/admin'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
+import { readJsonObject } from '@/lib/request-input'
 
 const createInvitationSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
@@ -54,7 +55,8 @@ export async function POST(request: NextRequest) {
   const admin = await requireAdmin()
   if (!admin.ok) return admin.response
 
-  const body = await request.json()
+  const body = await readJsonObject(request)
+  if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
   const parsed = createInvitationSchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: 'A valid email is required' }, { status: 400 })

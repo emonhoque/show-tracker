@@ -7,6 +7,7 @@ import { uuidParam, parsePagination, parseReleaseWindow } from '@/lib/api-schema
 import { withReleaseCredits } from '@/lib/release-credits'
 import { storeArtistReleases } from '@/lib/release-refresh'
 import type { Release } from '@/lib/types'
+import { readJsonObject } from '@/lib/request-input'
 
 // Reading releases uses the member's session (GET). Refreshing them (POST) is a catalog write: releases and
 // artists.last_checked are not member-writable, so after the session check the refresh keeps the secret-key client
@@ -191,7 +192,8 @@ export async function POST(request: NextRequest) {
       }, { status: 503 })
     }
 
-    const body = await request.json()
+    const body = await readJsonObject(request)
+    if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
 
     // If no artistId provided, fetch releases for all artists
     if (body.artistId === undefined || body.artistId === null) {

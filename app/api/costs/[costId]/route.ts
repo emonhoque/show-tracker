@@ -2,6 +2,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { COST_CATEGORIES } from '@/lib/costs'
+import { readJsonObject } from '@/lib/request-input'
 
 // Expenses belong to the member and are independent of RSVP and attendance (B-43): the owner can
 // edit or delete their own expense whatever their RSVP is, or without one. Ownership is the session
@@ -20,7 +21,8 @@ export async function PATCH(
     const parsedId = uuidParam.safeParse((await params).costId)
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid cost ID' }, { status: 400 })
     const costId = parsedId.data
-    const body = await request.json()
+    const body = await readJsonObject(request)
+    if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     const { category, amount_minor, note } = body
 
     const { data: existingCost, error: fetchError } = await supabase

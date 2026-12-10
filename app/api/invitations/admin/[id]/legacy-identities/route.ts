@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { requireAdmin } from '@/lib/admin'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { uuidParam } from '@/lib/api-schemas'
+import { readJsonObject } from '@/lib/request-input'
 
 const addMappingSchema = z.object({
   legacyIdentityId: uuidParam,
@@ -64,7 +65,8 @@ export async function POST(
   }
   const invitationId = parsedId.data
 
-  const body = await request.json()
+  const body = await readJsonObject(request)
+  if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
   const parsed = addMappingSchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json({ error: 'A valid legacyIdentityId is required' }, { status: 400 })

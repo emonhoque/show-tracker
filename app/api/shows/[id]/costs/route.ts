@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { COST_CATEGORIES, MAX_AMOUNT_MINOR } from '@/lib/costs'
+import { readJsonObject } from '@/lib/request-input'
 
 // Expenses are independent of RSVP and attendance (B-43): a member can record, read, edit and delete
 // their own expenses for any show, with any RSVP or none. `user_id` is always the session user.
@@ -56,7 +57,8 @@ export async function POST(
     const parsedId = uuidParam.safeParse((await params).id)
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const showId = parsedId.data
-    const body = await request.json()
+    const body = await readJsonObject(request)
+    if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     const { category, amount_minor, note } = body
 
     const validCategories = COST_CATEGORIES.map(c => c.value)

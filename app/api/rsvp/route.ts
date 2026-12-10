@@ -5,6 +5,7 @@ import { showYear } from '@/lib/show-calendar'
 import { validateRsvpStatus } from '@/lib/validation'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
 import { uuidParam } from '@/lib/api-schemas'
+import { readJsonObject } from '@/lib/request-input'
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,7 +14,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const body = await request.json()
+    const body = await readJsonObject(request)
+    if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     const { status } = body
     const parsedShowId = uuidParam.safeParse(body.show_id)
 

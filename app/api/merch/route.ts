@@ -12,7 +12,8 @@ import {
   validateUrl,
 } from '@/lib/validation'
 import { parsePriceToMinor } from '@/lib/merch'
-import { parsePagination } from '@/lib/api-schemas'
+import { parsePagination, uuidParam } from '@/lib/api-schemas'
+import { readJsonObject, optionalUuid, containsPattern } from '@/lib/request-input'
 
 // GET /api/merch — List the signed-in member's own merch items
 export async function GET(request: NextRequest) {
@@ -26,6 +27,9 @@ export async function GET(request: NextRequest) {
     const category = searchParams.get('category')
     const artist = searchParams.get('artist')
     const showId = searchParams.get('show_id')
+    if (showId && !uuidParam.safeParse(showId).success) {
+      return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
+    }
     const signed = searchParams.get('signed')
     const pagination = parsePagination(searchParams, { defaultLimit: 50, maxLimit: 100 })
     if (!pagination.success) {
@@ -43,7 +47,7 @@ export async function GET(request: NextRequest) {
       query = query.eq('category', category)
     }
     if (artist) {
-      query = query.ilike('artist_name', `%${artist}%`)
+      query = query.ilike('artist_name', containsPattern(artist))
     }
     if (showId) {
       query = query.eq('show_id', showId)
@@ -155,7 +159,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const body = await request.json()
+    const body = await readJsonObject(request)
+    if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     const {
       artist_name,
       artist_id,
@@ -174,6 +179,12 @@ export async function POST(request: NextRequest) {
       notes,
       image_urls,
     } = body
+
+    // Optional identifiers: blank means none; anything else must be a UUID (a bad one is a 400, not a database error).
+    const linkedArtist = optionalUuid(artist_id)
+    if (!linkedArtist.ok) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
+    const linkedShow = optionalUuid(show_id)
+    if (!linkedShow.ok) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
 
     const nameValidation = validateMerchName(name)
     if (!nameValidation.isValid) {
@@ -242,8 +253,8 @@ export async function POST(request: NextRequest) {
         {
           user_id: user.id,
           artist_name: artistNameValidation.sanitizedValue,
-          artist_id: artist_id || null,
-          show_id: show_id || null,
+          artist_id: linkedArtist.value,
+          show_id: linkedShow.value,
           name: nameValidation.sanitizedValue,
           category: categoryValidation.sanitizedValue,
           variant: variantValidation.sanitizedValue || null,

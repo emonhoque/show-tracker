@@ -5,6 +5,7 @@ import { showProviderSchema } from '@/lib/tickets'
 import { showSeriesIdSchema } from '@/lib/series'
 import { discordService, ShowData } from '@/lib/discord'
 import { parseShowLineup, resolveShowVenue, saveShow } from '@/lib/show-entities'
+import { readJsonObject } from '@/lib/request-input'
 import {
   validateTitle,
   validateVenue,
@@ -22,7 +23,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const body = await request.json()
+    const body = await readJsonObject(request)
+    if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
     const { title, date_local, time_local, ticket_url, ticket_provider, google_photos_url, poster_url, notes } = body
 
     // Lineup and venue identities (Phase 6, DEC-137). A linked venue supplies the venue and city text.

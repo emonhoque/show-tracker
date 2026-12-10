@@ -13,6 +13,7 @@ import {
   validateUrl,
 } from '@/lib/validation'
 import { parsePriceToMinor } from '@/lib/merch'
+import { readJsonObject, optionalUuid } from '@/lib/request-input'
 
 // GET /api/merch/[id] — Get a single merch item owned by the signed-in member
 export async function GET(
@@ -95,7 +96,8 @@ export async function PUT(
     const parsedId = uuidParam.safeParse((await params).id)
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid item ID' }, { status: 400 })
     const id = parsedId.data
-    const body = await request.json()
+    const body = await readJsonObject(request)
+    if (!body) return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 })
 
     const {
       artist_name,
@@ -115,6 +117,12 @@ export async function PUT(
       notes,
       image_urls,
     } = body
+
+    // Optional identifiers: blank means none; anything else must be a UUID (a bad one is a 400, not a database error).
+    const linkedArtist = optionalUuid(artist_id)
+    if (!linkedArtist.ok) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
+    const linkedShow = optionalUuid(show_id)
+    if (!linkedShow.ok) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
 
     // Validate required fields
     const nameValidation = validateMerchName(name)
@@ -169,8 +177,8 @@ export async function PUT(
       .from('merch_items')
       .update({
         artist_name: artistNameValidation.sanitizedValue,
-        artist_id: artist_id || null,
-        show_id: show_id || null,
+        artist_id: linkedArtist.value,
+        show_id: linkedShow.value,
         name: nameValidation.sanitizedValue,
         category: categoryValidation.sanitizedValue,
         variant: variantValidation.sanitizedValue || null,
