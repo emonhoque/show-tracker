@@ -11,7 +11,7 @@ const lit = (s) => `'${String(s).replace(/'/g, "''")}'`
 /**
  * @returns {Promise<{ ok: boolean, errors: object[], warnings: object[], info: object }>}
  */
-export async function preflightTarget(executor, { expectTargetId, sourceEnums, requireEmpty = true } = {}) {
+export async function preflightTarget(executor, { expectTargetId, sourceEnums, requireEmpty = true, readOnly = false } = {}) {
   const errors = [], warnings = [], info = {}
   const err = (rule, detail = {}) => errors.push({ rule, ...detail })
 
@@ -26,6 +26,12 @@ export async function preflightTarget(executor, { expectTargetId, sourceEnums, r
     const [{ t }] = await executor.query(`select current_setting(${lit(TARGET_ID_SETTING)}, true) as t`)
     if (!expectTargetId) err('target_id_not_given', { hint: 'pass --expect-target-id; the database must carry the matching show_tracker.import_target setting' })
     else if (t !== expectTargetId) err('target_id_mismatch', { found: t ? 'a different id' : 'none set' })
+    // The session really is a local, writable PostgreSQL primary of the expected database.
+    const [id] = await executor.query(`select current_database() as db, pg_is_in_recovery() as standby, coalesce(host(inet_server_addr()), 'socket') as addr, current_setting('transaction_read_only') as ro`)
+    if (id.db !== 'postgres') err('target_database_unexpected')
+    if (id.standby) err('target_is_a_standby')
+    if (!['socket', '127.0.0.1', '::1'].includes(id.addr)) err('target_address_not_local')
+    if (id.ro === 'on' && !readOnly) err('target_session_read_only')
   }
   info.executor = executor.kind
 
@@ -36,10 +42,17 @@ export async function preflightTarget(executor, { expectTargetId, sourceEnums, r
     if (!fns.some((x) => x.f === f)) err('required_function_missing', { function: f })
   }
 
-  // 3. The Discord RSVP sync must already be retired in the schema (MIG-054): defence in depth beyond disabling its triggers.
-  const sync = await executor.query(`select proname, prosrc ilike '%Retired (DEC-352, MIG-054)%' as retired from pg_proc where pronamespace = 'public'::regnamespace and proname in ('sync_discord_rsvp_to_main','remove_discord_rsvp_from_main')`)
+  // 3. The Discord RSVP sync must already be retired in the schema (MIG-054). A marker comment alone proves nothing, so the
+  //    function bodies are also read with their comments removed: they must be exact no-ops. Their triggers are
+  //    disabled for the load, and checks V-02 and V-04 show that no RSVP changed.
+  const sync = await executor.query(`select proname, prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname in ('sync_discord_rsvp_to_main','remove_discord_rsvp_from_main')`)
   if (sync.length !== 2) err('rsvp_sync_functions_missing')
-  for (const s of sync) if (!s.retired) err('rsvp_sync_function_not_retired', { function: s.proname })
+  for (const f of sync) {
+    const code = f.prosrc.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\n]*/g, ' ').toLowerCase()
+    if (!f.prosrc.includes('Retired (DEC-352, MIG-054)')) err('rsvp_sync_function_not_retired', { function: f.proname })
+    // Comments removed, the body must be exactly a no-op that returns the row untouched.
+    if (!/^\s*begin\s+return\s+(new|old)\s*;\s*end\s*;?\s*$/.test(code)) err('rsvp_sync_function_not_a_noop', { function: f.proname })
+  }
 
   // 4. Columns: everything the importer writes exists; nothing NOT NULL without a default is left unwritten.
   const cols = await executor.query(`select c.relname as t, a.attname as c, a.attnotnull as nn, a.atthasdef as hasdef, a.attgenerated <> '' as gen
@@ -77,11 +90,20 @@ export async function preflightTarget(executor, { expectTargetId, sourceEnums, r
     for (const x of values) if (!have.includes(x)) err('target_enum_value_missing', { enum: name })
   }
 
-  // 7. Rerun refusal: the tables the import fills must be empty (DATABASE 5.4 item 6).
+  // 7. Rerun refusal: the tables the import fills must be empty (DATABASE 5.4 item 6), and no earlier import may have left state.
   if (requireEmpty) {
     const counts = await executor.query(GUARDED_EMPTY.map((t) => `select ${lit(t)} as t, count(*)::int as n from public.${t}`).join(' union all '))
     info.nonEmpty = counts.filter((c) => c.n > 0).map((c) => c.t)
     for (const c of counts) if (c.n > 0) err('target_not_empty', { table: c.t, rows: c.n, hint: 'the importer refuses a re-run; start from a clean target' })
+    const priv = await executor.query(`select (select count(*)::int from pg_class where relnamespace = 'private'::regnamespace and relname in ('badge_archive', 'legacy_reconciliations')) as tables`)
+    if (priv[0].tables === 2) {
+      const left = await executor.query(`select (select count(*)::int from private.badge_archive) as archived, (select count(*)::int from private.legacy_reconciliations) as reconciled`)
+      if (left[0].archived || left[0].reconciled) err('target_private_state_not_empty', { archived: left[0].archived, reconciled: left[0].reconciled })
+    }
+    const earlier = await executor.query(`select count(*)::int as n from private.audit_events where actor_kind = 'migration' and summary ->> 'label' like 'v1-import %'`)
+    if (earlier[0].n) err('target_has_an_earlier_import_event', { events: earlier[0].n })
+    const open = await executor.query(`select count(*)::int as n from public.invitation_legacy_identities`)
+    info.invitationMappingsBefore = open[0].n
   }
 
   // 8. A fingerprint of the public and private catalog (tables, columns, types) for the evidence record.

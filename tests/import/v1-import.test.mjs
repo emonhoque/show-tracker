@@ -325,7 +325,7 @@ test('verification is not vacuous: damage after the import is detected', async (
   const ex = await pgliteExecutor(db)
   const built = buildPlan({ snapshotDir: snapshot() })
   await runLoad(built, ex, { mode: 'commit' })
-  const failing = async () => (await verifyImport(ex, built.plan, built.snapshot)).checks.filter((c) => !c.pass).map((c) => c.id)
+  const failing = async () => (await verifyImport(ex, built.plan, built.snapshot, { manifests: built.manifests })).checks.filter((c) => !c.pass).map((c) => c.id)
   assert.deepEqual(await failing(), [])
   await db.exec("update public.releases set name = name || ' (edited)'")
   assert.ok((await failing()).includes('V-02'))

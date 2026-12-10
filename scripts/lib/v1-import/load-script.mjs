@@ -1,6 +1,6 @@
-// Generates the ONE SQL script that loads the plan: a single transaction, explicit column lists, JSON per table.
-// The script text is deterministic, so its digest is evidence that two runs loaded the same thing. The script verifies
-// itself before it commits and raises on any mismatch, so a partial import can never become visible.
+// Generates the SQL body that loads the plan: explicit column lists, JSON per table, inside the caller's transaction.
+// The script text is deterministic, so its digest is evidence that two runs loaded the same thing. Verification is NOT in
+// the script: runLoad runs verifyImport (the single implementation) in the same session before it commits.
 import { createHash } from 'node:crypto'
 import { TARGET_LOAD_ORDER } from './transform.mjs'
 
@@ -62,20 +62,34 @@ function jsonLiteral(rows, columns) {
   return `$${tag}$${body}$${tag}$`
 }
 
+// Every table the import writes or that must stay empty. Locked for the duration of the load transaction.
+export const GUARDED_TABLES = [...TARGET_LOAD_ORDER, 'user_badges', 'legacy_identities']
+
 /**
+ * The statements that open the load transaction's guard: settings, then a lock on every guarded table. SHARE ROW EXCLUSIVE
+ * conflicts with itself and with every writer, so a second importer (or any writer) waits and then re-reads a state that
+ * includes the first one's commit. The order is fixed, so two importers cannot deadlock each other.
+ */
+export function transactionGuard() {
+  return [
+    "set local lock_timeout = '15s';",
+    "set local statement_timeout = '10min';",
+    "set local timezone = 'UTC';",
+    `lock table ${GUARDED_TABLES.map((t) => `public.${t}`).join(', ')} in share row exclusive mode;`,
+  ].join('\n')
+}
+
+/**
+ * The load BODY: statements only, no transaction control. The caller (runLoad) opens the transaction, takes the guard,
+ * re-checks the target, runs this body, runs the mandatory verification in the same session and then commits or rolls back.
  * @param {{ target: object, report: object }} plan
- * @param {{ label: string, mode: 'commit'|'rollback', failAfterTable?: string }} options
+ * @param {{ label: string, failAfterTable?: string }} options
  * @returns {{ sql: string, digest: string }}
  */
-export function buildLoadScript(plan, { label, mode = 'rollback', failAfterTable = null }) {
-  if (!['commit', 'rollback'].includes(mode)) throw new Error('mode must be commit or rollback')
+export function buildLoadScript(plan, { label, failAfterTable = null }) {
   const out = []
   const add = (s) => out.push(s)
-  add('-- Show Tracker V1 import: generated, deterministic. One transaction; verifies itself; raises on any mismatch.')
-  add('begin;')
-  add("set local lock_timeout = '15s';")
-  add("set local statement_timeout = '10min';")
-  add("set local timezone = 'UTC';")
+  add('-- Show Tracker V1 import body: generated, deterministic. Runs inside the caller\'s transaction; verified before commit.')
   add(`select private.audit_begin_import(${q(label)});`)
   for (const t of TRIGGER_DISABLE) add(`alter table public.${t.table} disable trigger ${t.name};`)
   for (const table of TARGET_LOAD_ORDER) {
@@ -89,29 +103,6 @@ export function buildLoadScript(plan, { label, mode = 'rollback', failAfterTable
   for (const t of TRIGGER_DISABLE) add(`alter table public.${t.table} enable trigger ${t.name};`)
   add('select private.sync_billing_entry_ids();')
   add('select private.seed_legacy_identities();')
-
-  // Self-verification inside the transaction: any difference raises and the whole load rolls back.
-  const expected = Object.fromEntries(TARGET_LOAD_ORDER.map((t) => [t, plan.target[t].length]))
-  add(`do $verify$
-declare
-  v_expected jsonb := ${q(JSON.stringify(expected))}::jsonb;
-  v_table text; v_want int; v_got int;
-begin
-  for v_table, v_want in select key, value::int from jsonb_each_text(v_expected) loop
-    execute format('select count(*)::int from public.%I', v_table) into v_got;
-    if v_got <> v_want then raise exception 'row count mismatch in %: expected %, found %', v_table, v_want, v_got using errcode = 'P0001'; end if;
-  end loop;
-  if (select count(*) from public.user_badges) <> 0 then raise exception 'user_badges must stay empty (V1 awards are not imported)' using errcode = 'P0001'; end if;
-  if exists (select 1 from public.discord_artist_follows where guild_id is null or channel_id is null) then
-    raise exception 'a placeholder Discord follow exists (auto-follow trigger fired)' using errcode = 'P0001'; end if;
-  if exists (select 1 from public.shows s where s.venue_id is null and ${q(plan.report.summary.venues.showsWithoutVenueIdentity)}::int = 0) then
-    raise exception 'a show has no venue identity but the plan linked every show' using errcode = 'P0001'; end if;
-end
-$verify$;`)
-  add(`select '@@IMPORT-EVIDENCE@@' || json_build_object('label', ${q(label)}, 'mode', ${q(mode)}, 'counts', ${q(JSON.stringify(expected))}::json,
-  'legacy_identities', (select count(*) from public.legacy_identities), 'show_lineup', (select count(*) from public.show_lineup),
-  'audit_import_events', (select count(*) from private.audit_events where actor_kind = 'migration' and summary ->> 'label' = ${q(label)}))::text;`)
-  add(mode === 'commit' ? 'commit;' : 'rollback;')
   const sql = out.join('\n') + '\n'
   return { sql, digest: createHash('sha256').update(sql).digest('hex') }
 }

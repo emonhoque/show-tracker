@@ -5,6 +5,7 @@
 // "approved" and it names who approved it and when; "proposed" decisions are validated and reported, never applied.
 // A manifest marked "fixture": true is a hypothetical test mapping and is refused unless the caller says it is a test.
 import { isUuid } from './ids.mjs'
+import { venueGroupKey, billedNameKey } from './transform.mjs'
 
 export const ARTIST_FORMAT = 'show-tracker-v1-import/artist-decisions'
 export const VENUE_FORMAT = 'show-tracker-v1-import/venue-decisions'
@@ -17,50 +18,82 @@ const KINDS = {
   [MEMBER_FORMAT]: ['approve_mapping', 'no_mapping'],
 }
 
+// Messages refer to a decision by its position ("decision #2"), never by its id, so that a free-text id cannot leak into output.
 function base(manifest, format, { snapshotFingerprint, allowFixture }) {
   const errors = []
   if (manifest === null || typeof manifest !== 'object' || Array.isArray(manifest)) return { errors: ['manifest is not an object'], decisions: [] }
   if (manifest.format !== format) errors.push(`format must be "${format}"`)
   if (manifest.version !== 1) errors.push('version must be 1')
-  if (manifest.fixture === true && !allowFixture) errors.push('a fixture manifest (hypothetical test mapping) is refused outside tests')
-  if (manifest.snapshot_fingerprint && snapshotFingerprint && manifest.snapshot_fingerprint !== snapshotFingerprint) {
+  const fixture = manifest.fixture === true
+  if (fixture && !allowFixture) errors.push('a fixture manifest (hypothetical test mapping) is refused outside tests')
+  const hasFingerprint = typeof manifest.snapshot_fingerprint === 'string' && manifest.snapshot_fingerprint !== ''
+  if (hasFingerprint && manifest.snapshot_fingerprint !== snapshotFingerprint) {
     errors.push('snapshot_fingerprint differs from the snapshot being imported (the manifest was approved against another snapshot)')
   }
   if (!Array.isArray(manifest.decisions)) { errors.push('decisions must be a list'); return { errors, decisions: [] } }
-  const ids = new Set()
-  for (const d of manifest.decisions) {
-    if (!d || typeof d.id !== 'string' || !d.id) { errors.push('every decision needs an id'); continue }
-    if (ids.has(d.id)) errors.push(`duplicate decision id ${d.id}`)
-    ids.add(d.id)
-    if (!KINDS[format].includes(d.kind)) errors.push(`${d.id}: unknown kind`)
-    if (!['approved', 'proposed'].includes(d.status)) errors.push(`${d.id}: status must be "approved" or "proposed"`)
-    if (d.status === 'approved' && (!d.approved_by || !d.approved_at || Number.isNaN(Date.parse(d.approved_at)))) {
-      errors.push(`${d.id}: an approved decision names approved_by and a valid approved_at`)
-    }
+  // A decision is approved against one snapshot. A manifest that approves anything must say which snapshot; an absent
+  // fingerprint is not the same as a matching one. Only a hypothetical fixture (never real data) may omit it.
+  if (!hasFingerprint && !fixture && manifest.decisions.some((d) => d?.status === 'approved')) {
+    errors.push('an approved decision needs the snapshot_fingerprint of the snapshot it was approved against')
   }
-  return { errors, decisions: manifest.decisions }
+  const ids = new Set()
+  manifest.decisions.forEach((d, i) => {
+    const ref = `decision #${i + 1}`
+    if (!d || typeof d !== 'object' || typeof d.id !== 'string' || !d.id) { errors.push(`${ref}: every decision needs an id`); return }
+    if (ids.has(d.id)) errors.push(`${ref}: duplicate decision id`)
+    ids.add(d.id)
+    if (!KINDS[format].includes(d.kind)) errors.push(`${ref}: unknown kind`)
+    if (!['approved', 'proposed'].includes(d.status)) errors.push(`${ref}: status must be "approved" or "proposed"`)
+    if (d.status === 'approved' && (!d.approved_by || !d.approved_at || Number.isNaN(Date.parse(d.approved_at)))) {
+      errors.push(`${ref}: an approved decision names approved_by and a valid approved_at`)
+    }
+  })
+  return { errors, decisions: manifest.decisions.filter((d) => d && typeof d === 'object') }
 }
 
 /** @returns {{ ok: boolean, errors: string[], applied: object[], proposed: object[] }} */
 export function validateArtistDecisions(manifest, source, ctx = {}) {
   const { errors, decisions } = base(manifest, ARTIST_FORMAT, ctx)
   const shows = new Map(source.shows.map((s) => [s.id, s]))
+  const trackedSpotify = new Set(source.artists.map((a) => a.spotify_id).filter(Boolean))
   const seenEntry = new Set()
-  for (const d of decisions) {
-    if (!d?.id) continue
-    if (!isUuid(d.show_id) || !shows.has(d.show_id)) { errors.push(`${d.id}: show_id is not a source show`); continue }
-    if (d.kind === 'acknowledge_repeated_name') { if (typeof d.billed_name !== 'string') errors.push(`${d.id}: billed_name required`); continue }
-    if (!Number.isInteger(d.slot) || d.slot < 0) { errors.push(`${d.id}: slot must be a non-negative integer`); continue }
-    const elem = (Array.isArray(shows.get(d.show_id).show_artists) ? shows.get(d.show_id).show_artists : [])[d.slot]
+  const seenAck = new Set()
+  decisions.forEach((d, i) => {
+    const ref = `decision #${i + 1}`
+    if (!isUuid(d.show_id) || !shows.has(d.show_id)) { errors.push(`${ref}: show_id is not a source show`); return }
+    const list = Array.isArray(shows.get(d.show_id).show_artists) ? shows.get(d.show_id).show_artists : []
+    if (d.kind === 'acknowledge_repeated_name') {
+      if (typeof d.billed_name !== 'string') { errors.push(`${ref}: billed_name required`); return }
+      // The acknowledgement must name a name that really repeats in that show's lineup.
+      const key = billedNameKey(d.billed_name)
+      const repeats = list.filter((e) => e && typeof e === 'object' && typeof e.artist === 'string' && billedNameKey(e.artist) === key).length
+      if (!key || repeats < 2) errors.push(`${ref}: the show's lineup does not repeat that billed name`)
+      if (seenAck.has(`${d.show_id}\n${key}`)) errors.push(`${ref}: that repeated name is already acknowledged`)
+      seenAck.add(`${d.show_id}\n${key}`)
+      return
+    }
+    if (!Number.isInteger(d.slot) || d.slot < 0) { errors.push(`${ref}: slot must be a non-negative integer`); return }
+    const elem = list[d.slot]
     const billed = elem && typeof elem === 'object' && typeof elem.artist === 'string' ? elem.artist.replace(/^ +| +$/g, '') : null
-    if (billed === null) { errors.push(`${d.id}: the source show has no lineup entry at that slot`); continue }
-    if (d.billed_name !== billed) errors.push(`${d.id}: billed_name differs from the source entry (the source changed or the decision is stale)`)
+    if (billed === null) { errors.push(`${ref}: the source show has no lineup entry at that slot`); return }
+    if (d.billed_name !== billed) errors.push(`${ref}: billed_name differs from the source entry (the source changed or the decision is stale)`)
+    // These decisions resolve an entry that has NO usable Spotify identity. An entry that already carries one is linked by
+    // that id alone; replacing it would be a correction that needs its own authorization and decision kind.
+    const entrySpotify = typeof elem.spotify_id === 'string' ? elem.spotify_id.replace(/^ +| +$/g, '') : ''
+    if (SPOTIFY_ID.test(entrySpotify)) errors.push(`${ref}: the entry already has an exact Spotify identity; this decision kind cannot replace it`)
     const k = `${d.show_id}\n${d.slot}`
-    if (seenEntry.has(k)) errors.push(`${d.id}: two decisions for one entry`)
+    if (seenEntry.has(k)) errors.push(`${ref}: two decisions for one entry`)
     seenEntry.add(k)
-    if (d.kind === 'link_entry' && !SPOTIFY_ID.test(d.spotify_id ?? '')) errors.push(`${d.id}: link_entry needs a 22-character spotify_id`)
-    if (d.kind === 'create_manual_identity' && (typeof d.artist_name !== 'string' || !d.artist_name.trim())) errors.push(`${d.id}: create_manual_identity needs artist_name`)
-  }
+    if (d.kind === 'link_entry') {
+      if (!SPOTIFY_ID.test(d.spotify_id ?? '')) errors.push(`${ref}: link_entry needs a 22-character spotify_id`)
+      else {
+        const known = trackedSpotify.has(d.spotify_id) || list.some((e, j) => j !== d.slot && e && typeof e === 'object' && typeof e.spotify_id === 'string' && e.spotify_id.trim() === d.spotify_id) ||
+          source.shows.some((s) => Array.isArray(s.show_artists) && s.show_artists.some((e) => e && typeof e === 'object' && typeof e.spotify_id === 'string' && e.spotify_id.trim() === d.spotify_id))
+        if (!known) errors.push(`${ref}: link_entry names a Spotify id that no artist or lineup entry in the snapshot carries`)
+      }
+    }
+    if (d.kind === 'create_manual_identity' && (typeof d.artist_name !== 'string' || !d.artist_name.trim())) errors.push(`${ref}: create_manual_identity needs artist_name`)
+  })
   return {
     ok: errors.length === 0, errors,
     applied: errors.length ? [] : decisions.filter((d) => d.status === 'approved'),
@@ -68,14 +101,33 @@ export function validateArtistDecisions(manifest, source, ctx = {}) {
   }
 }
 
-export function validateVenueDecisions(manifest, ctx = {}) {
+export function validateVenueDecisions(manifest, ctx = {}, source = null) {
   const { errors, decisions } = base(manifest, VENUE_FORMAT, ctx)
-  for (const d of decisions) {
-    if (d?.kind === 'merge_groups') {
-      if (!Array.isArray(d.merge) || d.merge.length === 0 || typeof d.into !== 'string') errors.push(`${d.id}: merge_groups needs merge[] and into`)
-      else if (d.merge.includes(d.into)) errors.push(`${d.id}: a group cannot merge into itself`)
+  const groups = source ? new Set(source.shows.map((s) => venueGroupKey(s)).filter(Boolean)) : null
+  const merged = new Map() // merged-away group -> surviving group
+  const survivors = new Set()
+  const kept = new Set()
+  decisions.forEach((d, i) => {
+    const ref = `decision #${i + 1}`
+    const named = d.kind === 'merge_groups' ? [...(Array.isArray(d.merge) ? d.merge : []), d.into] : Array.isArray(d.groups) ? d.groups : []
+    if (d.kind === 'merge_groups') {
+      if (!Array.isArray(d.merge) || d.merge.length === 0 || typeof d.into !== 'string') { errors.push(`${ref}: merge_groups needs merge[] and into`); return }
+      if (d.merge.includes(d.into)) errors.push(`${ref}: a group cannot merge into itself`)
+      if (new Set(d.merge).size !== d.merge.length) errors.push(`${ref}: a group is listed twice`)
+      for (const g of d.merge) {
+        if (merged.has(g) && merged.get(g) !== d.into) errors.push(`${ref}: a group is already merged into a different group (conflicting mappings)`)
+        merged.set(g, d.into)
+      }
+      survivors.add(d.into)
+    } else if (d.kind === 'keep_separate') {
+      if (!Array.isArray(d.groups) || d.groups.length === 0) { errors.push(`${ref}: keep_separate needs groups[]`); return }
+      for (const g of d.groups) kept.add(g)
     }
-  }
+    if (groups) for (const g of named) if (typeof g !== 'string' || !groups.has(g)) { errors.push(`${ref}: a named venue group does not exist in the snapshot`); break }
+  })
+  // No chains and no cycles: a group that survives one merge cannot itself be merged away, and a kept-separate group is untouched.
+  for (const s of survivors) if (merged.has(s)) errors.push('a venue group is both a merge target and merged into another group (chain or cycle)')
+  for (const k of kept) if (merged.has(k) || survivors.has(k)) errors.push('a venue group is both kept separate and merged')
   return { ok: errors.length === 0, errors, applied: errors.length ? [] : decisions.filter((d) => d.status === 'approved'), proposed: decisions.filter((d) => d.status === 'proposed') }
 }
 
@@ -88,16 +140,20 @@ export function validateMemberMappings(manifest, ownerNames, ctx = {}) {
   const { errors, decisions } = base(manifest, MEMBER_FORMAT, ctx)
   const names = new Set(ownerNames)
   const seen = new Set()
-  for (const d of decisions) {
-    if (!d?.id) continue
-    if (typeof d.legacy_name !== 'string' || !names.has(d.legacy_name)) { errors.push(`${d.id}: legacy_name is not an ownership identifier in the snapshot`); continue }
-    if (seen.has(d.legacy_name)) errors.push(`${d.id}: legacy_name already decided`)
+  const hasAddress = (v) => typeof v === 'string' && /@/.test(v)
+  decisions.forEach((d, i) => {
+    const ref = `decision #${i + 1}`
+    if (typeof d.legacy_name !== 'string' || !names.has(d.legacy_name)) { errors.push(`${ref}: legacy_name is not an ownership identifier in the snapshot`); return }
+    if (seen.has(d.legacy_name)) errors.push(`${ref}: legacy_name already decided`)
     seen.add(d.legacy_name)
-    if (d.kind === 'approve_mapping') {
-      if (typeof d.invitation_email_ref !== 'string' || !d.invitation_email_ref) errors.push(`${d.id}: approve_mapping needs invitation_email_ref (a reference, never an address in this file)`)
-      if ('email' in d) errors.push(`${d.id}: do not put an email address in the manifest; use invitation_email_ref`)
+    // A mapping never carries an address, an account id or any other pointer to a person: only a reference resolved later.
+    for (const key of Object.keys(d)) {
+      if (/mail|user_id|auth|account/i.test(key) && key !== 'invitation_email_ref') errors.push(`${ref}: field "${key}" is not allowed; mappings carry only invitation_email_ref`)
+      else if (hasAddress(d[key])) errors.push(`${ref}: a value looks like an email address; use invitation_email_ref`)
     }
-  }
+    if (d.kind === 'approve_mapping' && (typeof d.invitation_email_ref !== 'string' || !d.invitation_email_ref)) errors.push(`${ref}: approve_mapping needs invitation_email_ref (a reference, never an address in this file)`)
+    if (d.kind === 'no_mapping' && 'invitation_email_ref' in d) errors.push(`${ref}: no_mapping carries no invitation reference`)
+  })
   const approved = decisions.filter((d) => d.status === 'approved' && d.kind === 'approve_mapping')
   return {
     ok: errors.length === 0, errors,

@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync, readFileSync, symlinkSync, mkdirSync, cpSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
-import { writeSyntheticSnapshot, defaultRows, signSnapshot, SNAPSHOT_FILES } from '../helpers/fixtures/v1-snapshot.mjs'
+import { writeSyntheticSnapshot, defaultRows, signSnapshot } from '../helpers/fixtures/v1-snapshot.mjs'
 import { loadSnapshot, verifySnapshotManifest, safeManifestPath, jsonHasInexactNumber, REQUIRED_INPUTS } from '../../scripts/lib/v1-import/snapshot.mjs'
 import { parseCopyBlocks } from '../../scripts/lib/v1-import/copy-parser.mjs'
 

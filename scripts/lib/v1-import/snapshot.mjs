@@ -1,7 +1,7 @@
 // Source snapshot intake: integrity, schema compatibility, typed rows, exact counts and digests.
 // Read-only. Nothing here connects to a database; the snapshot files are only read.
 import { createHash } from 'node:crypto'
-import { closeSync, fstatSync, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync } from 'node:fs'
+import { closeSync, fstatSync, lstatSync, openSync, readSync, readdirSync, realpathSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseCopyBlocks, parsePgTextArray } from './copy-parser.mjs'
 import { SOURCE_TABLES, SOURCE_TABLE_NAMES, SOURCE_EMPTY_EXPECTED } from './source-contract.mjs'

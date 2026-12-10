@@ -24,6 +24,19 @@ const TRUSTED_IMAGE = (u) => typeof u === 'string' && u.length <= 2048 &&
   (/^https:\/\/i\.scdn\.co\/[^\s]*$/i.test(u) || new RegExp(`^https://${BLOB_HOST}\\.public\\.blob\\.vercel-storage\\.com/[^\\s]*$`, 'i').test(u))
 const BILLINGS = new Set(['Headliner', 'Support', 'Local'])
 
+/** The venue group key of a show (MIG-030), or null when the show gets no venue identity. */
+export function venueGroupKey(s) {
+  if (pgBtrim(s.venue ?? '').length === 0 || pgBtrim(s.city ?? '').length === 0) return null
+  const venueText = collapse(pgBtrim(s.venue ?? ''))
+  if (PLACEHOLDER_VENUES.has(venueText.toLowerCase())) return null
+  return `${venueText.toLowerCase()}\n${collapse(pgBtrim(s.city ?? '')).toLowerCase()}`
+}
+
+/** Normalised billed name used to decide that two entries of one lineup repeat a name. */
+export function billedNameKey(n) {
+  return String(n).normalize('NFC').replace(/[\s\u00a0\u2000-\u200a\u3000\ufeff]+/g, ' ').trim().replace(/[A-Z]/g, (c) => c.toLowerCase())
+}
+
 // PostgreSQL btrim() trims spaces only; the venue rule then collapses ASCII whitespace runs (regexp \s in the C class).
 const pgBtrim = (s) => s.replace(/^ +| +$/g, '')
 const collapse = (s) => s.replace(/[ \t\n\r\f\v]+/g, ' ')
@@ -175,10 +188,12 @@ export function transform(source, manifests = {}) {
     let artistId = null
     const d = decisionByEntry.get(k)
     if (d) {
-      if (d.billed_name !== e.billed) { err('artist_decision_billed_name_mismatch', { decision: d.id }); continue }
+      if (d.billed_name !== e.billed) { err('artist_decision_billed_name_mismatch', { kind: d.kind }); continue }
+      // Defence in depth (the manifest check refuses this too): a decision never replaces an exact Spotify identity.
+      if (e.spotifyId && SPOTIFY_ID.test(e.spotifyId)) { err('artist_decision_on_identified_entry', { kind: d.kind }); continue }
       if (d.kind === 'link_entry') {
         artistId = artistIdForSpotify(d.spotify_id)
-        if (!artistId) err('artist_decision_target_not_found', { decision: d.id })
+        if (!artistId) err('artist_decision_target_not_found', { kind: d.kind })
         else linkedByDecision++
       } else if (d.kind === 'create_manual_identity') {
         artistId = manualIdentities.get(d.id); linkedByDecision++
@@ -204,7 +219,7 @@ export function transform(source, manifests = {}) {
 
   // Review items for the owner: B-91 candidates, repeated names, entries without a Spotify id. Counts only here; the
   // private detail is produced by reviewItemsDetail() for the private folder.
-  const keyOf = (n) => n.normalize('NFC').replace(/[\s\u00a0\u2000-\u200a\u3000\ufeff]+/g, ' ').trim().replace(/[A-Z]/g, (c) => c.toLowerCase())
+  const keyOf = billedNameKey
   const looseKey = (n) => keyOf(n).replace(/[^\p{L}\p{N}]+/gu, '')
   const withId = new Map()
   for (const e of usable) if (e.spotifyId && SPOTIFY_ID.test(e.spotifyId)) {
@@ -225,10 +240,10 @@ export function transform(source, manifests = {}) {
     for (const e of list) seen.set(keyOf(e.billed), (seen.get(keyOf(e.billed)) ?? 0) + 1)
     for (const [n, c] of seen) if (c > 1) repeatedNameShows.push({ showId, key: n, count: c })
   }
-  const repeatedDecided = new Set((manifests.artistDecisions?.applied ?? []).filter((d) => d.kind === 'acknowledge_repeated_name').map((d) => d.show_id))
+  const repeatedDecided = new Set((manifests.artistDecisions?.applied ?? []).filter((d) => d.kind === 'acknowledge_repeated_name').map((d) => `${d.show_id}\n${keyOf(d.billed_name)}`))
   report.reviewItems.push(
     { rule: 'b91_candidates_pending_owner_review', count: b91.size },
-    { rule: 'repeated_billed_name_pending_owner_review', count: repeatedNameShows.filter((r) => !repeatedDecided.has(r.showId)).length },
+    { rule: 'repeated_billed_name_pending_owner_review', count: repeatedNameShows.filter((r) => !repeatedDecided.has(`${r.showId}\n${r.key}`)).length },
   )
   // Discord snowflakes read through a lossy (double-precision) path end in zeros. They are carried exactly as stored and
   // NEVER reconstructed or guessed; this only counts them so the owner knows which mappings cannot be trusted as-is.
