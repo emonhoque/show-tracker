@@ -330,7 +330,7 @@ function ShowRow({ show, selected, onToggle, onEdit, onDelete, onFilter }: {
             </span>
           )}
           <span className="admin-row-flags">
-            {show.group && <Badge variant="outline"><Layers aria-hidden="true" />{show.group.name}</Badge>}
+            {show.group && <Badge variant="outline" className="h-auto max-w-full min-w-0 whitespace-normal [overflow-wrap:anywhere]"><Layers aria-hidden="true" />{show.group.name}</Badge>}
             {gaps.map((gap) => <Badge key={gap} variant="warning">{SHOW_FLAG_LABELS[gap]}</Badge>)}
           </span>
         </>

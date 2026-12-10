@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils"
  * pair a status with its text (and optionally the dot). Success and warning
  * text is the status colour pulled 15% toward the foreground so it holds 4.5:1
  * on its 15% tint over every page surface, including the selected surface.
+ * Danger and info text is pulled 40% toward the foreground for the same reason
+ * (G-25): their plain colours measured 3.2:1 to 4.3:1 on the selected surface.
  */
 const badgeVariants = cva(
   "inline-flex w-fit shrink-0 items-center gap-1 rounded-chip px-1.5 py-0.5 text-xs font-bold leading-tight whitespace-nowrap [&_svg]:size-3 [&_svg]:shrink-0",
@@ -21,9 +23,9 @@ const badgeVariants = cva(
         primary: "bg-primary-fill text-primary-foreground",
         success: "bg-success/15 text-[color:color-mix(in_srgb,var(--color-success)_85%,var(--foreground))]",
         warning: "bg-warning/15 text-[color:color-mix(in_srgb,var(--color-warning)_85%,var(--foreground))]",
-        danger: "bg-danger/12 text-danger",
+        danger: "bg-danger/12 text-[color:color-mix(in_srgb,var(--color-danger)_60%,var(--foreground))]",
         /** Informational / in-progress status (e.g. pending). */
-        info: "bg-primary/12 text-primary",
+        info: "bg-primary/12 text-[color:color-mix(in_srgb,var(--color-primary)_60%,var(--foreground))]",
         /** Translucent chip for text laid over artwork (flags, photo counts). */
         overlay: "rounded-full bg-card/90 px-2 py-[3px] text-[0.6875rem] text-foreground shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent)] [&_svg]:size-3",
       },
