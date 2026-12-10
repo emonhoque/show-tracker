@@ -566,10 +566,10 @@ export async function recoveryLifecycle(ctx) {
   stand(wK, '/')
   const keepUser = await serverLib.getAuthenticatedUser()
   const keepApi = await request(wK, 'GET', '/api/profile', profileRoute)
-  const signedInAfterSignup = signupUser.user?.id === keep.signIn.id && signupApi.status === 200 && signupHome.gated === false
+  const signedInAfterSignup = signupUser.user?.id === keep.signIn.id && signupApi.status === 200 && !(signupHome.gated && /^\/auth\/login/.test(signupHome.location ?? ''))
   const signedInAfterChange = keepUser.user?.id === keep.signIn.id && keepApi.status === 200
-  rec('LR-105', 'another account\'s signup confirmation and this account\'s own email-change links, opened on a browser holding a primary session, leave that ordinary session cookie untouched (same tokens) AND the member really signed in: getAuthenticatedUser is the member, the protected API answers 200 and Home is not gated, after each',
+  rec('LR-105', 'another account\'s signup confirmation and this account\'s own email-change links, opened on a browser holding a primary session, leave that ordinary session cookie untouched (same tokens) AND the member really signed in: getAuthenticatedUser is the member, the protected API answers 200 and Home is not sent to sign in, after each',
     /email_confirmed/.test(signupLanding) && keepAfterSignup?.refresh_token === keepBefore?.refresh_token && keepAfterChange?.refresh_token === keepBefore?.refresh_token && signedInAfterSignup && signedInAfterChange,
-    `${signupLanding}; same after signup ${keepAfterSignup?.refresh_token === keepBefore?.refresh_token}; same after change ${keepAfterChange?.refresh_token === keepBefore?.refresh_token}; after signup: user ${signupUser.user?.id === keep.signIn.id} api ${signupApi.status} home gated ${signupHome.gated}; after change: user ${keepUser.user?.id === keep.signIn.id} api ${keepApi.status}`)
+    `${signupLanding}; same after signup ${keepAfterSignup?.refresh_token === keepBefore?.refresh_token}; same after change ${keepAfterChange?.refresh_token === keepBefore?.refresh_token}; after signup: user ${signupUser.user?.id === keep.signIn.id} api ${signupApi.status} home ${signupHome.gated ? 'redirected to ' + signupHome.location : 'served'} (a member without a finished profile is sent to setup, never to sign in); after change: user ${keepUser.user?.id === keep.signIn.id} api ${keepApi.status}`)
 
 }
