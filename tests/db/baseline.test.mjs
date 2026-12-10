@@ -31,6 +31,7 @@ import { maint22DatabaseChecks, maint22UpgradeChecks } from './milestones/maint2
 import { wp02DatabaseChecks, g07aDatabaseChecks, g07aUpgradeChecks } from './milestones/wp02-g07a-database.mjs'
 import { bundle2DatabaseChecks, bundle2UpgradeChecks } from './milestones/bundle2-database.mjs'
 import { sessionGateChecks, sessionGateUpgradeChecks } from './milestones/session-gate-database.mjs'
+import { performanceIndexChecks, performanceIndexUpgradeChecks } from './milestones/performance-indexes-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -1246,8 +1247,10 @@ const G07A = '20261210130000_close_discord_rsvp_sync.sql'
 const HISTORY = '20261210150000_historical_reconciliation.sql'
 // Phase 9 parallel assignment A (MIG-056): prepared locally as a candidate, not applied to hosted V2 and not pinned.
 const SESSION_GATE = '20261210160000_primary_session_gate.sql'
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21, MAINT22, WP02, G07A, HISTORY, SESSION_GATE]
-ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20, MAINT-21, MAINT-22, WP-02, G-07a, Bundle 2 and session gate migrations follow the immutable chain in order',
+// Phase 9 Bundle 3 (MIG-057): IMP-P01 and IMP-P02, prepared locally as a candidate, not applied to hosted V2 and not pinned.
+const PERF_INDEXES = '20261210170000_performance_indexes.sql'
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21, MAINT22, WP02, G07A, HISTORY, SESSION_GATE, PERF_INDEXES]
+ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20, MAINT-21, MAINT-22, WP-02, G-07a, Bundle 2, session gate and performance index migrations follow the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -2380,6 +2383,17 @@ for (const file of MAINT19) {
   ok(`running ${SESSION_GATE} a second time is refused and changes nothing`, /already exists/.test(rerun) && await fingerprint(U, SCHEMA_DIGEST) === applied, rerun)
 }
 
+// Phase 9 Bundle 3 (MIG-057) on the upgraded database: all or nothing, exactly one index added and one dropped, idempotent.
+{
+  const sql = readFileSync(join(dir, PERF_INDEXES), 'utf8')
+  const schema = await fingerprint(U, SCHEMA_DIGEST)
+  let aborted = false
+  try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
+  await U.exec('rollback').catch(() => {})
+  ok(`a failure at the end of ${PERF_INDEXES} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
+  await performanceIndexUpgradeChecks(U, ok, () => U.exec(sql))
+}
+
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2553,6 +2567,13 @@ await sessionGate.exec(STUBS)
 for (const file of files) await sessionGate.exec(readFileSync(join(dir, file), 'utf8'))
 await sessionGateChecks(sessionGate, ok)
 await sessionGate.close()
+
+console.log('Phase 9 Bundle 3: performance indexes (MIG-057)')
+const perf = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await perf.exec(STUBS)
+for (const file of files) await perf.exec(readFileSync(join(dir, file), 'utf8'))
+await performanceIndexChecks(perf, ok)
+await perf.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

@@ -132,10 +132,10 @@ export async function bundle2DatabaseChecks(db, ok) {
     return result.status === 'incomplete' && (await marker(PAT)).length === 0 && archived.length === 1 && archived[0].user_id === PAT && archived[0].badge_key === 'the_crew' &&
       !(await held(PAT)).has('the_crew') && !(await held(PAT)).has('shows_10')
   })
-  await step('meanwhile ordinary evaluation still works and records the carried-over award silently (a failed reconciliation can never announce history)', async () => {
+  await step('meanwhile ordinary evaluation still works and classifies by the records alone (DEC-362): ten shows need native and carried-over shows together, so it is live', async () => {
     const earned = await evaluateAndUnlockBadges(PAT, undefined, NOW, 'rsvp'); await settle()
     const shows10 = (await rows(PAT)).find((r) => r.badge_key === 'shows_10')
-    return earned.includes('shows_10') && shows10.metadata.origin === 'backfill' && !(await held(PAT)).has('the_crew')
+    return earned.includes('shows_10') && shows10.metadata.origin === 'rsvp' && !(await held(PAT)).has('the_crew')
   })
   await step('and Quinn, not yet reconciled, still holds The Crew (nothing is taken before its evidence is complete)', async () => (await held(QUINN)).has('the_crew'))
 
@@ -163,18 +163,19 @@ export async function bundle2DatabaseChecks(db, ok) {
     const quinnAfter = new Map((await rows(QUINN)).map((r) => [r.badge_key + r.scope_year, r]))
     return unchanged && quinnBefore.filter((r) => r.badge_key !== 'the_crew').every((r) => quinnAfter.has(r.badge_key + r.scope_year) && String(quinnAfter.get(r.badge_key + r.scope_year).unlocked_at) === String(r.unlocked_at))
   })
-  await step('the award that exists only because of the carried-over shows is history: recorded silently, dated by the tenth show', async () => {
+  await step('the award that native and carried-over shows complete together is live (DEC-362) and dated by the tenth show, not by the day it was found', async () => {
     const shows10 = (await rows(PAT)).find((r) => r.badge_key === 'shows_10')
     const tenth = (await one(`select (date_time at time zone 'America/New_York')::date::text d from (
       select s.date_time from shows s join rsvps r on r.show_id = s.id where r.user_id = $1 and r.status = 'going' order by s.date_time, s.id limit 10) t order by date_time desc limit 1`, [PAT])).d
-    return shows10.metadata.origin === 'backfill' && shows10.metadata.achievedOn === tenth && shows10.metadata.v === 1
+    return shows10.metadata.origin === 'rsvp' && shows10.metadata.achievedOn === tenth && shows10.metadata.v === 1
   })
   await step('and the award Pat earned from native records stays live and announced', async () =>
     (await rows(PAT)).find((r) => r.badge_key === 'shows_5').metadata.origin === 'badges')
-  await step('nothing history is delivered as an unlock notification, the archived award is never announced, and live awards were delivered once', async () => {
+  await step('shows_10 (completed with V2 records) is delivered once, the archived award is never announced, and nothing recorded as history is delivered', async () => {
     const patNote = await notifications(PAT), quinnNote = await notifications(QUINN)
     const keys = [...patNote.items, ...quinnNote.items].map((i) => i.badge_key)
-    return !keys.includes('shows_10') && !keys.includes('the_crew') && (await rows(PAT)).filter((r) => r.metadata.origin === 'backfill').length >= 1
+    const silent = new Set((await rows(PAT)).filter((r) => r.metadata.origin === 'backfill').map((r) => r.badge_key))
+    return keys.filter((k) => k === 'shows_10').length === 1 && !keys.includes('the_crew') && !keys.some((k) => silent.has(k)) && (await notifications(PAT)).items.length === 0
   })
 
   // -- Idempotency, repetition, concurrency ----------------------------------------------------------------------------------
@@ -225,7 +226,7 @@ export async function bundle2DatabaseChecks(db, ok) {
     const samIdentity = (await one("select id from legacy_identities where legacy_name = 'Sam Legacy'")).id
     await db.query("insert into invitation_legacy_identities(invitation_id, legacy_identity_id) select i.id, $1 from invitations i where i.email = 'sam-bundle2@example.test'", [samIdentity])
     await addShow(41, '2026-05-01'); await going(41, SAM)
-    for (const n of [42, 43, 44, 45]) { await addShow(n, `2026-05-0${n - 40}`); await goingName(n, 'Sam Legacy') }
+    for (const n of [42, 43, 44, 45, 46]) { await addShow(n, `2026-05-0${n - 40}`); await goingName(n, 'Sam Legacy') }
     await service.rpc('admin_apply_legacy_claims', { p_user: SAM })
     const samResult = await reconcileHistoricalAchievements(SAM, NOW); await settle()
     const samBadges = await rows(SAM)
