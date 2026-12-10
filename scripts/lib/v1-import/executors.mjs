@@ -215,6 +215,9 @@ function openPsql(container) {
   child.stderr.on('data', (d) => { state.err += d })
   child.on('exit', (code) => { state.exited = code ?? -1; wake() })
   child.on('error', () => { state.exited = -1; wake() })
+  // A write to a psql that has already gone (its backend was ended) is reported by the pipe, not by a server answer: the session is lost, which
+  // `run` reports from the exit it observes. An unhandled stream error here would instead end the whole importer process.
+  child.stdin.on('error', () => { if (state.exited === null) state.exited = -1; wake() })
   // Stop at the first error (the session ends and the server rolls the transaction back) and report only the SQLSTATE.
   child.stdin.write('\\set ON_ERROR_STOP on\n\\set VERBOSITY sqlstate\n')
   // Only an ERROR is a server answer. A FATAL (an administrator ended the backend), a lost pipe or a timeout carries no
@@ -250,9 +253,15 @@ async function dockerBackendEnded(info, query) {
   return rows[0]?.n === 0
 }
 
-export function dockerExecutor(container) {
+/**
+ * `wrapSession` is a seam for the real-engine failure tests (tests/local-auth/import-session-loss.mjs): it receives each new session
+ * (and its number, from 1) and returns the session the executor will use, so a test can end a backend or drop an acknowledgement at a
+ * chosen statement. The importer never passes it.
+ */
+export function dockerExecutor(container, { wrapSession = null } = {}) {
   inspectDocker(container)
-  return createSessionExecutor({ kind: 'docker', id: container, openSession: () => openPsql(container), beforeOpen: () => inspectDocker(container), backendEnded: dockerBackendEnded })
+  let opened = 0
+  return createSessionExecutor({ kind: 'docker', id: container, openSession: () => { const session = openPsql(container); return wrapSession ? wrapSession(session, ++opened) : session }, beforeOpen: () => inspectDocker(container), backendEnded: dockerBackendEnded })
 }
 
 // ---- PGlite (the in-process test engine) ------------------------------------------------------------------------------------
