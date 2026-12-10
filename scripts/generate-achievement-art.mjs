@@ -22,7 +22,7 @@ import { mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
-import '../tests/helpers/load-app-typescript.mjs'
+import '../tests/helpers/app/load-app-typescript.mjs'
 
 const { medalSvg } = await import('../lib/achievements/medal-svg.ts')
 const { MEDAL_ART_VERSION, MEDAL_ASSETS, MEDAL_DETAILS, MEDAL_RESOLUTIONS, medalFiles, medalVariant } = await import('../lib/achievements/medal-assets.ts')

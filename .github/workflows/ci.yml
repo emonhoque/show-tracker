@@ -1,7 +1,7 @@
 # V2 continuous integration (Phase 9, WP-01). Read-only, no repository secrets, no hosted project.
 #
 # Every value below is a local placeholder. The suite refuses hosted credentials and non-local network access
-# (tests/helpers/test-env-guard.mjs), the build uses a loopback Supabase address the project guard accepts outside
+# (tests/helpers/env/test-env-guard.mjs), the build uses a loopback Supabase address the project guard accepts outside
 # Vercel, and the real-Auth job starts a throwaway Docker stack on the runner. Nothing here can reach V1, hosted V2
 # or production. Unlike check-releases.yml this workflow touches no deployment, so it carries no production guard.
 #
@@ -42,7 +42,7 @@ jobs:
       - name: Tests (unit, database, route, source)
         run: npm test
       - name: Migration integrity
-        run: node --test tests/migration-integrity.test.mjs
+        run: node --test tests/infrastructure/migration-integrity.test.mjs
       - name: Achievement artwork is current
         run: npm run art:medals:check
       - name: Build

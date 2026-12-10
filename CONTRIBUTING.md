@@ -70,7 +70,7 @@ Thank you for your interest in contributing to Show Tracker! This document provi
 
 ### Database Changes
 
-- Database changes are new roll-forward migrations in `supabase/migrations/`. Never edit a migration once it is applied anywhere: `tests/migration-integrity.test.mjs` pins the SHA-256 of every applied migration, and a new migration is added to its manifest
+- Database changes are new roll-forward migrations in `supabase/migrations/`. Never edit a migration once it is applied anywhere: `tests/infrastructure/migration-integrity.test.mjs` pins the SHA-256 of every applied migration, and a new migration is added to its manifest
 - Test changes thoroughly before submitting
 - Consider backward compatibility
 - Update indexes if adding new query patterns

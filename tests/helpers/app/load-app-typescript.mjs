@@ -1,0 +1,44 @@
+import { existsSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const repoRoot = new URL('../../../', import.meta.url)
+const sourceRoots = ['app/', 'components/', 'lib/']
+  .map(path => new URL(path, repoRoot).href)
+
+// Resolve what the bundler resolves in application sources: the `@/` alias for the repository root
+// and extensionless relative imports of .ts files. Specifiers that already resolve are untouched.
+function findTypeScript(base) {
+  const path = fileURLToPath(base)
+  for (const candidate of [`${path}.ts`, `${path}/index.ts`]) {
+    if (existsSync(candidate)) return pathToFileURL(candidate).href
+  }
+  return null
+}
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const fromApp = context.parentURL && sourceRoots.some(root => context.parentURL.startsWith(root))
+    if (fromApp && specifier.startsWith('@/')) {
+      const base = new URL(specifier.slice(2), repoRoot)
+      const url = existsSync(fileURLToPath(base)) ? base.href : findTypeScript(base)
+      if (url) return { url, shortCircuit: true }
+    } else if (fromApp && specifier.startsWith('.') && !/\.[cm]?[jt]sx?$|\.json$|\.css$/.test(specifier)) {
+      const url = findTypeScript(new URL(specifier, context.parentURL))
+      if (url) return { url, shortCircuit: true }
+    }
+    return nextResolve(specifier, context)
+  },
+  // These application sources use ESM. Tell Node's native type stripper the
+  // format for raw test imports, without changing the package or TSX loaders.
+  load(url, context, nextLoad) {
+    if (sourceRoots.some(root => url.startsWith(root))) {
+      // Node-rendered tests exercise component behavior. Next bundles the styles.
+      if (url.endsWith('.css')) return { shortCircuit: true, format: 'module', source: '' }
+      if (!context.format && url.endsWith('.ts')) {
+        return nextLoad(url, { ...context, format: 'module-typescript' })
+      }
+    }
+    return nextLoad(url, context)
+  },
+})

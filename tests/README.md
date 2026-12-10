@@ -7,43 +7,111 @@ third-party service. Real member data and credentials never belong in this direc
 
 | Command | What it checks | Needs | Time |
 | --- | --- | --- | --- |
-| `npm run typecheck` | TypeScript | Node 24 | ~25 s |
+| `npm run typecheck` | Generates Next.js's route and page types (`next typegen`), then TypeScript. See Typecheck below | Node 24 | ~25 s |
 | `npm run lint` | ESLint, no exclusions | Node 24 | ~45 s |
-| `npm test` | Every `tests/**/*.test.mjs`: guards, migration integrity, the PGlite database suite, route, component and source tests | Node 24 | ~1.2 min (16 threads), longer on fewer cores |
-| `node --test tests/migration-integrity.test.mjs` | The 33 applied migration files still match their pinned hashes | Node 24 | seconds |
+| `npm test` | Every `tests/**/*.test.mjs`, found recursively: guards, migration integrity, the PGlite database suite, route, component and source tests | Node 24 | ~1.2 min (16 threads), longer on fewer cores |
+| `node --test tests/infrastructure/migration-integrity.test.mjs` | The 33 applied migration files still match their pinned hashes | Node 24 | seconds |
 | `npm run art:medals:check` | Achievement artwork is complete, within budget and reproducible | Node 24 | seconds |
 | `npm run build` | Production build (see Build below) | Node 24, the five placeholder variables | ~20 to 40 s |
 | `npm run test:auth` | Real GoTrue, PostgREST and Postgres on a throwaway Docker stack, plus the privilege (ACL) guard | Docker and Supabase CLI **3.5.0** (major 3) | ~4 min |
 
-Run one file with `node --test --import ./tests/helpers/test-env-guard.mjs tests/<file>.test.mjs`. The `--import` keeps
-the environment guard below on; `npm test` adds it for you.
+Run one file with `node --test --import ./tests/helpers/env/test-env-guard.mjs tests/<directory>/<file>.test.mjs`, for
+example `tests/infrastructure/migration-integrity.test.mjs`. The `--import` keeps the environment guard below on;
+`npm test` adds it for you.
 
-## Suite layout
+## Typecheck
 
-44 test files, 27 helper modules. Test names are what the reporter prints; `npm test` runs files in parallel.
+`npm run typecheck` is `node scripts/typecheck.mjs`, and it works on a fresh clone with no other step. Next.js declares
+the global `PageProps`, `LayoutProps` and route types in `.next/types`, which is git-ignored build output; a bare
+`tsc --noEmit` fails on a clean checkout until `next typegen` (or a build) has produced them. The script runs
+`next typegen`, then `tsc --noEmit`, and stops at the first failure. Local use and CI are the same command.
+
+`next typegen` loads `next.config.ts`, which fails closed unless the Supabase and cron variables are present and
+well formed. Type generation needs none of their values, so the script gives it the loopback placeholders the CI build
+uses, and they override whatever the shell or `.env.local` holds: no hosted value is read, and nothing can reach a hosted
+project. It writes only `.next/` and `next-env.d.ts` (both git-ignored). `tests/infrastructure/ci-workflow.test.mjs` checks
+the script, the placeholders and that CI runs exactly this command.
+
+## Directory layout
+
+`npm test` finds every `*.test.mjs` under `tests/` (the glob is recursive), so a new suite needs no registration:
+put it in the directory for its feature. A file that does not end in `.test.mjs` is never run on its own. Test
+filenames, test titles and milestone identifiers are kept as they were (acceptance documents cite them); only the
+directories changed (WP-01, DEC-336).
+
+```text
+tests/
+  README.md                          this guide
+  achievements/    (1 suite)         catalogue, eligibility rules, presentation
+  administration/  (3)               audit log route, Bulk Import (package, review, routes, paste)
+  community/       (3)               member routes and RSVPs, artist/venue identities and profiles, the introduction
+  infrastructure/  (7)               safety nets: environment, Supabase and Blob guards, migrations, CI, the PGlite adapter, the cron boundary
+  milestones/      (11)              historical milestone suites (MAINT-15 to MAINT-22, the pre-Phase 4 checkpoint, UX corrections)
+  recap/           (2)               Recap 2.0 calculations and stories, Recap artwork
+  shows-and-attendance/ (6)          Home, attendance and expenses, artist attendance, series and calendar, tickets, show artwork
+  ui/              (10)              pages rendered in jsdom (route-*), the focus indicator, the UI Kit gate, global search
+  db/                                database verification (below)
+    baseline.test.mjs                the one test that applies the migrations to PGlite and runs ~1,580 checks
+    features/    (10 modules)        checks for one feature, called by baseline
+    milestones/  (6 modules)         checks recorded per milestone (MAINT-15 and MAINT-18 to MAINT-22), called by baseline
+  helpers/                           reusable code only; nothing here asserts a requirement
+    env/                             the fail-closed environment: test-env-guard (preloaded), test-env-policy (the rules)
+    app/                             loading application TypeScript and sending a request through the real proxy
+    database/                        db-session (role and JWT claims for a check), pglite-api (the SQL adapter)
+    ui/                              jsdom environment, the route-rendering harness, the recording canvas
+    fixtures/                        synthetic fixtures shared by suites
+  local-auth/                        the real-Auth harness (npm run test:auth), kept whole; not part of npm test
+```
 
 | Where | What |
 | --- | --- |
-| `db/baseline.test.mjs` | **One** test: applies the 33 migrations to PGlite and runs ~1,580 database checks (RLS, grants, triggers, upgrade fingerprints). The checks of later milestones live in `helpers/*-database.mjs` and run inside it |
-| `helpers/db-session.mjs` | The one place that switches a database role and sets the JWT claims for a check (`as`, `member`, `server`, `failure`). Every `*-database` helper uses it; change it only with the database suite open |
-| `route-*.test.mjs` | Client pages rendered in jsdom with a stubbed `fetch`, one file per feature: `route-states` (loading, empty and error states per route), `route-recap`, `route-shows-list`, `route-show-editing`, `route-settings`, `route-search-audit`, `route-refinements`. All use `helpers/route-harness.mjs` (`mount`, module hooks, shared fixtures); add a test to the file for its feature |
-| `maint*.test.mjs`, `maintenance-checkpoint`, `ux-corrections` | Milestone suites, named for the milestone that introduced them (acceptance documents cite these names): route handlers against a PostgREST double, pure rules, source contracts |
-| `recap*`, `tickets`, `series-calendar`, `attendance-*`, `identities-profiles`, `introduction`, `achievements`, `home-dashboard`, `global-search`, … | Area suites |
-| `*-guard`, `migration-integrity`, `ci-workflow`, `pglite-api-isolation`, `test-env-guard` | Safety nets for the environment, migrations, CI and the test adapter itself |
-| `local-auth/` | The real-Auth harness (`npm run test:auth`); not part of `npm test` |
+| `db/baseline.test.mjs` | **One** test: applies the 33 migrations to PGlite and runs ~1,580 database checks (RLS, grants, triggers, upgrade fingerprints). It imports the modules under `db/features/` and `db/milestones/` and runs them inside itself |
+| `db/features/`, `db/milestones/` | Verification modules (they contain the checks), not helpers. Name = the feature, or the milestone that introduced the checks. Add checks for a new migration here and register the module in `baseline.test.mjs` |
+| `helpers/database/db-session.mjs` | The one place that switches a database role and sets the JWT claims for a check (`as`, `member`, `server`, `failure`). Every database module uses it; change it only with the database suite open |
+| `ui/route-*.test.mjs` | Client pages rendered in jsdom with a stubbed `fetch`, one file per feature: `route-states` (loading, empty and error states per route), `route-recap`, `route-shows-list`, `route-show-editing`, `route-settings`, `route-search-audit`, `route-refinements`. All use `helpers/ui/route-harness.mjs` (`mount`, module hooks, shared fixtures); add a test to the file for its feature |
+| `milestones/` | Suites named for the milestone that introduced them: route handlers against a PostgREST double, pure rules, source contracts. Keep their names: acceptance documents cite them |
+| `infrastructure/` | Safety nets for the environment (`test-env-guard`), migrations (`migration-integrity`), CI (`ci-workflow`), the test adapter (`pglite-api-isolation`), the Supabase and Blob guards, and the cron path through the proxy (`backfill-boundary`) |
+| `local-auth/` | The real-Auth harness (`localreg.mjs`, `config.toml`, its own README); one coherent subsystem, run by `npm run test:auth` |
 
-Counts are not additive: `npm test` reports ~790 tests, **one** of which is the database script (~1,580 checks); `npm run test:auth` is a
+Counts are not additive: `npm test` reports ~792 tests, **one** of which is the database script (~1,580 checks); `npm run test:auth` is a
 separate ~81 checks. Each test file is its own process, so a new file costs about 2 to 5 s of loading; prefer adding to the
 file for the feature unless it is already hard to navigate. A test that opens a PGlite must close it, and a test must not
 leave a long timer running, or the process stays alive after the last test.
 
+### Where did a file go?
+
+Files kept their names. Before WP-01 every suite sat directly in `tests/` and every helper in `tests/helpers/`; find a
+file by name with `git log --follow -- tests/<new path>`, or from this table.
+
+| Formerly | Now |
+| --- | --- |
+| `tests/achievements.test.mjs` | `tests/achievements/` |
+| `tests/audit-log`, `show-import`, `show-import-paste` `.test.mjs` | `tests/administration/` |
+| `tests/identities-profiles`, `introduction`, `member-routes` `.test.mjs` | `tests/community/` |
+| `tests/backfill-boundary`, `blob-store-guard`, `ci-workflow`, `migration-integrity`, `pglite-api-isolation`, `supabase-guard`, `test-env-guard` `.test.mjs` | `tests/infrastructure/` |
+| `tests/maint15-achievements`, `maint15-app`, `maint18`, `maint19`, `maint20`, `maint21`, `maint21-integration`, `maint22`, `maint22-ui-refinements`, `maintenance-checkpoint`, `ux-corrections` `.test.mjs` | `tests/milestones/` |
+| `tests/recap`, `recap-artwork` `.test.mjs` | `tests/recap/` |
+| `tests/artwork`, `attendance-finance`, `attendance-selection`, `home-dashboard`, `series-calendar`, `tickets` `.test.mjs` | `tests/shows-and-attendance/` |
+| `tests/dev-kit-access`, `focus-indicator`, `global-search`, `route-*` `.test.mjs` | `tests/ui/` |
+| `tests/helpers/test-env-guard`, `test-env-policy` | `tests/helpers/env/` |
+| `tests/helpers/app-boundary`, `load-app-typescript`, `tsx-loader` | `tests/helpers/app/` |
+| `tests/helpers/db-session`, `pglite-api` | `tests/helpers/database/` |
+| `tests/helpers/canvas-recorder`, `jsdom-env`, `route-harness` | `tests/helpers/ui/` |
+| `tests/helpers/artwork-fixtures` | `tests/helpers/fixtures/` |
+| `tests/helpers/attendance-application`, `attendance-database`, `audit-log`, `badge-permissions`, `badge-redesign`, `identity-diagnostics`, `introduction-database`, `search-database`, `show-import-database`, `show-import-enrichment-database` | `tests/db/features/` |
+| `tests/helpers/maint15-database`, `maint18-database`, `maint19-database`, `maint20-database`, `maint21-database`, `maint22-database` | `tests/db/milestones/` |
+| `tests/db/baseline.test.mjs`, `tests/local-auth/*` | unchanged |
+
+Older documents and comments in application code and applied migrations still cite the former paths; read them through
+this table. Applied migration files and application source were not edited for this move.
+
 ## Safety rules the suite enforces
 
-- **Fail-closed environment.** `tests/helpers/test-env-guard.mjs` runs before every test process. It stops the run
+- **Fail-closed environment.** `tests/helpers/env/test-env-guard.mjs` runs before every test process. It stops the run
   (naming the variables, never the values) if the shell holds a hosted Supabase address, key, JWT, Blob token or
   connection string; it removes every application variable (`SUPABASE_*`, `SPOTIFY_*`, `DISCORD_*`, `CRON_SECRET` and
   the like); and it makes `fetch` refuse any host that is not this machine or a reserved name (`.test`, `.invalid`).
-  Rules and their tests: `tests/helpers/test-env-policy.mjs`, `tests/test-env-guard.test.mjs`.
+  Rules and their tests: `tests/helpers/env/test-env-policy.mjs`, `tests/infrastructure/test-env-guard.test.mjs`.
 - **Synthetic data only.** Fixtures use `example.test` addresses, fake project references and generated passwords.
 - **Nothing to clean up.** The database suites run in memory (PGlite). The real-Auth suite builds its own Docker
   project (`st-local-reg-test`, ports 54420 to 54429, files under the git-ignored `.local/auth-stack/`) and removes it
@@ -51,7 +119,7 @@ leave a long timer running, or the process stays alive after the last test.
 - **Real-Auth targeting.** `tests/local-auth/localreg.mjs` refuses any address except `127.0.0.1:54421`, never reads
   `.env.local`, and does not pass Supabase, database, Vercel or Blob variables to the CLI or Docker. It records the CLI
   version it ran with and refuses a major version other than 3.
-- **One connection, one writer.** `tests/helpers/pglite-api.mjs` runs each simulated API request in its own PGlite
+- **One connection, one writer.** `tests/helpers/database/pglite-api.mjs` runs each simulated API request in its own PGlite
   transaction, so a direct query on the same connection can never inherit a request's role (B-86). Do not bypass it with
   separate `begin`/`commit` calls.
 
@@ -67,8 +135,9 @@ cron secret; the project guard accepts a local address outside Vercel. The build
 
 `.github/workflows/ci.yml` runs on pushes and pull requests for `show-tracker-v2`: job `verify` (types, lint, tests,
 migration integrity, artwork, build with placeholders) and job `real-auth` (Supabase CLI 3.5.0, `npm run test:auth`).
+The Types step is `npm run typecheck`, the same command as above, with no extra environment.
 Read-only permissions, no repository secrets, pinned actions, no hosted address (checked by
-`tests/ci-workflow.test.mjs`). It does not deploy. The existing release workflow is unchanged.
+`tests/infrastructure/ci-workflow.test.mjs`). It does not deploy. The existing release workflow is unchanged.
 
 ## Before a deployment
 

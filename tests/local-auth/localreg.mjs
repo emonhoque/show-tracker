@@ -1266,8 +1266,8 @@ psql(`insert into public.show_series(id, name) values ('${seriesFixture}', 'Synt
     ('${AS}', '${siA.id}', 'answered', 'physical'), ('${AS}', '${uM.id}', 'answered', 'guest_list');`)
 const { createClient } = await import('@supabase/supabase-js')
 const { registerHooks } = await import('node:module')
-await import('../helpers/load-app-typescript.mjs')
-const { stubResolution } = await import('../helpers/tsx-loader.mjs')
+await import('../helpers/app/load-app-typescript.mjs')
+const { stubResolution } = await import('../helpers/app/tsx-loader.mjs')
 const localHook = registerHooks({ resolve(specifier, context, next) {
   return stubResolution({
     'server-only': '',
