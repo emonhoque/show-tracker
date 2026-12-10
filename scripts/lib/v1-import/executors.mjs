@@ -22,6 +22,12 @@ export function parseTarget(spec) {
   throw new TargetRefused('Unknown target kind. Use pglite:memory, pglite:<directory> or docker:<allowlisted container>.')
 }
 
+/** Wraps a SELECT so psql prints the whole result on one line of JSON. The row alias cannot collide with a column named t or v,
+    and json_agg's newline separators are removed (found on the first PostgreSQL 17 run). */
+export function wrapQuery(sql) {
+  return `set timezone = 'UTC';\nselect replace(coalesce(json_agg(_q), '[]'::json)::text, chr(10), ' ') from (${sql.replace(/;\s*$/, '')}) _q;\n`
+}
+
 /** The shared interface: query(sql) returns rows (objects); exec(script) runs a script and returns its output lines. */
 export function dockerExecutor(container) {
   const run = (input, extra = []) => {
@@ -34,7 +40,7 @@ export function dockerExecutor(container) {
   return {
     kind: 'docker', id: container,
     async query(sql) {
-      const out = run(`set timezone = 'UTC';\nselect coalesce(json_agg(t), '[]'::json) from (${sql.replace(/;\s*$/, '')}) t;\n`).trim().split('\n').pop()
+      const out = run(wrapQuery(sql)).trim().split('\n').pop()
       return JSON.parse(out)
     },
     async exec(script) { return run(script).split('\n').filter(Boolean) },

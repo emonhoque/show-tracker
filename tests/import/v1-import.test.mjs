@@ -350,3 +350,15 @@ test('the sanitized evidence names no person, show, venue, artist or address', (
 })
 
 test.after(() => rmSync(work, { recursive: true, force: true }))
+
+test('the docker query wrapper returns every row as one JSON line, even when a column is called t', async () => {
+  const { wrapQuery } = await import('../../scripts/lib/v1-import/executors.mjs')
+  const { PGlite } = await import('@electric-sql/pglite')
+  const db = new PGlite()
+  const sql = wrapQuery("select 'a' as t, 1 as v union all select 'b', 2 union all select 'c', 3")
+  const line = (await db.exec(sql.split(';\n').slice(1).join(';\n'))).at(-1).rows[0]
+  const text = Object.values(line)[0]
+  assert.ok(!text.includes('\n'))
+  assert.deepEqual(JSON.parse(text), [{ t: 'a', v: 1 }, { t: 'b', v: 2 }, { t: 'c', v: 3 }])
+  await db.close()
+})
