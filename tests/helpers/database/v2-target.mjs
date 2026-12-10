@@ -1,0 +1,42 @@
+// A fresh V2 database in PGlite for tests that need the real schema: Supabase role and auth stubs (as in
+// tests/db/baseline.test.mjs), then every file in supabase/migrations in order. Synthetic only.
+// PGlite 0.6.x is PostgreSQL 19, not 17 (the importer accepts it as a test engine and says so); real 17.x is covered by
+// the throwaway Supabase stack described in the importer's operator guide.
+import { PGlite } from '@electric-sql/pglite'
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
+import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp'
+import { unaccent } from '@electric-sql/pglite/contrib/unaccent'
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+
+const STUBS = `
+  create role anon nologin; create role authenticated nologin;
+  create role service_role nologin bypassrls; create role supabase_auth_admin nologin;
+  create schema extensions; create schema auth;
+  create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, last_sign_in_at timestamptz,
+    raw_app_meta_data jsonb default '{}'::jsonb,
+    raw_user_meta_data jsonb default '{}'::jsonb, is_anonymous boolean default false);
+  create table auth.identities (
+    provider text not null, provider_id text not null,
+    user_id uuid not null references auth.users (id), identity_data jsonb not null,
+    primary key (provider, provider_id)
+  );
+  grant select, insert, update on auth.users, auth.identities to supabase_auth_admin;
+  create function auth.uid() returns uuid language sql stable as
+    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  create function auth.jwt() returns jsonb language sql stable as
+    $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
+  grant usage on schema auth, extensions, public to anon, authenticated, service_role, supabase_auth_admin;
+  grant execute on function auth.uid(), auth.jwt() to anon, authenticated, service_role;
+`
+const MIGRATIONS = fileURLToPath(new URL('../../../supabase/migrations/', import.meta.url))
+
+export async function buildV2Target() {
+  const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+  await db.exec(STUBS)
+  for (const f of readdirSync(MIGRATIONS).filter((x) => x.endsWith('.sql')).sort()) {
+    await db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'))
+  }
+  return db
+}
