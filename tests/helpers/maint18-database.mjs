@@ -1,3 +1,4 @@
+import { dbSession } from './db-session.mjs'
 // MAINT-18 database checks inside the canonical database suite. No migration was added: these confirm that the writes the
 // new Spotify link route makes (a member's own session, conditional on what was read) work on the existing columns,
 // grants, constraints and audit trigger. Group removal and show preservation are covered by the Series checks and the
@@ -9,19 +10,7 @@ const SP2 = 'BBBBBBBBBBBBBBBBBBBBB2'
 const IMG = 'https://i.scdn.co/image/ab6761610000e5eb11111111'
 
 export async function maint18DatabaseChecks(db, ok) {
-  const q = async (sql, params) => (await db.query(sql, params)).rows
-  const one = async (sql, params) => (await q(sql, params))[0]
-  const as = async (role, sub, fn) => {
-    await db.exec(`set role ${role}`)
-    await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)",
-      [sub ?? '', sub ? JSON.stringify({ sub, role }) : '{}'])
-    try { return await fn() } finally {
-      await db.exec('reset role')
-      await db.query("select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claims', '', false)")
-    }
-  }
-  const member = (sub, fn) => as('authenticated', sub, fn)
-  const failure = async (fn) => { try { await fn(); return null } catch (e) { await db.exec('rollback').catch(() => {}); return e } }
+  const { q, one, member, failure } = dbSession(db)
 
   await db.query("insert into invitations(email, token_hash, expires_at) values ('m18@example.test', encode(extensions.digest('m18', 'sha256'), 'hex'), now() + interval '7 days')")
   await db.query("insert into auth.users(id, email, raw_app_meta_data, raw_user_meta_data) values ($1, 'm18@example.test', '{\"provider\":\"email\"}', $2)",

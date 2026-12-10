@@ -1,3 +1,4 @@
+import { dbSession } from './db-session.mjs'
 // MAINT-17 database checks (MIG-045) inside the canonical database suite. All data is synthetic.
 //
 //   Bulk show import: administrator-only functions, operation ownership, poster ownership, one transaction (all or
@@ -17,19 +18,7 @@ const hex = (c) => c.repeat(64)
 const DIGEST = (n) => String(n).padStart(64, '0')
 
 export async function showImportDatabaseChecks(db, ok) {
-  const q = async (sql, params) => (await db.query(sql, params)).rows
-  const one = async (sql, params) => (await q(sql, params))[0]
-  const as = async (role, sub, fn) => {
-    await db.exec(`set role ${role}`)
-    await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)",
-      [sub ?? '', sub ? JSON.stringify({ sub, role }) : '{}'])
-    try { return await fn() } finally {
-      await db.exec('reset role')
-      await db.query("select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claims', '', false)")
-    }
-  }
-  const member = (sub, fn) => as('authenticated', sub, fn)
-  const failure = async (fn) => { try { await fn(); return null } catch (e) { await db.exec('rollback').catch(() => {}); return e } }
+  const { q, one, as, member, failure } = dbSession(db)
   const count = async (table) => (await one(`select count(*)::int c from ${table}`)).c
 
   for (const [i, id] of [ADMIN, ADMIN2, MEMBER].entries()) {

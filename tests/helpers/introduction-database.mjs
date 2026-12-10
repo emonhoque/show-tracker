@@ -1,3 +1,4 @@
+import { dbSession } from './db-session.mjs'
 // MAINT-16 database checks (MIG-044) inside the canonical database suite. All data is synthetic.
 //
 //   The one-time introduction: claimed once per account, never cleared, readable only by its owner, writable by no API
@@ -9,19 +10,7 @@ const CAL = 'a1600000-0000-4000-8000-000000000003'
 const OUTSIDER = 'a1600000-0000-4000-8000-0000000000ff' // signed in, no profile
 
 export async function introductionDatabaseChecks(db, ok) {
-  const q = async (sql, params) => (await db.query(sql, params)).rows
-  const one = async (sql, params) => (await q(sql, params))[0]
-  const as = async (role, sub, fn) => {
-    await db.exec(`set role ${role}`)
-    await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)",
-      [sub ?? '', sub ? JSON.stringify({ sub, role }) : '{}'])
-    try { return await fn() } finally {
-      await db.exec('reset role')
-      await db.query("select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claims', '', false)")
-    }
-  }
-  const member = (sub, fn) => as('authenticated', sub, fn)
-  const failure = async (fn) => { try { await fn(); return null } catch (e) { await db.exec('rollback').catch(() => {}); return e } }
+  const { q, one, as, member, failure } = dbSession(db)
   const claim = (sub) => member(sub, async () => (await one('select public.claim_introduction() c')).c)
   const stored = async (sub) => (await one('select introduction_claimed_at t from public.member_preferences where user_id = $1', [sub]))?.t ?? null
 

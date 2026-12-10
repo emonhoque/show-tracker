@@ -13,7 +13,7 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"tests/**/*.test.mjs\"",
+    "test": "node --test --import ./tests/helpers/test-env-guard.mjs \"tests/**/*.test.mjs\"",
     "test:auth": "node tests/local-auth/localreg.mjs",
     "art:medals": "node scripts/generate-achievement-art.mjs",
     "art:medals:check": "node scripts/generate-achievement-art.mjs --check",

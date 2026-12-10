@@ -1,3 +1,4 @@
+import { dbSession } from './db-session.mjs'
 // MAINT-21 database checks inside the canonical database suite (MIG-051): optional Apple Music links on releases, the
 // private matching state, the worker functions (service role), the administrator functions and their audit records, and the
 // shared request budget with its background share. All data is synthetic. Time is controlled by moving stored due times.
@@ -9,18 +10,7 @@ const ALBUM = (id, slug = 'example-album') => `https://music.apple.com/us/album/
 const SONG = (album, track) => `https://music.apple.com/us/album/example-single/${album}?i=${track}`
 
 function helpers(db) {
-  const q = async (sql, params) => (await db.query(sql, params)).rows
-  const one = async (sql, params) => (await q(sql, params))[0]
-  const as = async (role, sub, fn) => {
-    await db.exec(`set role ${role}`)
-    await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)",
-      [sub ?? '', sub ? JSON.stringify({ sub, role }) : '{}'])
-    try { return await fn() } finally {
-      await db.exec('reset role')
-      await db.query("select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claims', '', false)")
-    }
-  }
-  const failure = async (fn) => { try { await fn(); return null } catch (e) { await db.exec('rollback').catch(() => {}); return e } }
+  const { q, one, as, failure } = dbSession(db)
   return {
     q, one, as, failure,
     admin: (fn) => as('authenticated', ADMIN, fn),

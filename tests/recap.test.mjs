@@ -1,7 +1,7 @@
 // Recap 2.0 (Phase 8): the shared calculation module, the story model and the story player. Synthetic fixtures only.
 // The route itself (Eastern year window, attendance shared with Home and My Shows, spending privacy) is exercised
 // against the PostgREST double in tests/attendance-finance.test.mjs; the page's states and owner-only panels in
-// tests/route-states.test.mjs.
+// tests/route-recap.test.mjs.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'

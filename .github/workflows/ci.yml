@@ -1,0 +1,84 @@
+# V2 continuous integration (Phase 9, WP-01). Read-only, no repository secrets, no hosted project.
+#
+# Every value below is a local placeholder. The suite refuses hosted credentials and non-local network access
+# (tests/helpers/test-env-guard.mjs), the build uses a loopback Supabase address the project guard accepts outside
+# Vercel, and the real-Auth job starts a throwaway Docker stack on the runner. Nothing here can reach V1, hosted V2
+# or production. Unlike check-releases.yml this workflow touches no deployment, so it carries no production guard.
+#
+# Runs for the V2 development branch only: `main` is V1 and has none of these scripts.
+name: CI
+
+on:
+  push:
+    branches: [show-tracker-v2]
+  pull_request:
+    branches: [show-tracker-v2]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Types, lint, tests, artwork, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Types
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Tests (unit, database, route, source)
+        run: npm test
+      - name: Migration integrity
+        run: node --test tests/migration-integrity.test.mjs
+      - name: Achievement artwork is current
+        run: npm run art:medals:check
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ciplaceholder0000000000
+          SUPABASE_URL: http://127.0.0.1:54321
+          SUPABASE_SECRET_KEY: sb_secret_ciplaceholder00000000000000
+          CRON_SECRET: ci-placeholder
+
+  real-auth:
+    name: Real-Auth suite (throwaway local stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.5.0 # the line tests/local-auth is verified against; the suite refuses another major
+      - run: npm ci
+      - name: Real-Auth checks and ACL guard
+        run: npm run test:auth
+      - name: Stack diagnostics (only when the suite failed)
+        if: failure()
+        run: |
+          # The runner is discarded after the job, so the stack's own logs are shown here. Lines that mention a key, secret,
+          # token or password are dropped (the local stack prints its throwaway keys while it starts).
+          docker ps -a || true
+          for log in .local/auth-stack/*.log; do
+            echo "--- $log"
+            grep -viE 'key|secret|jwt|token|password' "$log" | tail -n 40 || true
+          done

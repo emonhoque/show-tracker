@@ -1,3 +1,4 @@
+import { dbSession } from './db-session.mjs'
 // MAINT-22 database checks inside the canonical database suite (MIG-052): venue aliases and their ambiguity rules, the
 // duplicate suggestions, controlled venue consolidation (stale preview, atomic rollback, slug history, audit), the Show
 // and Venue Management directories and the Data Management overview. All data is synthetic.
@@ -6,18 +7,7 @@ const ADMIN = 'a2200000-0000-4000-8000-0000000000ad'
 const MEMBER = 'a2200000-0000-4000-8000-0000000000b1'
 
 function helpers(db) {
-  const q = async (sql, params) => (await db.query(sql, params)).rows
-  const one = async (sql, params) => (await q(sql, params))[0]
-  const as = async (role, sub, fn) => {
-    await db.exec(`set role ${role}`)
-    await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)",
-      [sub ?? '', sub ? JSON.stringify({ sub, role }) : '{}'])
-    try { return await fn() } finally {
-      await db.exec('reset role')
-      await db.query("select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claims', '', false)")
-    }
-  }
-  const failure = async (fn) => { try { await fn(); return null } catch (e) { await db.exec('rollback').catch(() => {}); return e } }
+  const { q, one, as, failure } = dbSession(db)
   return {
     q, one, as, failure,
     admin: (fn) => as('authenticated', ADMIN, fn),

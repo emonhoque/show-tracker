@@ -1,3 +1,4 @@
+import { dbSession } from './db-session.mjs'
 // MAINT-15 database checks (MIG-041 to MIG-043) inside the canonical database suite. All data is synthetic.
 //
 //   Slugs: format, collisions, fallbacks, renames, reservation after deletion, determinism, audit, privileges.
@@ -9,20 +10,7 @@ const BEA = 'a1500000-0000-4000-8000-000000000002'
 const OUTSIDER = 'a1500000-0000-4000-8000-0000000000ff' // signed in, no profile
 
 export async function maint15DatabaseChecks(db, ok) {
-  const q = async (sql, params) => (await db.query(sql, params)).rows
-  const one = async (sql, params) => (await q(sql, params))[0]
-  const as = async (role, sub, fn) => {
-    await db.exec(`set role ${role}`)
-    await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)",
-      [sub ?? '', sub ? JSON.stringify({ sub, role }) : '{}'])
-    try { return await fn() } finally {
-      await db.exec('reset role')
-      await db.query("select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claims', '', false)")
-    }
-  }
-  const member = (sub, fn) => as('authenticated', sub, fn)
-  const server = (fn) => as('service_role', null, fn)
-  const failure = async (fn) => { try { await fn(); return null } catch (e) { await db.exec('rollback').catch(() => {}); return e } }
+  const { q, one, as, member, server, failure } = dbSession(db)
 
   for (const [i, id] of [ALEX, BEA].entries()) {
     await db.query("insert into invitations(email, token_hash, expires_at) values ($1, encode(extensions.digest($2, 'sha256'), 'hex'), now() + interval '7 days')", [`m15-${i}@example.test`, `m15-${i}`])

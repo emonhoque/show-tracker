@@ -17,7 +17,16 @@ import fs from 'node:fs'
 
 if (fs.existsSync('.env.local')) process.loadEnvFile('.env.local')
 
-const { assertV2SupabaseEnv } = await import('../lib/supabase/project-guard.ts')
+// G-47: loading the TypeScript guard from a package without "type" makes some Node 24 releases print
+// MODULE_TYPELESS_PACKAGE_JSON. The package format is deliberately not changed for one script, so only that one
+// warning is dropped, and only while the guard loads.
+const emitWarning = process.emitWarning
+process.emitWarning = (warning, ...args) => {
+  const code = typeof args[0] === 'object' && args[0] !== null ? args[0].code : args[1]
+  return code === 'MODULE_TYPELESS_PACKAGE_JSON' ? undefined : emitWarning.call(process, warning, ...args)
+}
+let assertV2SupabaseEnv
+try { ({ assertV2SupabaseEnv } = await import('../lib/supabase/project-guard.ts')) } finally { process.emitWarning = emitWarning }
 
 const hasSecret = Boolean(process.env.SUPABASE_URL || process.env.SUPABASE_SECRET_KEY)
 let failed = false

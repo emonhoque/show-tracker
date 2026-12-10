@@ -1,6 +1,6 @@
 // Pre-Phase 4 maintenance checkpoint: MAINT-02 appearance initialization (theme styles, account-keyed cookie, proxy
 // synchronization), MAINT-04 Eastern administrative timestamps, MAINT-05 account menu wiring. MAINT-03 (Shows
-// density) is covered with the route tests in route-states.test.mjs. No network, no Supabase.
+// density) is covered with the route tests in route-shows-list.test.mjs. No network, no Supabase.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'

@@ -1,3 +1,4 @@
+import { dbSession } from './db-session.mjs'
 // MAINT-20 database checks inside the canonical database suite (MIG-050): the optional Apple Music identity on artists,
 // the administrator-only write functions, the audit record and the shared request budget. All data is synthetic.
 
@@ -11,18 +12,7 @@ const URL3 = 'https://music.apple.com/us/artist/1000003'
 const URL_ENCODED = 'https://music.apple.com/us/artist/bj%C3%B6rk/295015'
 
 function helpers(db) {
-  const q = async (sql, params) => (await db.query(sql, params)).rows
-  const one = async (sql, params) => (await q(sql, params))[0]
-  const as = async (role, sub, fn) => {
-    await db.exec(`set role ${role}`)
-    await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)",
-      [sub ?? '', sub ? JSON.stringify({ sub, role }) : '{}'])
-    try { return await fn() } finally {
-      await db.exec('reset role')
-      await db.query("select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claims', '', false)")
-    }
-  }
-  const failure = async (fn) => { try { await fn(); return null } catch (e) { await db.exec('rollback').catch(() => {}); return e } }
+  const { q, one, as, failure } = dbSession(db)
   return { q, one, as, failure, admin: (fn) => as('authenticated', ADMIN, fn), member: (fn) => as('authenticated', MEMBER, fn) }
 }
 

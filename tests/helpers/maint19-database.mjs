@@ -1,3 +1,4 @@
+import { dbSession } from './db-session.mjs'
 // MAINT-19 database checks inside the canonical database suite: the batch expense save (MIG-047) and global secret badge
 // revocation (MIG-048). All data is synthetic, and no secret name used here is a real definition. PGlite is one session:
 // the advisory and epoch locks are checked by their effect on sequential calls, and the grants and real roles by
@@ -11,20 +12,8 @@ const OTHER_SHOW = 'b1900000-0000-4000-8000-000000000002'
 const MISSING_SHOW = 'b1900000-0000-4000-8000-0000000000ff'
 
 function tools(db) {
-  const q = async (sql, params) => (await db.query(sql, params)).rows
-  const one = async (sql, params) => (await q(sql, params))[0]
-  const as = async (role, sub, fn, headers) => {
-    await db.exec(`set role ${role}`)
-    await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false), set_config('request.headers', $3, false)",
-      [sub ?? '', sub ? JSON.stringify({ sub, role }) : '{}', headers ? JSON.stringify(headers) : ''])
-    try { return await fn() } finally {
-      await db.exec('reset role')
-      await db.query("select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claims', '', false), set_config('request.headers', '', false)")
-    }
-  }
-  const member = (sub, fn) => as('authenticated', sub, fn)
+  const { q, one, as, member, failure } = dbSession(db, { headers: true })
   const server = (fn, actor) => as('service_role', null, fn, actor ? { 'x-audit-actor': actor } : undefined)
-  const failure = async (fn) => { try { await fn(); return null } catch (e) { await db.exec('rollback').catch(() => {}); return e } }
 
   return { q, one, as, member, server, failure }
 }

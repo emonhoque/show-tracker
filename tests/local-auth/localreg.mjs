@@ -23,9 +23,20 @@ const DB = 'supabase_db_st-local-reg-test'
 // CLI output goes to a log, not the terminal: `supabase start` prints the stack's (throwaway) keys.
 const KEEP = process.argv.includes('--keep')
 fs.mkdirSync(DIR + '/supabase/migrations', { recursive: true })
+// Fail closed (WP-01): the child processes never inherit a database, Supabase project or token variable from the
+// caller's shell, so the CLI cannot be pointed at a hosted project by an exported credential.
+const childEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+  !/^(NEXT_PUBLIC_)?SUPABASE_|^DATABASE_URL$|^POSTGRES_|^PG[A-Z]*$|^VERCEL_|^BLOB_/i.test(name)))
+// The supported Supabase CLI line. Version 3 renamed [inbucket] to [local_smtp] in config.toml; older CLIs are not supported.
+const SUPPORTED_CLI_MAJOR = 3
+const version = spawnSync('supabase', ['--version'], { encoding: 'utf8', env: childEnv })
+const cliVersion = (version.stdout ?? '').trim().match(/\d+\.\d+\.\d+/)?.[0]
+if (version.error || !cliVersion) throw new Error('Could not run the Supabase CLI (install it, version ' + SUPPORTED_CLI_MAJOR + '.x): ' + (version.error?.message ?? 'no version reported'))
+if (Number(cliVersion.split('.')[0]) !== SUPPORTED_CLI_MAJOR) throw new Error(`Unsupported Supabase CLI ${cliVersion}: this suite needs ${SUPPORTED_CLI_MAJOR}.x (tests/local-auth/README.md).`)
+console.log(`Supabase CLI ${cliVersion}`)
 const cli = (args) => {
   const log = fs.openSync(DIR + `/${args[0]}.log`, 'w')
-  const result = spawnSync('supabase', [...args, '--workdir', DIR], { stdio: ['ignore', log, log] })
+  const result = spawnSync('supabase', [...args, '--workdir', DIR], { stdio: ['ignore', log, log], env: childEnv })
   if (result.error) throw new Error('Could not run the Supabase CLI: ' + result.error.message)
   return result.status ?? 1
 }
@@ -42,7 +53,7 @@ console.log('Starting the local stack (the first start pulls Docker images)...')
 // Only what the registration tests use: studio, imgproxy, edge-runtime, logflare, vector and postgres-meta are excluded.
 if (cli(['start', '-x', 'studio,imgproxy,edge-runtime,logflare,vector,postgres-meta']) !== 0) throw new Error('supabase start failed, see .local/auth-stack/start.log')
 
-const status = spawnSync('supabase', ['status', '-o', 'env', '--workdir', DIR], { encoding: 'utf8' })
+const status = spawnSync('supabase', ['status', '-o', 'env', '--workdir', DIR], { encoding: 'utf8', env: childEnv })
 const env = Object.fromEntries(status.stdout.split(/\r?\n/).map((l) => l.match(/^([A-Z_]+)="?(.*?)"?$/)).filter(Boolean).map((m) => [m[1], m[2]]))
 if (env.API_URL !== API) throw new Error('Target is not the throwaway local stack. Aborting.')
 const PUB = env.PUBLISHABLE_KEY, SEC = env.SECRET_KEY

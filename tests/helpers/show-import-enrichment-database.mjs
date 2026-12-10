@@ -1,3 +1,4 @@
+import { dbSession } from './db-session.mjs'
 // MAINT-17B database checks (MIG-046) inside the canonical database suite. All data is synthetic.
 //
 //   Mixed Bulk Import: administrator-only functions, one operation and one transaction for creates and updates, the
@@ -14,19 +15,7 @@ const STORE = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com'
 const hex = (c) => c.repeat(64)
 
 export async function showImportEnrichmentChecks(db, ok) {
-  const q = async (sql, params) => (await db.query(sql, params)).rows
-  const one = async (sql, params) => (await q(sql, params))[0]
-  const as = async (role, sub, fn) => {
-    await db.exec(`set role ${role}`)
-    await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false)",
-      [sub ?? '', sub ? JSON.stringify({ sub, role }) : '{}'])
-    try { return await fn() } finally {
-      await db.exec('reset role')
-      await db.query("select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claims', '', false)")
-    }
-  }
-  const member = (sub, fn) => as('authenticated', sub, fn)
-  const failure = async (fn) => { try { await fn(); return null } catch (e) { await db.exec('rollback').catch(() => {}); return e } }
+  const { q, one, as, member, failure } = dbSession(db)
   const count = async (table) => (await one(`select count(*)::int c from ${table}`)).c
 
   for (const [i, id] of [ADMIN, MEMBER, MEMBER2].entries()) {

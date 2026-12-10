@@ -405,6 +405,14 @@ test('dialog: choices, the preview guard, failures, the phone actions and the he
   t.mock.method(window.HTMLAnchorElement.prototype, 'click', function () { saved.push(this.download) })
   t.mock.method(URL, 'createObjectURL', () => `blob:${Math.random()}`)
   t.mock.method(URL, 'revokeObjectURL', () => {})
+  // A download revokes its link after 30 s (lib/artwork/share.ts). That pending timer would hold this process open for the
+  // 30 s after the last test, so a timer that long is unreferenced; every shorter timer is untouched.
+  const realSetTimeout = globalThis.setTimeout
+  t.mock.method(globalThis, 'setTimeout', (callback, delay, ...rest) => {
+    const timer = realSetTimeout(callback, delay, ...rest)
+    if (delay >= 30_000) timer.unref?.()
+    return timer
+  })
   t.mock.method(console, 'error', () => {})
   const { createRoot } = await import('react-dom/client')
   const { RecapArtworkDialog } = await load('components/recap/RecapArtworkDialog.tsx')

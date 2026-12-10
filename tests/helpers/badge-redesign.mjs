@@ -1,3 +1,4 @@
+import { dbSession } from './db-session.mjs'
 // MAINT-12 achievements (MIG-040) on PostgreSQL, inside the canonical database suite: the award writer, the secret
 // lifecycle, the notification claim, the backfill audit and the grants. All data is synthetic, and no secret name used
 // here is a real definition. PGlite is a single session: the claim's lock against concurrent writers is checked by its
@@ -8,21 +9,8 @@ const BEA = 'a4000000-0000-4000-8000-000000000002'
 const OUTSIDER = 'a4000000-0000-4000-8000-0000000000ff' // signed in, no profile
 
 export async function badgeRedesignChecks(db, ok) {
-  const q = async (sql, params) => (await db.query(sql, params)).rows
-  const one = async (sql, params) => (await q(sql, params))[0]
-  const as = async (role, sub, fn, headers) => {
-    await db.exec(`set role ${role}`)
-    await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claims', $2, false), set_config('request.headers', $3, false)",
-      [sub ?? '', sub ? JSON.stringify({ sub, role }) : '{}', headers ? JSON.stringify(headers) : ''])
-    try { return await fn() } finally {
-      await db.exec('reset role')
-      await db.query("select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claims', '', false), set_config('request.headers', '', false)")
-    }
-  }
-  const member = (sub, fn) => as('authenticated', sub, fn)
-  const server = (fn, headers) => as('service_role', null, fn, headers)
+  const { q, one, as, member, server, failure } = dbSession(db, { headers: true })
   /** The error a statement raises (rolled back), or null. */
-  const failure = async (fn) => { try { await fn(); return null } catch (e) { await db.exec('rollback').catch(() => {}); return e } }
 
   for (const [i, id] of [ALEX, BEA].entries()) {
     await db.query("insert into invitations(email, token_hash, expires_at) values ($1, encode(extensions.digest($2, 'sha256'), 'hex'), now() + interval '7 days')", [`redesign${i}@example.test`, `redesign${i}`])
