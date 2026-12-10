@@ -54,14 +54,16 @@ Arguments are strict. Flags (`--commit`, `--allow-fixture`) take no value, so `-
 consent; unknown, repeated, contradictory or value-less options are refused; `load` without `--commit` is refused. Exit codes:
 `0` success, `1` verification failed (rolled back) or usage or unexpected error, `2` preflight stopped the run, `3` target
 refused, `4` **committed but the independent verification failed: investigate**, `5` the rollback left state behind (do not use
-the target). Terminal output never carries names, addresses, SQL text or credentials; an unexpected error prints its class and
+the target), `6` **the outcome is not known** (the connection ended while COMMIT was awaiting confirmation, or a lost session could not be settled): never retry; establish the actual database state first. Terminal output never carries names, addresses, SQL text or credentials; an unexpected error prints its class and
 SQLSTATE only, and detail goes to `--private-out` (which must be outside the repository or under its git-ignored `.local`).
 
 Manifests: `--artist-decisions`, `--venue-decisions`, `--member-mappings`, `--artist-report` (a cross-check against the
 reconciliation report). Terminal output and `--out` are sanitized (counts, digests, rule names). Anything that carries names goes
 only to `--private-out`. Keep the snapshot and every manifest outside Git.
 
-**Targets.** `pglite:*` (tests) or a Docker container named `supabase_db_st-p9-import` or `p9imp-*`. Every database command,
+**Session safety.** Every statement of the load transaction runs in the one session that opened it, verified at BEGIN (backend pid and start time). If that session ends, nothing is sent to another one: the importer reconnects explicitly (never inside a transaction; container identity checked again), waits for the old backend to disappear, and reads the audit event written inside the same transaction to establish whether it committed. The result separates *confirmed commit*, *confirmed rollback* (retry allowed, target proven pristine) and *outcome uncertain* (no retry). An exception while verifying an already-committed load is reported as a committed import to investigate (exit 4), not as a failed run.
+
+**Targets.** `pglite:*` (tests) or a Docker container named `supabase_db_st-p9-import`, `supabase_db_st-p9-integration` or `p9imp-*`. Every database command,
 `verify` included, first checks that the Docker engine is local (no remote `DOCKER_HOST` or context, no TLS endpoint) and that the
 container is the named, running Supabase Postgres image of the expected project. The `psql` session is started with every `PG*`
 client variable removed and an explicit local socket, user and database, so the environment cannot redirect it. A Docker target
