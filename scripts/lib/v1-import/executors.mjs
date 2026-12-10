@@ -5,8 +5,9 @@ import { spawn, spawnSync } from 'node:child_process'
 
 export class TargetRefused extends Error {}
 
-// Containers the importer may use: this worktree's own throwaway Supabase stack, or a disposable p9imp- database.
-const ALLOWED_CONTAINER = /^(supabase_db_st-p9-import|p9imp-[a-z0-9-]{1,40})$/
+// Containers the importer may use: a throwaway local Supabase stack of the Phase 9 work (parallel import, or the integration
+// checkpoint), or a disposable p9imp- database.
+const ALLOWED_CONTAINER = /^(supabase_db_st-p9-(?:import|integration)|p9imp-[a-z0-9-]{1,40})$/
 
 /** Parses --target. Only `pglite:<memory|dir>` and `docker:<container>` are accepted. */
 export function parseTarget(spec) {
@@ -18,7 +19,7 @@ export function parseTarget(spec) {
   const value = rest.join(':')
   if (kind === 'pglite' && value) return { kind, value }
   if (kind === 'docker' && ALLOWED_CONTAINER.test(value)) return { kind, value }
-  if (kind === 'docker') throw new TargetRefused(`Container "${value}" is not on the allowlist (supabase_db_st-p9-import, or p9imp-<name>).`)
+  if (kind === 'docker') throw new TargetRefused(`Container "${value}" is not on the allowlist (supabase_db_st-p9-import, supabase_db_st-p9-integration, or p9imp-<name>).`)
   throw new TargetRefused('Unknown target kind. Use pglite:memory, pglite:<directory> or docker:<allowlisted container>.')
 }
 
@@ -47,7 +48,8 @@ export function assertContainerIdentity(info, name) {
   if (!info || info.name !== name) throw new TargetRefused('The container does not match the requested name.')
   if (info.running !== true) throw new TargetRefused('The container is not running.')
   if (!/postgres/i.test(info.image ?? '')) throw new TargetRefused('The container is not a PostgreSQL image.')
-  if (name === 'supabase_db_st-p9-import' && info.project !== 'st-p9-import') throw new TargetRefused('The container does not belong to the st-p9-import stack.')
+  const stack = /^supabase_db_(st-p9-(?:import|integration))$/.exec(name)?.[1]
+  if (stack && info.project !== stack) throw new TargetRefused(`The container does not belong to the ${stack} stack.`)
 }
 
 // Pinned client settings: connection details come only from the command line below. Every libpq variable that could redirect
@@ -67,9 +69,143 @@ function inspectDocker(container) {
   assertContainerIdentity({ name: name.replace(/^\//, ''), running: running === 'true', image, project }, container)
 }
 
+// ---- Session lifecycle ------------------------------------------------------------------------------------------------------
+//
+// A transaction lives and dies in ONE database session. If that session ends for any reason, the server rolls the open
+// transaction back (or, only if COMMIT had already been sent, may have committed it), and the locks and settings it held are
+// gone. A statement must therefore never run in a replacement session: it would run outside the transaction, in autocommit.
+// The executors below enforce that:
+//   - while a transaction is open every statement goes to its session; if the session is gone the call throws SessionLost
+//     and sends nothing;
+//   - a dead session is never replaced implicitly, not even outside a transaction: reconnect() is an explicit act, refused
+//     while a transaction is open, and repeats the container identity checks;
+//   - COMMIT has three outcomes: confirmed (the end marker arrived), rejected (the server reported an ERROR, so nothing was
+//     committed) or uncertain (the connection ended while waiting; the transaction may or may not have committed).
+
+/** The session ended (the connection, the process or a timeout). Nothing was sent to a replacement session. */
+export class SessionLost extends Error {
+  constructor(message, { inTransaction = false } = {}) { super(message); this.name = 'SessionLost'; this.inTransaction = inTransaction }
+}
+/** The connection ended after COMMIT was sent and before it was confirmed: the transaction may or may not have committed. */
+export class CommitOutcomeUncertain extends SessionLost {
+  constructor(message) { super(message, { inTransaction: true }); this.name = 'CommitOutcomeUncertain' }
+}
+/** The server answered COMMIT with an error: the transaction was rolled back. */
+export class CommitRejected extends Error {
+  constructor(message, sqlstate) { super(message); this.name = 'CommitRejected'; this.sqlstate = sqlstate ?? null }
+}
+export class ReconnectInTransaction extends Error {
+  constructor() { super('reconnect() is refused while a transaction is open; settle the transaction first'); this.name = 'ReconnectInTransaction' }
+}
+
+const BEGIN_PROBE = "select pg_backend_pid()::text || '|' || coalesce((select backend_start::text from pg_stat_activity where pid = pg_backend_pid()), '');"
+
+/**
+ * The shared executor over a session driver. A session is `{ run(script) -> lines, query(sql) -> rows, alive(), close() }`.
+ * Used by the Docker executor (psql) and the PGlite executor, and by the interruption tests (a driver that dies on cue), so the
+ * lifecycle code that is tested is the code that runs against PostgreSQL.
+ * Interface: query, exec, beginTransaction, commitTransaction, rollbackTransaction, transactionInfo, discardLostTransaction,
+ * backendEnded, reconnect, close.
+ */
+export function createSessionExecutor({ kind, id, openSession, beforeOpen = () => {}, acceptedMajors, beginProbe = BEGIN_PROBE, backendEnded = async () => true }) {
+  let idle = null // the one session; while `tx` is set it is the transaction's session
+  let tx = null // { session, pid, backendStart, state: 'open' | 'lost' | 'commit-sent' | 'rejected' }
+
+  const lost = (message, inTransaction) => new SessionLost(message, { inTransaction })
+  function current() {
+    if (tx) {
+      if (tx.state !== 'open') throw lost('The transaction is no longer open; nothing was sent.', true)
+      if (!tx.session.alive()) { tx.state = 'lost'; throw lost('The transaction session ended; its transaction and locks are gone and nothing was sent to another session.', true) }
+      return tx.session
+    }
+    if (idle === null) { beforeOpen(); idle = openSession() } // the first open, or the first after an explicit reconnect()
+    else if (!idle.alive()) throw lost('The database session ended; call reconnect() (outside a transaction) to open another.', false)
+    return idle
+  }
+  const guarded = async (fn) => {
+    try { return await fn() } catch (error) {
+      if (tx && tx.state === 'open' && !tx.session.alive()) tx.state = 'lost'
+      throw error
+    }
+  }
+
+  return {
+    kind, id, acceptedMajors,
+    query: (sql) => guarded(() => current().query(sql)),
+    exec: (script) => guarded(() => current().run(script)),
+
+    /** Opens a transaction in the current session and records which backend it is. */
+    async beginTransaction({ readOnly = false } = {}) {
+      if (tx) throw new Error('a transaction is already open on this executor')
+      const session = current()
+      const lines = await session.run(`begin${readOnly ? ' read only' : ''};\n${beginProbe}`)
+      const [pid, backendStart = ''] = String(lines.at(-1) ?? '').split('|')
+      if (!/^\d+$/.test(pid)) { session.close(); idle = null; throw lost('The transaction could not be opened and its backend could not be identified.', false) }
+      tx = { session, pid: Number(pid), backendStart, state: 'open' }
+    },
+
+    /**
+     * Sends COMMIT in the transaction's own session. Resolves only when the server confirmed it. Throws CommitRejected when the
+     * server reported an error (nothing committed), SessionLost when the session was already gone (nothing sent: rolled back by
+     * the server), CommitOutcomeUncertain when the connection ended while waiting.
+     */
+    async commitTransaction() {
+      if (!tx) throw new Error('no transaction is open')
+      if (tx.state !== 'open' || !tx.session.alive()) { tx.state = 'lost'; throw lost('The transaction session ended before COMMIT was sent; the server rolled the transaction back.', true) }
+      tx.state = 'commit-sent'
+      try { await tx.session.run('commit;') } catch (error) {
+        if (error?.sqlstate) { tx.state = 'rejected'; throw new CommitRejected('The server rejected COMMIT; nothing was committed.', error.sqlstate) }
+        throw new CommitOutcomeUncertain('The connection ended while waiting for COMMIT to be confirmed; the outcome is not known.')
+      }
+      tx = null
+    },
+
+    /** 'rolled-back' (confirmed on the session), 'no-transaction', or 'session-lost' (the server rolls a lost session back; settle it). */
+    async rollbackTransaction() {
+      if (!tx) return 'no-transaction'
+      if (tx.state === 'open' && tx.session.alive()) {
+        try { await tx.session.run('rollback;'); tx = null; return 'rolled-back' } catch { tx.state = 'lost' }
+      }
+      if (tx.state === 'open') tx.state = 'lost'
+      return 'session-lost'
+    },
+
+    transactionInfo: () => (tx ? { pid: tx.pid, backendStart: tx.backendStart, state: tx.state } : null),
+
+    /** Forgets a transaction whose session is gone (never an open one). The dead session stays in place: reconnect() must follow. */
+    discardLostTransaction() {
+      if (!tx) return null
+      if (tx.state === 'open' && tx.session.alive()) throw new Error('the transaction is still open and its session alive')
+      const info = { pid: tx.pid, backendStart: tx.backendStart, state: tx.state }
+      try { tx.session.close() } catch { /* already gone */ }
+      tx = null // `idle` keeps pointing at the dead session, so nothing runs until the caller reconnects explicitly
+      return info
+    },
+
+    /** True when the backend that held the lost transaction no longer exists (so the server has settled it). Needs a new session. */
+    backendEnded: (info) => backendEnded(info, (sql) => current().query(sql)),
+
+    /** An explicit new session, outside a transaction. Repeats the container identity checks. */
+    async reconnect() {
+      if (tx) throw new ReconnectInTransaction()
+      if (idle) { try { idle.close() } catch { /* already gone */ } }
+      idle = null
+      beforeOpen()
+    },
+    async close() {
+      if (tx && tx.state === 'open' && tx.session.alive()) { try { await tx.session.run('rollback;') } catch { /* the session ended */ } }
+      tx = null
+      if (idle) { try { idle.close() } catch { /* already gone */ } }
+      idle = null
+    },
+  }
+}
+
+// ---- Docker ----------------------------------------------------------------------------------------------------------------
+
 const STDOUT_END = '@@V1IMPORT-END@@'
 
-/** A persistent psql session inside the container (so one transaction can span many calls). Errors end the session, which rolls back. */
+/** A persistent psql session inside the container (so one transaction can span many calls). A server ERROR ends it (ON_ERROR_STOP). */
 function openPsql(container) {
   const child = spawn('docker', ['exec', '-i', container, 'env', ...PSQL_UNSET, 'psql', ...PSQL_ARGS], { stdio: ['pipe', 'pipe', 'pipe'] })
   const state = { out: '', err: '', exited: null, waiter: null }
@@ -81,68 +217,77 @@ function openPsql(container) {
   child.on('error', () => { state.exited = -1; wake() })
   // Stop at the first error (the session ends and the server rolls the transaction back) and report only the SQLSTATE.
   child.stdin.write('\\set ON_ERROR_STOP on\n\\set VERBOSITY sqlstate\n')
-  return {
-    async run(script, timeoutMs = 11 * 60_000) {
-      if (state.exited !== null) throw new Error('the database session has ended')
-      state.out = ''
-      child.stdin.write(`${script}\n\\echo ${STDOUT_END}\n`)
-      const deadline = Date.now() + timeoutMs
-      for (;;) {
-        const at = state.out.indexOf(`${STDOUT_END}\n`)
-        if (at !== -1) return state.out.slice(0, at).split('\n').filter(Boolean)
-        if (state.exited !== null) {
-          const code = /ERROR:\s+([0-9A-Z]{5})/.exec(state.err)?.[1]
-          throw Object.assign(new Error(`the database session ended${code ? ` (SQLSTATE ${code})` : ''}`), { sqlstate: code ?? null })
-        }
-        if (Date.now() > deadline) { child.kill(); throw new Error('the database session timed out') }
-        await new Promise((resolve) => { state.waiter = resolve; setTimeout(resolve, 250) })
+  // Only an ERROR is a server answer. A FATAL (an administrator ended the backend), a lost pipe or a timeout carries no
+  // SQLSTATE here, so a COMMIT interrupted that way is reported as uncertain.
+  const run = async (script, timeoutMs = 11 * 60_000) => {
+    if (state.exited !== null) throw new SessionLost('the database session has ended')
+    state.out = ''
+    child.stdin.write(`${script}\n\\echo ${STDOUT_END}\n`)
+    const deadline = Date.now() + timeoutMs
+    for (;;) {
+      const at = state.out.indexOf(`${STDOUT_END}\n`)
+      if (at !== -1) return state.out.slice(0, at).split('\n').filter(Boolean)
+      if (state.exited !== null) {
+        const code = /ERROR:\s+([0-9A-Z]{5})/.exec(state.err)?.[1]
+        if (code) throw Object.assign(new Error(`the database session ended (SQLSTATE ${code})`), { sqlstate: code })
+        throw new SessionLost('the database session ended without a server error (connection lost)')
       }
-    },
+      if (Date.now() > deadline) { child.kill(); throw new SessionLost('the database session timed out') }
+      await new Promise((resolve) => { state.waiter = resolve; setTimeout(resolve, 250) })
+    }
+  }
+  return {
+    run,
+    async query(sql) { return JSON.parse((await run(wrapQuery(sql))).at(-1)) },
     alive: () => state.exited === null,
     close() { if (state.exited === null) { try { child.stdin.end('\\q\n') } catch { /* already closed */ } setTimeout(() => child.kill(), 3000).unref() } },
   }
 }
 
-/**
- * The shared interface: query(sql) returns rows (objects); exec(script) runs a script and returns its output lines;
- * reconnect() closes the session and opens a new one (used for the independent post-commit verification).
- */
-export function dockerExecutor(container) {
-  inspectDocker(container)
-  let session = null
-  const ensure = () => { if (!session || !session.alive()) session = openPsql(container); return session }
-  return {
-    kind: 'docker', id: container,
-    async query(sql) {
-      const lines = await ensure().run(wrapQuery(sql))
-      return JSON.parse(lines.at(-1))
-    },
-    async exec(script) { return ensure().run(script) },
-    async reconnect() { if (session) session.close(); session = null; inspectDocker(container) },
-    async close() { if (session) session.close(); session = null },
-  }
+/** Is the backend that held a lost transaction still in pg_stat_activity? (A pid alone could be reused, so the start time is matched too.) */
+async function dockerBackendEnded(info, query) {
+  const rows = await query(`select count(*)::int as n from pg_stat_activity where pid = ${Number(info.pid)}${info.backendStart ? ` and backend_start = '${info.backendStart.replace(/'/g, "''")}'::timestamptz` : ''}`)
+  return rows[0]?.n === 0
 }
 
-export async function pgliteExecutor(db, id = 'pglite') {
+export function dockerExecutor(container) {
+  inspectDocker(container)
+  return createSessionExecutor({ kind: 'docker', id: container, openSession: () => openPsql(container), beforeOpen: () => inspectDocker(container), backendEnded: dockerBackendEnded })
+}
+
+// ---- PGlite (the in-process test engine) ------------------------------------------------------------------------------------
+
+/** One PGlite "session": mirrors psql with ON_ERROR_STOP: an error rolls the transaction back and ends the session. */
+export function pgliteSession(db) {
+  let ended = false
+  const rollbackQuietly = async () => { try { await db.exec('rollback') } catch { /* nothing open */ } }
   return {
-    kind: 'pglite', id,
-    // The in-process test engine (PGlite 0.6.x) is PostgreSQL 19, not 17: accepted for local tests only, flagged as a warning.
-    acceptedMajors: [17, 19],
-    async query(sql) { return (await db.query(sql)).rows },
-    async exec(script) {
+    async run(script) {
+      if (ended) throw new SessionLost('the database session has ended')
       let results
       try { results = await db.exec(script) } catch (error) {
-        // A server-side session stays inside the aborted transaction; psql would simply end. Mirror that: roll back.
-        try { await db.exec('rollback') } catch { /* nothing open */ }
-        throw error
+        ended = true; await rollbackQuietly()
+        throw Object.assign(error, { sqlstate: error?.code ?? 'XX000' })
       }
       const lines = []
       for (const r of Array.isArray(results) ? results : [results]) for (const row of r.rows ?? []) lines.push(String(Object.values(row)[0]))
       return lines
     },
-    async reconnect() { /* a single in-process session: nothing to reopen */ },
-    async close() {},
+    async query(sql) {
+      if (ended) throw new SessionLost('the database session has ended')
+      try { return (await db.query(sql)).rows } catch (error) {
+        ended = true; await rollbackQuietly()
+        throw Object.assign(error, { sqlstate: error?.code ?? 'XX000' })
+      }
+    },
+    alive: () => !ended,
+    close() { ended = true },
   }
+}
+
+export async function pgliteExecutor(db, id = 'pglite', { openSession = () => pgliteSession(db), backendEnded } = {}) {
+  // The in-process test engine (PGlite 0.6.x) is PostgreSQL 19, not 17: accepted for local tests only, flagged as a warning.
+  return createSessionExecutor({ kind: 'pglite', id, acceptedMajors: [17, 19], openSession, beginProbe: 'select pg_backend_pid()::text;', ...(backendEnded ? { backendEnded } : {}) })
 }
 
 export async function openExecutor(spec, { pglite } = {}) {

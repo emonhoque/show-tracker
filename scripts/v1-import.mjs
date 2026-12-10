@@ -11,7 +11,9 @@
 // The snapshot is only read. Manifests are private files kept outside Git. Terminal output and --out are sanitized (counts,
 // digests, rule names). --private-out receives name-bearing review detail and error detail, and must be outside Git.
 // Exit codes: 0 ok; 1 usage error or failed verification (rolled back); 2 stopped before any write; 3 target refused;
-//             4 COMMITTED import whose independent verification failed (investigate); 5 rollback left state behind.
+//             4 COMMITTED import whose independent verification failed or could not complete (investigate); 5 rollback left state behind;
+//             6 the session was lost and the outcome is NOT established (a COMMIT may or may not have happened): do not retry, run
+//               `verify` or inspect the target first. A lost session whose rollback was proved clean exits 1 (a retry is safe).
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -61,12 +63,15 @@ try {
         if (!v.ok) console.error('VERIFICATION FAILED on the target. If this target holds a committed import, it needs investigation.')
       } else {
         const result = await runLoad(built, executor, { mode: command === 'load' ? 'commit' : 'rollback', expectTargetId, asOf })
-        const evidence = sanitizedEvidence(built, { run: { command, status: result.status, committed: result.committed, scriptDigest: result.scriptDigest, preflightInfo: result.preflight.info, warnings: result.preflight.warnings, evidence: result.evidence, verification: result.verification, postCommitVerification: result.postCommit, rollbackCheck: result.rollbackCheck ?? null } })
+        const evidence = sanitizedEvidence(built, { run: { command, status: result.status, committed: result.committed, retryAllowed: result.retryAllowed, commitConfirmation: result.commitConfirmation ?? null, interruption: result.interruption ?? null, scriptDigest: result.scriptDigest, preflightInfo: result.preflight.info, warnings: result.preflight.warnings, evidence: result.evidence, verification: result.verification, postCommitVerification: result.postCommit, rollbackCheck: result.rollbackCheck ?? null } })
         print(evidence)
         if (opts.out) writeOut(opts.out, `${command}-evidence.json`, evidence)
-        if (result.status === 'COMMITTED-POST-COMMIT-VERIFICATION-FAILED') { console.error('THE IMPORT IS COMMITTED and its independent verification failed. Investigate before using this target.'); process.exitCode = 4 }
+        if (['COMMITTED-POST-COMMIT-VERIFICATION-FAILED', 'COMMITTED-POST-COMMIT-VERIFICATION-ERROR'].includes(result.status)) { console.error('THE IMPORT IS COMMITTED and its independent verification failed or could not complete. Investigate before using this target.'); process.exitCode = 4 }
+        else if (result.status === 'COMMIT-OUTCOME-UNCERTAIN') { console.error('The connection ended while COMMIT was awaiting confirmation and the outcome could not be established. Do NOT retry. Run "verify" against the target, or inspect it, to learn the real state.'); process.exitCode = 6 }
+        else if (result.status === 'interrupted-rollback-unconfirmed' || result.status === 'COMMITTED-UNEXPECTEDLY') { console.error('The database session ended and the state of the target could not be confirmed. Do NOT retry until the target has been inspected.'); process.exitCode = 6 }
         else if (result.status === 'rollback-not-clean') { console.error('The rollback left state behind. Do not use this target.'); process.exitCode = 5 }
-        else if (!result.verification.ok) { console.error('Verification failed: the transaction was rolled back and nothing was committed.'); process.exitCode = 1 }
+        else if (result.status === 'interrupted-rolled-back') { console.error('The database session ended before COMMIT; the target was proved unchanged. Nothing was committed.'); process.exitCode = 1 }
+        else if (!result.verification?.ok) { console.error('Verification failed: the transaction was rolled back and nothing was committed.'); process.exitCode = 1 }
       }
     } finally { await executor.close() }
   }
