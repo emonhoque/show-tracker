@@ -10,7 +10,9 @@
 .import-strong { font-weight: 600; }
 .import-note { font-size: 0.8125rem; color: var(--foreground); border-inline-start: 3px solid var(--color-warning); padding-inline-start: 8px; }
 .import-error { font-size: 0.8125rem; font-weight: 500; color: var(--color-danger); }
-.import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+/* A long action label wraps instead of widening the page (VIS-D-IMPORTWRAP: 17px of sideways scroll at 320px with "Create the remaining N without Spotify profiles…"). */
+.import-actions > button { max-width: 100%; height: auto; min-height: 2.25rem; padding-block: 6px; white-space: normal; text-align: center; }
 .import-link { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
 .import-link svg { width: 0.875rem; height: 0.875rem; }
 .import-flow code, .import-format code { font-size: 0.8125em; padding: 1px 4px; border-radius: 4px; background: var(--muted); overflow-wrap: anywhere; }
