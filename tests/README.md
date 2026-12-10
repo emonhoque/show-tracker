@@ -45,7 +45,7 @@ tests/
   achievements/    (1 suite)         catalogue, eligibility rules, presentation
   administration/  (3)               audit log route, Bulk Import (package, review, routes, paste)
   community/       (3)               member routes and RSVPs, artist/venue identities and profiles, the introduction
-  import/          (2)               the V1 historical import pipeline (WP-10) on a synthetic snapshot and a PGlite copy of the schema; with the Bundle 2 reconciliation
+  import/          (5)               the V1 historical import pipeline (WP-10) on a synthetic snapshot and a PGlite copy of the schema; with the Bundle 2 reconciliation
   infrastructure/  (7)               safety nets: environment, Supabase and Blob guards, migrations, CI, the PGlite adapter, the cron boundary
   milestones/      (12)              historical milestone suites (MAINT-15 to MAINT-22, WP-02, the pre-Phase 4 checkpoint, UX corrections)
   recap/           (2)               Recap 2.0 calculations and stories, Recap artwork
@@ -72,7 +72,7 @@ tests/
 | `ui/route-*.test.mjs` | Client pages rendered in jsdom with a stubbed `fetch`, one file per feature: `route-states` (loading, empty and error states per route), `route-recap`, `route-shows-list`, `route-show-editing`, `route-settings`, `route-search-audit`, `route-refinements`. All use `helpers/ui/route-harness.mjs` (`mount`, module hooks, shared fixtures); add a test to the file for its feature |
 | `milestones/` | Suites named for the milestone that introduced them: route handlers against a PostgREST double, pure rules, source contracts. Keep their names: acceptance documents cite them |
 | `infrastructure/` | Safety nets for the environment (`test-env-guard`), migrations (`migration-integrity`), CI (`ci-workflow`), the test adapter (`pglite-api-isolation`), the Supabase and Blob guards, and the cron path through the proxy (`backfill-boundary`) |
-| `local-auth/` | The real-Auth harness (`localreg.mjs`, `config.toml`, its own README); one coherent subsystem, run by `npm run test:auth` |
+| `local-auth/` | The real-Auth harness (`localreg.mjs`, `config.toml`, its own README); one coherent subsystem, run by `npm run test:auth`. `import-claim.mjs` is a separate, manual PostgreSQL 17 check of the V1 importer with real Auth, a claim and the achievement reconciliation (see `scripts/lib/v1-import/README.md`); it needs a running throwaway stack and is not part of `npm test` |
 
 Counts are not additive: `npm test` reports ~854 tests, **one** of which is the database script (~1,680 checks); `npm run test:auth` is a
 separate ~82 checks. Each test file is its own process, so a new file costs about 2 to 5 s of loading; prefer adding to the
