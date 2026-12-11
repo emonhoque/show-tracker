@@ -151,11 +151,12 @@ node --version  # Should be 24.x (see "engines" in package.json)
 
 3. **Set up the database**
    - Create a new project in Supabase
-   - Apply the migrations in `supabase/migrations/` in filename order to the empty project: the baseline,
-     `20261205000000_v2_baseline.sql`, then the roll-forward files after it
+   - Apply the files in `supabase/migrations/` in filename order to the empty project: the three baseline files
+     (`..._baseline_r1_schema.sql`, `..._baseline_r1_logic.sql`, `..._baseline_r1_security.sql`), then any incremental migrations after them
      (paste each into the SQL Editor, or run `supabase db push` against an empty project, or `supabase start` locally)
-   - It builds the whole schema: tables, indexes, RLS, least-privilege grants, registration policy and auth hooks
-   - Never apply it to a project that already has the schema; future changes are added as new roll-forward migrations
+   - They build the whole schema: tables, indexes, RLS, least-privilege grants, registration policy and auth hooks
+   - Never apply the baseline to a project that already has the schema (its first file refuses); a database that exists receives only the
+     incremental migrations it lacks. The procedure and its checks are in [supabase/README.md](supabase/README.md)
 
 4. **Configure environment variables**
 
@@ -222,8 +223,8 @@ See [Automated Release Checks](#-automated-release-checks-github-actions) below.
    npm run dev
    ```
 
-   **Tests.** `npm test` runs the environment guards, the UI Kit access test, the database test (every migration built in PGlite,
-   with security, RLS and registration-policy checks), the migration integrity manifest (SHA-256 of each applied migration) and the route and component tests.
+   **Tests.** `npm test` runs the environment guards, the UI Kit access test, the database test (the baseline and every incremental migration built in PGlite,
+   with security, RLS and registration-policy checks), the migration integrity and lineage checks (SHA-256 of every applied or accepted migration) and the route and component tests.
    `npm run typecheck` and `npm run lint` run separately. Real-Auth registration checks need Docker and the
    Supabase CLI and are separate: `npm run test:auth` starts and removes its own throwaway local stack (see
    `tests/local-auth/README.md`). They use synthetic data and never touch a hosted project.
@@ -500,7 +501,7 @@ Use a long, random `CRON_SECRET`, never commit it, keep it in GitHub's secret st
 
 ## 🗄️ Database Setup
 
-The database is defined by a baseline migration ([supabase/migrations/20261205000000_v2_baseline.sql](supabase/migrations/20261205000000_v2_baseline.sql)) plus the roll-forward migrations after it. Together they create the following:
+The database is defined by a three-file baseline in [supabase/migrations/](supabase/migrations/) plus the incremental migrations after it ([supabase/README.md](supabase/README.md) explains the layout, the lineages and how to apply them). The 41 migrations that built the original development database are archived unchanged in [supabase/migration-archive/chain-001/](supabase/migration-archive/chain-001/). Together they create the following:
 
 ### Tables
 - **`shows`**, **`rsvps`**, **`show_series`** - Shows (with JSONB artist data), RSVPs and show series
@@ -595,7 +596,7 @@ Show Tracker is optimized for speed and efficiency:
 
 ### Database Connection Issues
 - Verify the Supabase URL and secret key in `.env.local` (`npm run verify:supabase-env`)
-- Check the baseline migration was applied (RLS policies and grants come from it)
+- Check the baseline was installed completely (all three files; RLS policies and grants come from the last one)
 - Ensure Supabase project is active (not paused)
 - Check network connectivity and firewall settings
 

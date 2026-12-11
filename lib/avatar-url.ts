@@ -10,7 +10,7 @@ import { trustedBlobHosts } from '@/lib/blob-store'
  * These two patterns mirror the database CHECK `profiles_avatar_url_trusted` (MIG-017)
  * exactly, so a value this module accepts is never one the database refuses. That matters
  * at onboarding, where a refused photo would fail the whole profile update. Keep them
- * identical to the constraint in supabase/migrations/*_v2_baseline.sql. Discord photos are
+ * identical to the constraint profiles_avatar_url_trusted in supabase/migrations/*_baseline_r1_schema.sql. Discord photos are
  * never copied to a profile.
  */
 const MAX_LENGTH = 2048

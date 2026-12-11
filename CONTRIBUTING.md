@@ -26,7 +26,7 @@ Thank you for your interest in contributing to Show Tracker! This document provi
 
 3. **Set up the database**
    - Create a new project in Supabase
-   - Apply every file in `supabase/migrations/` to the empty project in filename order: the baseline `20261205000000_v2_baseline.sql`, then the roll-forward files after it (SQL Editor, or `supabase db push`)
+   - Apply every file in `supabase/migrations/` to the empty project in filename order: the three baseline files, then any incremental migrations after them (SQL Editor, or `supabase db push`); see [supabase/README.md](supabase/README.md)
    - This sets up all tables, indexes, RLS policies and grants
 
 4. **Configure environment variables**
@@ -70,7 +70,7 @@ Thank you for your interest in contributing to Show Tracker! This document provi
 
 ### Database Changes
 
-- Database changes are new roll-forward migrations in `supabase/migrations/`. Never edit a migration once it is applied anywhere: `tests/infrastructure/migration-integrity.test.mjs` pins the SHA-256 of every applied migration, and a new migration is added to its manifest
+- Database changes are new incremental migrations in `supabase/migrations/`, versioned after the baseline files. Never edit a migration once it is applied anywhere, and never edit a baseline file or the archive in `supabase/migration-archive/`: `tests/infrastructure/migration-integrity.test.mjs` pins the SHA-256 of every migration applied to hosted development (the archived 41), `tests/infrastructure/migration-lineage.test.mjs` pins the baseline files, and a new migration is added to the integrity manifest once it is applied. A new baseline revision is made only at a release milestone ([rolling baseline convention](supabase/README.md))
 - Test changes thoroughly before submitting
 - Consider backward compatibility
 - Update indexes if adding new query patterns

@@ -139,20 +139,13 @@ migration in a temporary directory; no synthetic migration is kept in the reposi
 - A file was applied twice: it refuses and changes nothing (file 3 by the policy that already exists).
 - Never edit an accepted baseline file. Fix forward with an incremental migration, or a new baseline revision at a release milestone.
 
-## Cutover (one commit, after independent acceptance)
+## Layout
 
-The three files wait in `supabase/baseline/` and the 41 originals are still in `supabase/migrations/` (identical copies are in
-`supabase/migration-archive/chain-001/`). The cutover makes the baseline the active installation:
-
-```
-(cd supabase/migration-archive/chain-001 && sha256sum -c SHA256SUMS)     # the archive is complete
-node -e "for (const f of require('./supabase/lineages.json').lineages['chain-001'].files) console.log('supabase/migrations/' + f)" | xargs git rm
-git mv supabase/baseline/*.sql supabase/migrations/
-npm test && npm run test:auth && npm run typecheck && npm run lint && npm run build
-```
-
-No test needs editing: historical files are read through `tests/helpers/database/migration-source.mjs` and the integrity test reads the
-archive. A database built from the chain keeps its history; see the lineage section above.
+`supabase/migrations/` holds the three baseline files and, after them, only incremental migrations. The 41 originals of `chain-001` are
+not there: they are in `supabase/migration-archive/chain-001/` (manifest, checksums, traceability), unchanged and still pinned by
+`tests/infrastructure/migration-integrity.test.mjs`. Tests read the historical files through `tests/helpers/database/migration-source.mjs`
+(`ST_MIGRATION_SOURCE=chain` installs the 41 files, `baseline` the three, `active` whatever `supabase/migrations/` holds, the default).
+A database built from the chain keeps its history; see the lineage section above.
 
 ## Rolling baseline convention
 
