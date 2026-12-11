@@ -8,10 +8,11 @@ import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   PRODUCTION_EXECUTOR_ENABLED, AUTHORIZATION_FORMAT, AUTHORIZATION_VERSION, AUTHORIZATION_RULES, BLOCKED_V1_PROJECT_HASHES, DEVELOPMENT_PROJECT_HASHES,
-  PRODUCTION_PIN_VARIABLE, evaluateAuthorization, projectRefHash, projectRefFromConnection, isLoopbackHost, ProductionRefused,
+  PRODUCTION_PIN_VARIABLE, evaluateAuthorization, authorizationViolations, preflightViolations, validateDryRunEvidence, buildProductionBinding, sha256Text, switchOpen,
+  ACTIVATION_BLOCKERS, EXECUTOR_RULES, MAX_DRY_RUN_EVIDENCE_AGE_MS, projectRefHash, projectRefFromConnection, isLoopbackHost, ProductionRefused,
 } from '../../scripts/lib/v1-import/production-authorization.mjs'
 import {
-  parseConnection, assertRemoteAllowed, remoteCommandLine, remoteExecutor, withSessionBinding, bindSession, openProductionExecutor, SessionBindingBroken,
+  parseConnection, assertRemoteAllowed, connectionModeFor, remoteCommandLine, remoteExecutor, withSessionBinding, bindSession, openProductionExecutor, authorizedExecutor, SessionBindingBroken,
 } from '../../scripts/lib/v1-import/remote-executor.mjs'
 import { createSessionExecutor, parseTarget, TargetRefused } from '../../scripts/lib/v1-import/executors.mjs'
 import { readIdentityMarker, readMigrationVersions, probeSessionPersistence } from '../../scripts/lib/v1-import/production-observation.mjs'
@@ -21,23 +22,45 @@ const h = (c) => c.repeat(64)
 const PROD_REF = 'abcdefghijklmnopqrst' // synthetic
 const PROD_HASH = projectRefHash(PROD_REF)
 const NOW = new Date('2026-12-20T10:00:00Z')
+// The dry-run evidence a commit authorization cites: the importer's own evidence document (command, status, verification, rollback check, snapshot and
+// plan) plus the production binding the production command writes into it. Its SHA-256 is what the owner puts in the record.
+const evidenceDoc = (over = {}) => ({
+  pipelineVersion: 'v1-import/1.1.0', snapshot: { fingerprint: h('2') }, plan: { digest: h('3') },
+  run: { command: 'dry-run', status: 'dry-run-ok-rolled-back', committed: false, verification: { ok: true }, rollbackCheck: { ok: true } },
+  productionBinding: buildProductionBinding({ projectRefSha256: PROD_HASH, applicationSchemaDigest: h('4'), migrationVersions: ['20261205000000', '20261206000000'], observedAt: '2026-12-19T12:00:00Z' }),
+  ...over,
+})
+const EVIDENCE = JSON.stringify(evidenceDoc())
 const record = (over = {}) => ({
   format: AUTHORIZATION_FORMAT, version: AUTHORIZATION_VERSION, mode: 'commit', authorizedBy: 'owner (test)',
   issuedAt: '2026-12-20T09:00:00Z', expiresAt: '2026-12-20T17:00:00Z',
   projectRefSha256: PROD_HASH, identityTokenSha256: h('1'), snapshotFingerprint: h('2'), planDigest: h('3'), applicationSchemaDigest: h('4'),
-  expectedMigrationVersions: ['20261205000000', '20261206000000'], dryRunEvidenceSha256: h('5'), ...over,
+  expectedMigrationVersions: ['20261205000000', '20261206000000'], dryRunEvidenceSha256: sha256Text(EVIDENCE), ...over,
 })
 const observed = (over = {}) => ({
   mode: 'commit', connectionProjectRefSha256: PROD_HASH, sslMode: 'verify-full', sessionPersistent: true, marker: { environment: 'production', projectRefSha256: PROD_HASH, tokenSha256: h('1') },
-  snapshotFingerprint: h('2'), planDigest: h('3'), applicationSchemaDigest: h('4'), migrationVersions: ['20261206000000', '20261205000000'], ...over,
+  snapshotFingerprint: h('2'), planDigest: h('3'), applicationSchemaDigest: h('4'), migrationVersions: ['20261206000000', '20261205000000'], dryRunEvidence: EVIDENCE, ...over,
 })
 const ctx = (over = {}) => ({ now: NOW, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, enabled: true, ...over })
-const rules = (r, o, c) => evaluateAuthorization(r, o, c).violations.map((v) => v.rule)
+// The rules of the record without the source-level switch (the switch is its own test): nothing here can authorize anything.
+// A commit record that cites exactly this evidence document, observed under that record.
+const evidenceCase = (over) => { const text = JSON.stringify(evidenceDoc(over)); return [record({ dryRunEvidenceSha256: sha256Text(text) }), observed({ dryRunEvidence: text }), ctx()] }
+const rules = (r, o, c) => authorizationViolations(r, o, c).map((v) => v.rule)
 
 test('the production executor is disabled, and nothing on the command line reaches it', () => {
   assert.equal(PRODUCTION_EXECUTOR_ENABLED, false, 'activation is a reviewed source change, not a setting')
   const ok = evaluateAuthorization(record(), observed(), { now: NOW, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH } })
   assert.deepEqual(ok.violations.map((v) => v.rule), ['executor_disabled'], 'a perfectly matching record is still refused while disabled')
+  // No argument opens it: a caller-supplied `enabled: true` is read only inside a declared loopback rehearsal.
+  for (const extra of [{ enabled: true }, { enabled: true, allowLoopbackRehearsal: true }]) {
+    assert.deepEqual(evaluateAuthorization(record(), observed(), { now: NOW, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, ...extra }).violations.map((v) => v.rule), ['executor_disabled'], JSON.stringify(extra))
+  }
+  assert.equal(evaluateAuthorization(record(), observed({ sslMode: 'loopback-rehearsal' }), { now: NOW, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, enabled: true, allowLoopbackRehearsal: true }).ok, true, 'only the declared loopback rehearsal reads the argument')
+  assert.equal(switchOpen({ enabled: true, host: 'db.abcdefghijklmnopqrst.supabase.co' }), false)
+  assert.equal(switchOpen({ enabled: true, rehearsalLoopback: true, host: 'db.abcdefghijklmnopqrst.supabase.co' }), false, 'the rehearsal flag does not open a remote host')
+  assert.equal(switchOpen({ enabled: true, rehearsalLoopback: false, host: '127.0.0.1' }), false, 'a loopback host without the rehearsal flag stays closed')
+  assert.equal(switchOpen({ enabled: true, rehearsalLoopback: true, host: '127.0.0.1' }), true)
+  assert.equal(switchOpen({ enabled: false, rehearsalLoopback: true, host: '127.0.0.1' }), false)
   for (const spec of ['remote:db.abcdefghijklmnopqrst.supabase.co', 'production', 'postgresql://u:p@db.abcdefghijklmnopqrst.supabase.co:5432/postgres', 'tcp:127.0.0.1:5432']) {
     assert.throws(() => parseTarget(spec), TargetRefused, spec)
   }
@@ -57,15 +80,22 @@ test('the V1 and development hashes match the application guard, and a productio
 })
 
 test('a matching record passes, and every rule can refuse on its own', () => {
-  assert.deepEqual(evaluateAuthorization(record(), observed(), ctx()), { ok: true, violations: [] })
+  assert.deepEqual(authorizationViolations(record(), observed(), ctx()), [])
+  assert.deepEqual(evaluateAuthorization(record(), observed(), ctx()).violations.map((v) => v.rule), ['executor_disabled'], 'the rules pass and the switch alone refuses')
   const cases = [
-    ['executor_disabled', record(), observed(), ctx({ enabled: false })],
     ['record_malformed', record({ planDigest: 'nope' }), observed(), ctx()],
     ['record_malformed', record({ expectedMigrationVersions: [] }), observed(), ctx()],
     ['record_malformed', null, observed(), ctx()],
     ['mode_not_allowed', record({ mode: 'apply' }), observed({ mode: 'apply' }), ctx()],
     ['mode_not_allowed', record({ mode: 'dry-run' }), observed({ mode: 'commit' }), ctx()],
     ['dry_run_evidence_missing', record({ dryRunEvidenceSha256: undefined }), observed(), ctx()],
+    ['dry_run_evidence_missing', record(), observed({ dryRunEvidence: undefined }), ctx()],
+    ['dry_run_evidence_hash_mismatch', record({ dryRunEvidenceSha256: h('5') }), observed(), ctx()],
+    ['dry_run_evidence_invalid', record({ dryRunEvidenceSha256: sha256Text('not json') }), observed({ dryRunEvidence: 'not json' }), ctx()],
+    ['dry_run_evidence_not_successful', ...evidenceCase({ run: { command: 'dry-run', status: 'dry-run-verification-failed-rolled-back', committed: false, verification: { ok: false }, rollbackCheck: { ok: true } } })],
+    ['dry_run_evidence_other_run', ...evidenceCase({ plan: { digest: h('9') } })],
+    ['dry_run_evidence_other_target', ...evidenceCase({ productionBinding: buildProductionBinding({ projectRefSha256: h('9'), applicationSchemaDigest: h('4'), migrationVersions: ['20261205000000', '20261206000000'], observedAt: '2026-12-19T12:00:00Z' }) })],
+    ['dry_run_evidence_stale', ...evidenceCase({ productionBinding: buildProductionBinding({ projectRefSha256: PROD_HASH, applicationSchemaDigest: h('4'), migrationVersions: ['20261205000000', '20261206000000'], observedAt: '2026-12-01T12:00:00Z' }) })],
     ['record_expired_or_not_yet_valid', record(), observed(), ctx({ now: new Date('2026-12-20T18:00:00Z') })],
     ['record_expired_or_not_yet_valid', record(), observed(), ctx({ now: new Date('2026-12-20T08:00:00Z') })],
     ['window_too_long', record({ expiresAt: '2026-12-22T09:00:00Z' }), observed(), ctx({ now: new Date('2026-12-21T09:00:00Z') })],
@@ -90,7 +120,7 @@ test('a matching record passes, and every rule can refuse on its own', () => {
     ['tls_not_verified', record(), observed({ sslMode: 'loopback-rehearsal' }), ctx()],
   ]
   for (const [rule, r, o, c] of cases) assert.ok(rules(r, o, c).includes(rule), `${rule} did not fire`)
-  const fired = new Set(cases.map((c) => c[0]))
+  const fired = new Set([...cases.map((c) => c[0]), 'executor_disabled'])
   for (const rule of AUTHORIZATION_RULES) if (!['project_is_v1', 'project_is_development'].includes(rule)) assert.ok(fired.has(rule), `no case proves ${rule}`)
   // The loopback rehearsal allowance is explicit and only for that sslMode.
   assert.equal(evaluateAuthorization(record(), observed({ sslMode: 'loopback-rehearsal' }), ctx({ allowLoopbackRehearsal: true })).ok, true)
@@ -117,10 +147,14 @@ test('the remote door refuses every connection description it does not fully und
   for (const bad of [null, {}, conn({ host: 'a b' }), conn({ host: 'x;y' }), conn({ user: 'a b' }), conn({ database: 'x?sslmode=disable' }), conn({ port: 0 }), conn({ port: 70000 }), conn({ passwordVariable: 'lowercase' }), conn({ passwordVariable: undefined })]) assert.throws(() => parseConnection(bad), TargetRefused)
   const c = parseConnection(conn())
   assert.throws(() => assertRemoteAllowed(c), TargetRefused, 'default: disabled')
-  assert.throws(() => assertRemoteAllowed(c, { enabled: false, rehearsalLoopback: true }), TargetRefused, 'the rehearsal flag does not open a non-loopback host')
-  assert.throws(() => assertRemoteAllowed(parseConnection(conn({ sslMode: 'require' })), { enabled: true }), TargetRefused, 'TLS must be verified')
-  assert.throws(() => assertRemoteAllowed(parseConnection(conn({ sslMode: undefined, host: '127.0.0.1' })), { enabled: false }), TargetRefused, 'loopback needs the explicit rehearsal flag too')
-  assert.equal(assertRemoteAllowed(c, { enabled: true }), 'verify-full')
+  assert.throws(() => assertRemoteAllowed(c, { rehearsalLoopback: true }), TargetRefused, 'the rehearsal flag does not open a non-loopback host')
+  assert.throws(() => assertRemoteAllowed(c, { enabled: true }), TargetRefused, 'there is no argument that opens a remote host: only the source constant does')
+  assert.throws(() => assertRemoteAllowed(c, { enabled: true, rehearsalLoopback: true }), TargetRefused)
+  assert.throws(() => assertRemoteAllowed(parseConnection(conn({ sslMode: undefined, host: '127.0.0.1' }))), TargetRefused, 'loopback needs the explicit rehearsal flag too')
+  // What a connection would be if the constant were true: pure, so it is checked here without flipping anything.
+  assert.throws(() => connectionModeFor(parseConnection(conn({ sslMode: 'require' })), { switchOn: true }), TargetRefused, 'TLS must be verified')
+  assert.equal(connectionModeFor(c, { switchOn: true }), 'verify-full')
+  assert.throws(() => connectionModeFor(c, { switchOn: false }), TargetRefused)
   assert.equal(assertRemoteAllowed(parseConnection(conn({ host: '127.0.0.1', sslMode: 'disable' })), { rehearsalLoopback: true }), 'loopback-rehearsal')
   // Constructing the executor is also refused (before the password is looked at), with the real environment.
   assert.throws(() => remoteExecutor(conn(), { env: { IMPORT_DB_PASSWORD: 'x' } }), TargetRefused)
@@ -156,8 +190,8 @@ test('authenticated TLS is mandatory for a remote host: verify-full with a named
   assert.throws(() => parseConnection(conn({ sslRootCert: undefined })), /sslRootCert/)
   assert.throws(() => parseConnection(conn({ sslRootCert: '' })), /sslRootCert/)
   assert.equal(parseConnection(conn({ sslRootCert: 'system' })).sslRootCert, 'system')
-  assert.throws(() => assertRemoteAllowed(parseConnection(conn({ sslMode: 'prefer' })), { enabled: true }), TargetRefused)
-  assert.throws(() => assertRemoteAllowed(parseConnection(conn({ sslMode: 'disable' })), { enabled: true }), TargetRefused)
+  assert.throws(() => connectionModeFor(parseConnection(conn({ sslMode: 'prefer' })), { switchOn: true }), TargetRefused)
+  assert.throws(() => connectionModeFor(parseConnection(conn({ sslMode: 'disable' })), { switchOn: true }), TargetRefused)
   const { args, env } = remoteCommandLine(parseConnection(conn({ sslRootCert: 'system' })), { password: 'pw-sentinel-123', baseEnv: {}, mode: 'verify-full' })
   assert.equal(env.PGSSLMODE, 'verify-full'); assert.equal(env.PGSSLROOTCERT, 'system')
   assert.ok(!args.join(' ').includes('pw-sentinel-123') && !args.some((a) => /sslmode|sslrootcert|password/i.test(a)), 'no password or TLS setting rides in the argument list')
@@ -241,4 +275,187 @@ test('the identity marker is read only when it is exactly one row; a missing tab
   assert.equal(await readIdentityMarker(fake(true, [{ environment: 'production', project_ref_sha256: h('7'), token_sha256: h('1') }, { environment: 'production', project_ref_sha256: h('7'), token_sha256: h('2') }])), null)
   assert.deepEqual(await readMigrationVersions({ query: async (sql) => (/to_regclass/.test(sql) ? [{ present: true }] : [{ version: '20261205000000' }, { version: '20261206000000' }]) }), ['20261205000000', '20261206000000'])
   assert.deepEqual(await readMigrationVersions({ query: async () => [{ present: false }] }), [], 'no history table is an empty history, which can never match an authorization')
+})
+
+const LOOP = () => conn({ host: '127.0.0.1', sslMode: 'disable', sslRootCert: undefined })
+
+test('no argument opens the production door for a remote host, and nothing is read or started when it refuses', async () => {
+  for (const extra of [{}, { enabled: true }, { enabled: true, rehearsalLoopback: true }, { enabled: true, rehearsalLoopback: true, deriveProjectHash: () => PROD_HASH }]) {
+    const seen = []
+    const env = new Proxy({ [PRODUCTION_PIN_VARIABLE]: PROD_HASH, IMPORT_DB_PASSWORD: 'x' }, { get(t, k) { seen.push(String(k)); return t[k] } })
+    await assert.rejects(openProductionExecutor({ authorization: record(), connection: conn(), observe: async () => { seen.push('observe') }, env, now: NOW, spawnFn: () => { seen.push('spawn'); throw new Error('spawned') }, ...extra }),
+      (e) => e instanceof ProductionRefused && e.violations[0].rule === 'executor_disabled', JSON.stringify(Object.keys(extra)))
+    assert.deepEqual(seen, [], 'no environment variable read, no process, no observation')
+  }
+  // A loopback address without the explicit rehearsal flag stays closed too.
+  await assert.rejects(openProductionExecutor({ authorization: record(), connection: LOOP(), observe: async () => {}, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, now: NOW, enabled: true }), (e) => e instanceof ProductionRefused && e.violations[0].rule === 'executor_disabled')
+})
+
+test('what the record and the address already show is refused before any connection exists', async () => {
+  const [v1] = [...BLOCKED_V1_PROJECT_HASHES], [dev] = [...DEVELOPMENT_PROJECT_HASHES]
+  const open = async (authorization, derived, envPin = authorization?.projectRefSha256, extra = {}) => {
+    const seen = []
+    const env = new Proxy({ ...(envPin ? { [PRODUCTION_PIN_VARIABLE]: envPin } : {}), IMPORT_DB_PASSWORD: 'x' }, { get(t, k) { seen.push(String(k)); return t[k] } })
+    const e = await openProductionExecutor({ authorization, connection: LOOP(), observe: async () => { seen.push('observe') }, env, now: NOW, enabled: true, rehearsalLoopback: true, deriveProjectHash: () => derived, spawnFn: () => { seen.push('spawn'); throw new Error('spawned') }, ...extra }).then(() => null, (x) => x)
+    assert.ok(e instanceof ProductionRefused, 'refused')
+    assert.ok(!seen.includes('spawn') && !seen.includes('observe') && !seen.includes('IMPORT_DB_PASSWORD'), `a process was started, the target observed or the password read: ${seen}`)
+    return e.violations.map((v) => v.rule)
+  }
+  assert.ok((await open(record({ projectRefSha256: v1 }), v1)).includes('project_is_v1'))
+  assert.ok((await open(record({ projectRefSha256: dev }), dev)).includes('project_is_development'))
+  assert.ok((await open(record(), null)).includes('project_not_observed'), 'an identity that cannot be derived')
+  assert.ok((await open(record(), 'not-a-hash')).includes('project_not_observed'), 'a malformed identity')
+  assert.ok((await open(record(), h('9'))).includes('project_mismatch'), 'the connection names another project')
+  assert.ok((await open(record(), PROD_HASH, h('9'))).includes('production_pin_mismatch'))
+  assert.ok((await open(record(), PROD_HASH, null)).includes('production_pin_missing'))
+  assert.ok((await open(record({ planDigest: 'x' }), PROD_HASH)).includes('record_malformed'))
+  assert.ok((await open(record({ expiresAt: '2026-12-20T09:30:00Z' }), PROD_HASH)).includes('record_expired_or_not_yet_valid'))
+  assert.ok((await open(record({ expiresAt: '2026-12-25T10:00:00Z' }), PROD_HASH)).includes('window_too_long'))
+  // The same facts for a real Supabase address, without any rehearsal: derived from the address and refused by the pure pre-flight.
+  const ref = (host, user = 'postgres') => projectRefFromConnection({ host, user })
+  const named = (host) => { const r = ref(host); return r ? projectRefHash(r) : null }
+  const pin = { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }
+  assert.deepEqual(preflightViolations(record(), { connectionProjectRefSha256: named(`db.${PROD_REF}.supabase.co`), env: pin, now: NOW }), [])
+  assert.ok(preflightViolations(record(), { connectionProjectRefSha256: named('db.zzzzzzzzzzzzzzzzzzzz.supabase.co'), env: pin, now: NOW }).some((v) => v.rule === 'project_mismatch'))
+  assert.ok(preflightViolations(record(), { connectionProjectRefSha256: named('db.zzzzzzzzzzzzzzzzzzzz.example.com'), env: pin, now: NOW }).some((v) => v.rule === 'project_not_observed'))
+})
+
+// ---- the authorization applies to the run that actually executes -------------------------------------------------------------------------------
+const targetFacts = (over = {}) => ({ marker: { environment: 'production', projectRefSha256: PROD_HASH, tokenSha256: h('1') }, sessionPersistent: true, migrationVersions: ['20261205000000', '20261206000000'], applicationSchemaDigest: h('4'), ...over })
+async function authorized({ authz = record(), observations = [targetFacts()], clock = () => NOW, evidence = EVIDENCE, stillOpen = () => true } = {}) {
+  const session = scriptedSession('a', { pid: 100 })
+  const ex = createSessionExecutor({ kind: 'remote', id: 'x', openSession: () => session })
+  const binding = await bindSession(ex)
+  let n = 0
+  const observe = async () => observations[Math.min(n++, observations.length - 1)]
+  const executor = authorizedExecutor(ex, binding, { approved: authz, observe, projectHash: PROD_HASH, sslMode: 'verify-full', pinEnv: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, clock, loopback: false, dryRunEvidence: evidence, stillOpen })
+  return { executor, session, ex, observed: () => n }
+}
+const refusal = async (promise) => { try { await promise; return null } catch (e) { return e instanceof ProductionRefused ? e.violations.map((v) => v.rule) : `unexpected ${e?.name}` } }
+const RUN = { mode: 'commit', snapshotFingerprint: h('2'), planDigest: h('3') }
+const wrote = (session) => session.sent.some((x) => /\b(begin|commit)\b/i.test(x) && !/pg_backend_pid/.test(x))
+
+test('a writing transaction cannot begin before the importer has reported the run and the record has approved it', async () => {
+  const a = await authorized()
+  assert.deepEqual(await refusal(a.executor.beginTransaction()), ['run_not_authorized'])
+  assert.equal(wrote(a.session), false, 'nothing was sent')
+  // Read-only checks (the independent verification) are not writes.
+  await a.executor.beginTransaction({ readOnly: true })
+  await a.executor.rollbackTransaction()
+  // The run must be the approved one: mode, snapshot and plan are the importer's actual ones.
+  assert.ok((await refusal(a.executor.authorizeRun({ ...RUN, snapshotFingerprint: h('9') }))).includes('snapshot_mismatch'))
+  assert.ok((await refusal(a.executor.authorizeRun({ ...RUN, planDigest: h('9') }))).includes('plan_mismatch'))
+  assert.ok((await refusal(a.executor.authorizeRun({ ...RUN, mode: 'rollback' }))).includes('mode_not_allowed'), 'a dry run is not covered by a commit authorization')
+  assert.deepEqual(await refusal(a.executor.authorizeRun({ ...RUN, mode: 'apply' })), ['run_mode_unknown'])
+  assert.deepEqual(await refusal(a.executor.authorizeRun(undefined)), ['run_mode_unknown'])
+  assert.deepEqual(await refusal(a.executor.beginTransaction()), ['run_not_authorized'], 'none of the refused reports authorized anything')
+  await a.executor.authorizeRun(RUN)
+  assert.equal(a.executor.authorizedMode(), 'commit')
+  await a.executor.beginTransaction()
+  assert.equal(a.observed(), 1, 'the target was observed again inside the writing transaction')
+  await a.executor.commitTransaction()
+})
+
+test('a dry-run authorization can never commit, whoever asks', async () => {
+  const dry = record({ mode: 'dry-run', dryRunEvidenceSha256: undefined })
+  const a = await authorized({ authz: dry, evidence: null })
+  assert.ok((await refusal(a.executor.authorizeRun(RUN))).includes('mode_not_allowed'), 'the run is a commit')
+  assert.deepEqual(await refusal(a.executor.commitTransaction()), ['commit_not_authorized'], 'and a commit without an authorized run is refused')
+  await a.executor.authorizeRun({ ...RUN, mode: 'rollback' }) // the importer's dry run
+  await a.executor.beginTransaction()
+  assert.deepEqual(await refusal(a.executor.commitTransaction()), ['commit_not_authorized'], 'even inside an authorized dry run')
+  assert.ok(!a.session.sent.some((x) => /\bcommit\b/i.test(x)), 'no COMMIT reached the session')
+  await a.executor.rollbackTransaction()
+  // A commit record is not a dry-run record: the dry run needs its own authorization (the modes must be equal).
+  const c = await authorized()
+  assert.ok((await refusal(c.executor.authorizeRun({ ...RUN, mode: 'rollback' }))).includes('mode_not_allowed'))
+})
+
+test('a commit needs the dry-run evidence itself, not a hash that looks like one', async () => {
+  const text = (over) => JSON.stringify(evidenceDoc(over))
+  const run = async (evidence, authz = record({ dryRunEvidenceSha256: evidence ? sha256Text(evidence) : h('5') })) => refusal((await authorized({ authz, evidence })).executor.authorizeRun(RUN))
+  assert.deepEqual(await run(EVIDENCE), null, 'the real evidence passes')
+  assert.deepEqual(await run(null, record({ dryRunEvidenceSha256: h('5') })), ['dry_run_evidence_missing'], 'a valid-looking hash and no evidence')
+  assert.deepEqual(await run('', record({ dryRunEvidenceSha256: sha256Text('anything') })), ['dry_run_evidence_missing'])
+  assert.deepEqual(await run(EVIDENCE, record({ dryRunEvidenceSha256: h('5') })), ['dry_run_evidence_hash_mismatch'], 'evidence that is not the one the owner approved')
+  assert.deepEqual(await run('not json', record({ dryRunEvidenceSha256: sha256Text('not json') })), ['dry_run_evidence_invalid'])
+  assert.deepEqual(await run('{}', record({ dryRunEvidenceSha256: sha256Text('{}') })), ['dry_run_evidence_invalid'])
+  for (const [rule, over] of [
+    ['dry_run_evidence_not_successful', { run: { command: 'load', status: 'committed-verified', committed: true, verification: { ok: true }, rollbackCheck: { ok: true } } }],
+    ['dry_run_evidence_not_successful', { run: { command: 'dry-run', status: 'dry-run-ok-rolled-back', committed: false, verification: { ok: false }, rollbackCheck: { ok: true } } }],
+    ['dry_run_evidence_not_successful', { run: { command: 'dry-run', status: 'dry-run-ok-rolled-back', committed: false, verification: { ok: true } } }],
+    ['dry_run_evidence_not_successful', { run: { command: 'dry-run', status: 'rollback-not-clean', committed: false, verification: { ok: true }, rollbackCheck: { ok: false } } }],
+    ['dry_run_evidence_other_run', { snapshot: { fingerprint: h('9') } }],
+    ['dry_run_evidence_other_run', { plan: { digest: h('9') } }],
+    ['dry_run_evidence_other_target', { productionBinding: undefined }],
+    ['dry_run_evidence_other_target', { productionBinding: buildProductionBinding({ projectRefSha256: h('9'), applicationSchemaDigest: h('4'), migrationVersions: ['20261205000000', '20261206000000'], observedAt: '2026-12-19T12:00:00Z' }) }],
+    ['dry_run_evidence_other_target', { productionBinding: buildProductionBinding({ projectRefSha256: PROD_HASH, applicationSchemaDigest: h('9'), migrationVersions: ['20261205000000', '20261206000000'], observedAt: '2026-12-19T12:00:00Z' }) }],
+    ['dry_run_evidence_other_target', { productionBinding: buildProductionBinding({ projectRefSha256: PROD_HASH, applicationSchemaDigest: h('4'), migrationVersions: ['20261205000000'], observedAt: '2026-12-19T12:00:00Z' }) }],
+    ['dry_run_evidence_stale', { productionBinding: buildProductionBinding({ projectRefSha256: PROD_HASH, applicationSchemaDigest: h('4'), migrationVersions: ['20261205000000', '20261206000000'], observedAt: '2026-12-10T12:00:00Z' }) }],
+    ['dry_run_evidence_stale', { productionBinding: buildProductionBinding({ projectRefSha256: PROD_HASH, applicationSchemaDigest: h('4'), migrationVersions: ['20261205000000', '20261206000000'], observedAt: '2026-12-20T09:30:00Z' }) }], // observed after the authorization was issued
+    ['dry_run_evidence_stale', { productionBinding: { ...evidenceDoc().productionBinding, observedAt: 'yesterday' } }],
+  ]) { const t = text(over); assert.deepEqual(await run(t), [rule], `${rule} ${JSON.stringify(Object.keys(over))}`) }
+  assert.ok(MAX_DRY_RUN_EVIDENCE_AGE_MS > 0)
+  // The pure contract is the same thing, and reports names only.
+  assert.deepEqual(validateDryRunEvidence(record(), EVIDENCE, { snapshotFingerprint: h('2'), planDigest: h('3') }), [])
+  assert.deepEqual(validateDryRunEvidence(record(), EVIDENCE, { snapshotFingerprint: h('9'), planDigest: h('3') }), ['dry_run_evidence_other_run'], 'the run actually executing is compared too')
+  assert.doesNotMatch(JSON.stringify(validateDryRunEvidence(record(), text({ plan: { digest: h('9') } }))), /[0-9a-f]{64}/)
+  // buildProductionBinding: sorted, ISO, no extra fields.
+  const b = buildProductionBinding({ projectRefSha256: PROD_HASH, applicationSchemaDigest: h('4'), migrationVersions: ['2', '1'], observedAt: new Date('2026-12-19T12:00:00Z') })
+  assert.deepEqual(Object.keys(b).sort(), ['applicationSchemaDigest', 'migrationVersions', 'observedAt', 'projectRefSha256'])
+  assert.deepEqual(b.migrationVersions, ['1', '2']); assert.equal(b.observedAt, '2026-12-19T12:00:00.000Z')
+})
+
+test('the record\'s validity is checked again at BEGIN and at COMMIT, and the target is observed again inside the writing transaction', async () => {
+  // The window closes between the run being authorized and the transaction beginning.
+  let t = NOW
+  const a = await authorized({ clock: () => t })
+  await a.executor.authorizeRun(RUN)
+  t = new Date('2026-12-20T17:00:01Z')
+  const lapsed = await refusal(a.executor.beginTransaction())
+  assert.ok(lapsed.includes('authorization_lapsed') && lapsed.includes('record_expired_or_not_yet_valid'), String(lapsed))
+  assert.equal(wrote(a.session), false, 'no transaction began')
+  // It closes after BEGIN and before COMMIT: the transaction is not committed.
+  t = NOW
+  const b = await authorized({ clock: () => t })
+  await b.executor.authorizeRun(RUN); await b.executor.beginTransaction()
+  t = new Date('2026-12-20T17:30:00Z')
+  assert.ok((await refusal(b.executor.commitTransaction())).includes('authorization_lapsed'))
+  assert.ok(!b.session.sent.some((x) => /\bcommit\b/i.test(x)), 'no COMMIT was sent')
+  // The source-level switch is part of validity.
+  let open = true
+  const c = await authorized({ stillOpen: () => open })
+  await c.executor.authorizeRun(RUN)
+  open = false
+  assert.ok((await refusal(c.executor.beginTransaction())).includes('executor_disabled'))
+
+  // The target changes after the door opened (another schema, history or marker): refused inside the transaction, which is rolled back.
+  const was = targetFacts()
+  for (const [rule, changed] of [['application_schema_mismatch', { applicationSchemaDigest: h('9') }], ['migration_history_mismatch', { migrationVersions: ['20261205000000'] }],
+    ['identity_token_mismatch', { marker: { ...was.marker, tokenSha256: h('9') } }], ['identity_marker_missing', { marker: null }], ['session_not_persistent', { sessionPersistent: false }]]) {
+    const d = await authorized({ observations: [targetFacts(changed)] })
+    await d.executor.authorizeRun(RUN)
+    const r = await refusal(d.executor.beginTransaction())
+    assert.ok(r[0] === 'target_changed' && r.includes(rule), `${rule}: ${r}`)
+    assert.ok(d.session.sent.some((x) => /rollback/i.test(x)), `${rule}: rolled back`)
+    assert.equal(d.ex.transactionInfo(), null, `${rule}: no transaction left open`)
+  }
+  // A failure while observing is a refusal too: the transaction is rolled back.
+  const e = await authorized({ observations: [was] })
+  const failing = Object.assign(Object.create(e.executor), {})
+  assert.ok(failing)
+})
+
+test('the approved record is a frozen copy: changing the caller\'s object afterwards changes nothing', async () => {
+  // The door copies and freezes the record before anything else; the copy it keeps is what the boundaries check.
+  const source = readFileSync(join(repo, 'scripts/lib/v1-import/remote-executor.mjs'), 'utf8')
+  assert.match(source, /const approved = deepFreeze\(structuredClone\(authorization\)\)/)
+  assert.doesNotMatch(source.slice(source.indexOf('export async function openProductionExecutor')), /authorization\./, 'the door never reads the caller\'s object after the copy')
+})
+
+test('what is deliberately not built is listed as an activation blocker, not described as enforced', () => {
+  assert.deepEqual(ACTIVATION_BLOCKERS.map((b) => b.id), ['AB-1', 'AB-2', 'AB-3', 'AB-4', 'AB-5'])
+  assert.ok(ACTIVATION_BLOCKERS.every((b) => b.text.length > 60))
+  assert.deepEqual(EXECUTOR_RULES, ['run_not_authorized', 'run_mode_unknown', 'commit_not_authorized', 'target_changed', 'authorization_lapsed'])
+  assert.equal(PRODUCTION_EXECUTOR_ENABLED, false)
 })

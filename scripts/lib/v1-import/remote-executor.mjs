@@ -6,7 +6,7 @@
 // library whose activation is a reviewed source change (production-authorization.mjs). Local tests drive it over the loopback
 // interface of an isolated PostgreSQL 17 stack with `rehearsalLoopback: true`, which is honoured for loopback hosts only.
 import { createSessionExecutor, startPsqlSession, TargetRefused, SessionLost, dockerBackendEnded } from './executors.mjs'
-import { PRODUCTION_EXECUTOR_ENABLED, ProductionRefused, assertAuthorized, evaluateAuthorization, isLoopbackHost, projectRefFromConnection, projectRefHash, PRODUCTION_PIN_VARIABLE } from './production-authorization.mjs'
+import { PRODUCTION_EXECUTOR_ENABLED, ProductionRefused, evaluateAuthorization, isLoopbackHost, projectRefFromConnection, projectRefHash, PRODUCTION_PIN_VARIABLE, switchOpen, preflightViolations, targetAuthorizationViolations, runAuthorizationViolations, validityViolations } from './production-authorization.mjs'
 
 export class SessionBindingBroken extends Error {
   constructor() { super('The transaction is not running in the session that was identity-verified; it was rolled back and nothing was written.'); this.name = 'SessionBindingBroken' }
@@ -36,12 +36,20 @@ export function parseConnection(c) {
   return { host: String(c.host), port, user: String(c.user), database: String(c.database), passwordVariable: c.passwordVariable, sslMode, sslRootCert: c.sslRootCert ?? null }
 }
 
-/** The one place the remote door decides whether a session may be opened at all. */
-export function assertRemoteAllowed(conn, { enabled = PRODUCTION_EXECUTOR_ENABLED, rehearsalLoopback = false } = {}) {
+/** What a connection may be, given whether the source-level switch is open. Pure; the switch itself is decided in assertRemoteAllowed. */
+export function connectionModeFor(conn, { switchOn, rehearsalLoopback = false }) {
   if (rehearsalLoopback === true && isLoopbackHost(conn.host)) return 'loopback-rehearsal'
-  if (enabled !== true) throw new TargetRefused('The remote executor is disabled. A non-local target needs the owner-approved activation of the production executor (WP-10).')
+  if (switchOn !== true) throw new TargetRefused('The remote executor is disabled. A non-local target needs the owner-approved activation of the production executor (WP-10).')
   if (conn.sslMode !== 'verify-full') throw new TargetRefused('A remote connection requires sslmode verify-full.')
   return 'verify-full'
+}
+
+/**
+ * The one place the remote door decides whether a session may be opened at all. Only the constant PRODUCTION_EXECUTOR_ENABLED opens a
+ * non-loopback host: there is no `enabled` argument to pass, and the loopback rehearsal flag is honoured for loopback addresses only.
+ */
+export function assertRemoteAllowed(conn, { rehearsalLoopback = false } = {}) {
+  return connectionModeFor(conn, { switchOn: PRODUCTION_EXECUTOR_ENABLED, rehearsalLoopback })
 }
 
 /** psql arguments and a minimal, explicit environment: nothing is inherited, so no PG* variable of the caller can redirect the session. */
@@ -58,13 +66,13 @@ export function remoteCommandLine(conn, { password, baseEnv = process.env, mode 
  * An executor over a remote PostgreSQL. `env` is where the password variable is read (the caller's environment); the value is passed
  * to the psql child only and never stored on the executor, printed or put in an error.
  */
-export function remoteExecutor(connection, { enabled = PRODUCTION_EXECUTOR_ENABLED, rehearsalLoopback = false, env = process.env, psqlCommand = 'psql', spawnFn } = {}) {
+export function remoteExecutor(connection, { rehearsalLoopback = false, env = process.env, psqlCommand = 'psql', spawnFn } = {}) {
   const conn = parseConnection(connection)
-  const mode = assertRemoteAllowed(conn, { enabled, rehearsalLoopback })
+  const mode = assertRemoteAllowed(conn, { rehearsalLoopback })
   if (!env[conn.passwordVariable]) throw new TargetRefused(`The environment variable ${conn.passwordVariable} is not set.`)
   const executor = createSessionExecutor({
     kind: 'remote', id: `remote:${projectRefHash(`${conn.host}:${conn.port}/${conn.database}`).slice(0, 12)}`, acceptedMajors: [17],
-    beforeOpen: () => { assertRemoteAllowed(conn, { enabled, rehearsalLoopback }) },
+    beforeOpen: () => { assertRemoteAllowed(conn, { rehearsalLoopback }) },
     openSession: () => {
       const { args, env: childEnv } = remoteCommandLine(conn, { password: env[conn.passwordVariable], mode })
       return startPsqlSession(psqlCommand, args, { env: childEnv, ...(spawnFn ? { spawnFn } : {}) })
@@ -108,27 +116,100 @@ export function withSessionBinding(executor, binding) {
 
 /**
  * The production door. Order matters and is part of the safety design:
- *   1. refuse while disabled, before anything is read or opened (no password read, no process started);
- *   2. open ONE session, bind it, observe the target through it;
- *   3. evaluate the owner's authorization against what was observed; any violation closes the session and throws;
- *   4. return the executor bound to that session, so the transaction cannot run anywhere else.
- * `observe(executor)` reads the facts the run depends on (marker, migration history, application schema digest, snapshot and plan
- * digests, mode) through that same executor.
+ *   1. refuse while the source-level switch is closed, before anything is read or opened (no password read, no process started). A caller's
+ *      `enabled` is honoured ONLY for a loopback host in a declared rehearsal; for any other host the constant decides, so no argument opens it;
+ *   2. refuse what the record, the clock, the owner's pin and the connection ADDRESS already show (V1, development, an unrecognised or
+ *      different project, an expired or malformed record) before any connection exists;
+ *   3. open ONE session, bind it, observe the target through it, and evaluate the record against what was observed;
+ *   4. return an executor that is bound to that session AND to this authorization: it writes nothing until `authorizeRun` has checked the run's
+ *      actual mode, snapshot, plan and (for a commit) dry-run evidence; at every writing boundary it re-checks the record's validity and the
+ *      target; a dry-run authorization can never commit.
+ * `observe(executor)` reads the TARGET facts through that same executor (marker, migration history, application schema digest, session persistence);
+ * the run's own facts arrive from the importer through `authorizeRun`, never from the caller of the door.
  */
-export async function openProductionExecutor({ authorization, connection, observe, env = process.env, now = new Date(), enabled = PRODUCTION_EXECUTOR_ENABLED, rehearsalLoopback = false, psqlCommand, spawnFn, deriveProjectHash }) {
-  if (enabled !== true) throw new ProductionRefused([{ rule: 'executor_disabled' }])
+export async function openProductionExecutor({ authorization, connection, observe, dryRunEvidence = null, env = process.env, now = () => new Date(), enabled = false, rehearsalLoopback = false, psqlCommand, spawnFn, deriveProjectHash }) {
   const conn = parseConnection(connection)
-  const projectHash = deriveProjectHash ? deriveProjectHash(conn) : (() => { const ref = projectRefFromConnection(conn); return ref ? projectRefHash(ref) : null })()
-  const executor = remoteExecutor(connection, { enabled, rehearsalLoopback, env, ...(psqlCommand ? { psqlCommand } : {}), ...(spawnFn ? { spawnFn } : {}) })
+  if (!switchOpen({ enabled, rehearsalLoopback, host: conn.host })) throw new ProductionRefused([{ rule: 'executor_disabled' }])
+  const loopback = rehearsalLoopback === true && isLoopbackHost(conn.host)
+  const clock = typeof now === 'function' ? now : () => (now instanceof Date ? now : new Date())
+  const pinEnv = { [PRODUCTION_PIN_VARIABLE]: env[PRODUCTION_PIN_VARIABLE] }
+  // What was approved is fixed now: a caller that keeps a reference cannot widen the window or change a digest afterwards.
+  const approved = deepFreeze(structuredClone(authorization))
+  // The address names a project (or does not); a loopback rehearsal may name one itself. Everything the record and the address already settle is
+  // settled here, before the password variable is read and before any process exists.
+  const projectHash = loopback && deriveProjectHash ? deriveProjectHash(conn) : (() => { const ref = projectRefFromConnection(conn); return ref ? projectRefHash(ref) : null })()
+  const early = preflightViolations(approved, { connectionProjectRefSha256: projectHash, env: pinEnv, now: clock() })
+  if (early.length) throw new ProductionRefused(early)
+
+  const executor = remoteExecutor(connection, { rehearsalLoopback: loopback, env, ...(psqlCommand ? { psqlCommand } : {}), ...(spawnFn ? { spawnFn } : {}) })
   try {
     const binding = await bindSession(executor)
     const seen = await observe(executor)
-    assertAuthorized(authorization, { ...seen, connectionProjectRefSha256: projectHash, sslMode: executor.connectionMode }, { now, env: { [PRODUCTION_PIN_VARIABLE]: env[PRODUCTION_PIN_VARIABLE] }, enabled, allowLoopbackRehearsal: rehearsalLoopback })
-    return withSessionBinding(executor, binding)
+    const sslMode = executor.connectionMode
+    const first = targetAuthorizationViolations(approved, { ...seen, connectionProjectRefSha256: projectHash, sslMode }, { now: clock(), env: pinEnv, allowLoopbackRehearsal: loopback })
+    if (first.length) throw new ProductionRefused(first)
+    return authorizedExecutor(executor, binding, { approved, observe, projectHash, sslMode, pinEnv, clock, loopback, dryRunEvidence, stillOpen: () => switchOpen({ enabled, rehearsalLoopback, host: conn.host }) })
   } catch (error) {
     try { await executor.close() } catch { /* nothing more to do */ }
     throw error
   }
+}
+
+function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); for (const v of Object.values(value)) deepFreeze(v) }
+  return value
+}
+
+/**
+ * The executor handed to the importer. On top of the session binding:
+ *   - `authorizeRun` (called by runLoad before anything is read or written) checks the ACTUAL run against the record: the mode (the importer's
+ *     "rollback" is a dry run), the snapshot fingerprint, the plan digest and, for a commit, the dry-run evidence. A writing transaction cannot
+ *     begin before it has passed;
+ *   - at BEGIN of a writing transaction the record's validity (switch, time window) is checked again, the session binding is verified, and the target
+ *     is observed again INSIDE the transaction and compared with the record: marker, application schema and migration history must still be what the
+ *     owner approved (rule target_changed);
+ *   - COMMIT is refused unless the authorized run is a commit under a commit authorization, and the window is still open. A dry-run authorization
+ *     therefore cannot commit, whatever calls it. The importer's own rollback path then ends the transaction.
+ * Read-only transactions (the independent checks) are not writes and are not held to this.
+ * Exported for the library tests, which drive it over scripted sessions; nothing on the command line imports this module. `stillOpen` is the
+ * door's own switch check, passed in by the door.
+ */
+export function authorizedExecutor(executor, binding, { approved, observe, projectHash, sslMode, pinEnv, clock, loopback, dryRunEvidence, stillOpen }) {
+  const bound = withSessionBinding(executor, binding)
+  let run = null
+  const lapsed = () => [...(stillOpen() ? [] : [{ rule: 'executor_disabled' }]), ...validityViolations(approved, clock())]
+  return Object.assign(Object.create(bound), {
+    async authorizeRun(facts) {
+      const mode = facts?.mode === 'commit' ? 'commit' : facts?.mode === 'rollback' ? 'dry-run' : null
+      if (!mode) throw new ProductionRefused([{ rule: 'run_mode_unknown' }])
+      const violations = [...lapsed(), ...runAuthorizationViolations(approved, { mode, snapshotFingerprint: facts.snapshotFingerprint, planDigest: facts.planDigest, dryRunEvidence }, { now: clock() })]
+      const unique = violations.filter((v, i) => violations.findIndex((x) => x.rule === v.rule) === i)
+      if (unique.length) throw new ProductionRefused(unique)
+      run = { mode }
+    },
+    async beginTransaction(options) {
+      if (options?.readOnly) return bound.beginTransaction(options)
+      if (!run) throw new ProductionRefused([{ rule: 'run_not_authorized' }])
+      const gone = lapsed()
+      if (gone.length) throw new ProductionRefused([{ rule: 'authorization_lapsed' }, ...gone])
+      await bound.beginTransaction(options) // verifies the session binding, rolls back on a mismatch
+      try {
+        const seen = await observe(executor)
+        const again = targetAuthorizationViolations(approved, { ...seen, connectionProjectRefSha256: projectHash, sslMode }, { now: clock(), env: pinEnv, allowLoopbackRehearsal: loopback })
+        if (again.length) throw new ProductionRefused([{ rule: 'target_changed' }, ...again])
+      } catch (error) {
+        await executor.rollbackTransaction().catch(() => 'session-lost')
+        throw error
+      }
+    },
+    async commitTransaction() {
+      if (!run || run.mode !== 'commit' || approved.mode !== 'commit') throw new ProductionRefused([{ rule: 'commit_not_authorized' }])
+      const gone = lapsed()
+      if (gone.length) throw new ProductionRefused([{ rule: 'authorization_lapsed' }, ...gone])
+      return executor.commitTransaction()
+    },
+    authorizedMode: () => run?.mode ?? null,
+  })
 }
 
 export { evaluateAuthorization }

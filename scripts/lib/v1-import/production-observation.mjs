@@ -49,10 +49,12 @@ export async function readApplicationSchemaDigest(executor, { sql = readFileSync
   }
 }
 
-/** Everything the authorization is compared with, in one call, in one session. */
-export async function observeTarget(executor, { mode, snapshotFingerprint, planDigest }) {
+/**
+ * Everything about the TARGET the authorization is compared with, in one call, in one session. The run's own facts (mode, snapshot, plan, dry-run
+ * evidence) are not read here and cannot be supplied by the caller of the door: the importer reports them when it starts (authorizeRun).
+ */
+export async function observeTarget(executor) {
   return {
-    mode, snapshotFingerprint, planDigest,
     marker: await readIdentityMarker(executor),
     sessionPersistent: await probeSessionPersistence(executor),
     migrationVersions: await readMigrationVersions(executor),

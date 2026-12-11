@@ -103,6 +103,9 @@ export async function runLoad(built, executor, { mode = 'rollback', expectTarget
   if (!['commit', 'rollback'].includes(mode)) throw new Error('mode must be commit or rollback')
   const { snapshot, plan } = built
   const sourceEnums = snapshot.schema.enums
+  // An executor that carries an authorization (the production door) must approve THIS run (its mode, snapshot and plan) before anything is read from
+  // or written to the target. The importer does not know what an authorization is: it only reports what it is about to do.
+  if (typeof executor.authorizeRun === 'function') await executor.authorizeRun({ mode, snapshotFingerprint: snapshot.snapshotFingerprint, planDigest: plan.digest })
   const preflight = await preflightTarget(executor, { expectTargetId, sourceEnums })
   if (!preflight.ok) throw new StopRun('preflight', preflight.errors)
   if (beforeTransaction) await beforeTransaction(executor)
