@@ -21,9 +21,11 @@
 .member-row-cell { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .member-row-label { color: var(--muted-foreground); }
 .member-table-head { display: none; }
+.member-row-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+@container settings-admin (min-width: 46rem) { .member-row-actions { grid-column: auto; } }
 @container settings-admin (min-width: 46rem) {
   .member-table-head, .member-row {
-    grid-template-columns: minmax(12rem, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(12rem, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1fr) var(--action-control-size);
     gap: 12px; align-items: center;
   }
   .member-table-head {

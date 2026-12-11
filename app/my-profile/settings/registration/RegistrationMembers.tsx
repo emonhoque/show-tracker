@@ -1,20 +1,23 @@
 'use client'
 
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { registrationTabHref } from '@/lib/settings-sections'
 import { useActionState, useState, startTransition } from 'react'
-import { Search } from 'lucide-react'
+import { MoreHorizontal, Search, UserMinus } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useToast } from '@/components/ui/toast'
 import { SearchField } from '@/components/ui/search-field'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { matchesSearch } from '@/lib/search'
 import type { MemberPage } from './members.server'
 import { loadMembersForSearch } from './actions'
+import { RemoveMemberDialog, type RemovalTarget } from './RemoveMemberDialog'
 import { formatAdminDate, formatAdminTimestamp } from '@/lib/admin-time'
 import '@/app/my-profile/invitations/admin/invitations-admin.css'
 
@@ -42,6 +45,10 @@ export function RegistrationMembers({ list, page, pageSize }: {
   pageSize: number
 }) {
   const search = useSearchParams()
+  const router = useRouter()
+  const { showToast } = useToast()
+  const [removal, setRemoval] = useState<RemovalTarget | null>(null)
+  const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set())
   const [query, setQuery] = useState('')
   const [roles, setRoles] = useState<ReadonlySet<Role>>(new Set())
   const [searchPage, setSearchPage] = useState(1)
@@ -52,8 +59,16 @@ export function RegistrationMembers({ list, page, pageSize }: {
     (!query.trim() || matchesSearch([member.display_name], query)) &&
     (roles.size === 0 || roles.has(member.is_admin ? 'admin' : 'member'))) : undefined
   const currentPage = searching ? searchPage : page
-  const members = searching ? matches?.slice((searchPage - 1) * pageSize, searchPage * pageSize) : list?.members
+  const visible = <T extends { id: string }>(rows: T[]) => rows.filter((member) => !removedIds.has(member.id))
+  const members = searching ? matches && visible(matches).slice((searchPage - 1) * pageSize, searchPage * pageSize) : list && visible(list.members)
   const hasMore = searching ? Boolean(matches && matches.length > searchPage * pageSize) : list?.has_more
+
+  function memberRemoved(target: RemovalTarget) {
+    setRemovedIds((ids) => new Set(ids).add(target.id))
+    setRemoval(null)
+    showToast({ title: 'Member removed', description: `${target.display_name} was removed. Their historical attendance stays in the show history.`, type: 'success' })
+    router.refresh()
+  }
 
   function runSearchLoad() {
     startTransition(() => loadSearchList())
@@ -104,11 +119,11 @@ export function RegistrationMembers({ list, page, pageSize }: {
           ) : members && (
             <div className="member-table">
               <div className="member-table-head" aria-hidden="true">
-                <span>Member</span><span>Joined</span><span>Last sign-in</span><span>Sign-in methods</span><span>Email</span>
+                <span>Member</span><span>Joined</span><span>Last sign-in</span><span>Sign-in methods</span><span>Email</span><span className="sr-only">Actions</span>
               </div>
               <ul className="member-rows">
-                {members.map((member, index) => (
-                  <li key={`${member.joined_at}-${index}`} className="member-row">
+                {members.map((member) => (
+                  <li key={member.id} className="member-row" data-member-id={member.id}>
                     <div className="member-row-identity">
                       <Avatar name={member.display_name} url={null} size={36} className="text-xs" />
                       <div className="min-w-0">
@@ -132,11 +147,28 @@ export function RegistrationMembers({ list, page, pageSize }: {
                       <span className="member-row-label">Email </span>
                       {member.email_verified ? 'Verified' : <Badge variant="warning">Awaiting verification</Badge>}
                     </p>
+                    <div className="member-row-actions">
+                      {member.is_self ? <span className="invitation-action-spacer" aria-hidden="true" /> : (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <IconButton type="button" variant="outline" label={`More actions for ${member.display_name}`} data-member-actions={member.id}>
+                              <MoreHorizontal aria-hidden="true" />
+                            </IconButton>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem variant="destructive" onSelect={() => setRemoval({ id: member.id, display_name: member.display_name, username: member.username })}>
+                              <UserMinus aria-hidden="true" />Remove member…
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>
             </div>
           )}
+          <RemoveMemberDialog target={removal} onClose={() => setRemoval(null)} onRemoved={memberRemoved} />
           {(currentPage > 1 || hasMore) && (
             <nav aria-label="Member pages" className="flex flex-wrap items-center gap-3">
               {currentPage > 1 && (searching

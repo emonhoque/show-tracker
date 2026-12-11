@@ -211,7 +211,7 @@ test('Registration & Members streams only the active tab’s server data and rep
     globalThis.routeStatesRpc = () => ({ data: { mode: 'sideways' }, error: null })
     assert.match(await render(), /Registration settings are unavailable/)
 
-    const member = { display_name: 'Fixture Account', joined_at: '2026-12-04T00:00:00Z', last_sign_in_at: '2026-12-05T00:00:00Z', email_verified: true, is_admin: true, providers: ['google'] }
+    const member = { id: '30000000-0000-4000-8000-000000000001', username: 'fixture', is_self: false, display_name: 'Fixture Account', joined_at: '2026-12-04T00:00:00Z', last_sign_in_at: '2026-12-05T00:00:00Z', email_verified: true, is_admin: true, providers: ['google'] }
     const calls = []
     globalThis.routeStatesRpc = (name, args) => {
       calls.push([name, args?.p_offset])

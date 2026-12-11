@@ -20,7 +20,8 @@ export default async function MemberByUsername({ params }: { params: Promise<{ u
 
   const { data: claim, error } = await supabase.from('member_usernames').select('user_id').eq('username', username).maybeSingle()
   if (error) throw new Error('Could not load this member')
-  if (!claim) notFound()
+  // A retired username (its account was removed, MIG-059) belongs to nobody: there is no profile to show.
+  if (!claim || !claim.user_id) notFound()
 
   const result = await readMemberProfile(supabase, claim.user_id)
   if (result.status === 'missing') notFound()

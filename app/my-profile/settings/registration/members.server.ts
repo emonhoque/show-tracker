@@ -7,7 +7,10 @@ export const memberPageSize = 25
 
 const memberPage = z.object({
   members: z.array(z.object({
+    id: z.uuid(),
     display_name: z.string(),
+    username: z.string().nullable(),
+    is_self: z.boolean(),
     joined_at: z.iso.datetime({ offset: true }),
     last_sign_in_at: z.iso.datetime({ offset: true }).nullable(),
     email_verified: z.boolean(),
