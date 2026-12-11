@@ -14,7 +14,7 @@ import {
   parseConnection, assertRemoteAllowed, remoteCommandLine, remoteExecutor, withSessionBinding, bindSession, openProductionExecutor, SessionBindingBroken,
 } from '../../scripts/lib/v1-import/remote-executor.mjs'
 import { createSessionExecutor, parseTarget, TargetRefused } from '../../scripts/lib/v1-import/executors.mjs'
-import { readIdentityMarker, readMigrationVersions } from '../../scripts/lib/v1-import/production-observation.mjs'
+import { readIdentityMarker, readMigrationVersions, probeSessionPersistence } from '../../scripts/lib/v1-import/production-observation.mjs'
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)))
 const h = (c) => c.repeat(64)
@@ -28,7 +28,7 @@ const record = (over = {}) => ({
   expectedMigrationVersions: ['20261205000000', '20261206000000'], dryRunEvidenceSha256: h('5'), ...over,
 })
 const observed = (over = {}) => ({
-  mode: 'commit', connectionProjectRefSha256: PROD_HASH, sslMode: 'verify-full', marker: { environment: 'production', tokenSha256: h('1') },
+  mode: 'commit', connectionProjectRefSha256: PROD_HASH, sslMode: 'verify-full', sessionPersistent: true, marker: { environment: 'production', projectRefSha256: PROD_HASH, tokenSha256: h('1') },
   snapshotFingerprint: h('2'), planDigest: h('3'), applicationSchemaDigest: h('4'), migrationVersions: ['20261206000000', '20261205000000'], ...over,
 })
 const ctx = (over = {}) => ({ now: NOW, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, enabled: true, ...over })
@@ -74,8 +74,12 @@ test('a matching record passes, and every rule can refuse on its own', () => {
     ['project_not_observed', record(), observed({ connectionProjectRefSha256: null }), ctx()],
     ['project_mismatch', record(), observed({ connectionProjectRefSha256: h('9') }), ctx()],
     ['identity_marker_missing', record(), observed({ marker: null }), ctx()],
-    ['identity_environment_not_production', record(), observed({ marker: { environment: 'development', tokenSha256: h('1') } }), ctx()],
-    ['identity_token_mismatch', record(), observed({ marker: { environment: 'production', tokenSha256: h('9') } }), ctx()],
+    ['identity_environment_not_production', record(), observed({ marker: { environment: 'development', projectRefSha256: PROD_HASH, tokenSha256: h('1') } }), ctx()],
+    ['identity_token_mismatch', record(), observed({ marker: { environment: 'production', projectRefSha256: PROD_HASH, tokenSha256: h('9') } }), ctx()],
+    ['identity_project_mismatch', record(), observed({ marker: { environment: 'production', projectRefSha256: h('9'), tokenSha256: h('1') } }), ctx()],
+    ['identity_project_mismatch', record(), observed({ marker: { environment: 'production', tokenSha256: h('1') } }), ctx()],
+    ['session_not_persistent', record(), observed({ sessionPersistent: false }), ctx()],
+    ['session_not_persistent', record(), observed({ sessionPersistent: undefined }), ctx()],
     ['snapshot_mismatch', record(), observed({ snapshotFingerprint: h('9') }), ctx()],
     ['plan_mismatch', record(), observed({ planDigest: h('9') }), ctx()],
     ['application_schema_mismatch', record(), observed({ applicationSchemaDigest: h('9') }), ctx()],
@@ -94,7 +98,7 @@ test('a matching record passes, and every rule can refuse on its own', () => {
 })
 
 test('a refusal names rules only: no hash, token, version or project reference is in it', () => {
-  const r = evaluateAuthorization(record(), observed({ marker: { environment: 'production', tokenSha256: h('9') }, connectionProjectRefSha256: h('8'), planDigest: h('7') }), ctx())
+  const r = evaluateAuthorization(record(), observed({ marker: { environment: 'production', projectRefSha256: h('6'), tokenSha256: h('9') }, connectionProjectRefSha256: h('8'), planDigest: h('7') }), ctx())
   const text = JSON.stringify(r) + new ProductionRefused(r.violations).message
   assert.doesNotMatch(text, /[0-9a-f]{64}|2026\d{10}|abcdefghijklmnopqrst/)
   assert.ok(r.violations.length >= 3)
@@ -107,7 +111,7 @@ test('a project reference is read from a Supabase host or pooler user only; anyt
   assert.equal(isLoopbackHost('127.0.0.1'), true); assert.equal(isLoopbackHost('db.x.supabase.co'), false)
 })
 
-const conn = (over = {}) => ({ host: `db.${PROD_REF}.supabase.co`, port: 5432, user: 'postgres', database: 'postgres', passwordVariable: 'IMPORT_DB_PASSWORD', sslMode: 'verify-full', ...over })
+const conn = (over = {}) => ({ host: `db.${PROD_REF}.supabase.co`, port: 5432, user: 'postgres', database: 'postgres', passwordVariable: 'IMPORT_DB_PASSWORD', sslMode: 'verify-full', sslRootCert: '/certs/ca.crt', ...over })
 
 test('the remote door refuses every connection description it does not fully understand, and cannot be opened by configuration', () => {
   for (const bad of [null, {}, conn({ host: 'a b' }), conn({ host: 'x;y' }), conn({ user: 'a b' }), conn({ database: 'x?sslmode=disable' }), conn({ port: 0 }), conn({ port: 70000 }), conn({ passwordVariable: 'lowercase' }), conn({ passwordVariable: undefined })]) assert.throws(() => parseConnection(bad), TargetRefused)
@@ -121,6 +125,44 @@ test('the remote door refuses every connection description it does not fully und
   // Constructing the executor is also refused (before the password is looked at), with the real environment.
   assert.throws(() => remoteExecutor(conn(), { env: { IMPORT_DB_PASSWORD: 'x' } }), TargetRefused)
   assert.throws(() => remoteExecutor(conn({ host: '127.0.0.1' }), { rehearsalLoopback: true, env: {} }), /IMPORT_DB_PASSWORD is not set/)
+})
+
+test('a copied database carrying the production marker is not a production target: the marker must also name the project the connection reaches', () => {
+  // The restored copy sits in another project: same marker row (environment, token hash and all), different address.
+  const copy = observed({ connectionProjectRefSha256: h('9') })
+  const refused = rules(record(), copy, ctx({ env: { [PRODUCTION_PIN_VARIABLE]: h('9') } }))
+  assert.ok(refused.includes('identity_project_mismatch') && refused.includes('project_mismatch'))
+  // The same copy behind the real production address would still need the owner's pin, record and token to agree; the marker alone proves nothing.
+  assert.ok(rules(record(), observed({ marker: { environment: 'production', projectRefSha256: PROD_HASH, tokenSha256: h('1') }, connectionProjectRefSha256: h('9') }), ctx()).includes('project_mismatch'))
+  // And a perfectly matching marker is still not enough on its own: remove any one other channel and the run is refused.
+  for (const [what, r, o, c] of [['pin', record(), observed(), ctx({ env: {} })], ['record project', record({ projectRefSha256: h('9') }), observed(), ctx({ env: { [PRODUCTION_PIN_VARIABLE]: h('9') } })], ['connection', record(), observed({ connectionProjectRefSha256: null }), ctx()]]) {
+    assert.equal(evaluateAuthorization(r, o, c).ok, false, `the marker alone authorized a run without the ${what}`)
+  }
+})
+
+test('only a session-mode or direct connection is accepted: the transaction-mode pooler is refused by address and by behaviour', async () => {
+  assert.throws(() => parseConnection(conn({ host: 'aws-0-eu-west-2.pooler.supabase.com', user: `postgres.${PROD_REF}`, port: 6543 })), /transaction-mode pooler/)
+  assert.throws(() => parseConnection(conn({ port: 6543 })), /transaction-mode pooler/, 'the port alone is enough, whatever the host')
+  assert.throws(() => parseConnection(conn({ host: 'aws-0-eu-west-2.pooler.supabase.com', user: `postgres.${PROD_REF}`, port: 5433 })), /session-mode port/)
+  assert.equal(parseConnection(conn({ host: 'aws-0-eu-west-2.pooler.supabase.com', user: `postgres.${PROD_REF}`, port: 5432 })).port, 5432)
+  // Behaviour: a connection that forgets a session setting between statements (or changes backend) is not session-mode.
+  const session = (persist, pids = ['1', '1']) => { let set = ''; let n = 0; return { exec: async (sql) => { const m = /set_config\('[^']+', '([^']*)'/.exec(sql); if (m && persist) set = m[1] }, query: async (sql) => (/current_setting/.test(sql) ? [{ value: set, pid: pids[1] }] : [{ pid: pids[n++ % 2] }]) } }
+  assert.equal(await probeSessionPersistence(session(true)), true)
+  assert.equal(await probeSessionPersistence(session(false)), false)
+  assert.equal(await probeSessionPersistence(session(true, ['1', '2'])), false, 'a different backend between statements')
+})
+
+test('authenticated TLS is mandatory for a remote host: verify-full with a named root certificate; credentials and certificates stay out of arguments', () => {
+  assert.throws(() => parseConnection(conn({ sslRootCert: undefined })), /sslRootCert/)
+  assert.throws(() => parseConnection(conn({ sslRootCert: '' })), /sslRootCert/)
+  assert.equal(parseConnection(conn({ sslRootCert: 'system' })).sslRootCert, 'system')
+  assert.throws(() => assertRemoteAllowed(parseConnection(conn({ sslMode: 'prefer' })), { enabled: true }), TargetRefused)
+  assert.throws(() => assertRemoteAllowed(parseConnection(conn({ sslMode: 'disable' })), { enabled: true }), TargetRefused)
+  const { args, env } = remoteCommandLine(parseConnection(conn({ sslRootCert: 'system' })), { password: 'pw-sentinel-123', baseEnv: {}, mode: 'verify-full' })
+  assert.equal(env.PGSSLMODE, 'verify-full'); assert.equal(env.PGSSLROOTCERT, 'system')
+  assert.ok(!args.join(' ').includes('pw-sentinel-123') && !args.some((a) => /sslmode|sslrootcert|password/i.test(a)), 'no password or TLS setting rides in the argument list')
+  // Loopback rehearsals need neither a root certificate nor TLS, and only loopback does.
+  assert.equal(parseConnection(conn({ host: '127.0.0.1', sslMode: 'disable', sslRootCert: undefined })).sslMode, 'disable')
 })
 
 test('the psql command line carries no password and inherits nothing from the caller', () => {
@@ -193,10 +235,10 @@ test('a lost session is never replaced behind the bound executor: statements fai
 
 test('the identity marker is read only when it is exactly one row; a missing table, no row or several rows is "no marker"', async () => {
   const fake = (present, rows) => ({ query: async (sql) => (/to_regclass/.test(sql) ? [{ present }] : rows) })
-  assert.deepEqual(await readIdentityMarker(fake(true, [{ environment: 'production', token_sha256: h('1') }])), { environment: 'production', tokenSha256: h('1') })
-  assert.equal(await readIdentityMarker(fake(false, [{ environment: 'production', token_sha256: h('1') }])), null)
+  assert.deepEqual(await readIdentityMarker(fake(true, [{ environment: 'production', project_ref_sha256: h('7'), token_sha256: h('1') }])), { environment: 'production', projectRefSha256: h('7'), tokenSha256: h('1') })
+  assert.equal(await readIdentityMarker(fake(false, [{ environment: 'production', project_ref_sha256: h('7'), token_sha256: h('1') }])), null)
   assert.equal(await readIdentityMarker(fake(true, [])), null)
-  assert.equal(await readIdentityMarker(fake(true, [{ environment: 'production', token_sha256: h('1') }, { environment: 'production', token_sha256: h('2') }])), null)
+  assert.equal(await readIdentityMarker(fake(true, [{ environment: 'production', project_ref_sha256: h('7'), token_sha256: h('1') }, { environment: 'production', project_ref_sha256: h('7'), token_sha256: h('2') }])), null)
   assert.deepEqual(await readMigrationVersions({ query: async (sql) => (/to_regclass/.test(sql) ? [{ present: true }] : [{ version: '20261205000000' }, { version: '20261206000000' }]) }), ['20261205000000', '20261206000000'])
   assert.deepEqual(await readMigrationVersions({ query: async () => [{ present: false }] }), [], 'no history table is an empty history, which can never match an authorization')
 })

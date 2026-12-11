@@ -25,7 +25,15 @@ export function parseConnection(c) {
   if (!USER.test(String(c.user ?? '')) || !DB.test(String(c.database ?? ''))) throw new TargetRefused('The user or database name is not acceptable.')
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new TargetRefused('The port is not acceptable.')
   if (!ENV_NAME.test(String(c.passwordVariable ?? ''))) throw new TargetRefused('The password must come from a named environment variable (UPPER_CASE).')
-  return { host: String(c.host), port, user: String(c.user), database: String(c.database), passwordVariable: c.passwordVariable, sslMode: c.sslMode ?? 'verify-full', sslRootCert: c.sslRootCert ?? null }
+  // Session-mode only (BD-11). The transaction-mode pooler (port 6543 on the Supabase pooler) hands each statement or transaction to any backend, which would
+  // break the guarantee that verification and writes share one session. A pooler host is accepted only on the session-mode port.
+  if (port === 6543) throw new TargetRefused('Port 6543 is the transaction-mode pooler; the importer needs a session-mode or direct connection.')
+  if (/\.pooler\.supabase\.com$/i.test(String(c.host)) && port !== 5432) throw new TargetRefused('A pooler connection must use the session-mode port (5432).')
+  const sslMode = c.sslMode ?? 'verify-full'
+  // Authenticated TLS: verify-full checks the certificate chain against an explicit root certificate AND the host name. A remote host needs the root named
+  // (a file path, or the literal `system` for the platform trust store); loopback rehearsals are the only exception.
+  if (!isLoopbackHost(c.host) && sslMode === 'verify-full' && !/^(system|[^\0\r\n]{1,300})$/.test(String(c.sslRootCert ?? ''))) throw new TargetRefused('A remote connection needs sslRootCert (a file path, or system) for certificate verification.')
+  return { host: String(c.host), port, user: String(c.user), database: String(c.database), passwordVariable: c.passwordVariable, sslMode, sslRootCert: c.sslRootCert ?? null }
 }
 
 /** The one place the remote door decides whether a session may be opened at all. */

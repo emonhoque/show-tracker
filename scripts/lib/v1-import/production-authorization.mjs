@@ -48,7 +48,7 @@ export const isLoopbackHost = (host) => ['127.0.0.1', '::1', 'localhost'].includ
 export const AUTHORIZATION_RULES = [
   'executor_disabled', 'record_malformed', 'mode_not_allowed', 'record_expired_or_not_yet_valid', 'window_too_long',
   'production_pin_missing', 'production_pin_mismatch', 'project_is_v1', 'project_is_development', 'project_not_observed', 'project_mismatch',
-  'identity_marker_missing', 'identity_environment_not_production', 'identity_token_mismatch',
+  'identity_marker_missing', 'identity_environment_not_production', 'identity_project_mismatch', 'identity_token_mismatch', 'session_not_persistent',
   'snapshot_mismatch', 'plan_mismatch', 'application_schema_mismatch', 'migration_history_mismatch',
   'dry_run_evidence_missing', 'tls_not_verified',
 ]
@@ -66,7 +66,7 @@ function shapeProblems(r) {
 
 /**
  * @param {object} record     the owner-approved authorization (private file)
- * @param {object} observed   what THIS run saw: { mode, connectionProjectRefSha256, sslMode, marker: { environment, tokenSha256 } | null,
+ * @param {object} observed   what THIS run saw: { mode, connectionProjectRefSha256, sslMode, sessionPersistent, marker: { environment, projectRefSha256, tokenSha256 } | null,
  *                            snapshotFingerprint, planDigest, applicationSchemaDigest, migrationVersions }
  * @param {object} context    { now: Date, env: process.env-like, enabled: boolean and allowLoopbackRehearsal: boolean (library tests only) }
  * @returns {{ ok: boolean, violations: { rule: string }[] }}
@@ -97,10 +97,14 @@ export function evaluateAuthorization(record, observed, { now = new Date(), env 
   if (!HEX64.test(o.connectionProjectRefSha256 ?? '')) fail('project_not_observed')
   else if (o.connectionProjectRefSha256 !== record.projectRefSha256) fail('project_mismatch')
 
-  // Which database: the marker row inside the database (written by the reviewed production setup), independent of the address.
+  // Which database: the marker row inside the database (written by the reviewed production setup). It SUPPLEMENTS the three channels above and
+  // never replaces them: it is evidence about the database, not a credential. A copy of this database (a restored backup, a clone) carries the same
+  // row but is reached through another project address, so the project reference hash recorded in the row must equal the one derived from the
+  // connection (and so the record and the pin); a marker that names a different project, or none, can never authorize a target.
   if (!o.marker) fail('identity_marker_missing')
   else {
     if (o.marker.environment !== 'production') fail('identity_environment_not_production')
+    if (!HEX64.test(o.marker.projectRefSha256 ?? '') || o.marker.projectRefSha256 !== o.connectionProjectRefSha256 || o.marker.projectRefSha256 !== record.projectRefSha256) fail('identity_project_mismatch')
     if (o.marker.tokenSha256 !== record.identityTokenSha256) fail('identity_token_mismatch')
   }
 
@@ -109,6 +113,8 @@ export function evaluateAuthorization(record, observed, { now = new Date(), env 
   if (o.applicationSchemaDigest !== record.applicationSchemaDigest) fail('application_schema_mismatch')
   const want = [...record.expectedMigrationVersions].sort(), have = Array.isArray(o.migrationVersions) ? [...o.migrationVersions].sort() : null
   if (!have || want.length !== have.length || want.some((v, i) => v !== have[i])) fail('migration_history_mismatch')
+  // The session must keep its state between statements (a session-mode connection): a transaction-mode pooler would break the bound-session guarantee.
+  if (o.sessionPersistent !== true) fail('session_not_persistent')
   // Verified TLS, always; the one exception is a loopback connection in a local rehearsal that the caller declared explicitly.
   if (o.sslMode !== 'verify-full' && !(o.sslMode === 'loopback-rehearsal' && allowLoopbackRehearsal === true)) fail('tls_not_verified')
 

@@ -9,14 +9,14 @@
 // The stack's `postgres` database is cloned into the scratch database `b4_remote`, which is created and dropped here. The password of the
 // local stack's postgres role is read from the environment variable STACK_DB_PASSWORD (default for the local CLI stack: postgres).
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash, randomBytes } from 'node:crypto'
 import { writeSyntheticSnapshot } from '../helpers/fixtures/v1-snapshot.mjs'
 import { buildPlan, runLoad, verifyCommitted } from '../../scripts/lib/v1-import/index.mjs'
-import { openProductionExecutor } from '../../scripts/lib/v1-import/remote-executor.mjs'
+import { openProductionExecutor, remoteExecutor } from '../../scripts/lib/v1-import/remote-executor.mjs'
 import { observeTarget } from '../../scripts/lib/v1-import/production-observation.mjs'
 import { AUTHORIZATION_FORMAT, AUTHORIZATION_VERSION, PRODUCTION_PIN_VARIABLE, ProductionRefused, projectRefHash } from '../../scripts/lib/v1-import/production-authorization.mjs'
 import { parseTsv, applicationDigest } from '../../scripts/lib/schema-equivalence/snapshot.mjs'
@@ -41,15 +41,20 @@ try {
   psql('postgres', `drop database if exists ${DB} with (force); create database ${DB};`)
   psql(DB, 'create schema if not exists extensions; create extension if not exists pgcrypto with schema extensions; create extension if not exists "uuid-ossp" with schema extensions; create extension if not exists unaccent with schema extensions;')
   execFileSync('docker', ['exec', container, 'sh', '-c', `pg_dump -U postgres -d postgres --no-owner --no-privileges -n auth -n public -n private -n supabase_migrations | psql -U postgres -d ${DB} -q -v ON_ERROR_STOP=0 >/dev/null 2>&1`], { env: { ...process.env, MSYS_NO_PATHCONV: '1' } })
-  // The deployment identity marker (proposal P-C, decision BD-5), reduced to what the executor reads. Not a migration: it exists only in this scratch database.
-  psql(DB, `create table private.deployment_identity (singleton boolean primary key default true check (singleton),
-    environment text not null check (environment in ('development', 'production')), token_sha256 text not null check (token_sha256 ~ '^[0-9a-f]{64}$'), recorded_at timestamptz not null default now());`)
+  // The finalized chain: the stack was built from the first 38 migrations, so the Bundle 4 files (MIG-058 to MIG-060, including the real deployment identity
+  // table) are applied here, in order, and registered the way the platform would register them.
+  const chain = readdirSync(join(repo, 'supabase/migrations')).filter((f) => f >= '20261211120000').sort()
+  for (const f of chain) {
+    psql(DB, readFileSync(join(repo, 'supabase/migrations', f), 'utf8'))
+    psql(DB, `insert into supabase_migrations.schema_migrations (version, name) values ('${f.slice(0, 14)}', '${f.slice(15, -4)}') on conflict do nothing`)
+  }
   const token = randomBytes(24).toString('hex')
-  psql(DB, `insert into private.deployment_identity (environment, token_sha256) values ('production', '${sha(token)}')`)
+  const PROJECT_HASH = projectRefHash('synthetic-ref-for-loopback-rehearsal')
+  // The reviewed setup step: one statement, once, by the database owner.
+  psql(DB, `insert into private.deployment_identity (environment, project_ref_sha256, token_sha256) values ('production', '${PROJECT_HASH}', '${sha(token)}')`)
 
   const snapshotDir = writeSyntheticSnapshot(join(work, 'snap'))
   const built = buildPlan({ snapshotDir })
-  const PROJECT_HASH = projectRefHash('synthetic-ref-for-loopback-rehearsal')
   const connection = { host: '127.0.0.1', port: Number(port), user: 'postgres', database: DB, passwordVariable: 'IMPORT_DB_PASSWORD', sslMode: 'disable' }
   const env = { ...process.env, IMPORT_DB_PASSWORD: PASSWORD, [PRODUCTION_PIN_VARIABLE]: PROJECT_HASH }
 
@@ -71,6 +76,13 @@ try {
   const refusal = async (authz, rule) => { try { const ex = await open(authz, authz.mode); await ex.close(); return false } catch (e) { return e instanceof ProductionRefused && e.violations.some((v) => v.rule === rule) } }
 
   check('the inventory digest through the executor equals the psql capture digest', (await (async () => { const ex = await open(authorization(), 'commit'); await ex.close(); return true })()))
+  // A copy of this database in another project carries the same marker row: it names the project it was written for, so it is refused.
+  check('a copy reached through another project address is refused although it carries the same marker', await (async () => {
+    try { const ex = await openProductionExecutor({ authorization: authorization(), connection, env: { ...env, [PRODUCTION_PIN_VARIABLE]: projectRefHash('another project') }, enabled: true, rehearsalLoopback: true, deriveProjectHash: () => projectRefHash('another project'),
+      observe: (e) => observeTarget(e, { mode: 'commit', snapshotFingerprint: built.snapshot.snapshotFingerprint, planDigest: built.plan.digest }) }); await ex.close(); return false } catch (e) { return e instanceof ProductionRefused && ['identity_project_mismatch', 'project_mismatch', 'production_pin_mismatch'].every((r) => e.violations.some((v) => v.rule === r)) }
+  })())
+  check('the marker cannot be changed by the owner role through ordinary statements (write-once, on the real chain)', (() => { try { psql(DB, `update private.deployment_identity set token_sha256 = '${sha('x')}'`); return false } catch (e) { return /write-once/.test(String(e.stderr ?? e.message)) } })())
+  check('a transaction-mode pooler address is refused before any process starts', (() => { try { remoteExecutor({ host: 'aws-0-x.pooler.supabase.com', port: 6543, user: 'postgres.abcdefghijklmnopqrst', database: 'postgres', passwordVariable: 'IMPORT_DB_PASSWORD', sslMode: 'verify-full', sslRootCert: 'system' }, { enabled: true, env }); return false } catch (e) { return /transaction-mode pooler/.test(e.message) } })())
   check('a wrong identity token is refused', await refusal(authorization({ identityTokenSha256: sha('wrong') }), 'identity_token_mismatch'))
   check('a different application schema digest is refused', await refusal(authorization({ applicationSchemaDigest: sha('other') }), 'application_schema_mismatch'))
   check('an incomplete migration history is refused', await refusal(authorization({ expectedMigrationVersions: versions.slice(1) }), 'migration_history_mismatch'))
@@ -108,8 +120,12 @@ try {
   const second = await runLoad(built, ex, { mode: 'commit' }).catch((e) => e); await ex.close()
   check('a re-run on a committed target is refused before any write', second?.stage === 'preflight' && counts().audit === 1, second?.stage ?? second?.status)
 
-  const leaked = JSON.stringify({ load: { status: load.status }, dry: { status: dry.status } })
-  check('no password or token appears in the reported results', !leaked.includes(PASSWORD) && !leaked.includes(token))
+  const leaked = JSON.stringify({ load, dry, again, killed })
+  check('no password, token or project reference hash appears in the reported results', !leaked.includes(PASSWORD) && !leaked.includes(token) && !leaked.includes(PROJECT_HASH) && !leaked.includes(sha(token)))
+  // A sentinel password in a throwaway environment must not surface in anything the importer emits, including its error text.
+  const sentinel = 'pw-sentinel-' + randomBytes(8).toString('hex')
+  const emitted = await (async () => { try { const ex = await openProductionExecutor({ authorization: authorization(), connection, env: { ...env, IMPORT_DB_PASSWORD: sentinel }, enabled: true, rehearsalLoopback: true, deriveProjectHash: () => PROJECT_HASH, observe: async () => ({}) }); await ex.close(); return 'opened' } catch (e) { return `${e?.name}: ${e?.message}\n${e?.stack ?? ''}\n${JSON.stringify(e?.violations ?? '')}` } })()
+  check('a wrong password fails closed and the sentinel appears nowhere in the error text', !emitted.includes(sentinel) && emitted !== 'opened', emitted.slice(0, 120).replaceAll(sentinel, '***'))
 } catch (e) {
   console.error(`ERROR ${e?.name}: ${String(e?.message).slice(0, 200).replaceAll(PASSWORD, '***')}`)
   exitCode = 1
