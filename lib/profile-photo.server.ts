@@ -60,14 +60,17 @@ function ownedBlob(url: string | null, userId: string): url is string {
     /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.webp$/.test(parsed.pathname.slice(prefix.length))
 }
 
-export async function deleteOwnedBlob(url: string | null, userId: string) {
-  if (!ownedBlob(url, userId)) return
+/** Deletes the file only when it is provably this member's own avatar. False when a file should have been deleted and was not (never throws). */
+export async function deleteOwnedBlob(url: string | null, userId: string): Promise<boolean> {
+  if (!ownedBlob(url, userId)) return true
   try {
     // The guard refuses a token for any other store. Passing the full URL lets
     // Vercel enforce the store boundary as well.
     await del(url, { token: getBlobWriteTarget().token })
+    return true
   } catch {
     console.error('Could not clean up a profile avatar blob')
+    return false
   }
 }
 

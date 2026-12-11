@@ -2106,13 +2106,13 @@ test('the Spotify artist view reads by exact Spotify ID, writes nothing, and deg
 
 test('member removal actions require a session, validate input and map every database refusal to a clear message', async () => {
   const { previewMemberRemoval, removeMember } = await import('../../app/my-profile/settings/registration/actions.ts')
-  const { describeImpact, confirmationMatches } = await import('../../app/my-profile/settings/registration/member-removal.ts')
+  const { describeImpact, confirmationMatches, removalRejectionIsConfirmed, UNKNOWN_REMOVAL_MESSAGE } = await import('../../app/my-profile/settings/registration/member-removal.ts')
   const target = '40000000-0000-4000-8000-000000000004'
   const digest = 'a'.repeat(64)
-  const delta = { show_costs: 0, merch_items: 0, merch_images: 0, user_badges: 0, user_artists: 0, rsvps: 0, ticket_status: 0, ticket_private: 0, attendance_selections: 0, profile_photo: 0 }
+  const delta = { show_costs: 0, show_costs_claimed: 0, merch_items: 0, merch_claimed: 0, merch_images: 0, user_badges: 0, user_artists: 0, rsvps: 0, ticket_status: 0, ticket_private: 0, attendance_selections: 0, profile_photo: 0 }
   const preview = {
     status: 'ok', digest, blocked: null, is_admin: false, confirm_with: 'fixture_member', has_username: true,
-    delete: { ...delta, show_costs: 1, user_badges: 2, profile_photo: 1 }, detach: { rsvps: 3 },
+    delete: { ...delta, show_costs: 3, show_costs_claimed: 2, merch_items: 1, merch_claimed: 1, user_badges: 2, profile_photo: 1 }, detach: { rsvps: 3 },
     shared_shows: 2, release_legacy_identities: 1, retire_usernames: 1, anonymise_invitations: 1, anonymise_audit_events: 0,
   }
   const session = globalThis.routeTestSession
@@ -2155,12 +2155,38 @@ test('member removal actions require a session, validate input and map every dat
   assert.match((await refuse({ code: '22023' })).error, /does not match/)
   assert.match((await refuse({ code: '23503', hint: 'self' })).error, /your own account/)
   assert.match((await refuse({ code: '23503', hint: 'last_admin' })).error, /last administrator/)
-  assert.match((await refuse({ code: 'XX000', message: 'secret internal text' })).error, /Nothing was changed/)
+  assert.match((await refuse({ code: 'XX000', message: 'secret internal text' })).error, /nothing was changed/)
   assert.doesNotMatch(JSON.stringify(await refuse({ code: 'XX000', message: 'secret internal text' })), /secret internal text/)
+  assert.equal((await refuse({ code: 'XX000' })).unknown, undefined, 'a refusal the database reported is a confirmed rejection')
+  // A rolled-back serialization failure or deadlock is a confirmed rejection that asks for a fresh review, not a failure of unknown outcome.
+  for (const code of ['40001', '40P01']) { const r = await refuse({ code }); assert.equal(r.stale, true, code); assert.notEqual(r.unknown, true, code); assert.match(r.error, /nothing was removed/) }
   reply = { data: { status: 'removed' }, error: null }
   assert.match((await removeMember(request)).error ?? '', /^$/, 'a body without the photo field is still a removal')
+  // An answer that is lost, empty or unreadable is NOT a refusal: the removal may have committed. The message must never say that nothing changed.
+  const unknown = []
+  for (const error of [{ message: 'TypeError: fetch failed' }, { code: '', message: 'Gateway Timeout' }, { code: 'PGRST002' }, { code: 'PGRST301' }, { code: '08006' }, { code: '57P01' }, { code: '53300' }, { code: '58030' }, { code: 'abcde1' }, {}]) {
+    const r = await refuse(error)
+    unknown.push(r)
+    assert.equal(r.unknown, true, JSON.stringify(error))
+    assert.equal(r.error, UNKNOWN_REMOVAL_MESSAGE)
+  }
+  assert.doesNotMatch(UNKNOWN_REMOVAL_MESSAGE, /nothing (was|is) (changed|removed)/i)
+  assert.match(UNKNOWN_REMOVAL_MESSAGE, /refresh the member list/i)
+  assert.ok(unknown.every((r) => r.gone === undefined && r.stale === undefined))
+  assert.equal(removalRejectionIsConfirmed({ code: '23503' }), true)
+  assert.equal(removalRejectionIsConfirmed({ code: 'PT409' }), true)
+  assert.equal(removalRejectionIsConfirmed({ code: 'PGRST000' }), false)
+  assert.equal(removalRejectionIsConfirmed(null), false)
+  // The call itself throwing (the connection dropped) is the same unknown outcome.
+  const rpc = session.supabase.rpc
+  session.supabase = { rpc: async () => { throw new TypeError('fetch failed') } }
+  assert.deepEqual(await removeMember(request), { error: UNKNOWN_REMOVAL_MESSAGE, unknown: true })
+  session.supabase = { rpc }
+  // A success answer that cannot be read is unknown as well, not a failure.
   reply = { data: { nonsense: true }, error: null }
-  assert.match((await removeMember(request)).error, /Reload the page/)
+  assert.deepEqual(await removeMember(request), { error: UNKNOWN_REMOVAL_MESSAGE, unknown: true })
+  reply = { data: null, error: null }
+  assert.equal((await removeMember(request)).unknown, true)
   assert.deepEqual(removedBlobs, [], 'no file is deleted unless the database confirmed the removal')
   reply = { data: { status: 'removed', profile_photo_url: ownPhoto }, error: null }
   assert.deepEqual(await removeMember(request), { removed: true })
@@ -2168,17 +2194,23 @@ test('member removal actions require a session, validate input and map every dat
   reply = { data: { status: 'removed', profile_photo_url: host + 'merch/123-abc.webp' }, error: null }
   assert.deepEqual(await removeMember(request), { removed: true })
   assert.deepEqual(removedBlobs, [ownPhoto], 'a file that is not provably the member\'s own avatar is left alone')
+  // The database removal is final: a photo file that cannot be deleted afterwards is reported beside the success, never in place of it.
+  globalThis.routeTestBlob = { async del() { throw new Error('blob store unavailable') } }
+  reply = { data: { status: 'removed', profile_photo_url: ownPhoto }, error: null }
+  assert.deepEqual(await removeMember(request), { removed: true, photoNotDeleted: true })
   delete globalThis.routeTestBlob
 
   // The impact wording and the typed confirmation.
   const impact = describeImpact(preview)
-  assert.ok(impact.deleted.includes('1 expense') && impact.deleted.includes('2 achievements') && impact.deleted.includes('Profile photo'))
+  assert.ok(impact.deleted.includes('3 expenses (2 claimed from the historical records)') && impact.deleted.includes('1 merchandise record (1 claimed from the historical records)') && impact.deleted.includes('2 achievements') && impact.deleted.includes('Profile photo'))
+  assert.match(impact.permanent, /expenses and merchandise are deleted permanently, including any claimed from the historical records/i)
+  assert.match(impact.permanent, /cannot be restored/)
   assert.ok(impact.notes.some((n) => /3 historical attendance records stay/.test(n)))
   assert.ok(impact.notes.some((n) => /1 historical identity becomes unclaimed/.test(n)))
   assert.ok(impact.notes.some((n) => /reserved for good/.test(n)))
   assert.ok(impact.notes.some((n) => /2 shows will no longer count/.test(n)))
   assert.deepEqual(describeImpact({ ...preview, delete: delta, detach: { rsvps: 0 }, shared_shows: 0, release_legacy_identities: 0, retire_usernames: 0, anonymise_invitations: 0, anonymise_audit_events: 0 }),
-    { deleted: ['Account, profile and sign-in methods'], notes: [] })
+    { deleted: ['Account, profile and sign-in methods'], notes: [], permanent: null })
   assert.equal(confirmationMatches('  Fixture_Member ', 'fixture_member'), true)
   assert.equal(confirmationMatches('fixture', 'fixture_member'), false)
   assert.equal(confirmationMatches('', ''), false)

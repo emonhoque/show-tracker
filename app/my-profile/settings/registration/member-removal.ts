@@ -13,7 +13,7 @@ export const removalPreviewSchema = z.object({
   confirm_with: z.string().min(1).max(60),
   has_username: z.boolean(),
   delete: z.object({
-    show_costs: count, merch_items: count, merch_images: count, user_badges: count, user_artists: count, rsvps: count,
+    show_costs: count, show_costs_claimed: count, merch_items: count, merch_claimed: count, merch_images: count, user_badges: count, user_artists: count, rsvps: count,
     ticket_status: count, ticket_private: count, attendance_selections: count, profile_photo: count,
   }),
   detach: z.object({ rsvps: count }),
@@ -32,9 +32,31 @@ export const removalResultSchema = z.object({
   profile_photo_url: z.string().nullable().optional(),
 })
 
+/**
+ * What the administrator is told. `removed` is the database's own confirmation (`photoNotDeleted`: the account is gone, only the stored
+ * profile photo file could not be deleted afterwards). `error` without `unknown` is a CONFIRMED rejection: the database reported a failed
+ * statement, the transaction rolled back and nothing changed. `unknown` means the answer never arrived or could not be read, so the
+ * removal may have committed; the administrator must look at the member list before trying again.
+ */
 export type RemoveMemberOutcome =
-  | { removed: true }
-  | { error: string; stale?: boolean; gone?: boolean }
+  | { removed: true; photoNotDeleted?: true }
+  | { error: string; stale?: boolean; gone?: boolean; unknown?: false }
+  | { error: string; unknown: true }
+
+export const UNKNOWN_REMOVAL_MESSAGE =
+  'We could not confirm whether the removal finished. Do not try again yet. Refresh the member list and check whether this member is still there. If they are, open Remove member again and review what it shows.'
+
+/**
+ * True when the error proves the removal did not commit: PostgREST relays a SQLSTATE that PostgreSQL raised, so the statement failed and
+ * the transaction rolled back. A missing or malformed code (a dropped connection, a gateway timeout, a lost response), PostgREST's own
+ * errors (PGRST...) and the classes that describe a connection or server going away (08, 53, 57, 58) prove nothing: the transaction
+ * may have committed before the answer was lost.
+ */
+export function removalRejectionIsConfirmed(error: { code?: unknown } | null | undefined) {
+  const code = typeof error?.code === 'string' ? error.code : ''
+  if (!/^[0-9A-Z]{5}$/.test(code) || code.startsWith('PGRST')) return false
+  return !['08', '53', '57', '58'].includes(code.slice(0, 2))
+}
 
 /** The typed confirmation is the member's username, compared the way the database compares it: trimmed, case-insensitive. */
 export function confirmationMatches(typed: string, expected: string) {
@@ -47,9 +69,10 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function describeImpact(preview: MemberRemovalPreview) {
   const d = preview.delete
   const deleted = ['Account, profile and sign-in methods']
+  const claimed = (n: number) => (n > 0 ? ` (${n} claimed from the historical records)` : '')
   if (d.profile_photo) deleted.push('Profile photo')
-  if (d.show_costs) deleted.push(plural(d.show_costs, 'expense', 'expenses'))
-  if (d.merch_items) deleted.push(plural(d.merch_items, 'merchandise record', 'merchandise records'))
+  if (d.show_costs) deleted.push(plural(d.show_costs, 'expense', 'expenses') + claimed(d.show_costs_claimed))
+  if (d.merch_items) deleted.push(plural(d.merch_items, 'merchandise record', 'merchandise records') + claimed(d.merch_claimed))
   if (d.user_badges) deleted.push(plural(d.user_badges, 'achievement', 'achievements'))
   if (d.user_artists) deleted.push(plural(d.user_artists, 'followed artist', 'followed artists'))
   if (d.ticket_status || d.ticket_private) deleted.push(plural(d.ticket_status + d.ticket_private, 'ticket record', 'ticket records'))
@@ -61,5 +84,9 @@ export function describeImpact(preview: MemberRemovalPreview) {
   if (preview.retire_usernames) notes.push(`${plural(preview.retire_usernames, 'username stays', 'usernames stay')} reserved for good. No one else can take it.`)
   if (preview.shared_shows) notes.push(`${plural(preview.shared_shows, 'show', 'shows')} will no longer count this member as going.`)
   if (preview.anonymise_invitations || preview.anonymise_audit_events) notes.push('Their email address and name are removed from the invitation and history records that remain.')
-  return { deleted, notes }
+  // Said once, plainly, because it is the part that surprises: nothing the member spent or bought is kept, claimed history included.
+  const permanent = d.show_costs || d.merch_items
+    ? 'Their expenses and merchandise are deleted permanently, including any claimed from the historical records. They are not kept under the old name, and they cannot be restored.'
+    : null
+  return { deleted, notes, permanent }
 }

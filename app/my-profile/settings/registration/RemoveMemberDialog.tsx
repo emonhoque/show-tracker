@@ -7,7 +7,7 @@ import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Alert } from '@/components/ui/alert'
-import { confirmationMatches, describeImpact, type MemberRemovalPreview } from './member-removal'
+import { confirmationMatches, describeImpact, UNKNOWN_REMOVAL_MESSAGE, type MemberRemovalPreview } from './member-removal'
 import { previewMemberRemoval, removeMember } from './actions'
 
 // Remove member (Bundle 4, B-112): preview of exactly what changes, typed confirmation of the username, and a clear result. The database is the
@@ -18,6 +18,7 @@ export interface RemovalTarget { id: string; display_name: string; username: str
 type State =
   | { phase: 'loading' }
   | { phase: 'failed'; message: string; gone?: boolean }
+  | { phase: 'unknown'; message: string }
   | { phase: 'ready'; preview: MemberRemovalPreview }
 
 async function fetchPreview(id: string): Promise<State> {
@@ -29,10 +30,12 @@ async function fetchPreview(id: string): Promise<State> {
   }
 }
 
-export function RemoveMemberDialog({ target, onClose, onRemoved }: {
+export function RemoveMemberDialog({ target, onClose, onRemoved, onRefresh }: {
   target: RemovalTarget | null
   onClose: () => void
-  onRemoved: (target: RemovalTarget) => void
+  onRemoved: (target: RemovalTarget, details: { photoNotDeleted: boolean }) => void
+  /** Reload the member list (used when the outcome of a removal could not be confirmed). */
+  onRefresh: () => void
 }) {
   const [state, setState] = useState<State>({ phase: 'loading' })
   const [typed, setTyped] = useState('')
@@ -71,7 +74,12 @@ export function RemoveMemberDialog({ target, onClose, onRemoved }: {
     setError('')
     try {
       const result = await removeMember({ userId: target.id, confirm: typed, digest: ready.digest })
-      if ('removed' in result) { onRemoved(target); return }
+      if ('removed' in result) { onRemoved(target, { photoNotDeleted: result.photoNotDeleted === true }); return }
+      if (result.unknown) {
+        // The removal may have committed. No retry from here: the administrator checks the member list first.
+        setState({ phase: 'unknown', message: result.error })
+        return
+      }
       if (result.stale) {
         setTyped('')
         setNotice(result.error)
@@ -81,7 +89,8 @@ export function RemoveMemberDialog({ target, onClose, onRemoved }: {
       setError(result.error)
       if (result.gone) setState({ phase: 'failed', message: result.error, gone: true })
     } catch {
-      setError('Check your connection and try again. Nothing is changed until the removal is confirmed.')
+      // The request may have been carried out before the connection failed.
+      setState({ phase: 'unknown', message: UNKNOWN_REMOVAL_MESSAGE })
     } finally {
       setRemoving(false)
     }
@@ -110,6 +119,15 @@ export function RemoveMemberDialog({ target, onClose, onRemoved }: {
             </DialogFooter>
           </>
         )}
+        {state.phase === 'unknown' && (
+          <>
+            <DialogBody><Alert tone="danger">{state.message}</Alert></DialogBody>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onClose}>Close</Button>
+              <Button type="button" onClick={() => { onRefresh(); onClose() }}>Refresh member list</Button>
+            </DialogFooter>
+          </>
+        )}
         {ready && impact && (
           <form onSubmit={(event) => { event.preventDefault(); void submit() }}>
             <DialogBody>
@@ -120,6 +138,7 @@ export function RemoveMemberDialog({ target, onClose, onRemoved }: {
               <section aria-labelledby="removal-deleted" className="grid gap-1">
                 <h3 id="removal-deleted" className="text-sm font-semibold">Deleted</h3>
                 <ul className="list-disc ps-5 text-sm">{impact.deleted.map((line) => <li key={line}>{line}</li>)}</ul>
+                {impact.permanent && <p className="text-sm font-medium">{impact.permanent}</p>}
               </section>
               {impact.notes.length > 0 && (
                 <section aria-labelledby="removal-kept" className="grid gap-1">

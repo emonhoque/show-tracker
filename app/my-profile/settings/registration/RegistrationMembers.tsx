@@ -63,10 +63,14 @@ export function RegistrationMembers({ list, page, pageSize }: {
   const members = searching ? matches && visible(matches).slice((searchPage - 1) * pageSize, searchPage * pageSize) : list && visible(list.members)
   const hasMore = searching ? Boolean(matches && matches.length > searchPage * pageSize) : list?.has_more
 
-  function memberRemoved(target: RemovalTarget) {
+  function memberRemoved(target: RemovalTarget, details: { photoNotDeleted: boolean }) {
     setRemovedIds((ids) => new Set(ids).add(target.id))
     setRemoval(null)
-    showToast({ title: 'Member removed', description: `${target.display_name} was removed. Their historical attendance stays in the show history.`, type: 'success' })
+    showToast({
+      title: 'Member removed',
+      description: `${target.display_name} was removed. Their historical attendance stays in the show history.${details.photoNotDeleted ? ' Their profile photo file could not be deleted automatically.' : ''}`,
+      type: 'success',
+    })
     router.refresh()
   }
 
@@ -168,7 +172,7 @@ export function RegistrationMembers({ list, page, pageSize }: {
               </ul>
             </div>
           )}
-          <RemoveMemberDialog target={removal} onClose={() => setRemoval(null)} onRemoved={memberRemoved} />
+          <RemoveMemberDialog target={removal} onClose={() => setRemoval(null)} onRemoved={memberRemoved} onRefresh={() => router.refresh()} />
           {(currentPage > 1 || hasMore) && (
             <nav aria-label="Member pages" className="flex flex-wrap items-center gap-3">
               {currentPage > 1 && (searching

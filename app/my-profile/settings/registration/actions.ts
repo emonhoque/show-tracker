@@ -5,7 +5,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { registrationModeSchema, registrationSettingsSchema } from '@/lib/auth/registration'
 import { getMemberPage, type MemberPage } from '@/app/my-profile/settings/registration/members.server'
 import { deleteOwnedBlob } from '@/lib/profile-photo.server'
-import { removalPreviewSchema, removalResultSchema, type MemberRemovalPreview, type RemoveMemberOutcome } from '@/app/my-profile/settings/registration/member-removal'
+import { removalPreviewSchema, removalRejectionIsConfirmed, removalResultSchema, UNKNOWN_REMOVAL_MESSAGE, type MemberRemovalPreview, type RemoveMemberOutcome } from '@/app/my-profile/settings/registration/member-removal'
 
 const registrationUpdate = z.object({
   mode: registrationModeSchema,
@@ -78,22 +78,38 @@ export async function removeMember(input: unknown): Promise<RemoveMemberOutcome>
   const request = removalRequest.safeParse(input)
   if (!request.success) return { error: 'Type the username to confirm.' }
 
-  const { data, error } = await supabase.rpc('admin_remove_member', {
-    p_user: request.data.userId, p_confirm: request.data.confirm, p_digest: request.data.digest,
-  })
+  let data: unknown, error: { code?: string; hint?: string } | null
+  try {
+    ;({ data, error } = await supabase.rpc('admin_remove_member', {
+      p_user: request.data.userId, p_confirm: request.data.confirm, p_digest: request.data.digest,
+    }))
+  } catch {
+    // The request may have reached the database and committed: the answer is lost, so the outcome is unknown, not "nothing changed".
+    return { error: UNKNOWN_REMOVAL_MESSAGE, unknown: true }
+  }
   if (error) {
+    if (!removalRejectionIsConfirmed(error)) return { error: UNKNOWN_REMOVAL_MESSAGE, unknown: true }
     if (error.code === '42501') return { error: 'Administrator access is required.' }
-    // PT409: the member changed after the preview was loaded (HTTP 409 so PostgREST does not retry it).
+    // PT409: the member changed after the preview was loaded, or while the removal was running (HTTP 409 so PostgREST does not retry it).
     if (error.code === 'PT409') return { error: 'This member changed after you opened the preview. The impact below is up to date; review it and confirm again.', stale: true }
+    // A serialization failure or a detected deadlock rolled the whole removal back.
+    if (error.code === '40001' || error.code === '40P01') return { error: 'The database was busy and nothing was removed. The impact below is up to date; review it and confirm again.', stale: true }
     if (error.code === 'P0002') return { error: 'This member has already been removed. Reload the page.', gone: true }
     if (error.code === '22023') return { error: 'The text does not match the username. Check it and try again.' }
     if (error.code === '23503' && error.hint === 'self') return { error: 'You cannot remove your own account.' }
     if (error.code === '23503' && error.hint === 'last_admin') return { error: 'The last administrator cannot be removed.' }
-    return { error: 'Could not remove this member. Nothing was changed. Try again.' }
+    return { error: 'The database refused the removal and nothing was changed. Try again.' }
   }
   const result = removalResultSchema.safeParse(data)
-  if (!result.success) return { error: 'Could not confirm the removal. Reload the page to see whether it completed.' }
-  // The database has already removed the profile; the photo file is cleaned up only when it is provably this member's own upload.
-  await deleteOwnedBlob(result.data.profile_photo_url ?? null, request.data.userId)
-  return { removed: true }
+  // An answer that cannot be read is not a refusal: the removal may have completed.
+  if (!result.success) return { error: UNKNOWN_REMOVAL_MESSAGE, unknown: true }
+  // The database has already removed the account and this is final. The photo file is cleaned up only when it is provably this member's own
+  // upload, and a failure here is reported beside the success, never in place of it.
+  let photoNotDeleted = false
+  try {
+    photoNotDeleted = (await deleteOwnedBlob(result.data.profile_photo_url ?? null, request.data.userId)) === false
+  } catch {
+    photoNotDeleted = true
+  }
+  return photoNotDeleted ? { removed: true, photoNotDeleted: true } : { removed: true }
 }
