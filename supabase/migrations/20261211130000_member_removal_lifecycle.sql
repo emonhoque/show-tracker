@@ -23,8 +23,11 @@
 --   impact that must still match inside the removal's own transaction (a stale preview is refused), no removal of yourself, never the
 --   last administrator, one removal at a time.
 --   Direct deletion of an Auth user (dashboard, Auth API, SQL): a BEFORE DELETE trigger on auth.users refuses it for an administrator
---   and for any account that holds member data, with a message that names the supported route. It only lets through an account that
---   holds nothing the lifecycle protects (an unconfirmed sign-up, an account that never onboarded) and the supported operation itself.
+--   and for any account the lifecycle has anything to process for (private.account_lifecycle_hold: member data of any kind, a used
+--   invitation, authored audit events, a profile photo or username, selections), with a message that names the supported route. Having
+--   no username does not make an account exempt. It only lets through an account with nothing of that kind (for example a sign-up that
+--   never reached onboarding and used no invitation) and the supported operation itself.
+--   Concurrency: the locking order, the plan read after the locks and the per-statement count checks are described in section 4.
 --   The ON DELETE RESTRICT foreign keys stay as the second line: an unauthorized path that somehow passed the trigger would still
 --   be stopped by them. Nothing is converted to CASCADE.
 --
@@ -148,7 +151,9 @@ begin
     'has_username', v_username is not null,
     'delete', jsonb_build_object(
       'show_costs',     (select count(*) from public.show_costs   where user_id = p_user),
+      'show_costs_claimed', (select count(*) from public.show_costs where user_id = p_user and legacy_user_name is not null),
       'merch_items',    (select count(*) from public.merch_items  where user_id = p_user),
+      'merch_claimed',  (select count(*) from public.merch_items  where user_id = p_user and legacy_user_name is not null),
       'merch_images',   (select count(*) from public.merch_item_images i join public.merch_items m on m.id = i.merch_item_id where m.user_id = p_user),
       'user_badges',    (select count(*) from public.user_badges  where user_id = p_user),
       'user_artists',   (select count(*) from public.user_artists where user_id = p_user),
@@ -183,58 +188,154 @@ as $function$
 $function$;
 revoke all on function private.member_removal_digest(jsonb) from public, anon, authenticated, service_role, supabase_auth_admin;
 
--- 4. The removal of everything except the Auth user row itself ---------------------------------------------------------------------
--- Only called by public.admin_remove_member, which has already authorized the actor, locked the account and checked the preview.
-create function private.remove_member_data(p_user uuid, p_actor uuid)
+-- 4. Locks, count checks and the removal of everything except the Auth user row itself ----------------------------------------------
+-- LOCKING ORDER. Every transaction that can change what a removal would do takes its locks in this order, so no two of them can wait
+-- for each other:
+--   1. show_tracker.member_removal   advisory, shared by removals only (two administrators can never remove each other)
+--   2. legacy_claim:<account>        advisory, the key private.apply_legacy_claims (claims, administrator re-applies, the post-sign-in
+--                                    claim) takes before it writes anything; a claim in flight finishes first, a later claim waits and then
+--                                    finds nothing to attach
+--   3. the account row (auth.users)  FOR UPDATE: waits for every transaction that has already written a row pointing at the account (the
+--                                    foreign key check holds a KEY SHARE lock on it until commit); later writers wait here and then fail
+--   4. the profile row               FOR UPDATE: attendance selections, preferences and attendance state point at the profile, not the account
+--   5. the administrators            FOR UPDATE on app_admins: the last-administrator rule reads them
+-- A claim holds (2) and then wants (3) through its foreign key checks; a removal never holds (3) without already holding (2), so the
+-- two cannot form a cycle. A concurrent ordinary write by the member only ever waits for (3), or finishes before it.
+-- The plan and the confirmation are checked AFTER these locks, and each statement below must change exactly the number of rows the
+-- approved plan promised. Anything that slipped in between (an in-flight update that moved a row into or out of the scope, a row that
+-- changed hands at commit time) makes a count differ, the whole transaction rolls back and the administrator is asked to review again
+-- (PT409, hint stale). A serialization failure or a detected deadlock rolls back the same way; nothing is ever half removed.
+create function private.lock_member_for_removal(p_user uuid)
+ returns void
+ language plpgsql
+ security definer
+ set search_path to ''
+as $function$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('legacy_claim:' || p_user::text, 0));
+  perform 1 from auth.users u where u.id = p_user for update;
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Member not found.', hint = 'not_found';
+  end if;
+  perform 1 from public.profiles p where p.id = p_user for update;
+  perform 1 from public.app_admins a for update;
+end;
+$function$;
+revoke all on function private.lock_member_for_removal(uuid) from public, anon, authenticated, service_role, supabase_auth_admin;
+
+create function private.require_removal_count(p_actual bigint, p_plan jsonb, p_path text[])
+ returns void
+ language plpgsql
+ immutable
+ set search_path to ''
+as $function$
+begin
+  if p_actual is distinct from (p_plan #>> p_path)::bigint then
+    raise exception using errcode = 'PT409', hint = 'stale',
+      message = 'This member changed while the removal was running. Nothing was removed. Review the impact again.';
+  end if;
+end;
+$function$;
+revoke all on function private.require_removal_count(bigint, jsonb, text[]) from public, anon, authenticated, service_role, supabase_auth_admin;
+
+-- Only called by public.admin_remove_member. Authorizes nothing by itself (the caller has checked the administrator); it takes the
+-- locks again (a no-op for the locks the caller already holds), computes the plan, and deletes only what that plan, matching the
+-- digest the administrator saw, promised.
+create function private.remove_member_data(p_user uuid, p_actor uuid, p_confirm text, p_digest text)
  returns jsonb
  language plpgsql
  security definer
  set search_path to ''
 as $function$
 declare
-  v_plan jsonb := private.member_removal_plan(p_user);
+  v_plan jsonb;
+  v_n bigint;
+  v_audit bigint;
 begin
+  perform private.lock_member_for_removal(p_user);
+  v_plan := private.member_removal_plan(p_user);
   if v_plan ->> 'status' <> 'ok' then
-    raise exception using errcode = 'P0002', message = 'Member not found.';
+    raise exception using errcode = 'P0002', message = 'That account is not a member.', hint = 'not_found';
   end if;
   if p_actor is not null and p_actor = p_user then
     raise exception using errcode = '23503', message = 'You cannot remove your own account.', hint = 'self';
   end if;
+  if (v_plan ->> 'is_admin')::boolean and not exists (select 1 from public.app_admins a where a.user_id <> p_user) then
+    raise exception using errcode = '23503', message = 'The last administrator cannot be removed.', hint = 'last_admin';
+  end if;
+  if p_digest is distinct from private.member_removal_digest(v_plan) then
+    raise exception using errcode = 'PT409', message = 'This member changed after the preview. Review the impact again.', hint = 'stale';
+  end if;
+  if lower(btrim(coalesce(p_confirm, ''))) <> (v_plan ->> 'confirm_with') then
+    raise exception using errcode = '22023', message = 'The confirmation does not match.', hint = 'confirmation';
+  end if;
 
-  -- A concurrent legacy-identity claim for the same account waits here (the same key private.apply_legacy_claims takes).
-  perform pg_advisory_xact_lock(hashtextextended('legacy_claim:' || p_user::text, 0));
-
-  -- Personal data: deleted. Awards, expenses, merchandise (image records cascade), follows and private ticket records of the
-  -- account, whether created natively or attached to it from a legacy identity.
-  delete from public.show_costs          where user_id = p_user;
-  delete from public.merch_items         where user_id = p_user;
-  delete from public.user_badges         where user_id = p_user;
-  delete from public.user_artists        where user_id = p_user;
-  delete from public.show_ticket_status  where user_id = p_user;
+  -- Personal data: deleted. Awards, expenses, merchandise (with its image records), follows and private ticket records of the
+  -- account, whether created natively or attached to it from a legacy identity. Each statement is held to the approved count.
+  delete from public.merch_item_images where merch_item_id in (select m.id from public.merch_items m where m.user_id = p_user);
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{delete,merch_images}');
+  delete from public.merch_items where user_id = p_user;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{delete,merch_items}');
+  delete from public.show_costs where user_id = p_user;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{delete,show_costs}');
+  delete from public.user_badges where user_id = p_user;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{delete,user_badges}');
+  delete from public.user_artists where user_id = p_user;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{delete,user_artists}');
+  delete from public.show_ticket_status where user_id = p_user;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{delete,ticket_status}');
   delete from public.show_ticket_private where user_id = p_user;
-  -- Native RSVPs belong only to the account; a claimed RSVP carries its legacy name and is history (below).
-  delete from public.rsvps               where user_id = p_user and name is null;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{delete,ticket_private}');
+  delete from public.show_attendance_selections where user_id = p_user;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{delete,attendance_selections}');
+  -- Native RSVPs belong only to the account; a claimed RSVP carries its legacy name and is history (detached below).
+  delete from public.rsvps where user_id = p_user and name is null;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{delete,rsvps}');
   update public.rsvps set user_id = null where user_id = p_user;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{detach,rsvps}');
 
   -- The claimed legacy identities return to the pool of unclaimed identities.
   update public.legacy_identities
      set user_id = null, claimed_at = null, claimed_via_invitation_id = null
    where user_id = p_user;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{release_legacy_identities}');
 
   -- What must stay, without the person.
   update public.invitations
      set email = 'removed-' || id::text || '@removed.invalid'
    where used_by = p_user;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{anonymise_invitations}');
   update private.audit_events
      set actor_name = 'Removed member', actor_username = null
    where actor_id = p_user;
+  get diagnostics v_audit = row_count;
   update private.registration_policy_audit
      set changed_by_name = 'Removed member'
    where changed_by = p_user;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_audit + v_n, v_plan, '{anonymise_audit_events}');
 
   -- The profile (preferences and attendance state cascade), then the usernames become tombstones.
   delete from public.profiles where id = p_user;
+  get diagnostics v_n = row_count;
+  if v_n <> 1 then
+    raise exception using errcode = 'PT409', hint = 'stale', message = 'This member changed while the removal was running. Nothing was removed. Review the impact again.';
+  end if;
   update public.member_usernames set user_id = null, retired_at = now() where user_id = p_user;
+  get diagnostics v_n = row_count;
+  perform private.require_removal_count(v_n, v_plan, '{retire_usernames}');
 
   insert into private.member_removals (removed_by, user_sha256, outcome)
   values (p_actor, encode(sha256(convert_to(p_user::text, 'UTF8')), 'hex'), v_plan - 'status' - 'confirm_with' - 'has_username');
@@ -242,36 +343,61 @@ begin
   return v_plan;
 end;
 $function$;
-revoke all on function private.remove_member_data(uuid, uuid) from public, anon, authenticated, service_role, supabase_auth_admin;
+revoke all on function private.remove_member_data(uuid, uuid, text, text) from public, anon, authenticated, service_role, supabase_auth_admin;
 
 -- 5. Direct deletion of an Auth user is refused when it would bypass the lifecycle -----------------------------------------------------
 -- The supported operation announces itself with a transaction-local setting naming exactly the account it removes. Anything else
--- (the dashboard, the Auth API, SQL) is let through only for an account that holds nothing the lifecycle protects.
+-- (the dashboard, the Auth API, SQL) is let through only for an account that holds nothing the lifecycle has to process. Having no
+-- username is NOT such a state: the account may still have used an invitation (its email would stay on the invitation row), authored
+-- audit events (its name would stay on them), set a profile photo (a stored file) or chosen a username on the profile, or hold any
+-- record the removal deletes, detaches or releases. The test is therefore the union of everything private.remove_member_data touches.
+create function private.account_lifecycle_hold(p_user uuid)
+ returns text
+ language sql
+ stable
+ security definer
+ set search_path to ''
+as $function$
+  select case
+    when exists (select 1 from public.app_admins a where a.user_id = p_user) then 'administrator'
+    when exists (select 1 from public.member_usernames m where m.user_id = p_user)
+      or exists (select 1 from public.legacy_identities l where l.user_id = p_user)
+      or exists (select 1 from public.rsvps r where r.user_id = p_user)
+      or exists (select 1 from public.show_costs c where c.user_id = p_user)
+      or exists (select 1 from public.merch_items i where i.user_id = p_user)
+      or exists (select 1 from public.user_artists a where a.user_id = p_user)
+      or exists (select 1 from public.user_badges b where b.user_id = p_user)
+      or exists (select 1 from public.show_ticket_status s where s.user_id = p_user)
+      or exists (select 1 from public.show_ticket_private t where t.user_id = p_user)
+      or exists (select 1 from public.show_attendance_selections x where x.user_id = p_user)
+      or exists (select 1 from public.invitations v where v.used_by = p_user)
+      or exists (select 1 from private.audit_events e where e.actor_id = p_user)
+      or exists (select 1 from private.registration_policy_audit g where g.changed_by = p_user)
+      or exists (select 1 from public.profiles p where p.id = p_user and (p.username is not null or p.avatar_url is not null))
+      then 'member'
+  end
+$function$;
+revoke all on function private.account_lifecycle_hold(uuid) from public, anon, authenticated, service_role, supabase_auth_admin;
+
 create function private.guard_auth_user_delete()
  returns trigger
  language plpgsql
  security definer
  set search_path to ''
 as $function$
+declare
+  v_hold text;
 begin
   if current_setting('show_tracker.member_removal', true) is not distinct from old.id::text then
     return old;
   end if;
-  if exists (select 1 from public.app_admins a where a.user_id = old.id) then
+  v_hold := private.account_lifecycle_hold(old.id);
+  if v_hold = 'administrator' then
     raise exception using errcode = '23503', hint = 'administrator',
       message = 'This account is an administrator. Remove it with Remove member in Settings, Registration & Members, or revoke administrator access first.';
-  end if;
-  if exists (select 1 from public.member_usernames m where m.user_id = old.id)
-     or exists (select 1 from public.legacy_identities l where l.user_id = old.id)
-     or exists (select 1 from public.rsvps r where r.user_id = old.id)
-     or exists (select 1 from public.show_costs c where c.user_id = old.id)
-     or exists (select 1 from public.merch_items i where i.user_id = old.id)
-     or exists (select 1 from public.user_artists a where a.user_id = old.id)
-     or exists (select 1 from public.user_badges b where b.user_id = old.id)
-     or exists (select 1 from public.show_ticket_status s where s.user_id = old.id)
-     or exists (select 1 from public.show_ticket_private t where t.user_id = old.id) then
+  elsif v_hold = 'member' then
     raise exception using errcode = '23503', hint = 'member',
-      message = 'This account belongs to a member. Remove it with Remove member in Settings, Registration & Members; deleting it here would bypass the history and username protections.';
+      message = 'This account belongs to a member. Remove it with Remove member in Settings, Registration & Members; deleting it here would bypass the history, invitation, audit, profile photo and username protections.';
   end if;
   return old;
 end;
@@ -315,7 +441,6 @@ create function public.admin_remove_member(p_user uuid, p_confirm text, p_digest
 as $function$
 declare
   v_actor uuid := (select auth.uid());
-  v_plan jsonb;
   v_avatar text;
   v_result jsonb;
 begin
@@ -335,31 +460,17 @@ begin
   if p_user = v_actor then
     raise exception using errcode = '23503', message = 'You cannot remove your own account.', hint = 'self';
   end if;
-  -- Lock the account: sign-ins and writes that reference it wait, then fail once it is gone.
-  perform 1 from auth.users u where u.id = p_user for update;
-  if not found then
-    raise exception using errcode = 'P0002', message = 'Member not found.', hint = 'not_found';
-  end if;
-
-  v_plan := private.member_removal_plan(p_user);
-  if v_plan ->> 'status' <> 'ok' then
-    raise exception using errcode = 'P0002', message = 'That account is not a member.', hint = 'not_found';
-  end if;
-  if (v_plan ->> 'is_admin')::boolean and not exists (select 1 from public.app_admins a where a.user_id <> p_user) then
-    raise exception using errcode = '23503', message = 'The last administrator cannot be removed.', hint = 'last_admin';
-  end if;
-  if p_digest is distinct from private.member_removal_digest(v_plan) then
-    raise exception using errcode = 'PT409', message = 'This member changed after the preview. Review the impact again.', hint = 'stale';
-  end if;
-  if lower(btrim(coalesce(p_confirm, ''))) <> (v_plan ->> 'confirm_with') then
-    raise exception using errcode = '22023', message = 'The confirmation does not match.', hint = 'confirmation';
-  end if;
+  -- Locks in the documented order (section 4); everything below, the plan included, is read after them.
+  perform private.lock_member_for_removal(p_user);
 
   select p.avatar_url into v_avatar from public.profiles p where p.id = p_user;
-  v_result := private.remove_member_data(p_user, v_actor);
+  v_result := private.remove_member_data(p_user, v_actor, p_confirm, p_digest);
 
   perform set_config('show_tracker.member_removal', p_user::text, true);
   delete from auth.users where id = p_user;
+  if not found then
+    raise exception using errcode = 'PT409', hint = 'stale', message = 'This member changed while the removal was running. Nothing was removed. Review the impact again.';
+  end if;
   perform set_config('show_tracker.member_removal', '', true);
 
   return (v_result - 'status' - 'confirm_with' - 'has_username') || jsonb_build_object('status', 'removed', 'profile_photo_url', v_avatar);

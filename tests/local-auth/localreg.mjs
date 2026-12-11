@@ -1642,6 +1642,107 @@ rec('LR-B4-6', 'a retired username cannot be claimed again (any case), a repeat 
 const rmOthers = rows(`select (select count(*)::int from auth.users) users, (select count(*)::int from public.profiles) profiles`)[0]
 rec('LR-B4-7', 'removing one member leaves every other account and profile in place', rmOthers.users === rmOthers.profiles && rmOthers.users > 0 && rows(`select 1 from public.profiles where id = '${siA.id}'`).length === 1, JSON.stringify(rmOthers))
 
+// Bundle 4 (MIG-059), concurrency on real PostgreSQL 17: two sessions, real interleavings. Each scenario interleaves a removal with a
+// historical claim or with an update of an existing record. The invariants: the removal either completes exactly as previewed or is
+// refused as stale and changes nothing; no deadlock; no row is ever left pointing at a removed account.
+const claimsOf = (sub) => JSON.stringify({ sub, role: 'authenticated', amr: [{ method: 'password' }] }).replace(/'/g, "''")
+const asAdminSql = (body) => `begin; set local role authenticated; select set_config('request.jwt.claim.sub', '${adminId}', true), set_config('request.jwt.claims', '${claimsOf(adminId)}', true); ${body}`
+/** One psql session, never throws: the outcome is data. */
+const session = (sql) => new Promise((resolve) => {
+  const c = spawn('docker', ['exec', '-i', DB, 'psql', '-U', 'postgres', '-d', 'postgres', '-At', '-q', '-v', 'ON_ERROR_STOP=1'])
+  let out = '', err = ''; c.stdout.on('data', (d) => { out += d }); c.stderr.on('data', (d) => { err += d })
+  c.on('close', (code) => resolve({ code, out: out.trim(), err: err.trim() })); c.stdin.end(sql)
+})
+const previewOf = (id) => { const r = JSON.parse(psql(asAdminSql(`select public.admin_member_removal_preview('${id}')::text; rollback;`), ['-q']).split('\n').filter((l) => l.startsWith('{')).pop()); return r }
+const removeSql = (m, digest, hold = 0) => asAdminSql(`select public.admin_remove_member('${m.id}', '${m.name}', '${digest}')::text; ${hold ? `select pg_sleep(${hold});` : ''} commit;`)
+const costCategory = rows(`select (enum_range(null::public.cost_category))[1]::text c`)[0].c
+async function concMember(label) {
+  const email = `cc-${label}-${rand(3)}@example.test`, tok = 'tok-' + rand(8), legacyName = `Conc Legacy ${label} ${rand(2)}`
+  const inv = addInvitation(email, tok)
+  const lg = psql(`insert into public.legacy_identities (legacy_name) values ('${legacyName}') returning id`).split('\n')[0]
+  psql(`insert into public.invitation_legacy_identities (invitation_id, legacy_identity_id) values ('${inv}', '${lg}')`)
+  const pr = await provision(email, { token: tok })
+  const name = ('cc' + label + rand(3)).toLowerCase()
+  await setName(pr.signIn.token, name)
+  const m = { id: pr.signIn.id, name, legacyName, lg }
+  psql(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ('${rmShow}', '${m.id}', '${costCategory}', 100)`)
+  m.orphan = psql(`insert into public.show_costs (show_id, legacy_user_name, category, amount_minor) values ('${rmShow}', '${legacyName}', '${costCategory}', 200) returning id`).split('\n')[0]
+  return m
+}
+const references = (m) => rows(`select (select count(*)::int from auth.users where id = '${m.id}') users, (select count(*)::int from public.profiles where id = '${m.id}') profiles,
+  (select count(*)::int from public.show_costs where user_id = '${m.id}') costs, (select count(*)::int from public.legacy_identities where user_id = '${m.id}') identities,
+  (select count(*)::int from public.member_usernames where user_id = '${m.id}') usernames`)[0]
+const nothingLeft = (r) => r.users === 0 && r.profiles === 0 && r.costs === 0 && r.identities === 0 && r.usernames === 0
+const intact = (r) => r.users === 1 && r.profiles === 1 && r.usernames === 1
+
+// A: a claim that is in flight finishes first; the removal then sees the larger scope and refuses the old preview; nothing changed
+const cA = await concMember('a')
+const pA = previewOf(cA.id)
+const claimARun = session(`select private.apply_legacy_claims('${cA.id}')::text; select pg_sleep(2.5);`)
+await pause(700)
+const removeA = await session(removeSql(cA, pA.digest))
+await claimARun
+const aState = references(cA)
+const pA2 = previewOf(cA.id)
+const removeA2 = await session(removeSql(cA, pA2.digest))
+rec('LR-B4-8', 'a historical claim in flight when a removal starts: the removal waits for it, sees the larger scope, refuses the old preview (stale) and removes nothing; a fresh preview then removes the claimed expense and releases the identity',
+  removeA.code !== 0 && /PT409|changed after the preview/.test(removeA.err) && intact(aState) && aState.identities === 1 && aState.costs === 2 && pA2.delete.show_costs === 2 && pA2.release_legacy_identities === 1 &&
+  removeA2.code === 0 && nothingLeft(references(cA)) && rows(`select 1 from public.legacy_identities where id = '${cA.lg}' and user_id is null`).length === 1 && rows(`select 1 from public.show_costs where id = '${cA.orphan}'`).length === 0,
+  `first ${removeA.code} ${removeA.err.slice(0, 80)}, state ${JSON.stringify(aState)}, second ${removeA2.code}`)
+
+// B: the removal holds its locks; a claim that arrives meanwhile waits for it and then attaches nothing; no deadlock, no stray row
+const cB = await concMember('b')
+const pB = previewOf(cB.id)
+const removeB = session(removeSql(cB, pB.digest, 2.5))
+await pause(700)
+const claimBRun = await session(`select private.apply_legacy_claims('${cB.id}')::text;`)
+const removeBDone = await removeB
+const bState = references(cB)
+rec('LR-B4-9', 'a claim that arrives while a removal is running waits for it and attaches nothing: the member is gone, the identity stays unclaimed, the historical expense stays unattached, no error',
+  removeBDone.code === 0 && claimBRun.code === 0 && nothingLeft(bState) && rows(`select 1 from public.legacy_identities where id = '${cB.lg}' and user_id is null`).length === 1 &&
+  rows(`select 1 from public.show_costs where id = '${cB.orphan}' and user_id is null`).length === 1 && !/deadlock/i.test(removeBDone.err + claimBRun.err),
+  `removal ${removeBDone.code}, claim ${claimBRun.code} ${claimBRun.out.slice(0, 60)} ${claimBRun.err.slice(0, 60)}, ${JSON.stringify(bState)}`)
+
+// C1: an existing record moved INTO the scope by an update that is still uncommitted when the removal starts
+const cC = await concMember('c')
+const pC = previewOf(cC.id)
+const writerC = session(`begin; update public.show_costs set user_id = '${cC.id}' where id = '${cC.orphan}'; select pg_sleep(2.5); commit;`)
+await pause(700)
+const removeC = await session(removeSql(cC, pC.digest))
+await writerC
+const cState = references(cC)
+rec('LR-B4-10', 'an existing record updated into the member\'s scope (not an insert) while the removal waits: the removal sees it after the wait, refuses the old preview and removes nothing',
+  removeC.code !== 0 && /PT409|changed after the preview/.test(removeC.err) && intact(cState) && rows(`select 1 from public.show_costs where id = '${cC.orphan}' and user_id = '${cC.id}'`).length === 1,
+  `${removeC.code} ${removeC.err.slice(0, 80)}, ${JSON.stringify(cState)}`)
+
+// C2: an existing record moved OUT of the scope by an uncommitted update that holds its row while the removal deletes: the count differs
+const cD = await concMember('d')
+psql(`update public.show_costs set user_id = '${cD.id}' where id = '${cD.orphan}'`)
+const pD = previewOf(cD.id)
+const writerD = session(`begin; update public.show_costs set user_id = null where id = '${cD.orphan}'; select pg_sleep(2.5); commit;`)
+await pause(700)
+const removeD = await session(removeSql(cD, pD.digest))
+await writerD
+const dState = references(cD)
+rec('LR-B4-11', 'an existing record moved out of the scope by an update the removal had to wait for: the statement changes fewer rows than approved, the whole removal rolls back and the member is intact',
+  removeD.code !== 0 && /changed while the removal was running/.test(removeD.err) && intact(dState) && dState.costs === 1 && rows(`select 1 from public.show_costs where id = '${cD.orphan}' and user_id is null`).length === 1,
+  `${removeD.code} ${removeD.err.slice(0, 100)}, ${JSON.stringify(dState)}`)
+
+// D: claims and removals started together with staggered offsets: each pair ends consistent and none ends in a deadlock
+const raceMembers = await Promise.all(['e', 'f', 'g', 'h'].map((l) => concMember(l)))
+const previews = raceMembers.map((m) => previewOf(m.id))
+const raced2 = await Promise.all(raceMembers.map(async (m, i) => {
+  const [claim, removal] = await Promise.all([
+    (async () => { await pause(i * 120); return session(`select private.apply_legacy_claims('${m.id}')::text;`) })(),
+    (async () => { await pause(((i * 7) % 4) * 90); return session(removeSql(m, previews[i].digest)) })(),
+  ])
+  return { m, claim, removal, state: references(m) }
+}))
+const badRace = raced2.filter((x) => /deadlock|40P01/i.test(x.claim.err + x.removal.err) || x.claim.code !== 0 ||
+  !(x.removal.code === 0 ? nothingLeft(x.state) : (/PT409|changed after the preview/.test(x.removal.err) && intact(x.state))))
+rec('LR-B4-12', 'claims and removals racing for the same accounts: every pair ends with the member either fully removed (nothing points at the account) or untouched with a stale refusal; no deadlock, no claim error',
+  badRace.length === 0, `${raced2.filter((x) => x.removal.code === 0).length} removed, ${raced2.filter((x) => x.removal.code !== 0).length} refused as stale; ${badRace.map((x) => `${x.removal.code}/${x.claim.code} ${x.removal.err.slice(0, 40)}${x.claim.err.slice(0, 40)}`).join(' | ')}`)
+
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)
 

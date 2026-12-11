@@ -10,6 +10,8 @@
 
 const id = (n) => `b4000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const [ADMIN1, CLAIMED, PLAIN, FAILING, ADMIN2, BARE, LATER] = [1, 2, 3, 4, 5, 6, 7].map(id)
+// Synthetic accounts for the direct-deletion guard: each holds exactly one thing the lifecycle has to process, and none has a username.
+const [H_INV, H_AUDIT, H_POLICY, H_AVATAR, H_SELECTION, H_RSVP, H_ADMIN, H_CLEAN] = [201, 202, 203, 204, 206, 207, 208, 209].map(id)
 const SHOW1 = id(101), SHOW2 = id(102), VENUE = id(103), ART1 = id(104), ART2 = id(105), MERCH_OLD = id(106), MERCH_NEW = id(107)
 const amr = [{ method: 'password', timestamp: 1796900000 }]
 
@@ -129,9 +131,12 @@ export async function bundle4DatabaseChecks(db, ok) {
       has_table_privilege('authenticated', 'private.member_removals', 'select') a, has_table_privilege('anon', 'private.member_removals', 'select') b,
       has_table_privilege('service_role', 'private.member_removals', 'select') c,
       has_function_privilege('authenticated', 'private.member_removal_plan(uuid)', 'execute') d,
-      has_function_privilege('authenticated', 'private.remove_member_data(uuid, uuid)', 'execute') e,
+      has_function_privilege('authenticated', 'private.remove_member_data(uuid, uuid, text, text)', 'execute') e,
       has_function_privilege('authenticated', 'private.guard_auth_user_delete()', 'execute') f,
       has_function_privilege('authenticated', 'private.member_removal_digest(jsonb)', 'execute') g,
+      (has_function_privilege('authenticated', 'private.lock_member_for_removal(uuid)', 'execute') or has_function_privilege('authenticated', 'private.require_removal_count(bigint, jsonb, text[])', 'execute')
+        or has_function_privilege('authenticated', 'private.account_lifecycle_hold(uuid)', 'execute') or has_function_privilege('anon', 'private.lock_member_for_removal(uuid)', 'execute')
+        or has_function_privilege('service_role', 'private.account_lifecycle_hold(uuid)', 'execute') or has_function_privilege('service_role', 'private.remove_member_data(uuid, uuid, text, text)', 'execute')) helpers,
       has_function_privilege('authenticated', 'public.admin_member_removal_preview(uuid)', 'execute') h,
       has_function_privilege('authenticated', 'public.admin_remove_member(uuid, text, text)', 'execute') i,
       has_function_privilege('anon', 'public.admin_remove_member(uuid, text, text)', 'execute') j,
@@ -139,11 +144,11 @@ export async function bundle4DatabaseChecks(db, ok) {
       has_function_privilege('service_role', 'public.admin_remove_member(uuid, text, text)', 'execute') l,
       (select relrowsecurity from pg_class where oid = 'private.member_removals'::regclass) rls`)
     const x = r[0]
-    return (!x.a && !x.b && !x.c && !x.d && !x.e && !x.f && !x.g && x.h && x.i && !x.j && !x.k && !x.l && x.rls) || JSON.stringify(x)
+    return (!x.a && !x.b && !x.c && !x.d && !x.e && !x.f && !x.g && !x.helpers && x.h && x.i && !x.j && !x.k && !x.l && x.rls) || JSON.stringify(x)
   })
   await step('every new definer function pins an empty search_path', async () => {
     const r = await q(`select p.oid::regprocedure::text n from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
-      and p.proname in ('member_removal_plan', 'member_removal_digest', 'remove_member_data', 'guard_auth_user_delete', 'admin_member_removal_preview', 'admin_remove_member', 'set_my_username', 'protect_deployment_identity')
+      and p.proname in ('member_removal_plan', 'member_removal_digest', 'remove_member_data', 'lock_member_for_removal', 'require_removal_count', 'account_lifecycle_hold', 'guard_auth_user_delete', 'admin_member_removal_preview', 'admin_remove_member', 'set_my_username', 'protect_deployment_identity')
       and not coalesce(p.proconfig @> array['search_path=""'], false)`)
     return r.length === 0 || JSON.stringify(r)
   })
@@ -163,7 +168,7 @@ export async function bundle4DatabaseChecks(db, ok) {
     plan = await preview(ADMIN1, CLAIMED)
     const d = plan.delete
     return (plan.status === 'ok' && plan.blocked === null && /^[0-9a-f]{64}$/.test(plan.digest) && plan.confirm_with === 'synthtwo' &&
-      d.show_costs === 2 && d.merch_items === 2 && d.merch_images === 1 && d.user_badges === 2 && d.user_artists === 2 && d.rsvps === 1 &&
+      d.show_costs === 2 && d.show_costs_claimed === 1 && d.merch_items === 2 && d.merch_claimed === 1 && d.merch_images === 1 && d.user_badges === 2 && d.user_artists === 2 && d.rsvps === 1 &&
       d.ticket_status === 1 && d.ticket_private === 1 && d.attendance_selections === 1 && d.profile_photo === 1 &&
       plan.detach.rsvps === 1 && plan.shared_shows === 1 && plan.release_legacy_identities === 1 && plan.retire_usernames === 2 &&
       plan.anonymise_invitations === 1 && plan.anonymise_audit_events === 1) || JSON.stringify(plan)
@@ -195,6 +200,37 @@ export async function bundle4DatabaseChecks(db, ok) {
     await db.exec(`delete from auth.users where id = '${BARE}'`)
     const r = await one(`select (select count(*) from auth.users where id = '${BARE}')::int u, (select count(*) from public.profiles where id = '${BARE}')::int p, (select count(*) from private.member_removals)::int n`)
     return (r.u === 0 && r.p === 0 && r.n === 0) || JSON.stringify(r)
+  })
+  // Accounts without a username can still hold something the lifecycle processes. Each synthetic account below has exactly one such hold.
+  const mkAccount = async (uid, name) => db.query(`insert into auth.users (id, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data) values ($1, $2, now(), '{"provider":"email"}', $3)`,
+    [uid, `b4-${uid.slice(-3)}@example.test`, JSON.stringify({ display_name: name })])
+  for (const [uid, name] of [[H_INV, 'Hold Invite'], [H_AUDIT, 'Hold Audit'], [H_POLICY, 'Hold Policy'], [H_AVATAR, 'Hold Avatar'],
+    [H_SELECTION, 'Hold Selection'], [H_RSVP, 'Hold Rsvp'], [H_ADMIN, 'Hold Admin'], [H_CLEAN, 'Hold Clean']]) await mkAccount(uid, name)
+  await db.exec(`
+    insert into public.invitations (email, token_hash, created_by, expires_at, used_at, used_by) values ('b4-hold-invite@example.test', repeat('c', 64), '${ADMIN1}', now() + interval '5 days', now(), '${H_INV}');
+    insert into private.audit_events (actor_kind, actor_id, actor_name, actor_username, actor_is_admin) values ('member', '${H_AUDIT}', 'Hold Audit', null, false);
+    insert into private.registration_policy_audit (revision, previous_mode, mode, changed_at, changed_by, changed_by_name) values (9001, 'open', 'closed', now(), '${H_POLICY}', 'Hold Policy');
+    update public.profiles set avatar_url = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/hold/a.webp' where id = '${H_AVATAR}';
+    insert into public.show_attendance_selections (user_id, show_id, reviewed_revision) values ('${H_SELECTION}', '${SHOW2}', 0);
+    insert into public.rsvps (show_id, name, status, user_id) values ('${SHOW1}', null, 'going', '${H_RSVP}');
+    insert into public.app_admins (user_id) values ('${H_ADMIN}');`)
+  const holds = [[H_INV, 'a used invitation (its email would stay on the invitation row)'], [H_AUDIT, 'an authored audit event (its name would stay on the log)'],
+    [H_POLICY, 'an authored registration policy change'], [H_AVATAR, 'a profile photo (a stored file)'],
+    [H_SELECTION, 'an attendance selection'], [H_RSVP, 'a native RSVP'], [H_ADMIN, 'administrator access']]
+  for (const [uid, what] of holds) {
+    await step(`direct deletion of an account with no username but ${what} is refused and removes nothing`, async () => {
+      const e = await rejected(() => db.exec(`delete from auth.users where id = '${uid}'`), uid === H_ADMIN ? /is an administrator[\s\S]*Remove member/ : /belongs to a member[\s\S]*Remove member/)
+      const left = await one(`select (select count(*) from auth.users where id = '${uid}')::int u, (select count(*) from public.profiles where id = '${uid}')::int p,
+        (select count(*) from public.invitations where email = 'b4-hold-invite@example.test')::int inv, (select count(*) from private.member_removals)::int rec`)
+      return (e === true && left.u === 1 && left.p === 1 && left.inv === 1 && left.rec === 0) || JSON.stringify({ e, left })
+    })
+  }
+  await step('an account with nothing to process and a former administrator (access revoked first) can still be deleted directly', async () => {
+    await db.exec(`delete from public.app_admins where user_id = '${H_ADMIN}'`)
+    await db.exec(`delete from auth.users where id = '${H_ADMIN}'`)
+    await db.exec(`delete from auth.users where id = '${H_CLEAN}'`)
+    const r = await one(`select (select count(*) from auth.users where id in ('${H_CLEAN}', '${H_ADMIN}'))::int u, (select count(*) from public.profiles where id = '${H_CLEAN}')::int p`)
+    return (r.u === 0 && r.p === 0) || JSON.stringify(r)
   })
   await step('the restrictive foreign keys remain the second line: with the guard bypassed, deleting a member is still refused', async () => {
     await db.exec('alter table auth.users disable trigger member_removal_guard')
@@ -232,6 +268,43 @@ export async function bundle4DatabaseChecks(db, ok) {
     const r = await one(`select (select count(*) from auth.users where id = '${FAILING}')::int u, (select count(*) from public.profiles where id = '${FAILING}')::int p,
       (select count(*) from public.member_usernames where username = 'synthfour' and user_id = '${FAILING}')::int n, (select count(*) from private.member_removals)::int rec`)
     return (e === true && r.u === 1 && r.p === 1 && r.n === 1 && r.rec === 0) || JSON.stringify({ e, r })
+  })
+
+  // A trigger stands in for another transaction that commits between the plan and the statement that acts on it (a single connection
+  // cannot interleave two sessions; the real interleavings, claims included, are LR-B4-8 to LR-B4-12 on PostgreSQL 17). The removal
+  // must notice that a statement changed a number of rows the approved plan did not promise, roll everything back and ask for a review.
+  const slipFn = (body) => `create function public.b4_slip() returns trigger language plpgsql as $$ begin ${body} return old; end $$;
+    create trigger b4_slip after delete on public.show_costs for each row when (old.user_id = '${FAILING}') execute function public.b4_slip();`
+  const slipDrop = 'drop trigger b4_slip on public.show_costs; drop function public.b4_slip()'
+  const seedFailing = `insert into public.show_costs (show_id, legacy_user_name, category, amount_minor, currency, user_id) values ('${SHOW2}', null, 'merch', 77, 'GBP', '${FAILING}')`
+  const cleanFailing = `delete from public.show_costs where user_id = '${FAILING}'; delete from public.user_artists where user_id = '${FAILING}'; update public.legacy_identities set user_id = null, claimed_at = null where user_id = '${FAILING}'`
+  const slip = async (title, body, expect, seed = '') => {
+    await db.exec(cleanFailing)
+    let out
+    await step(title, async () => {
+      await db.exec(seedFailing + ';' + seed)
+      const p = await preview(ADMIN1, FAILING)
+      await db.exec(slipFn(body))
+      const e = await session(ADMIN1, () => rejected(() => q('select public.admin_remove_member($1, $2, $3)', [FAILING, 'synthfour', p.digest]), /PT409[\s\S]*changed while the removal was running/))
+      await db.exec(slipDrop)
+      const r = await one(`select (select count(*) from auth.users where id = '${FAILING}')::int u, (select count(*) from public.profiles where id = '${FAILING}')::int p,
+        (select count(*) from public.member_usernames where username = 'synthfour' and user_id = '${FAILING}')::int n, (select count(*) from private.member_removals)::int rec,
+        (select count(*) from public.show_costs where user_id = '${FAILING}')::int costs, (select count(*) from public.user_artists where user_id = '${FAILING}')::int follows,
+        (select count(*) from public.legacy_identities where user_id = '${FAILING}')::int claimed`)
+      out = { e, r }
+      return (e === true && r.u === 1 && r.p === 1 && r.n === 1 && r.rec === 0 && Object.entries(expect).every(([k, v]) => r[k] === v)) || JSON.stringify(out)
+    })
+    await db.exec(cleanFailing)
+  }
+  await slip('a row that joins the member\'s scope after the plan (a new follow) is caught by the count, and the whole removal rolls back',
+    `insert into public.user_artists (artist_id, user_id) values ('${ART1}', old.user_id);`, { costs: 1, follows: 0 })
+  await slip('a legacy identity claimed after the plan (a historical claim racing the removal) changes the release count: nothing is removed',
+    `update public.legacy_identities set user_id = old.user_id, claimed_at = now() where legacy_name = 'B4 Legacy Free';`, { costs: 1, claimed: 0 })
+  await slip('a row that leaves the member\'s scope after the plan (a concurrent delete) is caught as well',
+    `delete from public.user_artists where user_id = old.user_id;`, { costs: 1, follows: 1 }, `insert into public.user_artists (artist_id, user_id) values ('${ART2}', '${FAILING}')`)
+  await step('after a refused stale attempt the preview is current again and the removal path is unchanged', async () => {
+    const p = await preview(ADMIN1, FAILING)
+    return (p.status === 'ok' && p.blocked === null && p.delete.show_costs === 0 && /^[0-9a-f]{64}$/.test(p.digest)) || JSON.stringify(p)
   })
 
   // -- The removal -------------------------------------------------------------------------------------------------------------------
@@ -324,6 +397,24 @@ export async function bundle4DatabaseChecks(db, ok) {
   await step('a removal is repeatable after a refused attempt and refuses an account that was already removed', async () => {
     const e = await session(ADMIN1, () => rejected(() => q('select public.admin_remove_member($1, $2, $3)', [CLAIMED, 'synthtwo', plan.digest]), /Member not found/))
     return e
+  })
+
+  await step('the supported route handles an account the dashboard may not delete: the invitation is anonymised, the hold is cleared, nothing else remains', async () => {
+    const p = await preview(ADMIN1, H_INV)
+    const r = await remove(ADMIN1, H_INV, 'hold invite', p.digest)
+    const i = await one(`select email, used_by from public.invitations where token_hash = repeat('c', 64)`)
+    const gone = await one(`select (select count(*) from auth.users where id = '${H_INV}')::int u, (select count(*) from public.profiles where id = '${H_INV}')::int p`)
+    return (p.has_username === false && p.anonymise_invitations === 1 && r.status === 'removed' && /^removed-[0-9a-f-]{36}@removed\.invalid$/.test(i.email) && i.used_by === null && gone.u === 0 && gone.p === 0) || JSON.stringify({ p, r, i, gone })
+  })
+  await step('the other holds are cleared by the supported route as well: audit name anonymised, policy audit name anonymised, selection and RSVP deleted', async () => {
+    for (const [uid, name] of [[H_AUDIT, 'hold audit'], [H_POLICY, 'hold policy'], [H_AVATAR, 'hold avatar'], [H_SELECTION, 'hold selection'], [H_RSVP, 'hold rsvp']]) {
+      const p = await preview(ADMIN1, uid)
+      const r = await remove(ADMIN1, uid, name, p.digest)
+      if (r.status !== 'removed') return JSON.stringify({ uid, r })
+    }
+    const a = await one(`select (select actor_name from private.audit_events where actor_id = '${H_AUDIT}') audit, (select changed_by_name from private.registration_policy_audit where revision = 9001) policy,
+      (select count(*) from public.show_attendance_selections where user_id = '${H_SELECTION}')::int sel, (select count(*) from public.rsvps where user_id = '${H_RSVP}')::int rsvp`)
+    return (a.audit === 'Removed member' && a.policy === 'Removed member' && a.sel === 0 && a.rsvp === 0) || JSON.stringify(a)
   })
 
   // -- MIG-060: the deployment identity marker -------------------------------------------------------------------------------------
