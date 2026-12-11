@@ -1,5 +1,5 @@
 // Baseline revision r1 against the historical chain: the same application schema and the same initialization rows (docs:
-// supabase/baseline/README.md). PGlite stands in for PostgreSQL here; the comparison on the real PostgreSQL 17 stack, with the full catalog
+// supabase/README.md). PGlite stands in for PostgreSQL here; the comparison on the real PostgreSQL 17 stack, with the full catalog
 // inventory and the policy chain-001-vs-baseline-r1, is recorded in the Bundle 4 verification evidence and repeated at every baseline refresh.
 //
 // The one intentional difference: four artists constraints that the chain added NOT VALID (the table could hold legacy rows) are validated

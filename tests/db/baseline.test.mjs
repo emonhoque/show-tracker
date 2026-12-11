@@ -2431,7 +2431,7 @@ await fresh.exec(STUBS)
 for (const file of chainFiles.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(chain, file), 'utf8'))
 await badgePermissionChecks(fresh, readFileSync(join(chain, BADGE_READ), 'utf8'), ok)
 ok('fresh install and upgrade produce the same ticket schema fingerprint', await fingerprint(fresh) === await fingerprint(U) && await fingerprint(fresh) === await fingerprint(db))
-// The one intentional difference between the historical chain and the consolidated baseline (DEC-379, supabase/baseline/README.md):
+// The one intentional difference between the historical chain and the consolidated baseline (DEC-379, supabase/README.md):
 // four artists constraints were added NOT VALID by MIG-029 (the table could hold legacy rows) and a database built from empty has none, so the
 // baseline creates them validated. Every other catalog fact must be identical, so the comparison for the main database in baseline mode ignores
 // only the NOT VALID suffix and the two chain-built databases are still compared byte for byte.

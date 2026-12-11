@@ -5,7 +5,7 @@
     "commit": "61815832d3a8bb992616da1e0b11f500f40d9fb8",
     "path": "supabase/migrations"
   },
-  "description": "The 41 migrations accepted and applied to hosted development (hash prefix ab165e18b350), unchanged. Fresh installations use baseline revision r1 instead (supabase/baseline); databases built from this chain keep receiving incremental migrations only.",
+  "description": "The 41 migrations accepted and applied to hosted development (hash prefix ab165e18b350), unchanged. Fresh installations use baseline revision r1 instead (the baseline_r1 files, supabase/README.md); databases built from this chain keep receiving incremental migrations only.",
   "hashing": "sha256 of each file as stored in Git (LF). tests/infrastructure/migration-integrity.test.mjs pins the same digests (it normalizes CRLF to LF before hashing); the .gitattributes of this directory keeps the bytes identical on every platform.",
   "count": 41,
   "bytes": 587438,

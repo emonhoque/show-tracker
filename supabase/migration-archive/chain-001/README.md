@@ -27,6 +27,6 @@ upgrade-path checks of `tests/db/baseline.test.mjs` read this directory.
 
 ## Why a separate lineage
 
-New databases install baseline revision r1 (`supabase/baseline`). A database built from this chain keeps this migration history and
+New databases install baseline revision r1 (the `baseline_r1` files, `supabase/README.md`). A database built from this chain keeps this migration history and
 receives only later incremental migrations; it never runs the baseline. The equivalence of the two is proven by
-`node scripts/schema-equivalence.mjs compare ... --policy chain-001-vs-baseline-r1`. Procedures are in `supabase/baseline/README.md`.
+`node scripts/schema-equivalence.mjs compare ... --policy chain-001-vs-baseline-r1`. Procedures are in `supabase/README.md`.

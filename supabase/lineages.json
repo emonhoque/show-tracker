@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "note": "Machine-readable migration lineages. A database history is one lineage followed by incremental migrations (scripts/lib/migration-lineage.mjs). Read supabase/baseline/README.md for the procedures.",
+  "note": "Machine-readable migration lineages. A database history is one lineage followed by incremental migrations (scripts/lib/migration-lineage.mjs). Read supabase/README.md for the procedures.",
   "lineages": {
     "chain-001": {
       "kind": "chain",

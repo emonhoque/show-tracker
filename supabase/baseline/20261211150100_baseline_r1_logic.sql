@@ -4,7 +4,8 @@
 -- - SECURITY DEFINER functions pin an empty search_path, authorize the caller inside (auth.uid(), private.is_member(), private.is_admin() or a
 -- service-role-only grant) and name every object with its schema.
 -- - private.* is not exposed through the Data API; public.* RPCs are thin, checked entry points to it.
--- - Execute privileges are granted in the security file, never here; this file grants nothing.
+-- - Execute privileges are granted in the security file, never here; this file grants nothing, and its last section revokes every function from
+-- every API role so that nothing is callable until the security file has run.
 -- - Order: a language sql function is created after the functions it calls (it is validated when created); triggers come last.
 -- - The two functions that table constraints call (private.is_reserved_username, private.counting_dependent_badge) are in the structure file.
 
@@ -5655,5 +5656,90 @@ create constraint trigger audit_lineup_close after insert on private.audit_chang
 create trigger deployment_identity_write_once before delete or update or truncate on private.deployment_identity
   for each statement
   execute function private.protect_deployment_identity();
+
+-- ====================================================================================================================
+-- Fail closed until the security file
+-- ====================================================================================================================
+-- The functions above were created with the platform's default execute privileges (PUBLIC at least, the API roles on some platforms). Until the
+-- security file grants exactly what each function needs, none may be callable through the API, so every function of this file is revoked now
+-- (public ones by name, so a platform function in public is never touched). The security file repeats the revoke and grants. Nothing is granted here.
+revoke all on function public.add_venue_alias(p_venue_id uuid, p_alias text),
+  public.admin_apple_music_release_status(),
+  public.admin_apply_legacy_claims(p_user uuid),
+  public.admin_audit_actors(),
+  public.admin_audit_log(p_filter jsonb),
+  public.admin_data_overview(),
+  public.admin_member_removal_preview(p_user uuid),
+  public.admin_release_apple_music(p_filter jsonb),
+  public.admin_remove_member(p_user uuid, p_confirm text, p_digest text),
+  public.admin_seed_legacy_identities(),
+  public.admin_show_directory(p jsonb),
+  public.admin_venue_directory(p jsonb),
+  public.admin_venue_duplicates(),
+  public.apple_music_release_worker_begin(p_trigger text, p_limit integer, p_lease_seconds integer, p_started_by uuid),
+  public.apple_music_release_worker_finish(p_run bigint, p_unprocessed jsonb, p_requests integer, p_stop text),
+  public.apple_music_release_worker_record(p_run bigint, p_release_id uuid, p_claim uuid, p_outcome text, p_id text, p_url text, p_kind text),
+  public.archive_double_counted_badges(p_user uuid, p_badge_epoch text, p_identity_ids uuid[], p_items jsonb),
+  public.artist_releases(p_artist uuid, p_since date),
+  public.assign_presale_reminder_display_id(),
+  public.attendance_overrides(p_show_ids uuid[]),
+  public.attendance_review_shows(p_show_ids uuid[]),
+  public.auto_follow_new_artist(),
+  public.award_badges(p_user uuid, p_badge_epoch text, p_awards jsonb),
+  public.begin_mixed_show_import(p_id uuid, p_batch jsonb, p_posters text[]),
+  public.begin_show_import(p_id uuid, p_digest text, p_show_count integer, p_posters text[]),
+  public.claim_apple_music_request(p_kind text),
+  public.claim_apple_music_worker_request(p_kind text),
+  public.claim_badge_notifications(),
+  public.claim_introduction(),
+  public.claim_my_legacy_identities(),
+  public.claimed_duplicate_rsvps(p_show_ids uuid[]),
+  public.correct_badge_dates(p_user uuid, p_badge_epoch text, p_corrections jsonb),
+  public.create_artist_with_decision(p_artist jsonb, p_actor uuid, p_role text, p_candidates jsonb),
+  public.delete_unused_artist(p_artist_id uuid),
+  public.get_registration_mode(),
+  public.get_registration_settings(),
+  public.global_search(p_query text),
+  public.hook_before_user_created(event jsonb),
+  public.link_artist_spotify(p_artist_id uuid, p_spotify_id text, p_expected_spotify_id text, p_expected_image_url text, p_image_url text, p_candidates jsonb),
+  public.link_artists_apple_music(p_items jsonb),
+  public.list_artist_identity_decisions(p_status text, p_limit integer),
+  public.list_registration_members(p_offset integer),
+  public.mark_legacy_reconciled(p_user uuid, p_identity_ids uuid[]),
+  public.member_badges(p_member uuid),
+  public.merge_venues(p_source uuid, p_target uuid, p_expected_shows integer),
+  public.pending_legacy_reconciliation(p_user uuid),
+  public.reactivate_secret_badge(p_id uuid, p_reason text),
+  public.read_badge_input_epoch(),
+  public.record_badge_backfill(p_summary jsonb),
+  public.record_show_import_poster(p_id uuid, p_hash text, p_url text),
+  public.release_feed(p_since date),
+  public.release_show_import_posters(p_id uuid),
+  public.remove_discord_rsvp_from_main(),
+  public.remove_venue_alias(p_venue_id uuid, p_alias text),
+  public.resolve_entity_slug(p_type text, p_slug text),
+  public.retry_failed_release_apple_music(),
+  public.review_artist_identity_decision(p_id uuid, p_action text, p_note text),
+  public.revoke_secret_badge(p_id uuid, p_reason text, p_expected_awards integer, p_expected_members integer),
+  public.run_show_import(p_id uuid, p_digest text, p_batch jsonb),
+  public.save_attendance_selection(p_user uuid, p_show_id uuid, p_custom boolean, p_entry_ids uuid[], p_lineup_revision integer, p_state_version bigint, p_badge_epoch text, p_evaluated_at timestamp with time zone, p_revoke jsonb),
+  public.save_my_ticket(p_show_id uuid, p_status text, p_provider text, p_access text),
+  public.save_show(p_show_id uuid, p_show jsonb, p_lineup jsonb, p_lineup_revision integer),
+  public.save_show_checked(p_show_id uuid, p_show jsonb, p_lineup jsonb, p_lineup_revision integer, p_expected jsonb),
+  public.save_show_costs(p_show_id uuid, p_expected jsonb, p_changes jsonb),
+  public.set_apple_music_release_matching(p_enabled boolean),
+  public.set_artist_apple_music(p_artist_id uuid, p_apple_music_id text, p_apple_music_url text, p_expected_id text),
+  public.set_my_expense_visibility(p_show boolean),
+  public.set_my_rsvp(p_show_id uuid, p_status text),
+  public.set_my_username(p_username text),
+  public.set_registration_mode(p_mode text, p_expected_revision integer),
+  public.set_release_apple_music(p_release_id uuid, p_id text, p_url text, p_kind text, p_expected_id text, p_search_disabled boolean),
+  public.set_release_apple_music_search(p_release_id uuid, p_disabled boolean),
+  public.set_show_lineup(p_show_id uuid, p_lineup jsonb, p_expected_revision integer),
+  public.show_import_status(p_id uuid),
+  public.sync_discord_rsvp_to_main(),
+  public.update_updated_at_column()
+  from public, anon, authenticated, service_role;
+revoke all on all functions in schema private from public, anon, authenticated, service_role;
 
 commit;

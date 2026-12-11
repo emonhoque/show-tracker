@@ -34,6 +34,23 @@ const STUBS = `
   grant usage on schema auth, extensions, public to anon, authenticated, service_role, supabase_auth_admin;
   grant execute on function auth.uid(), auth.jwt() to anon, authenticated, service_role;
 `
+/**
+ * An empty platform: the role and auth stubs and no application object. `defaults` selects the default privileges that new objects in
+ * public receive before any explicit statement, as measured on the two Supabase environments (DATABASE.md section 2 "Default privileges:
+ * local versus hosted"): `local` (the stock stack: every privilege for the API roles on tables, sequences and functions) or `hosted`
+ * (tables get only TRUNCATE, REFERENCES and TRIGGER; sequences and functions get nothing beyond the built-in PUBLIC execute).
+ */
+export async function emptyPlatform(defaults = 'hosted') {
+  const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+  await db.exec(STUBS)
+  await db.exec(defaults === 'local'
+    ? `alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+       alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+       alter default privileges in schema public grant all on functions to anon, authenticated, service_role;`
+    : 'alter default privileges in schema public grant truncate, references, trigger on tables to anon, authenticated, service_role;')
+  return db
+}
+
 /** @param {string} [source] a directory of migration files; default: the install source (see installDir) */
 export async function buildV2Target(source = installDir()) {
   const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

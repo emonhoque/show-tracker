@@ -1,27 +1,47 @@
-// Classify a database's migration history as one lineage plus incremental migrations (supabase/lineages.json; docs: supabase/baseline/README.md).
-// Reads no database and no secret: pass the versions you already read, one per line on stdin or as arguments.
+// Classify a database's migration history against the declared lineages (supabase/lineages.json) and, with --state, decide what may be
+// applied next. Reads no database and no secret: pass what you already read, as arguments or, with `-`, on stdin. Docs:
+// supabase/README.md ("Applying migrations").
 //
-//   psql ... -At -c "select version from supabase_migrations.schema_migrations" | node scripts/check-migration-history.mjs
-//   node scripts/check-migration-history.mjs 20261205000000 20261205120000 ...
+//   psql ... -At -f supabase/diagnostics/migration-state.sql | node scripts/check-migration-history.mjs -    # the probe prints state and versions
+//   node scripts/check-migration-history.mjs --state populated 20261211150000 20261211150100 20261211150200
+//   node scripts/check-migration-history.mjs 20261205000000 20261205120000 ...                               # classification only
 //
-// Exit 0: the history is a known lineage followed by the repository's incremental migrations, in order, with none missing (it may be
-// behind: `pending` lists the incrementals the database still lacks). Exit 1: unknown, mixed or incomplete. Output carries versions only.
+// `--migrations <dir>` reads the incremental migrations from another directory (a rehearsal of a migration that is not yet in supabase/migrations).
+//
+// Without a state the history is only classified: exit 0 when it is a known lineage followed by the repository's incremental migrations,
+// in order, none missing (it may be behind: `pending` lists what it lacks). With a state (`empty` or `populated`, which the probe prints
+// as `state:empty` or `state:populated`) the output is a plan: `apply` lists the migration files to apply, in order. Exit 1: refused
+// (mixed, partial, missing, unexpected or out-of-order versions, a baseline against a populated database, a history without a schema,
+// an unknown lineage). Output carries versions and file names only.
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { classifyHistory, loadLineages } from './lib/migration-lineage.mjs'
+import { classifyHistory, loadLineages, planApplication } from './lib/migration-lineage.mjs'
 
 const lineages = loadLineages()
-const last = lineages.lineages['baseline-r1'].versions.at(-1)
-const dir = fileURLToPath(new URL('../supabase/migrations/', import.meta.url))
-const incremental = readdirSync(dir).filter((f) => /^\d{14}_.*\.sql$/.test(f) && f.slice(0, 14) > last).map((f) => f.slice(0, 14)).sort()
-const given = process.argv.slice(2).length ? process.argv.slice(2) : readFileSync(0, 'utf8').split(/\s+/).filter(Boolean)
+const last = Object.values(lineages.lineages).filter((l) => l.kind === 'baseline').at(-1).versions.at(-1)
+const args = process.argv.slice(2)
+const opt = (name) => { const i = args.indexOf(name); return i < 0 ? undefined : args.splice(i, 2)[1] }
+const dir = opt('--migrations') ?? fileURLToPath(new URL('../supabase/migrations/', import.meta.url))
+const incrementalFiles = readdirSync(dir).filter((f) => /^\d{14}_.*\.sql$/.test(f) && f.slice(0, 14) > last).sort()
+const incremental = incrementalFiles.map((f) => f.slice(0, 14))
+const fileOf = Object.fromEntries([...Object.values(lineages.lineages).flatMap((l) => l.files ?? []), ...incrementalFiles].map((f) => [f.slice(0, 14), f]))
 
-// A database may be behind: try the history as given against every prefix of the incremental list.
-let result = { ok: false, reason: 'no versions given' }
-for (let n = incremental.length; n >= 0 && given.length; n--) {
-  const r = classifyHistory(given, lineages, incremental.slice(0, n))
-  if (r.ok) { result = { ...r, pending: incremental.slice(n) }; break }
-  result = r
+let state = opt('--state')
+const raw = args
+const given = []
+for (const t of raw.flatMap((a) => (a === '-' ? readFileSync(0, 'utf8').split(/\s+/) : [a])).filter(Boolean)) {
+  const s = /^state:(.+)$/.exec(t)
+  if (s) state = s[1]; else given.push(t)
+}
+
+let result
+if (state !== undefined) {
+  result = planApplication(given, state, lineages, incremental)
+  if (result.ok) result = { ...result, apply: result.apply.map((v) => fileOf[v] ?? v) }
+} else {
+  // Classification only. The history may be behind: `pending` lists the incremental migrations it lacks.
+  result = given.length ? classifyHistory(given, lineages, incremental) : { ok: false, reason: 'no versions given' }
+  if (result.ok) result = { ...result, pending: incremental.slice(result.incremental.length) }
 }
 console.log(JSON.stringify(result, null, 2))
 process.exit(result.ok ? 0 : 1)

@@ -11,7 +11,7 @@
 --
 -- This revision replaces the 41 historical migrations 20261205000000 to 20261211140000 for NEW databases. Those files, their checksums and
 -- an object-by-object traceability are archived unchanged in supabase/migration-archive/chain-001/. A database built from that chain does
--- not run these files (this one refuses); it receives later incremental migrations only. See supabase/baseline/README.md.
+-- not run these files (this one refuses); it receives later incremental migrations only. See supabase/README.md.
 --
 -- Not created here, on purpose: members, administrators, invitations, historical (V1) data, credentials and any Supabase-managed setting
 -- (the Before User Created hook binding, Auth and Data API configuration); the archived calendar objects and the development-only
@@ -19,12 +19,14 @@
 --
 -- IDs in comments (DEC, MIG, SEC, B, BD) are decision records of the project documentation; DATABASE.md "Database decision index" lists them by area.
 
+-- Refuse anything but an empty database: the private schema, or any relation in public (tables, views, sequences), means it is not.
 begin;
 
 do $$
 begin
-  if to_regclass('public.shows') is not null or to_regnamespace('private') is not null then
-    raise exception 'This database already holds the Show Tracker schema. The baseline installs an empty database only.';
+  if to_regnamespace('private') is not null
+     or exists (select 1 from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')) then
+    raise exception 'This database already holds the Show Tracker schema or other application objects. The baseline installs an empty database only.';
   end if;
 end
 $$;

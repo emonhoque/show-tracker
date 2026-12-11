@@ -1,4 +1,4 @@
-// Migration lineages and the historical archive (docs: supabase/baseline/README.md, supabase/migration-archive/chain-001/README.md).
+// Migration lineages and the historical archive (docs: supabase/README.md, supabase/migration-archive/chain-001/README.md).
 //
 // Two lineages exist: chain-001 (the 41 migrations that built hosted development, archived unchanged) and baseline-r1 (the three
 // consolidated files that install every new database). This test keeps both honest: the archive is complete and byte-exact, the
@@ -27,8 +27,8 @@ const sqlFiles = (dir) => readdirSync(dir).filter((f) => f.endsWith('.sql')).sor
 
 // Baseline revision r1, pinned at acceptance.
 const BASELINE_R1 = {
-  '20261211150000_baseline_r1_schema.sql': 'b16cbcb675965c30c104d310c1aaaae7972eb2bd1a3c3d0c10e25b83bfb40859',
-  '20261211150100_baseline_r1_logic.sql': 'f54345fd3d67b350f92ca8a1cb712c0a5929b00f20996219c400675f8d62c7e8',
+  '20261211150000_baseline_r1_schema.sql': '6b59ad08952996eeca7e3ab0a499cd4169f468317a19d659f1290257ab1f1b6f',
+  '20261211150100_baseline_r1_logic.sql': 'd1eafe19c72d9da514b644bc6f5d3361792a684bb9a1ea57acdb865d04176420',
   '20261211150200_baseline_r1_security.sql': '4e619bb1cd8796e0de6746e8af6fc2aa47b90252ad459b3fa33b3cebeb5e8506',
 }
 

@@ -1,6 +1,6 @@
 // Where database tests install a database from, and where they read the historical migration files.
 //
-// There are two installation lineages (docs: supabase/baseline/README.md, supabase/migration-archive/README.md):
+// There are two installation lineages (docs: supabase/README.md, supabase/migration-archive/chain-001/README.md):
 //   chain-001   the 41 historical migrations 20261205000000 to 20261211140000, applied to hosted development one by one;
 //   baseline-r1 the consolidated baseline (three files) that replaces them for NEW databases.
 // Until the cutover the 41 files are the active migrations (supabase/migrations) and the baseline waits in supabase/baseline. After

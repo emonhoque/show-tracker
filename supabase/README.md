@@ -12,8 +12,9 @@ Three SQL files install the complete application schema into an **empty** databa
 The files are separate because they have a real dependency order and different readers: structure, behaviour, and the security surface that
 is reviewed on its own. Tables are created with RLS already enabled, so a table is never readable between files 1 and 3.
 
-Apply all three, in order, in one session, before the application connects. File 1 refuses to run if the database already holds the
-schema.
+Apply all three, in order, before the application connects. File 1 refuses to run unless the database is empty. A database that stops
+part-way is never exposed: after file 1 and after file 2 no table is reachable (row-level security is on and no policy exists yet) and no
+function is callable by an API role (file 2 ends by revoking every function it created; file 3 grants exactly what each one needs).
 
 ## What the baseline does not contain
 
@@ -51,21 +52,55 @@ Incremental migrations that come after the baseline (version greater than `20261
 database of one lineage never runs the other lineage's files. Do not assume two databases share a version list; compare lineage plus
 incrementals.
 
-## Installing
+## Applying migrations
 
-- **Local development and CI** (`supabase db reset`, the test suites): use the files in `supabase/migrations/` after the cutover (see
-  below). The test helpers read the install source from `tests/helpers/database/migration-source.mjs`.
-- **Fresh production**: apply the three files with the migration tool the production runbook names, then record the three versions in the
-  migration history. Never apply a squash, repair or reset to a database that already holds data.
+The supported procedure for each lineage. `supabase/diagnostics/migration-state.sql` is a read-only probe (it prints whether the database
+holds any application object, then the registered versions); `scripts/check-migration-history.mjs` reads that output and prints the plan.
+Nothing here connects to a database by itself, and a remote operation keeps the approvals that govern it (`AGENTS.md` section 4, the
+production target authorization): the plan decides *what* may be applied, never whether you may apply it.
+
+```
+psql "<connection>" -X -At -f supabase/diagnostics/migration-state.sql | node scripts/check-migration-history.mjs -
+```
+
+| The database | The plan | What you apply |
+| --- | --- | --- |
+| Empty: no history, no application object (a new database) | `install-baseline` | the three `baseline_r1` files in order, then every incremental migration in order |
+| Lineage `baseline-r1` or `chain-001`, plus the first *k* incremental migrations | `apply-incremental` | the incremental migrations it lacks, in order, and nothing else |
+| The same, with nothing missing | `up-to-date` | nothing |
+| Anything else | refused, with the reason | nothing: stop and ask |
+
+After applying, register every applied version in the migration history (the CLI does; a manual apply inserts the row), run the probe
+again (`up-to-date` is expected) and, where an authorization record names an application schema digest, capture and compare the catalog
+(`scripts/schema-equivalence.mjs`).
+
+Per target:
+
+- **Local development, CI and the test suites** install the files in `supabase/migrations/` (`supabase db reset`, `npm test`, `npm run test:auth`).
+- **Hosted development** is lineage `chain-001` and receives incremental migrations only, by the recipe in `DATABASE.md` section 3
+  (never `supabase db push`, never the baseline); every remote step needs its own approval (`AGENTS.md` section 4).
+- **Fresh production** is lineage `baseline-r1`: the three files, then the incremental migrations, by the production runbook, on a target
+  that carries the production target authorization record. The record names the three baseline versions plus the incrementals and the
+  schema digest measured on the production-like build; the import executor still refuses any other history, digest or target identity.
+
+**Refused, and where it is enforced.** The planner refuses every history that is not one lineage followed by incremental migrations in
+order: a *mixed* history (versions of both lineages), a *partial* installation (one or two baseline files), a *missing* or *unexpected*
+version (including a version this checkout does not have), a gap or an *out-of-order* incremental migration, a history with no schema
+(the database was emptied or replaced) and an *unknown* lineage. A baseline is never applied to a populated database: with no history but
+application objects the planner refuses, and file 1 itself refuses (any relation in `public`, or the `private` schema) whatever tool applies
+it. Files 2 and 3 refuse a repeat or an out-of-order run on their own (a missing schema, existing functions, existing policies); every
+refusal leaves the database as it was, because each file is one transaction.
 
 ## Recovery
 
-- An installation fails part-way: each file is one transaction (`begin;` ... `commit;`), so a failing file leaves nothing of itself behind. Fix
-  the cause and re-run that file; if an earlier file succeeded, continue with the next one. Since the database was empty, dropping it and
-  starting again is always safe.
-- A file was applied twice: files 1 and 2 refuse (they check for their own objects). File 3 is not designed to be re-run; start again from
-  an empty database for anything but a test database.
-- Never edit an accepted baseline file. Fix forward with an incremental migration.
+- A file fails part-way: it is one transaction (`begin;` ... `commit;`), so a failing file leaves nothing of itself behind; this is tested
+  with an injected failure at the end of each file, the worst case, on PGlite and on a PostgreSQL 17 Supabase stack. Fix the cause and
+  re-run **that file** within the same installation (the earlier files stay applied), or recreate the empty database.
+- An installation that was abandoned between files (the history lists one or two baseline versions) is a *partial installation*. The
+  planner refuses to continue it in a later session, because nothing proves what state the unfinished installation is in. The database
+  was empty, so the supported recovery is to recreate it empty and install again; nothing is lost. Until then it exposes nothing (above).
+- A file was applied twice: it refuses and changes nothing (file 3 by the policy that already exists).
+- Never edit an accepted baseline file. Fix forward with an incremental migration, or a new baseline revision at a release milestone.
 
 ## Cutover (one commit, after independent acceptance)
 
