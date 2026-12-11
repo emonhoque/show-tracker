@@ -1,0 +1,7 @@
+# SQL that is applied to a database or archived is stored and checked out with LF line endings on every platform: function bodies keep
+# their bytes (a Windows checkout would otherwise store CRLF in them), and the archive checksums hold everywhere.
+supabase/migrations/*.sql text eol=lf
+supabase/baseline/*.sql text eol=lf
+supabase/migration-archive/**/*.sql text eol=lf
+supabase/migration-archive/**/SHA256SUMS text eol=lf
+supabase/migration-archive/**/MANIFEST.json text eol=lf

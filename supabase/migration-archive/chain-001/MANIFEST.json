@@ -1,0 +1,384 @@
+{
+  "lineage": "chain-001",
+  "checkpoint": {
+    "branch": "show-tracker-v2",
+    "commit": "61815832d3a8bb992616da1e0b11f500f40d9fb8",
+    "path": "supabase/migrations"
+  },
+  "description": "The 41 migrations accepted and applied to hosted development (hash prefix ab165e18b350), unchanged. Fresh installations use baseline revision r1 instead (supabase/baseline); databases built from this chain keep receiving incremental migrations only.",
+  "hashing": "sha256 of each file as stored in Git (LF). tests/infrastructure/migration-integrity.test.mjs pins the same digests (it normalizes CRLF to LF before hashing); the .gitattributes of this directory keeps the bytes identical on every platform.",
+  "count": 41,
+  "bytes": 587438,
+  "lines": 10452,
+  "files": [
+    {
+      "version": "20261205000000",
+      "name": "v2_baseline",
+      "file": "20261205000000_v2_baseline.sql",
+      "sha256": "f72125f805cbceccba09a239c92941db0e2497aaebf0e8c08b42e06b1af5079b",
+      "gitBlob": "c708a36c6e2f009c330ab9ea3c54135d11398dfd",
+      "bytes": 68169,
+      "lines": 1512
+    },
+    {
+      "version": "20261205120000",
+      "name": "user_badges_own_rows",
+      "file": "20261205120000_user_badges_own_rows.sql",
+      "sha256": "fe5ea26a5e3864f1e8c533fb0242d405070f21d0cbb19207555f8648e6938c55",
+      "gitBlob": "4e5e2093a6a35405402e18fb237fc9eaaec364bb",
+      "bytes": 1300,
+      "lines": 20
+    },
+    {
+      "version": "20261205130000",
+      "name": "show_ticket_provider",
+      "file": "20261205130000_show_ticket_provider.sql",
+      "sha256": "156cd82bd67daa9c4b7a99d0bbb57d39a8b6fefe534a49331c36dfe028ce17a0",
+      "gitBlob": "dad61c1da23647d027bb585148503c7510fa9b52",
+      "bytes": 1826,
+      "lines": 28
+    },
+    {
+      "version": "20261205140000",
+      "name": "member_ticket_status",
+      "file": "20261205140000_member_ticket_status.sql",
+      "sha256": "8058d1290d4eba52de9611ff287efd2be43086cedb2fe90049e9fe549e2e3be2",
+      "gitBlob": "58aee714ce0536b45246fced304b63f469ad55ab",
+      "bytes": 8604,
+      "lines": 154
+    },
+    {
+      "version": "20261205150000",
+      "name": "rsvp_not_going_resets_ticket",
+      "file": "20261205150000_rsvp_not_going_resets_ticket.sql",
+      "sha256": "2b7688aede731ef114aa614757c68973ee47137fff4c310ab4c72d87fad62a38",
+      "gitBlob": "b3cd22f9397ad0c9072ecf8d420af1065a38eef2",
+      "bytes": 3104,
+      "lines": 60
+    },
+    {
+      "version": "20261205160000",
+      "name": "ticket_status_minimize_rsvp_validation",
+      "file": "20261205160000_ticket_status_minimize_rsvp_validation.sql",
+      "sha256": "519b694871844c9497416929d89b2d7e7369512c2594daac788f5fec1d32eb7a",
+      "gitBlob": "f080411d10d87d583f5b052e99d04c91ee07c900",
+      "bytes": 7209,
+      "lines": 133
+    },
+    {
+      "version": "20261205170000",
+      "name": "ticket_question_reopens_on_not_going",
+      "file": "20261205170000_ticket_question_reopens_on_not_going.sql",
+      "sha256": "b6326e248a7a072379ddd97f0092c7b16c20852ce7335006b18e35c56c6470f3",
+      "gitBlob": "b9e20739aff897fe7832c4879a4343c3aaf80128",
+      "bytes": 8804,
+      "lines": 153
+    },
+    {
+      "version": "20261205180000",
+      "name": "show_series",
+      "file": "20261205180000_show_series.sql",
+      "sha256": "8bfe8f882f227b53677df80c94d7c1c215726bf5a01933f3de92304e71f05d46",
+      "gitBlob": "b762d59f12c1ef011c1afc9f83294dcc49029b33",
+      "bytes": 5559,
+      "lines": 101
+    },
+    {
+      "version": "20261206000000",
+      "name": "artist_identities",
+      "file": "20261206000000_artist_identities.sql",
+      "sha256": "306a6114cecbbf71b2075ebb494887b97d95f7cf3295c9d2fa7dc519e89b191c",
+      "gitBlob": "9d9db3ae4ac5dfdee3c25eb3aecbabbea6224d98",
+      "bytes": 19731,
+      "lines": 344
+    },
+    {
+      "version": "20261206010000",
+      "name": "venue_identities",
+      "file": "20261206010000_venue_identities.sql",
+      "sha256": "417278bfa34b3a01d037a93186f1935aa26fce649c76f64503d4efd2c9d342f9",
+      "gitBlob": "ba6971704ea0e1d4c7a47814e32a515e3db41e2e",
+      "bytes": 11442,
+      "lines": 202
+    },
+    {
+      "version": "20261206020000",
+      "name": "member_usernames",
+      "file": "20261206020000_member_usernames.sql",
+      "sha256": "1294b822dd989ff716d8bb55db9ffc7bbd5a04039e40775c83c5cba8f10726b7",
+      "gitBlob": "0d4fa05e7c289fa7359f951d6e142e44d80996d2",
+      "bytes": 8457,
+      "lines": 152
+    },
+    {
+      "version": "20261206030000",
+      "name": "member_profiles",
+      "file": "20261206030000_member_profiles.sql",
+      "sha256": "4bd7772c64c6aa3cd149a58401e3be5facfd2902226b1bfa8676cfc20ce26d03",
+      "gitBlob": "67cd3f6eff21a0b6f23385407038a3d6efc7beac",
+      "bytes": 4166,
+      "lines": 65
+    },
+    {
+      "version": "20261206040000",
+      "name": "member_badges_unlocked_secrets",
+      "file": "20261206040000_member_badges_unlocked_secrets.sql",
+      "sha256": "79b2fd458323bc31eb1e47606cc30e16e7a88905aa5fc7e34f07104b8ae26d74",
+      "gitBlob": "e8adffa3050dd0f6045b92754828d76ef13ef397",
+      "bytes": 5208,
+      "lines": 89
+    },
+    {
+      "version": "20261206050000",
+      "name": "member_preferences",
+      "file": "20261206050000_member_preferences.sql",
+      "sha256": "4b21c668e73a711ff5e4b404ccedd02d490fd1620769d29640b13023bfc5be95",
+      "gitBlob": "92ccc58b921e1c480b42caeeb9f1f2b9d8e1f88e",
+      "bytes": 4554,
+      "lines": 84
+    },
+    {
+      "version": "20261207051159",
+      "name": "badge_lineup_read",
+      "file": "20261207051159_badge_lineup_read.sql",
+      "sha256": "867b71712b92d82b547e2d506494d2d4c657deb088d679770efd140d5c298d11",
+      "gitBlob": "da8884f87991e3bd1294b8d04cb64c5fc43561b8",
+      "bytes": 383,
+      "lines": 6
+    },
+    {
+      "version": "20261207120000",
+      "name": "lineup_entry_ids",
+      "file": "20261207120000_lineup_entry_ids.sql",
+      "sha256": "591c911ca54426fc130686cd39df9fadabed402cdbdb51706830e693cce9f226",
+      "gitBlob": "6b4876efc0ce57e33c25dd79fdce7eab3bfcf374",
+      "bytes": 18011,
+      "lines": 322
+    },
+    {
+      "version": "20261207130000",
+      "name": "attendance_selections",
+      "file": "20261207130000_attendance_selections.sql",
+      "sha256": "5138d2d2e03b007dff2129bf5022f2a1af618082117fe15fe5464e1fea3bd5a8",
+      "gitBlob": "179cf8cbef14e66aa6adea720a34cadc9ee224f7",
+      "bytes": 20799,
+      "lines": 381
+    },
+    {
+      "version": "20261207140000",
+      "name": "global_search",
+      "file": "20261207140000_global_search.sql",
+      "sha256": "53938f76c33ae9b2c1cc36b463f35f6b3e4bf3e74cde059cd034f77f0fa4e949",
+      "gitBlob": "b0c1cbec11bcb0d0cf1be2c946ce1477b5ea527e",
+      "bytes": 7791,
+      "lines": 140
+    },
+    {
+      "version": "20261207162728",
+      "name": "event_group_type",
+      "file": "20261207162728_event_group_type.sql",
+      "sha256": "820c29cf30ddde4de71911805e708ad57b5c48af9f95cf12731fe159c98ae24a",
+      "gitBlob": "6a6d4b1555136266d358a1d104721cf690cef747",
+      "bytes": 500,
+      "lines": 15
+    },
+    {
+      "version": "20261207174410",
+      "name": "audit_log",
+      "file": "20261207174410_audit_log.sql",
+      "sha256": "4f712f5cf810ff184410fdd16eec4387b04bdbf43df86c4fd717d73e7b35a476",
+      "gitBlob": "8203cf31654cfad0427a44f8f91d4b8419bc1409",
+      "bytes": 40442,
+      "lines": 742
+    },
+    {
+      "version": "20261207230000",
+      "name": "badge_redesign",
+      "file": "20261207230000_badge_redesign.sql",
+      "sha256": "8a554aaf13cf9c49eb3c94274f18d92c616c91b47f2fa654e792e036b7c3e738",
+      "gitBlob": "d54fe957801b0c5a4a6bf543b52e5908147b7d94",
+      "bytes": 36279,
+      "lines": 620
+    },
+    {
+      "version": "20261208120000",
+      "name": "release_credits",
+      "file": "20261208120000_release_credits.sql",
+      "sha256": "f68d7a2ebc288d73f708aa95cd3504578677d02448c19e363e83d97532b2ab59",
+      "gitBlob": "c9e5163f1a9e4fde3f06da16533b95ce13c35e54",
+      "bytes": 2942,
+      "lines": 57
+    },
+    {
+      "version": "20261208130000",
+      "name": "badge_date_corrections",
+      "file": "20261208130000_badge_date_corrections.sql",
+      "sha256": "45e298f994943c665c230215a3f721f8a7529303d3665e2ccbbd72464b10fdd0",
+      "gitBlob": "d06bef017ce599b38935c9f9ef5511a9e87b3329",
+      "bytes": 5991,
+      "lines": 101
+    },
+    {
+      "version": "20261208140000",
+      "name": "entity_slugs",
+      "file": "20261208140000_entity_slugs.sql",
+      "sha256": "ec985bbd8ce6c7fa27fd34b78898ef0acb550893fea8a7913f141ff661af6b14",
+      "gitBlob": "097da59a5f1caf35faa3dfdfc17c8a58810fd1cd",
+      "bytes": 19647,
+      "lines": 339
+    },
+    {
+      "version": "20261208150000",
+      "name": "member_introduction",
+      "file": "20261208150000_member_introduction.sql",
+      "sha256": "6caccf902aa8a3ae346d9a84b020eb1a21199d4a922c77d67ff7e7371c0d99d3",
+      "gitBlob": "295dd8a8c3a39a8bbcabe3f7591440affead7615",
+      "bytes": 3702,
+      "lines": 75
+    },
+    {
+      "version": "20261208170000",
+      "name": "show_import",
+      "file": "20261208170000_show_import.sql",
+      "sha256": "862153ab2cc3c7a683dc3be01623116a6effb6e942f3ca514c19a507ef1e5e07",
+      "gitBlob": "abddecd52ced4a035a754100d8e483e78ade0ea1",
+      "bytes": 26775,
+      "lines": 461
+    },
+    {
+      "version": "20261208180000",
+      "name": "show_import_enrichment",
+      "file": "20261208180000_show_import_enrichment.sql",
+      "sha256": "040535b534c1dcc347b4fcb639a2bd875eb77b01824adf90835b4907fd3c4e35",
+      "gitBlob": "a7821913b922a957f06c3673226a346af41d4133",
+      "bytes": 34462,
+      "lines": 610
+    },
+    {
+      "version": "20261209120000",
+      "name": "show_cost_batch_save",
+      "file": "20261209120000_show_cost_batch_save.sql",
+      "sha256": "b0ddf60dee95cd46a0cf3004eaed76132a25b50edb9d538b72d96d736244de66",
+      "gitBlob": "b332182360652bda02778aed0db24171e1db653a",
+      "bytes": 8669,
+      "lines": 139
+    },
+    {
+      "version": "20261209130000",
+      "name": "secret_badge_revocation",
+      "file": "20261209130000_secret_badge_revocation.sql",
+      "sha256": "218964cdecf7844ee2a288da93731156af2c73bfc89e5e9c2bf3e550f44752ef",
+      "gitBlob": "4a27a92c6375109e3dd091afdf33d36897e08600",
+      "bytes": 12130,
+      "lines": 177
+    },
+    {
+      "version": "20261209140000",
+      "name": "secret_badge_reactivation",
+      "file": "20261209140000_secret_badge_reactivation.sql",
+      "sha256": "d134c9a71e1bd9b619d8783ecd0af269cf551ab2618266c68d959a527d825c74",
+      "gitBlob": "76cd520a862c46ed5ceebcacf1970cecef1fe3bb",
+      "bytes": 7269,
+      "lines": 110
+    },
+    {
+      "version": "20261209150000",
+      "name": "artist_apple_music",
+      "file": "20261209150000_artist_apple_music.sql",
+      "sha256": "a824af0c1a9eb03b77697b243d9884e6e878ccf40ecbcb79d752834ad532a786",
+      "gitBlob": "4d60f6928506707a4f763a363d4b10a93788494a",
+      "bytes": 17394,
+      "lines": 293
+    },
+    {
+      "version": "20261209170000",
+      "name": "release_apple_music",
+      "file": "20261209170000_release_apple_music.sql",
+      "sha256": "bf04d55dda3b694f7a209d2764953dd6f8b547049856c175c6558fcfc18dd864",
+      "gitBlob": "73f5982615275c4186e189903a2d99c1418be7d9",
+      "bytes": 46264,
+      "lines": 758
+    },
+    {
+      "version": "20261209190000",
+      "name": "administration_expansion",
+      "file": "20261209190000_administration_expansion.sql",
+      "sha256": "bdc371c7b9e5dcf9121c8d6134f2f1cc6c1d01b202d096fc03aa16d190cd58eb",
+      "gitBlob": "cc2a51aa330d4d3f7bf999136dd2298d7005d9af",
+      "bytes": 41487,
+      "lines": 672
+    },
+    {
+      "version": "20261210120000",
+      "name": "artist_identity_guard",
+      "file": "20261210120000_artist_identity_guard.sql",
+      "sha256": "1e2c217c34025546bbc75e9c19c031a5242bdbe0724d0f901bf2142e473de765",
+      "gitBlob": "179cfedbcf11a563fbeaae6fa4d0cf24851e7c5c",
+      "bytes": 18678,
+      "lines": 331
+    },
+    {
+      "version": "20261210130000",
+      "name": "close_discord_rsvp_sync",
+      "file": "20261210130000_close_discord_rsvp_sync.sql",
+      "sha256": "e7b061532b544c84ca04a59fa4367a199d4c51c71855e7ce11dd921bd3449712",
+      "gitBlob": "c49522248de90f1d44e58f696f4747b4e6b5cdd1",
+      "bytes": 4534,
+      "lines": 69
+    },
+    {
+      "version": "20261210150000",
+      "name": "historical_reconciliation",
+      "file": "20261210150000_historical_reconciliation.sql",
+      "sha256": "18c865f291a730f69279f6a0d31a03ba1647f2a4392341754517e478d8bd68ae",
+      "gitBlob": "05e3de172df52a08790bcfbd7b9d4cb28f1b45c9",
+      "bytes": 13919,
+      "lines": 219
+    },
+    {
+      "version": "20261210160000",
+      "name": "primary_session_gate",
+      "file": "20261210160000_primary_session_gate.sql",
+      "sha256": "2f5bb554990984c5ca4bc85e7a5558666d7f467fdb06b95bd48e4ec081dbce0e",
+      "gitBlob": "0fe28dcb41200e6efc5374fc1860209034ce04d3",
+      "bytes": 2759,
+      "lines": 67
+    },
+    {
+      "version": "20261210170000",
+      "name": "performance_indexes",
+      "file": "20261210170000_performance_indexes.sql",
+      "sha256": "f20b6f82376942856538e27178d72090739201ad92bf929d34b7162efb41b739",
+      "gitBlob": "cf5d170921233be421aaf59390fc958270b9b071",
+      "bytes": 1910,
+      "lines": 27
+    },
+    {
+      "version": "20261211120000",
+      "name": "production_finalization",
+      "file": "20261211120000_production_finalization.sql",
+      "sha256": "75c2b9e4942553508f5ce9406b934b16d9f51f665fcc1080efa1bb860877c1eb",
+      "gitBlob": "fc1979ed57afa14825647c07f987be5d9e813ff1",
+      "bytes": 2960,
+      "lines": 43
+    },
+    {
+      "version": "20261211130000",
+      "name": "member_removal_lifecycle",
+      "file": "20261211130000_member_removal_lifecycle.sql",
+      "sha256": "1109e3a1169438d4448deff3e5be71abc7228d05785b55eeb661cf6ec17b2f7c",
+      "gitBlob": "d073d8ff66b2cd8f1429b2219cabd94b85c4b992",
+      "bytes": 30040,
+      "lines": 531
+    },
+    {
+      "version": "20261211140000",
+      "name": "deployment_identity",
+      "file": "20261211140000_deployment_identity.sql",
+      "sha256": "b981ae6627ec295715c19049d90bca27886bd9f51bf8a62706d3ca53ae570410",
+      "gitBlob": "f907de2777d86a2e0a4fb4490d967fa152c1042b",
+      "bytes": 3568,
+      "lines": 50
+    }
+  ]
+}

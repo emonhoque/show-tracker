@@ -15,7 +15,10 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 
-const directory = new URL('../../supabase/migrations/', import.meta.url)
+// The pinned files are read from their archive (supabase/migration-archive/chain-001), which holds them whether supabase/migrations still
+// holds the chain or already holds the consolidated baseline; tests/infrastructure/migration-lineage.test.mjs checks that supabase/migrations
+// holds exactly one lineage and that the archive equals the pins. This is the only line of this file changed since the pins were recorded.
+const directory = new URL('../../supabase/migration-archive/chain-001/', import.meta.url)
 
 const applied = {
   '20261205000000_v2_baseline.sql': 'f72125f805cbceccba09a239c92941db0e2497aaebf0e8c08b42e06b1af5079b',
