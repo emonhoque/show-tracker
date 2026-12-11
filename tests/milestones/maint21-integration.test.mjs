@@ -9,6 +9,7 @@ import { createElement } from 'react'
 import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import { transpileTsx, stubResolution } from '../helpers/app/tsx-loader.mjs'
 import '../helpers/app/load-app-typescript.mjs'
+import { chainRel } from '../helpers/database/migration-source.mjs'
 
 const root = new URL('../../', import.meta.url)
 const stubs = {
@@ -110,8 +111,8 @@ test('integration A: the Spotify-only artist page uses the same section, by coun
   assert.doesNotMatch(spotifyRoute, /ARTIST_RELEASE_WEEKS|setDate|gte\(/)
   const profileRoute = read('app/api/artists/[id]/route.ts')
   assert.match(profileRoute, /withReleaseCredits\(supabase, \(releases \?\? \[\]\) as Release\[\]\)/, 'the credited rows keep every column, including the Apple fields')
-  assert.match(read('supabase/migrations/20261208120000_release_credits.sql'), /returns setof public\.releases/, 'artist_releases returns whole release rows')
-  assert.doesNotMatch(read('supabase/migrations/20261209170000_release_apple_music.sql'), /create or replace function public\.artist_releases|drop function public\.artist_releases/, 'MIG-051 does not redefine it')
+  assert.match(read(chainRel('20261208120000_release_credits.sql')), /returns setof public\.releases/, 'artist_releases returns whole release rows')
+  assert.doesNotMatch(read(chainRel('20261209170000_release_apple_music.sql')), /create or replace function public\.artist_releases|drop function public\.artist_releases/, 'MIG-051 does not redefine it')
 })
 
 test('integration A: the Spotify-only page shows older releases, the rest of the page is unchanged', async () => {

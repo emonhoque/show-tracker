@@ -10,6 +10,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { transpileTsx, stubResolution } from '../helpers/app/tsx-loader.mjs'
 import '../helpers/app/load-app-typescript.mjs'
+import { chainFile } from '../helpers/database/migration-source.mjs'
 
 process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_DOROSDSTV5IFOEVU_fixturesecret123'
 process.env.SPOTIFY_CLIENT_ID = 'fixture-client'
@@ -97,7 +98,7 @@ test('usernames: 3 to 24 ASCII letters, digits or underscores, stored lowercase,
 })
 
 test('the reserved list matches private.is_reserved_username in MIG-020 exactly', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/20261206020000_member_usernames.sql', import.meta.url), 'utf8')
+  const sql = readFileSync(chainFile('20261206020000_member_usernames.sql'), 'utf8')
   const body = sql.match(/create function private\.is_reserved_username[\s\S]*?\$\$([\s\S]*?)\$\$/)?.[1] ?? ''
   const listed = [...body.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]).sort()
   assert.ok(listed.length > 50, 'the migration list was found')

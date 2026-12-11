@@ -13,6 +13,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { transpileTsx, stubResolution } from '../helpers/app/tsx-loader.mjs'
 import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import '../helpers/app/load-app-typescript.mjs'
+import { chainRel } from '../helpers/database/migration-source.mjs'
 
 const root = new URL('../../', import.meta.url)
 const A = '20000000-0000-4000-8000-00000000000a'
@@ -773,7 +774,7 @@ test('source: RSVP routes do not write ticket tables, and the duplicate route co
   assert.ok(!/show_ticket|myTicket|provider_override|access_method/.test(duplicate))
 })
 
-const MIG24 = 'supabase/migrations/20261205160000_ticket_status_minimize_rsvp_validation.sql'
+const MIG24 = chainRel('20261205160000_ticket_status_minimize_rsvp_validation.sql')
 const sqlBody = (sql, name) => {
   const from = sql.indexOf(`create or replace function public.${name}(`)
   assert.ok(from >= 0, `${name} is defined`)
@@ -824,13 +825,13 @@ test('source: MIG-024 removes the shared timestamp atomically, recreates no tabl
 test('source: the original MIG-021 to MIG-023 files are exactly as applied to hosted V2 (applied migrations are never edited)', async () => {
   const { createHash } = await import('node:crypto')
   const digest = (path) => createHash('sha256').update(read(path).replace(/\r\n/g, '\n')).digest('hex')
-  assert.equal(digest('supabase/migrations/20261205130000_show_ticket_provider.sql'), '156cd82bd67daa9c4b7a99d0bbb57d39a8b6fefe534a49331c36dfe028ce17a0')
-  assert.equal(digest('supabase/migrations/20261205140000_member_ticket_status.sql'), '8058d1290d4eba52de9611ff287efd2be43086cedb2fe90049e9fe549e2e3be2')
-  assert.equal(digest('supabase/migrations/20261205150000_rsvp_not_going_resets_ticket.sql'), '2b7688aede731ef114aa614757c68973ee47137fff4c310ab4c72d87fad62a38')
+  assert.equal(digest(chainRel('20261205130000_show_ticket_provider.sql')), '156cd82bd67daa9c4b7a99d0bbb57d39a8b6fefe534a49331c36dfe028ce17a0')
+  assert.equal(digest(chainRel('20261205140000_member_ticket_status.sql')), '8058d1290d4eba52de9611ff287efd2be43086cedb2fe90049e9fe549e2e3be2')
+  assert.equal(digest(chainRel('20261205150000_rsvp_not_going_resets_ticket.sql')), '2b7688aede731ef114aa614757c68973ee47137fff4c310ab4c72d87fad62a38')
   assert.equal(digest(MIG24), '519b694871844c9497416929d89b2d7e7369512c2594daac788f5fec1d32eb7a', 'MIG-024 is applied to hosted V2 too')
 })
 
-const MIG25 = 'supabase/migrations/20261205170000_ticket_question_reopens_on_not_going.sql'
+const MIG25 = chainRel('20261205170000_ticket_question_reopens_on_not_going.sql')
 test('source: MIG-025 reopens the question inside the one RSVP function, keeps private details, and widens nothing else', () => {
   const sql = read(MIG25).replace(/^\s*--.*$/gm, '')
   assert.match(sql, /^begin;$/m); assert.match(sql, /^commit;$/m)
@@ -884,7 +885,7 @@ test('source: Add Show and Edit Show offer the optional provider, and the card k
 })
 
 test('source: the migrations never reference RSVPs or expenses and the second grants nothing to service_role', () => {
-  const status = read('supabase/migrations/20261205140000_member_ticket_status.sql').replace(/^--.*$/gm, '')
+  const status = read(chainRel('20261205140000_member_ticket_status.sql')).replace(/^--.*$/gm, '')
   assert.ok(!/references\s+public\.(rsvps|show_costs)/i.test(status))
   assert.ok(!/to\s+service_role/i.test(status))
   assert.ok(!/security\s+definer/i.test(status))

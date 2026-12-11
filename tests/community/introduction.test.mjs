@@ -10,6 +10,7 @@ import { StrictMode, act, createElement, useState } from 'react'
 import { installDom } from '../helpers/ui/jsdom-env.mjs'
 import { stubResolution, transpileTsx } from '../helpers/app/tsx-loader.mjs'
 import '../helpers/app/load-app-typescript.mjs'
+import { chainRel } from '../helpers/database/migration-source.mjs'
 
 const root = new URL('../../', import.meta.url)
 const react = import.meta.resolve('react')
@@ -516,7 +517,7 @@ test('the copy describes implemented member features only', async () => {
     [/Ctrl\+K/, 'components/GlobalSearch.tsx', /metaKey|ctrlKey/],
     [/Calendar/, 'components/home/HomeDashboard.tsx', /\/shows\?view=calendar/],
     [/tours and festivals/, 'lib/series.ts', /tour: 'Tour', festival: 'Festival'/],
-    [/every artist it credits/, 'supabase/migrations/20261208120000_release_credits.sql', /artist_releases/],
+    [/every artist it credits/, chainRel('20261208120000_release_credits.sql'), /artist_releases/],
     [/My Shows[\s\S]*Merch[\s\S]*Badges/, 'components/ProfileTabs.tsx', /'My Shows'[\s\S]*'Merch'[\s\S]*'Badges'[\s\S]*'Recap'/],
     [/hidden until you choose to reveal it/, 'app/my-profile/page.tsx', /Spending is concealed by default/],
     [/All time/, 'components/recap/RecapAllTime.tsx', /All time/],

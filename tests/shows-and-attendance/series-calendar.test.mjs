@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createClient } from '@supabase/supabase-js'
 import '../helpers/app/load-app-typescript.mjs'
+import { chainFile } from '../helpers/database/migration-source.mjs'
 
 // The shared trusted Blob store (DEC-076): artwork is accepted only from the store this token belongs to.
 process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_DOROSDSTV5IFOEVU_fixturesecret123'
@@ -140,7 +141,7 @@ test('series: archived means every show has started, by the show-start boundary,
   // Adding an upcoming date reopens an archived series with no stored state: the same function over the new last date.
   assert.equal(series.isSeriesArchived(entry(3, '2027-02-01T01:00:00Z'), now), false)
   // No stored flag anywhere: no column, migration or job for it.
-  assert.ok(!/archiv/i.test(readFileSync(new URL('../../supabase/migrations/20261205180000_show_series.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '')))
+  assert.ok(!/archiv/i.test(readFileSync(chainFile('20261205180000_show_series.sql'), 'utf8').replace(/--.*$/gm, '')))
   assert.ok(!/archiv/i.test(readFileSync(new URL('../../app/api/series/route.ts', import.meta.url), 'utf8')), 'the list route returns dates, not a stored status')
 })
 

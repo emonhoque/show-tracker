@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
+import { chainFile } from '../helpers/database/migration-source.mjs'
 
 const { PRIMARY_AUTH_METHODS, authMethods, hasPrimaryCredential, isLinkOnlySession } = await import('../../lib/auth/session-kind.ts')
 
@@ -58,7 +59,7 @@ test('only a session with methods, none primary, is a link session (the one the 
 })
 
 test('the TypeScript rule and the SQL rule list the same primary methods', () => {
-  const sql = readFileSync(new URL('../../supabase/migrations/20261210160000_primary_session_gate.sql', import.meta.url), 'utf8')
+  const sql = readFileSync(chainFile('20261210160000_primary_session_gate.sql'), 'utf8')
   const listed = sql.match(/in \(([^)]*)\)\s*\n?\s*\);/)?.[1]
   assert.ok(listed, 'the helper lists its methods in one `in (...)`')
   const methods = [...listed.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort()

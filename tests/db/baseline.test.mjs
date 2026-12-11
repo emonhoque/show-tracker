@@ -33,8 +33,13 @@ import { bundle2DatabaseChecks, bundle2UpgradeChecks } from './milestones/bundle
 import { sessionGateChecks, sessionGateUpgradeChecks } from './milestones/session-gate-database.mjs'
 import { performanceIndexChecks, performanceIndexUpgradeChecks } from './milestones/performance-indexes-database.mjs'
 import { bundle4DatabaseChecks, bundle4UpgradeChecks } from './milestones/bundle4-database.mjs'
+import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
-const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+// The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
+// The upgrade-path sections below replay the historical chain-001 files one by one (the upgrade path of databases built from that chain):
+// they always read those files from `chain` (the active directory until the cutover to the consolidated baseline, the archive afterwards).
+const dir = process.argv[2] ?? installDir()
+const chain = chainDir()
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 let pass = 0, fail = 0
 const ok = (name, cond, detail = '') => {
@@ -86,8 +91,15 @@ await db.exec(STUBS)
 // --- 1. Canonical initialization ---------------------------------------------
 console.log('Canonical initialization')
 const files = readdirSync(dir).filter(f => f.endsWith('.sql')).sort()
-ok('the V2 baseline is the first migration, followed only by timestamped roll-forward files',
-  /^20261205000000_v2_baseline\.sql$/.test(files[0]) && files.slice(1).every(f => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > files[0]), files.join())
+const chainFiles = readdirSync(chain).filter(f => f.endsWith('.sql')).sort()
+if (files[0] === '20261205000000_v2_baseline.sql') {
+  ok('the V2 baseline is the first migration, followed only by timestamped roll-forward files',
+    /^20261205000000_v2_baseline\.sql$/.test(files[0]) && files.slice(1).every(f => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > files[0]), files.join())
+} else {
+  // The consolidated baseline (revision r1): its three files, in order, then only timestamped incremental files.
+  ok('the consolidated baseline is installed first (three files: structure, logic, security), followed only by timestamped incremental files',
+    BASELINE_FILE.test(files[0]) && files.slice(0, 3).map((f) => f.replace(/^\d+_baseline_r1_/, '')).join() === 'schema.sql,logic.sql,security.sql' && files.slice(3).every(f => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > files[2]), files.join())
+}
 for (const file of files) {
   try { await db.exec(readFileSync(join(dir, file), 'utf8')); ok(`apply ${file} to ${file === files[0] ? 'an empty' : 'the'} database`, true) }
   catch (e) { ok(`apply ${file} to ${file === files[0] ? 'an empty' : 'the'} database`, false, e.message); throw e }
@@ -1188,13 +1200,13 @@ ok('valid trusted URLs are accepted by BOTH sides, including the 2048-character 
 // -- Upgrade path: the two migrations applied to a database that already holds data (compatibility, recovery)
 const db2 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await db2.exec(STUBS)
-for (const file of files.filter((f) => f <= '20261205120000_user_badges_own_rows.sql')) await db2.exec(readFileSync(join(dir, file), 'utf8'))
+for (const file of chainFiles.filter((f) => f <= '20261205120000_user_badges_own_rows.sql')) await db2.exec(readFileSync(join(chain, file), 'utf8'))
 await db2.exec(`insert into public.shows (id, title, date_time, venue, time_local, ticket_url) values ('${S1}', 'Legacy', now() - interval '3 days', 'V', '20:00', 'https://example.test/t');
   insert into public.rsvps (show_id, name, status) values ('${S1}', 'Legacy Name', 'going')`)
 const digest = async () => sha(JSON.stringify([(await db2.query('select * from public.shows order by id')).rows, (await db2.query('select * from public.rsvps order by id')).rows]).replace(/,?"(ticket_provider|series_id|venue_id|entry_id)":(null|"[0-9a-f-]{36}")/g, '').replace(/,"slug":"[a-z0-9-]+"/g, '').replace(/,"lineup_revision":0/g, ''))
 const legacyBefore = await digest()
-for (const file of files.filter((f) => f > '20261205120000_user_badges_own_rows.sql')) {
-  try { await db2.exec(readFileSync(join(dir, file), 'utf8')); ok(`apply ${file} to a migrated database that already holds data`, true) } catch (e) { ok(`apply ${file} to a migrated database that already holds data`, false, e.message) }
+for (const file of chainFiles.filter((f) => f > '20261205120000_user_badges_own_rows.sql')) {
+  try { await db2.exec(readFileSync(join(chain, file), 'utf8')); ok(`apply ${file} to a migrated database that already holds data`, true) } catch (e) { ok(`apply ${file} to a migrated database that already holds data`, false, e.message) }
 }
 ok('existing shows, ticket URLs and RSVPs are unchanged and every show starts with no provider', await digest() === legacyBefore &&
   (await db2.query('select count(*)::int c from public.shows where ticket_provider is null')).rows[0].c === 1)
@@ -1256,7 +1268,7 @@ const MEMBER_REMOVAL = '20261211130000_member_removal_lifecycle.sql'
 const DEPLOY_IDENTITY = '20261211140000_deployment_identity.sql'
 const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21, MAINT22, WP02, G07A, HISTORY, SESSION_GATE, PERF_INDEXES, PROD_FINAL, MEMBER_REMOVAL, DEPLOY_IDENTITY]
 ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20, MAINT-21, MAINT-22, WP-02, G-07a, Bundle 2, session gate, performance index and Bundle 4 migrations follow the immutable chain in order',
-  files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
+  chainFiles.slice(-rollForward.length).join() === rollForward.join(), chainFiles.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
 // `contype <> 'n'` filter only hides NOT NULL constraints, which PGlite lists in pg_constraint and the hosted Postgres does not.
@@ -1322,7 +1334,7 @@ const asOn = async (conn, role, sub, fn) => {
   await conn.exec(`select set_config('request.jwt.claim.sub', '${sub ?? ''}', false), set_config('request.jwt.claims', '${sub ? JSON.stringify({ sub, role }) : '{}'}', false)`)
   try { return await fn() } finally { await conn.exec('reset role') }
 }
-for (const file of files.filter((f) => f <= ORIGINAL_END)) await U.exec(readFileSync(join(dir, file), 'utf8'))
+for (const file of chainFiles.filter((f) => f <= ORIGINAL_END)) await U.exec(readFileSync(join(chain, file), 'utf8'))
 ok('the original MIG-021 to MIG-023 chain reproduces the hosted V2 ticket schema fingerprint exactly (columns, constraints, indexes, policies, grants, comments, both functions)',
   await fingerprint(U) === HOSTED_ORIGINAL, await fingerprint(U))
 
@@ -1368,7 +1380,7 @@ await asOn(U, 'authenticated', ALEX, async () => { await U.query('select public.
 const upgradeFixture = await records(U)
 
 // Atomicity: a failure anywhere in the file, even after the column drop, leaves every earlier statement undone.
-const sql24 = readFileSync(join(dir, MIG24), 'utf8')
+const sql24 = readFileSync(join(chain, MIG24), 'utf8')
 ok('MIG-024 runs inside one explicit transaction', /^begin;$/m.test(sql24) && /^commit;$/m.test(sql24) && sql24.indexOf('begin;') < sql24.indexOf('create or replace function') && sql24.lastIndexOf('commit;') > sql24.indexOf('drop column'))
 const beforeFingerprint = await fingerprint(U)
 let aborted = false
@@ -1446,7 +1458,7 @@ ok('applying MIG-024 a second time fails and leaves the schema exactly as it was
 
 // -- Upgrade to MIG-025 (DEC-129): the database as it stands after MIG-024 (hosted V2 today), holding resolved question states.
 console.log('MIG-025 upgrade of a database holding MIG-021 to MIG-024')
-const sql25 = readFileSync(join(dir, MIG25), 'utf8')
+const sql25 = readFileSync(join(chain, MIG25), 'utf8')
 const preMig25 = await records(U)
 const preMig25Fingerprint = await fingerprint(U)
 ok('MIG-025 runs inside one explicit transaction and only after the check, grant and both functions are prepared', /^begin;$/m.test(sql25) && /^commit;$/m.test(sql25) && sql25.indexOf('begin;') < sql25.indexOf('drop constraint') && sql25.lastIndexOf('commit;') > sql25.lastIndexOf('grant execute'))
@@ -1500,7 +1512,7 @@ ok('re-applying MIG-025 is safe: the file is idempotent in effect on the schema'
 
 // -- Upgrade to MIG-028 (DEC-130): the database as it stands after MIG-025 (hosted V2 today), holding real-looking data.
 console.log('MIG-028 upgrade of a database holding MIG-021 to MIG-025')
-const sql28 = readFileSync(join(dir, MIG28), 'utf8')
+const sql28 = readFileSync(join(chain, MIG28), 'utf8')
 const recordsWithoutSeries = async (conn) => {
   const r = await records(conn)
   return JSON.stringify({ ...r, shows: r.shows.map((show) => Object.fromEntries(Object.entries(show).filter(([key]) => key !== 'series_id'))) })
@@ -1598,7 +1610,7 @@ const showJson = async (conn) => (await conn.query('select id, show_artists from
 const preP6 = await phase6Records(U)
 const preJson = await showJson(U)
 const preP6Digest = await fingerprint(U, SCHEMA_DIGEST)
-const p6Sql = PHASE6.map((f) => readFileSync(join(dir, f), 'utf8'))
+const p6Sql = PHASE6.map((f) => readFileSync(join(chain, f), 'utf8'))
 ok('each Phase 6 file is one explicit transaction (begin first, commit last)', p6Sql.every((sql) => /^begin;$/m.test(sql) && /^commit;$/m.test(sql) && sql.lastIndexOf('commit;') > sql.lastIndexOf('create')))
 let abortedP6 = false
 try { await U.exec(p6Sql[0].replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { abortedP6 = /division by zero/.test(e.message) }
@@ -1877,8 +1889,8 @@ await as('anon', null, async () => {
 // MAINT-12 replaced lib/badge-definitions.ts with lib/achievements/catalogue.ts and MIG-040's private.badge_registry().
 // The applied allowlists stay as they were; the guard now checks that MIG-031 kept MIG-026's list and that MIG-040
 // classifies every key either list ever projected, with the spend-threshold badges still never projected.
-const allowlistOf = (file) => [...readFileSync(join(dir, file), 'utf8').match(/any \(array\[([\s\S]*?)\]::text\[\]\)/)[1].matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]).sort()
-const registryRows = [...readFileSync(join(dir, BADGE_REDESIGN), 'utf8').matchAll(/\('([a-z0-9_]+)', '(active|superseded|retired)', '[a-z0-9_]+', (?:'(?:lifetime|year)'|null)\)/g)].map((m) => [m[1], m[2]])
+const allowlistOf = (file) => [...readFileSync(join(chain, file), 'utf8').match(/any \(array\[([\s\S]*?)\]::text\[\]\)/)[1].matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]).sort()
+const registryRows = [...readFileSync(join(chain, BADGE_REDESIGN), 'utf8').matchAll(/\('([a-z0-9_]+)', '(active|superseded|retired)', '[a-z0-9_]+', (?:'(?:lifetime|year)'|null)\)/g)].map((m) => [m[1], m[2]])
 const registryStatus = new Map(registryRows)
 const projected = allowlistOf(PHASE6[3])
 ok('MIG-040 registry: 59 active, 3 superseded and 7 retired keys, each listed once', registryRows.length === 69 && registryStatus.size === 69 &&
@@ -1993,7 +2005,7 @@ const maint07Records = async (conn) => JSON.stringify({
 })
 const preM07 = await maint07Records(U)
 const preM07Digest = await fingerprint(U, SCHEMA_DIGEST)
-const m07Sql = MAINT07.map((f) => readFileSync(join(dir, f), 'utf8'))
+const m07Sql = MAINT07.map((f) => readFileSync(join(chain, f), 'utf8'))
 ok('each MAINT-07 file is one explicit transaction (begin first, commit last)', m07Sql.every((sql) => /^begin;$/m.test(sql) && /^commit;$/m.test(sql) && sql.lastIndexOf('commit;') > sql.lastIndexOf('grant')))
 for (const [i, sql] of m07Sql.entries()) {
   let aborted = false
@@ -2017,10 +2029,10 @@ await U.exec('rollback').catch(() => {})
 ok('rerunning MIG-032 by mistake is refused and changes nothing', m07Rerun && await maint07Records(U) === preM07)
 
 // Equivalence of the two paths: the upgraded database equals a fresh install of the whole chain.
-await U.exec(readFileSync(join(dir, BADGE_READ), 'utf8'))
+await U.exec(readFileSync(join(chain, BADGE_READ), 'utf8'))
 console.log('MAINT-09 upgrade from the fifteen applied migrations')
-await attendanceUpgradeChecks(U, MAINT09.map((f) => ({ file: f, sql: readFileSync(join(dir, f), 'utf8') })), () => fingerprint(U, SCHEMA_DIGEST), ok)
-await U.exec(readFileSync(join(dir, SEARCH), 'utf8'))
+await attendanceUpgradeChecks(U, MAINT09.map((f) => ({ file: f, sql: readFileSync(join(chain, f), 'utf8') })), () => fingerprint(U, SCHEMA_DIGEST), ok)
+await U.exec(readFileSync(join(chain, SEARCH), 'utf8'))
 console.log('Event Groups upgrade from the existing series schema')
 const legacySeries = (await U.query(`insert into public.show_series (name) values ('Legacy Festival') returning id`)).rows[0].id
 const legacyShow = (await U.query(`insert into public.shows (title, date_time, venue, time_local, series_id)
@@ -2030,12 +2042,12 @@ const groupUpgradeSnapshot = async () => JSON.stringify([
   (await U.query('select * from public.shows where id = $1', [legacyShow])).rows,
 ])
 const beforeGroupUpgrade = await groupUpgradeSnapshot()
-await U.exec(readFileSync(join(dir, EVENT_GROUP_TYPE), 'utf8'))
+await U.exec(readFileSync(join(chain, EVENT_GROUP_TYPE), 'utf8'))
 ok('the group upgrade preserves IDs, metadata and the existing show link and date, without classifying from the name',
   await groupUpgradeSnapshot() === beforeGroupUpgrade &&
   (await U.query('select type from public.show_series where id = $1', [legacySeries])).rows[0].type === null)
 // MIG-039 on the upgraded database: all or nothing, no data change, nothing recorded for the past.
-const auditSql = readFileSync(join(dir, AUDIT_LOG), 'utf8')
+const auditSql = readFileSync(join(chain, AUDIT_LOG), 'utf8')
 const auditedData = async () => JSON.stringify(await Promise.all(['shows', 'show_lineup', 'show_series', 'artists', 'venues']
   .map(async (table) => (await U.query(`select to_jsonb(t) r from public.${table} t order by 1`)).rows)))
 const beforeAudit = [await auditedData(), await fingerprint(U, SCHEMA_DIGEST)]
@@ -2057,7 +2069,7 @@ ok('running the audit log migration a second time is refused and changes nothing
 // MIG-040 on the upgraded database, populated with the history it must keep: a superseded award next to its successor,
 // a retired award, an earned yearly secret and its merch twin, an orphan secret award, a definition never awarded and
 // a legacy definition whose key is another key's merch twin. All or nothing; no award row changes; nothing is news.
-const badgeSql = readFileSync(join(dir, BADGE_REDESIGN), 'utf8')
+const badgeSql = readFileSync(join(chain, BADGE_REDESIGN), 'utf8')
 const HIST = 'a5000000-0000-4000-8000-000000000001'
 await U.query("insert into invitations(email, token_hash, expires_at) values ('history@example.test', encode(extensions.digest('history', 'sha256'), 'hex'), now() + interval '7 days')")
 await U.query(`insert into auth.users(id, email, raw_app_meta_data, raw_user_meta_data) values ($1, 'history@example.test', '{"provider":"email"}', '{"invite_token":"history","display_name":"History Member"}')`, [HIST])
@@ -2125,7 +2137,7 @@ const maint15Rows = async () => JSON.stringify(await Promise.all(['artists', 've
   (await U.query(`select to_jsonb(x) - 'slug' r from public.${t} x order by x.id`)).rows)))
 const before15 = [await maint15Data(), await maint15Rows(), await badgeAuditCount()]
 for (const file of MAINT15) {
-  const sql = readFileSync(join(dir, file), 'utf8')
+  const sql = readFileSync(join(chain, file), 'utf8')
   const schema = await fingerprint(U, SCHEMA_DIGEST)
   let aborted15 = false
   try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted15 = /division by zero/.test(e.message) }
@@ -2151,7 +2163,7 @@ ok('the MAINT-15 upgrade changes no award, RSVP, release or lineup row, no entit
 // MAINT-16 (MIG-044) on the upgraded database: all or nothing, refuses a second run, writes no row and leaves every
 // existing preference unclaimed (no backfill).
 {
-  const sql = readFileSync(join(dir, MAINT16), 'utf8')
+  const sql = readFileSync(join(chain, MAINT16), 'utf8')
   const prefsBefore = JSON.stringify((await U.query('select * from public.member_preferences order by user_id')).rows)
   const schema = await fingerprint(U, SCHEMA_DIGEST)
   let aborted = false
@@ -2174,7 +2186,7 @@ ok('the MAINT-15 upgrade changes no award, RSVP, release or lineup row, no entit
 // MAINT-17 (MIG-045) on the upgraded database: all or nothing, refuses a second run, and changes no existing row
 // (shows, artists, venues, groups, lineups and the audit log keep exactly their rows).
 {
-  const sql = readFileSync(join(dir, MAINT17), 'utf8')
+  const sql = readFileSync(join(chain, MAINT17), 'utf8')
   const dataDigest = async () => JSON.stringify((await U.query(`select
     (select md5(coalesce(string_agg(s::text, '|' order by s.id), '')) from public.shows s) shows,
     (select md5(coalesce(string_agg(a::text, '|' order by a.id), '')) from public.artists a) artists,
@@ -2200,7 +2212,7 @@ ok('the MAINT-15 upgrade changes no award, RSVP, release or lineup row, no entit
 
 // MAINT-17B (MIG-046) on the upgraded database: all or nothing, refuses a second run, and changes no existing row.
 {
-  const sql = readFileSync(join(dir, MAINT17B), 'utf8')
+  const sql = readFileSync(join(chain, MAINT17B), 'utf8')
   const dataDigest = async () => JSON.stringify((await U.query(`select
     (select md5(coalesce(string_agg(s::text, '|' order by s.id), '')) from public.shows s) shows,
     (select md5(coalesce(string_agg(a::text, '|' order by a.id), '')) from public.artists a) artists,
@@ -2226,7 +2238,7 @@ ok('the MAINT-15 upgrade changes no award, RSVP, release or lineup row, no entit
 
 // MAINT-19 (MIG-047, MIG-048) on the upgraded database: each all or nothing, refuses a second run, and changes no existing row.
 for (const file of MAINT19) {
-  const sql = readFileSync(join(dir, file), 'utf8')
+  const sql = readFileSync(join(chain, file), 'utf8')
   const dataDigest = async () => JSON.stringify((await U.query(`select
     (select md5(coalesce(string_agg(c::text, '|' order by c.id), '')) from public.show_costs c) costs,
     (select md5(coalesce(string_agg(b::text, '|' order by b::text), '')) from public.user_badges b) awards,
@@ -2251,7 +2263,7 @@ for (const file of MAINT19) {
 
 // MAINT-20 (MIG-050) on the upgraded database: all or nothing, refuses a second run, and changes no existing row.
 {
-  const sql = readFileSync(join(dir, MAINT20), 'utf8')
+  const sql = readFileSync(join(chain, MAINT20), 'utf8')
   const dataDigest = async () => JSON.stringify((await U.query(`select
     (select md5(coalesce(string_agg(row(a.id, a.artist_name, a.disambiguation, a.spotify_id, a.spotify_url, a.image_url, a.is_active, a.created_at)::text, '|' order by a.id), '')) from public.artists a) artists,
     (select md5(coalesce(string_agg(l::text, '|' order by l::text), '')) from public.show_lineup l) lineup,
@@ -2274,7 +2286,7 @@ for (const file of MAINT19) {
 
 // MAINT-21 (MIG-051) on the upgraded database: all or nothing, refuses a second run, and changes no existing row.
 {
-  const sql = readFileSync(join(dir, MAINT21), 'utf8')
+  const sql = readFileSync(join(chain, MAINT21), 'utf8')
   const dataDigest = async () => JSON.stringify((await U.query(`select
     (select md5(coalesce(string_agg(row(r.id, r.artist_id, r.spotify_id, r.name, r.release_type, r.release_date, r.spotify_url, r.image_url, r.total_tracks, r.external_urls, r.artists, r.created_at)::text, '|' order by r.id), '')) from public.releases r) releases,
     (select md5(coalesce(string_agg(a::text, '|' order by a.id), '')) from public.artists a) artists,
@@ -2297,7 +2309,7 @@ for (const file of MAINT19) {
 
 // MAINT-22 (MIG-052) on the upgraded database: all or nothing, refuses a second run, and changes no existing row.
 {
-  const sql = readFileSync(join(dir, MAINT22), 'utf8')
+  const sql = readFileSync(join(chain, MAINT22), 'utf8')
   const dataDigest = async () => JSON.stringify((await U.query(`select
     (select md5(coalesce(string_agg(v::text, '|' order by v.id), '')) from public.venues v) venues,
     (select md5(coalesce(string_agg(row(s.id, s.venue_id, s.venue, s.city, s.series_id)::text, '|' order by s.id), '')) from public.shows s) shows,
@@ -2321,7 +2333,7 @@ for (const file of MAINT19) {
 
 // WP-02 (MIG-053) on the upgraded database: all or nothing, refuses a second run where it creates objects, and changes no existing row.
 {
-  const sql = readFileSync(join(dir, WP02), 'utf8')
+  const sql = readFileSync(join(chain, WP02), 'utf8')
   const dataDigest = async () => JSON.stringify((await U.query(`select
     (select md5(coalesce(string_agg(a::text, '|' order by a.id), '')) from public.artists a) artists,
     (select md5(coalesce(string_agg(r::text, '|' order by r.id), '')) from public.rsvps r) rsvps,
@@ -2340,7 +2352,7 @@ for (const file of MAINT19) {
 
 // G-07a (MIG-054) on the upgraded database: all or nothing, refuses a second run where it creates objects, and changes no existing row.
 {
-  const sql = readFileSync(join(dir, G07A), 'utf8')
+  const sql = readFileSync(join(chain, G07A), 'utf8')
   const dataDigest = async () => JSON.stringify((await U.query(`select
     (select md5(coalesce(string_agg(a::text, '|' order by a.id), '')) from public.artists a) artists,
     (select md5(coalesce(string_agg(r::text, '|' order by r.id), '')) from public.rsvps r) rsvps,
@@ -2359,7 +2371,7 @@ for (const file of MAINT19) {
 
 // Bundle 2 (MIG-055) on the upgraded database: all or nothing, refuses a second run, and changes no existing row.
 {
-  const sql = readFileSync(join(dir, HISTORY), 'utf8')
+  const sql = readFileSync(join(chain, HISTORY), 'utf8')
   const schema = await fingerprint(U, SCHEMA_DIGEST)
   let aborted = false
   try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
@@ -2375,7 +2387,7 @@ for (const file of MAINT19) {
 
 // Phase 9 parallel assignment A (MIG-056) on the upgraded database: all or nothing, refuses a second run, and changes no row.
 {
-  const sql = readFileSync(join(dir, SESSION_GATE), 'utf8')
+  const sql = readFileSync(join(chain, SESSION_GATE), 'utf8')
   const schema = await fingerprint(U, SCHEMA_DIGEST)
   let aborted = false
   try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
@@ -2391,7 +2403,7 @@ for (const file of MAINT19) {
 
 // Phase 9 Bundle 3 (MIG-057) on the upgraded database: all or nothing, exactly one index added and one dropped, idempotent.
 {
-  const sql = readFileSync(join(dir, PERF_INDEXES), 'utf8')
+  const sql = readFileSync(join(chain, PERF_INDEXES), 'utf8')
   const schema = await fingerprint(U, SCHEMA_DIGEST)
   let aborted = false
   try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
@@ -2403,7 +2415,7 @@ for (const file of MAINT19) {
 // Phase 9 Bundle 4 (MIG-058 to MIG-060) on the upgraded database that already holds members: each all or nothing, no existing row changes.
 {
   const names = [PROD_FINAL, MEMBER_REMOVAL, DEPLOY_IDENTITY]
-  const sqls = names.map((f) => readFileSync(join(dir, f), 'utf8'))
+  const sqls = names.map((f) => readFileSync(join(chain, f), 'utf8'))
   for (const [i, f] of names.entries()) {
     const schema = await fingerprint(U, SCHEMA_DIGEST)
     let aborted = false
@@ -2416,11 +2428,19 @@ for (const file of MAINT19) {
 
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
-for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
-await badgePermissionChecks(fresh, readFileSync(join(dir, BADGE_READ), 'utf8'), ok)
+for (const file of chainFiles.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(chain, file), 'utf8'))
+await badgePermissionChecks(fresh, readFileSync(join(chain, BADGE_READ), 'utf8'), ok)
 ok('fresh install and upgrade produce the same ticket schema fingerprint', await fingerprint(fresh) === await fingerprint(U) && await fingerprint(fresh) === await fingerprint(db))
+// The one intentional difference between the historical chain and the consolidated baseline (DEC-379, supabase/baseline/README.md):
+// four artists constraints were added NOT VALID by MIG-029 (the table could hold legacy rows) and a database built from empty has none, so the
+// baseline creates them validated. Every other catalog fact must be identical, so the comparison for the main database in baseline mode ignores
+// only the NOT VALID suffix and the two chain-built databases are still compared byte for byte.
+const NOT_VALID_NEUTRAL = SCHEMA_DIGEST.replace('pg_get_constraintdef(oid) from pg_constraint', "replace(pg_get_constraintdef(oid), ' NOT VALID', '') from pg_constraint")
+const baselineMain = files[0] !== '20261205000000_v2_baseline.sql'
 ok('fresh install, upgrade and the main test database produce the same application schema (public and private: columns, constraints, indexes, policies, grants, comments, functions, triggers)',
-  await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(U, SCHEMA_DIGEST) && await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(db, SCHEMA_DIGEST), await fingerprint(fresh, SCHEMA_DIGEST))
+  await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(U, SCHEMA_DIGEST)
+    && (baselineMain ? await fingerprint(fresh, NOT_VALID_NEUTRAL) === await fingerprint(db, NOT_VALID_NEUTRAL) : await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(db, SCHEMA_DIGEST)),
+  await fingerprint(fresh, SCHEMA_DIGEST))
 await fresh.close()
 await U.close()
 
@@ -2513,8 +2533,8 @@ await maint19.close()
 const reactivation = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await reactivation.exec(STUBS)
 const correction = MAINT19[MAINT19.length - 1]
-for (const file of files.filter((name) => name !== correction)) await reactivation.exec(readFileSync(join(dir, file), 'utf8'))
-await maint19UpgradeChecks(reactivation, ok, () => reactivation.exec(readFileSync(join(dir, correction), 'utf8')))
+for (const file of chainFiles.filter((name) => name !== correction)) await reactivation.exec(readFileSync(join(chain, file), 'utf8'))
+await maint19UpgradeChecks(reactivation, ok, () => reactivation.exec(readFileSync(join(chain, correction), 'utf8')))
 await reactivation.close()
 
 console.log('MAINT-20: Apple Music artist profiles, administrator-only writes and the shared request budget (MIG-050)')
@@ -2527,8 +2547,8 @@ await maint20.close()
 // MIG-050 on a database that already holds artists: the hosted state.
 const appleUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await appleUpgrade.exec(STUBS)
-for (const file of files.filter((name) => name < MAINT20)) await appleUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
-await maint20UpgradeChecks(appleUpgrade, ok, () => appleUpgrade.exec(readFileSync(join(dir, MAINT20), 'utf8')))
+for (const file of chainFiles.filter((name) => name < MAINT20)) await appleUpgrade.exec(readFileSync(join(chain, file), 'utf8'))
+await maint20UpgradeChecks(appleUpgrade, ok, () => appleUpgrade.exec(readFileSync(join(chain, MAINT20), 'utf8')))
 await appleUpgrade.close()
 
 console.log('MAINT-21: Apple Music release links, automatic matching state, worker and administrator functions (MIG-051)')
@@ -2541,8 +2561,8 @@ await maint21.close()
 // MIG-051 on a database that already holds releases: the hosted state.
 const releaseUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await releaseUpgrade.exec(STUBS)
-for (const file of files.filter((name) => name < MAINT21)) await releaseUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
-await maint21UpgradeChecks(releaseUpgrade, ok, () => releaseUpgrade.exec(readFileSync(join(dir, MAINT21), 'utf8')))
+for (const file of chainFiles.filter((name) => name < MAINT21)) await releaseUpgrade.exec(readFileSync(join(chain, file), 'utf8'))
+await maint21UpgradeChecks(releaseUpgrade, ok, () => releaseUpgrade.exec(readFileSync(join(chain, MAINT21), 'utf8')))
 await releaseUpgrade.close()
 
 console.log('MAINT-22: venue aliases, consolidation, administration directories and the data overview (MIG-052)')
@@ -2555,8 +2575,8 @@ await maint22.close()
 // MIG-052 on a database that already holds venues and shows: the hosted state.
 const adminUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await adminUpgrade.exec(STUBS)
-for (const file of files.filter((name) => name < MAINT22)) await adminUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
-await maint22UpgradeChecks(adminUpgrade, ok, () => adminUpgrade.exec(readFileSync(join(dir, MAINT22), 'utf8')))
+for (const file of chainFiles.filter((name) => name < MAINT22)) await adminUpgrade.exec(readFileSync(join(chain, file), 'utf8'))
+await maint22UpgradeChecks(adminUpgrade, ok, () => adminUpgrade.exec(readFileSync(join(chain, MAINT22), 'utf8')))
 await adminUpgrade.close()
 
 console.log('Bundle 1: the artist identity guard (WP-02, MIG-053) and the retired Discord RSVP write path (G-07a, MIG-054)')
@@ -2570,8 +2590,8 @@ await bundle1.close()
 // MIG-054 on a database that already holds Discord history and the rows the old trigger wrote: the hosted state.
 const discordUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await discordUpgrade.exec(STUBS)
-for (const file of files.filter((name) => name < G07A)) await discordUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
-await g07aUpgradeChecks(discordUpgrade, ok, () => discordUpgrade.exec(readFileSync(join(dir, G07A), 'utf8')))
+for (const file of chainFiles.filter((name) => name < G07A)) await discordUpgrade.exec(readFileSync(join(chain, file), 'utf8'))
+await g07aUpgradeChecks(discordUpgrade, ok, () => discordUpgrade.exec(readFileSync(join(chain, G07A), 'utf8')))
 await discordUpgrade.close()
 
 console.log('Bundle 2: historical reconciliation, the double-count archive and the notification rule (MIG-055)')

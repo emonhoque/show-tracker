@@ -1,5 +1,6 @@
 // A fresh V2 database in PGlite for tests that need the real schema: Supabase role and auth stubs (as in
-// tests/db/baseline.test.mjs), then every file in supabase/migrations in order. Synthetic only.
+// tests/db/baseline.test.mjs), then every file of the install source in order (supabase/migrations by default; ST_MIGRATION_SOURCE or the
+// `source` argument select the consolidated baseline or the historical chain, see migration-source.mjs). Synthetic only.
 // PGlite 0.6.x is PostgreSQL 19, not 17 (the importer accepts it as a test engine and says so); real 17.x is covered by
 // the throwaway Supabase stack described in the importer's operator guide.
 import { PGlite } from '@electric-sql/pglite'
@@ -7,8 +8,8 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
 import { uuid_ossp } from '@electric-sql/pglite/contrib/uuid_ossp'
 import { unaccent } from '@electric-sql/pglite/contrib/unaccent'
 import { readdirSync, readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
+import { installDir } from './migration-source.mjs'
 
 const STUBS = `
   create role anon nologin; create role authenticated nologin;
@@ -33,13 +34,12 @@ const STUBS = `
   grant usage on schema auth, extensions, public to anon, authenticated, service_role, supabase_auth_admin;
   grant execute on function auth.uid(), auth.jwt() to anon, authenticated, service_role;
 `
-const MIGRATIONS = fileURLToPath(new URL('../../../supabase/migrations/', import.meta.url))
-
-export async function buildV2Target() {
+/** @param {string} [source] a directory of migration files; default: the install source (see installDir) */
+export async function buildV2Target(source = installDir()) {
   const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
   await db.exec(STUBS)
-  for (const f of readdirSync(MIGRATIONS).filter((x) => x.endsWith('.sql')).sort()) {
-    await db.exec(readFileSync(join(MIGRATIONS, f), 'utf8'))
+  for (const f of readdirSync(source).filter((x) => x.endsWith('.sql')).sort()) {
+    await db.exec(readFileSync(join(source, f), 'utf8'))
   }
   return db
 }

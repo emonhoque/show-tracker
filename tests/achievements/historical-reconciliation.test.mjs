@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
+import { chainFile } from '../helpers/database/migration-source.mjs'
 
 const { approvedLinks, goingPeople } = await import('../../lib/achievements/going.ts')
 const { qualifications, LEGACY_PREFIX } = await import('../../lib/achievements/rules.ts')
@@ -146,7 +147,7 @@ test('the archive key list is exactly the five counting-dependent achievements, 
   assert.deepEqual([...COUNTING_DEPENDENT_KEYS].sort(), ['dynamic_duo', 'inseparable', 'social_butterfly', 'squad_goals', 'the_crew'])
   const known = new Set(ACTIVE_DEFINITIONS.map((d) => d.key))
   for (const key of COUNTING_DEPENDENT_KEYS) assert.ok(known.has(key), `${key} is an active definition`)
-  const sql = readFileSync(new URL('../../supabase/migrations/20261210150000_historical_reconciliation.sql', import.meta.url), 'utf8')
+  const sql = readFileSync(chainFile('20261210150000_historical_reconciliation.sql'), 'utf8')
   const listed = [...sql.match(/select p_key in \(([^)]*)\)/)[1].matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
   assert.deepEqual(listed.sort(), [...COUNTING_DEPENDENT_KEYS].sort())
   // Flying Solo can only be missed through a double count, never earned through one, so it is never archived.

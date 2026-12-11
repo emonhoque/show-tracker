@@ -10,6 +10,7 @@ import { spawnSync, spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { installDir } from '../helpers/database/migration-source.mjs'
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)).split('\\').join('/').replace(/\/$/, '')
 const DIR = REPO + '/.local/auth-stack' // git-ignored working directory
@@ -45,9 +46,11 @@ stopStack() // always start from a fresh database built from the repository migr
 fs.rmSync(DIR + '/supabase/migrations', { recursive: true, force: true })
 fs.mkdirSync(DIR + '/supabase/migrations', { recursive: true })
 fs.copyFileSync(REPO + '/tests/local-auth/config.toml', DIR + '/supabase/config.toml')
-for (const f of fs.readdirSync(REPO + '/supabase/migrations').filter((f) => f.endsWith('.sql'))) {
-  fs.copyFileSync(REPO + '/supabase/migrations/' + f, DIR + '/supabase/migrations/' + f)
-}
+// The database is built from the install source: supabase/migrations by default (as `supabase db reset` would), or the consolidated baseline /
+// the historical chain with ST_MIGRATION_SOURCE=baseline | chain (tests/helpers/database/migration-source.mjs).
+const SOURCE = installDir()
+const sourceFiles = fs.readdirSync(SOURCE).filter((f) => f.endsWith('.sql'))
+for (const f of sourceFiles) fs.copyFileSync(SOURCE + '/' + f, DIR + '/supabase/migrations/' + f)
 if (!KEEP) process.on('exit', stopStack)
 console.log('Starting the local stack (the first start pulls Docker images)...')
 // Only what the registration tests use: studio, imgproxy, edge-runtime, logflare, vector and postgres-meta are excluded.
@@ -334,7 +337,7 @@ async function setMode(token, newMode, revision) {
 psql(`delete from public.invitation_legacy_identities; delete from public.legacy_identities; delete from public.invitations; delete from public.app_admins; delete from auth.users;
   delete from private.registration_policy_audit; update private.registration_policy set mode = 'invite_only', revision = 0;`)
 await clearMail()
-const repoMigrations = fs.readdirSync(REPO + '/supabase/migrations').filter((f) => f.endsWith('.sql')).length
+const repoMigrations = sourceFiles.length
 const applied = one('select count(*)::int c from supabase_migrations.schema_migrations').c
 rec('LR-00', 'throwaway stack is isolated and clean: local project only, hook bound, policy Invite only revision 0, and its database was built from the repository migrations',
   userCount() === 0 && mode().mode === 'invite_only' && rows(`select 1 from pg_proc where proname = 'hook_before_user_created'`).length === 1 && applied === repoMigrations, `api 127.0.0.1:54421, ${applied} of ${repoMigrations} migrations`)

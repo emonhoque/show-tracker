@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
+import { chainFile } from '../helpers/database/migration-source.mjs'
 
 const catalogue = await import('../../lib/achievements/catalogue.ts')
 const { qualifications, addYears } = await import('../../lib/achievements/rules.ts')
@@ -14,7 +15,7 @@ const present = await import('../../lib/achievements/present.ts')
 const { showDay } = await import('../../lib/show-calendar.ts')
 const { ACTIVE_DEFINITIONS, SUPERSEDED_DEFINITIONS, CONCEPTS, TRACKS, RETIRED_KEYS, FINANCIAL_KEYS, ARTIST_DEPENDENT_KEYS, DEFINITIONS } = catalogue
 
-const MIGRATION = readFileSync(new URL('../../supabase/migrations/20261207230000_badge_redesign.sql', import.meta.url), 'utf8')
+const MIGRATION = readFileSync(chainFile('20261207230000_badge_redesign.sql'), 'utf8')
 
 // ---- Catalogue ------------------------------------------------------------------------------------------------------
 

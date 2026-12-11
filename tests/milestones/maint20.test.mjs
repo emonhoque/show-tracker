@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { NextRequest } from 'next/server.js'
 import '../helpers/app/load-app-typescript.mjs'
+import { chainRel } from '../helpers/database/migration-source.mjs'
 
 const ADMIN = '0d000000-0000-4000-8000-000000000001'
 const A1 = '0d000000-0000-4000-8000-000000000a01'
@@ -1010,7 +1011,7 @@ test('20 security: every Apple Music route checks the administrator before anyth
     assert.match(text, /await adminSession\(\)/, path)
     assert.ok(text.indexOf('adminSession()') < text.indexOf('safeParse'), `${path}: the administrator is checked before the input is read`)
   }
-  const sql = source('supabase/migrations/20261209150000_artist_apple_music.sql')
+  const sql = source(chainRel('20261209150000_artist_apple_music.sql'))
   assert.doesNotMatch(sql, /grant\s+(insert|update)\s*\(/i, 'no column grant: members cannot write the Apple Music columns')
   assert.doesNotMatch(sql, /grant\s+execute[^;]*\bto\s+(anon|public|service_role)\b/i)
   assert.equal((sql.match(/grant execute on function/g) ?? []).length, 3)

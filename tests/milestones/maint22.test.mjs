@@ -13,6 +13,7 @@ import { NextRequest } from 'next/server.js'
 import { stubResolution } from '../helpers/app/tsx-loader.mjs'
 import { recorder } from '../helpers/ui/canvas-recorder.mjs'
 import '../helpers/app/load-app-typescript.mjs'
+import { chainRel } from '../helpers/database/migration-source.mjs'
 
 const root = new URL('../../', import.meta.url)
 const ADMIN = '0d220000-0000-4000-8000-000000000001'
@@ -117,7 +118,7 @@ const params = (id) => ({ params: Promise.resolve({ id }) })
 const req = (path, method = 'GET', payload) => new NextRequest(`http://localhost${path}`, {
   method, headers: { 'content-type': 'application/json' }, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
 })
-const MIGRATION = source('supabase/migrations/20261209190000_administration_expansion.sql')
+const MIGRATION = source(chainRel('20261209190000_administration_expansion.sql'))
 
 // ---- 22E navigation ------------------------------------------------------------------------------------------------------
 

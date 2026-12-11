@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash, randomBytes } from 'node:crypto'
+import { chainDir } from '../helpers/database/migration-source.mjs'
 import { writeSyntheticSnapshot } from '../helpers/fixtures/v1-snapshot.mjs'
 import { buildPlan, runLoad, sanitizedEvidence, verifyCommitted } from '../../scripts/lib/v1-import/index.mjs'
 import { openProductionExecutor, remoteExecutor } from '../../scripts/lib/v1-import/remote-executor.mjs'
@@ -43,9 +44,13 @@ try {
   execFileSync('docker', ['exec', container, 'sh', '-c', `pg_dump -U postgres -d postgres --no-owner --no-privileges -n auth -n public -n private -n supabase_migrations | psql -U postgres -d ${DB} -q -v ON_ERROR_STOP=0 >/dev/null 2>&1`], { env: { ...process.env, MSYS_NO_PATHCONV: '1' } })
   // The finalized chain: the stack was built from the first 38 migrations, so the Bundle 4 files (MIG-058 to MIG-060, including the real deployment identity
   // table) are applied here, in order, and registered the way the platform would register them.
-  const chain = readdirSync(join(repo, 'supabase/migrations')).filter((f) => f >= '20261211120000').sort()
+  // A stack built from the consolidated baseline (ST_MIGRATION_SOURCE=baseline, tests/helpers/database/migration-source.mjs) already holds all of
+  // it and applies nothing here; a stack built from the historical chain still receives the Bundle 4 files.
+  const registered = psql(DB, 'select version from supabase_migrations.schema_migrations').split('\n')
+  const baselineStack = registered.includes('20261211150000')
+  const chain = baselineStack ? [] : readdirSync(chainDir()).filter((f) => f >= '20261211120000' && f.endsWith('.sql')).sort()
   for (const f of chain) {
-    psql(DB, readFileSync(join(repo, 'supabase/migrations', f), 'utf8'))
+    psql(DB, readFileSync(join(chainDir(), f), 'utf8'))
     psql(DB, `insert into supabase_migrations.schema_migrations (version, name) values ('${f.slice(0, 14)}', '${f.slice(15, -4)}') on conflict do nothing`)
   }
   const token = randomBytes(24).toString('hex')
