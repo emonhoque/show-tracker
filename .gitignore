@@ -120,3 +120,5 @@ data*.sql
 *.sln
 .DS_Store
 Thumbs.db
+
+.VSCodeCounter/
