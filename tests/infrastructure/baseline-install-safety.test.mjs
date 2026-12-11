@@ -4,7 +4,8 @@
 // privileges the platform has (local stack, hosted). Synthetic data only; the synthetic incremental migration lives in this file and is
 // never a file of supabase/migrations.
 //
-//   1. an incomplete baseline installation exposes nothing: after file 1 and after file 2 no API role can call a function or touch a table;
+//   1. an incomplete baseline installation exposes nothing: after file 1 and after file 2 no API role (and no PUBLIC grant) holds any privilege on
+//      a table, sequence or function of the application or on the private schema, under three sets of default privileges;
 //   2. each file is one transaction: a failure leaves nothing of the file behind and the file can be applied again;
 //   3. files out of order, repeated, or run against a database that is not empty refuse and change nothing;
 //   4. the read-only probe and the planner (scripts/check-migration-history.mjs) accept exactly the histories the procedure supports;
@@ -15,8 +16,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { loadLineages, planApplication } from '../../scripts/lib/migration-lineage.mjs'
+import { loadLineages, parseProbeOutput, planApplication } from '../../scripts/lib/migration-lineage.mjs'
 import { baselineDir, chainDir } from '../helpers/database/migration-source.mjs'
+import { exposure } from '../helpers/database/exposure.mjs'
 import { emptyPlatform } from '../helpers/database/v2-target.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
@@ -45,7 +47,7 @@ async function fingerprint(db) {
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'private')
     union all select 'pol|' || polrelid::regclass::text || '|' || polname from pg_policy
     union all select 'trg|' || tgrelid::regclass::text || '|' || tgname from pg_trigger where not tgisinternal
-    union all select 'sch|' || nspname from pg_namespace where nspname not like 'pg\\_%' and nspname <> 'information_schema'
+    union all select 'sch|' || nspname || '|' || coalesce(nspacl::text, '') from pg_namespace where nspname not like 'pg\\_%' and nspname <> 'information_schema'
     union all select 'col|' || attrelid::regclass::text || '|' || attname from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
       where n.nspname in ('public', 'private') and c.relkind = 'r' and attnum > 0 and not attisdropped
   ) s`)
@@ -75,36 +77,74 @@ const registered = async (db, versions) => {
   await db.exec('create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key, name text)')
   for (const v of versions) await db.query('insert into supabase_migrations.schema_migrations (version) values ($1)', [v])
 }
+/** The probe's text exactly as psql -At prints it, and what the planner reads out of it. */
+const probeText = async (db) => (await db.query(PROBE)).rows.map((r) => `${r.line}\n`).join('')
 async function probe(db) {
-  const [state, versions] = await db.exec(PROBE)
-  return { state: state.rows[0].case, versions: versions.rows.map((r) => r.v) }
+  const r = parseProbeOutput(await probeText(db))
+  assert.equal(r.ok, true, r.reason)
+  return { state: r.state, versions: r.versions }
 }
 
-for (const profile of ['hosted', 'local']) {
-  test(`${profile} defaults: an incomplete baseline installation exposes no table, no function and no private schema to an API role`, async () => {
+for (const profile of ['hosted', 'local', 'global']) {
+  test(`${profile} defaults: an incomplete baseline installation grants an API role no privilege at all, then the finished one grants what it must`, async () => {
     const db = await emptyPlatform(profile)
     const stages = []
     for (let i = 0; i < 3; i++) {
       await apply(db, baselineSql[i], `file ${i + 1}`)
-      stages.push(await reach(db))
+      stages.push({ reach: await reach(db), held: await exposure(db) })
     }
+    // After file 1 and after file 2: not one privilege, of any kind, on any application object, for anon, authenticated, service_role or PUBLIC.
+    // Row-level security is not part of the argument: it does not restrict TRUNCATE, REFERENCES, TRIGGER or MAINTAIN and service_role bypasses it.
     for (const [i, s] of stages.slice(0, 2).entries()) {
-      assert.deepEqual(s.rlsOff, [], `after file ${i + 1}: row-level security is on for every table`)
-      for (const role of API) {
-        assert.deepEqual(s.tables[role], [], `after file ${i + 1}: ${role} reaches no table (no policy exists before the security file)`)
-        assert.deepEqual(s.functions[role], [], `after file ${i + 1}: ${role} can execute no function of public`)
-        assert.equal(s.privateUsage[role], false, `after file ${i + 1}: ${role} has no access to the private schema`)
-      }
-      assert.equal(s.publicExecute, 0, `after file ${i + 1}: no function of public keeps the built-in PUBLIC execute`)
+      assert.deepEqual(s.held, [], `after file ${i + 1}: no effective privilege (table, column, sequence, function, private schema) for an API role or PUBLIC`)
+      assert.deepEqual(s.reach.rlsOff, [], `after file ${i + 1}: row-level security is on for every table (defence in depth, not the argument)`)
     }
-    // The finished installation is what the security file defines: members reach their tables, anon only the registration mode.
+    // The finished installation is what the security file defines, whatever the platform defaults were.
     const done = stages[2]
-    assert.deepEqual(done.rlsOff, [])
-    assert.deepEqual(done.functions.anon, ['public.get_registration_mode'])
-    assert.deepEqual(done.tables.anon, [])
-    assert.ok(done.tables.authenticated.length > 0 && done.functions.authenticated.length > 1)
+    assert.deepEqual(done.reach.rlsOff, [])
+    assert.deepEqual(done.reach.functions.anon, ['public.get_registration_mode'])
+    assert.deepEqual(done.reach.tables.anon, [])
+    assert.ok(done.reach.tables.authenticated.length > 0 && done.reach.functions.authenticated.length > 1)
+    assert.ok(done.held.includes('authenticated|schema|private|usage') && done.held.includes('service_role|schema|private|usage'), 'file 3 grants the private schema')
+    assert.ok(!done.held.some((l) => /^(anon|PUBLIC)\|schema\|private/.test(l)) && !done.held.some((l) => /\|schema\|private\|create$/.test(l)), 'nobody else, and nobody may create in it')
+    assert.ok(!done.held.some((l) => /^(anon|authenticated|service_role|PUBLIC)\|table\|[^|]+\|(truncate|trigger|maintain)$/.test(l)), 'no API role holds TRUNCATE, TRIGGER or MAINTAIN on any table once finished')
+    assert.ok(!done.held.some((l) => /^PUBLIC\|/.test(l)), 'PUBLIC holds nothing once finished')
   })
 }
+
+test('the finished installation does not depend on the platform default privileges (file 3 establishes them all)', async () => {
+  const finals = {}
+  for (const profile of ['hosted', 'local', 'global']) {
+    const db = await emptyPlatform(profile)
+    for (const [i, sql] of baselineSql.entries()) await apply(db, sql, `${profile}: file ${i + 1}`)
+    finals[profile] = { fingerprint: await fingerprint(db), held: await exposure(db) }
+  }
+  assert.deepEqual(finals.local, finals.hosted, 'local defaults: the same privileges, grant for grant')
+  assert.deepEqual(finals.global, finals.hosted, 'hostile defaults: the same privileges, grant for grant')
+})
+
+test('the exposure check detects each kind of leftover privilege (it is not vacuous)', async () => {
+  const db = await emptyPlatform('hosted')
+  await apply(db, baselineSql[0], 'file 1')
+  assert.deepEqual(await exposure(db), [])
+  const leaks = {
+    'TRUNCATE on a table for anon': ['grant truncate on public.shows to anon', 'anon|table|public.shows|truncate'],
+    'REFERENCES on a private table for service_role': ['grant usage on schema private to service_role; grant references on private.audit_events to service_role', 'service_role|table|private.audit_events|references'],
+    'a column privilege for authenticated': ['grant select (title) on public.shows to authenticated', 'authenticated|column|public.shows|select'],
+    'a sequence privilege for authenticated': ['grant usage on sequence private.audit_events_id_seq to authenticated', 'authenticated|sequence|private.audit_events_id_seq|usage'],
+    'a PUBLIC table grant (inherited by every role)': ['grant select on public.shows to public', 'anon|table|public.shows|select'],
+    'execute on a function through PUBLIC': ['grant execute on function private.is_reserved_username(text) to public', 'anon|function|private.is_reserved_username(text)|execute'],
+    'usage on the private schema': ['grant usage on schema private to anon', 'anon|schema|private|usage'],
+  }
+  for (const [what, [sql, expected]] of Object.entries(leaks)) {
+    await db.exec('begin')
+    await db.exec(sql)
+    const held = await exposure(db)
+    await db.exec('rollback')
+    assert.ok(held.includes(expected), `${what}: reported as ${expected} (got ${held.join(', ')})`)
+  }
+  assert.deepEqual(await exposure(db), [], 'the rollbacks left the database as it was')
+})
 
 test('each file is one transaction: a failure leaves nothing behind, and the same file then applies', async () => {
   const db = await emptyPlatform('hosted')
@@ -159,12 +199,12 @@ test('the baseline refuses a database that already holds application objects, an
     const e = await attempt(db, baselineSql[0])
     assert.match(e?.message ?? '', /already holds the Show Tracker schema/, name)
     assert.deepEqual(await fingerprint(db), before, `${name}: nothing was installed`)
-    assert.equal((await probe(db)).state, 'state:populated', `${name}: the probe reports a populated database`)
+    assert.equal((await probe(db)).state, 'populated', `${name}: the probe reports a populated database`)
   }
   // A hosted project ships platform functions in public (an automatic-RLS helper): they do not make a database "populated", and the baseline never touches their privileges.
   const db = await emptyPlatform('hosted')
   await db.exec(`create function public.rls_auto_enable() returns void language sql as 'select 1'`)
-  assert.equal((await probe(db)).state, 'state:empty')
+  assert.equal((await probe(db)).state, 'empty')
   const platformAcl = async () => (await db.query(`select proacl::text as a from pg_proc where proname = 'rls_auto_enable'`)).rows[0].a
   const acl = await platformAcl()
   for (const [i, sql] of baselineSql.entries()) await apply(db, sql, `file ${i + 1} beside a platform function`)
@@ -176,7 +216,7 @@ test('probe and planner: a supported history is planned, every other history is 
   const plan = (versions, state, incremental = []) => planApplication(versions, state, lineages, incremental)
   // An empty database installs the baseline, then the incremental migrations.
   const empty = await emptyPlatform('hosted')
-  assert.deepEqual(await probe(empty), { state: 'state:empty', versions: [] })
+  assert.deepEqual(await probe(empty), { state: 'empty', versions: [] })
   assert.deepEqual(plan([], 'empty', [inc]), { ok: true, action: 'install-baseline', lineage: 'baseline-r1', apply: [...base.versions, inc] })
   // After each baseline file the database is a partial installation: the planner refuses to continue it in place.
   const db = await emptyPlatform('hosted')
@@ -186,7 +226,7 @@ test('probe and planner: a supported history is planned, every other history is 
     done.push(base.versions[i])
     await registered(db, [base.versions[i]])
     const p = await probe(db)
-    assert.equal(p.state, 'state:populated')
+    assert.equal(p.state, 'populated')
     assert.deepEqual(p.versions, done)
     const r = plan(p.versions, 'populated')
     if (i < 2) assert.match(r.reason ?? '', /partial installation of baseline-r1/, `after file ${i + 1}`)
@@ -213,6 +253,72 @@ test('probe and planner: a supported history is planned, every other history is 
   assert.deepEqual(JSON.parse(ok.stdout).apply, base.files)
   assert.equal(cli('--state', 'populated', base.versions[0]).status, 1)
   assert.equal(cli('--state', 'populated').status, 1, 'a populated database without history')
+})
+
+test('the probe fails closed: a failed connection or query, a cut-off, malformed or contradictory answer is refused, never read as an empty database', async () => {
+  const cli = (input, ...args) => spawnSync(process.execPath, [join(ROOT, 'scripts/check-migration-history.mjs'), ...args], { encoding: 'utf8', input })
+  const refused = (input, re, why) => {
+    const r = parseProbeOutput(input)
+    assert.equal(r.ok, false, `${why}: refused`)
+    assert.match(r.reason, re, why)
+    const run = cli(input, '-')
+    assert.equal(run.status, 1, `${why}: the command exits 1`)
+    assert.equal(JSON.parse(run.stdout).ok, false, why)
+    assert.ok(!/apply/.test(run.stdout.replace(/"reason".*/, '')), `${why}: nothing is planned`)
+  }
+  // What the real probe prints, on an empty database and on one that holds the whole baseline.
+  const empty = await emptyPlatform('hosted')
+  assert.equal(await probeText(empty), 'state:empty\nprobe:complete versions=0\n')
+  const full = await emptyPlatform('hosted')
+  for (const [i, sql] of baselineSql.entries()) await apply(full, sql, `file ${i + 1}`)
+  await registered(full, base.versions)
+  const good = await probeText(full)
+  assert.equal(good, `state:populated\n${base.versions.map((v) => `version:${v}\n`).join('')}probe:complete versions=3\n`)
+  assert.deepEqual(parseProbeOutput(good), { ok: true, state: 'populated', versions: base.versions })
+  assert.deepEqual(parseProbeOutput(good.replace(/\n/g, '\r\n')), { ok: true, state: 'populated', versions: base.versions }, 'a Windows psql prints CRLF')
+  assert.equal(cli(good, '-').status, 0)
+  assert.equal(JSON.parse(cli(good, '-').stdout).action, 'up-to-date')
+  assert.equal(JSON.parse(cli(await probeText(empty), '-').stdout).action, 'install-baseline')
+
+  // Connection failure: psql prints nothing on standard output. SQL failure: the probe is one statement, so a failing query prints nothing either.
+  refused('', /empty/, 'a connection failure (no output)')
+  refused('\n', /empty/, 'only a line break')
+  const broken = await emptyPlatform('hosted')
+  await broken.exec('create schema supabase_migrations; create table supabase_migrations.schema_migrations (id int); insert into supabase_migrations.schema_migrations values (1)')
+  await assert.rejects(() => broken.query(PROBE), /version/, 'the history query fails (here: no version column)')
+  refused('', /empty/, 'the output of that failed probe')
+  // A history that exists but cannot be read must not look like an empty history: only the empty output exists, and it is refused (above).
+  refused('ERROR:  column "version" does not exist\n', /never prints/, 'an error message on standard output')
+  refused('psql: error: connection to server failed\nstate:empty\nprobe:complete versions=0\n', /never prints/, 'an error line before an otherwise complete answer')
+
+  // Truncated output: every proper prefix of a complete answer is refused (cut at a line boundary, inside a line, or just before the last line break).
+  for (const text of [good, await probeText(empty)]) for (let n = 0; n < text.length; n++) assert.equal(parseProbeOutput(text.slice(0, n)).ok, false, `prefix of ${n} of ${text.length} characters`)
+  const chainText = `state:populated\n${chain.versions.map((v) => `version:${v}\n`).join('')}probe:complete versions=${chain.versions.length}\n`
+  assert.equal(parseProbeOutput(chainText).ok, true)
+  for (let n = 0; n < chainText.length; n++) assert.equal(parseProbeOutput(chainText.slice(0, n)).ok, false, `chain prefix of ${n}`)
+  refused(`state:populated\n${base.versions.map((v) => `version:${v}\n`).join('')}`, /no closing line/, 'versions without the closing line')
+  refused(`state:populated\nversion:${base.versions[0]}\nversion:${base.versions[1]}\nprobe:complete versions=3\n`, /counts 3 versions but 2/, 'a version line lost')
+  refused(`state:populated\nversion:${base.versions[0]}\nprobe:complete versions=1`, /line break/, 'the last line break lost')
+
+  // Malformed or contradictory state information.
+  refused('state:empty\nstate:populated\nprobe:complete versions=0\n', /conflicting states/, 'two different states')
+  refused('state:empty\nstate:empty\nprobe:complete versions=0\n', /given twice/, 'the state repeated')
+  refused('state:maybe\nprobe:complete versions=0\n', /unknown state/, 'an unknown state')
+  refused('state:\nprobe:complete versions=0\n', /unknown state/, 'an empty state')
+  refused('probe:complete versions=0\n', /no state/, 'no state line')
+  refused('state:populated\nprobe:complete versions=0\nstate:populated\n', /follows the closing line|given twice|conflicting|given twice/, 'a state after the closing line')
+  refused(`version:${base.versions[0]}\nstate:populated\nprobe:complete versions=1\n`, /before the state/, 'a version before the state')
+  refused(`state:populated\nversion:${base.versions[0]}\nversion:${base.versions[0]}\nprobe:complete versions=2\n`, /listed twice/, 'a repeated version')
+  refused('state:populated\nversion:2026121115\nprobe:complete versions=1\n', /14 digits/, 'a short version')
+  refused('state:populated\nversion:20261211150000x\nprobe:complete versions=1\n', /14 digits/, 'a version with trailing text')
+  refused(`state:populated\nprobe:complete versions=0\nversion:${base.versions[0]}\n`, /follows the closing line/, 'a version after the closing line')
+  refused('state:empty\n\nprobe:complete versions=0\n', /blank line/, 'a blank line')
+  refused('state:empty\nprobe:complete versions=0\nprobe:complete versions=0\n', /follows the closing line|given twice/, 'the closing line twice')
+  refused('state:empty\nprobe:complete versions=-1\n', /never prints/, 'a negative count')
+  refused(`${base.versions.join('\n')}\n`, /never prints/, 'the old format (bare versions) is not accepted')
+  // A probe cannot be combined with other state information.
+  for (const args of [['-', '--state', 'empty'], ['-', base.versions[0]], ['--state']]) assert.equal(cli(good, ...args).status, 1, args.join(' '))
+  assert.equal(cli('', '--state', 'populated').status, 1, 'a populated database with no history is still refused')
 })
 
 // A representative incremental migration, following the project's rules for a new object: a table with row-level security and a policy gated on
@@ -259,7 +365,7 @@ test('one incremental migration applies to a database of either lineage, once, a
   for (const [lineage, db] of Object.entries(built)) {
     // 1. The planner, reading the real database through the probe, plans exactly the one incremental migration.
     const p = await probe(db)
-    const planned = planApplication(p.versions, p.state.replace('state:', ''), lineages, [SYNTHETIC_VERSION])
+    const planned = planApplication(p.versions, p.state, lineages, [SYNTHETIC_VERSION])
     assert.deepEqual(planned, { ok: true, action: 'apply-incremental', lineage, apply: [SYNTHETIC_VERSION] })
     // 2. The baseline is never replayed against a database that has data and history: its first file refuses.
     const before = await fingerprint(db)

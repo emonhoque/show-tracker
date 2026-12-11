@@ -1,0 +1,103 @@
+// Integrity of incremental migrations: the files of supabase/migrations that come after the last accepted baseline version (docs:
+// supabase/README.md, "Integrity pins"; the mechanism is scripts/lib/migration-lineage.mjs, verifyIncrementalPins).
+//
+// Three classes of migration file are pinned, each in its own place, and none of them is ever edited to make room for another:
+//   the 41 archived historical migrations   migration-integrity.test.mjs   immutable, exactly 41, never extended
+//   the accepted baseline revision files    migration-lineage.test.mjs      one set per revision, pinned at acceptance
+//   incremental migrations                  this file                       one line each, added when the migration is applied
+//
+// Adding a migration: write a NEW file after the last one; it needs no pin while it is local. In the change that records it as applied to a
+// database, add its line below (node scripts/migration-pin.mjs <file> prints it). Never change an existing line.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { loadLineages, pinOf, readIncrementalFiles, verifyIncrementalPins } from '../../scripts/lib/migration-lineage.mjs'
+import { ACTIVE_DIR } from '../helpers/database/migration-source.mjs'
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
+const lineages = loadLineages()
+const LAST = Object.values(lineages.lineages).filter((l) => l.kind === 'baseline').at(-1).versions.at(-1)
+
+// Incremental migrations applied to a database, pinned by file name. None exists yet.
+const PINNED_INCREMENTAL = {}
+
+test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
+  assert.deepEqual(verifyIncrementalPins(readIncrementalFiles(ACTIVE_DIR, LAST), PINNED_INCREMENTAL, LAST), [])
+})
+
+test('incremental pins are separate from the historical and baseline pins', () => {
+  const historical = new Set(Object.values(lineages.lineages).flatMap((l) => l.files))
+  for (const name of Object.keys(PINNED_INCREMENTAL)) assert.ok(!historical.has(name), `${name} is a historical or baseline file, pinned elsewhere`)
+  // The historical pin file keeps exactly its 41 pins: an incremental migration never adds a line to it.
+  const historicalPins = readFileSync(join(ROOT, 'tests/infrastructure/migration-integrity.test.mjs'), 'utf8').match(/^ {2}'\d{14}_[a-z0-9_]+\.sql': '[0-9a-f]{64}',$/gm)
+  assert.equal(historicalPins.length, 41)
+})
+
+// The mechanism on a synthetic future migration, in a temporary directory that is removed afterwards. Nothing is written to supabase/migrations.
+test('a synthetic future migration is pinned on its own, and every tampering with a pinned file is detected', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'st-incremental-'))
+  try {
+    const one = '20270101000000_synthetic_one.sql', two = '20270102000000_synthetic_two.sql'
+    const text1 = 'begin;\ncreate table public.synthetic_one (id int);\ncommit;\n', text2 = 'begin;\nalter table public.synthetic_one add column note text;\ncommit;\n'
+    const check = (pins) => verifyIncrementalPins(readIncrementalFiles(dir, LAST), pins, LAST)
+    writeFileSync(join(dir, one), text1)
+    // 1. A new, unpinned migration is allowed (it is not applied anywhere yet).
+    assert.deepEqual(check({}), [])
+    // 2. The pin printed by the documented command is the pin the verifier checks.
+    const printed = spawnSync(process.execPath, [join(ROOT, 'scripts/migration-pin.mjs'), join(dir, one)], { encoding: 'utf8' })
+    assert.equal(printed.status, 0)
+    assert.equal(printed.stdout.trim(), `'${one}': '${pinOf(text1)}',`)
+    const pins1 = { [one]: pinOf(text1) }
+    assert.deepEqual(check(pins1), [])
+    // 3. A second migration is pinned independently: the first pin is not touched, and a pin in the historical or baseline sets is not involved.
+    writeFileSync(join(dir, two), text2)
+    assert.deepEqual(check(pins1), [], 'the second file is unpinned and later: allowed')
+    const pins2 = { ...pins1, [two]: pinOf(text2) }
+    assert.deepEqual(check(pins2), [])
+    assert.deepEqual(pins2[one], pins1[one])
+    // Line endings do not matter (the pins are LF-normalised, as for every other pinned file).
+    writeFileSync(join(dir, one), text1.replace(/\n/g, '\r\n'))
+    assert.deepEqual(check(pins2), [])
+    writeFileSync(join(dir, one), text1)
+    // 4. Tampering is detected.
+    writeFileSync(join(dir, one), text1.replace('id int', 'id bigint'))
+    assert.match(check(pins2).join('\n'), new RegExp(`${one}: changed since it was pinned`), 'a modified pinned file')
+    writeFileSync(join(dir, one), `${text1}-- note\n`)
+    assert.match(check(pins2).join('\n'), /changed since it was pinned/, 'an appended comment')
+    writeFileSync(join(dir, one), text1)
+    assert.deepEqual(check(pins2), [])
+    rmSync(join(dir, one))
+    assert.match(check(pins2).join('\n'), new RegExp(`${one}: pinned but missing`), 'a deleted pinned file')
+    writeFileSync(join(dir, one), text1)
+    renameSync(join(dir, one), join(dir, '20270101000001_synthetic_one.sql'))
+    assert.match(check(pins2).join('\n'), /pinned but missing/, 'a renumbered pinned file')
+    assert.match(check(pins2).join('\n'), /20270101000001_synthetic_one\.sql: not pinned, but versioned before the pinned 20270102000000/, '... which also appears as a new file inserted before an applied one')
+    renameSync(join(dir, '20270101000001_synthetic_one.sql'), join(dir, one))
+    // 5. A migration inserted before an applied one, a duplicate version, a bad name, a pin that names a baseline or historical file.
+    writeFileSync(join(dir, '20270101120000_inserted.sql'), 'select 1;\n')
+    assert.match(check(pins2).join('\n'), /20270101120000_inserted\.sql: not pinned, but versioned before the pinned/)
+    rmSync(join(dir, '20270101120000_inserted.sql'))
+    writeFileSync(join(dir, '20270102000000_other.sql'), 'select 1;\n')
+    assert.match(check(pins2).join('\n'), /version 20270102000000 belongs to more than one file/)
+    rmSync(join(dir, '20270102000000_other.sql'))
+    writeFileSync(join(dir, '20270103000000_Bad-Name.sql'), 'select 1;\n')
+    assert.match(check(pins2).join('\n'), /not named YYYYMMDDHHMMSS_description\.sql/)
+    rmSync(join(dir, '20270103000000_Bad-Name.sql'))
+    assert.match(check({ ...pins2, [lineages.lineages['baseline-r1'].files[0]]: pinOf('x') }).join('\n'), /pinned, but not an incremental migration/)
+    assert.match(check({ ...pins2, ['20261205000000_v2_baseline.sql']: pinOf('x') }).join('\n'), /pinned, but not an incremental migration/)
+    assert.match(check({ ...pins2, [one]: 'abc' }).join('\n'), /not a SHA-256/)
+    assert.deepEqual(check(pins2), [], 'back to intact')
+    // 6. Files at or before the last baseline version are not incremental migrations: they are read by neither the pins nor this check.
+    writeFileSync(join(dir, `${LAST}_baseline_r1_security.sql`), 'select 1;\n')
+    assert.deepEqual(check(pins2), [])
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('no synthetic migration file is kept in the repository', () => {
+  const dir = join(ROOT, 'supabase/migrations')
+  assert.deepEqual(readdirSync(dir).filter((f) => /synthetic/i.test(f)), [])
+})

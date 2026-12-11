@@ -10,11 +10,23 @@ Three SQL files install the complete application schema into an **empty** databa
 | 3 | `20261211150200_baseline_r1_security.sql` | Privileges and row-level security policies. |
 
 The files are separate because they have a real dependency order and different readers: structure, behaviour, and the security surface that
-is reviewed on its own. Tables are created with RLS already enabled, so a table is never readable between files 1 and 3.
+is reviewed on its own.
 
 Apply all three, in order, before the application connects. File 1 refuses to run unless the database is empty. A database that stops
-part-way is never exposed: after file 1 and after file 2 no table is reachable (row-level security is on and no policy exists yet) and no
-function is callable by an API role (file 2 ends by revoking every function it created; file 3 grants exactly what each one needs).
+part-way is never exposed, and this does not rest on row-level security (tables are created with it enabled and no policy exists before file 3,
+but it does not restrict TRUNCATE, REFERENCES, TRIGGER or MAINTAIN, and the service role bypasses it). Each of files 1 and 2 revokes, inside its
+own transaction, every privilege on every object it created from every API role and from PUBLIC, whatever default privileges the platform
+applied to them:
+
+- file 1 revokes the private schema as soon as it is created, then every privilege on every table and sequence it created and on the two functions
+  that table constraints call (the objects are named, never "everything in public", so a platform object in public keeps its privileges);
+- file 2 revokes every function it created (public ones by name, those of `private` by schema);
+- file 3 revokes and grants again, so the finished privileges are exactly what it states and do not depend on the platform's defaults.
+
+`tests/infrastructure/baseline-install-safety.test.mjs` measures the effective privileges (a grant to the role, through membership or to PUBLIC;
+table, column, sequence, function and private-schema privileges; `anon`, `authenticated`, `service_role`) after each file under the hosted
+defaults, the local-stack defaults and a hostile variant (every default privilege, on any schema, and usage on new schemas); after files 1 and 2
+the answer must be nothing at all, and the finished installation must be identical under all three.
 
 ## What the baseline does not contain
 
@@ -60,8 +72,16 @@ Nothing here connects to a database by itself, and a remote operation keeps the 
 production target authorization): the plan decides *what* may be applied, never whether you may apply it.
 
 ```
-psql "<connection>" -X -At -f supabase/diagnostics/migration-state.sql | node scripts/check-migration-history.mjs -
+set -o pipefail
+psql "<connection>" -X -At -v ON_ERROR_STOP=1 -f supabase/diagnostics/migration-state.sql | node scripts/check-migration-history.mjs -
 ```
+
+The probe is one statement and ends with a closing line that counts the versions it printed (`state:`, `version:` lines, `probe:complete
+versions=<n>`). The planner **fails closed**: it refuses an answer that is empty (a failed connection or query prints nothing on standard output),
+cut off (no closing line, a count that does not match, no final line break), malformed (an unknown or blank line, a message mixed in, a version
+that is not 14 digits) or contradictory (two states, a repeated version). It never reads a failed probe as an empty database or an empty history.
+`set -o pipefail` and `ON_ERROR_STOP` additionally make the shell report the failure of `psql` itself. The probe input `-` is not combined with
+`--state` or versions on the command line.
 
 | The database | The plan | What you apply |
 | --- | --- | --- |
@@ -90,6 +110,23 @@ version (including a version this checkout does not have), a gap or an *out-of-o
 application objects the planner refuses, and file 1 itself refuses (any relation in `public`, or the `private` schema) whatever tool applies
 it. Files 2 and 3 refuse a repeat or an out-of-order run on their own (a missing schema, existing functions, existing policies); every
 refusal leaves the database as it was, because each file is one transaction.
+
+## Integrity pins
+
+Three classes of migration file are pinned (SHA-256 of the text with LF line endings), each in its own test, so that none is ever edited to make
+room for another:
+
+| Class | Pinned in | Rule |
+| --- | --- | --- |
+| The 41 archived historical migrations (`chain-001`) | `tests/infrastructure/migration-integrity.test.mjs` | Immutable. Exactly 41 pins; the test reads the archive. Never extended. |
+| An accepted baseline revision (`baseline-r1`: three files) | `tests/infrastructure/migration-lineage.test.mjs` | Pinned when the revision is accepted; a new revision gets its own set. |
+| Incremental migrations (version after the last baseline file) | `tests/infrastructure/incremental-migrations.test.mjs` | One line per file, added in the change that records the migration as applied. |
+
+A new incremental migration is a new file after the last one; it needs no pin while it is only local. When it is applied, `node
+scripts/migration-pin.mjs supabase/migrations/<file>.sql` prints its line, which is added to `PINNED_INCREMENTAL` and nothing else is touched. The
+check then fails if a pinned file is modified, renamed, renumbered or deleted, if a file is inserted with a version before a pinned one, if two
+files share a version or a name is malformed, or if a pin names a baseline or historical file. The test demonstrates this on a synthetic future
+migration in a temporary directory; no synthetic migration is kept in the repository.
 
 ## Recovery
 

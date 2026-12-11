@@ -38,7 +38,9 @@ const STUBS = `
  * An empty platform: the role and auth stubs and no application object. `defaults` selects the default privileges that new objects in
  * public receive before any explicit statement, as measured on the two Supabase environments (DATABASE.md section 2 "Default privileges:
  * local versus hosted"): `local` (the stock stack: every privilege for the API roles on tables, sequences and functions) or `hosted`
- * (tables get only TRUNCATE, REFERENCES and TRIGGER; sequences and functions get nothing beyond the built-in PUBLIC execute).
+ * (tables get only TRUNCATE, REFERENCES and TRIGGER; sequences and functions get nothing beyond the built-in PUBLIC execute). `global` is a
+ * hostile superset used by the install-safety test: the hosted defaults plus owner defaults that are not limited to public (every privilege on
+ * tables, sequences and functions of any schema created later, and usage on new schemas).
  */
 export async function emptyPlatform(defaults = 'hosted') {
   const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -47,7 +49,12 @@ export async function emptyPlatform(defaults = 'hosted') {
     ? `alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
        alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
        alter default privileges in schema public grant all on functions to anon, authenticated, service_role;`
-    : 'alter default privileges in schema public grant truncate, references, trigger on tables to anon, authenticated, service_role;')
+    : `alter default privileges in schema public grant truncate, references, trigger on tables to anon, authenticated, service_role;${defaults === 'global' ? `
+       -- Hostile variant: the owner's default privileges are not limited to public, so objects of a schema created later (private) receive them too.
+       alter default privileges grant all on tables to anon, authenticated, service_role;
+       alter default privileges grant all on sequences to anon, authenticated, service_role;
+       alter default privileges grant all on functions to anon, authenticated, service_role;
+       alter default privileges grant usage on schemas to anon, authenticated, service_role;` : ''}`)
   return db
 }
 

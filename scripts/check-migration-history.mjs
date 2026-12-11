@@ -2,20 +2,22 @@
 // applied next. Reads no database and no secret: pass what you already read, as arguments or, with `-`, on stdin. Docs:
 // supabase/README.md ("Applying migrations").
 //
-//   psql ... -At -f supabase/diagnostics/migration-state.sql | node scripts/check-migration-history.mjs -    # the probe prints state and versions
+//   set -o pipefail; psql ... -X -At -v ON_ERROR_STOP=1 -f supabase/diagnostics/migration-state.sql | node scripts/check-migration-history.mjs -
 //   node scripts/check-migration-history.mjs --state populated 20261211150000 20261211150100 20261211150200
 //   node scripts/check-migration-history.mjs 20261205000000 20261205120000 ...                               # classification only
+//
+// With `-` the input must be a complete, well-formed probe answer (state line, version lines, closing line with their count); anything else,
+// including no input at all (a failed connection or query), is refused with the reason: the history is never assumed empty.
 //
 // `--migrations <dir>` reads the incremental migrations from another directory (a rehearsal of a migration that is not yet in supabase/migrations).
 //
 // Without a state the history is only classified: exit 0 when it is a known lineage followed by the repository's incremental migrations,
-// in order, none missing (it may be behind: `pending` lists what it lacks). With a state (`empty` or `populated`, which the probe prints
-// as `state:empty` or `state:populated`) the output is a plan: `apply` lists the migration files to apply, in order. Exit 1: refused
+// in order, none missing (it may be behind: `pending` lists what it lacks). With a state (`empty` or `populated`) the output is a plan: `apply` lists the migration files to apply, in order. Exit 1: refused
 // (mixed, partial, missing, unexpected or out-of-order versions, a baseline against a populated database, a history without a schema,
 // an unknown lineage). Output carries versions and file names only.
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { classifyHistory, loadLineages, planApplication } from './lib/migration-lineage.mjs'
+import { classifyHistory, loadLineages, parseProbeOutput, planApplication } from './lib/migration-lineage.mjs'
 
 const lineages = loadLineages()
 const last = Object.values(lineages.lineages).filter((l) => l.kind === 'baseline').at(-1).versions.at(-1)
@@ -26,16 +28,28 @@ const incrementalFiles = readdirSync(dir).filter((f) => /^\d{14}_.*\.sql$/.test(
 const incremental = incrementalFiles.map((f) => f.slice(0, 14))
 const fileOf = Object.fromEntries([...Object.values(lineages.lineages).flatMap((l) => l.files ?? []), ...incrementalFiles].map((f) => [f.slice(0, 14), f]))
 
+// Probe mode (`-`): the whole input is the output of supabase/diagnostics/migration-state.sql, parsed strictly (a failed, cut-off, malformed or
+// self-contradicting probe is refused). Manual mode: `--state` and the versions as arguments. The two are never combined.
+const stateFlag = args.includes('--state')
 let state = opt('--state')
-const raw = args
-const given = []
-for (const t of raw.flatMap((a) => (a === '-' ? readFileSync(0, 'utf8').split(/\s+/) : [a])).filter(Boolean)) {
-  const s = /^state:(.+)$/.exec(t)
-  if (s) state = s[1]; else given.push(t)
+let given = []
+let refusal = stateFlag && state === undefined ? '--state needs a value (empty or populated)' : undefined
+if (refusal !== undefined) { /* refused below */ } else if (args.includes('-')) {
+  if (state !== undefined || args.length !== 1) refusal = 'the probe input (-) is not combined with --state or versions given as arguments'
+  else {
+    let text = ''
+    try { text = readFileSync(0, 'utf8') } catch { /* nothing could be read: refused below as an empty probe */ }
+    const probe = parseProbeOutput(text)
+    if (probe.ok) ({ state, versions: given } = probe); else refusal = probe.reason
+  }
+} else {
+  given = args.filter(Boolean)
 }
 
 let result
-if (state !== undefined) {
+if (refusal !== undefined) {
+  result = { ok: false, reason: refusal }
+} else if (state !== undefined) {
   result = planApplication(given, state, lineages, incremental)
   if (result.ok) result = { ...result, apply: result.apply.map((v) => fileOf[v] ?? v) }
 } else {

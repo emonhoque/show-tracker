@@ -27,7 +27,7 @@ const sqlFiles = (dir) => readdirSync(dir).filter((f) => f.endsWith('.sql')).sor
 
 // Baseline revision r1, pinned at acceptance.
 const BASELINE_R1 = {
-  '20261211150000_baseline_r1_schema.sql': '6b59ad08952996eeca7e3ab0a499cd4169f468317a19d659f1290257ab1f1b6f',
+  '20261211150000_baseline_r1_schema.sql': 'fa37e90b56d3c06f7ad61a7a344b0140484e4a7813fb96c27202433da56b88b0',
   '20261211150100_baseline_r1_logic.sql': 'd1eafe19c72d9da514b644bc6f5d3361792a684bb9a1ea57acdb865d04176420',
   '20261211150200_baseline_r1_security.sql': '4e619bb1cd8796e0de6746e8af6fc2aa47b90252ad459b3fa33b3cebeb5e8506',
 }

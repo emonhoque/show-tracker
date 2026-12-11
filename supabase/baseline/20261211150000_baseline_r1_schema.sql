@@ -39,6 +39,8 @@ create extension if not exists "uuid-ossp" with schema extensions;
 create extension if not exists unaccent with schema extensions;
 
 create schema private;
+-- No API role may reach the private schema, whatever default privileges the platform applies to a new schema. The security file grants usage.
+revoke all on schema private from public, anon, authenticated, service_role;
 
 -- ====================================================================================================================
 -- Types
@@ -1328,6 +1330,74 @@ create index apple_music_release_runs_started
   on private.apple_music_release_runs using btree (started_at desc);
 create index apple_music_requests_claimed
   on private.apple_music_requests using btree (claimed_at);
+
+-- ====================================================================================================================
+-- Fail closed until the security file
+-- ====================================================================================================================
+-- Objects created in a schema receive the platform's default privileges: on a hosted project the API roles get TRUNCATE, REFERENCES and TRIGGER on every
+-- table, on a local stack every privilege on tables, sequences and functions, and PUBLIC may execute any function. Row-level security does not restrict TRUNCATE,
+-- REFERENCES or TRIGGER and the service role bypasses it, so an installation that stops after this file must not depend on it: every privilege on every object
+-- this file created is revoked now, by name, so a platform object in public is never touched (this file refuses a database that holds any relation in public).
+-- The security file grants exactly what each object needs. Nothing is granted here.
+revoke all on table private.apple_music_release_matching,
+  private.apple_music_release_runs,
+  private.apple_music_requests,
+  private.audit_changes,
+  private.audit_events,
+  private.badge_archive,
+  private.badge_input_epoch,
+  private.deployment_identity,
+  private.legacy_reconciliations,
+  private.member_removals,
+  private.registration_policy,
+  private.registration_policy_audit,
+  private.release_apple_music,
+  private.show_imports,
+  public.app_admins,
+  public.artist_identity_decisions,
+  public.artists,
+  public.discord_annual_posts,
+  public.discord_artist_follows,
+  public.discord_release_posts,
+  public.discord_rsvps,
+  public.discord_user_mapping,
+  public.entity_slugs,
+  public.invitation_legacy_identities,
+  public.invitations,
+  public.legacy_identities,
+  public.member_attendance_state,
+  public.member_preferences,
+  public.member_usernames,
+  public.merch_item_images,
+  public.merch_items,
+  public.presale_guild_settings,
+  public.presale_reminder_subscribers,
+  public.presale_reminders,
+  public.profiles,
+  public.releases,
+  public.rsvps,
+  public.secret_badge_definitions,
+  public.show_attendance_entries,
+  public.show_attendance_selections,
+  public.show_costs,
+  public.show_lineup,
+  public.show_series,
+  public.show_ticket_private,
+  public.show_ticket_status,
+  public.shows,
+  public.user_artists,
+  public.user_badges,
+  public.venue_aliases,
+  public.venues
+  from public, anon, authenticated, service_role;
+revoke all on sequence private.apple_music_release_runs_id_seq,
+  private.apple_music_requests_id_seq,
+  private.audit_changes_id_seq,
+  private.audit_events_id_seq
+  from public, anon, authenticated, service_role;
+revoke all on function private.is_reserved_username(p_username text),
+  private.counting_dependent_badge(p_key text)
+  from public, anon, authenticated, service_role;
 
 -- ====================================================================================================================
 -- Initialization records
