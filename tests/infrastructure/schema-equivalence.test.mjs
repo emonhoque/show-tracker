@@ -328,3 +328,24 @@ test('the payload is one line and nothing is lost in it', async (t) => {
   assert.ok(!/[\n\r\t]/.test(payload), 'no raw control characters')
   assert.ok(payload.endsWith('cmt=tab\\there\\nsecond line\\\\ backslash'), 'escaped, not collapsed')
 })
+
+test('baseline r1 policies: only the four validated artists constraints are excused, and only as NOT VALID to validated with nothing else changed', () => {
+  const rules = POLICIES['chain-001-vs-baseline-r1']
+  const def = 'CHECK (((char_length(btrim(artist_name)) >= 1) AND (char_length(btrim(artist_name)) <= 200)))'
+  const tail = '|deferrable=false|deferred=false|inherit=true|cmt='
+  const chain = (name, text = def) => snap(row('constraint', name, `type=c|${text} NOT VALID|validated=false${tail}`))
+  const baseline = (name, text = def) => snap(row('constraint', name, `type=c|${text}|validated=true${tail}`))
+  const name = 'public.artists.artists_name_length'
+  const ok = compareSnapshots(chain(name), baseline(name), { rules })
+  assert.equal(ok.equivalent, true)
+  assert.deepEqual(ok.explained.map((d) => d.rule), ['baseline-r1-validated-constraints'])
+  // Another constraint, a changed definition, or the opposite direction is a difference.
+  assert.equal(compareSnapshots(chain('public.shows.some_check'), baseline('public.shows.some_check'), { rules }).equivalent, false)
+  assert.equal(compareSnapshots(chain(name), baseline(name, def.replace('200', '201')), { rules }).equivalent, false)
+  assert.equal(compareSnapshots(baseline(name), chain(name), { rules }).equivalent, false)
+  assert.equal(compareSnapshots(chain(name), chain(name, def.replace('200', '201')), { rules }).equivalent, false)
+  // Against hosted development the chain side is the right-hand one.
+  const hosted = POLICIES['baseline-r1-vs-hosted-development']
+  assert.equal(compareSnapshots(baseline(name), chain(name), { rules: hosted }).equivalent, true)
+  assert.equal(compareSnapshots(chain(name), baseline(name), { rules: hosted }).equivalent, false)
+})

@@ -75,12 +75,44 @@ export const FRESH_CHAIN_VS_HOSTED_DEVELOPMENT = [
     reason: 'the hosted body predates a comment-only edit; both exact body hashes are pinned and nothing else about the function differs', ref: 'DATABASE.md section 3, DEC-307' }),
 ]
 
+/**
+ * Check constraints that the 41-migration chain added NOT VALID, because development already held V1 artist rows when they were added (MIG-029). The consolidated baseline installs an empty database, so it creates them validated. Enforcement is identical: a
+ * NOT VALID constraint is checked for every row inserted or updated afterwards (an import included); only the legacy rows it skipped differ.
+ */
+const NOT_VALID_IN_CHAIN = ['public.artists.artists_name_length', 'public.artists.artists_spotify_id_format', 'public.artists.artists_spotify_url_format', 'public.artists.artists_image_url_trusted']
+
+/** The row of the chain side differs from the row of the baseline side by "NOT VALID" and validated=false, and by nothing else. */
+const validatedOnEmptyInstall = (chainSide) => (d) => {
+  if (d.kind !== 'changed') return false
+  const chain = chainSide === 'left' ? d.left : d.right, baseline = chainSide === 'left' ? d.right : d.left
+  return chain.includes(' NOT VALID|validated=false|') && chain.replace(' NOT VALID|validated=false|', '|validated=true|') === baseline
+}
+const validatedConstraintsRule = (chainSide) => ({
+  id: 'baseline-r1-validated-constraints', sec: 'constraint', key: NOT_VALID_IN_CHAIN, kind: 'changed', when: validatedOnEmptyInstall(chainSide),
+  reason: 'the chain added these four checks NOT VALID (development held V1 rows); the baseline creates them validated on an empty database; every later insert and update is checked either way',
+  ref: 'DEC-379 (BD-1 revised), MIG-029',
+})
+
+/**
+ * The accepted 41-migration chain (left) against a fresh build of baseline revision r1 (right), on the same platform. The only
+ * intentional differences are the four constraints above; every function body, privilege, policy, trigger and index is identical.
+ */
+export const CHAIN_001_VS_BASELINE_R1 = [...PLATFORM_RULES, validatedConstraintsRule('left')]
+
+/**
+ * A fresh build of baseline revision r1 (left) against hosted development, which was built from the chain (right): the differences of
+ * FRESH_CHAIN_VS_HOSTED_DEVELOPMENT plus the four validated constraints.
+ */
+export const BASELINE_R1_VS_HOSTED_DEVELOPMENT = [...FRESH_CHAIN_VS_HOSTED_DEVELOPMENT, validatedConstraintsRule('right')]
+
 /** Clean install against an upgrade of the accepted checkpoint, on the same platform. No intentional differences are expected. */
 export const FRESH_VS_UPGRADE = [...PLATFORM_RULES]
 
 export const POLICIES = {
   'fresh-chain-vs-hosted-development': FRESH_CHAIN_VS_HOSTED_DEVELOPMENT,
   'fresh-vs-upgrade': FRESH_VS_UPGRADE,
+  'chain-001-vs-baseline-r1': CHAIN_001_VS_BASELINE_R1,
+  'baseline-r1-vs-hosted-development': BASELINE_R1_VS_HOSTED_DEVELOPMENT,
   'platform-only': PLATFORM_RULES,
   strict: [],
 }
