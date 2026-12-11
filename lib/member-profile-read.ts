@@ -57,53 +57,59 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
   let attendedRows: AttendedShowRow[] = []
   let history: MemberProfileShow[] = []
 
-  try {
-    const rsvps = await readAll<{ show_id: string; status: 'going' | 'maybe' }>((from, to) => supabase
-      .from('rsvps').select('show_id, status', { count: 'exact' }).eq('user_id', memberId).in('status', ['going', 'maybe'])
-      .order('show_id').range(from, to), (row) => row.show_id)
-    const statusByShow = new Map((rsvps ?? []).map((row) => [row.show_id as string, row.status as 'going' | 'maybe']))
-    const shows: Array<Omit<MemberProfileShow, 'year'>> = []
-    for (const ids of chunks([...statusByShow.keys()])) {
-      const data = await readAll<Omit<MemberProfileShow, 'year'>>((from, to) => supabase.from('shows')
-        .select(SHOW_COLUMNS, { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)
-      if (data.length !== ids.length) throw new Error('Incomplete member history')
-      shows.push(...data)
-    }
-    const withYear = (show: Omit<MemberProfileShow, 'year'>): MemberProfileShow => ({
-      id: show.id, slug: show.slug ?? null, title: show.title, date_time: show.date_time, venue: show.venue, city: show.city,
-      venue_id: show.venue_id ?? null, year: showYear(show.date_time),
-    })
-    // Upcoming plans: Going and Maybe, independent of any selected year; Not Going is never shown.
-    upcoming = shows
-      .filter((show) => !hasShowStarted(show.date_time, now))
-      .map((show) => ({ ...withYear(show), status: statusByShow.get(show.id)! }))
-      .sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
-    const attended = shows.filter((show) => isAttended(show.date_time, statusByShow.get(show.id) ?? null, now))
-    history = attended.map(withYear).sort((a, b) => Date.parse(b.date_time) - Date.parse(a.date_time))
+  // Attendance and badges are independent, so they are read together (P9-27); each fails on its own, as before.
+  const readAttendance = async () => {
+    try {
+      const rsvps = await readAll<{ show_id: string; status: 'going' | 'maybe' }>((from, to) => supabase
+        .from('rsvps').select('show_id, status', { count: 'exact' }).eq('user_id', memberId).in('status', ['going', 'maybe'])
+        .order('show_id').range(from, to), (row) => row.show_id)
+      const statusByShow = new Map((rsvps ?? []).map((row) => [row.show_id as string, row.status as 'going' | 'maybe']))
+      const shows: Array<Omit<MemberProfileShow, 'year'>> = []
+      for (const ids of chunks([...statusByShow.keys()])) {
+        const data = await readAll<Omit<MemberProfileShow, 'year'>>((from, to) => supabase.from('shows')
+          .select(SHOW_COLUMNS, { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)
+        if (data.length !== ids.length) throw new Error('Incomplete member history')
+        shows.push(...data)
+      }
+      const withYear = (show: Omit<MemberProfileShow, 'year'>): MemberProfileShow => ({
+        id: show.id, slug: show.slug ?? null, title: show.title, date_time: show.date_time, venue: show.venue, city: show.city,
+        venue_id: show.venue_id ?? null, year: showYear(show.date_time),
+      })
+      // Upcoming plans: Going and Maybe, independent of any selected year; Not Going is never shown.
+      upcoming = shows
+        .filter((show) => !hasShowStarted(show.date_time, now))
+        .map((show) => ({ ...withYear(show), status: statusByShow.get(show.id)! }))
+        .sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
+      const attended = shows.filter((show) => isAttended(show.date_time, statusByShow.get(show.id) ?? null, now))
+      history = attended.map(withYear).sort((a, b) => Date.parse(b.date_time) - Date.parse(a.date_time))
 
-    const attendedIds = attended.map((show) => show.id)
-    const [entries, overrides] = await Promise.all([readLineups(supabase, attendedIds), readOverrides(supabase, attendedIds)])
-    const lineupByShow = lineupsByShow(entries)
-    attendedRows = attended.map((show) => ({
-      id: show.id, date_time: show.date_time, venue_id: show.venue_id ?? null, venue: show.venue, city: show.city,
-      lineup: entriesSeen(lineupByShow.get(show.id) ?? [], overrides.get(show.id)?.get(memberId)),
-    }))
-  } catch (error) {
-    logStatisticsError('member attendance', error)
-    unavailable.push('shows')
-    attendedRows = []
-    history = []
-    upcoming = []
+      const attendedIds = attended.map((show) => show.id)
+      const [entries, overrides] = await Promise.all([readLineups(supabase, attendedIds), readOverrides(supabase, attendedIds)])
+      const lineupByShow = lineupsByShow(entries)
+      attendedRows = attended.map((show) => ({
+        id: show.id, date_time: show.date_time, venue_id: show.venue_id ?? null, venue: show.venue, city: show.city,
+        lineup: entriesSeen(lineupByShow.get(show.id) ?? [], overrides.get(show.id)?.get(memberId)),
+      }))
+    } catch (error) {
+      logStatisticsError('member attendance', error)
+      unavailable.push('shows')
+      attendedRows = []
+      history = []
+      upcoming = []
+    }
   }
 
   let badges: MemberProfileBadge[] = []
-  try {
-    const projected = await readProjectedBadges(supabase, memberId)
-    badges = profileEntries(toAwards(await enrichEarnedSecretArtwork(supabase, projected)))
-  } catch (error) {
-    logStatisticsError('member badges', error)
-    unavailable.push('badges')
+  const readBadges = async () => {
+    try {
+      const projected = await readProjectedBadges(supabase, memberId)
+      badges = profileEntries(toAwards(await enrichEarnedSecretArtwork(supabase, projected)))
+    } catch (error) {
+      logStatisticsError('member badges', error)
+      unavailable.push('badges')
+    }
   }
+  await Promise.all([readAttendance(), readBadges()])
 
   return {
     status: 'ok',
@@ -116,7 +122,8 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
       upcoming,
       history,
       badges,
-      unavailable: [...new Set(unavailable)],
+      // Fixed order (attendance first), whichever concurrent read failed first.
+      unavailable: (['shows', 'badges'] as const).filter((section) => unavailable.includes(section)),
     },
   }
 }

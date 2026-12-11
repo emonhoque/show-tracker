@@ -66,19 +66,24 @@ async function readLinkSlugs(supabase: SupabaseClient, rows: Row[]): Promise<Lin
       if (typeof entry.artist_id === 'string') artistIds.add(entry.artist_id)
     }
   }
-  try {
+  // Venues and artists are independent reads, so they run together (P9-27); a failure in either keeps the fallback above.
+  const readVenues = async () => {
     for (const chunk of idChunks([...venueIds])) {
       const found = await readAll<{ id: string; slug: string }>((from, to) => supabase.from('venues')
         .select('id, slug', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)
       for (const row of found) slugs.venues.set(row.id, row.slug)
     }
+  }
+  const readArtists = async () => {
     for (const chunk of idChunks([...artistIds])) {
       const found = await readAll<{ id: string } & LineupArtistFields>((from, to) => supabase.from('artists')
         .select('id, slug, spotify_id, spotify_url, image_url', { count: 'exact' }).in('id', chunk).order('id').range(from, to), (row) => row.id)
       for (const row of found) slugs.artists.set(row.id, { slug: row.slug, spotify_id: row.spotify_id, spotify_url: row.spotify_url, image_url: row.image_url })
     }
-  } catch (error) {
-    logStatisticsError('link slugs', error)
+  }
+  // Both settle before the maps are used, so neither is still being filled when the shows are shaped.
+  for (const result of await Promise.allSettled([readVenues(), readArtists()])) {
+    if (result.status === 'rejected') logStatisticsError('link slugs', result.reason)
   }
   return slugs
 }

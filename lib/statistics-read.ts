@@ -127,13 +127,20 @@ export interface StatisticsRsvp {
 
 /** Complete, consistently projected RSVPs for both attendance lists and community statistics. */
 export async function readShowRsvps(db: SupabaseClient, showIds: readonly string[]): Promise<StatisticsRsvp[]> {
-  const rows: StatisticsRsvp[] = []
-  for (const ids of idChunks([...new Set(showIds)])) {
-    rows.push(...await readAll<StatisticsRsvp>((from, to) => db.from('rsvps')
-      .select('id, show_id, user_id, name, status', { count: 'exact' }).in('show_id', ids)
-      .order('id').range(from, to), (row) => row.id))
+  const unique = [...new Set(showIds)]
+  const readRows = async () => {
+    const rows: StatisticsRsvp[] = []
+    for (const ids of idChunks(unique)) {
+      rows.push(...await readAll<StatisticsRsvp>((from, to) => db.from('rsvps')
+        .select('id, show_id, user_id, name, status', { count: 'exact' }).in('show_id', ids)
+        .order('id').range(from, to), (row) => row.id))
+    }
+    return rows
   }
-  const duplicates = await readClaimedDuplicates(db, rows.filter((row) => !row.user_id && row.name).map((row) => row.show_id))
+  // The duplicate check needs only show ids, so it runs alongside the RSVP read instead of after it (P9-27). It is asked about
+  // every requested show: claimed_duplicate_rsvps answers each show on its own, so the shows without name-only RSVPs add nothing,
+  // and an id that is not among the rows read changes nothing below.
+  const [rows, duplicates] = await Promise.all([readRows(), readClaimedDuplicates(db, unique)])
   return rows.filter((row) => !duplicates.has(row.id))
 }
 

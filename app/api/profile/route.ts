@@ -105,25 +105,27 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const { data: profile, error } = await supabase
-      .from('profiles')
-      .select('id, display_name, avatar_url, username, bio')
-      .eq('id', user.id)
-      .single()
+    // app_admins is service-role-only (no authenticated grant), so the admin
+    // check runs here, after the session is already verified above. It does not
+    // depend on the profile row, so the two reads run together (P9-27).
+    const admin = createSupabaseAdminClient()
+    const [{ data: profile, error }, { data: adminRow }] = await Promise.all([
+      supabase
+        .from('profiles')
+        .select('id, display_name, avatar_url, username, bio')
+        .eq('id', user.id)
+        .single(),
+      admin
+        .from('app_admins')
+        .select('user_id')
+        .eq('user_id', user.id)
+        .maybeSingle(),
+    ])
 
     if (error || !profile) {
       console.error('Database error:', error)
       return NextResponse.json({ error: 'Profile not found' }, { status: 404 })
     }
-
-    // app_admins is service-role-only (no authenticated grant), so the admin
-    // check runs here, after the session is already verified above.
-    const admin = createSupabaseAdminClient()
-    const { data: adminRow } = await admin
-      .from('app_admins')
-      .select('user_id')
-      .eq('user_id', user.id)
-      .maybeSingle()
 
     const response = NextResponse.json({
       id: profile.id,

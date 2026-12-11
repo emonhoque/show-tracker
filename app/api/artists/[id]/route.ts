@@ -30,39 +30,49 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const id = await readId(params)
     if (!id) return NextResponse.json({ error: 'Invalid artist ID' }, { status: 400 })
 
-    const { data: artist, error } = await supabase.from('artists').select(ARTIST_IDENTITY_COLUMNS).eq('id', id).maybeSingle()
+    // The identity, its show history and its releases are independent reads, so they run together (P9-27).
+    const readHistory = async () => {
+      const lineup = await readAll<{ id: string; show_id: string; slot: number; billing: string | null }>((from, to) => supabase
+        .from('show_lineup').select('id, show_id, slot, billing', { count: 'exact' }).eq('artist_id', id)
+        .order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`)
+      const showIds = [...new Set(lineup.map((row) => row.show_id))]
+      const rows: Array<Record<string, unknown> & { id: string }> = []
+      for (const ids of idChunks(showIds)) {
+        const shows = await readAll<Record<string, unknown> & { id: string }>((from, to) => supabase.from('shows')
+          .select(SHOW_WITH_MEMBER_DATA, { count: 'exact' }).eq('show_ticket_private.user_id', user.id)
+          .in('id', ids).order('id').range(from, to), (row) => row.id)
+        if (shows.length !== ids.length) throw new Error('Incomplete artist history')
+        rows.push(...shows)
+      }
+      rows.sort((a, b) => Date.parse(a.date_time as string) - Date.parse(b.date_time as string) || a.id.localeCompare(b.id))
+      const [rsvps, overrides] = await Promise.all([readShowRsvps(supabase, showIds), readOverrides(supabase, showIds)])
+      return { lineup, rows, rsvps, overrides }
+    }
+
+    // The latest releases this identity recorded or is credited on by exact Spotify ID, so a collaboration is on every
+    // credited artist's page whichever artist's refresh stored it (MAINT-15 part D, MIG-041). Chosen by count, newest
+    // first, whatever their age; the page shows five and expands to ten. Stored records only, no music-service request.
+    const readReleases = async () => {
+      const { data: releases, error: releasesError } = await supabase
+        .rpc('artist_releases', { p_artist: id, p_since: ARTIST_RELEASES_SINCE })
+        .order('release_date', { ascending: false })
+        .order('id', { ascending: true })
+        .limit(ARTIST_RELEASES_MAX)
+      if (releasesError) console.error('Error reading artist releases:', releasesError)
+      return { releasesError, credited: releasesError ? [] : await withReleaseCredits(supabase, (releases ?? []) as Release[]) }
+    }
+
+    const [{ data: artist, error }, { lineup, rows, rsvps, overrides }, { releasesError, credited }] = await Promise.all([
+      supabase.from('artists').select(ARTIST_IDENTITY_COLUMNS).eq('id', id).maybeSingle(),
+      readHistory(),
+      readReleases(),
+    ])
     if (error) {
       console.error('Error reading artist:', error)
       return NextResponse.json({ error: 'Could not load artist' }, { status: 500 })
     }
     if (!artist) return NextResponse.json({ error: 'Artist not found' }, { status: 404 })
-
-    const lineup = await readAll<{ id: string; show_id: string; slot: number; billing: string | null }>((from, to) => supabase
-      .from('show_lineup').select('id, show_id, slot, billing', { count: 'exact' }).eq('artist_id', id)
-      .order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`)
-    const showIds = [...new Set(lineup.map((row) => row.show_id))]
-    const rows: Array<Record<string, unknown> & { id: string }> = []
-    for (const ids of idChunks(showIds)) {
-      const shows = await readAll<Record<string, unknown> & { id: string }>((from, to) => supabase.from('shows')
-        .select(SHOW_WITH_MEMBER_DATA, { count: 'exact' }).eq('show_ticket_private.user_id', user.id)
-        .in('id', ids).order('id').range(from, to), (row) => row.id)
-      if (shows.length !== ids.length) throw new Error('Incomplete artist history')
-      rows.push(...shows)
-    }
-    rows.sort((a, b) => Date.parse(a.date_time as string) - Date.parse(b.date_time as string) || a.id.localeCompare(b.id))
-    const [rsvps, overrides] = await Promise.all([readShowRsvps(supabase, showIds), readOverrides(supabase, showIds)])
     const byShow = rsvpsByShow(rsvps)
-
-    // The latest releases this identity recorded or is credited on by exact Spotify ID, so a collaboration is on every
-    // credited artist's page whichever artist's refresh stored it (MAINT-15 part D, MIG-041). Chosen by count, newest
-    // first, whatever their age; the page shows five and expands to ten. Stored records only, no music-service request.
-    const { data: releases, error: releasesError } = await supabase
-      .rpc('artist_releases', { p_artist: id, p_since: ARTIST_RELEASES_SINCE })
-      .order('release_date', { ascending: false })
-      .order('id', { ascending: true })
-      .limit(ARTIST_RELEASES_MAX)
-    if (releasesError) console.error('Error reading artist releases:', releasesError)
-    const credited = releasesError ? [] : await withReleaseCredits(supabase, (releases ?? []) as Release[])
 
     // An attendance counts for this artist only when that member saw them; a claimed member is counted once (B-81).
     const entryIds = new Set(lineup.map((row) => row.id))
