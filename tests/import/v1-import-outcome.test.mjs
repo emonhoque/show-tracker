@@ -3,7 +3,7 @@
 // over a test database injected), not only through the executor's exception classes. Synthetic data only.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,7 +13,7 @@ import { buildV2Target } from '../helpers/database/v2-target.mjs'
 import { faultyDriver } from '../helpers/database/faulty-session.mjs'
 import { buildPlan, runLoad } from '../../scripts/lib/v1-import/index.mjs'
 import { runCli } from '../../scripts/lib/v1-import/run-cli.mjs'
-import { exitForLoad, exitForFailure, LOAD_STATUSES, EXIT } from '../../scripts/lib/v1-import/outcome.mjs'
+import { exitForLoad, exitForFailure, exitAfterEvidenceFailure, LOAD_STATUSES, EXIT } from '../../scripts/lib/v1-import/outcome.mjs'
 import { buildLoadScript, GUARDED_TABLES } from '../../scripts/lib/v1-import/load-script.mjs'
 import { pgliteExecutor, pgliteSession } from '../../scripts/lib/v1-import/executors.mjs'
 
@@ -327,6 +327,62 @@ test('a stop before any write on a target that is not empty is a refusal (exit 2
   assert.equal(err.rollbackCheck.ok, true, JSON.stringify(err.rollbackCheck)); assert.equal(err.rollbackCheck.scope, 'before-any-write')
   assert.equal(exitForFailure(err), null, 'the stop is reported as a stop (exit 2)')
   await settled(db); await settled(db2)
+})
+
+// ---- 1c. A known outcome survives a failure of the output, the evidence file or the cleanup that follows it -------------------
+
+/** Like command(), with control of the output stream, the evidence directory and the executor's close(). */
+async function commandWith(name, db, { log = (s) => s, out = null, closeFails = false } = {}) {
+  const lines = [], err = []
+  const code = await runCli([name, '--snapshot', snapshotDir, '--target', 'pglite:memory', ...(name === 'load' ? ['--commit'] : []), ...(out ? ['--out', out] : [])], {
+    repoRoot: repo,
+    open: async () => { const ex = await pgliteExecutor(db, 'pglite'); return closeFails ? { ...ex, close: async () => { await ex.close(); throw new Error('close failed with a private name: Alex') } } : ex },
+    io: { log: (s) => { log(s); lines.push(String(s)) }, error: (s) => err.push(String(s)) },
+    runOptions: { settle: { attempts: 3, waitMs: 1 } },
+  })
+  return { code, stdout: lines.join('\n'), stderr: err.join('\n') }
+}
+
+test('the evidence-failure mapping keeps every established code and only downgrades a success', () => {
+  assert.equal(EXIT.EVIDENCE_FAILED, 7)
+  assert.equal(exitAfterEvidenceFailure({ code: 0 }).code, 7)
+  for (const code of [1, 4, 5, 6]) assert.equal(exitAfterEvidenceFailure({ code }).code, code)
+  assert.equal(exitAfterEvidenceFailure(undefined).code, EXIT.STATE_NOT_ESTABLISHED)
+  assert.equal(exitAfterEvidenceFailure({ code: 'x' }).code, EXIT.STATE_NOT_ESTABLISHED)
+})
+
+test('the command: a committed, verified load whose evidence output fails is still reported as committed (exit 7, never 1)', async () => {
+  const db = await buildV2Target()
+  const r = await commandWith('load', db, { log: () => { throw new Error('EPIPE with a private name: Alex') } })
+  assert.equal(r.code, 7, r.stderr)
+  assert.equal(await count(db, 'public.shows'), 4, 'the import is committed')
+  assert.equal((await importEvents(db)).length, 1)
+  assert.match(r.stderr, /evidence could not be output or written/); assert.doesNotMatch(r.stderr, /Alex|ERROR: unexpected/)
+  await settled(db)
+})
+
+test('the command: an evidence file that cannot be written after COMMIT keeps the outcome (exit 7), and a dry run that failed verification keeps exit 1', async () => {
+  const db = await buildV2Target()
+  const blocked = join(work, 'not-a-directory'); writeFileSync(blocked, 'x') // mkdir below this path fails
+  const r = await commandWith('load', db, { out: join(blocked, 'evidence') })
+  assert.equal(r.code, 7, r.stderr); assert.equal(await count(db, 'public.shows'), 4)
+  assert.match(r.stdout, /committed-verified/, 'the evidence was printed before the file write failed')
+  const db2 = await buildV2Target()
+  const dry = await runCli(['dry-run', '--snapshot', snapshotDir, '--target', 'pglite:memory', '--out', join(blocked, 'evidence')], {
+    repoRoot: repo, open: async () => pgliteExecutor(db2, 'pglite'), io: { log: () => {}, error: () => {} },
+    runOptions: { settle: { attempts: 3, waitMs: 1 }, beforeVerify: (e) => e.exec('delete from public.rsvps where id = (select id from public.rsvps order by id limit 1);') },
+  })
+  assert.equal(dry, 1, 'a clean rollback stays exit 1 when the evidence also fails')
+  assert.equal(await importedRows(db2), 0)
+  await settled(db); await settled(db2)
+})
+
+test('the command: a close() that fails after a verified COMMIT does not change the exit code', async () => {
+  const db = await buildV2Target()
+  const r = await commandWith('load', db, { closeFails: true })
+  assert.equal(r.code, 0, r.stderr); assert.equal(await count(db, 'public.shows'), 4)
+  assert.doesNotMatch(r.stderr + r.stdout, /Alex/)
+  await settled(db)
 })
 
 test.after(() => rmSync(work, { recursive: true, force: true }))

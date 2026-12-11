@@ -9,8 +9,10 @@ import { loadSnapshot } from './snapshot.mjs'
 import { openExecutor, TargetRefused, parseTarget } from './executors.mjs'
 import { preflightTarget } from './target.mjs'
 import { parseCliArgs, assertPrivateOutLocation, UsageError } from './cli.mjs'
-import { exitForLoad, exitForFailure } from './outcome.mjs'
+import { exitForLoad, exitForFailure, exitAfterEvidenceFailure } from './outcome.mjs'
 
+// Output is best effort once an outcome is known: a closed pipe or a full disk must not replace the outcome.
+const quietly = (fn) => { try { fn() } catch { /* nothing more can be done */ } }
 const writeOut = (dir, name, value) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, name), JSON.stringify(value, null, 2)) }
 
 /**
@@ -58,15 +60,22 @@ export async function runCli(argv, { repoRoot, open = openExecutor, io = { log: 
           if (!v.ok) io.error('VERIFICATION FAILED on the target. If this target holds a committed import, it needs investigation.')
         } else {
           const result = await runLoad(built, executor, { mode: command === 'load' ? 'commit' : 'rollback', expectTargetId, asOf, ...runOptions })
-          const evidence = sanitizedEvidence(built, { run: { command, status: result.status, committed: result.committed, retryAllowed: result.retryAllowed, commitConfirmation: result.commitConfirmation ?? null, interruption: result.interruption ?? null, scriptDigest: result.scriptDigest, attempt: result.attempt, preflightInfo: result.preflight.info, warnings: result.preflight.warnings, evidence: result.evidence, verification: result.verification, postCommitVerification: result.postCommit, rollbackCheck: result.rollbackCheck ?? null } })
-          print(evidence)
-          if (opts.out) writeOut(opts.out, `${command}-evidence.json`, evidence)
-          // The exit code comes from the explicit, exhaustive mapping in outcome.mjs: a passed verification alone is never success.
+          // The outcome is settled FIRST, from the result alone. Nothing that follows (building or printing the evidence, writing it
+          // to disk, closing the session) may change a known outcome, least of all turn a COMMIT that happened into an ordinary failure.
           const outcome = exitForLoad(command, result)
-          if (outcome.message) io.error(outcome.message)
           code = outcome.code
+          if (outcome.message) quietly(() => io.error(outcome.message))
+          try {
+            const evidence = sanitizedEvidence(built, { run: { command, status: result.status, committed: result.committed, retryAllowed: result.retryAllowed, commitConfirmation: result.commitConfirmation ?? null, interruption: result.interruption ?? null, scriptDigest: result.scriptDigest, attempt: result.attempt, preflightInfo: result.preflight.info, warnings: result.preflight.warnings, evidence: result.evidence, verification: result.verification, postCommitVerification: result.postCommit, rollbackCheck: result.rollbackCheck ?? null } })
+            print(evidence)
+            if (opts.out) writeOut(opts.out, `${command}-evidence.json`, evidence)
+          } catch (evidenceError) {
+            const after = exitAfterEvidenceFailure(outcome)
+            code = after.code
+            quietly(() => io.error(`${after.message} (${evidenceError?.name ?? 'Error'}${evidenceError?.sqlstate ? `, SQLSTATE ${evidenceError.sqlstate}` : ''}). The outcome reported above stands.`))
+          }
         }
-      } finally { await executor.close() }
+      } finally { try { await executor.close() } catch { /* closing cannot change a settled outcome; the session is already unusable */ } }
     }
   } catch (e) {
     if (e instanceof StopRun) { io.error(JSON.stringify({ stopped: e.stage, problems: e.problems }, null, 2)); code = 2 }

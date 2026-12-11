@@ -2,6 +2,7 @@
 //
 // Exit codes: 0 ok; 1 failed and rolled back, the rollback proved clean (a retry is safe); 4 COMMITTED but not independently verified
 // (investigate); 5 the rollback left state behind; 6 the outcome is NOT established (do not retry, inspect the target first).
+// 7 the outcome was established and is success (0) but its evidence could not be output or written (the outcome stands; keep the log).
 // (2 and 3 are raised by the caller for a stop before any write and a refused target.)
 //
 // Handling is explicit and exhaustive per status. A status only counts as a success or a clean rollback when the rest of the result
@@ -9,7 +10,7 @@
 // contract does not know, or one whose fields contradict it, fails closed: it is never exit 0, and it is reported as 4 when the
 // result says a commit happened and as 6 (state not established, do not retry) otherwise.
 
-export const EXIT = { OK: 0, ROLLED_BACK: 1, COMMITTED_NOT_VERIFIED: 4, ROLLBACK_NOT_CLEAN: 5, STATE_NOT_ESTABLISHED: 6 }
+export const EXIT = { OK: 0, ROLLED_BACK: 1, COMMITTED_NOT_VERIFIED: 4, ROLLBACK_NOT_CLEAN: 5, STATE_NOT_ESTABLISHED: 6, EVIDENCE_FAILED: 7 }
 
 /** Every status runLoad can return. A test pins this list to the statuses the code actually produces. */
 export const LOAD_STATUSES = [
@@ -78,6 +79,15 @@ export function exitForLoad(command, result) {
     default:
       return closed()
   }
+}
+
+/**
+ * The result was established but its evidence could not be printed or written. Every established code stays (a COMMIT that happened is
+ * never reported as an ordinary failure); only a success is downgraded to 7, because a run without its evidence is not a finished run.
+ */
+export function exitAfterEvidenceFailure(outcome) {
+  const code = outcome?.code === EXIT.OK ? EXIT.EVIDENCE_FAILED : (Number.isInteger(outcome?.code) ? outcome.code : EXIT.STATE_NOT_ESTABLISHED)
+  return { code, message: code === EXIT.EVIDENCE_FAILED ? 'The run succeeded but its evidence could not be output or written. Keep this terminal log; do not rerun a committed load' : 'The evidence for this run could not be output or written' }
 }
 
 /**
