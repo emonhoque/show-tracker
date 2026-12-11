@@ -72,6 +72,8 @@ export function RegistrationMembers({ list, page, pageSize }: {
       type: 'success',
     })
     router.refresh()
+    // The row that opened the dialog is gone, so focus would fall back to the page. Put it on the search field of the same list.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('#members input')?.focus())
   }
 
   function runSearchLoad() {
