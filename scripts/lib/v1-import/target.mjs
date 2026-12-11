@@ -32,6 +32,12 @@ export async function preflightTarget(executor, { expectTargetId, sourceEnums, r
     if (id.standby) err('target_is_a_standby')
     if (!['socket', '127.0.0.1', '::1'].includes(id.addr)) err('target_address_not_local')
     if (id.ro === 'on' && !readOnly) err('target_session_read_only')
+  } else if (executor.kind === 'remote') {
+    // A remote target's identity is proved by the production authorization (project, identity marker, migration history, schema digest;
+    // production-authorization.mjs), not by the local GUC. The session still has to be a writable primary.
+    const [id] = await executor.query(`select pg_is_in_recovery() as standby, current_setting('transaction_read_only') as ro`)
+    if (id.standby) err('target_is_a_standby')
+    if (id.ro === 'on' && !readOnly) err('target_session_read_only')
   }
   info.executor = executor.kind
 

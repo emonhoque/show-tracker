@@ -1,0 +1,46 @@
+// What the production executor observes about its target, read through the executor's own session (Bundle 4, WP-10). Read-only: SELECTs only.
+// The results feed evaluateAuthorization (production-authorization.mjs), which compares them with what the owner approved.
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { fromRows, applicationDigest, SnapshotError } from '../schema-equivalence/snapshot.mjs'
+
+const CATALOG_SQL = fileURLToPath(new URL('../../../supabase/diagnostics/catalog-equivalence.sql', import.meta.url))
+
+/** The deployment identity marker (proposal P-C, `private.deployment_identity`). Absent table or row is "no marker", never a guess. */
+export async function readIdentityMarker(executor) {
+  const [{ present }] = await executor.query(`select to_regclass('private.deployment_identity') is not null as present`)
+  if (!present) return null
+  const rows = await executor.query(`select environment, token_sha256 from private.deployment_identity`)
+  if (rows.length !== 1) return null // zero rows, or more than one: not an identity
+  return { environment: rows[0].environment, tokenSha256: rows[0].token_sha256 }
+}
+
+/** The applied migration versions, from the platform's own history table. */
+export async function readMigrationVersions(executor) {
+  const [{ present }] = await executor.query(`select to_regclass('supabase_migrations.schema_migrations') is not null as present`)
+  if (!present) return []
+  return (await executor.query(`select version from supabase_migrations.schema_migrations order by version`)).map((r) => r.version)
+}
+
+/**
+ * The application-scope digest of the target's catalog (functions, constraints, triggers, indexes, policies, grants and the rest, not
+ * only table and column types; platform schemas and platform-managed state are outside the scope). Runs the reviewed inventory query
+ * through the executor, so it is read in the same session as everything else.
+ */
+export async function readApplicationSchemaDigest(executor, { sql = readFileSync(CATALOG_SQL, 'utf8') } = {}) {
+  const rows = await executor.query(sql)
+  try { return applicationDigest(fromRows(rows)) } catch (error) {
+    if (error instanceof SnapshotError) throw new Error(`the catalog inventory returned an unusable result (${error.message.slice(0, 80)})`)
+    throw error
+  }
+}
+
+/** Everything the authorization is compared with, in one call, in one session. */
+export async function observeTarget(executor, { mode, snapshotFingerprint, planDigest }) {
+  return {
+    mode, snapshotFingerprint, planDigest,
+    marker: await readIdentityMarker(executor),
+    migrationVersions: await readMigrationVersions(executor),
+    applicationSchemaDigest: await readApplicationSchemaDigest(executor),
+  }
+}

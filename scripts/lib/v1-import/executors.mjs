@@ -207,11 +207,21 @@ const STDOUT_END = '@@V1IMPORT-END@@'
 
 /** A persistent psql session inside the container (so one transaction can span many calls). A server ERROR ends it (ON_ERROR_STOP). */
 function openPsql(container) {
-  const child = spawn('docker', ['exec', '-i', container, 'env', ...PSQL_UNSET, 'psql', ...PSQL_ARGS], { stdio: ['pipe', 'pipe', 'pipe'] })
+  return startPsqlSession('docker', ['exec', '-i', container, 'env', ...PSQL_UNSET, 'psql', ...PSQL_ARGS])
+}
+
+/**
+ * The persistent psql session itself, over any psql command line. The Docker door above and the remote door (remote-executor.mjs)
+ * share it, so the session semantics that are tested (a server ERROR ends the session; a lost pipe is SessionLost; COMMIT is
+ * confirmed by an end marker) are the ones that run everywhere. `spawnFn` is a seam for tests.
+ */
+export function startPsqlSession(command, args, { env, spawnFn = spawn } = {}) {
+  const child = spawnFn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], ...(env ? { env } : {}) })
   const state = { out: '', err: '', exited: null, waiter: null }
   const wake = () => { if (state.waiter) { const w = state.waiter; state.waiter = null; w() } }
   child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8')
-  child.stdout.on('data', (d) => { state.out += d; wake() })
+  // A psql on Windows ends its lines with CRLF. Every answer is one line of JSON or a marker, so the carriage returns carry nothing.
+  child.stdout.on('data', (d) => { state.out += d.replace(/\r/g, ''); wake() })
   child.stderr.on('data', (d) => { state.err += d })
   child.on('exit', (code) => { state.exited = code ?? -1; wake() })
   child.on('error', () => { state.exited = -1; wake() })
@@ -248,7 +258,7 @@ function openPsql(container) {
 }
 
 /** Is the backend that held a lost transaction still in pg_stat_activity? (A pid alone could be reused, so the start time is matched too.) */
-async function dockerBackendEnded(info, query) {
+export async function dockerBackendEnded(info, query) {
   const rows = await query(`select count(*)::int as n from pg_stat_activity where pid = ${Number(info.pid)}${info.backendStart ? ` and backend_start = '${info.backendStart.replace(/'/g, "''")}'::timestamptz` : ''}`)
   return rows[0]?.n === 0
 }
