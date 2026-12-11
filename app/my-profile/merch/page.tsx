@@ -67,7 +67,6 @@ function MerchContent() {
   const { showToast } = useToast()
 
   const fetchMerch = useCallback(async () => {
-    if (!profile) return
     setLoading(true)
     setError(null)
 
@@ -82,7 +81,7 @@ function MerchContent() {
     } finally {
       setLoading(false)
     }
-  }, [profile])
+  }, [])
 
   // Filters are applied client-side to the one fetched collection, so
   // changing a filter is instant and never re-requests or flashes skeletons.
@@ -117,7 +116,6 @@ function MerchContent() {
   }, [allItems])
 
   const fetchStats = useCallback(async () => {
-    if (!profile) return
     setStatsLoading(true)
 
     try {
@@ -131,16 +129,15 @@ function MerchContent() {
     } finally {
       setStatsLoading(false)
     }
-  }, [profile])
+  }, [])
 
+  // Loaded alongside the profile, not after it: the routes verify the session themselves (P9-27).
   useEffect(() => {
-    if (profile) {
-      queueMicrotask(() => {
-        fetchMerch()
-        fetchStats()
-      })
-    }
-  }, [profile, fetchMerch, fetchStats])
+    queueMicrotask(() => {
+      fetchMerch()
+      fetchStats()
+    })
+  }, [fetchMerch, fetchStats])
 
   const handleEdit = (item: MerchItem) => {
     setEditingItem(item)

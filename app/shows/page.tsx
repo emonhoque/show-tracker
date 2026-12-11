@@ -35,6 +35,8 @@ import './shows.css'
 
 const uuidPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 const emptyRsvps: RSVPSummary = { going: [], maybe: [], not_going: [] }
+// A list request answered 401: the session ended, so the member signs in again instead of seeing an error.
+const signInRequired = new Error('Sign in required')
 
 interface Profile {
   id: string
@@ -68,7 +70,8 @@ export default function ShowsPage() {
     hasPrev: false
   })
   const [showAddModal, setShowAddModal] = useState(false)
-  const [loading, setLoading] = useState(true)
+  // Each list loads on its own, so a tab renders as soon as its own list has arrived.
+  const [pending, setPending] = useState({ upcoming: true, past: true })
   const [loadError, setLoadError] = useState<'initial' | 'more' | null>(null)
   const activeRequest = useRef<AbortController | null>(null)
   const handledHash = useRef<string | null>(null)
@@ -105,38 +108,41 @@ export default function ShowsPage() {
       setLoadingMore(true)
     } else {
       setLoadingMore(false)
-      setLoading(true)
+      setPending({ upcoming: true, past: true })
     }
-    
-    try {
-      // Fetch upcoming shows (now includes RSVPs) - only on initial load
-      if (!isLoadMore) {
-        const upcomingResponse = await fetch(`/api/shows/upcoming?v=${cacheVersion}`, {
-          headers: { 'Cache-Control': 'no-cache' }, signal,
-        })
-        if (upcomingResponse.ok) {
-          const upcomingData = await upcomingResponse.json()
-          if (signal.aborted) return
-          if (Array.isArray(upcomingData)) {
-            setUpcomingShows(upcomingData)
-            
-            const newRsvpsData: Record<string, RSVPSummary> = {}
-            upcomingData.forEach((show: Show & { rsvps?: RSVPSummary }) => {
-              if (show.rsvps) newRsvpsData[show.id] = show.rsvps
-            })
-            setRsvpsData(prev => ({ ...prev, ...newRsvpsData }))
-          } else {
-            throw new Error('Invalid upcoming shows response')
-          }
-        } else {
-          throw new Error('Could not load upcoming shows')
-        }
-      }
 
-      // Fetch past shows with pagination
+    // Upcoming shows (with their RSVPs): initial load only.
+    const loadUpcoming = async () => {
+      const upcomingResponse = await fetch(`/api/shows/upcoming?v=${cacheVersion}`, {
+        headers: { 'Cache-Control': 'no-cache' }, signal,
+      })
+      if (upcomingResponse.status === 401) throw signInRequired
+      if (upcomingResponse.ok) {
+        const upcomingData = await upcomingResponse.json()
+        if (signal.aborted) return
+        if (Array.isArray(upcomingData)) {
+          setUpcomingShows(upcomingData)
+
+          const newRsvpsData: Record<string, RSVPSummary> = {}
+          upcomingData.forEach((show: Show & { rsvps?: RSVPSummary }) => {
+            if (show.rsvps) newRsvpsData[show.id] = show.rsvps
+          })
+          setRsvpsData(prev => ({ ...prev, ...newRsvpsData }))
+          setPending(prev => ({ ...prev, upcoming: false }))
+        } else {
+          throw new Error('Invalid upcoming shows response')
+        }
+      } else {
+        throw new Error('Could not load upcoming shows')
+      }
+    }
+
+    // Past shows, one page at a time.
+    const loadPast = async () => {
       const pastResponse = await fetch(`/api/shows/past?page=${pastPage}&limit=20&sort=${pastSort}&group=1&v=${cacheVersion}`, {
         headers: { 'Cache-Control': 'no-cache' }, signal,
       })
+      if (pastResponse.status === 401) throw signInRequired
       if (pastResponse.ok) {
         const pastData = await pastResponse.json()
         if (signal.aborted) return
@@ -169,29 +175,41 @@ export default function ShowsPage() {
             }
           })
           setRsvpsData(prev => ({ ...prev, ...newRsvpsData }))
+          setPending(prev => ({ ...prev, past: false }))
         } else {
           throw new Error('Invalid past shows response')
         }
       } else {
         throw new Error('Could not load past shows')
       }
+    }
+
+    try {
+      // The two lists are independent, so both requests start together (P9-27).
+      await Promise.all(isLoadMore ? [loadPast()] : [loadUpcoming(), loadPast()])
     } catch (error) {
       if (!signal.aborted) {
-        console.error('Error fetching shows:', error)
-        setLoadError(isLoadMore ? 'more' : 'initial')
+        // One failure stands for the whole load: stop the other request, so a late answer cannot follow the error.
+        request.abort()
+        if (error === signInRequired) {
+          router.push('/auth/login')
+        } else {
+          console.error('Error fetching shows:', error)
+          setLoadError(isLoadMore ? 'more' : 'initial')
+        }
       }
     } finally {
       if (activeRequest.current === request) {
         activeRequest.current = null
         setLoadingMore(false)
-        setLoading(false)
+        setPending({ upcoming: false, past: false })
       }
     }
-  }, [cacheVersion, pastSort])
+  }, [cacheVersion, pastSort, router])
 
-  // Fetch shows once the session's profile has loaded
+  // Fetch shows straight away, alongside the profile. Each API route verifies the session itself (a 401 goes to sign-in),
+  // so waiting for the profile first only delayed the lists (P9-27).
   useEffect(() => {
-    if (!profile) return
     let active = true
     queueMicrotask(() => {
       if (active) void fetchShows()
@@ -200,11 +218,12 @@ export default function ShowsPage() {
       active = false
       activeRequest.current?.abort()
     }
-  }, [profile, fetchShows])
+  }, [fetchShows])
 
   // Legacy links (`/shows#show-<uuid>`, DEC-130): select the right tab, scroll to the card and highlight it. A target
   // that is in none of the loaded lists (a past show on a page not loaded yet, or one that was deleted) opens its
   // canonical show page instead of failing silently.
+  const loading = pending.upcoming || pending.past
   useEffect(() => {
     if (loading || loadError) return
     function followShowLink(event?: Event) {
@@ -328,7 +347,7 @@ export default function ShowsPage() {
   // Infinite scroll for past shows
   const { sentinelRef } = useInfiniteScroll({
     hasMore: activeTab === 'past' && pastShowsPagination.hasNext && !loadError,
-    isLoading: loading || loadingMore,
+    isLoading: pending.past || loadingMore,
     onLoadMore: loadMorePastShows
   })
 
@@ -382,13 +401,13 @@ export default function ShowsPage() {
     if (calendarView) router.replace('/shows', { scroll: false })
   }
 
-  // Show loading state until component is mounted and the session's
-  // profile has loaded (proxy.ts already gates unauthenticated requests
-  // to this route before it's served)
+  // The page renders once mounted (proxy.ts already gates unauthenticated requests to this route before it's served).
+  // A tab's cards wait for their own list and for the profile, which decides the administrator controls on each card.
   if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
-  const showLoading = !mounted || !profile
+  const showLoading = !mounted
   const viewingPast = activeTab === 'past'
+  const listLoading = !profile || (viewingPast ? pending.past : pending.upcoming)
   const searchQuery = viewingPast ? pastSearchQuery : upcomingSearchQuery
   const sort = viewingPast ? pastSort : upcomingSort
   const setSearchQuery = viewingPast ? setPastSearchQuery : setUpcomingSearchQuery
@@ -493,7 +512,7 @@ export default function ShowsPage() {
           </TabsContent>
         ) : (
         <TabsContent value={activeTab}>
-          {loading ? (
+          {listLoading ? (
             <div className="show-list mt-4" aria-label="Loading shows">
               {[0, 1, 2].map(index => <ShowCardSkeleton key={index} compact={isCompact} />)}
             </div>
@@ -504,7 +523,7 @@ export default function ShowsPage() {
                 onClick={() => void (loadError === 'more' ? loadMorePastShows() : fetchShows())}>Try again</Button>
             </div>
           ) : null}
-          {!loading && loadError !== 'initial' && (
+          {!listLoading && loadError !== 'initial' && (
             <>
               <p role="status" className="show-result">{countText}</p>
               {viewingPast && grouped && pastSeriesTruncated && (

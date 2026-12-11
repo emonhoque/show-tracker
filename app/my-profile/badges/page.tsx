@@ -67,7 +67,6 @@ export default function BadgesPage() {
   const [subject, setSubject] = useState<DetailSubject | null>(null)
 
   const fetchBadges = useCallback(async () => {
-    if (!profile) return
     setLoading(true)
     setLoadError(false)
     try {
@@ -80,11 +79,12 @@ export default function BadgesPage() {
     } finally {
       setLoading(false)
     }
-  }, [profile])
+  }, [])
 
+  // Loaded alongside the profile, not after it: the route verifies the session itself (P9-27).
   useEffect(() => {
-    if (profile) queueMicrotask(() => fetchBadges())
-  }, [profile, fetchBadges])
+    queueMicrotask(() => fetchBadges())
+  }, [fetchBadges])
 
   // A notification's "View" links here with ?achievement=<key>: open that achievement once the collection is loaded.
   useEffect(() => {

@@ -91,11 +91,10 @@ function MyShowsContent() {
     }
   }, [selectedYear])
 
+  // Loaded alongside the profile, not after it: the routes verify the session themselves (P9-27).
   useEffect(() => {
-    if (profile) {
-      queueMicrotask(() => fetchData())
-    }
-  }, [selectedYear, profile, fetchData])
+    queueMicrotask(() => fetchData())
+  }, [selectedYear, fetchData])
 
   const generateYearOptions = () => {
     const currentYear = showYear(new Date())

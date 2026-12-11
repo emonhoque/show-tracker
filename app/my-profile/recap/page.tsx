@@ -127,9 +127,9 @@ export default function RecapPage() {
     }
   }, [])
 
+  // Loaded alongside the profile, not after it: the routes verify the session themselves (P9-27).
   useEffect(() => {
     periodRef.current = selectedPeriod
-    if (!profile) return
     let active = true
     queueMicrotask(() => {
       if (!active) return
@@ -141,12 +141,11 @@ export default function RecapPage() {
       recapAbortRef.current?.abort()
       spendingAbortRef.current?.abort()
     }
-  }, [profile, selectedPeriod, fetchRecapData, fetchSpending])
+  }, [selectedPeriod, fetchRecapData, fetchSpending])
 
   useEffect(() => {
-    if (!profile) return
     queueMicrotask(() => void fetchBadges())
-  }, [profile, fetchBadges])
+  }, [fetchBadges])
 
   const changePeriod = useCallback((next: RecapPeriod) => {
     periodRef.current = next

@@ -182,8 +182,11 @@ test('a failed profile request is an error with a retry on every page that needs
       assert.ok(view.requests.filter((request) => request === '/api/profile').length > before, path + ' asks again')
       assert.doesNotMatch(alertText(view), /Your profile could not be loaded/, path + ' recovers')
     })
-    // A 401 is a sign-in redirect, not an error panel.
-    await mount(t, page(path), { '/api/profile': json({ error: 'Unauthorized' }, 401) }, async (view) => {
+    // A 401 is a sign-in redirect, not an error panel. A signed-out session answers 401 everywhere: the pages request their
+    // data alongside the profile (P9-27), so every route they read says so too.
+    const signedOut = Object.fromEntries(['/api/profile', '/api/badges', '/api/recap', '/api/costs/summary', '/api/costs/shows',
+      '/api/merch', '/api/merch/stats', '/api/shows/upcoming', '/api/shows/past'].map((route) => [route, () => json({ error: 'Unauthorized' }, 401)]))
+    await mount(t, page(path), signedOut, async (view) => {
       assert.doesNotMatch(alertText(view), /Your profile could not be loaded/, path + ' (401)')
     })
   }
