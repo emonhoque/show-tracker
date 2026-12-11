@@ -2164,7 +2164,7 @@ test('member removal actions require a session, validate input and map every dat
   assert.match((await removeMember(request)).error ?? '', /^$/, 'a body without the photo field is still a removal')
   // An answer that is lost, empty or unreadable is NOT a refusal: the removal may have committed. The message must never say that nothing changed.
   const unknown = []
-  for (const error of [{ message: 'TypeError: fetch failed' }, { code: '', message: 'Gateway Timeout' }, { code: 'PGRST002' }, { code: 'PGRST301' }, { code: '08006' }, { code: '57P01' }, { code: '53300' }, { code: '58030' }, { code: 'abcde1' }, {}]) {
+  for (const error of [{ message: 'TypeError: fetch failed' }, { code: '', message: 'Gateway Timeout' }, { code: 'PGRST002' }, { code: 'PGRST301' }, { code: '08006' }, { code: '40003' }, { code: '57P01' }, { code: '53300' }, { code: '58030' }, { code: 'abcde1' }, {}]) {
     const r = await refuse(error)
     unknown.push(r)
     assert.equal(r.unknown, true, JSON.stringify(error))
@@ -2176,6 +2176,12 @@ test('member removal actions require a session, validate input and map every dat
   assert.equal(removalRejectionIsConfirmed({ code: '23503' }), true)
   assert.equal(removalRejectionIsConfirmed({ code: 'PT409' }), true)
   assert.equal(removalRejectionIsConfirmed({ code: 'PGRST000' }), false)
+  // Class 40 is not uniformly a rollback: 40003 (statement completion unknown) may follow a commit, the others are definite rollbacks.
+  assert.equal(removalRejectionIsConfirmed({ code: '40003' }), false)
+  for (const code of ['40000', '40001', '40002', '40P01']) assert.equal(removalRejectionIsConfirmed({ code }), true, code)
+  for (const code of ['08000', '08006', '08007', '53100', '57014', '57P01', '58030', 'PGRST002']) assert.equal(removalRejectionIsConfirmed({ code }), false, code)
+  for (const code of ['XX000', '25P03', '25P04', '23503', 'P0002', '22023', '42501']) assert.equal(removalRejectionIsConfirmed({ code }), true, code)
+  for (const code of ['40003 ', '4003', '400030', '40003\n', 'pt409', '', undefined, null, 40003]) assert.equal(removalRejectionIsConfirmed({ code }), false, String(code))
   assert.equal(removalRejectionIsConfirmed(null), false)
   // The call itself throwing (the connection dropped) is the same unknown outcome.
   const rpc = session.supabase.rpc

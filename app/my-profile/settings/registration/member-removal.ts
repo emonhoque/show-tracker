@@ -46,16 +46,23 @@ export type RemoveMemberOutcome =
 export const UNKNOWN_REMOVAL_MESSAGE =
   'We could not confirm whether the removal finished. Do not try again yet. Refresh the member list and check whether this member is still there. If they are, open Remove member again and review what it shows.'
 
+// SQLSTATEs that do not prove the removal rolled back, although PostgreSQL raised them. By class: connection exceptions (08, which includes
+// 08007 transaction resolution unknown), insufficient resources (53), operator intervention (57: shutdown, crash, cancel) and system errors
+// (58). And one exact code: 40003 statement completion unknown, the only member of the rollback class 40 that says the outcome is not known
+// (40000, 40001, 40002 and 40P01 are definite rollbacks). Any other code raised by the database, internal errors (XX) included, is a
+// statement that failed inside the transaction, which then aborted; a session ended by a timeout (25P03, 25P04) aborts it too.
+const UNPROVEN_CLASSES = ['08', '53', '57', '58']
+const UNPROVEN_CODES = ['40003']
+
 /**
  * True when the error proves the removal did not commit: PostgREST relays a SQLSTATE that PostgreSQL raised, so the statement failed and
  * the transaction rolled back. A missing or malformed code (a dropped connection, a gateway timeout, a lost response), PostgREST's own
- * errors (PGRST...) and the classes that describe a connection or server going away (08, 53, 57, 58) prove nothing: the transaction
- * may have committed before the answer was lost.
+ * errors (PGRST...) and the codes listed above prove nothing: the transaction may have committed before the answer was lost.
  */
 export function removalRejectionIsConfirmed(error: { code?: unknown } | null | undefined) {
   const code = typeof error?.code === 'string' ? error.code : ''
   if (!/^[0-9A-Z]{5}$/.test(code) || code.startsWith('PGRST')) return false
-  return !['08', '53', '57', '58'].includes(code.slice(0, 2))
+  return !UNPROVEN_CODES.includes(code) && !UNPROVEN_CLASSES.includes(code.slice(0, 2))
 }
 
 /** The typed confirmation is the member's username, compared the way the database compares it: trimmed, case-insensitive. */
