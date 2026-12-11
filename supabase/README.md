@@ -94,6 +94,11 @@ After applying, register every applied version in the migration history (the CLI
 again (`up-to-date` is expected) and, where an authorization record names an application schema digest, capture and compare the catalog
 (`scripts/schema-equivalence.mjs`).
 
+Read the plan before the first file and again after registration, not between the files. Part-way through an installation the planner
+refuses whatever it is shown: application objects with no history before any version is registered, a *partial* installation once one or
+two are. That refusal is expected while the same session continues with the next file; it is what stops a later session from resuming an
+unfinished installation (Recovery, below).
+
 Per target:
 
 - **Local development, CI and the test suites** install the files in `supabase/migrations/` (`supabase db reset`, `npm test`, `npm run test:auth`).
