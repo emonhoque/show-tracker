@@ -16,13 +16,18 @@
 -- database. Objects that belong to an extension (pg_depend deptype 'e') are excluded. Platform-managed schemas are not inventoried.
 --
 -- Sections: extension, schema, relation, column, constraint, index, trigger, policy, function, type, sequence, defacl,
--- eventtrigger, view, publication, statsobject, dbsetting, platformbinding.
+-- eventtrigger, view, publication, pubtable, statsobject, dbsetting, platformbinding.
 --
--- Deliberately NOT compared as text: ordinal column positions are kept (they decide COPY order and the importer's column
--- contract); OIDs are never used. Function source is compared by md5 of pg_get_functiondef plus the header fields, so a comment
--- change inside a body is a difference, not silently equal. Carriage returns are removed before hashing: bodies applied from a Windows
--- working copy carry CR characters that change nothing about behaviour (105 of 155 functions on hosted development did at
--- 2026-12-11), and the fresh production build is made from the repository's LF files.
+-- Comparison is exact. Nothing is normalised by pattern: no comment stripping, no whitespace collapsing, no case folding. Text
+-- reaches the comparison character for character, so a difference inside a string literal, a default, a policy expression or a
+-- comment is a difference. The only transformations are structural and reversible:
+--   * the payload is written on one line by escaping backslash, line feed, carriage return and tab (\\, \n, \r, \t), which loses nothing;
+--   * a function definition is hashed after replacing each CARRIAGE RETURN + LINE FEED pair by a line feed (md5 of pg_get_functiondef;
+--     a lone carriage return is kept). Bodies applied from a Windows working copy carry CRLF (105 of 155 functions on hosted
+--     development at 2026-12-11) while the fresh production build is made from LF files. The line-ending counts of the stored body
+--     (`lf`, `crlf`) are listed beside the hash so a whole-file conversion can be told from a partial one; comparing policies
+--     decide whether to accept it (policies.mjs), and the application digest drops them only when the conversion is complete.
+-- Ordinal column positions are kept (they decide COPY order and the importer's column contract); OIDs are never used.
 
 with
 -- Application scope: every schema that is not PostgreSQL's own and not a Supabase platform schema. That is `public`, `private` and any
@@ -98,15 +103,16 @@ x(sec, key, payload) as (
     from rels r join pg_policy pl on pl.polrelid = r.oid
   union all
   select 'function', n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
+         -- free text (the comment) comes last so that no later field can be forged from inside it
          concat_ws('|', 'kind=' || p.prokind::text, 'owner=' || pg_get_userbyid(p.proowner), 'lang=' || l.lanname,
            'secdef=' || p.prosecdef, 'volatile=' || p.provolatile::text, 'strict=' || p.proisstrict, 'leakproof=' || p.proleakproof,
            'parallel=' || p.proparallel::text, 'cost=' || p.procost, 'rows=' || p.prorows,
            'returns=' || pg_get_function_result(p.oid), 'config=' || coalesce(array_to_string(p.proconfig, ';'), ''),
            'acl=' || coalesce((select string_agg(a::text, ',' order by a::text) from unnest(p.proacl) a), 'NULL'),
-           'cmt=' || coalesce(obj_description(p.oid, 'pg_proc'), ''),
-           'def_md5=' || md5(replace(case when p.prokind in ('f', 'p') then pg_get_functiondef(p.oid) else p.prosrc end, chr(13), '')),
-           -- the same source with comments and all whitespace removed: equal code_md5 with a different def_md5 means a comment-only difference
-           'code_md5=' || md5(regexp_replace(regexp_replace(regexp_replace(replace(case when p.prokind in ('f', 'p') then pg_get_functiondef(p.oid) else p.prosrc end, chr(13), ''), '--[^\n]*', '', 'g'), '/\*.*?\*/', '', 'g'), '\s+', '', 'g')))
+           'def_md5=' || md5(replace(case when p.prokind in ('f', 'p') then pg_get_functiondef(p.oid) else p.prosrc end, chr(13) || chr(10), chr(10))),
+           'lf=' || (length(p.prosrc) - length(replace(p.prosrc, chr(10), ''))),
+           'crlf=' || ((length(p.prosrc) - length(replace(p.prosrc, chr(13) || chr(10), ''))) / 2),
+           'cmt=' || coalesce(obj_description(p.oid, 'pg_proc'), ''))
     from pg_proc p join ns n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
    where p.oid not in (select objid from ext_owned_proc)
   union all
@@ -138,10 +144,14 @@ x(sec, key, payload) as (
     from rels r where r.relkind in ('v', 'm')
   union all
   select 'publication', pu.pubname::text, concat_ws('|', 'all=' || pu.puballtables, 'insert=' || pu.pubinsert, 'update=' || pu.pubupdate,
-         'delete=' || pu.pubdelete, 'truncate=' || pu.pubtruncate,
-         'tables=' || coalesce((select string_agg(pt.schemaname || '.' || pt.tablename, ',' order by pt.schemaname, pt.tablename) from pg_publication_tables pt
-            where pt.pubname = pu.pubname and pt.schemaname in (select nspname from ns)), ''))
+         'delete=' || pu.pubdelete, 'truncate=' || pu.pubtruncate, 'viaroot=' || pu.pubviaroot)
     from pg_publication pu
+  union all
+  -- One row per application table that any publication (including FOR ALL TABLES and FOR TABLES IN SCHEMA) actually publishes, with
+  -- its column list and row filter. The publication itself is platform state; what it publishes from our schemas is not.
+  select 'pubtable', pt.pubname || ' ' || pt.schemaname || '.' || pt.tablename,
+         concat_ws('|', 'columns=' || coalesce(array_to_string(pt.attnames, ','), ''), 'filter=' || coalesce(pt.rowfilter, ''))
+    from pg_publication_tables pt where pt.schemaname in (select nspname from ns)
   union all
   select 'statsobject', n.nspname || '.' || se.stxname, concat_ws('|', 'kinds=' || se.stxkind::text, 'owner=' || pg_get_userbyid(se.stxowner))
     from pg_statistic_ext se join ns n on n.oid = se.stxnamespace
@@ -158,5 +168,7 @@ x(sec, key, payload) as (
     from pg_policy pl join pg_class c on c.oid = pl.polrelid join pg_namespace sn on sn.oid = c.relnamespace
    where sn.nspname = 'storage' and pl.polname like 'show\_tracker\_%'
 )
--- Whitespace is normalised so a definition printed over several lines compares equal to the same definition on one line.
-select sec, key, regexp_replace(payload, '\s+', ' ', 'g') as payload from x order by sec, key;
+-- The payload is one line: backslash, line feed, carriage return and tab are escaped, nothing else is touched.
+select sec, key,
+       replace(replace(replace(replace(payload, chr(92), chr(92) || chr(92)), chr(10), chr(92) || 'n'), chr(13), chr(92) || 'r'), chr(9), chr(92) || 't') as payload
+  from x order by sec, key;
