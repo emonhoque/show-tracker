@@ -93,7 +93,7 @@ export async function sessionGateChecks(db, ok) {
   // -- Tables: one rule for every policy ------------------------------------------------------------------------------------
   await step('a link-only session reads no row of any table or view in public, where the same account by password reads some', async () => {
     const objects = await q(`select c.oid::regclass::text name from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'p')
-      and has_table_privilege('authenticated', c.oid, 'select') order by 1`)
+      and has_any_column_privilege('authenticated', c.oid, 'select') order by 1`)
     let password = 0
     const leaked = []
     for (const { name } of objects) {

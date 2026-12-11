@@ -150,7 +150,7 @@ test('the inventory query captures the chain: stable across two builds, and ever
     ['an extra function privilege', 'grant execute on function private.is_member() to anon', 'function', false],
     ['a function body comment', "create or replace function private.slug_text(p_value text, p_max integer) returns text language sql stable set search_path = '' as $$ select p_value /* changed */ $$", 'function', false],
     ['a disabled trigger', 'alter table public.shows disable trigger audit_write', 'trigger', false],
-    ['a dropped index', 'drop index public.idx_artists_spotify_id', 'index', false],
+    ['a dropped index', 'drop index public.idx_artists_last_checked', 'index', false],
     ['a dropped check constraint', 'alter table public.rsvps drop constraint rsvps_status_check', 'constraint', false],
     ['row level security switched off', 'alter table public.venues disable row level security', 'relation', false],
     ['an extra enum label', "alter type public.purchase_source add value 'probe'", 'type', false],

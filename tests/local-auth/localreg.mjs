@@ -135,10 +135,12 @@ for (const c of ['id', 'type']) allow('col', `public.show_series.${c}`, 'service
 // Artist attendance (MAINT-09): readable under row level security, written only by two server functions.
 const ATTENDANCE_TABLES = ['show_attendance_selections', 'show_attendance_entries', 'member_attendance_state']
 for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', 'r')
-for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_usernames: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])) })) allow('rel', 'public.' + t, 'authenticated', p)
+for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])) })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
 const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'ticket_provider']
 const SERIES = ['name', 'description', 'artwork_url', 'type']
+// Bundle 4 (MIG-059): a table readable by column, not as a whole. member_usernames.retired_at (the tombstone marker) is never granted.
+const READ_COLUMNS = { member_usernames: ['username', 'user_id', 'claim_number', 'claimed_at'] }
 // Column grants (authenticated): [insert columns, update columns]
 for (const [t, [ins, upd]] of Object.entries({
   profiles: [[], ['display_name', 'avatar_url', 'theme_id', 'appearance_mode', 'username', 'bio']],
@@ -156,7 +158,7 @@ for (const [t, [ins, upd]] of Object.entries({
   show_ticket_status: [['show_id', 'user_id', 'status'], ['status']],
   show_ticket_private: [['show_id', 'user_id', 'question_state', 'provider_override', 'access_method'], ['question_state', 'provider_override', 'access_method', 'updated_at']],
 })) {
-  for (const c of new Set([...ins, ...upd])) allow('col', `public.${t}.${c}`, 'authenticated', (ins.includes(c) ? 'a' : '') + (upd.includes(c) ? 'w' : ''))
+  for (const c of new Set([...ins, ...upd, ...(READ_COLUMNS[t] ?? [])])) allow('col', `public.${t}.${c}`, 'authenticated', (ins.includes(c) ? 'a' : '') + (upd.includes(c) ? 'w' : '') + (READ_COLUMNS[t]?.includes(c) ? 'r' : ''))
 }
 // Routine execution. Intentional exceptions: anon runs only the pre-authentication registration-mode lookup; Auth runs only the hook.
 const ROUTINES = {
@@ -199,7 +201,9 @@ const ROUTINES = {
     'private.admin_like(text)',
     // WP-02 (MIG-053): administrator-only identity link, review list and review; each is SECURITY DEFINER and checks private.is_admin() inside.
     'public.link_artist_spotify(uuid, text, text, text, text, jsonb)', 'public.list_artist_identity_decisions(text, integer)',
-    'public.review_artist_identity_decision(uuid, text, text)'],
+    'public.review_artist_identity_decision(uuid, text, text)',
+    // Bundle 4 (MIG-059): the administrator's member removal. Both are SECURITY DEFINER, check private.is_admin() inside and refuse anyone else.
+    'public.admin_member_removal_preview(uuid)', 'public.admin_remove_member(uuid, text, text)'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)',
@@ -353,7 +357,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.legacy_reconciliations', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
+    JSON.stringify(['private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.deployment_identity', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -722,7 +726,7 @@ const stealDirect = await rest(`/profiles?id=eq.${uM.id}`, { method: 'PATCH', bo
 const backA = await setName(siA.token, unA)
 const anonNames = await rest('/member_usernames?select=*')
 const anonClaim = await rpc('set_my_username', { p_username: 'fx_anon_' + rand(2) })
-const namesAsM = await rest(`/member_usernames?select=*&user_id=eq.${siA.id}&order=claim_number`, { token: uM.token })
+const namesAsM = await rest(`/member_usernames?select=username,user_id,claim_number,claimed_at&user_id=eq.${siA.id}&order=claim_number`, { token: uM.token })
 rec('LR-60', 'usernames through the Data API: a claim is stored lower case; taken, reserved, short and invalid names are refused; a previous name stays with its account (another member cannot claim it, directly or by writing their profile) and its owner can return to it; forged and reserved rows are refused; anonymous callers can neither read nor claim',
   claimA.status === 200 && claimA.json === unA && takenByM.status === 409 && /taken/i.test(message(takenByM)) &&
   reservedM.status >= 400 && /reserved/i.test(message(reservedM)) && shortM.status >= 400 && badCharsM.status >= 400 &&
@@ -1558,6 +1562,85 @@ const heldOut = await Promise.all(held.map(async (r) => {
 const badHeld = heldOut.filter((r) => { const u = userByEmail(r.email); const inv = invitation(r.email); return r.res.status === 200 ? !(u && u.profiles === 1 && inv.used_by === u.id) : Boolean(u) || inv.used_by !== null })
 rec('LR-42b', 'in-flight invitation, deterministic: the invitation row is locked by a revoking transaction while the signup runs; the outcome is one consistent state, no orphan',
   badHeld.length === 0, `${heldOut.filter((r) => r.res.status === 200).length} accounts, ${heldOut.filter((r) => r.res.status >= 400).length} refused (${message(heldOut[0].res).slice(0, 50)})`)
+
+// Bundle 4 (MIG-059): member removal through the real gateway, the real Auth service and request roles.
+const rmName = 'rm_' + rand(3)
+const rmEmail = `rm-${rand()}@example.test`, rmTok = 'tok-' + rand(8)
+addInvitation(rmEmail, rmTok)
+const rm = await provision(rmEmail, { token: rmTok })
+const rmId = rm.signIn.id
+await setName(rm.signIn.token, rmName)
+const rmShow = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Removal Fixture Show', now() + interval '70 days', 'V', '20:00') returning id`).split('\n')[0]
+psql(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ('${rmShow}', '${rmId}', (enum_range(null::public.cost_category))[1], 4200)`)
+const rmRefresh = rm.signIn.json.refresh_token
+const rmEmailLower = rmEmail.toLowerCase()
+
+// A dashboard-style deletion (the Auth admin API) must not bypass the lifecycle: refused while the account holds member data.
+const dashboardDelete = await auth('/admin/users/' + rmId, { method: 'DELETE', key: SEC })
+const survivor = rows(`select (select count(*)::int from auth.users where id = '${rmId}') users, (select count(*)::int from public.profiles where id = '${rmId}') profiles, (select count(*)::int from public.show_costs where user_id = '${rmId}') costs`)[0]
+rec('LR-B4-1', 'deleting a member in the Auth dashboard (admin API) is refused: the account, profile and expense are all still there',
+  dashboardDelete.status >= 400 && survivor.users === 1 && survivor.profiles === 1 && survivor.costs === 1, `status ${dashboardDelete.status}, ${JSON.stringify(survivor)}`)
+
+// Authorization: members and signed-out callers cannot preview or remove.
+const rmPreviewMember = await rpc('admin_member_removal_preview', { p_user: rmId }, uM.token)
+const rmPreviewAnon = await rpc('admin_member_removal_preview', { p_user: rmId })
+const rmRemoveMember = await rpc('admin_remove_member', { p_user: rmId, p_confirm: rmName, p_digest: '0'.repeat(64) }, uM.token)
+const rmRemoveAnon = await rpc('admin_remove_member', { p_user: rmId, p_confirm: rmName, p_digest: '0'.repeat(64) })
+rec('LR-B4-2', 'a member and a signed-out caller can neither preview nor remove a member',
+  rmPreviewMember.status >= 400 && rmPreviewAnon.status >= 400 && rmRemoveMember.status >= 400 && rmRemoveAnon.status >= 400 && rows(`select 1 from auth.users where id = '${rmId}'`).length === 1,
+  `${rmPreviewMember.status}/${rmPreviewAnon.status}/${rmRemoveMember.status}/${rmRemoveAnon.status}`)
+
+// The administrator's preview, then the guarded removal: self, wrong confirmation, stale digest.
+const rmPreview = await rpc('admin_member_removal_preview', { p_user: rmId }, T)
+const rmSelf = await rpc('admin_remove_member', { p_user: adminId, p_confirm: 'x', p_digest: '0'.repeat(64) }, T)
+const rmSelfPreview = await rpc('admin_member_removal_preview', { p_user: adminId }, T)
+const rmWrong = await rpc('admin_remove_member', { p_user: rmId, p_confirm: 'not-the-name', p_digest: rmPreview.json?.digest }, T)
+const rmStale = await rpc('admin_remove_member', { p_user: rmId, p_confirm: rmName, p_digest: '0'.repeat(64) }, T)
+rec('LR-B4-3', 'the preview reports what changes; self-removal, a wrong confirmation and a stale digest are each refused with their own code and change nothing',
+  rmPreview.status === 200 && rmPreview.json.status === 'ok' && rmPreview.json.delete.show_costs === 1 && rmPreview.json.retire_usernames === 1 && rmPreview.json.confirm_with === rmName &&
+  rmSelfPreview.status === 200 && rmSelfPreview.json.blocked === 'self' && rmSelf.json?.code === '23503' && rmSelf.json?.hint === 'self' &&
+  rmWrong.status >= 400 && rmWrong.json?.code === '22023' && rmStale.json?.code === 'PT409' &&
+  rows(`select 1 from auth.users where id = '${rmId}'`).length === 1,
+  `preview ${rmPreview.status}, self ${rmSelf.json?.code}/${rmSelf.json?.hint}, wrong ${rmWrong.json?.code}, stale ${rmStale.json?.code}`)
+
+// The removal itself.
+const rmDone = await rpc('admin_remove_member', { p_user: rmId, p_confirm: rmName.toUpperCase(), p_digest: rmPreview.json.digest }, T)
+const rmAfter = rows(`select (select count(*)::int from auth.users where id = '${rmId}') users, (select count(*)::int from auth.identities where user_id = '${rmId}') identities, (select count(*)::int from auth.sessions where user_id = '${rmId}') sessions,
+  (select count(*)::int from auth.refresh_tokens where user_id = '${rmId}') refresh, (select count(*)::int from public.profiles where id = '${rmId}') profiles, (select count(*)::int from public.show_costs where user_id = '${rmId}') costs,
+  (select count(*)::int from public.invitations where email = '${rmEmailLower}') invitations_with_email,
+  (select count(*)::int from public.invitations where used_by = '${rmId}') invitations_by_id,
+  (select count(*)::int from private.member_removals where user_sha256 = encode(sha256('${rmId}'::text::bytea), 'hex')) records,
+  (select count(*)::int from public.member_usernames where username = '${rmName}' and user_id is null and retired_at is not null) tombstones`)[0]
+rec('LR-B4-4', 'the supported removal deletes the account, sign-in methods, sessions, profile and expenses, anonymises the invitation, keeps one removal record and tombstones the username',
+  rmDone.status === 200 && rmDone.json?.status === 'removed' && rmAfter.users === 0 && rmAfter.identities === 0 && rmAfter.sessions === 0 && rmAfter.refresh === 0 && rmAfter.profiles === 0 && rmAfter.costs === 0 &&
+  rmAfter.invitations_with_email === 0 && rmAfter.invitations_by_id === 0 && rmAfter.tombstones === 1,
+  `${rmDone.status} ${JSON.stringify(rmAfter)}`)
+
+// Sessions after removal: the old access token, the refresh token and the password are all useless; nothing is writable.
+const rmUserCall = await auth('/user', { token: rm.signIn.token })
+const rmRefreshed = await auth('/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: rmRefresh } })
+const rmSignIn = await signIn(rmEmail, rm.pass)
+const rmWriteCost = await rest('/show_costs', { method: 'POST', body: { show_id: rmShow, user_id: rmId, category: rows(`select (enum_range(null::public.cost_category))[1]::text c`)[0].c, amount_minor: 100 }, token: rm.signIn.token })
+const rmWriteRpc = await rpc('set_my_rsvp', { p_show_id: rmShow, p_status: 'going' }, rm.signIn.token)
+const rmListMembers = await rpc('list_registration_members', { p_offset: 0 }, rm.signIn.token)
+rec('LR-B4-5', 'after removal the old access token, the refresh token and the password no longer work, and the stale token cannot write through the Data API',
+  rmUserCall.status >= 400 && rmRefreshed.status >= 400 && rmSignIn.status >= 400 && rmWriteCost.status >= 400 && rmWriteRpc.status >= 400 && rmListMembers.status >= 400 &&
+  rows(`select 1 from public.show_costs where user_id = '${rmId}'`).length === 0 && rows(`select 1 from public.rsvps where user_id = '${rmId}'`).length === 0,
+  `user ${rmUserCall.status}, refresh ${rmRefreshed.status}, password ${rmSignIn.status}, cost ${rmWriteCost.status}, rpc ${rmWriteRpc.status}, list ${rmListMembers.status}`)
+
+// The retired username is reserved for good, and a second removal is a clean "gone".
+const rmReclaim = await setName(uM.token, rmName)
+const rmReclaimUpper = await setName(uM.token, rmName.toUpperCase())
+const rmAgain = await rpc('admin_remove_member', { p_user: rmId, p_confirm: rmName, p_digest: rmPreview.json.digest }, T)
+const rmPreviewGone = await rpc('admin_member_removal_preview', { p_user: rmId }, T)
+const rmRegistry = await rest('/member_usernames?select=retired_at&limit=1', { token: uM.token })
+rec('LR-B4-6', 'a retired username cannot be claimed again (any case), a repeat removal reports the member gone, and members cannot read the retirement column',
+  rmReclaim.status === 409 && rmReclaimUpper.status === 409 && nameOf(uM.id) !== rmName && rmAgain.json?.code === 'P0002' && rmPreviewGone.json?.status === 'not_found' && rmRegistry.status >= 400,
+  `reclaim ${rmReclaim.status}/${rmReclaimUpper.status}, repeat ${rmAgain.json?.code}, preview ${rmPreviewGone.json?.status}, column ${rmRegistry.status}`)
+
+// A removed account's registry row is invisible on the member page query path (user_id null), and unrelated members are untouched.
+const rmOthers = rows(`select (select count(*)::int from auth.users) users, (select count(*)::int from public.profiles) profiles`)[0]
+rec('LR-B4-7', 'removing one member leaves every other account and profile in place', rmOthers.users === rmOthers.profiles && rmOthers.users > 0 && rows(`select 1 from public.profiles where id = '${siA.id}'`).length === 1, JSON.stringify(rmOthers))
 
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)

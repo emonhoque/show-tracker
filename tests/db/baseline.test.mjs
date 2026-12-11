@@ -32,6 +32,7 @@ import { wp02DatabaseChecks, g07aDatabaseChecks, g07aUpgradeChecks } from './mil
 import { bundle2DatabaseChecks, bundle2UpgradeChecks } from './milestones/bundle2-database.mjs'
 import { sessionGateChecks, sessionGateUpgradeChecks } from './milestones/session-gate-database.mjs'
 import { performanceIndexChecks, performanceIndexUpgradeChecks } from './milestones/performance-indexes-database.mjs'
+import { bundle4DatabaseChecks, bundle4UpgradeChecks } from './milestones/bundle4-database.mjs'
 
 const dir = process.argv[2] ?? new URL('../../supabase/migrations/', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -479,7 +480,7 @@ await as('authenticated', ADMIN, async () => {
     linked.providers.join(',') === 'discord,google' && list.members.some((entry) => entry.is_admin))
   ok('member list excludes auth-only users and sensitive auth fields',
     list.members.length === (await q('select count(*)::int c from profiles'))[0].c &&
-    list.members.every((entry) => !('email' in entry) && !('id' in entry) && !('identity_data' in entry)))
+    list.members.every((entry) => !('email' in entry) && !('identity_data' in entry) && typeof entry.id === 'string' && typeof entry.is_self === 'boolean'))
 })
 
 await db.exec('alter table private.registration_policy drop constraint registration_policy_mode_check')
@@ -1249,8 +1250,12 @@ const HISTORY = '20261210150000_historical_reconciliation.sql'
 const SESSION_GATE = '20261210160000_primary_session_gate.sql'
 // Phase 9 Bundle 3 (MIG-057): IMP-P01 and IMP-P02, prepared locally as a candidate, not applied to hosted V2 and not pinned.
 const PERF_INDEXES = '20261210170000_performance_indexes.sql'
-const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21, MAINT22, WP02, G07A, HISTORY, SESSION_GATE, PERF_INDEXES]
-ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20, MAINT-21, MAINT-22, WP-02, G-07a, Bundle 2, session gate and performance index migrations follow the immutable chain in order',
+// Phase 9 Bundle 4 (MIG-058, MIG-059, MIG-060): production finalization, member removal lifecycle and deployment identity; local candidates, not applied to hosted V2 and not pinned.
+const PROD_FINAL = '20261211120000_production_finalization.sql'
+const MEMBER_REMOVAL = '20261211130000_member_removal_lifecycle.sql'
+const DEPLOY_IDENTITY = '20261211140000_deployment_identity.sql'
+const rollForward = [ORIGINAL_END, MIG24, MIG25, MIG28, ...PHASE6, ...MAINT07, BADGE_READ, ...MAINT09, SEARCH, EVENT_GROUP_TYPE, AUDIT_LOG, BADGE_REDESIGN, ...MAINT15, MAINT16, MAINT17, MAINT17B, ...MAINT19, MAINT20, MAINT21, MAINT22, WP02, G07A, HISTORY, SESSION_GATE, PERF_INDEXES, PROD_FINAL, MEMBER_REMOVAL, DEPLOY_IDENTITY]
+ok('the badge redesign, MAINT-15, MAINT-16, MAINT-17, MAINT-17B, MAINT-19, MAINT-20, MAINT-21, MAINT-22, WP-02, G-07a, Bundle 2, session gate, performance index and Bundle 4 migrations follow the immutable chain in order',
   files.slice(-rollForward.length).join() === rollForward.join(), files.slice(-rollForward.length).join())
 // Schema fingerprints of the ticket objects, hash of canonical catalog text per group. HOSTED_ORIGINAL was captured with this same
 // read-only query on hosted V2 (2026-12-05, before any correction); the original chain must reproduce it exactly. The
@@ -1829,7 +1834,8 @@ await as('authenticated', BOB, async () => {
   for (let i = 1; i <= 10; i++) await setName(`bob_${i}`)
   await expectError('an account may hold at most 10 usernames', `select public.set_my_username('bob_11')`, /limit of 10/)
   ok('a refused change leaves the current username', (await q(`select username from public.profiles where id = '${BOB}'`))[0].username === 'bob_10')
-  ok('members read the registry (username and account id only)', JSON.stringify(Object.keys((await q('select * from public.member_usernames limit 1'))[0]).sort()) === '["claim_number","claimed_at","user_id","username"]')
+  ok('members read the registry (username, account id and claim only)', JSON.stringify(Object.keys((await q('select username, user_id, claim_number, claimed_at from public.member_usernames limit 1'))[0]).sort()) === '["claim_number","claimed_at","user_id","username"]')
+  await expectError('the registry does not show members when an account was removed (retired_at is not granted, MIG-059)', 'select retired_at from public.member_usernames', /permission denied/)
 })
 await as('authenticated', MAL, async () => {
   await expectError('a profile-less account cannot choose a username', `select public.set_my_username('mallory')`, /Only members/)
@@ -2394,6 +2400,20 @@ for (const file of MAINT19) {
   await performanceIndexUpgradeChecks(U, ok, () => U.exec(sql))
 }
 
+// Phase 9 Bundle 4 (MIG-058 to MIG-060) on the upgraded database that already holds members: each all or nothing, no existing row changes.
+{
+  const names = [PROD_FINAL, MEMBER_REMOVAL, DEPLOY_IDENTITY]
+  const sqls = names.map((f) => readFileSync(join(dir, f), 'utf8'))
+  for (const [i, f] of names.entries()) {
+    const schema = await fingerprint(U, SCHEMA_DIGEST)
+    let aborted = false
+    try { await U.exec(sqls[i].replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
+    await U.exec('rollback').catch(() => {})
+    ok(`a failure at the end of ${f} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
+  }
+  await bundle4UpgradeChecks(U, ok, () => U.exec(sqls[0]), () => U.exec(sqls[1]), () => U.exec(sqls[2]))
+}
+
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of files.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(dir, file), 'utf8'))
@@ -2574,6 +2594,13 @@ await perf.exec(STUBS)
 for (const file of files) await perf.exec(readFileSync(join(dir, file), 'utf8'))
 await performanceIndexChecks(perf, ok)
 await perf.close()
+
+console.log('Phase 9 Bundle 4: production finalization, member removal lifecycle, deployment identity (MIG-058 to MIG-060)')
+const bundle4 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await bundle4.exec(STUBS)
+for (const file of files) await bundle4.exec(readFileSync(join(dir, file), 'utf8'))
+await bundle4DatabaseChecks(bundle4, ok)
+await bundle4.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
