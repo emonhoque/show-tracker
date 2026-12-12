@@ -1,5 +1,5 @@
 // Recap artwork (MAINT-08.4, MAINT-14), "Poster Wall": flyers hung edge to edge, each whole and at its own
-// ratio, on the selected theme's Poster Wall palette.
+// ratio, on the period's Poster Wall palette (colors.ts).
 import { drawBlock, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'
 import type { Palette } from '../palette'

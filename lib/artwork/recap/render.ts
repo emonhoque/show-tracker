@@ -4,7 +4,7 @@ import type { RecapPeriod } from '@/lib/recap-stats'
 import { ARTWORK_FORMATS, type ArtworkFormatId } from '../formats'
 import type { Palette } from '../palette'
 import type { Pen } from '../text'
-import { RECAP_COLORS, type RecapColors } from './colors'
+import { recapColorsFor, type RecapColors } from './colors'
 import { drawFestivalLineup } from './festival-lineup'
 import { drawPosterWall, type WallFlyer } from './poster-wall'
 import type { RecapArtworkInput } from './input'
@@ -44,7 +44,8 @@ export function renderRecap(
   input: RecapArtworkInput,
   formatId: ArtworkFormatId,
   assets: RecapAssets,
-  colors: RecapColors = RECAP_COLORS[defaultThemeId],
+  // Without a member's theme, an annual Recap still gets its year's colours and All time the default theme's.
+  colors: RecapColors = recapColorsFor(input.year, defaultThemeId),
 ): Report {
   const format = ARTWORK_FORMATS.find((candidate) => candidate.id === formatId)!
   pen.ctx.save()

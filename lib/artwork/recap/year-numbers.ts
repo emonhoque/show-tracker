@@ -1,6 +1,6 @@
 // Recap artwork (MAINT-08.4, MAINT-14), "Year in Numbers" / "Life in Numbers": an editorial spread. A colour block
 // carries the period, the show count leads the figures, then the shape of the period, who was seen most and where,
-// using the selected theme's Recap palette.
+// in the period's Recap palette (colors.ts).
 import { drawBlock, drawFlow, fitFlow, setType, write, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'
 import { MONTH_NAMES } from '../../recap-stats'

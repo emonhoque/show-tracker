@@ -1,5 +1,5 @@
-// Recap artwork (MAINT-08.4, MAINT-14), "My Festival Lineup": billed as a festival using the selected theme's
-// Recap palette. Billing is attendance frequency and nothing else. Artists seen equally often share a tier, a size
+// Recap artwork (MAINT-08.4, MAINT-14), "My Festival Lineup": billed as a festival in the period's Recap palette
+// (colors.ts). Billing is attendance frequency and nothing else. Artists seen equally often share a tier, a size
 // and a colour, and names are omitted only from the bottom of the bill, always counted.
 import { drawBlock, fitBlock, setType, wrap, write, type Block, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'

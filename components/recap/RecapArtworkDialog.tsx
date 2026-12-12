@@ -1,7 +1,8 @@
 'use client'
 
-// The Recap artwork export (MAINT-08.4, MAINT-14): choose a style and a size, see the finished picture in the
-// member's selected theme palette (independent of light and dark), save it. Nothing is remembered: every choice starts
+// The Recap artwork export (MAINT-08.4, MAINT-14, B-119): choose a style and a size, see the finished picture, save
+// it. An annual Recap is drawn in its year's own colours, All time in the member's selected theme palette; light and
+// dark never change either. Nothing is remembered: every choice starts
 // again when the dialog closes. The PNG is made for the preview, so Download and Share act on a file that already
 // exists, directly from the member's tap, and only on the choice now shown.
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -15,7 +16,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { defaultThemeId } from '@/lib/theme-registry'
 import { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, type ArtworkFormatId } from '@/lib/artwork/formats'
 import type { loadFlyer } from '@/lib/artwork/create'
-import { RECAP_COLORS } from '@/lib/artwork/recap/colors'
+import { recapColorsFor, recapPaletteKey } from '@/lib/artwork/recap/colors'
 import { createRecapImage, drawRecapThumbnail, EMPTY_ASSETS, loadRecapAssets, type LoadedAssets } from '@/lib/artwork/recap/create'
 import { firstName, recapArtworkInput } from '@/lib/artwork/recap/input'
 import { periodLine } from '@/lib/artwork/recap/kit'
@@ -34,8 +35,9 @@ export function RecapArtworkDialog({ open, onOpenChange, ...props }: Props & { o
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="recap-export">
-        {/* Mounted only while open, so choices and loaded flyers are dropped on close. */}
-        <ArtworkExport {...props} />
+        {/* Mounted only while open, so choices and loaded flyers are dropped on close. Keyed by period, so another
+            year or All time starts afresh: no flyer, preview or thumbnail of the previous period can stand in. */}
+        <ArtworkExport key={String(props.recap.year)} {...props} />
       </DialogContent>
     </Dialog>
   )
@@ -44,11 +46,12 @@ export function RecapArtworkDialog({ open, onOpenChange, ...props }: Props & { o
 function ArtworkExport({ recap, displayName, load }: Props) {
   const { preferences } = useTheme()
   const themeId = preferences.theme_id ?? defaultThemeId
-  const colors = RECAP_COLORS[themeId]
   const [now] = useState(() => new Date())
   const [phone] = useState(isPhone)
   const [includeName, setIncludeName] = useState(true)
   const input = useMemo(() => recapArtworkInput(recap, { displayName, includeName, now })!, [recap, displayName, includeName, now])
+  // The same colours feed the preview, the thumbnails and so the saved or shared file (which is the preview's PNG).
+  const colors = recapColorsFor(input.year, themeId)
   const styles = useMemo(() => recapStyles(input.year), [input.year])
   const [sources] = useState(() => input.flyers)
   const [picked, setPicked] = useState<RecapStyleId>(sources.length ? 'wall' : 'numbers')
@@ -68,7 +71,7 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   const reason = (style: RecapStyleId) => unavailable(style, input, assets ? assets.flyers.length : sources.length)
   const style = reason(picked) ? 'numbers' : picked
   const waiting = style === 'wall' && !assets
-  const key = `${style}|${format}|${includeName}|${themeId}`
+  const key = `${style}|${format}|${includeName}|${recapPaletteKey(input.year, themeId)}`
   const size = ARTWORK_FORMATS.find((candidate) => candidate.id === format)!
   const label = styles.find((candidate) => candidate.id === style)!.label
   const fileName = recapFileName(input.year, style, format)
