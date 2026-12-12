@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Alert } from '@/components/ui/alert'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
@@ -5,6 +6,8 @@ import { onboardingReturnPath } from '@/lib/username'
 import { AuthScreen } from '../AuthScreen'
 import { OnboardingFlow } from '../OnboardingFlow'
 import { UsernameForm } from './UsernameForm'
+
+export const metadata: Metadata = { title: 'Choose a Username' }
 
 // Username onboarding (MAINT-01, DEC-137). Members without a username are sent here by the proxy on their next page
 // request; appearance comes first (it saves itself and Continue writes nothing), then the username, the only thing

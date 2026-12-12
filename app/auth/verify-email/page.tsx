@@ -1,9 +1,12 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { MailCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { StatePanel } from '@/components/ui/state-panel'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { AuthScreen } from '../AuthScreen'
+
+export const metadata: Metadata = { title: 'Check Your Email' }
 
 export default async function VerifyEmail({ searchParams }: PageProps<'/auth/verify-email'>) {
   const recovery = (await searchParams).purpose === 'recovery'

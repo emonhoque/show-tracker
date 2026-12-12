@@ -1,6 +1,18 @@
+# Show Tracker is a private application for the EDM Adoption Clinic group.
+# Search engines and other crawlers may not crawl or index any of it.
 User-agent: *
 Disallow: /
 
-# Block all web crawlers and bots
-# This is a private application for EDM Adoption Clinic group
-# No public indexing or crawling allowed
+User-agent: Twitterbot
+User-agent: facebookexternalhit
+User-agent: LinkedInBot
+User-agent: Slackbot-LinkExpanding
+User-agent: Slackbot
+User-agent: Discordbot
+User-agent: WhatsApp
+User-agent: TelegramBot
+User-agent: SkypeUriPreview
+Disallow: /api/
+Disallow: /auth/callback
+Disallow: /auth/confirm
+Allow: /

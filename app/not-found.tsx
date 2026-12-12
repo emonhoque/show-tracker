@@ -1,6 +1,9 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { getAccountIdentity } from '@/lib/auth/account'
+
+export const metadata: Metadata = { title: 'Page Not Found' }
 
 // Every missing address lands here: unknown routes, malformed slugs and records that are gone (MAINT-15, DEC-274).
 // It says the same thing for all of them, so it never reveals whether something exists but cannot be read. "Browse

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Alert } from '@/components/ui/alert'
 import { getGoogleAvatar } from '@/lib/auth/google-avatar'
@@ -6,6 +7,8 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { AuthScreen } from '../AuthScreen'
 import { OnboardingFlow } from '../OnboardingFlow'
 import { ProfileForm } from './ProfileForm'
+
+export const metadata: Metadata = { title: 'Set Up Profile' }
 
 export default async function SetupProfile({ searchParams }: PageProps<'/auth/setup-profile'>) {
   const { supabase, user } = await getAuthenticatedUser()

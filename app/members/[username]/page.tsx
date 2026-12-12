@@ -1,10 +1,16 @@
+import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
+import { DocumentTitle } from '@/components/DocumentTitle'
 import { MemberProfileView } from '@/components/MemberProfileView'
 import { readMemberProfile } from '@/lib/member-profile-read'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { USERNAME_PATTERN } from '@/lib/username'
 import '../../shows/shows.css'
 import '../members.css'
+
+// The tab names the member once the page is shown (DocumentTitle); the metadata title, which link prefetches
+// resolve, stays generic and costs no query (DEC-395).
+export const metadata: Metadata = { title: 'Member Profile' }
 
 // Canonical member profile URL (MAINT-01, Phase 6A, DEC-137). Signed-in members only (proxy.ts redirects anyone else).
 // The registry records every username a member has held, each for that member alone, so an old username redirects to
@@ -29,5 +35,11 @@ export default async function MemberByUsername({ params }: { params: Promise<{ u
   const current = result.data.profile.username
   if (current !== username) redirect(current ? `/members/${current}` : `/members/id/${claim.user_id}`)
 
-  return <MemberProfileView data={result.data} isOwner={user.id === claim.user_id} />
+  const displayName = result.data.profile.displayName.trim()
+  return (
+    <>
+      {displayName && <DocumentTitle page="Member Profile" name={displayName} />}
+      <MemberProfileView data={result.data} isOwner={user.id === claim.user_id} />
+    </>
+  )
 }

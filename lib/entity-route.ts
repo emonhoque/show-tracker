@@ -9,12 +9,15 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 // capability: an entity the member cannot read behaves exactly as its UUID does.
 
 const ROUTES = {
-  artist: { table: 'artists', base: '/artists' },
-  venue: { table: 'venues', base: '/venues' },
-  show: { table: 'shows', base: '/shows' },
-  group: { table: 'show_series', base: '/series' },
+  artist: { table: 'artists', base: '/artists', name: 'artist_name' },
+  venue: { table: 'venues', base: '/venues', name: 'name' },
+  show: { table: 'shows', base: '/shows', name: 'title' },
+  group: { table: 'show_series', base: '/series', name: 'name' },
 } as const
 export type EntityRouteType = keyof typeof ROUTES
+
+/** A detail page's entity: its UUID, and its name for the browser title (null when it cannot be read). */
+export type EntityPage = { id: string; name: string | null }
 
 type SearchParams = Record<string, string | string[] | undefined>
 
@@ -37,6 +40,14 @@ const query = (search: SearchParams | undefined) => {
  * - A failure to read the current slug never blocks the page; it renders under the UUID.
  */
 export async function resolveEntityPage(type: EntityRouteType, param: string, search?: SearchParams): Promise<string> {
+  return (await resolveNamedEntityPage(type, param, search)).id
+}
+
+/**
+ * resolveEntityPage, with the entity's name for the browser title (DEC-395). The name comes from the same read as the
+ * current slug, so it costs no query.
+ */
+export async function resolveNamedEntityPage(type: EntityRouteType, param: string, search?: SearchParams): Promise<EntityPage> {
   const route = ROUTES[type]
   const uuid = uuidParam.safeParse(param)
   const slug = uuid.success ? null : param.toLowerCase()
@@ -45,7 +56,7 @@ export async function resolveEntityPage(type: EntityRouteType, param: string, se
   const { supabase, user } = await getAuthenticatedUser()
   // Signed-out requests never reach here (proxy.ts sends them to sign in); without a session nothing is resolved.
   if (!user) {
-    if (uuid.success) return uuid.data
+    if (uuid.success) return { id: uuid.data, name: null }
     notFound()
   }
 
@@ -59,9 +70,11 @@ export async function resolveEntityPage(type: EntityRouteType, param: string, se
     id = data
   }
 
-  const { data: row, error } = await supabase.from(route.table).select('slug').eq('id', id).maybeSingle()
+  const { data, error } = await supabase.from(route.table).select(`slug, ${route.name}`).eq('id', id).maybeSingle()
+  const row = data as Record<string, unknown> | null
   if (!error && !row) notFound()
   const current = !error && typeof row?.slug === 'string' && isEntitySlug(row.slug) ? row.slug : null
   if (current && current !== param) redirect(`${route.base}/${current}${query(search)}`)
-  return id
+  const name = !error && typeof row?.[route.name] === 'string' ? (row[route.name] as string).trim() || null : null
+  return { id, name }
 }

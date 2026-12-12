@@ -9,6 +9,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { UnlockToast } from "@/components/achievements/UnlockToast";
 import { IntroductionGate } from "@/components/introduction/IntroductionGate";
 import { getAccountShell } from "@/lib/auth/account";
+import { TITLE_TEMPLATE } from "@/lib/page-title";
 import { appearanceCookieName, defaultThemeId, defaultThemePreferences, parseAppearanceCookie, themeStyleSheet } from "@/lib/theme-registry";
 import "./globals.css";
 
@@ -20,9 +21,21 @@ const satoshi = localFont({
   display: "swap",
 });
 
+// Browser titles follow "Page Name - Show Tracker" (lib/page-title.ts): each page or segment layout names itself and
+// this template adds the suffix; the default is only for an address that names nothing. Link previews are one generic
+// card for every address, signed in or not (DEC-395, SEC-034): no page adds Open Graph or Twitter fields of its own,
+// and the image is app/opengraph-image.png. A signed-out crawler only ever reaches the sign-in page (proxy.ts), never
+// member content.
+const applicationName = "EDM Adoption Clinic Show Tracker";
+const description = "Shows, RSVPs, new music, merch and yearly recaps for the EDM Adoption Clinic.";
+
 export const metadata: Metadata = {
-  title: "EDM Adoption Clinic Show Tracker", // change to your own title
-  description: "Track shows and manage RSVPs for the EDM Adoption Clinic group", // change to your own description
+  title: { default: applicationName, template: TITLE_TEMPLATE },
+  description,
+  // A private, members-only application: never indexed (with the X-Robots-Tag header and robots.txt).
+  robots: { index: false, follow: false },
+  openGraph: { type: "website", siteName: applicationName, title: "Show Tracker", description, locale: "en_US" },
+  twitter: { card: "summary_large_image", title: "Show Tracker", description },
   keywords: ["EDM", "shows", "events", "RSVP", "music", "concerts"], // change to your own keywords
   authors: [{ name: "EDM Adoption Clinic" }], // change to your own authors
   creator: "EDM Adoption Clinic", // change to your own creator

@@ -1,6 +1,9 @@
+import type { Metadata } from 'next'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ReleasesFeed } from '@/components/ReleasesFeed'
 import './music.css'
+
+export const metadata: Metadata = { title: 'Music' }
 
 export default function MusicPage() {
   return (

@@ -51,7 +51,7 @@ tests/
   milestones/      (12)              historical milestone suites (MAINT-15 to MAINT-22, WP-02, the pre-Phase 4 checkpoint, UX corrections)
   recap/           (2)               Recap 2.0 calculations and stories, Recap artwork
   shows-and-attendance/ (7)          Home, attendance and expenses, artist attendance, series and calendar, tickets, show artwork, legacy API input validation (G-29)
-  ui/              (14)              pages rendered in jsdom (route-*), the focus indicator, the UI Kit gate, global search, badge contrast, the pull-to-refresh gesture
+  ui/              (16)              pages rendered in jsdom (route-*), the focus indicator, the UI Kit gate, global search, badge contrast, the pull-to-refresh gesture; browser titles, the generic link preview and indexing (page-metadata, DEC-395)
   db/                                database verification (below)
     baseline.test.mjs                the one test that applies the migrations to PGlite and runs ~1,680 checks
     features/    (10 modules)        checks for one feature, called by baseline
@@ -75,8 +75,8 @@ tests/
 | `infrastructure/` | Safety nets for the environment (`test-env-guard`), migrations (`migration-integrity`), CI (`ci-workflow`), the test adapter (`pglite-api-isolation`), the Supabase and Blob guards, and the cron path through the proxy (`backfill-boundary`) |
 | `local-auth/` | The real-Auth harness (`localreg.mjs`, `config.toml`, its own README); one coherent subsystem, run by `npm run test:auth`. `import-claim.mjs` is a separate, manual PostgreSQL 17 check of the V1 importer with real Auth, a claim and the achievement reconciliation (see `scripts/lib/v1-import/README.md`); `import-session-loss.mjs` ends the importer's real PostgreSQL 17 backend at each interruption point (before insertion, after insertion, during verification, before COMMIT, while COMMIT is processed, acknowledgement lost, during the post-commit check, a COMMIT the server really rejects, a second importer of the same plan, and the real command's exit codes) and needs the protected V1 snapshot. Both need a running throwaway stack with an allowlisted container name (`supabase_db_st-p9-import` or `supabase_db_st-p9-integration`) and are not part of `npm test` |
 
-Counts are not additive: `npm test` reports ~1,023 tests, of which **one** is the database script when run through `npm test` (its ~1,757 checks); `npm run test:auth` is a
-separate 128 checks (including the recovery-session lifecycle LR-90 to LR-105). Each test file is its own process, so a new file costs about 2 to 5 s of loading; prefer adding to the
+Counts are not additive: `npm test` reports ~1,166 tests, of which **one** is the database script when run through `npm test` (its ~1,784 checks); `npm run test:auth` is a
+separate 141 checks (including the recovery-session lifecycle LR-90 to LR-105). Each test file is its own process, so a new file costs about 2 to 5 s of loading; prefer adding to the
 file for the feature unless it is already hard to navigate. A test that opens a PGlite must close it, and a test must not
 leave a long timer running, or the process stays alive after the last test.
 

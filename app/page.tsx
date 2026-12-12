@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { HomeDashboard } from '@/components/home/HomeDashboard'
 import { HomeFragmentRedirect } from '@/components/home/HomeFragmentRedirect'
@@ -9,6 +10,9 @@ import {
 import { HomeAchievementCheck } from '@/components/achievements/HomeAchievementCheck'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { enrichEarnedSecretArtwork } from '@/lib/badges'
+import { rootPageTitle } from '@/lib/page-title'
+
+export const metadata: Metadata = { title: rootPageTitle('Home') }
 
 export default async function HomePage() {
   // The proxy already requires a session for `/`; this resolves the verified identity every read below is scoped to.

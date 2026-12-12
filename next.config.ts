@@ -69,6 +69,9 @@ const nextConfig: NextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
+          // A private application: nothing is indexed, whatever fetched it (DEC-395). robots.txt keeps
+          // crawlers out; link-preview fetchers may read only the generic sign-in page metadata.
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
           {
             key: 'Content-Security-Policy-Report-Only',
             value: reportOnlyCsp("'none'"),

@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { AuthForm } from '../AuthForm'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { getRegistrationMode } from '@/lib/auth/registration.server'
@@ -19,6 +20,8 @@ const successes: Record<string, string> = {
   email_changed: 'Your email address has been updated. Sign in with it to continue.',
   email_change_pending: 'Confirmed. Open the confirmation link sent to your other address to finish changing your email.',
 }
+
+export const metadata: Metadata = { title: 'Sign In' }
 
 export default async function Login({ searchParams }: PageProps<'/auth/login'>) {
   const [{ next, error, notice }, registrationMode] = await Promise.all([searchParams, getRegistrationMode()])
