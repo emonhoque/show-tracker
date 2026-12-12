@@ -47,7 +47,7 @@ tests/
   administration/  (3)               audit log route, Bulk Import (package, review, routes, paste)
   community/       (3)               member routes and RSVPs, artist/venue identities and profiles, the introduction
   import/          (7)               the V1 historical import pipeline (WP-10) on a synthetic snapshot and a PGlite copy of the schema; the Bundle 2 reconciliation; session safety (a transaction never moves to another session; confirmed, rejected and uncertain COMMIT; DEC-363); the exit-code contract of the real command (a genuinely rejected COMMIT, interruptions, rollback baseline, attempt-level attribution, rollback check on a failure)
-  infrastructure/  (9)               safety nets: environment, Supabase and Blob guards, migrations, CI, the PGlite adapter, the cron boundary; the image proxy boundary (G-28)
+  infrastructure/  (11)              safety nets: environment, Supabase and Blob guards, migrations, CI, the PGlite adapter, the cron boundary; the image proxy boundary (G-28); the poster and merchandise upload contract and month-organized names (image-upload, Bundle 7B); the service-worker caching boundary (service-worker)
   milestones/      (12)              historical milestone suites (MAINT-15 to MAINT-22, WP-02, the pre-Phase 4 checkpoint, UX corrections)
   recap/           (2)               Recap 2.0 calculations and stories, Recap artwork
   shows-and-attendance/ (7)          Home, attendance and expenses, artist attendance, series and calendar, tickets, show artwork, legacy API input validation (G-29)

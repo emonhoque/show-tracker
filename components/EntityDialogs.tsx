@@ -8,13 +8,13 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import type { ArtistIdentity, VenueIdentity } from '@/lib/entities'
+import { UPLOAD_HINT } from '@/lib/image-limits'
+import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
 
 // Edit dialogs for the artist and venue pages (Phase 6, DEC-137). Any member may correct an identity; renaming never
 // changes a link (pages are keyed by UUID) or the billed names already saved on shows. Artwork is uploaded to the
 // trusted store through the same route as show posters, and is sent only when the member changed it.
 
-const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
-const MAX_SIZE = 10 * 1024 * 1024
 
 function useArtwork(initial: string | null) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
@@ -23,8 +23,8 @@ function useArtwork(initial: string | null) {
   const [error, setError] = useState('')
   const take = (file: File | undefined) => {
     if (!file) return
-    if (!ALLOWED_TYPES.includes(file.type)) return setError('Invalid file type. Only JPEG, PNG, and WebP images are allowed.')
-    if (file.size > MAX_SIZE) return setError('File too large. Maximum size is 10MB.')
+    const problem = checkPickedImage(file)
+    if (problem) return setError(problem)
     if (previewUrl?.startsWith('blob:')) URL.revokeObjectURL(previewUrl)
     setSelectedFile(file)
     setPreviewUrl(URL.createObjectURL(file))
@@ -41,11 +41,7 @@ function useArtwork(initial: string | null) {
   const resolve = async (): Promise<string | null | undefined> => {
     if (!changed) return undefined
     if (!selectedFile) return null
-    const upload = new FormData()
-    upload.append('file', selectedFile)
-    const response = await fetch('/api/upload-poster', { method: 'POST', body: upload })
-    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || 'Could not upload artwork')
-    return (await response.json()).url as string
+    return uploadImage('poster', selectedFile)
   }
   const dropzone = (id: string, label: string, hint: string) => (
     <ImageDropzone
@@ -157,7 +153,7 @@ function ArtistEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Arti
               <Field label="Spotify artist" description="Linked by an administrator in Artist Management.">
                 <Input value={value.spotify_id ? 'Linked to Spotify' : 'Not linked to Spotify'} readOnly aria-readonly="true" />
               </Field>
-              {artwork.dropzone('artist-artwork-upload', 'Artwork', 'Optional. JPEG, PNG, WebP (max 10MB).')}
+              {artwork.dropzone('artist-artwork-upload', 'Artwork', `Optional. ${UPLOAD_HINT}.`)}
             </DialogBody>
             <DialogFooter error={error || artwork.error}>
               <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
@@ -272,7 +268,7 @@ function VenueEditForm({ open, onOpenChange, value, onSaved }: DialogProps<Venue
               <Field label="Street address" description="Optional. Used for Open in Maps.">
                 <Input value={address} maxLength={200} onChange={(event) => setAddress(event.target.value)} />
               </Field>
-              {artwork.dropzone('venue-artwork-upload', 'Artwork', 'Optional. JPEG, PNG, WebP (max 10MB).')}
+              {artwork.dropzone('venue-artwork-upload', 'Artwork', `Optional. ${UPLOAD_HINT}.`)}
             </DialogBody>
             <DialogFooter error={error || artwork.error}>
               <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>

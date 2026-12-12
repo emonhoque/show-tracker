@@ -683,3 +683,101 @@ test('Dialogs from a menu return focus to its button; a confirmation declared be
     assert.equal(doc.activeElement, trigger, 'back to the menu button, not the page body')
   })
 })
+
+// ---- Poster upload failures keep the form and can be retried (Bundle 7B) ----------------------------------------------
+
+test('Edit Show: a platform 413 (plain text, not JSON) shows a plain message, keeps the form, does not leave the dialog busy, and a retry saves', async (t) => {
+  t.mock.method(URL, 'createObjectURL', () => 'blob:replacement')
+  t.mock.method(URL, 'revokeObjectURL', () => {})
+  const stored = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/posters/2026/12/1733900000000-abc123.png'
+  const attempts = []
+  const quiet = [console.warn, console.error]
+  console.warn = console.error = () => {}
+  t.after(() => { [console.warn, console.error] = quiet })
+  const poster = new File([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13])], 'p.png', { type: 'image/png' })
+  await showEditor(t, {
+    '/api/upload-poster': () => {
+      attempts.push('upload')
+      return attempts.length === 1
+        ? new Response('Request Entity Too Large', { status: 413, headers: { 'content-type': 'text/plain' } })
+        : json({ url: stored, filename: 'posters/2026/12/1733900000000-abc123.png' })
+    },
+  }, async ({ view, server, send, press, dialog, button, type, values, open }) => {
+    await open()
+    const drop = new view.window.MouseEvent('drop', { bubbles: true, cancelable: true })
+    Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [poster] } })
+    await send(dialog().querySelector('img[src*="blob"]'), drop)
+    await type('Title', 'Typed before the failure')
+    await press(button('Save changes'))
+
+    const alert = dialog().querySelector('[role="alert"]')?.textContent ?? ''
+    assert.match(alert, /too large to upload/i)
+    assert.doesNotMatch(alert, /json|unexpected token|request entity|<html/i)
+    assert.equal(values().Title, 'Typed before the failure', 'the form keeps what was typed')
+    assert.equal(values().poster, 'blob:replacement', 'the chosen image is still selected')
+    assert.ok(button('Save changes'), 'the dialog is not stuck on "Uploading…"')
+    assert.equal(button('Save changes').disabled, false)
+    assert.deepEqual(server.writes, [], 'nothing was saved')
+
+    await press(button('Save changes'))
+    assert.equal(attempts.length, 2)
+    assert.deepEqual(server.writes, ['PUT'])
+    assert.ok(!dialog(), 'the retry saved and closed the dialog')
+  })
+})
+
+// ---- DR-101: focus returns to the actions-menu trigger after every normal dismissal (Bundle 7B) ----------------------------
+
+// A click outside the dialog is not simulated: jsdom cannot drive Radix's outside-pointer detection. It ends in the same
+// onCloseAutoFocus handler as the three paths below, and is left to the browser check.
+test('Menu to dialog: Escape, the Close button and Cancel each return focus to the menu trigger that opened it', async (t) => {
+  const load = async () => {
+    const { useState } = await import('react')
+    const menu = await import(new URL('components/ui/dropdown-menu.tsx', root).href)
+    const { Dialog, DialogContent, DialogTitle } = await import(new URL('components/ui/dialog.tsx', root).href)
+    const Page = () => {
+      const [open, setOpen] = useState(false)
+      return createElement('div', null,
+        createElement('button', { type: 'button', 'aria-label': 'Unrelated control' }, 'x'),
+        createElement(menu.DropdownMenu, null,
+          createElement(menu.DropdownMenuTrigger, { 'aria-label': 'Show actions' }, '…'),
+          createElement(menu.DropdownMenuContent, null, createElement(menu.DropdownMenuItem, { onSelect: () => setOpen(true) }, 'Edit'))),
+        createElement(Dialog, { open, onOpenChange: setOpen },
+          createElement(DialogContent, null, createElement(DialogTitle, null, 'Edit show'),
+            createElement('button', { type: 'button', onClick: () => setOpen(false) }, 'Cancel'))))
+    }
+    return { default: Page }
+  }
+  await mount(t, load, {}, async (view) => {
+    const { window } = view
+    const doc = window.document
+    const send = async (element, event) => { await act(async () => { element.dispatchEvent(event) }); await view.settle() }
+    const key = (element, name) => send(element, new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
+    const press = (element) => send(element, new window.MouseEvent('click', { bubbles: true, cancelable: true }))
+    const trigger = doc.querySelector('[aria-label="Show actions"]')
+    const dialogs = () => doc.querySelectorAll('[role="dialog"]').length
+    const dismissals = {
+      Escape: () => key(doc.activeElement, 'Escape'),
+      'the Close button': () => press([...doc.querySelectorAll('button')].find((node) => node.getAttribute('aria-label') === 'Close' || node.textContent.trim() === 'Close')),
+      Cancel: () => press([...doc.querySelectorAll('button')].find((node) => node.textContent === 'Cancel')),
+    }
+    for (const [name, dismiss] of Object.entries(dismissals)) {
+      trigger.focus()
+      await key(trigger, 'Enter') // open the menu from the keyboard
+      await press(doc.querySelector('[role="menuitem"]')) // choose the action that opens the dialog
+      assert.equal(dialogs(), 1, `${name}: the dialog opened`)
+      await dismiss()
+      assert.equal(dialogs(), 0, `${name}: the dialog closed`)
+      assert.equal(doc.activeElement, trigger, `${name}: focus is back on the menu trigger, not the page body`)
+      doc.querySelector('[aria-label="Unrelated control"]').focus()
+      assert.notEqual(doc.activeElement, trigger)
+    }
+    // Opened with the pointer instead of the keyboard.
+    await send(trigger, new window.MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }))
+    if (!doc.querySelector('[role="menuitem"]')) await key(trigger, 'Enter')
+    await press(doc.querySelector('[role="menuitem"]'))
+    assert.equal(dialogs(), 1)
+    await key(doc.activeElement, 'Escape')
+    assert.equal(doc.activeElement, trigger, 'pointer-opened menu: Escape returns to the trigger')
+  })
+})

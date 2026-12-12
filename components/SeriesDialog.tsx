@@ -8,11 +8,11 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Field } from '@/components/ui/form'
 import { ImageDropzone } from '@/components/ui/image-dropzone'
 import { NativeSelect } from '@/components/ui/select'
+import { UPLOAD_HINT } from '@/lib/image-limits'
+import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
 import { SERIES_DESCRIPTION_MAX, SERIES_NAME_MAX, SERIES_TYPE_LABELS } from '@/lib/series'
 import { SERIES_TYPES, type SeriesRef } from '@/lib/types'
 
-const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
-const MAX_SIZE = 10 * 1024 * 1024
 
 interface SeriesDialogProps {
   open: boolean
@@ -59,8 +59,8 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
 
   const takeFile = (file: File | undefined) => {
     if (!file) return
-    if (!ALLOWED_TYPES.includes(file.type)) return setError('Invalid file type. Only JPEG, PNG, and WebP images are allowed.')
-    if (file.size > MAX_SIZE) return setError('File too large. Maximum size is 10MB.')
+    const problem = checkPickedImage(file)
+    if (problem) return setError(problem)
     if (previewUrl?.startsWith('blob:')) URL.revokeObjectURL(previewUrl)
     setSelectedFile(file)
     setPreviewUrl(URL.createObjectURL(file))
@@ -88,11 +88,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
     try {
       let artwork = artworkUrl
       if (selectedFile) {
-        const upload = new FormData()
-        upload.append('file', selectedFile)
-        const uploadResponse = await fetch('/api/upload-poster', { method: 'POST', body: upload })
-        if (!uploadResponse.ok) throw new Error((await uploadResponse.json().catch(() => ({}))).error || 'Could not upload artwork')
-        artwork = (await uploadResponse.json()).url
+        artwork = await uploadImage('poster', selectedFile)
       }
       const response = await fetch(series ? `/api/series/${series.id}` : '/api/series', {
         method: series ? 'PATCH' : 'POST',
@@ -143,7 +139,7 @@ function SeriesDialogForm({ open, onOpenChange, series, onSaved }: SeriesDialogP
               <ImageDropzone
                 id="series-artwork-upload"
                 label="Artwork"
-                hint="Optional. JPEG, PNG, WebP (max 10MB). The group uses a show poster if you leave this blank."
+                hint={`Optional. ${UPLOAD_HINT}. The group uses a show poster if you leave this blank.`}
                 previewUrl={previewUrl}
                 previewAlt="Group artwork preview"
                 hasImage={Boolean(previewUrl)}

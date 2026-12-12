@@ -7,6 +7,7 @@ import { dbSession } from '../../helpers/database/db-session.mjs'
 const ALEX = 'a1600000-0000-4000-8000-000000000001'
 const BEA = 'a1600000-0000-4000-8000-000000000002'
 const CAL = 'a1600000-0000-4000-8000-000000000003'
+const DAN = 'a1600000-0000-4000-8000-000000000004' // claims an imported historical identity (Bundle 7B, DR-044)
 const OUTSIDER = 'a1600000-0000-4000-8000-0000000000ff' // signed in, no profile
 
 export async function introductionDatabaseChecks(db, ok) {
@@ -42,6 +43,20 @@ export async function introductionDatabaseChecks(db, ok) {
   // -- Isolation -------------------------------------------------------------------------------------------------------
   ok('another member cannot see the status', (await member(CAL, () => q('select * from public.member_preferences'))).length === 0)
   ok('one member\'s claim does not consume another\'s', await stored(CAL) === null && await claim(CAL) === true)
+
+  // -- Imported history and identity claims never count as an introduction (DR-044, DR-090) --------------------------------
+  // An imported historical identity is not an account, and claiming one at sign-up must leave the member never offered.
+  await db.query("insert into legacy_identities(legacy_name) values ('M16 Imported Name')")
+  await db.query("insert into invitations(email, token_hash, expires_at) values ('m16-dan@example.test', encode(extensions.digest('m16-dan', 'sha256'), 'hex'), now() + interval '7 days')")
+  await db.query(`insert into invitation_legacy_identities(invitation_id, legacy_identity_id)
+    select i.id, l.id from invitations i, legacy_identities l where i.email = 'm16-dan@example.test' and l.legacy_name = 'M16 Imported Name'`)
+  await db.query("insert into auth.users(id, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data) values ($1, 'm16-dan@example.test', now(), '{\"provider\":\"email\"}', $2)",
+    [DAN, JSON.stringify({ invite_token: 'm16-dan' })])
+  const claimed = await member(DAN, () => one('select public.claim_my_legacy_identities() r'))
+  ok('the account claims its imported identity', claimed.r?.status === 'ok' && (await one("select user_id u from legacy_identities where legacy_name = 'M16 Imported Name'")).u === DAN, JSON.stringify(claimed.r))
+  ok('and is still never offered: no preference row, no claim time',
+    (await one('select count(*)::int c from public.member_preferences where user_id = $1', [DAN])).c === 0 && await stored(DAN) === null)
+  ok('only an explicit introduction claim sets it, once', await claim(DAN) === true && (await stored(DAN)) instanceof Date && await claim(DAN) === false)
 
   // -- Nothing can clear or move a claim -------------------------------------------------------------------------------
   const clear = await failure(() => member(ALEX, () => q('update public.member_preferences set introduction_claimed_at = null')))

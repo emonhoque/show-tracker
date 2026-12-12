@@ -1,0 +1,364 @@
+// Bundle 7B (WP-A, WP-B): the poster and merchandise upload contract. Payload budget, browser-side error handling,
+// the two upload routes (size, 413, unauthorized, month-prefixed names) and the Blob pathname convention with its
+// compatibility with legacy flat objects. Synthetic data only; the Blob store is a test double and nothing reaches a network.
+// The real image-processing path (decode, orientation, transparency, re-encode) needs a browser: see
+// .local/phase-9/bundle7/7b-corrections/VERIFICATION-RECORD.md for the Chromium run that exercises it.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import test from 'node:test'
+import { stubResolution } from '../helpers/app/tsx-loader.mjs'
+import '../helpers/app/load-app-typescript.mjs'
+
+process.env.BLOB_READ_WRITE_TOKEN = 'vercel_blob_rw_DOROSDSTV5IFOEVU_fixturesecret123'
+const root = new URL('../../', import.meta.url)
+globalThis.uploadTest = { user: { id: '20000000-0000-4000-8000-000000000002' }, puts: [] }
+registerHooks({
+  resolve(specifier, context, next) {
+    const stubbed = stubResolution({
+      '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.uploadTest.user })',
+      '@vercel/blob': 'export const put = async (path, body, options) => globalThis.uploadTest.put(path, body, options)',
+      'server-only': '',
+    }, specifier)
+    if (stubbed) return stubbed
+    return next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
+  },
+})
+
+const trustedHost = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/'
+globalThis.uploadTest.put = async (path, body, options) => { globalThis.uploadTest.puts.push({ path, size: body.size, options }); return { url: trustedHost + path } }
+
+const limits = await import('../../lib/image-limits.ts')
+const paths = await import('../../lib/blob-paths.ts')
+const client = await import('../../lib/image-upload-client.ts')
+const blobStore = await import('../../lib/blob-store.ts')
+const contract = await import('../../lib/show-import/contract.ts')
+const { POST: uploadPoster } = await import('../../app/api/upload-poster/route.ts')
+const { POST: uploadMerch } = await import('../../app/api/upload-merch-image/route.ts')
+
+const pngHead = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13])
+const sized = (bytes, head = pngHead) => Buffer.concat([head, Buffer.alloc(Math.max(0, bytes - head.length))])
+const file = (bytes, type = 'image/png', name = 'a.png') => new File([bytes], name, { type })
+const form = (body, extraHeaders = {}) => {
+  const data = new FormData()
+  if (body) data.set('file', body)
+  return new Request('http://localhost/api/upload', { method: 'POST', body: data, headers: extraHeaders })
+}
+
+// ---- The payload budget -----------------------------------------------------------------------------------------------
+
+test('three limits stay distinct: 10 MiB original, 4,000,000-byte processed image, 4.5 MB platform body', () => {
+  assert.equal(limits.MAX_ORIGINAL_IMAGE_BYTES, 10 * 1024 * 1024)
+  assert.equal(limits.MAX_UPLOAD_IMAGE_BYTES, 4_000_000)
+  assert.equal(limits.PLATFORM_REQUEST_BODY_BYTES, 4_500_000)
+  assert.ok(limits.MAX_UPLOAD_IMAGE_BYTES <= 4 * 1024 * 1024, 'at most 4 MB, as the assignment requires')
+  // The biggest request a route accepts (file plus multipart envelope) still fits the platform's complete body limit,
+  // under the smaller (decimal) reading of "4.5 MB".
+  assert.ok(limits.MAX_UPLOAD_REQUEST_BYTES < limits.PLATFORM_REQUEST_BODY_BYTES)
+  assert.ok(limits.MAX_UPLOAD_IMAGE_BYTES < limits.MAX_ORIGINAL_IMAGE_BYTES)
+})
+
+test('Bulk Import uses the same processed-image budget and pixel bounds', () => {
+  assert.equal(contract.IMPORT_LIMITS.uploadBytes, limits.MAX_UPLOAD_IMAGE_BYTES)
+  assert.equal(contract.IMPORT_LIMITS.imageSide, limits.MAX_IMAGE_SIDE)
+  assert.equal(contract.IMPORT_LIMITS.imagePixels, limits.MAX_IMAGE_PIXELS)
+})
+
+// ---- Blob pathnames (WP-B) --------------------------------------------------------------------------------------------
+
+test('new names are <prefix>/YYYY/MM/<unique> using the UPLOAD time in UTC, across month, year, leap and zone boundaries', () => {
+  const cases = [
+    ['2026-12-11T12:00:00Z', '2026/12'],
+    ['2026-12-31T23:59:59.999Z', '2026/12'],
+    ['2027-01-01T00:00:00.000Z', '2027/01'],
+    ['2026-12-31T19:30:00-05:00', '2027/01'], // 00:30 UTC on 1 January: the UTC clock decides, not the member's zone
+    ['2027-01-01T01:00:00+14:00', '2026/12'], // 11:00 UTC on 31 December
+    ['2028-02-29T23:00:00Z', '2028/02'],
+    ['2028-03-01T00:00:00Z', '2028/03'],
+    ['2026-09-05T00:00:00Z', '2026/09'], // zero padded
+  ]
+  for (const [instant, expected] of cases) {
+    assert.equal(paths.uploadMonthSegment(new Date(instant)), expected, instant)
+    for (const [kind, prefix] of [['poster', 'posters'], ['merch', 'merch']]) {
+      const name = paths.newUploadPath(kind, 'jpg', new Date(instant), () => 0.123456789)
+      assert.equal(name, `${prefix}/${expected}/${new Date(instant).getTime()}-${(0.123456789).toString(36).substring(2)}.jpg`)
+      assert.deepEqual(paths.parseUploadPath(name), { kind, layout: 'nested' })
+    }
+  }
+})
+
+test('names stay unique and poster and merchandise follow one convention', () => {
+  const at = new Date('2026-12-11T12:00:00Z')
+  const names = new Set()
+  for (let i = 0; i < 500; i++) for (const kind of ['poster', 'merch']) names.add(paths.newUploadPath(kind, 'png', at))
+  assert.equal(names.size, 1000, 'same millisecond, same month: the random part keeps every name distinct')
+  const shape = (name) => name.replace(/^[a-z]+/, 'X').replace(/\d+-[a-z0-9]+/, 'N')
+  assert.equal(shape(paths.newUploadPath('poster', 'webp', at)), shape(paths.newUploadPath('merch', 'webp', at)))
+  assert.notEqual(paths.newUploadPath('poster', 'png', at, () => 0.5), paths.newUploadPath('poster', 'png', new Date(at.getTime() + 1), () => 0.5))
+})
+
+test('legacy flat names and new nested names are both recognised; avatars, imports and anything odd are not', () => {
+  assert.deepEqual(paths.parseUploadPath('posters/1733900000000-abc123.png'), { kind: 'poster', layout: 'legacy' })
+  assert.deepEqual(paths.parseUploadPath('/merch/1733900000000-abc123.webp'), { kind: 'merch', layout: 'legacy' })
+  assert.deepEqual(paths.parseUploadPath('posters/2026/12/1733900000000-abc123.jpg'), { kind: 'poster', layout: 'nested' })
+  assert.deepEqual(paths.parseUploadPath('merch/2027/01/1733900000000-abc123.png'), { kind: 'merch', layout: 'nested' })
+  for (const odd of [
+    'posters/import-3f2a6a0e-0000-4000-8000-000000000000-0123456789abcdef.png', // Bulk Import objects keep their own flat convention
+    `avatars/${'a'.repeat(64)}/3f2a6a0e-0000-4000-8000-000000000000.webp`,
+    'posters/2026/13/1-a.png', 'posters/2026/00/1-a.png', 'posters/26/12/1-a.png', 'posters/2026/12/extra/1-a.png',
+    'posters/../merch/1-a.png', 'posters//1-a.png', 'other/2026/12/1-a.png', 'posters/2026/12/1-a.gif', 'posters/2026/12/1-a.png?x=1',
+  ]) assert.equal(paths.parseUploadPath(odd), null, odd)
+})
+
+test('stored URLs in either layout pass every read-side check (host-only trust)', () => {
+  for (const pathname of ['posters/1733900000000-abc123.png', 'posters/2026/12/1733900000000-abc123.png', 'merch/2026/12/1733900000000-abc123.jpg']) {
+    assert.equal(blobStore.isTrustedBlobUrl(trustedHost + pathname), true, pathname)
+  }
+  assert.equal(blobStore.isTrustedBlobUrl('https://someoneelse.public.blob.vercel-storage.com/posters/2026/12/1-a.png'), false)
+  assert.equal(blobStore.isTrustedBlobUrl(trustedHost + 'posters/2026/12/a b.png'), false)
+})
+
+// ---- The routes -------------------------------------------------------------------------------------------------------
+
+test('both routes store under the upload month, never overwrite, and keep the existing validation', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-31T23:59:59.500Z') })
+  for (const [route, prefix] of [[uploadPoster, 'posters'], [uploadMerch, 'merch']]) {
+    globalThis.uploadTest.puts.length = 0
+    const response = await route(form(file(sized(2048), 'image/png', 'evil.png/../../x')))
+    assert.equal(response.status, 200)
+    const [{ path, options }] = globalThis.uploadTest.puts
+    assert.match(path, new RegExp(`^${prefix}/2026/12/\\d+-[a-z0-9]+\\.png$`))
+    assert.equal(options.allowOverwrite, false)
+    assert.equal(options.access, 'public')
+    const body = await response.json()
+    assert.deepEqual(body, { url: trustedHost + path, filename: path })
+
+    t.mock.timers.setTime(new Date('2027-01-01T00:00:00.000Z').getTime())
+    globalThis.uploadTest.puts.length = 0
+    await route(form(file(sized(2048), 'image/png')))
+    assert.match(globalThis.uploadTest.puts[0].path, new RegExp(`^${prefix}/2027/01/`))
+    t.mock.timers.setTime(new Date('2026-12-31T23:59:59.500Z').getTime())
+  }
+  // Validation is unchanged and refuses before any Blob call.
+  globalThis.uploadTest.puts.length = 0
+  for (const route of [uploadPoster, uploadMerch]) {
+    assert.equal((await route(form(file(sized(100), 'image/svg+xml', 'a.svg')))).status, 400)
+    assert.equal((await route(form(file(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), 'image/png')))).status, 400)
+    assert.equal((await route(form(file(sized(100), 'image/jpeg')))).status, 400) // PNG bytes declared as JPEG
+    assert.equal((await route(form(null))).status, 400)
+  }
+  assert.deepEqual(globalThis.uploadTest.puts, [])
+})
+
+test('the processed-image limit is enforced on the server: 4,000,000 bytes pass, one more is a clear 413, and nothing is stored', async () => {
+  globalThis.uploadTest.puts.length = 0
+  for (const route of [uploadPoster, uploadMerch]) {
+    assert.equal((await route(form(file(sized(limits.MAX_UPLOAD_IMAGE_BYTES))))).status, 200)
+    globalThis.uploadTest.puts.length = 0
+    const tooBig = await route(form(file(sized(limits.MAX_UPLOAD_IMAGE_BYTES + 1))))
+    assert.equal(tooBig.status, 413)
+    assert.equal((await tooBig.json()).error, limits.UPLOAD_SERVER_MESSAGES.tooLarge)
+    // An old 6 MB request that somehow reaches the route is refused the same way.
+    assert.equal((await route(form(file(sized(6_000_000))))).status, 413)
+    assert.deepEqual(globalThis.uploadTest.puts, [])
+  }
+})
+
+test('an oversized request is refused from Content-Length before its body is read', async () => {
+  let read = false
+  const request = {
+    headers: new Headers({ 'content-length': String(limits.MAX_UPLOAD_REQUEST_BYTES + 1) }),
+    formData: async () => { read = true; return new FormData() },
+  }
+  for (const route of [uploadPoster, uploadMerch]) {
+    const response = await route(request)
+    assert.equal(response.status, 413)
+    assert.equal((await response.json()).error, limits.UPLOAD_SERVER_MESSAGES.tooLarge)
+  }
+  assert.equal(read, false)
+})
+
+test('an unreadable body is a friendly 413, and a signed-out caller is refused before anything is read or stored', async () => {
+  const unreadable = { headers: new Headers(), formData: async () => { throw new TypeError('body size limit exceeded') } }
+  for (const route of [uploadPoster, uploadMerch]) {
+    const response = await route(unreadable)
+    assert.equal(response.status, 413)
+    assert.doesNotMatch(JSON.stringify(await response.json()), /TypeError|limit exceeded/)
+  }
+  const user = globalThis.uploadTest.user
+  globalThis.uploadTest.user = null
+  try {
+    globalThis.uploadTest.puts.length = 0
+    let read = false
+    for (const route of [uploadPoster, uploadMerch]) {
+      const response = await route({ headers: new Headers(), formData: async () => { read = true; return new FormData() } })
+      assert.equal(response.status, 401)
+      assert.equal((await response.json()).error, 'Unauthorized')
+      assert.equal((await route(form(file(sized(100))))).status, 401)
+    }
+    assert.equal(read, false)
+    assert.deepEqual(globalThis.uploadTest.puts, [])
+  } finally {
+    globalThis.uploadTest.user = user
+  }
+})
+
+test('a Blob failure is a generic 500 and the route never leaks the exception', async () => {
+  const put = globalThis.uploadTest.put
+  globalThis.uploadTest.put = async () => { throw new Error('vercel blob: token abc secret-looking detail') }
+  const quiet = console.error
+  console.error = () => {}
+  try {
+    for (const route of [uploadPoster, uploadMerch]) {
+      const response = await route(form(file(sized(100))))
+      assert.equal(response.status, 500)
+      assert.doesNotMatch(JSON.stringify(await response.json()), /token|secret|vercel/i)
+    }
+  } finally {
+    console.error = quiet
+    globalThis.uploadTest.put = put
+  }
+})
+
+// ---- The browser-side workflow: messages and responses ---------------------------------------------------------------------
+
+const UNSAFE = /json|unexpected token|syntax|<\/?html|<!doctype|stack|at \w+ \(|undefined|null|\[object|request en/i
+const respond = (body, init = {}) => async () => new Response(body, init)
+
+test('selection checks: supported type and the 10 MB original limit, with plain messages', () => {
+  assert.equal(client.checkPickedImage({ type: 'image/jpeg', size: limits.MAX_ORIGINAL_IMAGE_BYTES }), null)
+  assert.equal(client.checkPickedImage({ type: 'image/webp', size: 1 }), null)
+  assert.match(client.checkPickedImage({ type: 'image/jpeg', size: limits.MAX_ORIGINAL_IMAGE_BYTES + 1 }), /larger than 10 MB/)
+  assert.match(client.checkPickedImage({ type: 'image/gif', size: 10 }), /JPEG, PNG and WebP/)
+  assert.match(client.checkPickedImage({ type: 'application/pdf', size: 10 }), /JPEG, PNG and WebP/)
+})
+
+test('an image within the budget is sent unchanged: the very same File reaches the route', async () => {
+  const original = file(sized(3_000_000), 'image/png')
+  const prepared = await client.prepareImageForUpload(original)
+  assert.equal(prepared.file, original)
+  assert.equal(prepared.processed, false)
+  let sent
+  const url = await client.uploadImage('poster', original, async (route, init) => {
+    sent = { route, body: init.body, method: init.method }
+    return Response.json({ url: trustedHost + 'posters/2026/12/1-a.png', filename: 'posters/2026/12/1-a.png' })
+  })
+  assert.equal(url, trustedHost + 'posters/2026/12/1-a.png')
+  assert.deepEqual([sent.route, sent.method], ['/api/upload-poster', 'POST'])
+  assert.equal(sent.body.get('file').size, 3_000_000)
+  await client.uploadImage('merch', original, async (route) => { sent = { route }; return Response.json({ url }) })
+  assert.equal(sent.route, '/api/upload-merch-image')
+})
+
+test('selection problems are refused before any request; a larger image outside a browser fails with a friendly message', async () => {
+  let requests = 0
+  const send = async () => { requests++; return Response.json({ url: trustedHost + 'a.png' }) }
+  for (const [input, code] of [
+    [file(sized(100), 'image/gif'), 'unsupported-type'],
+    [file(sized(limits.MAX_ORIGINAL_IMAGE_BYTES + 1)), 'original-too-large'],
+    [file(sized(5_000_000)), 'processing-failed'], // no canvas here: the real path is run in a browser
+  ]) {
+    await assert.rejects(client.uploadImage('poster', input, send), (error) => {
+      assert.equal(error.name, 'ImageUploadError')
+      assert.equal(error.code, code)
+      assert.doesNotMatch(error.message, UNSAFE)
+      return true
+    })
+  }
+  assert.equal(requests, 0)
+})
+
+test('an unexpected exception while preparing an image is replaced by a fixed message, never shown', async () => {
+  const hostile = { type: 'image/png', get size() { throw new RangeError('Offset is outside the bounds of the DataView (internal)') } }
+  await assert.rejects(client.uploadImage('poster', hostile, async () => Response.json({ url: trustedHost + 'a.png' })), (error) => {
+    assert.equal(error.name, 'ImageUploadError')
+    assert.equal(error.code, 'processing-failed')
+    assert.doesNotMatch(error.message, /offset|bounds|dataview|internal/i)
+    return true
+  })
+})
+
+test('every failed response becomes a short, safe message: no JSON error, HTML, stack or server text', async () => {
+  const small = file(sized(2048))
+  const expectations = [
+    // The hosting platform's own 413 is plain text or HTML, not JSON.
+    ['plain-text 413', respond('Request Entity Too Large', { status: 413, headers: { 'content-type': 'text/plain' } }), 'too-large'],
+    ['html 413', respond('<html><body>413 Request Entity Too Large</body></html>', { status: 413, headers: { 'content-type': 'text/html' } }), 'too-large'],
+    ['empty 413', respond(null, { status: 413 }), 'too-large'],
+    ['401', respond('{"error":"Unauthorized"}', { status: 401 }), 'unauthorized'],
+    ['401 html', respond('<html>login</html>', { status: 401 }), 'unauthorized'],
+    ['403', respond('Forbidden', { status: 403 }), 'forbidden'],
+    ['429', respond('Too Many Requests', { status: 429 }), 'rate-limited'],
+    ['500 with a stack', respond('Error: boom\n    at handler (/var/task/x.js:1:1)', { status: 500 }), 'server'],
+    ['502 html', respond('<html>Bad Gateway</html>', { status: 502 }), 'server'],
+    ['503 json', respond('{"error":"Uploads are unavailable right now"}', { status: 503 }), 'server'],
+    ['504', respond('', { status: 504 }), 'server'],
+    ['400 with an unknown server text', respond('{"error":"ECONNRESET at 10.0.0.1 token=abc"}', { status: 400 }), 'rejected'],
+    ['400 html', respond('<html>Bad Request</html>', { status: 400 }), 'rejected'],
+    ['200 html', respond('<html><body>Sign in</body></html>', { status: 200 }), 'bad-reply'],
+    ['200 malformed json', respond('{"url": ', { status: 200 }), 'bad-reply'],
+    ['200 empty', respond('', { status: 200 }), 'bad-reply'],
+    ['200 json without a url', respond('{"ok":true}', { status: 200 }), 'bad-reply'],
+    ['200 json array', respond('[1,2]', { status: 200 }), 'bad-reply'],
+    ['200 url that is not text', respond('{"url":42}', { status: 200 }), 'bad-reply'],
+    ['200 url outside the store', respond('{"url":"https://evil.example/x.png"}', { status: 200 }), 'bad-reply'],
+    ['200 javascript url', respond('{"url":"javascript:alert(1)"}', { status: 200 }), 'bad-reply'],
+    ['network failure', async () => { throw new TypeError('Failed to fetch') }, 'network'],
+    ['interrupted body', async () => ({ ok: true, status: 200, text: async () => { throw new TypeError('terminated') } }), 'bad-reply'],
+  ]
+  const quiet = console.warn
+  console.warn = () => {}
+  try {
+    for (const [label, send, code] of expectations) {
+      await assert.rejects(client.uploadImage('poster', small, send), (error) => {
+        assert.equal(error.name, 'ImageUploadError', label)
+        assert.equal(error.code, code, label)
+        assert.doesNotMatch(error.message, UNSAFE, label)
+        assert.ok(error.message.length > 10 && error.message.length < 120, label)
+        return true
+      })
+    }
+  } finally {
+    console.warn = quiet
+  }
+})
+
+test('the route\'s own validation messages are shown; any other 4xx text is replaced', async () => {
+  const quiet = console.warn
+  console.warn = () => {}
+  try {
+    for (const message of Object.values(limits.UPLOAD_SERVER_MESSAGES)) {
+      await assert.rejects(client.uploadImage('poster', file(sized(2048)), respond(JSON.stringify({ error: message }), { status: 400 })), { message })
+    }
+    await assert.rejects(client.uploadImage('poster', file(sized(2048)), respond(JSON.stringify({ error: 'Invalid file type. Only JPEG, PNG, and WebP images are allowed. (internal 0xdead)' }), { status: 400 })),
+      { code: 'rejected', message: 'That image could not be uploaded. Try a different image.' })
+  } finally {
+    console.warn = quiet
+  }
+})
+
+test('the diagnostics for a failure carry only the status and a code: no URL, body or token', async () => {
+  const seen = []
+  const warn = console.warn
+  console.warn = (...args) => seen.push(args)
+  try {
+    await assert.rejects(client.uploadImage('poster', file(sized(2048)), respond('secret-body https://signed.example/?sig=abc', { status: 500 })))
+  } finally {
+    console.warn = warn
+  }
+  assert.deepEqual(seen, [['Image upload refused', { status: 500, code: 'server' }]])
+})
+
+// ---- Callers -------------------------------------------------------------------------------------------------------------
+
+test('every poster and merchandise dialog uses the shared upload; none keeps its own fetch, size limit or JSON parsing of the upload', () => {
+  const dialogs = ['AddShowModal', 'EditShowModal', 'EntityDialogs', 'SeriesDialog', 'AddMerchModal', 'EditMerchModal']
+  for (const name of dialogs) {
+    const source = readFileSync(new URL(`components/${name}.tsx`, root), 'utf8')
+    assert.match(source, /from '@\/lib\/image-upload-client'/, name)
+    assert.doesNotMatch(source, /\/api\/upload-(?:poster|merch-image)/, `${name} must not call the upload routes itself`)
+    assert.doesNotMatch(source, /10 \* 1024 \* 1024|max 10MB|under 10MB/, `${name} must not carry its own size limit`)
+  }
+  // Bulk Import has its own database-pinned pipeline and shares the budget through its contract.
+  assert.match(readFileSync(new URL('lib/show-import/contract.ts', root), 'utf8'), /uploadBytes: MAX_UPLOAD_IMAGE_BYTES/)
+})

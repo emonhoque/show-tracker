@@ -15,6 +15,8 @@ import { ShowArtistsManager } from '@/components/ShowArtistsManager'
 import { VenueField } from '@/components/VenueField'
 import { TicketProviderField } from '@/components/TicketProviderField'
 import { SeriesField } from '@/components/SeriesField'
+import { UPLOAD_HINT } from '@/lib/image-limits'
+import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
 import { needsSameActAnswer } from '@/lib/entities'
 
 interface EditShowModalProps {
@@ -153,22 +155,11 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       let posterUrl = formData.poster_url
       if (selectedFile) {
         setUploading(true)
-        const uploadFormData = new FormData()
-        uploadFormData.append('file', selectedFile)
-        
-        const uploadResponse = await fetch('/api/upload-poster', {
-          method: 'POST',
-          body: uploadFormData
-        })
-        
-        if (!uploadResponse.ok) {
-          const errorData = await uploadResponse.json()
-          throw new Error(errorData.error || 'Could not upload poster')
+        try {
+          posterUrl = await uploadImage('poster', selectedFile)
+        } finally {
+          setUploading(false)
         }
-        
-        const uploadData = await uploadResponse.json()
-        posterUrl = uploadData.url
-        setUploading(false)
       }
 
       const { ticket_url, ticket_provider, poster_url, ...otherFields } = formData
@@ -190,7 +181,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       })
 
       if (!response.ok) {
-        const errorData = await response.json()
+        const errorData = await response.json().catch(() => ({}))
         if (response.status === 409 && errorData.reason === 'lineup') setLineupConflict(true)
         if (response.status === 409 && errorData.reason === 'details') setDetailsConflict(true)
         throw new Error(errorData.error || 'Could not update show')
@@ -256,28 +247,20 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (file) {
-      // Validate file type
-      const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
-      if (!allowedTypes.includes(file.type)) {
-        setError('Invalid file type. Only JPEG, PNG, and WebP images are allowed.')
-        return
-      }
+    if (file) takeFile(file)
+  }
 
-      // Validate file size (max 10MB)
-      const maxSize = 10 * 1024 * 1024 // 10MB
-      if (file.size > maxSize) {
-        setError('File too large. Maximum size is 10MB.')
-        return
-      }
-
-      setSelectedFile(file)
-      setError('')
-      
-      // Create preview URL
-      const url = URL.createObjectURL(file)
-      setPreviewUrl(url)
+  /** Accepts a chosen or dropped image: type and the original-size limit only; resizing happens when the form is saved. */
+  const takeFile = (file: File) => {
+    const problem = checkPickedImage(file)
+    if (problem) {
+      setError(problem)
+      return
     }
+    if (previewUrl?.startsWith('blob:')) URL.revokeObjectURL(previewUrl)
+    setSelectedFile(file)
+    setError('')
+    setPreviewUrl(URL.createObjectURL(file))
   }
 
   const removeFile = () => {
@@ -312,28 +295,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     const files = e.dataTransfer.files
     if (files && files.length > 0) {
       const file = files[0]
-      if (file) {
-        // Validate file type
-        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
-        if (!allowedTypes.includes(file.type)) {
-          setError('Invalid file type. Only JPEG, PNG, and WebP images are allowed.')
-          return
-        }
-
-        // Validate file size (max 10MB)
-        const maxSize = 10 * 1024 * 1024 // 10MB
-        if (file.size > maxSize) {
-          setError('File too large. Maximum size is 10MB.')
-          return
-        }
-
-        setSelectedFile(file)
-        setError('')
-        
-        // Create preview URL
-        const url = URL.createObjectURL(file)
-        setPreviewUrl(url)
-      }
+      if (file) takeFile(file)
     }
   }
 
@@ -470,7 +432,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
                     id="poster-upload-edit"
                     replaceLabel="Drop to replace poster"
                     label="Poster"
-                    hint="JPEG, PNG, WebP (max 10MB)"
+                    hint={UPLOAD_HINT}
                     previewUrl={previewUrl}
                     hasImage={Boolean(selectedFile || previewUrl)}
                     onSelect={handleFileSelect}

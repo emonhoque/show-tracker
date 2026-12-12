@@ -7,6 +7,7 @@
 // NOT contract errors: the review reports them per show so the administrator can correct them.
 import { z } from 'zod'
 import { TICKET_PROVIDERS } from '@/lib/ticket-providers'
+import { MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, MAX_UPLOAD_IMAGE_BYTES } from '@/lib/image-limits'
 
 export const IMPORT_SCHEMA_VERSION = 1
 export const MANIFEST_FILENAME = 'shows.json'
@@ -35,10 +36,10 @@ export const IMPORT_LIMITS = {
   lineup: 50,
   reviewFlags: 10,
   /** Poster pixel bounds (either side, and in total). */
-  imageSide: 10_000,
-  imagePixels: 50_000_000,
-  /** One poster upload request: below Vercel's 4.5 MB function request limit. Larger posters are scaled down first. */
-  uploadBytes: 4_000_000,
+  imageSide: MAX_IMAGE_SIDE,
+  imagePixels: MAX_IMAGE_PIXELS,
+  /** One poster upload request: the shared processed-image budget (lib/image-limits.ts), below Vercel's 4.5 MB function request limit. Larger posters are scaled down first. */
+  uploadBytes: MAX_UPLOAD_IMAGE_BYTES,
   /** The longest side of a stored poster. */
   storedEdge: 4096,
 } as const

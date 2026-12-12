@@ -1759,13 +1759,13 @@ test('uploads are validated, never overwrite, fail closed for an untrusted token
   const quiet = console.error
   console.error = () => {}
   try {
-    // Valid uploads: unique names in the existing directories, extension from the type, no overwrite.
+    // Valid uploads: unique names in the existing directories under the upload's UTC year and month (Bundle 7B), extension from the type, no overwrite.
     for (const [route, dir] of [[uploadPoster, 'posters/'], [uploadMerch, 'merch/']]) {
       calls.length = 0
       const response = await route(form(png, 'image/png', 'evil.png/../../x'))
       assert.equal(response.status, 200)
       const [[, path, options]] = calls
-      assert.match(path, new RegExp('^' + dir + '\\d+-[a-z0-9]+\\.png$'))
+      assert.match(path, new RegExp('^' + dir + '\\d{4}/(?:0[1-9]|1[0-2])/\\d+-[a-z0-9]+\\.png$'))
       assert.equal(options.allowOverwrite, false)
       assert.equal(options.token, goodToken)
       assert.equal(options.access, 'public')
@@ -1812,6 +1812,8 @@ test('uploads are validated, never overwrite, fail closed for an untrusted token
     await deleteOwnedBlob(trustedHost + prefix + 'not-a-uuid.webp', userId)
     await deleteOwnedBlob(trustedHost + 'posters/1-abc.png', userId) // a poster, an existing artwork URL
     await deleteOwnedBlob(trustedHost + 'merch/1-abc.png', userId)
+    await deleteOwnedBlob(trustedHost + 'posters/2026/12/1-abc.png', userId) // the new month-prefixed layout is protected the same way
+    await deleteOwnedBlob(trustedHost + 'merch/2026/12/1-abc.png', userId)
     await deleteOwnedBlob(trustedHost + prefix + show + '.webp?x=1', userId)
     assert.deepEqual(calls, [])
     const own = trustedHost + prefix + show + '.webp'

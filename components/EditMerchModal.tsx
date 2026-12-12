@@ -20,11 +20,10 @@ import {
 import { MERCH_CATEGORIES, PURCHASE_SOURCES, parsePriceToMinor } from '@/lib/merch'
 import { MerchItem, Show } from '@/lib/types'
 import './merch.css'
+import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
 import { X, Upload, Star, Sparkles, Palette } from 'lucide-react'
 
 const MAX_IMAGES = 5
-const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
-const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
 
 interface EditMerchModalProps {
   open: boolean
@@ -183,12 +182,9 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
 
     const validFiles: File[] = []
     for (const file of files.slice(0, remaining)) {
-      if (!ALLOWED_TYPES.includes(file.type)) {
-        setError('Only JPEG, PNG, and WebP images are allowed.')
-        continue
-      }
-      if (file.size > MAX_FILE_SIZE) {
-        setError('Each image must be under 10MB.')
+      const problem = checkPickedImage(file)
+      if (problem) {
+        setError(problem)
         continue
       }
       validFiles.push(file)
@@ -214,17 +210,8 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
 
   const uploadNewImages = async (): Promise<string[]> => {
     const urls: string[] = []
-    for (const file of newImageFiles) {
-      const fd = new FormData()
-      fd.append('file', file)
-      const res = await fetch('/api/upload-merch-image', { method: 'POST', body: fd })
-      if (!res.ok) {
-        const data = await res.json()
-        throw new Error(data.error || 'Could not upload image')
-      }
-      const data = await res.json()
-      urls.push(data.url)
-    }
+    // One at a time: each image is resized in the browser first, so processing never runs in parallel.
+    for (const file of newImageFiles) urls.push(await uploadImage('merch', file))
     return urls
   }
 
@@ -302,7 +289,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
       })
 
       if (!res.ok) {
-        const data = await res.json()
+        const data = await res.json().catch(() => ({}))
         throw new Error(data.error || 'Could not update item')
       }
 
