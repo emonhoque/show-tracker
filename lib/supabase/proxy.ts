@@ -3,6 +3,7 @@ import { createServerClient } from '@supabase/ssr'
 import { getSupabasePublicEnv } from './env'
 import { assertV2SupabaseEnv } from './project-guard'
 import { isGuestOnlyRequest, isPublicPath, isUiKitPath } from './public-paths'
+import { sessionCookieOptions } from './session-cookie'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { appearanceCookie, appearanceCookieName, parseAppearanceCookie } from '@/lib/theme-registry'
@@ -31,7 +32,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   let response = NextResponse.next({ request })
 
   const supabase = createServerClient(url, publishableKey, {
-    cookieOptions: { httpOnly: true },
+    cookieOptions: sessionCookieOptions(),
     cookies: {
       getAll() {
         return request.cookies.getAll()

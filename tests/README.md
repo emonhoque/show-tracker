@@ -43,7 +43,7 @@ directories changed (WP-01, DEC-336).
 tests/
   README.md                          this guide
   achievements/    (2)               catalogue, eligibility rules, presentation; the retrospective-versus-live award rule (DEC-362)
-  auth/            (2)               link sessions are not sign-ins: the session-kind rule (TypeScript and SQL parity) and the recovery boundary guards (AUTH-D01 to D05)
+  auth/            (3)               link sessions are not sign-ins: the session-kind rule (TypeScript and SQL parity) and the recovery boundary guards (AUTH-D01 to D05); the session cookie attributes (Secure, HttpOnly, SameSite) on every write, chunk, refresh and removal (session-cookie, SEC-033)
   administration/  (3)               audit log route, Bulk Import (package, review, routes, paste)
   community/       (3)               member routes and RSVPs, artist/venue identities and profiles, the introduction
   import/          (7)               the V1 historical import pipeline (WP-10) on a synthetic snapshot and a PGlite copy of the schema; the Bundle 2 reconciliation; session safety (a transaction never moves to another session; confirmed, rejected and uncertain COMMIT; DEC-363); the exit-code contract of the real command (a genuinely rejected COMMIT, interruptions, rollback baseline, attempt-level attribution, rollback check on a failure)

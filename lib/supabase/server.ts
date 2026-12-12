@@ -5,6 +5,7 @@ import type { User } from '@supabase/supabase-js'
 import { getSupabasePublicEnv } from './env'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { assertV2SupabaseEnv } from './project-guard'
+import { sessionCookieOptions } from './session-cookie'
 
 /**
  * Per-request Supabase client acting as the signed-in user.
@@ -17,7 +18,7 @@ export async function createSupabaseServerClient() {
   const { url, publishableKey } = getSupabasePublicEnv()
 
   return createServerClient(url, publishableKey, {
-    cookieOptions: { httpOnly: true },
+    cookieOptions: sessionCookieOptions(),
     cookies: {
       getAll() {
         return cookieStore.getAll()
