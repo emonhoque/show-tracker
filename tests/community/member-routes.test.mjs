@@ -122,7 +122,8 @@ const { getGoogleAvatar } = await import('../../lib/auth/google-avatar.ts')
 const { profileSetupDestination } = await import('../../lib/auth/onboarding.ts')
 const { GET: confirmEmail } = await import('../../app/auth/confirm/route.ts')
 const { GET: callback } = await import('../../app/auth/callback/route.ts')
-const { login, signOut, signup, startOAuth, forgotPassword } = await import('../../app/auth/actions.ts')
+const { login, signOut, signup, startOAuth, forgotPassword, resetPassword } = await import('../../app/auth/actions.ts')
+const { MIN_PASSWORD_LENGTH, newPasswordSchema } = await import('../../lib/auth/password-policy.ts')
 const { saveRegistrationMode, loadMembersForSearch } = await import('../../app/my-profile/settings/registration/actions.ts')
 const { matchesSearch } = await import('../../lib/search.ts')
 const preferences = await import('../../app/api/profile/preferences/route.ts')
@@ -1287,6 +1288,47 @@ test('email signup follows the current mode and handles a policy change during s
   lookupError = { code: 'fixture_outage' }
   assert.match(await signup('', form), /temporarily unavailable/)
   assert.equal(authCalls.length, 4)
+})
+
+// DEC-390: a new or changed password needs 12 characters, the hosted Auth minimum; sign-in accepts any existing password.
+test('new passwords need 12 characters at registration and reset; sign-in still accepts a shorter existing password', async () => {
+  const session = globalThis.routeTestSession
+  const ofLength = (n) => 'p'.repeat(n)
+  assert.equal(MIN_PASSWORD_LENGTH, 12)
+  for (let n = 8; n <= 11; n++) assert.equal(newPasswordSchema.safeParse(ofLength(n)).success, false, `${n} characters`)
+  for (const n of [12, 13, 72]) assert.equal(newPasswordSchema.safeParse(ofLength(n)).success, true, `${n} characters`)
+
+  const signUps = []
+  session.supabase = {
+    rpc: async () => ({ data: 'open', error: null }),
+    auth: { signUp: async (data) => { signUps.push(data.password); return { error: null } } },
+  }
+  const signupForm = (password) => { const f = new FormData(); f.set('email', 'new@example.test'); f.set('password', password); return f }
+  for (let n = 8; n <= 11; n++) assert.match(await signup('', signupForm(ofLength(n))), /at least 12 characters/, `${n} characters`)
+  assert.deepEqual(signUps, [], 'a short password never reaches Auth')
+  await assert.rejects(signup('', signupForm(ofLength(12))), { message: '/auth/verify-email' })
+  assert.deepEqual(signUps, [ofLength(12)])
+
+  const updates = []
+  globalThis.routeTestLink = { recovery: { supabase: { auth: { updateUser: async (data) => { updates.push(data.password); return { error: null } } } }, user: { id: member } } }
+  const resetForm = (password) => { const f = new FormData(); f.set('password', password); f.set('confirmation', password); return f }
+  for (let n = 8; n <= 11; n++) assert.match(await resetPassword('', resetForm(ofLength(n))), /at least 12 characters/, `${n} characters`)
+  assert.deepEqual(updates, [], 'a short password never reaches Auth')
+  await assert.rejects(resetPassword('', resetForm(ofLength(12))), { message: '/auth/login?notice=password_updated' })
+  assert.deepEqual(updates, [ofLength(12)])
+
+  const signIns = []
+  const user = { id: member, email: 'member@example.test', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: { profile_setup_complete: true } }
+  session.supabase = {
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
+    auth: { signInWithPassword: async ({ password }) => { signIns.push(password); return { data: { user }, error: null } } },
+  }
+  const loginForm = new FormData()
+  loginForm.set('email', 'member@example.test')
+  loginForm.set('password', ofLength(8))
+  loginForm.set('next', '/my-profile')
+  await assert.rejects(login('', loginForm), { message: '/my-profile' })
+  assert.deepEqual(signIns, [ofLength(8)], 'an 8-character password set under the earlier rule still signs in')
 })
 
 test('password and both OAuth providers keep existing sessions and recovery across all registration modes', async () => {

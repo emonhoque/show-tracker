@@ -36,4 +36,5 @@ It is not part of `npm test`, because it needs Docker. Results are written to `.
 Pulled images stay in the Docker image cache; `docker rmi` them if you want the space back.
 
 `config.toml` is the stack's configuration: email confirmation on, the hook bound to
-`pg-functions://postgres/public/hook_before_user_created`, relaxed rate limits. It contains no secrets.
+`pg-functions://postgres/public/hook_before_user_created`, a 12-character password minimum (the hosted value and the
+application's rule, `lib/auth/password-policy.ts`), relaxed rate limits. It contains no secrets.

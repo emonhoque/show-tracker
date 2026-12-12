@@ -7,6 +7,7 @@ import { createSupabaseServerClient, getAuthenticatedUser } from '@/lib/supabase
 import { endRecoverySession, getRecoverySession } from '@/lib/supabase/link-session'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
+import { MIN_PASSWORD_LENGTH, newPasswordSchema } from '@/lib/auth/password-policy'
 import { profileSetupDestination } from '@/lib/auth/onboarding'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { getRegistrationMode } from '@/lib/auth/registration.server'
@@ -16,7 +17,6 @@ import { invitationRequired, oauthProviderSchema, oauthProviders, registrationCl
 
 const emailField = z.string().trim().email().max(254)
 const passwordField = z.string().min(1)
-const newPassword = z.string().min(8, 'Use at least 8 characters.')
 const invitationToken = z.string().regex(/^[a-f0-9]{64}$/)
 
 function nextPath(form: FormData) {
@@ -84,9 +84,9 @@ export async function signOut() {
 
 export async function signup(_: string, form: FormData) {
   const email = emailField.safeParse(form.get('email'))
-  const password = newPassword.safeParse(form.get('password'))
+  const password = newPasswordSchema.safeParse(form.get('password'))
   const token = invitationToken.safeParse(form.get('token'))
-  if (!email.success || !password.success) return 'Enter a valid email and a password of at least 8 characters.'
+  if (!email.success || !password.success) return `Enter a valid email and a password of at least ${MIN_PASSWORD_LENGTH} characters.`
   const supabase = await createSupabaseServerClient()
   const mode = await getRegistrationMode(supabase)
   if (!mode) return registrationUnavailable
@@ -137,8 +137,8 @@ export async function forgotPassword(_: string, form: FormData) {
 }
 
 export async function resetPassword(_: string, form: FormData) {
-  const password = newPassword.safeParse(form.get('password'))
-  if (!password.success) return 'Use a password of at least 8 characters.'
+  const password = newPasswordSchema.safeParse(form.get('password'))
+  if (!password.success) return `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`
   if (password.data !== form.get('confirmation')) return 'The passwords do not match.'
   // Only the recovery session (AUTH-D02) may set a password here, never an ordinary signed-in session.
   const { supabase, user } = await getRecoverySession()

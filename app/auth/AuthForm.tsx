@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { OAuthProviderButton } from '@/components/ui/oauth-provider-button'
 import { PasswordInput } from '@/components/ui/password-input'
 import { AuthScreen } from './AuthScreen'
+import { MIN_PASSWORD_LENGTH, passwordRequirement } from '@/lib/auth/password-policy'
 import { registrationClosed, registrationUnavailable, type RegistrationMode } from '@/lib/auth/registration'
 import { cancelRecovery, forgotPassword, login, resetPassword, signup, startOAuth } from './actions'
 
@@ -37,7 +38,7 @@ const modes = {
   },
   reset: {
     title: 'Choose a new password',
-    description: 'Use at least 8 characters for your new password.',
+    description: `Use at least ${MIN_PASSWORD_LENGTH} characters for your new password.`,
     submit: 'Save password',
     pending: 'Saving password…',
     action: resetPassword,
@@ -95,8 +96,8 @@ export function AuthForm({ mode, token, next = '/', notice, success, registratio
             )}
             {mode !== 'forgot' && (
               <div className="grid gap-1">
-                <Field label="Password" required description={mode === 'signup' ? 'At least 8 characters.' : undefined}>
-                  <PasswordInput required name="password" minLength={mode === 'login' ? 1 : 8}
+                <Field label="Password" required description={mode === 'signup' ? passwordRequirement : undefined}>
+                  <PasswordInput required name="password" minLength={mode === 'login' ? 1 : MIN_PASSWORD_LENGTH}
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
                 </Field>
                 {mode === 'login' && (

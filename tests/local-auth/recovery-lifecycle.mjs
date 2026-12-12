@@ -157,12 +157,12 @@ export async function recoveryLifecycle(ctx) {
     asMember.user === null && asRecovery.user?.id === memberId && recoveryAtHome.user === null && !world.sent('/').some((c) => c.name.startsWith('st-recovery')))
   // The rejected password, then the form's own Back control.
   stand(world, '/auth/reset-password')
-  const tooShort = await actions.resetPassword('', form({ password: 'short', confirmation: 'short' }))
+  const tooShort = await actions.resetPassword('', form({ password: 'Eleven-Ch1!', confirmation: 'Eleven-Ch1!' }))
   const mismatch = await actions.resetPassword('', form({ password: 'Different-' + rand(6), confirmation: 'Another-' + rand(6) }))
   const sameAsCurrent = await actions.resetPassword('', form({ password: member.pass, confirmation: member.pass }))
   const sessionBefore = world.session('st-recovery')
-  rec('LR-90f', 'validation failures keep the member on the form with a specific message, the recovery session intact: too short, mismatched, and the same as the current password (what a reused test password produces)',
-    /at least 8/.test(tooShort.toString()) && /do not match/.test(mismatch.toString()) && /different from your current/.test(sameAsCurrent.toString()) && Boolean(sessionBefore?.refresh_token),
+  rec('LR-90f', 'validation failures keep the member on the form with a specific message, the recovery session intact: too short (11 characters; minimum 12, DEC-390), mismatched, and the same as the current password (what a reused test password produces)',
+    /at least 12/.test(tooShort.toString()) && /do not match/.test(mismatch.toString()) && /different from your current/.test(sameAsCurrent.toString()) && Boolean(sessionBefore?.refresh_token),
     JSON.stringify({ tooShort, mismatch, sameAsCurrent }))
   const back = await redirectOf(() => actions.cancelRecovery())
   const afterBack = await request(world, 'GET', '/')
@@ -188,14 +188,15 @@ export async function recoveryLifecycle(ctx) {
 
   // ---- LR-92 completing the reset ---------------------------------------------------------------------------------------------
   stand(world2, '/auth/reset-password')
-  const newPass = password()
+  // Exactly the minimum length (12, DEC-390): accepted by the application and by the Auth server.
+  const newPass = 'R-' + rand(3) + '-a1!'
   const done = await redirectOf(() => actions.resetPassword('', form({ password: newPass, confirmation: newPass })))
   rec('LR-92a', 'a completed reset sends the member to sign in with a confirmation, and creates no ordinary session',
     done.redirect === '/auth/login?notice=password_updated' && !world2.has('sb-') && !world2.has('st-recovery'), `${done.redirect} ${world2.names().join(',') || 'no cookies'}`)
   rec('LR-92b', 'the recovery session is revoked on completion (it would otherwise stay valid after the password change)', !(await refreshWorks(rs.refresh_token)) && (await userAs(rs.access_token)) >= 400)
   const oldFails = await signIn(email, member.pass)
   const newWorks = await signIn(email, newPass)
-  rec('LR-92c', 'the new password signs in as the same account and the old one no longer does', oldFails.status >= 400 && newWorks.status === 200 && newWorks.id === memberId)
+  rec('LR-92c', 'the new 12-character password signs in as the same account and the old one no longer does', oldFails.status >= 400 && newWorks.status === 200 && newWorks.id === memberId)
   const stillGated = await request(world2, 'GET', '/')
   rec('LR-92d', 'after the reset the browser is still not signed in until it signs in', stillGated.gated && /^\/auth\/login/.test(stillGated.location))
   member.pass = newPass

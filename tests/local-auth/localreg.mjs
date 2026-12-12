@@ -449,6 +449,11 @@ const emX = `expired-${rand()}@example.test`, emR = `revoked-${rand()}@example.t
 addInvitation(emX, 'tx', { expired: true }); addInvitation(emR, 'tr', { revoked: true })
 const ex = await signup(emX, password(), 'tx'), rv = await signup(emR, password(), 'tr')
 rec('LR-04', 'Invite only: an expired and a revoked invitation are refused', ex.status >= 400 && rv.status >= 400 && userCount() === before, `${ex.status}/${rv.status}`)
+const emP = `short-pass-${rand()}@example.test`, tokP = 'tok-' + rand(12)
+addInvitation(emP, tokP)
+const shortPass = await signup(emP, 'Eleven-Ch1!', tokP)
+rec('LR-04b', 'a direct signup request with a valid invitation and an 11-character password is refused by the Auth service itself (minimum 12, DEC-390), creates nothing and leaves the invitation unused',
+  shortPass.status >= 400 && /weak|least 12|characters/i.test(message(shortPass)) && userCount() === before && invitation(emP).used_at === null, `${shortPass.status} ${message(shortPass).slice(0, 80)}`)
 
 await clearMail()
 const passA = password()
