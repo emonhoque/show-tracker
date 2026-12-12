@@ -18,6 +18,8 @@ const eslintConfig = defineConfig([
     ".agents/skills/impeccable/scripts/**",
     ".claude/skills/impeccable/scripts/**",
     ".local/**",
+    // The private documentation repository (its own Git history, git-ignored here) may hold archived tooling.
+    "docs/**",
   ]),
 ]);
 

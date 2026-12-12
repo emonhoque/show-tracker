@@ -1,0 +1,4 @@
+# Keep the private documentation repository and the git-ignored assignment workspace out of any Vercel CLI upload
+# (`vercel deploy` from this folder). Git-based deployments never contain them. Added by Bundle 7C (DEC-396).
+/docs
+/.local
