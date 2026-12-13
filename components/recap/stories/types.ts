@@ -117,7 +117,8 @@ export interface StoryRecap {
   totalShows: number
   avgPerMonth: number
   monthlyCounts: number[]
-  busiestMonth: { month: string; count: number; tiedWith: number } | null
+  /** `tiedMonths`: the other months on the same count, in calendar order (FC-048, QA-008). */
+  busiestMonth: { month: string; count: number; tiedWith: number; tiedMonths: string[] } | null
   topVenue: { name: string; city: string | null; count: number; imageUrl: string | null; tiedWith: number } | null
   /** The first entries of the Recap's own order. `tied`: another entry of the full list has the same count. */
   topVenues: Array<{ key: string; name: string; city: string | null; count: number; tied: boolean; imageUrl: string | null }>

@@ -43,7 +43,7 @@ registerHooks({
 const { buildRecap, buildLifetimeRecap, availableYears, showAttendees, competitionRanks, rankArtists } = await import('../../lib/recap-stats.ts')
 const { memberPath } = await import('../../lib/entities.ts')
 const { toStoryRecap, buildRecapSlides, formatRecapSummary } = await import('../../components/recap/stories/buildRecapSlides.ts')
-const { generateCopySummary, ordinal } = await import('../../components/recap/stories/recapCopy.ts')
+const { generateCopySummary, getMonthlyChartCopy, ordinal } = await import('../../components/recap/stories/recapCopy.ts')
 
 // ---- Fixtures ----------------------------------------------------------------------------------------------------
 
@@ -571,6 +571,47 @@ test('story: ties are named as ties on the spotlight, the lists, the comparison 
   assert.deepEqual(tiedArtists.find((s) => s.id === 'top-artists').items.map((i) => [i.label, i.value, i.rank]),
     [['Beck', '2 shows', undefined], ['Cole', '1 show', undefined]])
   assert.match(formatRecapSummary(story), /Top venue: .+ \(1 visit, tied\)/)
+})
+
+test('QA-008 (FC-048): tied busiest months are shown as ties on the story, chart, wrap-up and summary; the earliest is named first', () => {
+  // January and May (non-consecutive) both have three shows; the May show at 10 PM EDT on May 31 is still May.
+  const at = (n, iso) => show(n, iso, [going(ME)])
+  const shows = [
+    at(1, '2026-01-03T01:00:00Z'), at(2, '2026-01-10T01:00:00Z'), at(3, '2026-01-17T01:00:00Z'),
+    at(4, '2026-03-10T01:00:00Z'),
+    at(5, '2026-05-02T01:00:00Z'), at(6, '2026-05-09T01:00:00Z'), at(7, '2026-06-01T02:00:00Z'),
+  ]
+  const data = recap(shows)
+  assert.deepEqual(data.personal.monthlyCounts.slice(0, 6), [3, 0, 1, 0, 3, 0], 'Eastern months: the 10 PM May 31 show is May')
+  assert.deepEqual([data.personal.busiestMonth.month, data.personal.busiestMonth.tiedWith], ['January', 1])
+  const story = toStoryRecap(data, { id: ME, displayName: 'Avery' }, [])
+  assert.deepEqual(story.busiestMonth.tiedMonths, ['May'])
+  const slides = buildRecapSlides(story)
+  const busiest = slides.find((s) => s.id === 'busiest-month')
+  assert.equal(busiest.headline, 'January')
+  assert.match(busiest.subtext, /^3 shows · tied with May\./)
+  assert.match(busiest.srText, /tied with May/)
+  // "January carried the year" would credit a tie to one month.
+  assert.doesNotMatch(slides.find((s) => s.id === 'monthly-trend').subtext, /^January carried/)
+  assert.equal(getMonthlyChartCopy([5, 1, 1, 1, 5, 1], 'January', ['May']).subtext, 'January and May carried the year')
+  assert.equal(getMonthlyChartCopy([5, 1, 1, 1, 2, 1], 'January').subtext, 'January carried the year', 'a single peak is unchanged')
+  assert.doesNotMatch(getMonthlyChartCopy([7, 1, 7, 1, 7, 1, 1, 1, 1, 1], 'January', ['March', 'May']).subtext, /carried the year/)
+  assert.deepEqual(slides.find((s) => s.id === 'outro').facts.find((f) => f.label === 'Busiest month'), { label: 'Busiest month', value: 'January (tied)' })
+  assert.match(formatRecapSummary(story), /Busiest month: January \(tied\)/)
+
+  // Three or more months on the same count: counted, never credited to one month.
+  const three = recap([...shows, at(8, '2026-03-11T01:00:00Z'), at(9, '2026-03-12T01:00:00Z')])
+  const threeStory = toStoryRecap(three, { id: ME, displayName: 'Avery' }, [])
+  assert.deepEqual(threeStory.busiestMonth.tiedMonths, ['March', 'May'])
+  const threeSlides = buildRecapSlides(threeStory)
+  assert.match(threeSlides.find((s) => s.id === 'busiest-month').subtext, /tied with March and May\./)
+  assert.doesNotMatch(threeSlides.find((s) => s.id === 'monthly-trend').subtext, /carried the year/)
+
+  // No tie: unchanged wording.
+  const single = toStoryRecap(recap(shows.slice(0, 4)), { id: ME, displayName: 'Avery' }, [])
+  assert.deepEqual([single.busiestMonth.tiedWith, single.busiestMonth.tiedMonths], [0, []])
+  assert.doesNotMatch(buildRecapSlides(single).find((s) => s.id === 'busiest-month').subtext, /tied/)
+  assert.doesNotMatch(formatRecapSummary(single), /Busiest month: January \(tied\)/)
 })
 
 test('story: the shareable summary carries attendance only, never an amount', () => {
