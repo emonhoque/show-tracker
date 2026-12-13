@@ -39,9 +39,10 @@ two major versions into the app described here.
 ## Try it
 
 - **Run your own copy:** start with [Run it locally](#run-it-locally), then [Deploy your own copy](#deploy-your-own-copy).
-- **A public demo** with made-up data runs at [show-tracker.emontofazzal.com](https://show-tracker.emontofazzal.com/).
-  It still runs the **earlier version 1** of Show Tracker, so it looks and behaves differently from what this page
-  describes.
+- **A public demo** of this version runs at [show-tracker.emontofazzal.com](https://show-tracker.emontofazzal.com/),
+  with made-up people, shows and artwork. Continue as a member or as an administrator; no account is needed. Your
+  changes stay in your own browser for 24 hours, and email, uploads and music services are not connected
+  ([how the demo works](demo/README.md)).
 - The original group's own instance is private and invitation-only, so there is no public sign-up to try.
 
 ## What it does
@@ -410,7 +411,6 @@ Integrations & Jobs. A `401` means the secret is missing or differs between the 
   original group's companion Discord bot are switched off. The bot is not part of this repository.
 - **Release checks are not scheduled out of the box.** The included workflow is switched off; without a scheduler, new
   music appears when someone refreshes releases on the Music page.
-- **The public demo still runs version 1.** There is no public demo of version 2 yet.
 - **Offline use is limited.** When there's no connection the installed app shows an offline screen; shows and other
   data are not stored for offline reading.
 - **Google and Discord sign-in aren't part of the local setup above.** The documented local configuration enables
