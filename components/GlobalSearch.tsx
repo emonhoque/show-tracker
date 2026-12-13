@@ -16,7 +16,8 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, Dial
 import { SearchField } from '@/components/ui/search-field'
 import { Spinner } from '@/components/ui/spinner'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
-import { SEARCH_MAX, SEARCH_MIN, type SearchGroup, type SearchGroupType, type SearchResult } from '@/lib/global-search'
+import type { SearchGroup, SearchGroupType, SearchResult } from '@/lib/global-search'
+import { SEARCH_MAX, SEARCH_MIN } from '@/lib/global-search-limits'
 import { cn } from '@/lib/utils'
 
 const DEBOUNCE_MS = 250
