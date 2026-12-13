@@ -54,7 +54,8 @@ function ExpensesSection({ showId }: { showId: string }) {
         <h2 id="show-expenses-title" className="text-base font-bold">Your expenses</h2>
         <div className="flex items-center gap-3">
           {costs && total > 0 && <span className="text-sm font-semibold"><PrivateValue size="sm">{formatMinorUnits(total)}</PrivateValue></span>}
-          <PrivacyToggle subject="expenses" />
+          {/* Nothing to reveal until an expense exists (FC-048, QA-017). */}
+          {costs && costs.length > 0 && <PrivacyToggle subject="expenses" />}
         </div>
       </div>
       <p className="mb-2 text-sm text-muted-foreground">Only you can see these. They do not depend on your RSVP.</p>

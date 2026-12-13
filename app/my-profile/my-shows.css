@@ -102,6 +102,15 @@
   gap: 8px;
 }
 
+/* "Only you can see…" with the Reveal / Hide action, first row of the collapsible body (FC-048, QA-003). */
+.spending-panel-privacy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+
 .spending-panel-collapse {
   display: flex;
   flex: 1;

@@ -6,9 +6,9 @@ import { FieldError } from '@/components/ui/form'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { fetchExpenseVisibilityPreference } from '@/components/FinancialPrivacy'
 
-// Settings → Privacy (MAINT-07.3). The member's own "show expenses by default" preference, saved to their account
-// (MIG-032) so it follows them across devices. It only decides whether their own amounts start shown on My Shows,
-// Recap, Merch and show pages; Reveal and Hide on those pages stay temporary and never change it.
+// Settings → Privacy (MAINT-07.3). The member's own expense visibility, saved to their account (MIG-032) so it follows
+// them across devices. "Always shown" shows their own amounts on My Shows, Recap, Merch and show pages with no Reveal /
+// Hide action; "Hidden by default" conceals them and keeps the action, whose effect is temporary (FC-048, QA-017).
 
 type Choice = 'hidden' | 'shown'
 
@@ -57,22 +57,22 @@ export function ExpenseVisibilitySettings() {
         <p className="privacy-group-lead" role="status">
           {state === 'loading' ? 'Loading your preference…'
             : state === 'unavailable' ? 'Your preference could not be loaded. Your expense amounts stay hidden until it can be.'
-            : saved === 'shown' ? 'Your expense amounts are shown by default on My Shows, Recap, Merch and show pages.'
-            : 'Your expense amounts are hidden by default.'}
+            : saved === 'shown' ? 'Your expense amounts are always shown on My Shows, Recap, Merch and show pages, without a Reveal button.'
+            : 'Your expense amounts are hidden by default. Choose Reveal on a page to see them.'}
         </p>
         <SegmentedControl
-          label="Expense amounts by default"
+          label="Expense amounts"
           value={saved ?? 'hidden'}
           onValueChange={(choice) => void change(choice)}
           options={[
-            { value: 'hidden', label: 'Hidden', icon: <EyeOff aria-hidden="true" /> },
-            { value: 'shown', label: 'Shown', icon: <Eye aria-hidden="true" /> },
+            { value: 'hidden', label: 'Hidden by default', icon: <EyeOff aria-hidden="true" /> },
+            { value: 'shown', label: 'Always shown', icon: <Eye aria-hidden="true" /> },
           ]}
-          className="w-full sm:w-72"
+          className="w-full sm:w-96"
         />
         {error && <FieldError>{error}</FieldError>}
         <ul className="privacy-group-notes">
-          <li>Temporarily revealing or hiding expenses on a page does not change your saved preference.</li>
+          <li>When amounts are hidden by default, Reveal and Hide on a page are temporary and do not change this setting.</li>
           <li>Your preference applies across all your devices.</li>
           <li>Other members cannot see your expenses.</li>
         </ul>

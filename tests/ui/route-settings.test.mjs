@@ -48,7 +48,7 @@ test('Settings: each category has a canonical path and the base route remains th
 
     await go(view, '/privacy')
     assert.deepEqual(visibleHeadings(view), ['Privacy'])
-    assert.match(view.text(), /Expense visibility.*Your expense amounts are hidden by default.*Temporarily revealing or hiding expenses on a page does not change your saved preference.*Your preference applies across all your devices.*Other members cannot see your expenses/)
+    assert.match(view.text(), /Expense visibility.*Your expense amounts are hidden by default.*When amounts are hidden by default, Reveal and Hide on a page are temporary and do not change this setting.*Your preference applies across all your devices.*Other members cannot see your expenses/)
   })
 })
 

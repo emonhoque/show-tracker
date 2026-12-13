@@ -205,6 +205,8 @@ function MerchContent() {
   }
 
   const hasCollection = allItems.length > 0
+  // Reveal / Hide only when some price is recorded (FC-048, QA-017); the total covers items beyond the loaded page.
+  const hasPrices = (stats?.totalSpent ?? 0) > 0 || allItems.some(i => (i.purchase_price_minor ?? 0) > 0)
 
   return (
     <>
@@ -236,7 +238,8 @@ function MerchContent() {
             onClearAll={clearAllFilters}
             actions={
               <>
-                <PrivacyToggle subject="merch prices" />
+                {/* Only when some item has a price to conceal (FC-048, QA-017). */}
+                {hasPrices && <PrivacyToggle subject="merch prices" />}
                 <ActionButton type="button" variant="default" onClick={() => setShowAddModal(true)}>
                   <Plus aria-hidden="true" />
                   Add Item
