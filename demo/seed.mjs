@@ -13,8 +13,8 @@ export const REFERENCE_DAY = '2026-12-13' // a Sunday; offsets below keep shows 
 export const ZONE = 'America/New_York'
 
 const PEOPLE = {
-  avery: ['Avery Lin', 'blacklight', 'dark', 'Front row for anything with a synth. Keeper of the group spreadsheet, retired.'],
-  jordan: ['Jordan Reyes', 'crimson', 'dark', 'Festival planner, merch line veteran, will absolutely be at the barricade.'],
+  avery: ['Avery Lin', null, 'system', 'Front row for anything with a synth. Keeper of the group spreadsheet, retired.'],
+  jordan: ['Jordan Reyes', null, 'system', 'Festival planner, merch line veteran, will absolutely be at the barricade.'],
   sam: ['Sam Okafor', 'lemonade', 'light', 'Here for the openers.'],
   priya: ['Priya Nair', 'monochrome', 'system', 'Vinyl first, questions later.'],
   casey: ['Casey Morgan', 'prism', 'dark', null],
@@ -24,11 +24,16 @@ const PEOPLE = {
   lena: ['Lena Hoffmann', 'lemonade', 'dark', 'Travels for B2B sets.'],
   omar: ['Omar Haddad', 'blacklight', 'system', 'Always knows the after-show spot.'],
 }
-/** Stable identities. The demo signs visitors in as Jordan (member) or Avery (administrator). */
+/**
+ * Stable identities. The demo signs visitors in as Jordan (member) or Avery (administrator). Those two start without a
+ * chosen theme and without the setup flag `appearance_step`, so a visitor's first visit opens the application's own
+ * introduction with "Choose your look" (owner correction D-02); the other members keep the looks they chose.
+ */
+const VISITOR_ACCOUNTS = new Set(['avery', 'jordan'])
 export const USERS = Object.fromEntries(Object.keys(PEOPLE).map((key, i) => [key, `12300000-0000-4000-8000-${String(i).padStart(12, '0')}`]))
 export const DEMO_ACCOUNTS = { member: USERS.jordan, admin: USERS.avery }
 
-const VENUES = {
+export const VENUES = {
   harbor: ['Harborline Hall', 'Boston', '18 Wharf Row'],
   echo: ['Echo Warehouse', 'Boston', '400 Foundry Street'],
   lantern: ['The Lantern Room', 'Cambridge', '9 Brattle Lane'],
@@ -40,7 +45,7 @@ const VENUES = {
   seaport: ['Seaport Amphitheater', 'Boston', '2 Pier Plaza'],
 }
 
-const ARTISTS = {
+export const ARTISTS = {
   aurora: ['Aurora Vale', '{synthpop,indie}'], static: ['Static Bloom', '{shoegaze,indie}'], glass: ['Glass Pilots', '{indie rock}'],
   mira: ['Mira Solenne', '{art pop}'], night: ['Night Bureau', '{house,techno}'], hollow: ['Hollow Coast', '{folk,americana}'],
   paper: ['Paper Satellites', '{dream pop}'], kestrel: ['Kestrel', '{techno}'], lumen: ['Lumen Drift', '{melodic house}'],
@@ -49,7 +54,7 @@ const ARTISTS = {
   lowtide: ['Lowtide Kids', null], // a local band without a music-service identity (not trackable)
 }
 
-const GROUPS = {
+export const GROUPS = {
   solstice: ['Solstice Weekend', 'festival', 'Two days by the river with the whole crew.'],
   hollowrun: ['Hollow Coast Winter Run', 'tour', 'The winter dates we are catching.'],
   bloom: ['Spring Bloom Festival', 'festival', 'Three stages, one very long Saturday.'],
@@ -57,45 +62,47 @@ const GROUPS = {
 }
 
 // [key, title, day offset from REFERENCE_DAY, local time, venue, lineup [[artist, billing]], poster, group, notes]
-const SHOWS = [
+// poster: true for a generated poster (demo/art/posters/<key>.webp); null for the few shows left without one on purpose,
+// so the application's poster fallback stays visible.
+export const SHOWS = [
   // upcoming
-  ['u01', 'Glass Pilots', 5, '20:00', 'harbor', [['glass', 'Headliner'], ['lowtide', 'Support']], 'p03'],
-  ['u02', 'Night Bureau: Midnight Session', 18, '21:00', 'echo', [['night', 'Headliner'], ['kestrel', 'Support'], ['lumen', 'Support']], 'p07', null, 'Doors 9 PM. Coat check cash only.'],
-  ['u03', 'Hollow Coast', 27, '19:30', 'lantern', [['hollow', 'Headliner'], ['saltwater', 'Support']], 'p08', 'hollowrun'],
-  ['u04', 'Hollow Coast', 33, '20:00', 'brick', [['hollow', 'Headliner'], ['mira', 'Support']], null, 'hollowrun'],
-  ['u05', 'Paper Satellites: Album Release Show', 41, '20:00', 'granite', [['paper', 'Headliner'], ['lowtide', 'Local']], 'p09'],
-  ['u06', 'Midnight Ferry: Harbor Nights', 47, '22:00', 'echo', [['ferry', 'Headliner'], ['neon', 'Support']], null, 'ferryrun'],
-  ['u07', 'Mira Solenne', 61, '19:00', 'oldnorth', [['mira', 'Headliner']], 'p04'],
+  ['u01', 'Glass Pilots', 5, '20:00', 'harbor', [['glass', 'Headliner'], ['lowtide', 'Support']], true],
+  ['u02', 'Night Bureau: Midnight Session', 18, '21:00', 'echo', [['night', 'Headliner'], ['kestrel', 'Support'], ['lumen', 'Support']], true, null, 'Doors 9 PM. Coat check cash only.'],
+  ['u03', 'Hollow Coast', 27, '19:30', 'lantern', [['hollow', 'Headliner'], ['saltwater', 'Support']], true, 'hollowrun'],
+  ['u04', 'Hollow Coast', 33, '20:00', 'brick', [['hollow', 'Headliner'], ['mira', 'Support']], true, 'hollowrun'],
+  ['u05', 'Paper Satellites: Album Release Show', 41, '20:00', 'granite', [['paper', 'Headliner'], ['lowtide', 'Local']], true],
+  ['u06', 'Midnight Ferry: Harbor Nights', 47, '22:00', 'echo', [['ferry', 'Headliner'], ['neon', 'Support']], true, 'ferryrun'],
+  ['u07', 'Mira Solenne', 61, '19:00', 'oldnorth', [['mira', 'Headliner']], true],
   ['u08', 'Coral Arcade', 75, '20:00', 'foundry', [['coral', 'Headliner'], ['neon', 'Support']], null],
-  ['u09', 'Spring Bloom Festival: Saturday', 124, '13:00', 'seaport', [['aurora', 'Headliner'], ['quiet', 'Support'], ['juniper', 'Support'], ['coral', 'Support'], ['lowtide', 'Local']], null, 'bloom'],
-  ['u10', 'Spring Bloom Festival: Sunday', 125, '13:00', 'seaport', [['static', 'Headliner'], ['saltwater', 'Support'], ['glass', 'Support']], null, 'bloom'],
+  ['u09', 'Spring Bloom Festival: Saturday', 124, '13:00', 'seaport', [['aurora', 'Headliner'], ['quiet', 'Support'], ['juniper', 'Support'], ['coral', 'Support'], ['lowtide', 'Local']], true, 'bloom'],
+  ['u10', 'Spring Bloom Festival: Sunday', 125, '13:00', 'seaport', [['static', 'Headliner'], ['saltwater', 'Support'], ['glass', 'Support']], true, 'bloom'],
   // past: this year and last
-  ['p01', 'Aurora Vale: Northern Lights Tour', -22, '20:00', 'harbor', [['aurora', 'Headliner'], ['paper', 'Support']], 'p01'],
-  ['p02', 'Midnight Ferry: Harbor Nights', -15, '22:00', 'echo', [['ferry', 'Headliner']], null, 'ferryrun'],
-  ['p03', 'Kestrel b2b Lumen Drift', -43, '22:00', 'echo', [['kestrel', 'Headliner'], ['lumen', 'Headliner']], 'p10'],
-  ['p04', 'Static Bloom', -71, '20:00', 'lantern', [['static', 'Headliner'], ['quiet', 'Support']], 'p02'],
+  ['p01', 'Aurora Vale: Northern Lights Tour', -22, '20:00', 'harbor', [['aurora', 'Headliner'], ['paper', 'Support']], true],
+  ['p02', 'Midnight Ferry: Harbor Nights', -15, '22:00', 'echo', [['ferry', 'Headliner']], true, 'ferryrun'],
+  ['p03', 'Kestrel b2b Lumen Drift', -43, '22:00', 'echo', [['kestrel', 'Headliner'], ['lumen', 'Headliner']], true],
+  ['p04', 'Static Bloom', -71, '20:00', 'lantern', [['static', 'Headliner'], ['quiet', 'Support']], true],
   ['p05', 'Mira Solenne', -92, '19:30', 'oldnorth', [['mira', 'Headliner']], null],
-  ['p06', 'Neon Orchard', -106, '21:00', 'foundry', [['neon', 'Headliner'], ['coral', 'Support']], null],
-  ['p07', 'Lowtide Kids: Hometown Show', -121, '20:00', 'granite', [['lowtide', 'Headliner']], 'p12'],
-  ['p08', 'Static Bloom', -141, '18:30', 'pavilion', [['static', 'Headliner'], ['glass', 'Support']], null],
-  ['p09', 'Solstice Weekend: Day One', -176, '14:00', 'pavilion', [['aurora', 'Headliner'], ['glass', 'Support'], ['mira', 'Support'], ['kestrel', 'Support'], ['lowtide', 'Local']], 'p05', 'solstice'],
-  ['p10', 'Solstice Weekend: Day Two', -175, '14:00', 'pavilion', [['night', 'Headliner'], ['lumen', 'Support'], ['static', 'Support'], ['paper', 'Support']], 'p06', 'solstice'],
-  ['p11', 'Juniper & Ash', -197, '20:00', 'lantern', [['juniper', 'Headliner'], ['saltwater', 'Support']], null],
-  ['p12', 'Glass Pilots', -218, '20:00', 'brick', [['glass', 'Headliner']], null],
-  ['p13', 'Spring Bloom Festival: Saturday', -239, '13:00', 'seaport', [['coral', 'Headliner'], ['juniper', 'Support'], ['quiet', 'Support']], null, 'bloom'],
-  ['p14', 'Lumen Drift: All Night Long', -239 + 7, '22:00', 'echo', [['lumen', 'Headliner']], 'p11'],
+  ['p06', 'Neon Orchard', -106, '21:00', 'foundry', [['neon', 'Headliner'], ['coral', 'Support']], true],
+  ['p07', 'Lowtide Kids: Hometown Show', -121, '20:00', 'granite', [['lowtide', 'Headliner']], true],
+  ['p08', 'Static Bloom', -141, '18:30', 'pavilion', [['static', 'Headliner'], ['glass', 'Support']], true],
+  ['p09', 'Solstice Weekend: Day One', -176, '14:00', 'pavilion', [['aurora', 'Headliner'], ['glass', 'Support'], ['mira', 'Support'], ['kestrel', 'Support'], ['lowtide', 'Local']], true, 'solstice'],
+  ['p10', 'Solstice Weekend: Day Two', -175, '14:00', 'pavilion', [['night', 'Headliner'], ['lumen', 'Support'], ['static', 'Support'], ['paper', 'Support']], true, 'solstice'],
+  ['p11', 'Juniper & Ash', -197, '20:00', 'lantern', [['juniper', 'Headliner'], ['saltwater', 'Support']], true],
+  ['p12', 'Glass Pilots', -218, '20:00', 'brick', [['glass', 'Headliner']], true],
+  ['p13', 'Spring Bloom Festival: Saturday', -239, '13:00', 'seaport', [['coral', 'Headliner'], ['juniper', 'Support'], ['quiet', 'Support']], true, 'bloom'],
+  ['p14', 'Lumen Drift: All Night Long', -239 + 7, '22:00', 'echo', [['lumen', 'Headliner']], true],
   ['p15', 'The Quiet Fires', -253, '20:00', 'oldnorth', [['quiet', 'Headliner']], null],
-  ['p16', 'Night Bureau', -281, '21:00', 'harbor', [['night', 'Headliner'], ['kestrel', 'Support']], null],
-  ['p17', 'Saltwater Choir', -295, '19:30', 'lantern', [['saltwater', 'Headliner'], ['hollow', 'Support']], null],
-  ['p18', 'Paper Satellites', -309, '20:00', 'lantern', [['paper', 'Headliner']], null],
-  ['p19', 'Night Bureau: Midnight Session', -348, '21:00', 'echo', [['night', 'Headliner']], null],
-  ['p20', 'Aurora Vale', -400, '20:00', 'harbor', [['aurora', 'Headliner']], null],
+  ['p16', 'Night Bureau', -281, '21:00', 'harbor', [['night', 'Headliner'], ['kestrel', 'Support']], true],
+  ['p17', 'Saltwater Choir', -295, '19:30', 'lantern', [['saltwater', 'Headliner'], ['hollow', 'Support']], true],
+  ['p18', 'Paper Satellites', -309, '20:00', 'lantern', [['paper', 'Headliner']], true],
+  ['p19', 'Night Bureau: Midnight Session', -348, '21:00', 'echo', [['night', 'Headliner']], true],
+  ['p20', 'Aurora Vale', -400, '20:00', 'harbor', [['aurora', 'Headliner']], true],
   ['p21', 'Coral Arcade', -428, '20:00', 'foundry', [['coral', 'Headliner']], null],
-  ['p22', 'Solstice Weekend: Day One', -540, '14:00', 'pavilion', [['hollow', 'Headliner'], ['juniper', 'Support'], ['saltwater', 'Support']], null, 'solstice'],
-  ['p23', 'Kestrel', -449, '22:00', 'echo', [['kestrel', 'Headliner']], null],
+  ['p22', 'Solstice Weekend: Day One', -540, '14:00', 'pavilion', [['hollow', 'Headliner'], ['juniper', 'Support'], ['saltwater', 'Support']], true, 'solstice'],
+  ['p23', 'Kestrel', -449, '22:00', 'echo', [['kestrel', 'Headliner']], true],
   ['p24', 'Hollow Coast', -575, '19:30', 'lantern', [['hollow', 'Headliner']], null],
-  ['p25', 'Midnight Ferry', -610, '22:00', 'echo', [['ferry', 'Headliner'], ['night', 'Support']], null],
-  ['p26', 'Glass Pilots', -651, '20:00', 'harbor', [['glass', 'Headliner'], ['paper', 'Support']], null],
+  ['p25', 'Midnight Ferry', -610, '22:00', 'echo', [['ferry', 'Headliner'], ['night', 'Support']], true],
+  ['p26', 'Glass Pilots', -651, '20:00', 'harbor', [['glass', 'Headliner'], ['paper', 'Support']], true],
 ]
 
 // RSVPs: "going" on a past show is attendance.
@@ -138,30 +145,42 @@ const COSTS = {
   priya: { p05: [['ticket', 7200]], p11: [['ticket', 3900]], p12: [['ticket', 4500], ['travel', 9800]] },
 }
 
-// [owner, artist, show, name, category, variant, price, source, signed, limited, day offset, image]
-const MERCH = [
-  ['avery', 'aurora', 'p01', 'Northern Lights tour tee', 'shirt', 'Black, M', 3500, 'concert', false, false, -22, 'p01'],
-  ['avery', 'static', 'p04', 'Static Bloom on vinyl', 'vinyl', 'Rose splatter', 3200, 'concert', true, true, -71, 'p02'],
-  ['avery', 'aurora', 'p09', 'Solstice Weekend screen print', 'poster', '18 × 24, numbered', 4000, 'concert', false, true, -176, 'p05'],
-  ['avery', 'lumen', 'p14', 'All Night Long hoodie', 'hoodie', 'Charcoal, L', 2800, 'concert', false, false, -232, 'p11'],
-  ['avery', 'paper', null, 'Paper Satellites enamel pin', 'pin', null, 1200, 'online', false, false, -310, 'p09'],
-  ['avery', 'glass', null, 'Glass Pilots tour cap', 'hat', null, 3000, 'online', false, false, -227, 'p03'],
-  ['jordan', 'aurora', 'p01', 'Northern Lights tour tee', 'shirt', 'Bone, L', 3500, 'concert', false, false, -22, 'p01'],
-  ['jordan', 'aurora', 'p09', 'Solstice Weekend screen print', 'poster', '18 × 24, numbered', 4000, 'concert', false, true, -176, 'p05'],
-  ['jordan', 'night', 'p10', 'Night Bureau reflective jacket', 'jacket', 'Size M', 3800, 'concert', false, true, -175, 'p07'],
-  ['jordan', 'kestrel', null, 'Kestrel warehouse flag', 'flag', '3 × 5 ft', 2600, 'online', false, false, -60, 'p10'],
-  ['jordan', 'paper', null, 'Low Orbit on cassette', 'other', 'Limited cassette', 1400, 'resale', false, true, -38, 'p09'],
-  ['jordan', 'lumen', 'p14', 'Lumen Drift sticker pack', 'sticker', null, 600, 'concert', false, false, -232, 'p11'],
+// [owner, artist, show, name, category, variant, price, source, signed, limited, day offset, image (demo/art/merch/<image>.webp)]
+export const MERCH = [
+  ['avery', 'aurora', 'p01', 'Northern Lights tour tee', 'shirt', 'Black, M', 3500, 'concert', false, false, -22, 'aurora-tour-tee-black'],
+  ['avery', 'static', 'p04', 'Static Bloom on vinyl', 'vinyl', 'Rose splatter', 3200, 'concert', true, true, -71, 'static-bloom-vinyl-rose'],
+  ['avery', 'aurora', 'p09', 'Solstice Weekend screen print', 'poster', '18 × 24, numbered', 4000, 'concert', false, true, -176, 'solstice-screen-print'],
+  ['avery', 'lumen', 'p14', 'All Night Long hoodie', 'hoodie', 'Charcoal, L', 2800, 'concert', false, false, -232, 'lumen-all-night-hoodie'],
+  ['avery', 'paper', null, 'Paper Satellites enamel pin', 'pin', null, 1200, 'online', false, false, -310, 'paper-satellites-pin'],
+  ['avery', 'glass', null, 'Glass Pilots tour cap', 'hat', null, 3000, 'online', false, false, -227, 'glass-pilots-cap'],
+  ['jordan', 'aurora', 'p01', 'Northern Lights tour tee', 'shirt', 'Bone, L', 3500, 'concert', false, false, -22, 'aurora-tour-tee-bone'],
+  ['jordan', 'aurora', 'p09', 'Solstice Weekend screen print', 'poster', '18 × 24, numbered', 4000, 'concert', false, true, -176, 'solstice-screen-print'],
+  ['jordan', 'night', 'p10', 'Night Bureau reflective jacket', 'jacket', 'Size M', 3800, 'concert', false, true, -175, 'night-bureau-jacket'],
+  ['jordan', 'kestrel', null, 'Kestrel warehouse flag', 'flag', '3 × 5 ft', 2600, 'online', false, false, -60, 'kestrel-flag'],
+  ['jordan', 'paper', null, 'Low Orbit on cassette', 'other', 'Limited cassette', 1400, 'resale', false, true, -38, 'low-orbit-cassette'],
+  ['jordan', 'lumen', 'p14', 'Lumen Drift sticker pack', 'sticker', null, 600, 'concert', false, false, -232, 'lumen-drift-stickers'],
 ]
 
 // [artist, name, type, day offset, tracks]
-const RELEASES = [
+export const RELEASES = [
   ['aurora', 'Afterglow Season', 'album', -2, 11], ['night', 'Countdown (Extended Mix)', 'single', -8, 1], ['mira', 'Paper Lanterns', 'ep', -15, 5],
   ['glass', 'Altitude', 'single', -23, 1], ['lumen', 'Slow Bloom', 'single', -29, 2], ['paper', 'Low Orbit', 'album', -44, 12],
   ['static', 'Pressure', 'single', -58, 1], ['coral', 'Pixel Tide', 'ep', -6, 4], ['saltwater', 'Harbor Hymns', 'album', -71, 10],
   ['neon', 'Orchard Lights (Remixes)', 'compilation', -86, 8], ['quiet', 'Embers', 'single', -1, 1], ['juniper', 'Long Road Home', 'single', -12, 1],
   ['ferry', 'Night Crossing', 'single', -19, 2], ['kestrel', 'Raptor', 'ep', -33, 4], ['hollow', 'Winter Run', 'single', -5, 1],
+  // Older catalogue, so artist pages have a discography (appended: earlier rows keep their identifiers).
+  ['aurora', 'Northern Lights', 'album', -420, 12], ['static', 'Soft Focus', 'album', -380, 10], ['glass', 'Runway Lights', 'ep', -300, 5],
+  ['night', 'Bureau Hours', 'album', -262, 9], ['mira', 'Gilded Hours', 'album', -333, 11], ['hollow', 'Driftwood', 'album', -520, 10],
 ]
+
+/** Where the generated artwork is served (demo/art, copied to public/demo-art by demo/prepare.mjs in demo builds). */
+export const art = {
+  poster: (showKey) => `/demo-art/posters/${showKey}.webp`,
+  cover: (artistKey, releaseName) => `/demo-art/covers/${artistKey}-${slugify(releaseName)}.webp`,
+  artist: (artistKey) => `/demo-art/artists/${artistKey}.webp`,
+  merch: (image) => `/demo-art/merch/${image}.webp`,
+}
+export function slugify(value) { return value.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') }
 
 const q = (s) => (s == null ? 'null' : `'${String(s).replaceAll("'", "''")}'`)
 const j = (o) => `${q(JSON.stringify(o))}::jsonb`
@@ -196,24 +215,28 @@ export function seedSql() {
   // Accounts: registration is opened for the inserts only (the Before User Created rules), then set back to invite only.
   sql.push("update private.registration_policy set mode = 'open';")
   for (const [key, [name]] of Object.entries(PEOPLE)) {
+    const metadata = { display_name: name, profile_setup_complete: true, ...(VISITOR_ACCOUNTS.has(key) ? {} : { appearance_step: true }) }
     sql.push(`insert into auth.users (id, email, email_confirmed_at, last_sign_in_at, created_at, raw_app_meta_data, raw_user_meta_data)
       values (${q(U[key])}, ${q(`${key}@example.test`)}, now() - interval '400 days', now() - interval '1 day', now() - interval '400 days',
-        '{"provider":"email","providers":["email"]}', ${j({ display_name: name, profile_setup_complete: true, appearance_step: true })});`)
+        '{"provider":"email","providers":["email"]}', ${j(metadata)});`)
   }
   sql.push("update private.registration_policy set mode = 'invite_only';")
   for (const [u, [, theme, mode, bio]] of Object.entries(PEOPLE)) {
     sql.push(`insert into public.member_usernames (username, user_id, claim_number) values (${q(u)}, ${q(U[u])}, 1);`)
     sql.push(`update public.profiles set username = ${q(u)}, theme_id = ${q(theme)}, appearance_mode = ${q(mode)}, bio = ${q(bio)} where id = ${q(U[u])};`)
-    // Everyone but the demo member has seen the one-time introduction; the member sees it on first visit.
-    if (u !== 'jordan') sql.push(`insert into public.member_preferences (user_id, introduction_claimed_at, badges_acknowledged_through) values (${q(U[u])}, now(), now())
+    // The other members have seen the one-time introduction; both visitor accounts see it on a visitor's first visit.
+    // The administrator's earlier badges count as already announced (as before).
+    if (u === 'avery') sql.push(`insert into public.member_preferences (user_id, badges_acknowledged_through) values (${q(U[u])}, now())
+      on conflict (user_id) do update set badges_acknowledged_through = now();`)
+    else if (u !== 'jordan') sql.push(`insert into public.member_preferences (user_id, introduction_claimed_at, badges_acknowledged_through) values (${q(U[u])}, now(), now())
       on conflict (user_id) do update set introduction_claimed_at = now(), badges_acknowledged_through = now();`)
   }
   sql.push(`insert into public.app_admins (user_id, note) values (${q(U.avery)}, 'Demo administrator (fictional)');`)
 
   for (const [name, city, address] of Object.values(VENUES)) sql.push(`insert into public.venues (name, city, address) values (${q(name)}, ${q(city)}, ${q(address)});`)
   for (const [k, [name, genres]] of Object.entries(ARTISTS)) {
-    if (!genres) sql.push(`insert into public.artists (artist_name, is_active, created_by) values (${q(name)}, false, 'demo');`)
-    else sql.push(`insert into public.artists (artist_name, spotify_id, created_by, genres) values (${q(name)}, ${q(sid(k))}, 'demo', ${q(genres)});`)
+    if (!genres) sql.push(`insert into public.artists (artist_name, is_active, created_by, image_url) values (${q(name)}, false, 'demo', ${q(art.artist(k))});`)
+    else sql.push(`insert into public.artists (artist_name, spotify_id, created_by, genres, image_url) values (${q(name)}, ${q(sid(k))}, 'demo', ${q(genres)}, ${q(art.artist(k))});`)
   }
   for (const [name, type, description] of Object.values(GROUPS)) sql.push(`insert into public.show_series (name, type, description) values (${q(name)}, ${q(type)}, ${q(description)});`)
 
@@ -225,7 +248,7 @@ export function seedSql() {
     const upcoming = offset > 0
     const show = {
       title, date_time: zonedInstant(referenceDate(offset), time), time_local: time, venue: VENUES[v][0], city: VENUES[v][1],
-      poster_url: poster ? `/demo-art/${poster}.png` : null,
+      poster_url: poster ? art.poster(key) : null,
       ticket_provider: upcoming ? ['ticketmaster', 'axs', 'dice', 'eventbrite'][Number(key.slice(1)) % 4] : null,
       ticket_url: upcoming ? ['https://www.ticketmaster.com/', 'https://www.axs.com/', 'https://dice.fm/', 'https://www.eventbrite.com/'][Number(key.slice(1)) % 4] : null,
       notes: notes ?? null,
@@ -249,15 +272,15 @@ export function seedSql() {
   for (const [owner, a, show, name, cat, variant, price, source, signed, limited, offset, img] of MERCH) {
     sql.push(`with m as (insert into public.merch_items (artist_name, artist_id, show_id, name, category, variant, purchase_price_minor, purchase_source, is_signed, is_limited_edition, purchase_date, user_id)
       values (${q(ARTISTS[a][0])}, ${A(a)}, ${show ? S[show] : 'null'}, ${q(name)}, ${q(cat)}, ${q(variant)}, ${price}, ${q(source)}, ${signed}, ${limited}, ${q(referenceDate(offset))}, ${q(U[owner])}) returning id)
-      insert into public.merch_item_images (merch_item_id, image_url) select id, ${q(`/demo-art/${img}.png`)} from m;`)
+      insert into public.merch_item_images (merch_item_id, image_url) select id, ${q(art.merch(img))} from m;`)
   }
   // Followed artists (release radar) for most members.
   const follows = { avery: Object.keys(ARTISTS), jordan: ['aurora', 'night', 'kestrel', 'lumen', 'ferry', 'coral', 'neon', 'glass'], priya: ['mira', 'hollow', 'saltwater', 'juniper'], sam: ['static', 'quiet', 'paper'] }
   for (const [u, list] of Object.entries(follows)) for (const a of list) {
     if (ARTISTS[a][1]) sql.push(`insert into public.user_artists (artist_id, user_id) values (${A(a)}, ${q(U[u])}) on conflict do nothing;`)
   }
-  RELEASES.forEach(([a, name, type, offset, tracks], i) => sql.push(`insert into public.releases (artist_id, spotify_id, name, release_type, release_date, total_tracks, artists)
-    values (${A(a)}, ${q(sid(`rel${i}${a}`))}, ${q(name)}, ${q(type)}, ${q(referenceDate(offset))}, ${tracks}, ${j([{ name: ARTISTS[a][0], id: sid(a) }])});`))
+  RELEASES.forEach(([a, name, type, offset, tracks], i) => sql.push(`insert into public.releases (artist_id, spotify_id, name, release_type, release_date, total_tracks, artists, image_url)
+    values (${A(a)}, ${q(sid(`rel${i}${a}`))}, ${q(name)}, ${q(type)}, ${q(referenceDate(offset))}, ${tracks}, ${j([{ name: ARTISTS[a][0], id: sid(a) }])}, ${q(art.cover(a, name))});`))
 
   // Invitations (no email is ever sent in Demo Mode; token hashes are random-looking constants, not usable links).
   sql.push(`insert into public.invitations (email, token_hash, created_by, expires_at, note)

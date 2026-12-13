@@ -15,7 +15,8 @@ import { emptyJournal, type Journal } from './journal'
 
 export const WORKSPACE_COOKIE = 'st-demo-workspace'
 export const JOURNAL_COOKIE = 'st-demo-changes'
-export const WORKSPACE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+/** 24 hours (owner decision D-01). A workspace older than this verifies as absent, and with it every token and journal. */
+export const WORKSPACE_TTL_MS = 24 * 60 * 60 * 1000
 export const ACCESS_TOKEN_TTL_S = 60 * 60
 /** Cookie value budget per chunk and chunk count: about 11 KB of compressed changes, inside Vercel's 16 KB/32 KB header limits. */
 export const JOURNAL_CHUNK_SIZE = 3600
@@ -46,7 +47,8 @@ function verify(purpose: Purpose, data: string, signature: string): boolean {
 
 // --- workspace ------------------------------------------------------------------------------------------------------
 
-export interface Workspace { v: 1; id: string; created: number; gen: number }
+/** `last`: the demo account this visitor signed in as most recently (carries their appearance to the other account). */
+export interface Workspace { v: 1; id: string; created: number; gen: number; last?: string }
 
 export function newWorkspace(now = Date.now()): Workspace {
   return { v: 1, id: randomBytes(16).toString('hex'), created: now, gen: 0 }
@@ -65,6 +67,7 @@ export function decodeWorkspace(value: string | undefined, now = Date.now()): Wo
   try {
     const w = JSON.parse(Buffer.from(data, 'base64url').toString('utf8')) as Workspace
     if (w.v !== 1 || !/^[a-f0-9]{32}$/.test(w.id) || !Number.isInteger(w.created) || !Number.isInteger(w.gen)) return null
+    if (w.last !== undefined && (typeof w.last !== 'string' || !/^[0-9a-f-]{36}$/.test(w.last))) return null
     if (now - w.created > WORKSPACE_TTL_MS || w.created > now + 60_000) return null
     return w
   } catch { return null }

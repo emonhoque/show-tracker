@@ -87,6 +87,13 @@ test('workspace cookies verify only unaltered, unexpired and in date', inDemo(()
   assert.equal(session.decodeWorkspace(`${data}.${signature.slice(1)}x`, now), null, 'edited signature')
   assert.equal(session.decodeWorkspace(`${data}`, now), null, 'missing signature')
   assert.equal(session.decodeWorkspace(value, now + session.WORKSPACE_TTL_MS + 1), null, 'expired')
+  assert.equal(session.WORKSPACE_TTL_MS, 24 * 60 * 60 * 1000, 'visitor state is kept for 24 hours (D-01)')
+  // A workspace issued under the earlier seven-day lifetime, two days ago, no longer verifies.
+  const older = session.encodeWorkspace(session.newWorkspace(now - 2 * 24 * 60 * 60 * 1000))
+  assert.equal(session.decodeWorkspace(older, now), null, 'a two-day-old workspace has expired')
+  const withLast = { ...workspace, last: accounts.DEMO_ROLES.member.id }
+  assert.deepEqual(session.decodeWorkspace(session.encodeWorkspace(withLast), now), withLast, 'records the last demo account')
+  assert.equal(session.decodeWorkspace(session.encodeWorkspace({ ...workspace, last: 'x' }), now), null, 'malformed last account')
   assert.equal(session.decodeWorkspace(value, now - 120_000), null, 'from the future')
   withEnv({ ...DEMO_ENV, DEMO_SESSION_SECRET: 'another-demo-session-secret-0123456789abcd' }, () =>
     assert.equal(session.decodeWorkspace(value, now), null, 'signed by another deployment'))

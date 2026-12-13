@@ -2,6 +2,7 @@
 // message the application shows as it is. Outside Demo Mode every check returns null and the route continues unchanged.
 import { NextResponse } from 'next/server'
 import { isDemoMode } from '@/lib/supabase/project-guard'
+import { DEMO_ARTWORK_PATH } from '@/lib/demo/presentation'
 
 export const DEMO_RESTRICTIONS = {
   upload: 'Uploading images is not available in the demo. The demo uses its own fictional artwork.',
@@ -14,13 +15,10 @@ export function demoRestriction(operation: keyof typeof DEMO_RESTRICTIONS): Next
   return NextResponse.json({ error: DEMO_RESTRICTIONS[operation], demo: true }, { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
 }
 
-/** The demo's own synthetic posters (public/demo-art), the only images the demo's image proxy hands out. */
-const DEMO_ARTWORK_PATH = /^\/demo-art\/p\d{2}\.png$/
-
 /**
- * The image proxy in Demo Mode: Recap artwork loads flyers through it, and the demo's flyers are its own static
- * posters, so those are redirected to the same-origin file; anything else is refused and nothing is fetched from
- * outside. Null outside Demo Mode.
+ * The image proxy in Demo Mode: Recap artwork loads flyers and artist images through it, and the demo's are its own
+ * static artwork (DEMO_ARTWORK_PATH), so those are redirected to the same-origin file; anything else is refused and
+ * nothing is fetched from outside. Null outside Demo Mode.
  */
 export function demoImageProxy(url: string | null): NextResponse | null {
   if (!isDemoMode()) return null

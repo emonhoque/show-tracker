@@ -30,7 +30,7 @@ export function DemoPrivacy() {
         <h2>Where your changes are kept</h2>
         <p>Changes you make, such as RSVPs, spending, merchandise and settings, are kept <strong>in your own browser</strong>,
           in cookies the demo signs so they cannot be altered. They are not saved in a database. No other visitor can see
-          them. They last up to 7 days, until you choose Reset demo in Settings, or until you clear this site&rsquo;s cookies.</p>
+          them. They last up to 24 hours, until you choose Reset demo in Settings, or until you clear this site&rsquo;s cookies.</p>
       </section>
       <section>
         <h2>Cookies and local storage</h2>

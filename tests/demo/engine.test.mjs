@@ -195,3 +195,42 @@ test('a journal that no longer fits the release falls back to the baseline inste
   const next = await rest(instanceB, { method: 'PATCH', path: `profiles?id=eq.${JORDAN}`, body: { bio: 'after the upgrade' }, as: JORDAN, journal: read.journal })
   assert.equal(await bioOf(instanceA, next.journal), 'after the upgrade')
 })
+
+test('both demo accounts start without a chosen look, and a switch can hand one over (owner correction D-02)', async () => {
+  for (const user of [JORDAN, AVERY]) {
+    const rows = await (await rest(instanceA, { path: `profiles?select=theme_id,appearance_mode&id=eq.${user}`, as: user })).response.json()
+    assert.deepEqual(rows, [{ theme_id: null, appearance_mode: 'system' }])
+    const record = await instanceA.readAuthUser(emptyJournal(), user)
+    assert.equal(record.raw_user_meta_data.appearance_step, undefined, 'the introduction opens with the appearance choice')
+    assert.equal(record.raw_user_meta_data.profile_setup_complete, true)
+    const claim = await rest(instanceA, { method: 'POST', path: 'rpc/claim_introduction', body: {}, as: user })
+    assert.equal(await claim.response.json(), true, 'the introduction is still to be offered')
+  }
+  // What lib/demo/routes.server.ts does when the visitor switches: the new account reads the previous account's look
+  // (members may read profiles) and saves it on its own row, then claims its introduction.
+  const chosen = await rest(instanceA, { method: 'PATCH', path: `profiles?id=eq.${JORDAN}`, body: { theme_id: 'lemonade', appearance_mode: 'light' }, as: JORDAN })
+  const prior = await (await rest(instanceB, { path: `profiles?select=theme_id,appearance_mode&id=eq.${JORDAN}`, as: AVERY, journal: chosen.journal })).response.json()
+  assert.deepEqual(prior, [{ theme_id: 'lemonade', appearance_mode: 'light' }])
+  const handed = await rest(instanceB, { method: 'PATCH', path: `profiles?id=eq.${AVERY}`, body: prior[0], as: AVERY, journal: chosen.journal })
+  const claimed = await rest(instanceA, { method: 'POST', path: 'rpc/claim_introduction', body: {}, as: AVERY, journal: handed.journal })
+  assert.equal(await claimed.response.json(), true)
+  const again = await rest(instanceB, { method: 'POST', path: 'rpc/claim_introduction', body: {}, as: AVERY, journal: claimed.journal })
+  assert.equal(await again.response.json(), false, 'claimed once per visitor')
+  const avery = await (await rest(instanceA, { path: `profiles?select=theme_id&id=eq.${AVERY}`, as: AVERY, journal: claimed.journal })).response.json()
+  assert.equal(avery[0].theme_id, 'lemonade')
+  // A fresh visitor (or one after Reset demo) is back to the first-visit experience.
+  const fresh = await (await rest(instanceA, { path: `profiles?select=theme_id&id=eq.${AVERY}`, as: AVERY })).response.json()
+  assert.equal(fresh[0].theme_id, null)
+})
+
+test('artist, release, poster and merchandise images point at the demo\'s own artwork', async () => {
+  const artists = await (await rest(instanceA, { path: 'artists?select=image_url', as: JORDAN })).response.json()
+  assert.ok(artists.length >= 16 && artists.every((a) => /^\/demo-art\/artists\/[a-z]+\.webp$/.test(a.image_url)))
+  const releases = await (await rest(instanceA, { path: 'releases?select=image_url', as: JORDAN })).response.json()
+  assert.ok(releases.length >= 21 && releases.every((r) => /^\/demo-art\/covers\/[a-z0-9-]+\.webp$/.test(r.image_url)))
+  const shows = await (await rest(instanceA, { path: 'shows?select=poster_url', as: JORDAN })).response.json()
+  assert.equal(shows.filter((s) => s.poster_url === null).length, 5)
+  // The widened artwork rule accepts only the demo's own artist image paths, not other local paths.
+  const bad = await rest(instanceA, { method: 'PATCH', path: `artists?artist_name=eq.Kestrel`, body: { image_url: '/api/profile' }, as: AVERY })
+  assert.notEqual(bad.response.status, 200)
+})
