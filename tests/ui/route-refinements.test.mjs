@@ -645,13 +645,23 @@ test('MAINT-13C: Music Artists tab reads count, confirms Stop tracking, moves fo
     const doc = view.window.document
     await selectTab(view, 'Artists (2)')
     assert.match(view.text(), /First Act.*1,000 followers.*Popularity: 40/)
-    await view.click('Stop tracking First Act')
+    // FC-048 (QA-016): no red X per row; Stop tracking is in the row's overflow menu, then confirmed.
+    assert.equal(doc.querySelector('[aria-label="Stop tracking First Act"]'), null)
+    assert.equal(doc.querySelector('.text-danger'), null, 'no danger-coloured control on the rows')
+    const trigger = doc.querySelector('[aria-label="More actions for First Act"]')
+    trigger.focus()
+    await act(async () => { trigger.dispatchEvent(new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    await view.settle()
+    const items = [...doc.querySelectorAll('[role="menuitem"]')]
+    assert.deepEqual(items.map((item) => item.textContent.trim()), ['Stop tracking'])
+    await act(async () => { items[0].dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+    await view.settle()
     assert.match(doc.querySelector('[role="dialog"]').textContent, /Stop tracking this artist\?.*First Act/)
     await act(async () => [...doc.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Stop tracking').click())
     await view.settle()
     assert.deepEqual(deletes, ['a1'])
     assert.ok(view.container.querySelector('[role="tab"][aria-selected="true"]').textContent.includes('Artists (1)'))
-    assert.equal(doc.activeElement.getAttribute('aria-label'), 'Stop tracking Second Act', 'focus moves to next row Stop button')
+    assert.equal(doc.activeElement.getAttribute('aria-label'), 'More actions for Second Act', 'focus moves to the next row\'s menu')
   })
 
   // Failure on /api/artists stays inside Artists view and puts no alert on Releases.

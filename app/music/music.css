@@ -211,16 +211,6 @@
   min-height: 72px;
 }
 
-@media (max-width: 639px) {
-  .music-stop-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
 @media (max-width: 359px) {
   .release-card { --release-art-size: 56px; }
 }

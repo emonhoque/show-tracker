@@ -2,10 +2,11 @@
 
 import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Music, SearchX, X } from 'lucide-react'
+import { MoreHorizontal, Music, SearchX, UserMinus } from 'lucide-react'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
-import { ActionButton } from '@/components/ui/button'
+import { ActionButton, IconButton } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { IdentityRow, IdentityThumb } from '@/components/ui/identity-row'
 import { Spinner } from '@/components/ui/spinner'
@@ -186,23 +187,34 @@ export function TrackedArtistsView({
                         </a>
                       </ActionButton>
                     )}
-                    <ActionButton
-                      type="button"
-                      variant="ghost"
-                      iconOnly="mobile"
-                      data-stop-artist={artist.id}
-                      disabled={isRemoving}
-                      onClick={(event) => {
-                        removingIndexRef.current = index
-                        stopTriggerRef.current = event.currentTarget
-                        setPendingRemoval(artist)
-                      }}
-                      aria-label={`Stop tracking ${artist.artist_name}`}
-                      className="text-danger hover:bg-danger/10 hover:text-danger"
-                    >
-                      <X aria-hidden="true" />
-                      <span className="music-stop-label">Stop</span>
-                    </ActionButton>
+                    {/* Stop tracking sits in the row's overflow menu, behind a confirmation, instead of a red X on
+                        every row (FC-048, QA-016); the platform links stay one tap away. */}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <IconButton
+                          type="button"
+                          label={`More actions for ${artist.artist_name}`}
+                          data-stop-artist={artist.id}
+                          disabled={isRemoving}
+                          className="text-muted-foreground"
+                        >
+                          <MoreHorizontal aria-hidden="true" />
+                        </IconButton>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => {
+                            removingIndexRef.current = index
+                            stopTriggerRef.current = listRef.current?.querySelector<HTMLButtonElement>(`button[data-stop-artist="${artist.id}"]`) ?? null
+                            setPendingRemoval(artist)
+                          }}
+                        >
+                          <UserMinus aria-hidden="true" />
+                          Stop tracking
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </>
                 }
               />
