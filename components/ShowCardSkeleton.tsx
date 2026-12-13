@@ -4,9 +4,9 @@ export function ShowCardSkeleton({ compact = false }: { compact?: boolean }) {
       <div className="show-poster" />
       <div className="show-info">
         <div className="show-summary space-y-2">
-          <div className="h-3 w-1/3 rounded-chip bg-muted" />
           <div className="h-5 w-4/5 rounded-chip bg-muted" />
           <div className="h-3 w-2/3 rounded-chip bg-muted" />
+          <div className="h-3 w-1/2 rounded-chip bg-muted" />
         </div>
         {!compact && <div className="show-lineup h-12 w-full rounded-chip bg-muted" />}
         <div className="show-attendance">

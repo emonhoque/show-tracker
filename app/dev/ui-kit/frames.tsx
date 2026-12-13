@@ -16,6 +16,7 @@ import { TicketStatusLine } from '@/components/TicketStatusLine'
 import { TicketProviderField } from '@/components/TicketProviderField'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { ShowPoster } from '@/components/ShowPoster'
+import { formatDaysUntilShow, formatShowClock, formatUserTime } from '@/lib/time'
 import { ShowRsvp, type RsvpStatus } from '@/components/ShowRsvp'
 import { ShowsToolbar, type ShowSort } from '@/components/ShowsToolbar'
 import { Alert } from '@/components/ui/alert'
@@ -287,13 +288,19 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
   return (
     <article className="show-row" data-compact={compact ? '' : undefined} data-collapsed={collapsed ? '' : undefined}
       onClick={compact ? event => { if (isCompactCardSurfaceClick(event)) toggleExpanded() } : undefined}>
-      <ShowPoster src={show.poster_url ?? null} title={show.title} dateLabel="Jun 12" countdown={isPast ? null : 'In 190 days'} />
+      <ShowPoster src={show.poster_url ?? null} title={show.title} />
       <div className="show-info">
         <div className="show-event">
           <header className="show-summary">
-            <time className="show-date" dateTime={show.date_time}>Jun 12</time>
             <h2 className="show-title">{show.title}{isPast && <span className="show-past-label">Past</span>}</h2>
             <p className="show-venue">{show.venue} · {show.city}</p>
+            <p className="show-when">
+              <time className="show-date" dateTime={show.date_time}>
+                {formatUserTime(show.date_time, '')}
+                {formatShowClock(show.date_time, show.time_local) && <>, <span className="whitespace-nowrap">{formatShowClock(show.date_time, show.time_local)}</span></>}
+              </time>
+              {!isPast && <span className="show-countdown">{formatDaysUntilShow(show.date_time)}</span>}
+            </p>
           </header>
           {!collapsed && <div className="show-lineup"><p>Doors open at 7 pm.</p></div>}
         </div>

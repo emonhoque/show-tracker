@@ -90,41 +90,6 @@
   background: var(--muted);
 }
 
-.show-poster-badges {
-  position: absolute;
-  inset: 8px auto auto 8px;
-  display: grid;
-  max-width: calc(100% - 16px);
-  justify-items: start;
-  gap: 4px;
-  text-align: left;
-  font-size: 0.625rem;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: 0.2px;
-}
-
-.show-poster-badges > span {
-  padding: 4px 5px;
-  border-radius: 6px;
-  background: var(--card);
-  color: var(--foreground);
-}
-
-.show-poster-badges > span + span {
-  background: var(--primary-fill);
-  color: var(--primary-foreground);
-}
-
-.show-row[data-collapsed] .show-poster-badges { display: none; }
-.show-row:not([data-collapsed]):has(.show-poster-badges) .show-date {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-
 .missing-poster {
   display: grid;
   place-items: center;
@@ -215,8 +180,22 @@
   text-transform: uppercase;
 }
 
+/* Date and time, then the countdown (FC-050): one line beneath the venue that wraps between its parts on a narrow
+   column, never inside the clock. */
+.show-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin-block-start: 2px;
+}
 .show-date { color: var(--primary); }
-.show-countdown { margin-left: 8px; text-transform: none; color: var(--muted-foreground); }
+.show-countdown {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: var(--muted-foreground);
+}
 
 .show-past-label {
   display: inline-block;
