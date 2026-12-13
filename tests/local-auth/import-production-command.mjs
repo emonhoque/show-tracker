@@ -80,9 +80,9 @@ try {
   }
   const base = (authz) => ['--snapshot', snapshot, '--connection', connectionFile, '--authorization', authz]
 
-  // The default door, as the real command line uses it: activated, but a loopback address names no project, so it is refused before any connection.
+  // The default door, as the real command line uses it: refused even on loopback, because the source switch is closed.
   const closed = await run(['preflight', ...base(file('dry-auth.json', record()))], { door: openProductionExecutor })
-  check('the real command (default door) refuses a loopback address that names no project: exit 3, not executor_disabled', closed.code === 3 && /REFUSED/.test(closed.err) && !/executor_disabled/.test(closed.err), `${closed.code} ${closed.err.slice(0, 80)}`)
+  check('the real command (default door) is refused: executor_disabled, exit 3', closed.code === 3 && /executor_disabled/.test(closed.err), `${closed.code} ${closed.err.slice(0, 80)}`)
 
   const pre = await run(['preflight', ...base(file('dry-auth.json', record()))])
   check('preflight through the door: exit 0 on the empty, marked target', pre.code === 0, `${pre.code} ${pre.err.slice(0, 120)}`)

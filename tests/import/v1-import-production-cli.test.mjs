@@ -33,18 +33,17 @@ function workspace() {
 }
 const capture = () => { const out = [], err = []; return { io: { log: (s) => out.push(String(s)), error: (s) => err.push(String(s)) }, out, err } }
 
-test('the activated production command still refuses a target without the owner\'s pin, before the password is read', async () => {
-  assert.equal(PRODUCTION_EXECUTOR_ENABLED, true)
+test('the production command refuses every target while the executor is disabled, before the password is read', async () => {
+  assert.equal(PRODUCTION_EXECUTOR_ENABLED, false)
   const w = workspace()
   try {
     for (const command of ['preflight', 'dry-run', 'verify']) {
       const c = capture()
-      // No password variable and no pin: the pin must refuse first, so the missing password is never what stops it.
+      // No password variable at all: the switch must refuse first, so the missing password is never what stops it.
       const code = await runProductionCli([command, '--snapshot', w.snapshot, '--connection', w.connection, '--authorization', w.authorization, ...(command === 'dry-run' ? ['--out', join(w.dir, `out-${command}`)] : [])],
-        { repoRoot: repo, env: {}, io: c.io })
+        { repoRoot: repo, env: { [PRODUCTION_PIN_VARIABLE]: HASH }, io: c.io })
       assert.equal(code, 3, command)
-      assert.match(c.err.join('\n'), /REFUSED: .*production_pin_missing/, command)
-      assert.doesNotMatch(c.err.join('\n'), /executor_disabled|IMPORT_DB_PASSWORD/, command)
+      assert.match(c.err.join('\n'), /REFUSED: executor_disabled/, command)
     }
   } finally { w.cleanup() }
 })

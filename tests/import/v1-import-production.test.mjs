@@ -47,21 +47,20 @@ const ctx = (over = {}) => ({ now: NOW, env: { [PRODUCTION_PIN_VARIABLE]: PROD_H
 const evidenceCase = (over) => { const text = JSON.stringify(evidenceDoc(over)); return [record({ dryRunEvidenceSha256: sha256Text(text) }), observed({ dryRunEvidence: text }), ctx()] }
 const rules = (r, o, c) => authorizationViolations(r, o, c).map((v) => v.rule)
 
-test('the production executor is enabled by its reviewed source change only, and nothing on the command line reaches it', () => {
-  assert.equal(PRODUCTION_EXECUTOR_ENABLED, true, 'activation (AB-1) is a reviewed source change, not a setting')
+test('the production executor is disabled, and nothing on the command line reaches it', () => {
+  assert.equal(PRODUCTION_EXECUTOR_ENABLED, false, 'activation is a reviewed source change, not a setting')
   const ok = evaluateAuthorization(record(), observed(), { now: NOW, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH } })
-  assert.deepEqual(ok.violations.map((v) => v.rule), [], 'a perfectly matching record passes once activated')
-  // No argument changes it: a caller-supplied `enabled` is read only inside a declared loopback rehearsal.
-  for (const extra of [{ enabled: false }, { enabled: false, allowLoopbackRehearsal: true }]) {
-    assert.deepEqual(evaluateAuthorization(record(), observed(), { now: NOW, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, ...extra }).violations.map((v) => v.rule), [], JSON.stringify(extra))
+  assert.deepEqual(ok.violations.map((v) => v.rule), ['executor_disabled'], 'a perfectly matching record is still refused while disabled')
+  // No argument opens it: a caller-supplied `enabled: true` is read only inside a declared loopback rehearsal.
+  for (const extra of [{ enabled: true }, { enabled: true, allowLoopbackRehearsal: true }]) {
+    assert.deepEqual(evaluateAuthorization(record(), observed(), { now: NOW, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, ...extra }).violations.map((v) => v.rule), ['executor_disabled'], JSON.stringify(extra))
   }
-  assert.deepEqual(evaluateAuthorization(record(), observed({ sslMode: 'loopback-rehearsal' }), { now: NOW, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, enabled: false, allowLoopbackRehearsal: true }).violations.map((v) => v.rule), ['executor_disabled'], 'only the declared loopback rehearsal reads the argument')
-  assert.equal(switchOpen({ host: 'db.abcdefghijklmnopqrst.supabase.co' }), true, 'the constant decides for a remote host')
-  assert.equal(switchOpen({ enabled: false, host: 'db.abcdefghijklmnopqrst.supabase.co' }), true)
-  assert.equal(switchOpen({ enabled: false, rehearsalLoopback: true, host: 'db.abcdefghijklmnopqrst.supabase.co' }), true, 'the rehearsal flag means nothing for a remote host')
-  assert.equal(switchOpen({ enabled: false, rehearsalLoopback: false, host: '127.0.0.1' }), true, 'a loopback host without the rehearsal flag follows the constant')
+  assert.equal(evaluateAuthorization(record(), observed({ sslMode: 'loopback-rehearsal' }), { now: NOW, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, enabled: true, allowLoopbackRehearsal: true }).ok, true, 'only the declared loopback rehearsal reads the argument')
+  assert.equal(switchOpen({ enabled: true, host: 'db.abcdefghijklmnopqrst.supabase.co' }), false)
+  assert.equal(switchOpen({ enabled: true, rehearsalLoopback: true, host: 'db.abcdefghijklmnopqrst.supabase.co' }), false, 'the rehearsal flag does not open a remote host')
+  assert.equal(switchOpen({ enabled: true, rehearsalLoopback: false, host: '127.0.0.1' }), false, 'a loopback host without the rehearsal flag stays closed')
   assert.equal(switchOpen({ enabled: true, rehearsalLoopback: true, host: '127.0.0.1' }), true)
-  assert.equal(switchOpen({ enabled: false, rehearsalLoopback: true, host: '127.0.0.1' }), false, 'a declared rehearsal reads its own argument')
+  assert.equal(switchOpen({ enabled: false, rehearsalLoopback: true, host: '127.0.0.1' }), false)
   for (const spec of ['remote:db.abcdefghijklmnopqrst.supabase.co', 'production', 'postgresql://u:p@db.abcdefghijklmnopqrst.supabase.co:5432/postgres', 'tcp:127.0.0.1:5432']) {
     assert.throws(() => parseTarget(spec), TargetRefused, spec)
   }
@@ -82,7 +81,7 @@ test('the V1 and development hashes match the application guard, and a productio
 
 test('a matching record passes, and every rule can refuse on its own', () => {
   assert.deepEqual(authorizationViolations(record(), observed(), ctx()), [])
-  assert.deepEqual(evaluateAuthorization(record(), observed(), ctx()).violations.map((v) => v.rule), [], 'the rules pass and the switch is open')
+  assert.deepEqual(evaluateAuthorization(record(), observed(), ctx()).violations.map((v) => v.rule), ['executor_disabled'], 'the rules pass and the switch alone refuses')
   const cases = [
     ['record_malformed', record({ planDigest: 'nope' }), observed(), ctx()],
     ['record_malformed', record({ expectedMigrationVersions: [] }), observed(), ctx()],
@@ -147,17 +146,18 @@ const conn = (over = {}) => ({ host: `db.${PROD_REF}.supabase.co`, port: 5432, u
 test('the remote door refuses every connection description it does not fully understand, and cannot be opened by configuration', () => {
   for (const bad of [null, {}, conn({ host: 'a b' }), conn({ host: 'x;y' }), conn({ user: 'a b' }), conn({ database: 'x?sslmode=disable' }), conn({ port: 0 }), conn({ port: 70000 }), conn({ passwordVariable: 'lowercase' }), conn({ passwordVariable: undefined })]) assert.throws(() => parseConnection(bad), TargetRefused)
   const c = parseConnection(conn())
-  assert.equal(assertRemoteAllowed(c), 'verify-full', 'activated: a remote host opens with verified TLS only')
-  assert.equal(assertRemoteAllowed(c, { rehearsalLoopback: true }), 'verify-full', 'the rehearsal flag changes nothing for a non-loopback host')
-  assert.equal(assertRemoteAllowed(c, { enabled: false }), 'verify-full', 'there is no argument that closes or opens a remote host: only the source constant does')
-  assert.throws(() => assertRemoteAllowed(parseConnection(conn({ sslMode: 'require' }))), TargetRefused, 'TLS must still be verified')
+  assert.throws(() => assertRemoteAllowed(c), TargetRefused, 'default: disabled')
+  assert.throws(() => assertRemoteAllowed(c, { rehearsalLoopback: true }), TargetRefused, 'the rehearsal flag does not open a non-loopback host')
+  assert.throws(() => assertRemoteAllowed(c, { enabled: true }), TargetRefused, 'there is no argument that opens a remote host: only the source constant does')
+  assert.throws(() => assertRemoteAllowed(c, { enabled: true, rehearsalLoopback: true }), TargetRefused)
+  assert.throws(() => assertRemoteAllowed(parseConnection(conn({ sslMode: undefined, host: '127.0.0.1' }))), TargetRefused, 'loopback needs the explicit rehearsal flag too')
   // What a connection would be if the constant were true: pure, so it is checked here without flipping anything.
   assert.throws(() => connectionModeFor(parseConnection(conn({ sslMode: 'require' })), { switchOn: true }), TargetRefused, 'TLS must be verified')
   assert.equal(connectionModeFor(c, { switchOn: true }), 'verify-full')
   assert.throws(() => connectionModeFor(c, { switchOn: false }), TargetRefused)
   assert.equal(assertRemoteAllowed(parseConnection(conn({ host: '127.0.0.1', sslMode: 'disable' })), { rehearsalLoopback: true }), 'loopback-rehearsal')
-  // Constructing the executor for an address that is not verify-full is still refused (before the password is looked at).
-  assert.throws(() => remoteExecutor(conn({ sslMode: 'require' }), { env: { IMPORT_DB_PASSWORD: 'x' } }), TargetRefused)
+  // Constructing the executor is also refused (before the password is looked at), with the real environment.
+  assert.throws(() => remoteExecutor(conn(), { env: { IMPORT_DB_PASSWORD: 'x' } }), TargetRefused)
   assert.throws(() => remoteExecutor(conn({ host: '127.0.0.1' }), { rehearsalLoopback: true, env: {} }), /IMPORT_DB_PASSWORD is not set/)
 })
 
@@ -212,12 +212,11 @@ test('the psql command line carries no password and inherits nothing from the ca
   assert.equal(verified.env.PGSSLMODE, 'verify-full'); assert.equal(verified.env.PGSSLROOTCERT, '/certs/ca.crt')
 })
 
-test('the activated production door still refuses what the record and the address show before it reads a password or starts a process', async () => {
-  const seen = []
-  const env = new Proxy({ IMPORT_DB_PASSWORD: 'x' }, { get(t, k) { seen.push(String(k)); return t[k] } })
-  await assert.rejects(openProductionExecutor({ authorization: record(), connection: conn(), observe: async () => { seen.push('observe') }, env, now: NOW, spawnFn: () => { seen.push('spawn'); throw new Error('spawned') } }),
-    (e) => e instanceof ProductionRefused && e.violations.some((v) => v.rule === 'production_pin_missing'))
-  assert.deepEqual(seen, [PRODUCTION_PIN_VARIABLE], 'only the pin was read: no password, no process, no observation')
+test('the production door refuses while disabled before it reads a password or starts a process', async () => {
+  let touched = 0
+  const env = new Proxy({ [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, { get(t, k) { touched += 1; return t[k] } })
+  await assert.rejects(openProductionExecutor({ authorization: record(), connection: conn(), observe: async () => { touched += 1 }, env, spawnFn: () => { touched += 1; throw new Error('spawned') } }), (e) => e instanceof ProductionRefused && e.violations[0].rule === 'executor_disabled')
+  assert.equal(touched, 0)
 })
 
 // A scripted session: answers the probes the executor sends, in the way psql would, and records every script it receives.
@@ -280,19 +279,16 @@ test('the identity marker is read only when it is exactly one row; a missing tab
 
 const LOOP = () => conn({ host: '127.0.0.1', sslMode: 'disable', sslRootCert: undefined })
 
-test('once activated no argument closes the door for a remote host or lends it a project, and a rehearsal argument cannot open a loopback one', async () => {
-  for (const extra of [{}, { enabled: false }, { enabled: false, rehearsalLoopback: true }, { rehearsalLoopback: true, deriveProjectHash: () => 'f'.repeat(64) }]) {
+test('no argument opens the production door for a remote host, and nothing is read or started when it refuses', async () => {
+  for (const extra of [{}, { enabled: true }, { enabled: true, rehearsalLoopback: true }, { enabled: true, rehearsalLoopback: true, deriveProjectHash: () => PROD_HASH }]) {
     const seen = []
     const env = new Proxy({ [PRODUCTION_PIN_VARIABLE]: PROD_HASH, IMPORT_DB_PASSWORD: 'x' }, { get(t, k) { seen.push(String(k)); return t[k] } })
-    // The address names the approved project, so the door goes as far as starting its one session (the stub refuses to spawn).
     await assert.rejects(openProductionExecutor({ authorization: record(), connection: conn(), observe: async () => { seen.push('observe') }, env, now: NOW, spawnFn: () => { seen.push('spawn'); throw new Error('spawned') }, ...extra }),
-      (e) => !(e instanceof ProductionRefused), JSON.stringify(Object.keys(extra)))
-    assert.ok(seen.includes('spawn') && !seen.includes('observe'), `${JSON.stringify(Object.keys(extra))}: ${seen}`)
+      (e) => e instanceof ProductionRefused && e.violations[0].rule === 'executor_disabled', JSON.stringify(Object.keys(extra)))
+    assert.deepEqual(seen, [], 'no environment variable read, no process, no observation')
   }
-  // A loopback address without the rehearsal flag follows the constant, and then names no project: refused before any process.
-  await assert.rejects(openProductionExecutor({ authorization: record(), connection: LOOP(), observe: async () => {}, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, now: NOW, spawnFn: () => { throw new Error('spawned') } }), (e) => e instanceof ProductionRefused && !e.violations.some((v) => v.rule === 'executor_disabled'))
-  // A declared rehearsal on loopback reads its own argument: without enabled: true it stays closed.
-  await assert.rejects(openProductionExecutor({ authorization: record(), connection: LOOP(), observe: async () => {}, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, now: NOW, rehearsalLoopback: true }), (e) => e instanceof ProductionRefused && e.violations[0].rule === 'executor_disabled')
+  // A loopback address without the explicit rehearsal flag stays closed too.
+  await assert.rejects(openProductionExecutor({ authorization: record(), connection: LOOP(), observe: async () => {}, env: { [PRODUCTION_PIN_VARIABLE]: PROD_HASH }, now: NOW, enabled: true }), (e) => e instanceof ProductionRefused && e.violations[0].rule === 'executor_disabled')
 })
 
 test('what the record and the address already show is refused before any connection exists', async () => {
@@ -461,5 +457,5 @@ test('what is deliberately not built is listed as an activation blocker, not des
   assert.deepEqual(ACTIVATION_BLOCKERS.map((b) => b.id), ['AB-1', 'AB-2', 'AB-3', 'AB-4', 'AB-5'])
   assert.ok(ACTIVATION_BLOCKERS.every((b) => b.text.length > 60))
   assert.deepEqual(EXECUTOR_RULES, ['run_not_authorized', 'run_mode_unknown', 'commit_not_authorized', 'target_changed', 'authorization_lapsed'])
-  assert.equal(PRODUCTION_EXECUTOR_ENABLED, true)
+  assert.equal(PRODUCTION_EXECUTOR_ENABLED, false)
 })
