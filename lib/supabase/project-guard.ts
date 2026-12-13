@@ -72,6 +72,60 @@ const LEGACY_VARIABLES = ['NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROL
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1'])
 
+// --- Demo Mode (TD-01b) ------------------------------------------------------------------------------------------------
+// The public demo is a separate deployment of this application with no Supabase project at all: every Supabase request
+// is answered in-process from a private synthetic database (lib/demo). It is enabled only by the server variable
+// SHOW_TRACKER_DEMO=1 together with the exact sentinel configuration below, and it refuses any real project address and
+// every integration credential. Nothing a browser sends can enable it. The sentinel host is under the reserved `.invalid`
+// top-level domain (RFC 2606), so even a request that escaped the in-process handler could never reach a server.
+
+/** The only Supabase URL Demo Mode accepts, for both URL variables. */
+export const DEMO_SUPABASE_URL = 'https://demo.show-tracker.invalid'
+/** Fixed, non-secret placeholder keys: in Demo Mode they authenticate nothing anywhere (no network service exists). */
+export const DEMO_PUBLISHABLE_KEY = 'sb_publishable_demo_mode_no_network'
+export const DEMO_SECRET_KEY = 'sb_secret_demo_mode_no_network'
+/** Variables that must be absent in Demo Mode: a real project, storage, email, music services or Discord. */
+export const DEMO_FORBIDDEN_VARIABLES = [
+  'SUPABASE_PRODUCTION_PROJECT_REF_SHA256', 'BLOB_READ_WRITE_TOKEN', 'RESEND_API_KEY', 'EMAIL_TEST_RECIPIENTS',
+  'SPOTIFY_CLIENT_ID', 'SPOTIFY_CLIENT_SECRET', 'DISCORD_BOT_API_URL', 'DATABASE_URL', 'POSTGRES_URL',
+  'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY',
+] as const
+const DEMO_SECRET_MIN_LENGTH = 32
+
+/**
+ * True only in a correctly configured Demo Mode deployment. Throws (never returns false) for a partial or conflicting
+ * configuration: a demo flag with any real Supabase address, a missing session secret, a forbidden credential, a client
+ * flag that disagrees with the server flag, or a demo sentinel outside Demo Mode.
+ */
+export function isDemoMode(): boolean {
+  const flag = process.env.SHOW_TRACKER_DEMO?.trim()
+  const clientFlag = process.env.NEXT_PUBLIC_SHOW_TRACKER_DEMO?.trim()
+  const sentinelInUse = [process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_URL].some((v) => v?.trim().replace(/\/+$/, '') === DEMO_SUPABASE_URL)
+  if (!flag) {
+    if (clientFlag) throw new Error('NEXT_PUBLIC_SHOW_TRACKER_DEMO is set without SHOW_TRACKER_DEMO. Demo Mode is enabled only by the server variable.')
+    if (sentinelInUse) throw new Error('The Demo Mode Supabase address is set but Demo Mode is not enabled')
+    return false
+  }
+  if (flag !== '1') throw new Error('SHOW_TRACKER_DEMO must be 1 or unset')
+  if (clientFlag !== '1') throw new Error('NEXT_PUBLIC_SHOW_TRACKER_DEMO must be 1 in Demo Mode')
+  for (const name of DEMO_FORBIDDEN_VARIABLES) {
+    if (process.env[name]) throw new Error(`${name} must not be set in Demo Mode`)
+  }
+  const exact: Array<[string, string | undefined, string]> = [
+    ['NEXT_PUBLIC_SUPABASE_URL', process.env.NEXT_PUBLIC_SUPABASE_URL, DEMO_SUPABASE_URL],
+    ['SUPABASE_URL', process.env.SUPABASE_URL, DEMO_SUPABASE_URL],
+    ['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, DEMO_PUBLISHABLE_KEY],
+    ['SUPABASE_SECRET_KEY', process.env.SUPABASE_SECRET_KEY, DEMO_SECRET_KEY],
+  ]
+  for (const [name, value, expected] of exact) {
+    if (value?.trim().replace(/\/+$/, '') !== expected) throw new Error(`${name} must be the Demo Mode placeholder in Demo Mode`)
+  }
+  if ((process.env.DEMO_SESSION_SECRET?.length ?? 0) < DEMO_SECRET_MIN_LENGTH) {
+    throw new Error(`DEMO_SESSION_SECRET must be at least ${DEMO_SECRET_MIN_LENGTH} random characters in Demo Mode`)
+  }
+  return true
+}
+
 export type GuardScope = 'public' | 'server' | 'all'
 
 type TargetingPolicy = { kind: 'production'; pinnedHash: string } | { kind: 'non-production' }
@@ -203,9 +257,17 @@ export function assertV2SupabaseEnv(scope: GuardScope = 'public'): void {
     onVercel: Boolean(process.env.VERCEL),
     nodeEnv: process.env.NODE_ENV,
     pin: process.env[PRODUCTION_PIN_VARIABLE],
+    demo: [process.env.SHOW_TRACKER_DEMO, process.env.NEXT_PUBLIC_SHOW_TRACKER_DEMO, process.env.DEMO_SESSION_SECRET,
+      ...DEMO_FORBIDDEN_VARIABLES.map((name) => Boolean(process.env[name]))],
   }
   const fingerprint = sha256(JSON.stringify(env))
   if (validated.get(scope) === fingerprint) return
+
+  // Demo Mode: isDemoMode() checks the whole configuration and throws on anything but the exact demo setup.
+  if (isDemoMode()) {
+    validated.set(scope, fingerprint)
+    return
+  }
 
   LEGACY_VARIABLES.forEach((name, i) => {
     if (env.legacy[i]) {

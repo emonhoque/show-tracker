@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { getSupabasePublicEnv } from './env'
-import { assertV2SupabaseEnv } from './project-guard'
+import { assertV2SupabaseEnv, isDemoMode } from './project-guard'
 import { isGuestOnlyRequest, isPublicPath, isUiKitPath } from './public-paths'
 import { sessionCookieOptions } from './session-cookie'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
@@ -32,6 +32,8 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   let response = NextResponse.next({ request })
 
   const supabase = createServerClient(url, publishableKey, {
+    // Demo Mode (TD-01b): sessions are verified in-process; the demo adapter is loaded only there.
+    ...(isDemoMode() ? { global: { fetch: (await import('@/lib/demo/proxy-fetch')).demoProxyFetch(request) } } : {}),
     cookieOptions: sessionCookieOptions(),
     cookies: {
       getAll() {

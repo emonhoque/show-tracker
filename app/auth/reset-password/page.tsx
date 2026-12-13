@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
+import { isDemoMode } from '@/lib/supabase/project-guard'
 import Link from 'next/link'
 import { Mail } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,6 +12,8 @@ import { AuthScreen } from '../AuthScreen'
 export const metadata: Metadata = { title: 'Reset Password' }
 
 export default async function ResetPassword() {
+  // Demo Mode (TD-01b): no sign-up, password or email flows; visitors choose a demo account on the sign-in page.
+  if (isDemoMode()) redirect('/auth/login')
   // Only a live recovery session (opened from the reset email) sees the form; an ordinary signed-in session does not.
   const { user } = await getRecoverySession()
   if (user) return <AuthForm mode="reset" />

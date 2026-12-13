@@ -7,6 +7,7 @@ import { AccountMenu } from '@/components/AccountMenu'
 import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
 import type { AccountIdentity } from '@/lib/auth/account'
 import { isLegalPath, isUiKitPath } from '@/lib/supabase/public-paths'
+import { DEMO_REPOSITORY_URL, DEMO_UI } from '@/lib/demo/presentation'
 import { cn } from '@/lib/utils'
 
 const destinations = [
@@ -41,7 +42,11 @@ export function AppNavigation({ member, copyrightYear, children }: {
         <div className="min-w-0 flex-1">{children}</div>
         <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground">
           <p className="font-semibold">Show Tracker</p>
-          <p>EDM Adoption Clinic · {copyrightYear}</p>
+          {DEMO_UI ? (
+            <p>Public demo with fictional data · <a href={DEMO_REPOSITORY_URL} className="underline underline-offset-4 hover:text-foreground">Source on GitHub</a></p>
+          ) : (
+            <p>EDM Adoption Clinic · {copyrightYear}</p>
+          )}
         </footer>
         <MobileNavigation pathname={pathname} />
       </div>
@@ -56,12 +61,22 @@ function GlobalHeader({ pathname, member }: { pathname: string; member: AccountI
       className="sticky top-0 z-40 border-b bg-card pt-[env(safe-area-inset-top,0px)]"
     >
       <div className="mx-auto flex h-14 max-w-[var(--app-content-width)] items-center justify-between gap-3.5 pl-[max(16px,env(safe-area-inset-left,0px))] pr-[max(16px,env(safe-area-inset-right,0px))] lg:h-16">
-        <Link
-          href="/"
-          className="inline-flex min-h-[var(--control-height)] shrink-0 items-center gap-2 whitespace-nowrap text-[1.0625rem] font-extrabold tracking-[-0.035em] text-foreground"
-        >
-          Show Tracker
-        </Link>
+        <div className="flex shrink-0 items-center gap-2">
+          <Link
+            href="/"
+            className="inline-flex min-h-[var(--control-height)] shrink-0 items-center gap-2 whitespace-nowrap text-[1.0625rem] font-extrabold tracking-[-0.035em] text-foreground"
+          >
+            Show Tracker
+          </Link>
+          {DEMO_UI && (
+            // Demo Mode (TD-01b): a quiet, persistent marker that everything here is fictional; it leads to Reset demo.
+            <Link href="/my-profile/settings/account" title="Demo: fictional data. Reset it in Settings."
+              aria-label="Demo with fictional data. Open Settings to reset the demo."
+              className="inline-flex h-6 shrink-0 items-center rounded-chip border border-border px-2 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted-foreground hover:bg-accent hover:text-foreground">
+              Demo
+            </Link>
+          )}
+        </div>
         <nav aria-label="Primary" className="mx-auto hidden items-center gap-1 lg:flex">
           {destinations.map(({ href, label, icon: Icon }) => {
             const isCurrent = pathname === href

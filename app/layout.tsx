@@ -10,6 +10,7 @@ import { UnlockToast } from "@/components/achievements/UnlockToast";
 import { IntroductionGate } from "@/components/introduction/IntroductionGate";
 import { getAccountShell } from "@/lib/auth/account";
 import { TITLE_TEMPLATE } from "@/lib/page-title";
+import { isDemoMode } from "@/lib/supabase/project-guard";
 import { appearanceCookieName, defaultThemeId, defaultThemePreferences, parseAppearanceCookie, themeStyleSheet } from "@/lib/theme-registry";
 import "./globals.css";
 
@@ -26,8 +27,12 @@ const satoshi = localFont({
 // card for every address, signed in or not (DEC-395, SEC-034): no page adds Open Graph or Twitter fields of its own,
 // and the image is app/opengraph-image.png. A signed-out crawler only ever reaches the sign-in page and the public
 // privacy policy and terms of service (proxy.ts), never member content.
-const applicationName = "EDM Adoption Clinic Show Tracker";
-const description = "Shows, RSVPs, new music, merch and yearly recaps for the EDM Adoption Clinic.";
+// Demo Mode (TD-01b) names itself as the public demo, with its own install identity (public/assets/demo.webmanifest).
+const demo = isDemoMode();
+const applicationName = demo ? "Show Tracker Demo" : "EDM Adoption Clinic Show Tracker";
+const description = demo
+  ? "A public demo of Show Tracker with fictional shows, members, merch and recaps."
+  : "Shows, RSVPs, new music, merch and yearly recaps for the EDM Adoption Clinic.";
 
 export const metadata: Metadata = {
   title: { default: applicationName, template: TITLE_TEMPLATE },
@@ -59,18 +64,18 @@ export const metadata: Metadata = {
       { url: '/assets/android-chrome-512x512.png', sizes: '512x512', type: 'image/png' }
     ]
   },
-  manifest: '/assets/site.webmanifest',
+  manifest: demo ? '/assets/demo.webmanifest' : '/assets/site.webmanifest',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: 'EDM Adoption Clinic Show Tracker' // change to your own title
+    title: applicationName // change to your own title
   },
   other: {
     'mobile-web-app-capable': 'yes',
     'apple-mobile-web-app-capable': 'yes',
     'apple-mobile-web-app-status-bar-style': 'default',
-    'apple-mobile-web-app-title': 'EDM Adoption Clinic Show Tracker', // change to your own title
-    'application-name': 'EDM Adoption Clinic Show Tracker', // change to your own title
+    'apple-mobile-web-app-title': applicationName, // change to your own title
+    'application-name': applicationName, // change to your own title
     'msapplication-TileColor': '#1f2937',
     'msapplication-config': '/browserconfig.xml'
   }

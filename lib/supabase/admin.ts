@@ -1,6 +1,6 @@
 import 'server-only'
 import { createClient } from '@supabase/supabase-js'
-import { getSupabaseServerEnv } from './project-guard'
+import { getSupabaseServerEnv, isDemoMode } from './project-guard'
 
 /**
  * Secret-key client (modern `sb_secret_` key; replaces the legacy service
@@ -29,6 +29,13 @@ export function createSupabaseAdminClient({ auditActorId }: { auditActorId?: str
       persistSession: false,
       detectSessionInUrl: false,
     },
-    ...(auditActorId ? { global: { headers: { 'x-audit-actor': auditActorId } } } : {}),
+    global: {
+      ...(auditActorId ? { headers: { 'x-audit-actor': auditActorId } } : {}),
+      // Demo Mode (TD-01b): answered in-process from the visitor's private synthetic database.
+      ...(isDemoMode() ? { fetch: demoFetch } : {}),
+    },
   })
 }
+
+/** Demo Mode only: loads the demo adapter on first use, so no other deployment ever imports it. */
+const demoFetch: typeof fetch = async (input, init) => (await import('@/lib/demo/supabase.server')).demoServerFetch(input, init)
