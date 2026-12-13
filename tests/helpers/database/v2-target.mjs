@@ -58,11 +58,14 @@ export async function emptyPlatform(defaults = 'hosted') {
   return db
 }
 
-/** @param {string} [source] a directory of migration files; default: the install source (see installDir) */
-export async function buildV2Target(source = installDir()) {
+/**
+ * @param {string} [source] a directory of migration files; default: the install source (see installDir)
+ * @param {(file: string) => boolean} [include] which files of it to apply (default: every .sql file)
+ */
+export async function buildV2Target(source = installDir(), include = () => true) {
   const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
   await db.exec(STUBS)
-  for (const f of readdirSync(source).filter((x) => x.endsWith('.sql')).sort()) {
+  for (const f of readdirSync(source).filter((x) => x.endsWith('.sql') && include(x)).sort()) {
     await db.exec(readFileSync(join(source, f), 'utf8'))
   }
   return db
