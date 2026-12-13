@@ -1,4 +1,4 @@
-# Show Tracker is a private application for the EDM Adoption Clinic group.
+# Show Tracker is a private application for the EDM Adoption Clinic.
 # Search engines and other crawlers may not crawl or index any of it.
 User-agent: *
 Disallow: /
