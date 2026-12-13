@@ -1,1 +1,1 @@
-export { default } from '@/app/my-profile/invitations/admin/page'
+export { default } from '@/app/profile/invitations/admin/page'

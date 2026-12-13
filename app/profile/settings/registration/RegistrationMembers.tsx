@@ -19,7 +19,7 @@ import type { MemberPage } from './members.server'
 import { loadMembersForSearch } from './actions'
 import { RemoveMemberDialog, type RemovalTarget } from './RemoveMemberDialog'
 import { formatAdminDate, formatAdminTimestamp } from '@/lib/admin-time'
-import '@/app/my-profile/invitations/admin/invitations-admin.css'
+import '@/app/profile/invitations/admin/invitations-admin.css'
 
 // MAINT-19D: a compact member directory. The same fields as before (name, role, joined, last sign-in, sign-in methods,
 // email verification), read through the existing administrator-only RPC; no member administration is added. The RPC

@@ -191,7 +191,7 @@ function Collection({ load, onRetry }: { load: Load<Award[]>; onRetry: () => voi
           </h3>
           <p className="recap-panel-sub">{summary}</p>
         </div>
-        <Link href="/my-profile/badges" className="recap-link recap-panel-link">All badges</Link>
+        <Link href="/profile/badges" className="recap-link recap-panel-link">All badges</Link>
       </div>
       {load.state === 'loading' ? <Skeleton className="h-24 rounded-control" /> : load.state === 'error' ? (
         <InlineError what="badges" onRetry={onRetry} />

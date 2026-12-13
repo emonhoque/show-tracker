@@ -4,6 +4,28 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [Unreleased]
+
+Owner QA corrections before member invitations (FC-048).
+
+### Changed
+- **Page addresses** — Your own pages move from `/my-profile` to `/profile` (My Shows, Merch, Badges, Recap, Settings and the administration pages under it), and other members' pages from `/members/…` to `/member/…`. Old links, bookmarks and installed shortcuts redirect to the new address with the same path and query. API addresses are unchanged.
+- **Expense amounts** — Settings offers "Hidden by default" or "Always shown"; with "Always shown" there is no Reveal/Hide button, and pages without amounts show none. On My Shows the button sits inside the spending panel.
+- **Profile photos** — Photos up to 20 MB can be chosen; you position, zoom and rotate them in a circle, and only a small resized image is uploaded.
+- **Show image** — Downloading or sharing a show image first shows a preview of the exact image. Phones that can share images offer Share instead of Download, here and for Recap artwork.
+- **Back** — Back on a show, artist, venue or member page returns to the page you came from and names it; Shows, My Shows and member pages keep their filters, tab and scroll position.
+- **Tracked artists** — Stop tracking moves from a red button on every row to each row's menu.
+- **Community profiles** — Shows on a member's page have small poster thumbnails.
+- **Recap** — Tied busiest months are named as ties everywhere, and a venue without a picture gets its own street-plan artwork in the story.
+
+### Fixed
+- **Badge evidence** — A yearly artist badge no longer counts the artist and its show as two records.
+
+### Technical
+- The navigation's search box no longer loads the validation library and date formatting on every page.
+
+---
+
 ## [2.0.1] - 2026-12-13
 
 A maintenance release after launch, for onboarding new members: invitations are emailed from the app, invitation links can be renewed, and every account email has a Show Tracker design.

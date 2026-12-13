@@ -534,7 +534,7 @@ function BulkImport() {
         </ul>
         <div className="import-actions">
           <Button onClick={reset}><RotateCcw aria-hidden="true" />Import another package</Button>
-          <Button variant="outline" asChild><Link href="/my-profile/settings/admin/audit">Open the audit log</Link></Button>
+          <Button variant="outline" asChild><Link href="/profile/settings/admin/audit">Open the audit log</Link></Button>
         </div>
       </div>
     )

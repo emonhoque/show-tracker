@@ -933,7 +933,7 @@ test('18D route: administrators only, no write, and unreadable counts come back 
 })
 
 test('18D page: the section is administration-only, uses the shared layout and reuses the link dialog, edit dialog and Music tracking routes', () => {
-  const page = readFileSync(new URL('../../app/my-profile/settings/admin/artists/page.tsx', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../../app/profile/settings/admin/artists/page.tsx', import.meta.url), 'utf8')
   assert.match(page, /requireSettingsAdmin\('artist-management'\)/)
   const ui = readFileSync(new URL('../../components/artists/ArtistManagement.tsx', import.meta.url), 'utf8')
   assert.match(ui, /AdminWorkspaceLayout section="artist-management"/)
@@ -1024,7 +1024,7 @@ test('18E route: administrators only; reports count, cities (sorted, distinct) a
 })
 
 test('18E page: administration-only; removal reuses DELETE /api/series/[id] (database-authorized), one confirmation with Cancel focused, and nothing is pre-selected', () => {
-  const page = readFileSync(new URL('../../app/my-profile/settings/admin/groups/page.tsx', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../../app/profile/settings/admin/groups/page.tsx', import.meta.url), 'utf8')
   assert.match(page, /requireSettingsAdmin\('group-management'\)/)
   const ui = readFileSync(new URL('../../components/groups/GroupManagement.tsx', import.meta.url), 'utf8')
   assert.match(ui, /fetch\(`\/api\/series\/\$\{id\}`, \{ method: 'DELETE' \}\)/)

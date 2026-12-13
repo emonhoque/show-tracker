@@ -229,7 +229,7 @@ function VenueRow({ venue, onEdit, onAliases, onMerge, onDelete }: {
   onDelete: () => void
 }) {
   const art = venue.image_url && isTrustedArtworkUrl(venue.image_url) ? venue.image_url : null
-  const showsHref = `/my-profile/settings/admin/shows?${new URLSearchParams({ venue: venue.id, venue_name: venue.name })}`
+  const showsHref = `/profile/settings/admin/shows?${new URLSearchParams({ venue: venue.id, venue_name: venue.name })}`
   const counts = venue.show_count === 0
     ? 'No shows'
     : [countLabel(venue.show_count, 'show'), venue.upcoming_count > 0 ? `${venue.upcoming_count} upcoming` : null, venue.last_show ? `latest ${formatBostonDate(venue.last_show)}` : null].filter(Boolean).join(' · ')

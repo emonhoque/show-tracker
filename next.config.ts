@@ -73,7 +73,19 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  
+
+  // Page addresses renamed before member invitations (FC-048, QA-019): /my-profile became /profile and /members became
+  // /member. Old links, bookmarks, installed shortcuts and sign-in return addresses keep working: every nested path and
+  // its query string is carried over. These run before the proxy, so the new address is still signed-in only. API
+  // routes are not renamed. /community is reserved for possible future use and has no page.
+  async redirects() {
+    return [
+      { source: '/my-profile', destination: '/profile', permanent: true },
+      { source: '/my-profile/:path*', destination: '/profile/:path*', permanent: true },
+      { source: '/members/:path*', destination: '/member/:path*', permanent: true },
+    ]
+  },
+
   // Add headers for better caching and security (P1-APP-13)
   async headers() {
     return [

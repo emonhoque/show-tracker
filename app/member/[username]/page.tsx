@@ -19,10 +19,10 @@ export default async function MemberByUsername({ params }: { params: Promise<{ u
   const raw = decodeURIComponent((await params).username)
   const username = raw.toLowerCase()
   if (!USERNAME_PATTERN.test(username)) notFound()
-  if (raw !== username) redirect(`/members/${username}`)
+  if (raw !== username) redirect(`/member/${username}`)
 
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) redirect(`/auth/login?next=${encodeURIComponent(`/members/${username}`)}`)
+  if (!user) redirect(`/auth/login?next=${encodeURIComponent(`/member/${username}`)}`)
 
   const { data: claim, error } = await supabase.from('member_usernames').select('user_id').eq('username', username).maybeSingle()
   if (error) throw new Error('Could not load this member')
@@ -33,7 +33,7 @@ export default async function MemberByUsername({ params }: { params: Promise<{ u
   if (result.status === 'missing') notFound()
   if (result.status === 'error') throw new Error('Could not load this member')
   const current = result.data.profile.username
-  if (current !== username) redirect(current ? `/members/${current}` : `/members/id/${claim.user_id}`)
+  if (current !== username) redirect(current ? `/member/${current}` : `/member/id/${claim.user_id}`)
 
   const displayName = result.data.profile.displayName.trim()
   return (

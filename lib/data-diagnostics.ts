@@ -43,7 +43,7 @@ export interface DiagnosticDefinition {
   samples: SampleKind
 }
 
-const ADMIN = '/my-profile/settings/admin'
+const ADMIN = '/profile/settings/admin'
 const showsWith = (flag: string) => `${ADMIN}/shows?flag=${flag}`
 
 export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {

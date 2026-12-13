@@ -21,7 +21,7 @@ export function UsernameForm({ next }: { next: string }) {
         <input type="hidden" name="next" value={next} />
         <UsernameField name="username" value={username} onChange={setUsername} onAvailability={setStatus} disabled={pending} />
         <p className="text-sm text-muted-foreground">
-          Your profile link becomes /members/<span className="font-medium text-foreground">{username.trim().toLowerCase() || 'username'}</span>.
+          Your profile link becomes /member/<span className="font-medium text-foreground">{username.trim().toLowerCase() || 'username'}</span>.
           Other members see it; you can change it in Settings. It is not used to sign in.
         </p>
         {error && <Alert tone="danger">{error}</Alert>}

@@ -402,7 +402,7 @@ test('proxy: the gate never blocks finishing onboarding, signing out, APIs, serv
     assert.notEqual(result.response.status, 307, path)
     assert.ok(!result.queries.some((q) => q[1] === 'username'), path + ' is never gated')
   }
-  const action = await proxy({ path: '/my-profile/settings', method: 'POST', userId: alice, username: null })
+  const action = await proxy({ path: '/profile/settings', method: 'POST', userId: alice, username: null })
   assert.notEqual(action.response.status, 307, 'a server action POST is not redirected')
   const outage = await proxy({ userId: alice, username: null, usernameError: { message: 'outage' } })
   assert.notEqual(outage.response.status, 307, 'a failed read does not lock members out')
@@ -414,7 +414,7 @@ test('proxy: the gate never blocks finishing onboarding, signing out, APIs, serv
 // --- B-63: unfinished profile setup is gated on any page, not only at sign-in ------------------------------------
 
 test('proxy (B-63): unfinished profile setup sends a typed Recap URL to setup, keeping the destination', async () => {
-  for (const path of ['/my-profile/recap', '/shows', '/', '/my-profile/recap?year=2025']) {
+  for (const path of ['/profile/recap', '/shows', '/', '/profile/recap?year=2025']) {
     const { response, queries, getUserCalls } = await proxy({ path, userId: alice, username: 'alice_fixture', tokenSetup: false, setup: false })
     assert.equal(response.status, 307, path)
     const location = new URL(response.headers.get('location'))
@@ -427,11 +427,11 @@ test('proxy (B-63): unfinished profile setup sends a typed Recap URL to setup, k
 })
 
 test('proxy (B-63): a token issued before setup finished does not loop once the user record shows it finished', async () => {
-  const { response, set, getUserCalls } = await proxy({ path: '/my-profile/recap', userId: alice, username: 'alice_fixture', tokenSetup: false, setup: true })
+  const { response, set, getUserCalls } = await proxy({ path: '/profile/recap', userId: alice, username: 'alice_fixture', tokenSetup: false, setup: true })
   assert.equal(response.status, 200)
   assert.equal(getUserCalls, 1)
   assert.ok(set.some((c) => c.startsWith(`st-username=v2:${alice};`)), 'remembered, so the next page needs no read')
-  const fresh = await proxy({ path: '/my-profile/recap', userId: alice, username: 'alice_fixture' })
+  const fresh = await proxy({ path: '/profile/recap', userId: alice, username: 'alice_fixture' })
   assert.equal(fresh.response.status, 200)
   assert.equal(fresh.getUserCalls, 0, 'a token that shows finished setup needs no user read')
 })
@@ -442,15 +442,15 @@ test('proxy (B-63): setup and sign-out stay reachable, a remembered account is n
     assert.notEqual(result.response.status, 307, path)
     assert.equal(result.getUserCalls, 0, path + ' is never gated')
   }
-  const signOut = await proxy({ path: '/my-profile', method: 'POST', userId: alice, username: 'alice_fixture', tokenSetup: false, setup: false })
+  const signOut = await proxy({ path: '/profile', method: 'POST', userId: alice, username: 'alice_fixture', tokenSetup: false, setup: false })
   assert.notEqual(signOut.response.status, 307, 'the sign-out server action (a POST) is never redirected')
-  const remembered = await proxy({ path: '/my-profile/recap', userId: alice, tokenSetup: false, setup: false })
+  const remembered = await proxy({ path: '/profile/recap', userId: alice, tokenSetup: false, setup: false })
   assert.equal(remembered.response.status, 200, 'a v2 marker for this account already recorded finished setup')
   assert.equal(remembered.getUserCalls, 0)
-  const outage = await proxy({ path: '/my-profile/recap', userId: alice, username: 'alice_fixture', tokenSetup: false, userError: { message: 'outage' } })
+  const outage = await proxy({ path: '/profile/recap', userId: alice, username: 'alice_fixture', tokenSetup: false, userError: { message: 'outage' } })
   assert.notEqual(outage.response.status, 307, 'a failed user read does not gate')
   assert.ok(!outage.set.some((c) => c.startsWith('st-username=')), 'and nothing is remembered')
-  const oldMarker = await proxy({ path: '/my-profile/recap', userId: alice, username: null, cookie: null, tokenSetup: false, setup: false })
+  const oldMarker = await proxy({ path: '/profile/recap', userId: alice, username: null, cookie: null, tokenSetup: false, setup: false })
   assert.equal(new URL(oldMarker.response.headers.get('location')).pathname, '/auth/setup-profile', 'setup before username')
 })
 
@@ -491,8 +491,8 @@ test('missing or invalid timestamps return the fallback instead of throwing', ()
 })
 
 test('every administrative timestamp uses the shared helper; stored values and date-only conventions are untouched', () => {
-  for (const file of ['../../app/my-profile/settings/registration/RegistrationForm.tsx', '../../app/my-profile/settings/registration/RegistrationMembers.tsx',
-    '../../app/my-profile/invitations/admin/InvitationsAdmin.tsx']) {
+  for (const file of ['../../app/profile/settings/registration/RegistrationForm.tsx', '../../app/profile/settings/registration/RegistrationMembers.tsx',
+    '../../app/profile/invitations/admin/InvitationsAdmin.tsx']) {
     const source = read(file)
     assert.match(source, /formatAdminTimestamp/, file)
     assert.doesNotMatch(source, /timeZone: 'UTC'|Intl\.DateTimeFormat|toLocale(Date|Time)?String/, file)
@@ -507,7 +507,7 @@ test('every administrative timestamp uses the shared helper; stored values and d
 test('the account menu replaces the direct Settings link in the shared global navigation header only', () => {
   const menu = read('../../components/AccountMenu.tsx')
   assert.deepEqual([...menu.matchAll(/<(?:User|Settings|Palette|LogOut) aria-hidden="true" \/>([A-Za-z ]+?)(?:<|\{)/g)].map((m) => m[1].trim()).sort(), ['Appearance', 'My profile', 'Settings'])
-  assert.match(menu, /href="\/my-profile"/)
+  assert.match(menu, /href="\/profile"/)
   assert.match(menu, /href=\{settingsHref\('appearance'\)\}/)
   assert.match(menu, /useActionState\(/)
   assert.match(menu, /requestUnsavedExitDecision\(\)/)

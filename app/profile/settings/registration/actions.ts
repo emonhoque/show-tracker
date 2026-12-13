@@ -3,9 +3,9 @@
 import { z } from 'zod'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { registrationModeSchema, registrationSettingsSchema } from '@/lib/auth/registration'
-import { getMemberPage, type MemberPage } from '@/app/my-profile/settings/registration/members.server'
+import { getMemberPage, type MemberPage } from '@/app/profile/settings/registration/members.server'
 import { deleteOwnedBlob } from '@/lib/profile-photo.server'
-import { removalPreviewSchema, removalRejectionIsConfirmed, removalResultSchema, UNKNOWN_REMOVAL_MESSAGE, type MemberRemovalPreview, type RemoveMemberOutcome } from '@/app/my-profile/settings/registration/member-removal'
+import { removalPreviewSchema, removalRejectionIsConfirmed, removalResultSchema, UNKNOWN_REMOVAL_MESSAGE, type MemberRemovalPreview, type RemoveMemberOutcome } from '@/app/profile/settings/registration/member-removal'
 
 const registrationUpdate = z.object({
   mode: registrationModeSchema,

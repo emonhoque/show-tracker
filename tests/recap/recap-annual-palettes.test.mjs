@@ -19,7 +19,7 @@ const stubs = {
     export default function Link({ href, children }) { return createElement('a', { href: String(href) }, children) }`,
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt }) { return createElement('img', { src: String(src), alt }) }`,
-  'next/navigation': `export function usePathname() { return '/my-profile/recap' }`,
+  'next/navigation': `export function usePathname() { return '/profile/recap' }`,
   // The member's theme and appearance, switched by the dialog test.
   '@/components/ThemeProvider': `export function useTheme() { return globalThis.recapPaletteTest.theme }`,
   // The dialog's drawing is replaced so the colours it passes can be read; the real renderer is loaded by URL below.

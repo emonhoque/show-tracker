@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Plus } from 'lucide-react'
-import { InvitationWorkspace, useInvitationRecords } from '@/app/my-profile/invitations/admin/InvitationsAdmin'
+import { InvitationWorkspace, useInvitationRecords } from '@/app/profile/invitations/admin/InvitationsAdmin'
 import { AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { Button } from '@/components/ui/button'
 import { FigureGroup } from '@/components/ui/figure-group'

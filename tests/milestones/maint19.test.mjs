@@ -302,7 +302,7 @@ test('19F: a revoked badge cannot be restored through the catalog route, and the
   assert.match(route, /revoked_at, revoked_reason|revoked_at',? ?'revoked_reason/)
   assert.match(route, /secret_badge_revoked/)
   assert.match(route, /cannot be restored/)
-  const ui = read('app/my-profile/badges/admin/BadgesAdmin.tsx')
+  const ui = read('app/profile/badges/admin/BadgesAdmin.tsx')
   assert.match(ui, /Revoke from all members…/)
   assert.match(ui, /Reactivate badge…/, 'a revoked badge offers Reactivate, not Restore')
   assert.match(ui, /\/api\/badges\/admin\/revocation/)
@@ -382,7 +382,7 @@ test('catalog route: creating a badge for an artist whose badge was revoked name
 })
 
 test('reactivation UI: a distinct Reactivate badge action with confirmation and reason, offered when creating for a revoked artist', () => {
-  const ui = read('app/my-profile/badges/admin/BadgesAdmin.tsx')
+  const ui = read('app/profile/badges/admin/BadgesAdmin.tsx')
   assert.match(ui, /function ReactivateBadgeDialog/)
   assert.match(ui, /\/api\/badges\/admin\/reactivation/)
   assert.match(ui, /This is not Restore/)
@@ -405,7 +405,7 @@ test('19B: Group Management filters sit in the shared admin filter toolbar', () 
 })
 
 test('19C: the badge catalog is full width with creation in a dialog, filters, counts and a quiet lock', () => {
-  const ui = read('app/my-profile/badges/admin/BadgesAdmin.tsx')
+  const ui = read('app/profile/badges/admin/BadgesAdmin.tsx')
   for (const text of ['Create badge', 'Name, description or key', 'Lifetime', 'Yearly', 'Active', 'Archived', 'Revoked', 'Not earned yet']) {
     assert.ok(ui.includes(text), text)
   }
@@ -415,12 +415,12 @@ test('19C: the badge catalog is full width with creation in a dialog, filters, c
 })
 
 test('19D: invitations are a full-width history with an Invite member dialog; members are a compact read-only directory', () => {
-  const invitations = read('app/my-profile/invitations/admin/InvitationsAdmin.tsx')
+  const invitations = read('app/profile/invitations/admin/InvitationsAdmin.tsx')
   assert.match(invitations, /Invite member/)
   assert.match(invitations, /function InviteDialog/)
   assert.match(invitations, /Legacy identities/)
   assert.match(invitations, /formatAdminTimestamp/)
-  const members = read('app/my-profile/settings/registration/RegistrationMembers.tsx')
+  const members = read('app/profile/settings/registration/RegistrationMembers.tsx')
   for (const text of ['Joined', 'Last sign-in', 'Sign-in methods', 'Administrators', 'Avatar']) assert.ok(members.includes(text), text)
   assert.doesNotMatch(members, /method: '(POST|PATCH|PUT|DELETE)'|suspend|is_admin:\s*true|delete member/i, 'no member administration is added')
 })

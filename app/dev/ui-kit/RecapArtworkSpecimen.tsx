@@ -7,7 +7,7 @@ import { RecapArtworkDialog } from '@/components/recap/RecapArtworkDialog'
 import { Button } from '@/components/ui/button'
 import { NEUTRAL_PALETTE } from '@/lib/artwork/palette'
 import { buildRecap } from '@/lib/recap-stats'
-import '@/app/my-profile/recap/recap.css'
+import '@/app/profile/recap/recap.css'
 
 const MEMBER = 'kit-member'
 const ACTS = ['Vela North', 'Koi Static', 'Pallas', 'Marrow Fields', 'June Atlas', 'Cinder Club', 'Low Orbit', 'Saffron Hour']

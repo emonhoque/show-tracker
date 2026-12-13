@@ -265,7 +265,7 @@ async function fetchUnlockedBadges(userId: string): Promise<UnlockedBadge[]> {
   (row) => `${row.badge_key}|${row.scope_year ?? ''}`)
 }
 
-/** A curated secret achievement (administered at /my-profile/settings/admin/badges). Service-role only. */
+/** A curated secret achievement (administered at /profile/settings/admin/badges). Service-role only. */
 export interface SecretArtistBadge {
   key: string
   spotify_id: string

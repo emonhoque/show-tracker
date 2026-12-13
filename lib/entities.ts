@@ -22,7 +22,7 @@ export const spotifyArtistPath = (spotifyId: string) => `/artists/spotify/${spot
 export const venuePath = (venue: EntityRef) => `/venues/${entitySegment(venue)}`
 /** The member page: the canonical username URL when the username is known, otherwise the stable UUID route. */
 export const memberPath = (member: { userId: string; username?: string | null }) =>
-  member.username ? `/members/${member.username}` : `/members/id/${member.userId}`
+  member.username ? `/member/${member.username}` : `/member/id/${member.userId}`
 
 export const LINEUP_POSITIONS = ['Headliner', 'Support', 'Local'] as const
 export type LineupPosition = (typeof LINEUP_POSITIONS)[number]

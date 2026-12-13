@@ -118,7 +118,7 @@ test('API requests are network-only: never cached, errors become a no-store offl
 
 test('navigations are network-only: never cached, with a no-store offline page', async () => {
   const box = boot()
-  for (const url of ['/', '/shows', '/my-profile/recap?year=all', '/auth/callback?code=x']) {
+  for (const url of ['/', '/shows', '/profile/recap?year=all', '/auth/callback?code=x']) {
     const result = await box.request({ url, mode: 'navigate', destination: 'document' })
     assert.equal(result.intercepted, true)
   }

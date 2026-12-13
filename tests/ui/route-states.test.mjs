@@ -32,10 +32,10 @@ test('Shows: skeletons while loading, the empty message, and an error with a wor
 test('My Shows: skeletons while loading, the empty state, and an error with a working retry (D-07)', async (t) => {
   const summary = { total_attended_shows: 0 }
   const shows = { upcoming: [], past: [] }
-  await mount(t, page('app/my-profile/page.tsx'), { '/api/costs/summary': pending, '/api/costs/shows': pending }, async (view) => {
+  await mount(t, page('app/profile/page.tsx'), { '/api/costs/summary': pending, '/api/costs/shows': pending }, async (view) => {
     assert.ok(view.has('[data-slot="skeleton"]'))
   })
-  await mount(t, page('app/my-profile/page.tsx'), { '/api/costs/summary': json(summary), '/api/costs/shows': json(shows) }, async (view) => {
+  await mount(t, page('app/profile/page.tsx'), { '/api/costs/summary': json(summary), '/api/costs/shows': json(shows) }, async (view) => {
     assert.match(view.text(), /No shows yet/)
     assert.ok(!view.has('[role="alert"]'))
   })
@@ -43,7 +43,7 @@ test('My Shows: skeletons while loading, the empty state, and an error with a wo
   for (const failing of ['/api/costs/summary', '/api/costs/shows']) {
     let working = false
     const route = (path, body) => () => (path === failing && !working ? failure() : json(body))
-    await mount(t, page('app/my-profile/page.tsx'), {
+    await mount(t, page('app/profile/page.tsx'), {
       '/api/costs/summary': route('/api/costs/summary', summary), '/api/costs/shows': route('/api/costs/shows', shows),
     }, async (view) => {
       assert.match(alertText(view), /Your shows could not be loaded/)
@@ -57,10 +57,10 @@ test('My Shows: skeletons while loading, the empty state, and an error with a wo
 })
 
 test('Badges: skeletons while loading and an error with a retry', async (t) => {
-  await mount(t, page('app/my-profile/badges/page.tsx'), { '/api/badges': pending }, async (view) => {
+  await mount(t, page('app/profile/badges/page.tsx'), { '/api/badges': pending }, async (view) => {
     assert.ok(view.has('[data-slot="skeleton"]'))
   })
-  await mount(t, page('app/my-profile/badges/page.tsx'), { '/api/badges': failure }, async (view) => {
+  await mount(t, page('app/profile/badges/page.tsx'), { '/api/badges': failure }, async (view) => {
     assert.match(alertText(view), /Your achievements could not be loaded/)
     const before = view.requests.filter((path) => path === '/api/badges').length
     await view.click('Try again')
@@ -69,14 +69,14 @@ test('Badges: skeletons while loading and an error with a retry', async (t) => {
 })
 
 test('Merch: skeletons while loading, the empty state, and an error with a retry', async (t) => {
-  await mount(t, page('app/my-profile/merch/page.tsx'), { '/api/merch': pending }, async (view) => {
+  await mount(t, page('app/profile/merch/page.tsx'), { '/api/merch': pending }, async (view) => {
     assert.ok(view.has('[data-slot="skeleton"]') || view.has('[aria-hidden="true"]'))
   })
-  await mount(t, page('app/my-profile/merch/page.tsx'), { '/api/merch': json({ items: [] }) }, async (view) => {
+  await mount(t, page('app/profile/merch/page.tsx'), { '/api/merch': json({ items: [] }) }, async (view) => {
     assert.match(view.text(), /No merch items yet/)
   })
   let working = false
-  await mount(t, page('app/my-profile/merch/page.tsx'), { '/api/merch': () => (working ? json({ items: [] }) : failure()) }, async (view) => {
+  await mount(t, page('app/profile/merch/page.tsx'), { '/api/merch': () => (working ? json({ items: [] }) : failure()) }, async (view) => {
     assert.match(alertText(view), /Could not load your collection/)
     assert.doesNotMatch(view.text(), /No merch items yet/)
     working = true
@@ -137,8 +137,8 @@ test('the Apple Music link renders for a show with an Apple Music URL and no lin
 test('Server-authorized administrator content: loading, empty and error states with a retry', async (t) => {
   const admin = json({ ...profile, is_admin: true })
   const pages = [
-    { path: 'app/my-profile/settings/registration/RegistrationMembersTabs.tsx', api: '/api/invitations/admin', loading: /Loading invitations/, empty: /No invitations yet/, failed: /Could not load invitations/, ok: { invitations: [] } },
-    { path: 'app/my-profile/badges/admin/BadgesAdmin.tsx', api: '/api/badges/admin', loading: /Loading badge catalog/, empty: /No secret badges yet/, failed: /Could not load badges/, ok: { definitions: [] } },
+    { path: 'app/profile/settings/registration/RegistrationMembersTabs.tsx', api: '/api/invitations/admin', loading: /Loading invitations/, empty: /No invitations yet/, failed: /Could not load invitations/, ok: { invitations: [] } },
+    { path: 'app/profile/badges/admin/BadgesAdmin.tsx', api: '/api/badges/admin', loading: /Loading badge catalog/, empty: /No secret badges yet/, failed: /Could not load badges/, ok: { definitions: [] } },
     { path: 'components/audit/AuditLog.tsx', api: '/api/audit/admin', loading: /Loading the audit log/, empty: /No changes recorded since the log began/, failed: /Could not load the audit log/, ok: { events: [], more: false, actors: [] } },
   ]
   for (const entry of pages) {
@@ -168,8 +168,8 @@ test('Server-authorized administrator content: loading, empty and error states w
 })
 
 test('a failed profile request is an error with a retry on every page that needs the profile, never an endless spinner (D-09)', async (t) => {
-  const pages = ['app/shows/page.tsx', 'app/my-profile/page.tsx', 'app/my-profile/merch/page.tsx', 'app/my-profile/badges/page.tsx',
-    'app/my-profile/recap/page.tsx', 'components/settings/SettingsWorkspace.tsx']
+  const pages = ['app/shows/page.tsx', 'app/profile/page.tsx', 'app/profile/merch/page.tsx', 'app/profile/badges/page.tsx',
+    'app/profile/recap/page.tsx', 'components/settings/SettingsWorkspace.tsx']
   for (const path of pages) {
     let working = false
     const routes = { '/api/profile': () => (working ? json(profile) : failure()), '/api/badges': failure, '/api/recap': failure }
@@ -194,7 +194,7 @@ test('a failed profile request is an error with a retry on every page that needs
 
 test('Registration & Members streams only the active tab’s server data and reports unavailable records', async () => {
   const { prerender } = await import('react-dom/static')
-  const Page = (await import(new URL('app/my-profile/settings/admin/registration/page.tsx', root).href)).default
+  const Page = (await import(new URL('app/profile/settings/admin/registration/page.tsx', root).href)).default
   const render = async (search = {}) => {
     const { prelude } = await prerender(await Page({ searchParams: Promise.resolve(search) }))
     return (await new Response(prelude).text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')

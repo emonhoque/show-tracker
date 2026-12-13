@@ -213,7 +213,7 @@ export function SpendingPanel({ year, load, onRetry }: { year: RecapPeriod; load
       {load.state === 'loading' ? <Skeleton className="h-28 rounded-control" /> : load.state === 'error' ? (
         <InlineError what="spending" onRetry={onRetry} />
       ) : load.data.total_shows_with_costs === 0 ? (
-        <p className="recap-empty">{year === 'all' ? 'No expenses recorded yet.' : `No expenses recorded on ${year} shows.`} <Link href="/my-profile" className="recap-link">Add them in My Shows</Link></p>
+        <p className="recap-empty">{year === 'all' ? 'No expenses recorded yet.' : `No expenses recorded on ${year} shows.`} <Link href="/profile" className="recap-link">Add them in My Shows</Link></p>
       ) : (
         <SpendingFacts summary={load.data} year={year} />
       )}
@@ -300,7 +300,7 @@ export function BadgeGallery({ year, load, onRetry }: { year: number; load: Load
           </h3>
           <p className="recap-panel-sub">Your own badges for this year, secret ones included</p>
         </div>
-        <Link href="/my-profile/badges" className="recap-link recap-panel-link">All badges</Link>
+        <Link href="/profile/badges" className="recap-link recap-panel-link">All badges</Link>
       </div>
       {load.state === 'loading' ? <Skeleton className="h-24 rounded-control" /> : load.state === 'error' ? (
         <InlineError what="badges" onRetry={onRetry} />

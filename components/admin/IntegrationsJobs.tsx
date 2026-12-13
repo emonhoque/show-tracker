@@ -28,7 +28,7 @@ import './admin-directories.css'
 
 type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; facts: IntegrationFacts }
 
-const RELEASES_HREF = '/my-profile/settings/admin/releases?tab=apple-music'
+const RELEASES_HREF = '/profile/settings/admin/releases?tab=apple-music'
 
 export default function IntegrationsJobs() {
   return (
@@ -127,7 +127,7 @@ function SpotifyCard({ facts }: { facts: IntegrationFacts }) {
       lede={spotify.configured
         ? 'Checks tracked artists for new releases. V2 has no schedule for it and keeps no run history: it runs when a member refreshes releases on Music, or when the scheduled endpoint is called with the job secret. The check times below are the only evidence, and an artist’s check time is also set when the artist is added.'
         : 'The Spotify credentials are not set for this deployment, so artist search and release sync are unavailable.'}
-      actions={<Button variant="outline" asChild><Link href="/my-profile/settings/admin/artists">Manage artists</Link></Button>}>
+      actions={<Button variant="outline" asChild><Link href="/profile/settings/admin/artists">Manage artists</Link></Button>}>
       <Facts rows={[
         ['Credentials', setLabel(spotify.configured)],
         ['Tracked artists', `${spotify.tracked} of ${spotify.artists}`],
@@ -144,7 +144,7 @@ function AppleMusicCard({ facts }: { facts: IntegrationFacts }) {
   return (
     <Card title="Apple Music" icon={<AppleMusicIcon />} state="on_demand"
       lede="Artist profile search and release lookups use Apple’s public search service, which needs no key. Every request, from any page or job, draws on one shared allowance of 15 a minute, and Apple Music never blocks saving a show, an artist or a release."
-      actions={<Button variant="outline" asChild><Link href="/my-profile/settings/admin/artists">Link artists</Link></Button>}>
+      actions={<Button variant="outline" asChild><Link href="/profile/settings/admin/artists">Link artists</Link></Button>}>
       <Facts rows={[
         ['Credentials', 'None needed'],
         ['Artists linked', `${facts.apple_music.linked} of ${facts.apple_music.artists}`],
@@ -307,7 +307,7 @@ function BackfillCard({ facts }: { facts: IntegrationFacts }) {
   return (
     <Card title="Badge backfill" icon={<Award aria-hidden="true" />} state={state}
       lede="Re-evaluates achievements for every member. It is run by an operator with the job secret, not from this page, and has no schedule. Each run is recorded in the audit log with counts only."
-      actions={<Button variant="ghost" asChild><Link href="/my-profile/settings/admin/audit">Open Audit Log</Link></Button>}>
+      actions={<Button variant="ghost" asChild><Link href="/profile/settings/admin/audit">Open Audit Log</Link></Button>}>
       <RunFacts run={facts.badge_backfill.last} none="No run has been recorded in the audit log." />
     </Card>
   )
@@ -317,7 +317,7 @@ function ImportCard({ runs }: { runs: JobRun[] }) {
   return (
     <Card title="Bulk Import" icon={<FileUp aria-hidden="true" />} state="on_demand"
       lede="Imports run only when an administrator approves a package. Recent imports from the audit log:"
-      actions={<Button variant="outline" asChild><Link href="/my-profile/settings/admin/bulk-importer">Open Bulk Import</Link></Button>}>
+      actions={<Button variant="outline" asChild><Link href="/profile/settings/admin/bulk-importer">Open Bulk Import</Link></Button>}>
       {runs.length === 0
         ? <p className="admin-card-lede">No import has been recorded.</p>
         : (

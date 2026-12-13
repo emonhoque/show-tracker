@@ -55,7 +55,7 @@ export async function resolveEvidence(supabase: SupabaseClient, awards: readonly
     read<{ id: string; slug: string; name: string }>('venues', 'id, slug, name', 'venue', (row) => ({ label: row.name, href: venuePath(row) })),
     read<{ id: string; slug: string; name: string }>('show_series', 'id, slug, name', 'group', (row) => ({ label: row.name, href: seriesPath(row) })),
     read<{ id: string; name: string | null; artist_name: string | null }>('merch_items', 'id, name, artist_name', 'merch',
-      (row) => ({ label: [row.artist_name, row.name].filter(Boolean).join(' · ') || 'Merch item', href: '/my-profile/merch' })),
+      (row) => ({ label: [row.artist_name, row.name].filter(Boolean).join(' · ') || 'Merch item', href: '/profile/merch' })),
     readMembers(),
   ])
   return labels

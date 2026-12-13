@@ -61,13 +61,13 @@ test('return navigation: Back goes to the in-app origin and names it; outside th
   // Coming back with Back is known while the list renders, and is not recorded as a new origin.
   await pop('/', false)
   assert.equal(seen.at(-1), true)
-  await push('/my-profile', false)
+  await push('/profile', false)
   assert.equal(seen.at(-1), false, 'an in-app link is not a return')
   await push('/shows/night-orchard', true)
   assert.equal(link().textContent, 'My Shows', 'the origin follows the latest in-app link to the page')
 
   // From a member profile, and from one show to another show.
-  await push('/members/fixture-member', false)
+  await push('/member/fixture-member', false)
   await push('/shows/other-show', true)
   assert.equal(link().textContent, 'Profile')
   await push('/artists/fixture-artist', true)
@@ -87,6 +87,6 @@ test('return navigation: Back goes to the in-app origin and names it; outside th
   assert.deepEqual(listState.take('shows', true), { tab: 'past', scrollY: 640 })
   assert.equal(listState.take('shows', true), null)
 
-  assert.deepEqual(['/', '/shows', '/shows/x', '/my-profile', '/my-profile/recap', '/members/x', '/venues/x', '/series/x', '/music', '/somewhere'].map(originLabel),
+  assert.deepEqual(['/', '/shows', '/shows/x', '/profile', '/profile/recap', '/member/x', '/venues/x', '/series/x', '/music', '/somewhere'].map(originLabel),
     ['Home', 'Shows', 'Show', 'My Shows', 'Profile', 'Profile', 'Venue', 'Event', 'Music', 'Back'])
 })

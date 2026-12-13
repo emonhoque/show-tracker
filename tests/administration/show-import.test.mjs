@@ -728,7 +728,7 @@ test('source: no route logs request bodies or tokens, and the browser client nev
     const source = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
     assert.doesNotMatch(source, /BLOB_READ_WRITE_TOKEN|@vercel\/blob|server-only|\.server'/, file)
   }
-  const page = readFileSync(new URL('../../app/my-profile/settings/admin/bulk-importer/page.tsx', import.meta.url), 'utf8')
+  const page = readFileSync(new URL('../../app/profile/settings/admin/bulk-importer/page.tsx', import.meta.url), 'utf8')
   assert.match(page, /await requireSettingsAdmin\('bulk-import'\)/, 'the page authorizes on the server before rendering')
 })
 

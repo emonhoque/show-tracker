@@ -123,7 +123,7 @@ export function UnlockNotice({ items, onView, onDismiss, onHold }: {
         </p>
       </div>
       <div className="ach-toast-actions">
-        <Button size="sm" variant="outline" onClick={() => onView(others ? '/my-profile/badges' : `/my-profile/badges?achievement=${encodeURIComponent(top.key)}`)}>
+        <Button size="sm" variant="outline" onClick={() => onView(others ? '/profile/badges' : `/profile/badges?achievement=${encodeURIComponent(top.key)}`)}>
           View
         </Button>
         <IconButton label="Dismiss" size="icon-sm" onClick={onDismiss}>

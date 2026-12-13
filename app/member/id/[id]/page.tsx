@@ -12,19 +12,19 @@ import '../../members.css'
 // resolve, stays generic and costs no query (DEC-395).
 export const metadata: Metadata = { title: 'Member Profile' }
 
-// Stable member URL keyed by account UUID (MAINT-01, DEC-137). It redirects to the canonical /members/[username]; a
+// Stable member URL keyed by account UUID (MAINT-01, DEC-137). It redirects to the canonical /member/[username]; a
 // member who has not chosen a username yet is shown here directly, so links built before onboarding never break.
 export default async function MemberById({ params }: { params: Promise<{ id: string }> }) {
   const parsed = uuidParam.safeParse((await params).id)
   if (!parsed.success) notFound()
 
   const { supabase, user } = await getAuthenticatedUser()
-  if (!user) redirect(`/auth/login?next=${encodeURIComponent(`/members/id/${parsed.data}`)}`)
+  if (!user) redirect(`/auth/login?next=${encodeURIComponent(`/member/id/${parsed.data}`)}`)
 
   const { data: profile, error } = await supabase.from('profiles').select('username').eq('id', parsed.data).maybeSingle()
   if (error) throw new Error('Could not load this member')
   if (!profile) notFound()
-  if (profile.username) redirect(`/members/${profile.username}`)
+  if (profile.username) redirect(`/member/${profile.username}`)
 
   const result = await readMemberProfile(supabase, parsed.data)
   if (result.status === 'missing') notFound()

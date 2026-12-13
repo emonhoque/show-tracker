@@ -372,7 +372,7 @@ test('MAINT-13B: My Shows links to community profile, labels private spending, a
     id, title, date_time, venue: 'Fixture Hall', city: 'Boston',
     show_artists: [], costs: [], total_cents: 0, my_status: 'going', rsvps: { going: [], maybe: [], not_going: [] },
   })
-  await mount(t, page('app/my-profile/page.tsx'), {
+  await mount(t, page('app/profile/page.tsx'), {
     '/api/profile': json(memberProfile),
     '/api/costs/summary': json({
       year: 2026, total_spend: 50, total_shows_with_costs: 1, total_attended_shows: 1,
@@ -388,7 +388,7 @@ test('MAINT-13B: My Shows links to community profile, labels private spending, a
       ],
     }),
   }, async (view) => {
-    const link = view.container.querySelector('a[href="/members/fixture_user"]')
+    const link = view.container.querySelector('a[href="/member/fixture_user"]')
     assert.ok(link && /See your community profile/.test(link.textContent))
     assert.match(view.text(), /Only you can see your spending\./)
     const sectionCounts = [...view.container.querySelectorAll('.detail-section-head .detail-count')].map((n) => n.textContent.trim())

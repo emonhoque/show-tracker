@@ -8,9 +8,9 @@ import { ActionButton } from '@/components/ui/button'
  * where the desktop navigation and dashboard are unchanged.
  */
 const shortcuts = [
-  { href: '/my-profile', label: 'My Shows', icon: Ticket },
-  { href: '/my-profile/badges', label: 'Badges', icon: Trophy },
-  { href: '/my-profile/recap', label: 'Recap', icon: BarChart3 },
+  { href: '/profile', label: 'My Shows', icon: Ticket },
+  { href: '/profile/badges', label: 'Badges', icon: Trophy },
+  { href: '/profile/recap', label: 'Recap', icon: BarChart3 },
 ] as const
 
 export function HomeShortcuts() {

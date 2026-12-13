@@ -32,7 +32,7 @@ test('kit and its frames are excluded from the public allowlist in production an
 })
 
 test('only the kit prefix is opened up, not sibling dev paths', () => {
-  for (const path of ['/dev', '/dev/other', '/dev/ui-kitchen', '/dev/ui-kit-extra/x', '/shows', '/my-profile']) {
+  for (const path of ['/dev', '/dev/other', '/dev/ui-kitchen', '/dev/ui-kit-extra/x', '/shows', '/profile']) {
     assert.equal(withNodeEnv('development', () => isPublicPath(path)), false, path)
   }
 })

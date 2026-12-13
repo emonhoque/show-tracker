@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { requireSettingsAdmin } from '@/lib/settings-admin.server'
-import BadgesAdmin from '@/app/my-profile/badges/admin/BadgesAdmin'
+import BadgesAdmin from '@/app/profile/badges/admin/BadgesAdmin'
 
 export const metadata: Metadata = { title: 'Secret Badges' }
 

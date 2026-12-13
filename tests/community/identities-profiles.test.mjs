@@ -118,7 +118,7 @@ test('username errors never reveal who holds a name, and onboarding never return
 
 test('the onboarding gate applies to page navigations only', () => {
   assert.equal(gate.isUsernameGatedRequest('GET', '/shows'), true)
-  assert.equal(gate.isUsernameGatedRequest('GET', '/members/alice'), true)
+  assert.equal(gate.isUsernameGatedRequest('GET', '/member/alice'), true)
   for (const [method, path] of [['GET', '/api/profile/username'], ['GET', '/auth/username'], ['GET', '/auth/login'], ['POST', '/shows'], ['GET', '/dev/ui-kit']]) {
     assert.equal(gate.isUsernameGatedRequest(method, path), false, method + ' ' + path)
   }
@@ -194,8 +194,8 @@ test('biography: plain text, at most 280 characters counted as the database coun
 test('paths, Spotify validation and Open in Maps', () => {
   assert.equal(entities.artistPath(ARTIST), '/artists/' + ARTIST)
   assert.equal(entities.venuePath(VENUE), '/venues/' + VENUE)
-  assert.equal(entities.memberPath({ userId: me, username: 'alice' }), '/members/alice')
-  assert.equal(entities.memberPath({ userId: me, username: null }), '/members/id/' + me)
+  assert.equal(entities.memberPath({ userId: me, username: 'alice' }), '/member/alice')
+  assert.equal(entities.memberPath({ userId: me, username: null }), '/member/id/' + me)
   assert.equal(entities.isSpotifyArtistUrl('https://open.spotify.com/artist/' + 'A'.repeat(22)), true)
   for (const bad of ['#artist', 'javascript:alert(1)', 'https://open.spotify.com/artist/short', 'https://evil.example/artist/' + 'A'.repeat(22)]) {
     assert.equal(entities.isSpotifyArtistUrl(bad), false, bad)

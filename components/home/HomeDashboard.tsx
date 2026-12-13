@@ -60,7 +60,7 @@ export function HomeDashboard({ displayName, today, plans, attendance, earnedBad
         </section>
 
         <section aria-labelledby="home-badges-title" className="home-area-badges">
-          <SectionHeader id="home-badges-title" title="Recent badges" href="/my-profile/badges" linkLabel="All badges" />
+          <SectionHeader id="home-badges-title" title="Recent badges" href="/profile/badges" linkLabel="All badges" />
           <Suspense fallback={<RowsSkeleton label="Loading recent badges" rows={3} rowHeight={68} />}>
             <BadgesBody earnedBadges={earnedBadges} />
           </Suspense>

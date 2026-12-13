@@ -18,7 +18,7 @@ const stubs = {
     export default function Link({ href, children }) { return createElement('a', { href: String(href) }, children) }`,
   'next/image': `import { createElement } from ${reactUrl}
     export default function Image({ src, alt }) { return createElement('img', { src: String(src), alt }) }`,
-  'next/navigation': `export function usePathname() { return '/my-profile/recap' }`,
+  'next/navigation': `export function usePathname() { return '/profile/recap' }`,
   // The dialog's drawing is replaced; the real module is loaded by URL below.
   '@/lib/artwork/recap/create': `
     export const EMPTY_ASSETS = { flyers: [], palette: null, failed: 0, stopped: false }
