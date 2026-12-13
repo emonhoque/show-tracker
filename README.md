@@ -135,6 +135,9 @@ two major versions into the app described here.
 
 - **Individual accounts** with email and password, Google or Discord sign-in. Registration is **Invite only**,
   **Open** or **Closed**, set by an administrator.
+- **Invitations by email.** An administrator invites someone by address: the app emails the single-use signup link,
+  and the link can always be copied instead. A pending or expired invitation can get a new link, which replaces the
+  old one. Invitation emails have a daily limit, shown on the page.
 - **A short guided introduction** for new members, shown once, after they choose a username.
 - **Administration** in Settings for shows, artists, releases, venues (other names, merging duplicates), groups,
   registration and members (including removal), secret badges, a bulk show importer, integrations and jobs, data
@@ -187,6 +190,7 @@ public issue. [SECURITY.md](SECURITY.md) explains what to include.
 | Data and sign-in | [Supabase](https://supabase.com): PostgreSQL with row-level security, database functions, Auth |
 | Images | [Vercel Blob](https://vercel.com/docs/vercel-blob), resized in the browser before upload |
 | Music data | [Spotify Web API](https://developer.spotify.com/documentation/web-api) and Apple's public iTunes Search API |
+| Email | [Resend](https://resend.com): Supabase Auth's mail (SMTP) and the app's invitation emails |
 | Hosting | [Vercel](https://vercel.com), with Speed Insights |
 | Tests | Node's built-in test runner, JSDOM, [PGlite](https://pglite.dev) (in-process PostgreSQL) and a throwaway local Supabase stack |
 
@@ -198,8 +202,9 @@ How the pieces fit:
   security and database functions decide what is allowed. The secret key never leaves the server; it is used only
   after the request has been checked, where no member session applies or a step acts across members, such as
   scheduled release checks, invitations and badge awards.
-- **`supabase/migrations/`** installs the whole schema from three baseline files (structure, logic, security);
-  [supabase/README.md](supabase/README.md) explains the layout and how to apply them.
+- **`supabase/migrations/`** installs the whole schema from three baseline files (structure, logic, security),
+  followed by later migrations in filename order; [supabase/README.md](supabase/README.md) explains the layout and how
+  to apply them.
 - **Shared UI components** live in `components/ui/`; feature components in `components/`; logic in `lib/`.
 
 **Environments are kept apart.** A production deployment accepts only the database named by
@@ -282,7 +287,8 @@ long enough to add yourself, then close it again before doing anything else:
    ```
 
 Now sign in and choose your look, display name and username. Settings → Administration → Registration & Members
-should show **Invite only**; create invitation links for other people from there.
+should show **Invite only**; invite other people from there. Without invitation emails set up (see [Email](#email)),
+untick **Email the invitation** and copy the link instead.
 
 ### Environment variables
 
@@ -298,6 +304,9 @@ should show **Invite only**; create invitation links for other people from there
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | For music features | Spotify artist search and new-release checks; the app runs without them |
 | `BLOB_READ_WRITE_TOKEN` | For uploads | Vercel Blob token for posters, merchandise and profile photos (see [Deploy your own copy](#deploy-your-own-copy)) |
 | `SUPABASE_PRODUCTION_PROJECT_REF_SHA256` | Production only | Pins a production deployment to one Supabase project |
+| `RESEND_API_KEY` | For invitation emails | A [Resend](https://resend.com) sending key; without it invitations are created and their links copied by hand ([Email](#email)) |
+| `EMAIL_TEST_RECIPIENTS` | Outside production | Comma-separated addresses that a Preview or local deployment may email; every other invitation email is held back. Ignored in production |
+| `INVITATION_EMAIL_DAILY_LIMIT` | Optional | Invitation emails per rolling 24 hours, 40 by default, at most 100 |
 | `DISCORD_BOT_API_URL` | Optional | Companion Discord bot; used only by a production deployment |
 | `NEXT_PUBLIC_BADGE_IMAGE_BASE`, `NEXT_PUBLIC_BASE_URL` | Optional | Badge artwork base URL; target of `scripts/backfill-badges.mjs` |
 
@@ -343,26 +352,35 @@ remove or bypass them.
 4. **Hosting.** The app is set up for [Vercel](https://vercel.com): import your repository, add the
    [environment variables](#environment-variables), and keep "Automatically expose System Environment Variables" on.
    Other Next.js hosts can run `npm run build && npm start`; image uploads still need Vercel Blob or a replacement.
-5. **Your own name.** The app's title and description in `app/layout.tsx` and the Privacy Policy and Terms of Service
-   in `app/(legal)/` name the original group. Replace them with your own.
+5. **Your own name.** The app's title and description in `app/layout.tsx`, the Privacy Policy and Terms of Service
+   in `app/(legal)/`, and the sender, group name and help line of the emails in `lib/email/layout.ts` name the original
+   group. Replace them with your own, then run `node scripts/email-templates.mjs` to regenerate the email templates.
 6. **Optional:** a Spotify app for artist search and new releases, and a scheduler for release checks (below).
 
 ### Email
 
-Supabase Auth sends the sign-up confirmation, password reset and email change messages. For a hosted project:
+Supabase Auth sends the sign-up confirmation, password reset, email change and security notice messages; the app
+itself sends invitation emails. For a hosted project:
 
 - Keep **Confirm email** on. Members can't sign in until they've confirmed their address.
 - Set up **custom SMTP** in the project's Authentication settings. Supabase's built-in sender is only for trying
   things out: it delivers only to your Supabase organisation's team members and is heavily rate-limited
   ([Supabase docs](https://supabase.com/docs/guides/auth/auth-smtp)).
-- Point the link in the **Confirm signup**, **Reset password** and **Change email address** templates at the app's
-  email-link handler, with `signup`, `recovery` or `email_change` as the type. For Reset password:
+- Install the email templates from [supabase/templates/](supabase/templates/README.md) in the project's Authentication
+  settings, with the subjects listed there, and turn on the **Identity linked** and **Identity unlinked** security
+  notifications. The templates point their links at the app's email-link handler, with `signup`, `recovery` or
+  `email_change` as the type. If you write your own instead, keep that link, for example for Reset password:
 
   ```text
   {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery
   ```
 
   Password reset relies on this; the default template link bypasses the handler.
+- **Invitation emails** go through [Resend](https://resend.com)'s API from a domain you have verified there. Set
+  `RESEND_API_KEY` to a key with sending access only; it can be the same key you use as the SMTP password. Turn off
+  open and click tracking for the domain. Outside production only the addresses in `EMAIL_TEST_RECIPIENTS` receive
+  invitation emails, so testing can't reach real people. The app records only that the provider accepted a message,
+  never that it was delivered.
 
 On a local stack nothing is sent anywhere: messages land in the local mail inbox that `supabase status` lists.
 
