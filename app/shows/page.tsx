@@ -22,6 +22,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { ShowCalendar } from '@/components/ShowCalendar'
 import { isCalendarDay, parseMonth, showMonthOf } from '@/lib/show-calendar'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
+import { cameBackHere, listState, restoreScroll, useSaveOnLeave } from '@/lib/navigation-history'
 import { useToast } from '@/components/ui/toast'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -45,9 +46,31 @@ interface Profile {
   is_admin: boolean
 }
 
+/** What the list puts back when the member returns to it with Back (FC-048, QA-011). */
+interface ShowsListState {
+  tab: 'upcoming' | 'past'
+  upcomingSearch: string
+  pastSearch: string
+  myRsvp: string
+  upcomingSort: 'soonest' | 'latest'
+  pastSort: 'soonest' | 'latest'
+  status: string[]
+  people: string[]
+  expanded: string[]
+  pastPages: number
+  scrollY: number
+}
+/** Past pages of 20 are reloaded in one request on return, up to the route's limit of 100 shows. */
+const PAST_PAGE = 20
+const MAX_RESTORED_PAST = 100
+
 export default function ShowsPage() {
   const mounted = useIsClient()
   const router = useRouter()
+  // Read once, while the page first renders: only a return with Back restores (lib/navigation-history.ts).
+  const [restored] = useState(() => typeof window === 'undefined' ? null : listState.take<ShowsListState>('shows', cameBackHere()))
+  const restorePages = useRef(Math.min(restored?.pastPages ?? 1, MAX_RESTORED_PAST / PAST_PAGE))
+  const restoreScrollY = useRef(restored?.scrollY ?? null)
   const searchParams = useSearchParams()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>({ noCache: true })
   const [upcomingShows, setUpcomingShows] = useState<Show[]>([])
@@ -57,10 +80,10 @@ export default function ShowsPage() {
   // past list is shown ungrouped rather than with silently incomplete series cards.
   const [pastSeriesExtras, setPastSeriesExtras] = useState<Show[]>([])
   const [pastSeriesTruncated, setPastSeriesTruncated] = useState(false)
-  const [expandedSeries, setExpandedSeries] = useState<Set<string>>(new Set())
+  const [expandedSeries, setExpandedSeries] = useState<Set<string>>(() => new Set(restored?.expanded ?? []))
   const [rsvpsData, setRsvpsData] = useState<Record<string, RSVPSummary>>({})
-  const [selectedStatusFilters, setSelectedStatusFilters] = useState<Set<string>>(new Set(['all']))
-  const [selectedPeopleFilters, setSelectedPeopleFilters] = useState<Set<string>>(new Set())
+  const [selectedStatusFilters, setSelectedStatusFilters] = useState<Set<string>>(() => new Set(restored?.status ?? ['all']))
+  const [selectedPeopleFilters, setSelectedPeopleFilters] = useState<Set<string>>(() => new Set(restored?.people ?? []))
   const [pastShowsPagination, setPastShowsPagination] = useState({
     page: 1,
     limit: 20,
@@ -79,13 +102,13 @@ export default function ShowsPage() {
   const isOffline = !useIsOnline()
   const [cacheVersion, setCacheVersion] = useState(0)
 
-  const [upcomingSearchQuery, setUpcomingSearchQuery] = useState('')
-  const [pastSearchQuery, setPastSearchQuery] = useState('')
-  const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>('upcoming')
+  const [upcomingSearchQuery, setUpcomingSearchQuery] = useState(restored?.upcomingSearch ?? '')
+  const [pastSearchQuery, setPastSearchQuery] = useState(restored?.pastSearch ?? '')
+  const [activeTab, setActiveTab] = useState<'upcoming' | 'past'>(restored?.tab ?? 'upcoming')
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [myRsvpFilter, setMyRsvpFilter] = useState('all')
-  const [upcomingSort, setUpcomingSort] = useState<'soonest' | 'latest'>('soonest')
-  const [pastSort, setPastSort] = useState<'soonest' | 'latest'>('latest')
+  const [myRsvpFilter, setMyRsvpFilter] = useState(restored?.myRsvp ?? 'all')
+  const [upcomingSort, setUpcomingSort] = useState<'soonest' | 'latest'>(restored?.upcomingSort ?? 'soonest')
+  const [pastSort, setPastSort] = useState<'soonest' | 'latest'>(restored?.pastSort ?? 'latest')
   const [isCompact, changeDensity] = useShowDensity()
   const [grouped, changeGrouped] = useShowGrouping()
 
@@ -139,7 +162,10 @@ export default function ShowsPage() {
 
     // Past shows, one page at a time.
     const loadPast = async () => {
-      const pastResponse = await fetch(`/api/shows/past?page=${pastPage}&limit=20&sort=${pastSort}&group=1&v=${cacheVersion}`, {
+      // Returning with Back: the pages the member had loaded come back in one request (FC-048, QA-011).
+      const pages = !isLoadMore && pastPage === 1 ? restorePages.current : 1
+      restorePages.current = 1
+      const pastResponse = await fetch(`/api/shows/past?page=${pastPage}&limit=${PAST_PAGE * pages}&sort=${pastSort}&group=1&v=${cacheVersion}`, {
         headers: { 'Cache-Control': 'no-cache' }, signal,
       })
       if (pastResponse.status === 401) throw signInRequired
@@ -165,7 +191,11 @@ export default function ShowsPage() {
             return [...prev, ...extras.filter((show: Show) => !known.has(show.id))]
           })
           setPastSeriesTruncated(prev => (isLoadMore && prev) || pastData.seriesShowsTruncated === true)
-          setPastShowsPagination(pastData.pagination)
+          // Restored pages are counted as pages of 20, so loading more continues where the member left off.
+          setPastShowsPagination(pages > 1 ? {
+            ...pastData.pagination, page: pages, limit: PAST_PAGE, totalPages: Math.ceil(pastData.pagination.total / PAST_PAGE),
+            hasNext: pastData.pagination.total > PAST_PAGE * pages, hasPrev: true,
+          } : pastData.pagination)
           
           // Extract RSVPs from shows
           const newRsvpsData: Record<string, RSVPSummary> = {}
@@ -350,6 +380,22 @@ export default function ShowsPage() {
     isLoading: pending.past || loadingMore,
     onLoadMore: loadMorePastShows
   })
+
+  // Return navigation (FC-048, QA-011): what the member was looking at is saved when they leave, and put back, scroll
+  // included, when they come back with Back. The calendar view keeps its own state in the URL.
+  const snapshot = useCallback((scrollY: number): ShowsListState => ({
+    tab: activeTab, upcomingSearch: upcomingSearchQuery, pastSearch: pastSearchQuery, myRsvp: myRsvpFilter,
+    upcomingSort, pastSort, status: [...selectedStatusFilters], people: [...selectedPeopleFilters], expanded: [...expandedSeries],
+    pastPages: pastShowsPagination.page, scrollY,
+  }), [activeTab, upcomingSearchQuery, pastSearchQuery, myRsvpFilter, upcomingSort, pastSort, selectedStatusFilters,
+    selectedPeopleFilters, expandedSeries, pastShowsPagination.page])
+  useSaveOnLeave('shows', snapshot, searchParams.get('view') !== 'calendar')
+  const activeListReady = Boolean(profile) && !(activeTab === 'past' ? pending.past : pending.upcoming)
+  useEffect(() => {
+    if (!activeListReady || restoreScrollY.current === null) return
+    restoreScroll(restoreScrollY.current)
+    restoreScrollY.current = null
+  }, [activeListReady])
 
   const updateRSVPs = async (showId: string, status: Show['myStatus']) => {
     // Selecting Not Going resets the shared ticket status and reopens the ticket question on the server, in the RSVP's own transaction (DEC-126, DEC-129).

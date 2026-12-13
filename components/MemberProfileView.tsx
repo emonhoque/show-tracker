@@ -4,7 +4,7 @@
 // attended counts, badge shelf (right column on desktop, first section on mobile), upcoming Going/Maybe
 // plans, and year-filtered history. Separate from the private My Profile dashboard.
 
-import { useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import Link from 'next/link'
 import { Pencil } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
@@ -18,6 +18,7 @@ import { FigureGroup } from '@/components/ui/figure-group'
 import { IdentityThumb } from '@/components/ui/identity-row'
 import { venuePath } from '@/lib/entities'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
+import { cameBackHere, listState, restoreScroll, useSaveOnLeave } from '@/lib/navigation-history'
 import type { MemberProfileBadge, MemberProfileData, MemberProfileShow } from '@/lib/member-profile-read'
 import { settingsHref } from '@/lib/settings-sections'
 import { showPath } from '@/lib/show-share'
@@ -101,6 +102,22 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
   const [period, setPeriod] = useState<'all' | number>('all')
   const [showAllHistory, setShowAllHistory] = useState(false)
   const historyListId = useId()
+
+  // Return navigation (FC-048, QA-011): the period, the expanded history and the scroll position come back with Back.
+  // Read after hydration (the page is rendered on the server), and only for this member's own profile page.
+  const stateKey = `member:${profile.id}`
+  const [cameBack] = useState(cameBackHere)
+  useEffect(() => {
+    const saved = listState.take<{ period: 'all' | number; all: boolean; scrollY: number }>(stateKey, cameBack)
+    if (!saved) return
+    queueMicrotask(() => {
+      setPeriod(saved.period)
+      setShowAllHistory(saved.all)
+      restoreScroll(saved.scrollY)
+    })
+  }, [stateKey, cameBack])
+  const snapshot = useCallback((scrollY: number) => ({ period, all: showAllHistory, scrollY }), [period, showAllHistory])
+  useSaveOnLeave(stateKey, snapshot)
 
   const showsUnavailable = unavailable.includes('shows')
   const badgesUnavailable = unavailable.includes('badges')

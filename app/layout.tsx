@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { AppNavigation } from "@/components/AppNavigation";
 import { AppSpeedInsights } from "@/components/AppSpeedInsights";
 import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
+import { NavigationHistory } from "@/lib/navigation-history";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ui/toast";
 import { UnlockToast } from "@/components/achievements/UnlockToast";
@@ -120,6 +121,7 @@ export default async function RootLayout({
           </AppNavigation>
         </ThemeProvider>
         <ServiceWorkerRegistration />
+        <NavigationHistory />
         <AppSpeedInsights />
       </body>
     </html>
