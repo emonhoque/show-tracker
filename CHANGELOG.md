@@ -20,6 +20,8 @@ Owner QA corrections before member invitations (FC-048).
 
 ### Fixed
 - **Badge evidence** — A yearly artist badge no longer counts the artist and its show as two records.
+- **Public demo: Not going** — Choosing Not going for a show where you had a ticket status now sticks. Before, the next page threw away that visitor's demo changes and returned them to the starting data.
+- **Public demo: Sign out** — Signing out no longer records a refused network request on the demo server; the demo still makes no outside requests.
 
 ### Technical
 - The navigation's search box no longer loads the validation library and date formatting on every page.
