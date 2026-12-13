@@ -5,14 +5,15 @@
 # Vercel, and the real-Auth job starts a throwaway Docker stack on the runner. Nothing here can reach V1, hosted V2
 # or production. Unlike check-releases.yml this workflow touches no deployment, so it carries no production guard.
 #
-# Runs for the V2 development branch only: `main` is V1 and has none of these scripts.
+# Runs for `main`, the production branch since the V2 launch (DEC-453): on every push to it and on every pull request
+# into it. `show-tracker-v2` is kept only as the historical V2 development branch.
 name: CI
 
 on:
   push:
-    branches: [show-tracker-v2]
+    branches: [main]
   pull_request:
-    branches: [show-tracker-v2]
+    branches: [main]
 
 permissions:
   contents: read
