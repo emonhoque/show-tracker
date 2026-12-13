@@ -409,6 +409,50 @@
   height: 30%;
 }
 
+/* A venue without a picture (FC-048, QA-007): its own abstract street plan and a pin, in the story palette. */
+.story-spot-art .story-venue-mark {
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 50% 46%, color-mix(in oklab, var(--story-accent) 34%, transparent), transparent 62%);
+  fill: none;
+  stroke-linecap: round;
+}
+
+.story-venue-streets line {
+  stroke: var(--story-faint);
+  stroke-width: 1.4;
+}
+
+.story-venue-avenues line {
+  stroke: color-mix(in oklab, var(--story-text) 30%, transparent);
+  stroke-width: 3.2;
+}
+
+.story-venue-curve {
+  stroke: color-mix(in oklab, var(--story-accent) 55%, transparent);
+  stroke-width: 5;
+}
+
+.story-venue-rings circle {
+  stroke: color-mix(in oklab, var(--story-accent) 70%, transparent);
+  stroke-width: 1.2;
+}
+
+.story-venue-rings circle:first-child {
+  stroke-dasharray: 2 3;
+  stroke: color-mix(in oklab, var(--story-accent) 45%, transparent);
+}
+
+.story-venue-pin path {
+  fill: var(--story-accent);
+  stroke: var(--story-ink);
+  stroke-width: 1.4;
+}
+
+.story-venue-pin circle {
+  fill: var(--story-ink);
+}
+
 .story-spot-name {
   max-width: 100%;
   font-size: clamp(2.25rem, 11vw, 3.25rem);
