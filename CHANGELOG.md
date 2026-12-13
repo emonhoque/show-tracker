@@ -4,20 +4,33 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [Unreleased]
+## [2.0.1] - 2026-12-13
+
+A maintenance release after launch, for onboarding new members: invitations are emailed from the app, invitation links can be renewed, and every account email has a Show Tracker design.
 
 ### Added
-- **Security policy** — `SECURITY.md` explains how to report a vulnerability privately.
 - **Invitation emails** — Creating an invitation now emails it to the invited address from no-reply@edmadoptionclinic.org (the "Email the invitation" option is on by default and can be turned off). The page says whether the email service accepted the message, never that it was delivered, and the signup link can always be copied. The private note is never included in the email.
 - **New invitation links** — A pending or expired invitation can get a new link, emailed or to copy, valid for 1, 3, 7, 14 or 30 days. The previous link stops working at once; the note and approved version 1 identities stay with the invitation. New links appear in the audit log.
+- **Invitation validity** — Choose how long an invitation lasts, 1, 3, 7, 14 or 30 days (7 by default), when inviting someone or issuing a new link.
 - **Email limits** — Invitation emails are limited per day (40 by default) with a one-minute wait between emails of the same invitation; the remaining allowance is shown on the Invitations tab.
 - **Redesigned account emails** — Sign-up confirmation, password reset, email change, verification code and security notices share one Show Tracker design, kept in the repository with installation instructions.
+- **Sign-in method notices** — Members are emailed when a Google or Discord sign-in is added to or removed from their account, alongside the existing notices for a changed password or email address.
+- **Security policy** — `SECURITY.md` explains how to report a vulnerability privately.
 
 ### Changed
-- **README for version 2** — The README is rewritten for the current application: features by area with screenshots from made-up data, local development with a local Supabase stack, what a separate deployment needs (email settings and the source changes it currently requires), environment safeguards, privacy and security, and known limitations. Outdated version 1 walkthroughs, API examples and unverified performance figures are removed.
 - **Privacy Policy** — Now says that Resend also delivers invitations and security notices, that open and click tracking is not used, and what an invitation email records and shows.
 - **Legal links in Settings** — Signed-in members now find the Privacy Policy and Terms of Service in a "Legal" group at the bottom of Settings → Privacy instead of the application footer. Signed-out visitors still reach both pages from the sign-in screens.
+- **README for version 2** — The README is rewritten for the current application: features by area with screenshots from made-up data, local development with a local Supabase stack, what a separate deployment needs (email settings and the source changes it currently requires), environment safeguards, privacy and security, and known limitations. Outdated version 1 walkthroughs, API examples and unverified performance figures are removed.
 - **Continuous integration follows `main`** — The CI workflow now runs on pushes to `main` and on pull requests into it, since `main` became the production branch at the 2.0.0 launch.
+
+### Technical
+- **Database migration** — `supabase/migrations/20261213120000_invitation_email_delivery.sql` records when each invitation link was issued and each invitation email attempt (status only, no address or link), and adds the functions behind new links and email limits. It works with the 2.0.0 application, so apply it before deploying 2.0.1.
+- **Version metadata** — `package.json` now carries the release version; it read `2.0.0-dev.1` at the `v2.0.0` tag.
+
+### Upgrade notes
+- Apply the database migration above before deploying.
+- Invitation emails need a Resend sending key in `RESEND_API_KEY`; without it, invitations are created and their links copied by hand. Outside production, only addresses in `EMAIL_TEST_RECIPIENTS` are emailed. `INVITATION_EMAIL_DAILY_LIMIT` is optional (40 by default).
+- Install the new Supabase email templates from `supabase/templates/` (subjects and steps in its README) and turn on the Identity linked and Identity unlinked notifications.
 
 ---
 
