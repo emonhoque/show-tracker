@@ -443,6 +443,13 @@
 }
 
 .ach-qualifying-list li > span:first-child { min-inline-size: 0; }
+
+/* The artist, venue or event a recorded edition's shows share: named once, not counted as a record (FC-048). */
+.ach-record-subject {
+  margin: 0;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
 .ach-record-date { white-space: nowrap; }
 
 .ach-show-count, .ach-edition-summary .ach-meta {

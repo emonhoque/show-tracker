@@ -18,6 +18,33 @@ export function evidenceRecords(evidence: Evidence | null): QualifyingRecord[] {
   ]
 }
 
+export const recordKey = (record: QualifyingRecord) => 'id' in record ? `${record.kind}:${record.id}` : record.label
+
+const SUBJECT_KINDS: ReadonlySet<RecordKind> = new Set(['artist', 'venue', 'group'])
+const isShow = (record: QualifyingRecord) => 'id' in record && record.kind === 'shows'
+
+/**
+ * Recorded edition evidence as the member reads it (FC-048, QA-006). When the evidence names shows, its artist, venue
+ * or event group reference is the subject those shows have in common, not another record: one attendance with its
+ * artist is one record. Without shows, every reference is a record, as before.
+ */
+export function recordedEvidence(records: readonly QualifyingRecord[]) {
+  if (!records.some(isShow)) return { subject: [] as QualifyingRecord[], items: [...records] }
+  const subject = records.filter((record) => 'id' in record && SUBJECT_KINDS.has(record.kind))
+  return { subject, items: records.filter((record) => !subject.includes(record)) }
+}
+
+/**
+ * The size shown on a yearly edition (FC-048, QA-006): its distinct shows, recorded or current, when it names any
+ * (separate visits stay separate; a subject reference adds none); otherwise its distinct records.
+ */
+export function editionCount(recorded: readonly QualifyingRecord[], current: readonly QualifyingRecord[]): { count: number; unit: 'show' | 'record' } {
+  const all = [...recorded, ...current]
+  const shows = new Set(all.filter(isShow).map(recordKey))
+  if (shows.size) return { count: shows.size, unit: 'show' }
+  return { count: new Set(all.map(recordKey)).size, unit: 'record' }
+}
+
 function counted(
   records: ReadonlyMap<string, readonly RuleShow[]>, minimum: number,
   identify: (key: string, example: RuleShow) => QualifyingRecord,
