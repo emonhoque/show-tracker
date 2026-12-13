@@ -4,18 +4,26 @@
 //                                 including the query-conformance test that runs every Supabase query in the app
 //   npm run demo:check -- --full  also builds the demo app, starts two server processes and drives a real browser across
 //                                 both with demo/verify.mjs (needs DEMO_PLAYWRIGHT and CHROMIUM_PATH, see verify.mjs)
+//   npm run demo:check -- --full --out <dir>
+//                                 where the servers' output is kept (FC-050 O-1). A new or empty folder, never inside a
+//                                 sealed one (.evidence-protected); the default is a new .local/demo-check/<time>-<commit>.
+//                                 The output is reviewed for the blocking patterns of demo/server-output.mjs: a finding
+//                                 fails the check, as a failed browser check does.
 //
 // Uses throwaway placeholders and a random session secret only; it never reads a .env file or any real credential, and
 // it refuses to run when a real Supabase variable is set in the shell. Exits non-zero on the first failure.
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { reviewServerOutput } from './server-output.mjs'
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 const full = process.argv.includes('--full')
+const outAt = process.argv.indexOf('--out')
+if (outAt !== -1 && !process.argv[outAt + 1]) throw new Error('--out needs a folder')
 const forbidden = ['SUPABASE_PRODUCTION_PROJECT_REF_SHA256', 'BLOB_READ_WRITE_TOKEN', 'RESEND_API_KEY', 'SPOTIFY_CLIENT_SECRET', 'DATABASE_URL', 'POSTGRES_URL', 'SUPABASE_SERVICE_ROLE_KEY']
 const present = forbidden.filter((name) => process.env[name])
 if (present.length) throw new Error(`demo:check refuses to run with real service variables set: ${present.join(', ')}`)
@@ -33,13 +41,35 @@ const env = {
   NEXT_TELEMETRY_DISABLED: '1',
 }
 
-function step(label, command, args) {
+function run(label, command, args) {
   console.log(`\n== ${label}`)
-  const result = spawnSync(command, args, { cwd: root, env, stdio: 'inherit' })
-  if (result.status !== 0) {
+  return spawnSync(command, args, { cwd: root, env, stdio: 'inherit' }).status ?? 1
+}
+
+function step(label, command, args) {
+  const status = run(label, command, args)
+  if (status !== 0) {
     console.error(`\ndemo:check failed at: ${label}`)
-    process.exit(result.status ?? 1)
+    process.exit(status)
   }
+}
+
+/** The run's output folder: new or empty, never inside a sealed evidence folder (the evidence guard's rules, DEC-396). */
+function outputFolder() {
+  const commit = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout?.trim() || 'unknown'
+  const dirty = spawnSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).stdout?.trim() ? ' (uncommitted changes)' : ''
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')
+  const out = resolve(root, outAt !== -1 ? process.argv[outAt + 1] : join('.local', 'demo-check', `${stamp}-${commit.slice(0, 7)}`))
+  for (let dir = out; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.evidence-protected'))) throw new Error(`demo:check refuses to write inside sealed evidence: ${dir}`)
+    if (dirname(dir) === dir) break
+  }
+  if (existsSync(out) && readdirSync(out).length) throw new Error(`demo:check needs a new or empty --out folder: ${out}`)
+  mkdirSync(out, { recursive: true })
+  writeFileSync(join(out, 'RUN-INFO.txt'), [
+    'script: demo/check.mjs', `arguments: ${process.argv.slice(2).join(' ')}`, `time: ${new Date().toISOString()}`, `commit: ${commit}${dirty}`, '',
+  ].join('\n'))
+  return out
 }
 
 step('Snapshot: migrations, synthetic seed, badge backfill', process.execPath, ['demo/build-snapshot.mjs'])
@@ -58,8 +88,14 @@ if (full) {
     writeFileSync(swPath, sw)
   }
   const freePort = () => new Promise((resolve) => { const s = createServer().listen(0, 'localhost', () => { const { port } = s.address(); s.close(() => resolve(port)) }) })
+  const out = outputFolder()
   const ports = [await freePort(), await freePort()]
-  const servers = ports.map((port) => spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(port), '-H', 'localhost'], { cwd: root, env, stdio: 'ignore' }))
+  // Each server's stdout and stderr go to its own file in the run's folder (O-1), kept after the run.
+  const logs = ports.map((_, index) => join(out, `server-${index + 1}.log`))
+  const files = logs.map((path) => openSync(path, 'a'))
+  const servers = ports.map((port, index) => spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(port), '-H', 'localhost'], { cwd: root, env, stdio: ['ignore', files[index], files[index]] }))
+  const exited = servers.map((server) => new Promise((done) => server.once('exit', done)))
+  let browser = 1
   try {
     for (const port of ports) {
       for (let i = 0; ; i++) {
@@ -68,9 +104,28 @@ if (full) {
         await new Promise((r) => setTimeout(r, 500))
       }
     }
-    step('Browser verification across two server processes', process.execPath, ['demo/verify.mjs', `http://localhost:${ports[0]}`, '--second', `http://localhost:${ports[1]}`])
+    browser = run('Browser verification across two server processes', process.execPath, ['demo/verify.mjs', `http://localhost:${ports[0]}`, '--second', `http://localhost:${ports[1]}`])
   } finally {
     for (const server of servers) server.kill()
+    await Promise.all(exited)
+    for (const file of files) closeSync(file)
+  }
+
+  console.log('\n== Server output review')
+  const findings = logs.flatMap((path) => reviewServerOutput(readFileSync(path, 'utf8')).map((finding) => ({ log: path, ...finding })))
+  const report = findings.length
+    ? findings.map(({ log, line, text, meaning }) => `${log}:${line}  ${meaning}\n    ${text}`).join('\n')
+    : 'No blocking pattern in the server output.'
+  writeFileSync(join(out, 'server-output-review.txt'), report + '\n')
+  console.log(report)
+  console.log(`Server output kept in ${out}`)
+  if (browser !== 0) {
+    console.error('\ndemo:check failed at: Browser verification across two server processes')
+    process.exit(browser)
+  }
+  if (findings.length) {
+    console.error(`\ndemo:check failed at: Server output review (${findings.length} finding${findings.length === 1 ? '' : 's'})`)
+    process.exit(1)
   }
 }
 
