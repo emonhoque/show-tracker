@@ -11,6 +11,8 @@
 // (lib/auth/onboarding.ts); a token that does not show it is confirmed against the current user record before any
 // redirect, because a token issued before setup finished still carries the old value (no loop).
 
+import { isLegalPath } from '@/lib/supabase/public-paths'
+
 export const USERNAME_GATE_COOKIE = 'st-username'
 export const USERNAME_ONBOARDING_PATH = '/auth/username'
 export const PROFILE_SETUP_PATH = '/auth/setup-profile'
@@ -43,5 +45,7 @@ export function isUsernameGatedRequest(method: string, pathname: string): boolea
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return false
   if (pathname === '/dev' || pathname.startsWith('/dev/')) return false
   if (pathname === '/offline' || pathname === '/manifest.webmanifest') return false
+  // The privacy policy and terms of service stay readable while onboarding is unfinished.
+  if (isLegalPath(pathname)) return false
   return true
 }

@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
-import { isUiKitPath } from '@/lib/supabase/public-paths'
+import { isLegalPath, isUiKitPath } from '@/lib/supabase/public-paths'
 import {
   appearanceStorageKey,
   defaultThemeId,
@@ -94,9 +94,10 @@ export function ThemeProvider({ children, initialPreferences }: {
   const path = usePathname()
   const preview = isUiKitPath(path)
   // Every /auth/* route is a pre-authentication page except the two onboarding screens, which only an
-  // already-signed-in member reaches and which start with appearance selection (P2-15, MAINT-16).
+  // already-signed-in member reaches and which start with appearance selection (P2-15, MAINT-16). The public
+  // privacy policy and terms of service are not account pages either: they keep the appearance the server rendered.
   const accountPage = path === '/auth/setup-profile' || path === '/auth/username'
-    || (path !== '/auth' && !path.startsWith('/auth/') && !path.startsWith('/dev/'))
+    || (path !== '/auth' && !path.startsWith('/auth/') && !path.startsWith('/dev/') && !isLegalPath(path))
   return (
     <PreferencesProvider key={preview ? 'preview' : accountPage ? 'account' : 'auth'} accountPage={accountPage} preview={preview} initialPreferences={initialPreferences}>
       {children}

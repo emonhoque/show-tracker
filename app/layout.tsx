@@ -24,8 +24,8 @@ const satoshi = localFont({
 // Browser titles follow "Page Name - Show Tracker" (lib/page-title.ts): each page or segment layout names itself and
 // this template adds the suffix; the default is only for an address that names nothing. Link previews are one generic
 // card for every address, signed in or not (DEC-395, SEC-034): no page adds Open Graph or Twitter fields of its own,
-// and the image is app/opengraph-image.png. A signed-out crawler only ever reaches the sign-in page (proxy.ts), never
-// member content.
+// and the image is app/opengraph-image.png. A signed-out crawler only ever reaches the sign-in page and the public
+// privacy policy and terms of service (proxy.ts), never member content.
 const applicationName = "EDM Adoption Clinic Show Tracker";
 const description = "Shows, RSVPs, new music, merch and yearly recaps for the EDM Adoption Clinic.";
 

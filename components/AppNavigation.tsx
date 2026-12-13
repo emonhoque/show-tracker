@@ -5,8 +5,9 @@ import { usePathname } from 'next/navigation'
 import { CalendarDays, House, Music, User } from 'lucide-react'
 import { AccountMenu } from '@/components/AccountMenu'
 import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
+import { LegalLinks } from '@/components/LegalLinks'
 import type { AccountIdentity } from '@/lib/auth/account'
-import { isUiKitPath } from '@/lib/supabase/public-paths'
+import { isLegalPath, isUiKitPath } from '@/lib/supabase/public-paths'
 import { cn } from '@/lib/utils'
 
 const destinations = [
@@ -24,6 +25,8 @@ export function AppNavigation({ member, copyrightYear, children }: {
   const pathname = usePathname()
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
   if (isUiKitPath(pathname)) return children
+  // The privacy policy and terms of service are public pages with their own frame (app/(legal)/layout.tsx).
+  if (isLegalPath(pathname)) return children
 
   return (
     <GlobalSearchProvider>
@@ -40,6 +43,7 @@ export function AppNavigation({ member, copyrightYear, children }: {
         <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground">
           <p className="font-semibold">Show Tracker</p>
           <p>EDM Adoption Clinic · {copyrightYear}</p>
+          <LegalLinks className="mt-1" />
         </footer>
         <MobileNavigation pathname={pathname} />
       </div>

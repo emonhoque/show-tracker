@@ -126,6 +126,8 @@ const expected = {
   'app/my-profile/settings/admin/integrations/page.tsx': 'Integrations & Jobs',
   'app/my-profile/settings/admin/data/page.tsx': 'Data Management',
   'app/my-profile/settings/admin/audit/page.tsx': 'Audit Log',
+  'app/(legal)/privacy/page.tsx': 'Privacy Policy',
+  'app/(legal)/terms/page.tsx': 'Terms of Service',
   'app/auth/login/page.tsx': 'Sign In',
   'app/auth/signup/page.tsx': 'Sign Up',
   'app/auth/forgot-password/page.tsx': 'Forgot Password',
