@@ -152,6 +152,56 @@ test('an RSVP flows through the real constraints and is independent per visitor'
   assert.equal(bad.journal, write.journal)
 })
 
+test('Not going persists: a deleted row with a composite key replays, and the rest of the journal survives', async () => {
+  // set_my_rsvp('not_going') also deletes the visitor's own show_ticket_status row (primary key show_id, user_id). Replaying
+  // that delete once failed, and the replay fallback then threw away the visitor's whole journal (RSVP and earlier changes).
+  const ticketed = await (await rest(instanceA, {
+    path: `show_ticket_status?select=show_id,status&user_id=eq.${JORDAN}&status=eq.secured`, as: JORDAN,
+  })).response.json()
+  const shows = await (await rest(instanceA, {
+    path: `shows?select=id&date_time=gt.${new Date().toISOString()}&id=in.(${ticketed.map((t) => t.show_id).join(',')})&order=date_time.asc&limit=1`, as: JORDAN,
+  })).response.json()
+  assert.equal(shows.length, 1, 'the seed gives Jordan a secured ticket for an upcoming show')
+  const showId = shows[0].id
+
+  const bio = await rest(instanceA, { method: 'PATCH', path: `profiles?id=eq.${JORDAN}`, body: { bio: 'kept across Not going' }, as: JORDAN })
+  const notGoing = await rest(instanceA, { method: 'POST', path: 'rpc/set_my_rsvp', body: { p_show_id: showId, p_status: 'not_going' }, as: JORDAN, journal: bio.journal })
+  assert.equal(notGoing.response.status, 200, await notGoing.response.clone().text())
+  const deleted = notGoing.journal.e.filter((entry) => entry.t === 'public.show_ticket_status' && entry.r === null)
+  assert.deepEqual(deleted.map((entry) => Object.keys(entry.k).sort()), [['show_id', 'user_id']])
+
+  // The next request, on another instance, replays the journal: nothing is lost and the ticket status stays cleared.
+  const status = await rest(instanceB, { path: `rsvps?select=status&show_id=eq.${showId}&user_id=eq.${JORDAN}`, as: JORDAN, journal: notGoing.journal })
+  assert.deepEqual(status.journal, notGoing.journal, 'the journal replays in full')
+  assert.equal(status.changed, false)
+  assert.deepEqual(await status.response.json(), [{ status: 'not_going' }])
+  const ticket = await (await rest(instanceB, { path: `show_ticket_status?select=status&show_id=eq.${showId}&user_id=eq.${JORDAN}`, as: JORDAN, journal: notGoing.journal })).response.json()
+  assert.deepEqual(ticket, [])
+  assert.equal(await bioOf(instanceB, notGoing.journal), 'kept across Not going')
+  // Other members' ticket statuses for the show are untouched, and the baseline still holds Jordan's.
+  const baseline = await (await rest(instanceB, { path: `show_ticket_status?select=status&show_id=eq.${showId}&user_id=eq.${JORDAN}`, as: JORDAN })).response.json()
+  assert.deepEqual(baseline, [{ status: 'secured' }])
+
+  // Going again afterwards keeps working on top of the replayed delete.
+  const going = await rest(instanceB, { method: 'POST', path: 'rpc/set_my_rsvp', body: { p_show_id: showId, p_status: 'going' }, as: JORDAN, journal: notGoing.journal })
+  assert.equal(going.response.status, 200)
+  const again = await (await rest(instanceA, { path: `rsvps?select=status&show_id=eq.${showId}&user_id=eq.${JORDAN}`, as: JORDAN, journal: going.journal })).response.json()
+  assert.deepEqual(again, [{ status: 'going' }])
+})
+
+test('a deleted row of a table without a primary key replays by its whole row (user_badges)', async () => {
+  const before = await (await rest(instanceA, { path: `user_badges?select=badge_key,scope_year&user_id=eq.${JORDAN}&order=badge_key.asc,scope_year.asc`, as: JORDAN })).response.json()
+  assert.ok(before.length >= 2, 'the seed pre-awards Jordan several badges')
+  const { journal } = await rest(instanceA, { method: 'PATCH', path: `profiles?id=eq.${JORDAN}`, body: { bio: 'badge replay' }, as: JORDAN })
+  // A delete the way the journal records one for user_badges: every column is the key (journalKeys()).
+  const target = (await (await rest(instanceA, { path: `user_badges?select=*&user_id=eq.${JORDAN}&badge_key=eq.${before[0].badge_key}&scope_year=${before[0].scope_year === null ? "is.null" : "eq." + before[0].scope_year}`, as: JORDAN })).response.json())[0]
+  journal.e.push({ t: 'public.user_badges', k: target, r: null, f: false, b: false, s: ++journal.n })
+  const read = await rest(instanceB, { path: `user_badges?select=badge_key,scope_year&user_id=eq.${JORDAN}&order=badge_key.asc,scope_year.asc`, as: JORDAN, journal })
+  assert.deepEqual(read.journal, journal, 'the journal replays in full')
+  assert.deepEqual(await read.response.json(), before.slice(1))
+  assert.equal(await bioOf(instanceA, journal), 'badge replay')
+})
+
 test('saving a show runs the real RPC for a member and is refused when signed out', async () => {
   const venue = (await (await rest(instanceA, { path: 'venues?select=id,name,city&limit=1', as: AVERY })).response.json())[0]
   const date = new Date(Date.now() + 40 * 86400000).toISOString()

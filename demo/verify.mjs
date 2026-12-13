@@ -106,6 +106,19 @@ if (second) {
   check(JSON.stringify(back.body).includes('second process') && JSON.stringify(back.body).includes('verify.mjs'), 'the first process sees both expenses', JSON.stringify(back).slice(0, 300))
 }
 
+// Not going also deletes the visitor's own ticket status (set_my_rsvp), a row keyed by two columns. The next request must
+// replay that delete; when it could not, the whole visit fell back to the baseline (the RSVP and everything else).
+const notGoing = await api(a.page, '/api/rsvp', { method: 'POST', body: JSON.stringify({ show_id: target.id, status: 'not_going' }) })
+check(notGoing.status === 200, 'RSVP Not going is saved', JSON.stringify(notGoing))
+await a.page.goto(`${second ?? base}/`)
+const notGoingAfter = await api(a.page, `/api/rsvps/${target.id}`)
+check((notGoingAfter.body?.not_going ?? []).some((m) => m.username === 'jordan'), 'Not going survives the next request', JSON.stringify(notGoingAfter).slice(0, 300))
+check(JSON.stringify((await api(a.page, `/api/shows/${target.id}/costs`)).body).includes('verify.mjs'), 'the rest of the visit survives Not going')
+await a.page.goto(`${base}/`)
+const goingAgain = await api(a.page, '/api/rsvp', { method: 'POST', body: JSON.stringify({ show_id: target.id, status: 'going' }) })
+const jordanAgain = (await api(a.page, `/api/rsvps/${target.id}`)).body?.going?.find((m) => m.username === 'jordan')
+check(goingAgain.status === 200 && jordanAgain && !jordanAgain.ticketStatus, 'Going again is saved, with the ticket status Not going cleared', JSON.stringify(jordanAgain))
+
 // Member may not change shared records it does not own: the database refuses (RLS), not only the interface.
 const venues = await api(a.page, '/api/venues?q=Harbor')
 const venueId = venues.body?.venues?.[0]?.id
