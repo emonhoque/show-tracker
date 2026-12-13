@@ -6,7 +6,9 @@ import { Alert } from '@/components/ui/alert'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { avatarMimeTypes, maxAvatarBytes } from '@/lib/profile-avatar'
+import { AvatarCropDialog } from '@/components/AvatarCropDialog'
+import { AVATAR_ORIGINAL_LIMIT_LABEL, checkAvatarPick, type CropState } from '@/lib/avatar-crop'
+import { avatarMimeTypes } from '@/lib/profile-avatar'
 
 async function saveProfilePhoto(file: File | null): Promise<string | null> {
   const response = await fetch('/api/profile/avatar', file
@@ -28,13 +30,16 @@ export function ProfileAvatarPreview({ name, url, size = 56 }: {
 }
 
 export function ProfileAvatar({
-  name, url, onChange, onStage, onPendingChange, disabled = false, save = saveProfilePhoto,
+  name, url, onChange, onStage, onPendingChange, disabled = false, save = saveProfilePhoto, decode, render,
 }: {
   name: string
   url: string | null
   disabled?: boolean
   /** The UI Kit supplies an in-memory save. Account screens use the protected route. */
   save?: (file: File | null) => Promise<string | null>
+  /** The photo editor's decoding and output (lib/avatar-crop.ts by default; tests supply their own). */
+  decode?: (file: File) => Promise<HTMLCanvasElement>
+  render?: (source: HTMLCanvasElement, state: CropState) => Promise<File>
 } & (
   | { onChange: (url: string | null) => void; onStage?: never; onPendingChange?: (pending: boolean) => void }
   | { onStage: (file: File | null) => void; onChange?: never; onPendingChange?: never }
@@ -48,24 +53,30 @@ export function ProfileAvatar({
   const [removeError, setRemoveError] = useState('')
   const [status, setStatus] = useState('')
   const [preview, setPreview] = useState<string | null>(null)
+  // A picked photo waiting in the editor (FC-048, QA-005).
+  const [editing, setEditing] = useState<File | null>(null)
 
   useEffect(() => {
     if (preview) return () => URL.revokeObjectURL(preview)
   }, [preview])
+
+  /** A picked photo goes to the editor first; only its small square result is staged or uploaded. */
+  function pickPhoto(file: File) {
+    if (pending || disabled) return
+    setError('')
+    setRemoveError('')
+    setStatus('')
+    const problem = checkAvatarPick(file)
+    if (problem === 'type') { setError('Choose a JPEG, PNG, or WebP image.'); return }
+    if (problem === 'size') { setError(`Choose an image that is ${AVATAR_ORIGINAL_LIMIT_LABEL} or smaller.`); return }
+    setEditing(file)
+  }
 
   async function changePhoto(file: File | null) {
     if (pending || disabled) return
     setError('')
     setRemoveError('')
     setStatus('')
-    if (file && (!avatarMimeTypes.some((type) => type === file.type) || file.size === 0)) {
-      setError('Choose a JPEG, PNG, or WebP image.')
-      return
-    }
-    if (file && file.size > maxAvatarBytes) {
-      setError('Choose an image that is 4 MB or smaller.')
-      return
-    }
 
     if (onStage) {
       setPreview(file ? URL.createObjectURL(file) : null)
@@ -107,7 +118,7 @@ export function ProfileAvatar({
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0]
                 event.currentTarget.value = ''
-                if (file) void changePhoto(file)
+                if (file) pickPhoto(file)
               }} />
             <Button ref={uploadButton} type="button" variant="outline" disabled={disabled || pending === 'remove'}
               aria-label={hasPhoto ? 'Change profile photo' : 'Upload profile photo'}
@@ -126,10 +137,13 @@ export function ProfileAvatar({
               </Button>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">JPEG, PNG, or WebP · up to 4 MB</p>
+          <p className="text-xs text-muted-foreground">JPEG, PNG, or WebP · up to {AVATAR_ORIGINAL_LIMIT_LABEL} · you can crop it before saving</p>
         </div>
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
+      <AvatarCropDialog file={editing} decode={decode} render={render}
+        onCancel={() => { setEditing(null); uploadButton.current?.focus() }}
+        onConfirm={(prepared) => { setEditing(null); void changePhoto(prepared) }} />
       <p role="status" className={status ? 'text-sm text-muted-foreground' : 'sr-only'}>{status}</p>
       {!onStage && <ConfirmDialog open={confirmOpen} onOpenChange={(open) => { if (pending !== 'remove') setConfirmOpen(open) }}
         title="Remove profile photo?" description="Your initials will appear in its place."
