@@ -132,12 +132,12 @@ test('22E navigation: three administration groups in order, short labels, unchan
   const href = Object.fromEntries(sections.administrationSections.map((s) => [s.id, s.href]))
   // Existing destinations keep their addresses; the four new ones live beside them.
   assert.deepEqual(href, {
-    'show-management': '/my-profile/settings/admin/shows', 'artist-management': '/my-profile/settings/admin/artists',
-    'release-management': '/my-profile/settings/admin/releases', 'venue-management': '/my-profile/settings/admin/venues',
-    'group-management': '/my-profile/settings/admin/groups', 'bulk-import': '/my-profile/settings/admin/bulk-importer',
-    registration: '/my-profile/settings/admin/registration', 'secret-badges': '/my-profile/settings/admin/badges',
-    integrations: '/my-profile/settings/admin/integrations', 'data-management': '/my-profile/settings/admin/data',
-    'audit-log': '/my-profile/settings/admin/audit',
+    'show-management': '/profile/settings/admin/shows', 'artist-management': '/profile/settings/admin/artists',
+    'release-management': '/profile/settings/admin/releases', 'venue-management': '/profile/settings/admin/venues',
+    'group-management': '/profile/settings/admin/groups', 'bulk-import': '/profile/settings/admin/bulk-importer',
+    registration: '/profile/settings/admin/registration', 'secret-badges': '/profile/settings/admin/badges',
+    integrations: '/profile/settings/admin/integrations', 'data-management': '/profile/settings/admin/data',
+    'audit-log': '/profile/settings/admin/audit',
   })
   const icons = source('components/settings/admin-icons.ts')
   for (const { id } of sections.administrationSections) assert.match(icons, new RegExp(`^ +'?${id}'?: [A-Z]`, 'm'), `${id} has an icon`)
@@ -147,7 +147,7 @@ test('22E navigation: three administration groups in order, short labels, unchan
   // Category headings are labels, not controls: only Administration itself collapses.
   assert.doesNotMatch(layout, /<button[^>]*settings-admin-group-label/)
   for (const [id, path] of [['show-management', 'shows'], ['venue-management', 'venues'], ['integrations', 'integrations'], ['data-management', 'data']]) {
-    assert.match(source(`app/my-profile/settings/admin/${path}/page.tsx`), new RegExp(`requireSettingsAdmin\\('${id}'\\)`), `${path} page checks on the server`)
+    assert.match(source(`app/profile/settings/admin/${path}/page.tsx`), new RegExp(`requireSettingsAdmin\\('${id}'\\)`), `${path} page checks on the server`)
   }
 })
 
@@ -582,5 +582,5 @@ test('AC-04 UI & operational split: ReleaseManagement tabs, Integrations & Jobs 
   assert.match(ij, /Schedule pace/)
 
   const dm = source('components/admin/DataManagement.tsx')
-  assert.match(dm, /\/my-profile\/settings\/admin\/releases\?tab=spotify/)
+  assert.match(dm, /\/profile\/settings\/admin\/releases\?tab=spotify/)
 })

@@ -670,10 +670,10 @@ function SpotifyVisibilityTab({
         </dl>
         <div className="release-matching-actions">
           <Button variant="outline" asChild>
-            <Link href="/my-profile/settings/admin/artists">Manage artist tracking</Link>
+            <Link href="/profile/settings/admin/artists">Manage artist tracking</Link>
           </Button>
           <Button variant="ghost" asChild>
-            <Link href="/my-profile/settings/admin/integrations">Open Integrations &amp; Jobs</Link>
+            <Link href="/profile/settings/admin/integrations">Open Integrations &amp; Jobs</Link>
           </Button>
         </div>
       </section>
@@ -1186,7 +1186,7 @@ function MatchingPanel({ counts, refresh, onRan }: { counts: ReleaseCounts | nul
           </Button>
         )}
         <Button variant="ghost" asChild>
-          <Link href="/my-profile/settings/admin/integrations">Operational overview</Link>
+          <Link href="/profile/settings/admin/integrations">Operational overview</Link>
         </Button>
       </div>
       {error && <Alert tone="danger">{error}</Alert>}

@@ -220,7 +220,7 @@ test('the introduction is eligible exactly where the onboarding gate applies', (
     '/auth/forgot-password', '/auth/reset-password', '/auth/verify-email', '/dev/ui-kit', '/offline', '/api/profile/introduction']) {
     assert.equal(isUsernameGatedRequest('GET', path), false, path)
   }
-  for (const path of ['/', '/shows', '/music', '/my-profile', '/my-profile/recap', '/artists/sample-act']) {
+  for (const path of ['/', '/shows', '/music', '/profile', '/profile/recap', '/artists/sample-act']) {
     assert.equal(isUsernameGatedRequest('GET', path), true, path)
   }
 })
@@ -519,7 +519,7 @@ test('the copy describes implemented member features only', async () => {
     [/tours and festivals/, 'lib/series.ts', /tour: 'Tour', festival: 'Festival'/],
     [/every artist it credits/, chainRel('20261208120000_release_credits.sql'), /artist_releases/],
     [/My Shows[\s\S]*Merch[\s\S]*Badges/, 'components/ProfileTabs.tsx', /'My Shows'[\s\S]*'Merch'[\s\S]*'Badges'[\s\S]*'Recap'/],
-    [/hidden until you choose to reveal it/, 'app/my-profile/page.tsx', /Spending is concealed by default/],
+    [/hidden until you choose to reveal it/, 'app/profile/page.tsx', /Spending is concealed by default/],
     [/All time/, 'components/recap/RecapAllTime.tsx', /All time/],
     [/Download artwork/, 'components/recap/RecapArtworkDialog.tsx', /download\(/],
   ]) {

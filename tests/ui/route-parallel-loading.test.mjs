@@ -7,10 +7,10 @@ import { json, pending, mount, page, none, upcomingFixture } from '../helpers/ui
 
 const dataRoutes = {
   'app/shows/page.tsx': ['/api/shows/upcoming', '/api/shows/past'],
-  'app/my-profile/page.tsx': ['/api/costs/summary', '/api/costs/shows'],
-  'app/my-profile/recap/page.tsx': ['/api/recap', '/api/costs/summary', '/api/badges'],
-  'app/my-profile/badges/page.tsx': ['/api/badges'],
-  'app/my-profile/merch/page.tsx': ['/api/merch', '/api/merch/stats'],
+  'app/profile/page.tsx': ['/api/costs/summary', '/api/costs/shows'],
+  'app/profile/recap/page.tsx': ['/api/recap', '/api/costs/summary', '/api/badges'],
+  'app/profile/badges/page.tsx': ['/api/badges'],
+  'app/profile/merch/page.tsx': ['/api/merch', '/api/merch/stats'],
 }
 
 test('pages request their data while the profile is still loading, not after it (P9-27)', async (t) => {

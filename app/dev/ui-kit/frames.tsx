@@ -174,7 +174,7 @@ function MusicToolbarFrame() {
 }
 
 function ProfileNavFrame() {
-  const [activePath, setActivePath] = useState('/my-profile/merch')
+  const [activePath, setActivePath] = useState('/profile/merch')
   return (
     <main className="profile-page">
       <ProfileTabs preview={{ activePath, onSelect: setActivePath }} />
@@ -612,7 +612,7 @@ function SettingsFrame() {
   const shown = section ?? 'account'
   return (
     <main className="profile-page">
-      <ProfileTabs preview={{ activePath: '/my-profile/settings', onSelect: () => setSection(null) }} />
+      <ProfileTabs preview={{ activePath: '/profile/settings', onSelect: () => setSection(null) }} />
       <SettingsLayout section={section} showAdministration unsaved={['account']} onNavigate={setSection}>
         {shown === 'appearance' ? (
           <Card className="settings-card settings-appearance"><AppearancePicker headingId="appearance-heading" /></Card>

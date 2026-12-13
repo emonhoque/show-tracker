@@ -7,11 +7,11 @@ import { Ticket, BarChart3, Trophy, ShoppingBag, Settings } from 'lucide-react'
 import { revealTabbed } from '@/lib/reveal-tabbed'
 
 const TABS = [
-  { href: '/my-profile', label: 'My Shows', icon: Ticket },
-  { href: '/my-profile/merch', label: 'Merch', icon: ShoppingBag },
-  { href: '/my-profile/badges', label: 'Badges', icon: Trophy },
-  { href: '/my-profile/recap', label: 'Recap', icon: BarChart3 },
-  { href: '/my-profile/settings', label: 'Settings', icon: Settings },
+  { href: '/profile', label: 'My Shows', icon: Ticket },
+  { href: '/profile/merch', label: 'Merch', icon: ShoppingBag },
+  { href: '/profile/badges', label: 'Badges', icon: Trophy },
+  { href: '/profile/recap', label: 'Recap', icon: BarChart3 },
+  { href: '/profile/settings', label: 'Settings', icon: Settings },
 ] as const
 
 /** The dev-only UI Kit uses local navigation to preview each active state. */
@@ -30,8 +30,8 @@ export function ProfileTabs({ preview }: { preview?: { activePath: string; onSel
   return (
     <nav aria-label="Profile" className="profile-tabs app-page-header" onKeyUp={revealTabbed}>
       {TABS.map(({ href, label, icon: Icon }) => {
-        const isActive = href === '/my-profile'
-          ? pathname === '/my-profile'
+        const isActive = href === '/profile'
+          ? pathname === '/profile'
           : pathname === href || pathname.startsWith(`${href}/`)
 
         return (

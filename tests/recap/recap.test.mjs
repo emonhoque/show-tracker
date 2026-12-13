@@ -384,9 +384,9 @@ test('leaderboard: members link by account; unclaimed history and members withou
     { user_id: null, name: 'Legacy Lee', status: 'going' },
   ])])
   const byName = Object.fromEntries(data.community.leaderboard.map((e) => [e.displayName, e]))
-  assert.equal(memberPath(byName.Avery), '/members/avery')
+  assert.equal(memberPath(byName.Avery), '/member/avery')
   assert.equal(byName.Blake.userId, OTHER)
-  assert.equal(memberPath(byName.Blake), `/members/id/${OTHER}`, 'no username yet: the stable UUID route')
+  assert.equal(memberPath(byName.Blake), `/member/id/${OTHER}`, 'no username yet: the stable UUID route')
   assert.equal(byName.Member.userId, null, 'an account without a profile is not linked')
   assert.equal(byName['Legacy Lee'].userId, null)
   assert.equal(byName['Legacy Lee'].historical, true)

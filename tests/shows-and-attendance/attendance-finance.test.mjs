@@ -1025,14 +1025,14 @@ test('financial privacy (FC-048, QA-017): "Always shown" reveals with no Reveal/
 })
 
 test('financial privacy placement (FC-048, QA-003/QA-017): My Shows puts Reveal inside the collapsible summary; empty surfaces offer none', () => {
-  const myShows = readFileSync(new URL('app/my-profile/page.tsx', root), 'utf8')
+  const myShows = readFileSync(new URL('app/profile/page.tsx', root), 'utf8')
   const header = myShows.slice(myShows.indexOf('<div className="spending-panel-header">'), myShows.indexOf('id="spending-panel-body"'))
   assert.ok(header.length > 0 && !header.includes('<PrivacyToggle'), 'not in the collapsed header row')
   const body = myShows.slice(myShows.indexOf('id="spending-panel-body"'))
   assert.match(body, /spending-panel-privacy[\s\S]{0,200}<PrivacyToggle subject="spending amounts" \/>/)
   assert.match(myShows, /<SpendingPrivacyScope empty=\{summary\.total_shows_with_costs === 0\}>/)
   assert.match(readFileSync(new URL('components/ShowExpenses.tsx', root), 'utf8'), /costs && costs\.length > 0 && <PrivacyToggle subject="expenses" \/>/)
-  assert.match(readFileSync(new URL('app/my-profile/merch/page.tsx', root), 'utf8'), /hasPrices && <PrivacyToggle subject="merch prices" \/>/)
+  assert.match(readFileSync(new URL('app/profile/merch/page.tsx', root), 'utf8'), /hasPrices && <PrivacyToggle subject="merch prices" \/>/)
   assert.match(readFileSync(new URL('components/recap/RecapPersonal.tsx', root), 'utf8'), /\{ready && <PrivacyToggle subject="spending" \/>\}/)
 })
 

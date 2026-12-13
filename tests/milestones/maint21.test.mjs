@@ -650,8 +650,8 @@ test('audit wording: manual release link changes and the matching switch read as
 
 test('Release Management: an administrator destination with its own server check, and the backfill estimate', () => {
   const entry = sections.administrationSections.find((s) => s.id === 'release-management')
-  assert.equal(entry.href, '/my-profile/settings/admin/releases')
-  assert.match(source('app/my-profile/settings/admin/releases/page.tsx'), /requireSettingsAdmin\('release-management'\)/)
+  assert.equal(entry.href, '/profile/settings/admin/releases')
+  assert.match(source('app/profile/settings/admin/releases/page.tsx'), /requireSettingsAdmin\('release-management'\)/)
   assert.match(source('components/releases/ReleaseManagement.tsx'), /AdminWorkspaceLayout section="release-management"/)
   assert.equal(shared.estimateBackfill(0), null)
   assert.equal(shared.estimateBackfill(30), 'under an hour')

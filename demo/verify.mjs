@@ -44,7 +44,7 @@ async function signIn(page, role) {
 }
 
 async function signOut(page) {
-  await page.goto(`${base}/my-profile/settings/account`)
+  await page.goto(`${base}/profile/settings/account`)
   await page.getByRole('button', { name: 'Sign out' }).click()
   await page.waitForURL((u) => u.pathname === '/auth/login', { timeout: 60000 })
 }
@@ -195,7 +195,7 @@ check(going(await api(a.page, `/api/rsvps/${target.id}`), 'jordan'), 'the genuin
 await b.page.reload()
 const bWrite = await api(b.page, '/api/rsvp', { method: 'POST', body: JSON.stringify({ show_id: target.id, status: 'maybe' }) })
 check(bWrite.status === 200, 'visitor B saves their own RSVP', JSON.stringify(bWrite).slice(0, 200))
-await a.page.goto(`${base}/my-profile/settings/account`)
+await a.page.goto(`${base}/profile/settings/account`)
 await a.page.getByRole('button', { name: 'Reset demo' }).click()
 await a.page.getByRole('dialog').getByRole('button', { name: 'Reset demo' }).click()
 await a.page.waitForURL((u) => u.pathname === '/auth/login', { timeout: 60000 })
@@ -211,7 +211,7 @@ check(JSON.stringify(bMaybe?.maybe ?? []).includes('jordan'), 'visitor B\'s own 
 
 // --- Screens --------------------------------------------------------------------------------------------------------
 if (shots) {
-  for (const [path, name] of [['/shows', 'shows'], ['/my-profile', 'my-shows'], ['/my-profile/recap', 'recap'], ['/my-profile/badges', 'badges'], ['/my-profile/merch', 'merch']]) {
+  for (const [path, name] of [['/shows', 'shows'], ['/profile', 'my-shows'], ['/profile/recap', 'recap'], ['/profile/badges', 'badges'], ['/profile/merch', 'merch']]) {
     await a.page.goto(base + path); await a.page.waitForTimeout(2000); await shot(a.page, `member-${name}`)
   }
 }

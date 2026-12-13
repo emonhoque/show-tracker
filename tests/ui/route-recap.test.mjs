@@ -66,7 +66,7 @@ test("Recap 2.0: Personal by default with identity links, unlinked names, concea
       achievedIn('secret_fixture', year, year),
     ], [secretFixture]),
   }
-  await mount(t, page('app/my-profile/recap/page.tsx'), {
+  await mount(t, page('app/profile/recap/page.tsx'), {
     '/api/recap': () => json(recap), '/api/costs/summary': () => json(recapSpending(year)), '/api/badges': () => json(badges),
   }, async (view) => {
     const href = (path) => view.container.querySelector(`a[href="${path}"]`)
@@ -75,7 +75,7 @@ test("Recap 2.0: Personal by default with identity links, unlinked names, concea
     assert.match(view.text(), /Loose Name/, 'the unresolved artist is listed by billed name')
     assert.doesNotMatch(view.text(), /not linked|unlinked names|with artist pages|other billed names/i)
     assert.ok(![...view.container.querySelectorAll('a')].some((a) => a.textContent.includes('Loose Name')))
-    assert.ok(!href('/members/fixture'), 'the community leaderboard is not part of the Personal view')
+    assert.ok(!href('/member/fixture'), 'the community leaderboard is not part of the Personal view')
     assert.doesNotMatch(view.text(), /\$123\.45/, 'amounts are concealed by default')
     assert.ok(view.has('[aria-label="Hidden amount"]'))
     await view.click('Reveal spending')
@@ -88,8 +88,8 @@ test("Recap 2.0: Personal by default with identity links, unlinked names, concea
 
     await selectTab(view, 'Community')
     assert.equal(selectedTab(view), 'Community')
-    assert.ok(href('/members/fixture'), 'own leaderboard entry links by username')
-    assert.ok(href(`/members/id/${other}`), 'a member without a username links by the stable UUID route')
+    assert.ok(href('/member/fixture'), 'own leaderboard entry links by username')
+    assert.ok(href(`/member/id/${other}`), 'a member without a username links by the stable UUID route')
     assert.ok(![...view.container.querySelectorAll('a')].some((a) => a.textContent.includes('Legacy Lee')), 'imported history is never linked')
     assert.match(view.text(), /Legacy Lee\s*imported history/)
     assert.doesNotMatch(view.text(), /\$|123\.45|Big Spender|Secret Fixture|Debut/, 'no amount and no badge in the community view, even with spending revealed')
@@ -120,7 +120,7 @@ test('Recap tabs: switching views keeps the year and fetches nothing; changing t
       venue: 'Fixture Hall', city: 'Boston', venue_id: null, show_artists: [], rsvps: [{ user_id: me, name: null, status: 'going' }, { user_id: other, name: null, status: 'going' }],
     })),
   })
-  await mount(t, page('app/my-profile/recap/page.tsx'), {
+  await mount(t, page('app/profile/recap/page.tsx'), {
     '/api/recap': (_init, url) => json({
       ...yearRecap(Number(url.searchParams.get('year')), Number(url.searchParams.get('year')) === year ? 3 : 2),
       availableYears: [year, year - 1],
@@ -179,7 +179,7 @@ test('Recap rankings and badges: own lists show counts without ranks, community 
     achievedIn('secret_fixture', year, year),
   ], [secretFixture])
   const badges = { awards }
-  await mount(t, page('app/my-profile/recap/page.tsx'), {
+  await mount(t, page('app/profile/recap/page.tsx'), {
     '/api/recap': () => json(recap), '/api/costs/summary': () => json(recapSpending(year)), '/api/badges': () => json(badges),
   }, async (view) => {
     const panel = () => view.container.querySelector('[aria-labelledby="recap-artists"]')
@@ -233,7 +233,7 @@ test('Recap rankings and badges: own lists show counts without ranks, community 
     await clickIn(gallery, 'Show all 16')
     assert.equal(medals(), 16)
     assert.equal(toggle().getAttribute('aria-expanded'), 'true')
-    assert.ok(gallery.querySelector('a[href="/my-profile/badges"]'), 'the full Badges page stays one link away')
+    assert.ok(gallery.querySelector('a[href="/profile/badges"]'), 'the full Badges page stays one link away')
     for (const medal of gallery.querySelectorAll('.recap-badge')) {
       const visible = [...medal.childNodes].filter((node) => !node.classList?.contains('sr-only')).map((node) => node.textContent).join('')
       for (const award of awards) assert.ok(!visible.includes(award.description), 'descriptions are not shown by default')
@@ -253,7 +253,7 @@ test('Recap month chart: in a year so far, months not yet reached are distinct f
     year, viewerId: me, now: new Date(`${year}-06-15T16:00:00Z`), lineup: [], artists: new Map(), venues: new Map(), members: recapMembers,
     shows: [night(1, `${year}-02-03T01:00:00Z`), night(2, `${year}-02-10T01:00:00Z`), night(3, `${year}-04-10T01:00:00Z`)],
   })
-  await mount(t, page('app/my-profile/recap/page.tsx'), {
+  await mount(t, page('app/profile/recap/page.tsx'), {
     '/api/recap': () => json(recap), '/api/costs/summary': () => json(recapSpending(year)), '/api/badges': () => json({ awards: [] }),
   }, async (view) => {
     const months = [...view.container.querySelectorAll('.recap-chart-month')]
@@ -276,7 +276,7 @@ test('Recap empty states: a year without shows, and a year the member attended n
   const routes = (recap) => ({
     '/api/recap': () => json(recap), '/api/costs/summary': () => json(recapSpending(year)), '/api/badges': () => json({ awards: [] }),
   })
-  await mount(t, page('app/my-profile/recap/page.tsx'), routes(buildRecap({ ...base, year, shows: [] })), async (view) => {
+  await mount(t, page('app/profile/recap/page.tsx'), routes(buildRecap({ ...base, year, shows: [] })), async (view) => {
     assert.match(view.text(), new RegExp(`No shows in ${year}`))
     assert.ok(view.container.querySelector('[aria-labelledby="recap-badges"]'), 'badges stay available')
     assert.ok(!view.text().includes('Play your story'))
@@ -285,7 +285,7 @@ test('Recap empty states: a year without shows, and a year the member attended n
   })
   const othersOnly = buildRecap({ ...base, year, shows: [{ id: recapIds.show, title: 'Their Night', date_time: `${year}-02-01T01:00:00Z`, venue: 'Fixture Hall', city: 'Boston',
     venue_id: null, show_artists: [], rsvps: [{ user_id: other, name: null, status: 'going' }] }] })
-  await mount(t, page('app/my-profile/recap/page.tsx'), routes(othersOnly), async (view) => {
+  await mount(t, page('app/profile/recap/page.tsx'), routes(othersOnly), async (view) => {
     assert.match(view.text(), new RegExp(`No attended shows in ${year}`))
     assert.ok(!view.container.querySelector('.recap-chart'), 'no empty chart or rankings')
     await selectTab(view, 'Community')
@@ -294,10 +294,10 @@ test('Recap empty states: a year without shows, and a year the member attended n
 })
 
 test('Recap: skeletons while loading and an error with a retry that asks again (D-08)', async (t) => {
-  await mount(t, page('app/my-profile/recap/page.tsx'), { '/api/recap': pending }, async (view) => {
+  await mount(t, page('app/profile/recap/page.tsx'), { '/api/recap': pending }, async (view) => {
     assert.ok(view.has('[data-slot="skeleton"]'))
   })
-  await mount(t, page('app/my-profile/recap/page.tsx'), { '/api/recap': failure }, async (view) => {
+  await mount(t, page('app/profile/recap/page.tsx'), { '/api/recap': failure }, async (view) => {
     assert.match(alertText(view), /Your recap could not be loaded/)
     assert.doesNotMatch(view.text(), /No data available/, 'a failed load is not shown as an empty year')
     const before = view.requests.filter((path) => path === '/api/recap').length
@@ -338,7 +338,7 @@ test('Recap B-82: rapid period switches ignore stale responses and aborted fetch
   const staleRecapPrev = deferred()
   let fail2026Fast = false
 
-  await mount(t, page('app/my-profile/recap/page.tsx'), {
+  await mount(t, page('app/profile/recap/page.tsx'), {
     '/api/recap': (init, url) => {
       const p = url.searchParams.get('year')
       if (p === String(year)) {
@@ -432,7 +432,7 @@ test('Recap MAINT-14: All-time Personal, Community, chart navigation, and empty 
   const badges = { awards: await recapAwardsFor([achievedIn('yearly_warrior', year - 2, year - 2), achievedIn('yearly_warrior', year, year)]) }
   const spendingAll = { ...recapSpending(year), year: 'all', total_spend: 250, attended_spend: 150, cost_per_artist: 75 }
 
-  await mount(t, page('app/my-profile/recap/page.tsx'), {
+  await mount(t, page('app/profile/recap/page.tsx'), {
     '/api/recap': (_init, url) => json(url.searchParams.get('year') === 'all' ? life : annual(Number(url.searchParams.get('year')))),
     '/api/costs/summary': (_init, url) => json(url.searchParams.get('year') === 'all' ? spendingAll : recapSpending(Number(url.searchParams.get('year')))),
     '/api/badges': () => json(badges),
@@ -488,7 +488,7 @@ test('Recap MAINT-14: All-time Personal, Community, chart navigation, and empty 
     ...buildLifetimeRecap({ viewerId: me, now, shows: [mkShow(9, year - 1, 6, [other])], lineup, artists, venues, members: recapMembers }),
     availableYears: [year, year - 1],
   }
-  await mount(t, page('app/my-profile/recap/page.tsx'), {
+  await mount(t, page('app/profile/recap/page.tsx'), {
     '/api/recap': (_init, url) => json(url.searchParams.get('year') === 'all' ? lifeEmpty : annual(Number(url.searchParams.get('year')))),
     '/api/costs/summary': () => json({ ...recapSpending(year), year: 'all', total_spend: 40, attended_spend: 0, total_attended_shows: 0, cost_per_artist: null }),
     '/api/badges': () => json(badges),

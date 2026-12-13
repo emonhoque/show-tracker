@@ -79,7 +79,7 @@ test('search: results carry a name, one line, a trusted image and a canonical ad
     artists: { id: 'a1', name: 'Nova', context: 'UK · 1 show', imageUrl: 'https://i.scdn.co/image/x', href: '/artists/a1' },
     venues: { id: 'v1', name: 'Nova Hall', context: 'Boston · No shows yet', imageUrl: `${STORE_URL}/venues/v.png`, href: '/venues/v1' },
     series: { id: 'g1', name: 'Nova Tour', context: '3 shows', imageUrl: null, href: '/series/g1' },
-    members: { id: 'm1', name: 'Nova Fan', context: '@nova_fan', imageUrl: null, href: '/members/nova_fan' },
+    members: { id: 'm1', name: 'Nova Fan', context: '@nova_fan', imageUrl: null, href: '/member/nova_fan' },
   })
   assert.ok(groups.every((group) => group.more === false))
 })

@@ -95,7 +95,7 @@ test('Global Search results lead to the readable address, members keep their use
     artists: '/artists/the-sample-act',
     venues: '/venues/sample-hall',
     series: `/series/${ID}`, // a row without a slug (an older deployment's answer) still links by UUID
-    members: '/members/alex_sample',
+    members: '/member/alex_sample',
   })
 })
 

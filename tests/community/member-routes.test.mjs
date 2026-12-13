@@ -124,7 +124,7 @@ const { GET: confirmEmail } = await import('../../app/auth/confirm/route.ts')
 const { GET: callback } = await import('../../app/auth/callback/route.ts')
 const { login, signOut, signup, startOAuth, forgotPassword, resetPassword } = await import('../../app/auth/actions.ts')
 const { MIN_PASSWORD_LENGTH, newPasswordSchema } = await import('../../lib/auth/password-policy.ts')
-const { saveRegistrationMode, loadMembersForSearch } = await import('../../app/my-profile/settings/registration/actions.ts')
+const { saveRegistrationMode, loadMembersForSearch } = await import('../../app/profile/settings/registration/actions.ts')
 const { matchesSearch } = await import('../../lib/search.ts')
 const preferences = await import('../../app/api/profile/preferences/route.ts')
 const profileAvatar = await import('../../app/api/profile/avatar/route.ts')
@@ -337,7 +337,7 @@ test('attendance shows status and count on their own line above inline avatar an
     assert.doesNotMatch(html, /<button|border/)
     // Phase 6A: the detailed list links each member to their profile; the compact row stays plain (it toggles the card).
     if (variant === 'compact') assert.doesNotMatch(html, /<a /)
-    else assert.equal(html.split('<a href="/members/id/').length - 1, 3)
+    else assert.equal(html.split('<a href="/member/id/').length - 1, 3)
   }
   const past = renderToStaticMarkup(createElement(ShowAttendance, { variant: 'detailed', isPast: true, rsvps }))
   assert.match(past, /Went \(2\)/)
@@ -692,11 +692,11 @@ test('profile setup saves only the session profile and prompts only until comple
   const data = new FormData()
   data.set('display_name', ' ')
   data.set('avatar_url', 'https://example.test/not-accepted-from-the-form.png')
-  data.set('next', '/my-profile')
+  data.set('next', '/profile')
   data.set('id', show)
   const session = globalThis.routeTestSession
   session.user.user_metadata = {}
-  assert.equal(profileSetupDestination(session.user, '/my-profile'), '/auth/setup-profile?next=%2Fmy-profile')
+  assert.equal(profileSetupDestination(session.user, '/profile'), '/auth/setup-profile?next=%2Fprofile')
   assert.equal(profileSetupDestination(session.user, '//example.test'), '/auth/setup-profile?next=%2F')
 
   handleRequest = () => assert.fail('Invalid input reached PostgREST')
@@ -721,10 +721,10 @@ test('profile setup saves only the session profile and prompts only until comple
     assert.deepEqual(JSON.parse(init.body), { display_name: 'Fixture Member' })
     return Response.json([{ id: member }])
   }
-  await assert.rejects(saveProfile('', data), { message: '/my-profile' })
+  await assert.rejects(saveProfile('', data), { message: '/profile' })
   assert.deepEqual(requests, ['/rest/v1/profiles', 'completion'])
   session.user.user_metadata.profile_setup_complete = true
-  assert.equal(profileSetupDestination(session.user, '/my-profile'), '/my-profile')
+  assert.equal(profileSetupDestination(session.user, '/profile'), '/profile')
 })
 
 test('onboarding uses only a Google identity photo and keeps an avatar already saved on the profile', async () => {
@@ -1081,10 +1081,10 @@ test('password sign-in and the OAuth callback route first-time members to setup;
   const form = new FormData()
   form.set('email', 'member@example.test')
   form.set('password', 'fixture-password')
-  form.set('next', '/my-profile')
-  const destination = '/auth/setup-profile?next=%2Fmy-profile'
+  form.set('next', '/profile')
+  const destination = '/auth/setup-profile?next=%2Fprofile'
   await assert.rejects(login('', form), { message: destination })
-  const response = await callback(new NextRequest('http://localhost/auth/callback?code=fixture&next=%2Fmy-profile'))
+  const response = await callback(new NextRequest('http://localhost/auth/callback?code=fixture&next=%2Fprofile'))
   assert.equal(response.headers.get('location'), 'http://localhost' + destination)
 
   // An email link confirms an address and discards the session it created: nothing is claimed, no setup step, sign in next.
@@ -1101,8 +1101,8 @@ test('password sign-in and the OAuth callback route first-time members to setup;
     return calls
   }
   const signupCalls = linkSession({ sub: member, amr: [{ method: 'otp' }] })
-  const confirmed = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=signup&token_hash=fixture&next=%2Fmy-profile'))
-  assert.equal(confirmed.headers.get('location'), 'http://localhost/auth/login?notice=email_confirmed&next=%2Fmy-profile')
+  const confirmed = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=signup&token_hash=fixture&next=%2Fprofile'))
+  assert.equal(confirmed.headers.get('location'), 'http://localhost/auth/login?notice=email_confirmed&next=%2Fprofile')
   assert.deepEqual(signupCalls, [['verifyOtp', 'signup'], ['signOut', 'local']])
   const changed = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=email_change&token_hash=fixture'))
   assert.equal(changed.headers.get('location'), 'http://localhost/auth/login?notice=email_changed')
@@ -1129,7 +1129,7 @@ test('password sign-in and the OAuth callback route first-time members to setup;
     getClaims: async () => ({ data: { claims: { sub: member, amr: [{ method: 'otp' }] } } }),
     signOut: async (args) => { refusedSignOut.push(args.scope); return { error: null } },
   } }
-  const linkCode = await callback(new NextRequest('http://localhost/auth/callback?code=fixture&next=%2Fmy-profile'))
+  const linkCode = await callback(new NextRequest('http://localhost/auth/callback?code=fixture&next=%2Fprofile'))
   assert.equal(linkCode.headers.get('location'), 'http://localhost/auth/login?error=auth_callback_failed')
   assert.deepEqual(refusedSignOut, ['local'])
 })
@@ -1326,8 +1326,8 @@ test('new passwords need 12 characters at registration and reset; sign-in still 
   const loginForm = new FormData()
   loginForm.set('email', 'member@example.test')
   loginForm.set('password', ofLength(8))
-  loginForm.set('next', '/my-profile')
-  await assert.rejects(login('', loginForm), { message: '/my-profile' })
+  loginForm.set('next', '/profile')
+  await assert.rejects(login('', loginForm), { message: '/profile' })
   assert.deepEqual(signIns, [ofLength(8)], 'an 8-character password set under the earlier rule still signs in')
 })
 
@@ -1336,7 +1336,7 @@ test('password and both OAuth providers keep existing sessions and recovery acro
   const form = new FormData()
   form.set('email', 'member@example.test')
   form.set('password', 'fixture-password')
-  form.set('next', '/my-profile')
+  form.set('next', '/profile')
   const user = { id: member, email: 'member@example.test', email_confirmed_at: '2026-01-01T00:00:00Z', user_metadata: { profile_setup_complete: true } }
   for (const mode of ['invite_only', 'open', 'closed', null]) {
     let activeProvider
@@ -1358,19 +1358,19 @@ test('password and both OAuth providers keep existing sessions and recovery acro
         },
       },
     }
-    await assert.rejects(login('', form), { message: '/my-profile' })
+    await assert.rejects(login('', form), { message: '/profile' })
     await assert.rejects(forgotPassword('', form), { message: '/auth/verify-email?purpose=recovery' })
     globalThis.routeTestLink = { client: { auth: {
       verifyOtp: async () => ({ data: { user }, error: null }),
       signOut: async () => ({ error: null }),
     } } }
-    const confirmation = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=signup&token_hash=fixture&next=%2Fmy-profile'))
-    assert.equal(confirmation.headers.get('location'), 'http://localhost/auth/login?notice=email_confirmed&next=%2Fmy-profile')
+    const confirmation = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=signup&token_hash=fixture&next=%2Fprofile'))
+    assert.equal(confirmation.headers.get('location'), 'http://localhost/auth/login?notice=email_confirmed&next=%2Fprofile')
     for (const provider of ['google', 'discord']) {
       form.set('provider', provider)
       await assert.rejects(startOAuth('', form), { message: `https://provider.example.test/${provider}` })
-      const response = await callback(new NextRequest(`http://localhost/auth/callback?code=${provider}&next=%2Fmy-profile`))
-      assert.equal(response.headers.get('location'), 'http://localhost/my-profile')
+      const response = await callback(new NextRequest(`http://localhost/auth/callback?code=${provider}&next=%2Fprofile`))
+      assert.equal(response.headers.get('location'), 'http://localhost/profile')
     }
   }
   form.set('provider', 'github')
@@ -1402,8 +1402,8 @@ test('OAuth failures use safe notices and reject a session with missing or uncon
     ['code=missing', 'oauth_email_required'],
     ['code=unverified', 'oauth_email_required'],
   ]) {
-    const response = await callback(new NextRequest(`http://localhost/auth/callback?${params}&next=%2Fmy-profile`))
-    assert.equal(response.headers.get('location'), `http://localhost/auth/login?error=${expected}&next=%2Fmy-profile`)
+    const response = await callback(new NextRequest(`http://localhost/auth/callback?${params}&next=%2Fprofile`))
+    assert.equal(response.headers.get('location'), `http://localhost/auth/login?error=${expected}&next=%2Fprofile`)
   }
   assert.equal(signedOut, 2)
 })
@@ -2149,8 +2149,8 @@ test('the Spotify artist view reads by exact Spotify ID, writes nothing, and deg
 })
 
 test('member removal actions require a session, validate input and map every database refusal to a clear message', async () => {
-  const { previewMemberRemoval, removeMember } = await import('../../app/my-profile/settings/registration/actions.ts')
-  const { describeImpact, confirmationMatches, removalRejectionIsConfirmed, UNKNOWN_REMOVAL_MESSAGE } = await import('../../app/my-profile/settings/registration/member-removal.ts')
+  const { previewMemberRemoval, removeMember } = await import('../../app/profile/settings/registration/actions.ts')
+  const { describeImpact, confirmationMatches, removalRejectionIsConfirmed, UNKNOWN_REMOVAL_MESSAGE } = await import('../../app/profile/settings/registration/member-removal.ts')
   const target = '40000000-0000-4000-8000-000000000004'
   const digest = 'a'.repeat(64)
   const delta = { show_costs: 0, show_costs_claimed: 0, merch_items: 0, merch_claimed: 0, merch_images: 0, user_badges: 0, user_artists: 0, rsvps: 0, ticket_status: 0, ticket_private: 0, attendance_selections: 0, profile_photo: 0 }

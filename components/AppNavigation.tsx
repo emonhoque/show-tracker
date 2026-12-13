@@ -14,7 +14,7 @@ const destinations = [
   { href: '/', label: 'Home', icon: House },
   { href: '/shows', label: 'Shows', icon: CalendarDays },
   { href: '/music', label: 'Music', icon: Music },
-  { href: '/my-profile', label: 'Profile', icon: User },
+  { href: '/profile', label: 'Profile', icon: User },
 ] as const
 
 export function AppNavigation({ member, copyrightYear, children }: {
@@ -70,7 +70,7 @@ function GlobalHeader({ pathname, member }: { pathname: string; member: AccountI
           </Link>
           {DEMO_UI && (
             // Demo Mode (TD-01b): a quiet, persistent marker that everything here is fictional; it leads to Reset demo.
-            <Link href="/my-profile/settings/account" title="Demo: fictional data. Reset it in Settings."
+            <Link href="/profile/settings/account" title="Demo: fictional data. Reset it in Settings."
               aria-label="Demo with fictional data. Open Settings to reset the demo."
               className="inline-flex h-6 shrink-0 items-center rounded-chip border border-border px-2 text-[0.6875rem] font-semibold uppercase tracking-[0.06em] text-muted-foreground hover:bg-accent hover:text-foreground">
               Demo

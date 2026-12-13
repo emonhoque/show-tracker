@@ -48,7 +48,7 @@ const stubs = {
   '@/lib/member-profile-read': 'export const readMemberProfile = async (supabase, id) => globalThis.memberRead(id)',
 }
 const detailPages = { show: 'app/shows/[id]/page.tsx', artist: 'app/artists/[id]/page.tsx', venue: 'app/venues/[id]/page.tsx', group: 'app/series/[id]/page.tsx' }
-const memberPages = { username: 'app/members/[username]/page.tsx', id: 'app/members/id/[id]/page.tsx' }
+const memberPages = { username: 'app/member/[username]/page.tsx', id: 'app/member/id/[id]/page.tsx' }
 const tsxModules = ['app/layout.tsx', 'components/DocumentTitle.tsx', ...Object.values(detailPages), ...Object.values(memberPages)].map((path) => new URL(path, root).href)
 const same = (a, b) => decodeURIComponent(a) === decodeURIComponent(b)
 registerHooks({
@@ -104,29 +104,29 @@ const expected = {
   'app/artists/spotify/[spotifyId]/page.tsx': 'Artist',
   'app/venues/[id]/page.tsx': { record: 'Venue' },
   'app/series/[id]/page.tsx': { record: 'Group' },
-  'app/members/[username]/page.tsx': { record: 'Member Profile' },
-  'app/members/id/[id]/page.tsx': { record: 'Member Profile' },
+  'app/member/[username]/page.tsx': { record: 'Member Profile' },
+  'app/member/id/[id]/page.tsx': { record: 'Member Profile' },
   'app/music/page.tsx': 'Music',
-  'app/my-profile/page.tsx': { layout: 'app/my-profile/layout.tsx', title: 'My Profile' },
-  'app/my-profile/merch/page.tsx': { layout: 'app/my-profile/merch/layout.tsx', title: 'My Merch' },
-  'app/my-profile/badges/page.tsx': { layout: 'app/my-profile/badges/layout.tsx', title: 'My Badges' },
-  'app/my-profile/recap/page.tsx': { layout: 'app/my-profile/recap/layout.tsx', title: 'My Recap' },
-  'app/my-profile/settings/page.tsx': { layout: 'app/my-profile/settings/layout.tsx', title: 'Settings' },
-  'app/my-profile/settings/account/page.tsx': 'Account',
-  'app/my-profile/settings/appearance/page.tsx': 'Appearance',
-  'app/my-profile/settings/privacy/page.tsx': 'Privacy',
-  'app/my-profile/settings/admin/page.tsx': 'Administration',
-  'app/my-profile/settings/admin/shows/page.tsx': 'Show Management',
-  'app/my-profile/settings/admin/artists/page.tsx': 'Artist Management',
-  'app/my-profile/settings/admin/releases/page.tsx': 'Release Management',
-  'app/my-profile/settings/admin/venues/page.tsx': 'Venue Management',
-  'app/my-profile/settings/admin/groups/page.tsx': 'Group Management',
-  'app/my-profile/settings/admin/bulk-importer/page.tsx': 'Bulk Import',
-  'app/my-profile/settings/admin/registration/page.tsx': 'Registration & Members',
-  'app/my-profile/settings/admin/badges/page.tsx': 'Secret Badges',
-  'app/my-profile/settings/admin/integrations/page.tsx': 'Integrations & Jobs',
-  'app/my-profile/settings/admin/data/page.tsx': 'Data Management',
-  'app/my-profile/settings/admin/audit/page.tsx': 'Audit Log',
+  'app/profile/page.tsx': { layout: 'app/profile/layout.tsx', title: 'My Profile' },
+  'app/profile/merch/page.tsx': { layout: 'app/profile/merch/layout.tsx', title: 'My Merch' },
+  'app/profile/badges/page.tsx': { layout: 'app/profile/badges/layout.tsx', title: 'My Badges' },
+  'app/profile/recap/page.tsx': { layout: 'app/profile/recap/layout.tsx', title: 'My Recap' },
+  'app/profile/settings/page.tsx': { layout: 'app/profile/settings/layout.tsx', title: 'Settings' },
+  'app/profile/settings/account/page.tsx': 'Account',
+  'app/profile/settings/appearance/page.tsx': 'Appearance',
+  'app/profile/settings/privacy/page.tsx': 'Privacy',
+  'app/profile/settings/admin/page.tsx': 'Administration',
+  'app/profile/settings/admin/shows/page.tsx': 'Show Management',
+  'app/profile/settings/admin/artists/page.tsx': 'Artist Management',
+  'app/profile/settings/admin/releases/page.tsx': 'Release Management',
+  'app/profile/settings/admin/venues/page.tsx': 'Venue Management',
+  'app/profile/settings/admin/groups/page.tsx': 'Group Management',
+  'app/profile/settings/admin/bulk-importer/page.tsx': 'Bulk Import',
+  'app/profile/settings/admin/registration/page.tsx': 'Registration & Members',
+  'app/profile/settings/admin/badges/page.tsx': 'Secret Badges',
+  'app/profile/settings/admin/integrations/page.tsx': 'Integrations & Jobs',
+  'app/profile/settings/admin/data/page.tsx': 'Data Management',
+  'app/profile/settings/admin/audit/page.tsx': 'Audit Log',
   'app/(legal)/privacy/page.tsx': 'Privacy Policy',
   'app/(legal)/terms/page.tsx': 'Terms of Service',
   'app/auth/login/page.tsx': 'Sign In',
@@ -139,10 +139,10 @@ const expected = {
   'app/dev/ui-kit/page.tsx': 'UI Kit (development only)',
   'app/dev/ui-kit/frame/[name]/page.tsx': 'UI Kit frame (development only)',
   // Old addresses that only ever redirect to their Settings section render nothing to name.
-  'app/my-profile/badges/admin/page.tsx': { redirectOnly: true },
-  'app/my-profile/invitations/admin/page.tsx': { redirectOnly: true },
-  'app/my-profile/settings/admin/invitations/page.tsx': { reexports: 'app/my-profile/invitations/admin/page.tsx' },
-  'app/my-profile/settings/registration/page.tsx': { redirectOnly: true },
+  'app/profile/badges/admin/page.tsx': { redirectOnly: true },
+  'app/profile/invitations/admin/page.tsx': { redirectOnly: true },
+  'app/profile/settings/admin/invitations/page.tsx': { reexports: 'app/profile/invitations/admin/page.tsx' },
+  'app/profile/settings/registration/page.tsx': { redirectOnly: true },
 }
 
 /** The title Next.js gives a page: its metadata items are the layouts of every segment above it, then the page. */
@@ -221,7 +221,7 @@ test('no page computes its metadata per request, so a link prefetch never reads 
   for (const path of appFiles.filter((path) => /\.(tsx?|mjs|js)$/.test(path))) {
     assert.ok(!/generateMetadata|generateViewport/.test(read(path)), path)
   }
-  for (const path of ['/shows/sample-night', '/artists/the-sample-act', '/venues/sample-hall', '/series/sample-tour', '/members/sample_member', `/members/id/${USER}`, '/', '/music', '/my-profile']) {
+  for (const path of ['/shows/sample-night', '/artists/the-sample-act', '/venues/sample-hall', '/series/sample-tour', '/member/sample_member', `/member/id/${USER}`, '/', '/music', '/profile']) {
     assert.equal(isPublicPath(path), false, `${path} needs a session (proxy.ts sends anyone else to sign in)`)
   }
 })
@@ -447,5 +447,5 @@ test('robots.txt and the preview image are served without a session: the proxy n
   const matcher = JSON.parse(`"${source.match(/matcher: \[\s*(?:\/\/[^\n]*\n\s*)*'([^']+)'/)[1].replace(/\\\\/g, '\\\\')}"`)
   const handledByProxy = (path) => new RegExp(`^${matcher}$`).test(path)
   for (const path of ['/robots.txt', '/opengraph-image.png']) assert.equal(handledByProxy(path), false, path)
-  for (const path of ['/', '/shows/sample-night', '/auth/login', '/members/sample_member']) assert.equal(handledByProxy(path), true, path)
+  for (const path of ['/', '/shows/sample-night', '/auth/login', '/member/sample_member']) assert.equal(handledByProxy(path), true, path)
 })

@@ -1,7 +1,7 @@
 // MAINT-01 onboarding gate (DEC-137). Every member must finish profile setup and choose a username. A member whose
 // setup is incomplete is sent to /auth/setup-profile (where new accounts also choose their username); a member who
 // finished setup but has no username (existing accounts at deployment) is sent to /auth/username. Both apply on the
-// next page request, however it is reached: sign-in, a link or a typed URL such as /my-profile/recap (B-63).
+// next page request, however it is reached: sign-in, a link or a typed URL such as /profile/recap (B-63).
 //
 // This is a navigation step, not an authorization control: it decides which page renders, never what data a request
 // may read or write (RLS does that). It reads `profiles.username` through the member's own session, never JWT

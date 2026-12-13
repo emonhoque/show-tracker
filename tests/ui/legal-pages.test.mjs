@@ -30,7 +30,7 @@ test('the two legal pages are public in every environment, so the proxy never se
 })
 
 test('only those exact paths are opened up', () => {
-  for (const path of ['/privacy/x', '/privacy-policy', '/privacyx', '/terms/', '/terms/x', '/my-profile/settings/privacy', '/shows', '/']) {
+  for (const path of ['/privacy/x', '/privacy-policy', '/privacyx', '/terms/', '/terms/x', '/profile/settings/privacy', '/shows', '/']) {
     assert.equal(isLegalPath(path), false, path)
     assert.equal(withNodeEnv('production', () => isPublicPath(path)), false, path)
   }

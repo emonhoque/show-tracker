@@ -72,10 +72,10 @@ export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassNa
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild className={itemClass}>
-          <Link href="/my-profile"><User aria-hidden="true" />My profile</Link>
+          <Link href="/profile"><User aria-hidden="true" />My profile</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className={itemClass}>
-          <Link href="/my-profile/settings"><Settings aria-hidden="true" />Settings</Link>
+          <Link href="/profile/settings"><Settings aria-hidden="true" />Settings</Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className={itemClass}>
           <Link href={settingsHref('appearance')}><Palette aria-hidden="true" />Appearance</Link>

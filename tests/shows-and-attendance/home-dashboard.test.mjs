@@ -389,7 +389,7 @@ test('mobile shortcuts point at existing Profile sections and never repeat Shows
   const hrefs = (source) => [...source.matchAll(/href: '([^']+)'/g)].map((match) => match[1])
   const shortcuts = hrefs(read('../../components/home/HomeShortcuts.tsx'))
   const tabs = hrefs(read('../../components/ProfileTabs.tsx'))
-  assert.deepEqual(shortcuts, ['/my-profile', '/my-profile/badges', '/my-profile/recap'])
+  assert.deepEqual(shortcuts, ['/profile', '/profile/badges', '/profile/recap'])
   for (const href of shortcuts) assert.ok(tabs.includes(href), `${href} is a Profile tab destination`)
   assert.doesNotMatch(read('../../components/home/HomeShortcuts.tsx'), /href: '\/(shows|music)'/)
   // Shortcuts are mobile-only: hidden from the 1024px desktop navigation breakpoint.
