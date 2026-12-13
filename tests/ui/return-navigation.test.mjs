@@ -25,7 +25,7 @@ test('return navigation: Back goes to the in-app origin and names it; outside th
   const { dom, window, restore } = installDom({ url: 'http://localhost/' })
   Object.defineProperty(globalThis, 'sessionStorage', { value: window.sessionStorage, configurable: true })
   globalThis.navTest = { pathname: '/', backs: 0, h: createElement }
-  const { NavigationHistory, cameBackHere, listState, originLabel } = await import(new URL('lib/navigation-history.ts', root).href)
+  const { NavigationHistory, cameBackHere, currentAppPath, listState, originLabel } = await import(new URL('lib/navigation-history.ts', root).href)
   const { DetailBackLink } = await import(new URL('components/DetailBackLink.tsx', root).href)
   const { createRoot } = await import('react-dom/client')
   const reactRoot = createRoot(dom.window.document.getElementById('root'))
@@ -87,6 +87,17 @@ test('return navigation: Back goes to the in-app origin and names it; outside th
   assert.deepEqual(listState.take('shows', true), { tab: 'past', scrollY: 640 })
   assert.equal(listState.take('shows', true), null)
 
-  assert.deepEqual(['/', '/shows', '/shows/x', '/profile', '/profile/recap', '/member/x', '/venues/x', '/series/x', '/music', '/somewhere'].map(originLabel),
-    ['Home', 'Shows', 'Show', 'My Shows', 'Profile', 'Profile', 'Venue', 'Event', 'Music', 'Back'])
+  assert.deepEqual(['/my-profile', '/my-profile?tab=past', '/my-profile/recap', '/members/sample', '/members/id/x', '/my-profiles', '/membership', '/shows/my-profile'].map(currentAppPath),
+    ['/profile', '/profile?tab=past', '/profile/recap', '/member/sample', '/member/id/x', '/my-profiles', '/membership', '/shows/my-profile'])
+  // Origins this tab saved before QA-019 renamed the profile pages: named and linked at their new address.
+  window.sessionStorage.setItem('show-tracker-return-origins', JSON.stringify({ '/shows/legacy-a': '/my-profile?tab=past', '/members/legacy-friend': '/shows/legacy-a', '/shows/legacy-b': '/members/legacy-friend' }))
+  await pop('/shows/legacy-a', true)
+  assert.deepEqual([link().textContent, link().getAttribute('href')], ['My Shows', '/profile?tab=past'])
+  await pop('/shows/legacy-b', true)
+  assert.deepEqual([link().textContent, link().getAttribute('href')], ['Profile', '/member/legacy-friend'])
+  await pop('/member/legacy-friend', true)
+  assert.deepEqual([link().textContent, link().getAttribute('href')], ['Show', '/shows/legacy-a'], 'a page saved under its old address keeps its origin')
+
+  assert.deepEqual(['/', '/shows', '/shows/x', '/profile', '/profile/recap', '/member/x', '/venues/x', '/series/x', '/music', '/somewhere', '/my-profile', '/my-profile/recap', '/members/x'].map(originLabel),
+    ['Home', 'Shows', 'Show', 'My Shows', 'Profile', 'Profile', 'Venue', 'Event', 'Music', 'Back', 'My Shows', 'Profile', 'Profile'])
 })

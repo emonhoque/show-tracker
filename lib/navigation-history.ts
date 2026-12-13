@@ -17,10 +17,24 @@ const listeners = new Set<() => void>()
 
 const here = () => window.location.pathname + window.location.search
 
+/**
+ * The current address of a path saved before QA-019 renamed the profile pages: the old my-profile pages are under
+ * /profile and the old members pages under /member (the server redirects both permanently). Saved origins are read through it, so a tab
+ * that recorded them before the change still names its Back target and returns there without a redirect.
+ */
+export function currentAppPath(path: string): string {
+  return path.replace(/^\/my-profile(?=[/?#]|$)/, '/profile').replace(/^\/members(?=[/?#]|$)/, '/member')
+}
+
 function readOrigins(): Record<string, string> {
   try {
     const value = JSON.parse(window.sessionStorage.getItem(ORIGINS_KEY) ?? '{}')
-    return value && typeof value === 'object' ? value as Record<string, string> : {}
+    if (!value || typeof value !== 'object') return {}
+    const origins: Record<string, string> = {}
+    for (const [page, origin] of Object.entries(value)) {
+      if (typeof origin === 'string') origins[currentAppPath(page)] = currentAppPath(origin)
+    }
+    return origins
   } catch {
     return {}
   }
@@ -94,7 +108,7 @@ export function useReturnOrigin(): string | null {
 
 /** The name of the page a return goes to: the destination itself, so the control says where it leads. */
 export function originLabel(path: string): string {
-  const pathname = path.split(/[?#]/)[0]
+  const pathname = currentAppPath(path.split(/[?#]/)[0])
   if (pathname === '/') return 'Home'
   if (pathname === '/shows') return 'Shows'
   if (pathname.startsWith('/shows/')) return 'Show'

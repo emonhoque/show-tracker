@@ -78,8 +78,14 @@ const nextConfig: NextConfig = {
   // /member. Old links, bookmarks, installed shortcuts and sign-in return addresses keep working: every nested path and
   // its query string is carried over. These run before the proxy, so the new address is still signed-in only. API
   // routes are not renamed. /community is reserved for possible future use and has no page.
+  // The three retired administration addresses go straight to their Settings page in one step, ahead of the general
+  // rule (the first match wins); each destination checks administrator access itself, as the old pages did, and the
+  // query string is carried (a destination value, here tab, replaces an incoming one, as the old pages did).
   async redirects() {
     return [
+      { source: '/my-profile/badges/admin', destination: '/profile/settings/admin/badges', permanent: true },
+      { source: '/my-profile/invitations/admin', destination: '/profile/settings/admin/registration?tab=invitations', permanent: true },
+      { source: '/my-profile/settings/registration', destination: '/profile/settings/admin/registration', permanent: true },
       { source: '/my-profile', destination: '/profile', permanent: true },
       { source: '/my-profile/:path*', destination: '/profile/:path*', permanent: true },
       { source: '/members/:path*', destination: '/member/:path*', permanent: true },
