@@ -8,9 +8,14 @@ All notable changes to Show Tracker will be documented in this file.
 
 ### Added
 - **Security policy** — `SECURITY.md` explains how to report a vulnerability privately.
+- **Invitation emails** — Creating an invitation now emails it to the invited address from no-reply@edmadoptionclinic.org (the "Email the invitation" option is on by default and can be turned off). The page says whether the email service accepted the message, never that it was delivered, and the signup link can always be copied. The private note is never included in the email.
+- **New invitation links** — A pending or expired invitation can get a new link, emailed or to copy, valid for 1, 3, 7, 14 or 30 days. The previous link stops working at once; the note and approved version 1 identities stay with the invitation. New links appear in the audit log.
+- **Email limits** — Invitation emails are limited per day (40 by default) with a one-minute wait between emails of the same invitation; the remaining allowance is shown on the Invitations tab.
+- **Redesigned account emails** — Sign-up confirmation, password reset, email change, verification code and security notices share one Show Tracker design, kept in the repository with installation instructions.
 
 ### Changed
 - **README for version 2** — The README is rewritten for the current application: features by area with screenshots from made-up data, local development with a local Supabase stack, what a separate deployment needs (email settings and the source changes it currently requires), environment safeguards, privacy and security, and known limitations. Outdated version 1 walkthroughs, API examples and unverified performance figures are removed.
+- **Privacy Policy** — Now says that Resend also delivers invitations and security notices, that open and click tracking is not used, and what an invitation email records and shows.
 - **Legal links in Settings** — Signed-in members now find the Privacy Policy and Terms of Service in a "Legal" group at the bottom of Settings → Privacy instead of the application footer. Signed-out visitors still reach both pages from the sign-in screens.
 - **Continuous integration follows `main`** — The CI workflow now runs on pushes to `main` and on pull requests into it, since `main` became the production branch at the 2.0.0 launch.
 
