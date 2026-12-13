@@ -119,14 +119,12 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         if (isCompactCardSurfaceClick(event)) toggleExpanded()
       } : undefined}
     >
-      <ShowPoster src={show.poster_url} title={show.title} dateLabel={dateLabel} countdown={countdown} />
+      <ShowPoster src={show.poster_url} title={show.title} />
       <div className="show-info">
         <div className="show-event">
+          {/* One order at every width and for every poster (FC-050): title, venue and city, then the date and time
+              together and the countdown. Nothing about the date is drawn over the artwork. */}
           <header className="show-summary">
-            <time className="show-date" dateTime={show.date_time}>
-              {dateLabel}
-              {countdown && <span className="show-countdown">{countdown}</span>}
-            </time>
             <div className="show-title-row">
               <Heading className="show-title">
                 {detailHref && !collapsed ? <Link href={detailHref} className="show-title-link">{show.title}</Link> : show.title}
@@ -138,7 +136,12 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
               {show.venue_id && !collapsed
                 ? <Link href={venuePath({ id: show.venue_id, slug: show.venue_slug })} className="show-venue-link">{show.venue}</Link>
                 : show.venue} · {show.city}
-              {time && <> <span className="inline-block whitespace-nowrap">· {time}</span></>}
+            </p>
+            <p className="show-when">
+              <time className="show-date" dateTime={show.date_time}>
+                {dateLabel}{time && <>, <span className="whitespace-nowrap">{time}</span></>}
+              </time>
+              {countdown && <span className="show-countdown">{countdown}</span>}
             </p>
             {!collapsed && !hideSeries && show.series && (
               <p className="show-series">Part of <Link href={seriesPath(show.series)} className="show-series-link">{show.series.name}</Link></p>

@@ -8,30 +8,22 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '
 interface PosterProps {
   src?: string | null
   title: string
-  dateLabel: string
-  countdown: string | null
 }
 
 export function ShowPoster(props: PosterProps) {
   return <PosterArtwork key={props.src} {...props} />
 }
 
-function PosterArtwork({ src, title, dateLabel, countdown }: PosterProps) {
+// The artwork only: the card states the date, time and countdown beside the title (FC-050), never over the poster.
+function PosterArtwork({ src, title }: PosterProps) {
   const [ratio, setRatio] = useState(0.75)
   const [failed, setFailed] = useState(false)
   const style = { '--show-poster-ratio': ratio } as CSSProperties
-  const badges = ratio >= 0.6 && ratio <= 1.45 ? (
-    <span className="show-poster-badges" aria-hidden="true">
-      <span>{dateLabel}</span>
-      {countdown && <span>{countdown}</span>}
-    </span>
-  ) : null
 
   if (!src || failed) {
     return (
       <div className="show-poster missing-poster" style={style} role="img" aria-label="No poster available">
         <Music2 aria-hidden="true" className="size-6" strokeWidth={1.5} />
-        {badges}
       </div>
     )
   }
@@ -52,7 +44,6 @@ function PosterArtwork({ src, title, dateLabel, countdown }: PosterProps) {
             }}
             onError={() => setFailed(true)}
           />
-          {badges}
         </button>
       </DialogTrigger>
       <DialogContent className="show-poster-dialog" style={style} showCloseButton={false} aria-describedby={undefined}>

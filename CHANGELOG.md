@@ -17,6 +17,7 @@ Owner QA corrections before member invitations (FC-048).
 - **Tracked artists** — Stop tracking moves from a red button on every row to each row's menu.
 - **Community profiles** — Shows on a member's page have small poster thumbnails.
 - **Recap** — Tied busiest months are named as ties everywhere, and a venue without a picture gets its own street-plan artwork in the story.
+- **Show dates** — Every show card reads the same way on phones and computers, whatever the poster's shape or with no poster: the title, then venue and city, then the date and start time together, then the countdown. The date and countdown are no longer printed over the poster (FC-050).
 
 ### Fixed
 - **Badge evidence** — A yearly artist badge no longer counts the artist and its show as two records.
