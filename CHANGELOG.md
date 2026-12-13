@@ -4,6 +4,19 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **Legal links in Settings** — Signed-in members now find the Privacy Policy and Terms of Service in a "Legal" group at the bottom of Settings → Privacy instead of the application footer. Signed-out visitors still reach both pages from the sign-in screens.
+
+---
+
+## [2.0.0] - 2026-12-13
+
+Version 2 is a rebuild of Show Tracker as a multi-member app: individual accounts by invitation, pages for every show, artist, venue and member, a personal home page, ticket tracking, private spending, redesigned achievements and Recap, five themes, administration tools, and public Privacy Policy and Terms of Service pages. History from version 1 carried over. Full release notes: [Show Tracker 2.0.0](https://github.com/emonhoque/show-tracker/releases/tag/v2.0.0).
+
+---
+
 ## [1.10.3] - 2026-06-05
 
 ### Added
