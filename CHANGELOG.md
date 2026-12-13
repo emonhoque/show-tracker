@@ -10,6 +10,7 @@ All notable changes to Show Tracker will be documented in this file.
 - **Security policy** — `SECURITY.md` explains how to report a vulnerability privately.
 
 ### Changed
+- **README for version 2** — The README is rewritten for the current application: features by area with screenshots from made-up data, local development with a local Supabase stack, what a separate deployment needs (email settings and the source changes it currently requires), environment safeguards, privacy and security, and known limitations. Outdated version 1 walkthroughs, API examples and unverified performance figures are removed.
 - **Legal links in Settings** — Signed-in members now find the Privacy Policy and Terms of Service in a "Legal" group at the bottom of Settings → Privacy instead of the application footer. Signed-out visitors still reach both pages from the sign-in screens.
 - **Continuous integration follows `main`** — The CI workflow now runs on pushes to `main` and on pull requests into it, since `main` became the production branch at the 2.0.0 launch.
 
