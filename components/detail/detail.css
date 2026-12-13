@@ -469,6 +469,46 @@
   }
 }
 
+/* Rows with a small poster (community profile shows, FC-048 QA-004): the thumbnail spans the date and title
+   lines, so a row keeps its compact height. */
+.detail-rows-thumbs li {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+
+.detail-rows-thumbs .detail-row-thumb {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+.detail-rows-thumbs time {
+  grid-column: 2;
+}
+
+.detail-rows-thumbs li > .min-w-0 {
+  grid-column: 2;
+}
+
+.detail-rows-thumbs li > [data-slot="badge"] {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+
+@media (min-width: 640px) {
+  .detail-rows-thumbs li {
+    grid-template-columns: 32px 7rem minmax(0, 1fr) auto;
+  }
+
+  .detail-rows-thumbs .detail-row-thumb,
+  .detail-rows-thumbs time,
+  .detail-rows-thumbs li > .min-w-0,
+  .detail-rows-thumbs li > [data-slot="badge"] {
+    grid-row: auto;
+    grid-column: auto;
+  }
+}
+
 /* ---- My Shows ledger list ---- */
 
 .detail-ledger {

@@ -326,7 +326,7 @@ test('MAINT-13B: MemberProfileView shows visible badge count, omits 0 on unavail
   }))
   const mkHistory = (n) => Array.from({ length: n }, (_, i) => ({
     id: `h${i}`, title: `Show ${i + 1}`, date_time: `2026-${String(12 - (i % 12)).padStart(2, '0')}-10T01:00:00Z`,
-    venue: 'Venue', city: 'Boston', venue_id: null, year: i < 10 ? 2026 : 2025,
+    venue: 'Venue', city: 'Boston', venue_id: null, poster_url: i === 0 ? 'https://posters.example.test/show-1.jpg' : null, year: i < 10 ? 2026 : 2025,
   }))
   const data = {
     profile: { id: 'u1', displayName: 'Rowan', avatarUrl: null, username: 'rowan', bio: 'Front row.' },
@@ -347,6 +347,12 @@ test('MAINT-13B: MemberProfileView shows visible badge count, omits 0 on unavail
     assert.match(view.text(), /5 earned/)
     assert.ok([...view.container.querySelectorAll('button')].some((b) => b.textContent.trim() === 'View all badges (5)'))
     assert.equal(view.container.querySelectorAll('.detail-rows > li').length, 12, 'preview shows 12 history rows')
+    // FC-048 (QA-004): every row carries a small decorative poster thumbnail; no poster falls back to the show icon.
+    const thumbs = [...view.container.querySelectorAll('.detail-rows-thumbs > li > [data-slot="identity-thumb"][data-kind="show"]')]
+    assert.equal(thumbs.length, 12)
+    assert.ok(thumbs.every((thumb) => thumb.getAttribute('aria-hidden') === 'true'))
+    assert.equal(thumbs[0].querySelector('img')?.getAttribute('src'), 'https://posters.example.test/show-1.jpg')
+    assert.equal(thumbs[1].querySelector('img'), null, 'fallback icon without a poster')
     await view.click('Show all 14')
     assert.equal(view.container.querySelectorAll('.detail-rows > li').length, 14)
     await view.click('2025')

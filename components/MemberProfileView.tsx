@@ -15,6 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { ActionButton } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { FigureGroup } from '@/components/ui/figure-group'
+import { IdentityThumb } from '@/components/ui/identity-row'
 import { venuePath } from '@/lib/entities'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
 import type { MemberProfileBadge, MemberProfileData, MemberProfileShow } from '@/lib/member-profile-read'
@@ -28,7 +29,7 @@ const HISTORY_PREVIEW = 12
 
 function ShowRows({ shows, inYear }: { shows: readonly MemberProfileShow[]; inYear?: boolean }) {
   return (
-    <ul className="detail-rows">
+    <ul className="detail-rows detail-rows-thumbs">
       {shows.map((show) => {
         const status = 'status' in show ? (show as MemberProfileShow & { status?: 'going' | 'maybe' }).status : undefined
         const dateLabel = inYear
@@ -36,6 +37,7 @@ function ShowRows({ shows, inYear }: { shows: readonly MemberProfileShow[]; inYe
           : formatUserTime(show.date_time, '')
         return (
           <li key={show.id}>
+            <IdentityThumb src={show.poster_url} kind="show" size={32} className="detail-row-thumb" />
             <time dateTime={show.date_time}>{dateLabel}</time>
             <div className="min-w-0">
               <Link href={showPath(show)} className="member-show-title">{show.title}</Link>

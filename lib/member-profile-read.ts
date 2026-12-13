@@ -11,7 +11,7 @@ import { showYear } from '@/lib/show-calendar'
 
 // The community member profile (Phase 6A, DEC-137), read through the viewer's own session. Every read names its
 // columns explicitly. The profile is display name, photo, username and biography; shows carry only show-level fields
-// (no ticket, expense or private data, and no embeds that could carry them); badges come from public.member_badges,
+// and the show poster (no ticket, expense or private data, and no embeds that could carry them); badges come from public.member_badges,
 // which returns the member's earned active and superseded registry badges (never a retired or financial key, MIG-040)
 // and unlocked secret badges with their display name, description and artwork (MIG-031, DEC-161), shown as the highest
 // tier per track and earned years per achievement (MAINT-12). A locked secret badge has no earned row, so it is never
@@ -19,7 +19,7 @@ import { showYear } from '@/lib/show-calendar'
 // administrator data are never read here.
 
 export const MEMBER_PROFILE_COLUMNS = 'id, display_name, avatar_url, username, bio'
-const SHOW_COLUMNS = 'id, slug, title, date_time, time_local, venue, city, venue_id'
+const SHOW_COLUMNS = 'id, slug, title, date_time, time_local, venue, city, venue_id, poster_url'
 
 export interface MemberProfileShow {
   id: string
@@ -29,6 +29,8 @@ export interface MemberProfileShow {
   venue: string
   city: string
   venue_id: string | null
+  /** The show's own poster (show-level, visible to every member on Shows); the row thumbnail (FC-048, QA-004). */
+  poster_url: string | null
   year: number
 }
 
@@ -73,7 +75,7 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
       }
       const withYear = (show: Omit<MemberProfileShow, 'year'>): MemberProfileShow => ({
         id: show.id, slug: show.slug ?? null, title: show.title, date_time: show.date_time, venue: show.venue, city: show.city,
-        venue_id: show.venue_id ?? null, year: showYear(show.date_time),
+        venue_id: show.venue_id ?? null, poster_url: show.poster_url ?? null, year: showYear(show.date_time),
       })
       // Upcoming plans: Going and Maybe, independent of any selected year; Not Going is never shown.
       upcoming = shows
