@@ -59,6 +59,11 @@ export async function startDemo(request: NextRequest, role: DemoRole, next: stri
   const supabase = await createSupabaseServerClient()
   const { error } = await supabase.auth.setSession({ access_token: session.access_token, refresh_token: session.refresh_token })
   if (error) return redirectTo(request, '/auth/login?error=demo_unavailable')
+  await carryVisitorAppearance(supabase, workspace.last, account.id)
+  if (workspace.last !== account.id) {
+    workspace = { ...workspace, last: account.id }
+    context.saveWorkspace(workspace)
+  }
   // The cookies the proxy would otherwise set from database reads it cannot make in Demo Mode.
   const preferences = await fetchAppearancePreferences(supabase, account.id)
   if (preferences) {
@@ -68,6 +73,24 @@ export async function startDemo(request: NextRequest, role: DemoRole, next: stri
   const gate = usernameGateCookie(account.id)
   store.set(gate.name, gate.value, gate.options)
   return redirectTo(request, safeNextPath(next))
+}
+
+const isDemoAccountId = (id: unknown): id is string => Object.values(DEMO_ROLES).some((role) => role.id === id)
+
+/**
+ * Both demo accounts start without a chosen appearance, so a visitor's first visit opens the application's own
+ * introduction with "Choose your look" (D-02). When the visitor then switches accounts, the account they used last
+ * hands over its appearance, and the introduction they have already seen is claimed for this account too. Both writes
+ * go through the signed-in account's own permissions (its own profile row, public.claim_introduction), into this
+ * visitor's private copy only. Best effort: a failure leaves the defaults.
+ */
+async function carryVisitorAppearance(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, previous: string | undefined, current: string) {
+  if (!isDemoAccountId(previous) || previous === current) return
+  try {
+    const { data: prior } = await supabase.from('profiles').select('theme_id, appearance_mode').eq('id', previous).maybeSingle()
+    if (prior) await supabase.from('profiles').update({ theme_id: prior.theme_id, appearance_mode: prior.appearance_mode }).eq('id', current)
+    await supabase.rpc('claim_introduction')
+  } catch { /* the defaults stay */ }
 }
 
 /** Discards this visitor's changes and session (both accounts) and starts a fresh workspace on the next sign-in. */

@@ -11,8 +11,10 @@ The public demo is this same application, built with Demo Mode switched on. It n
   2. Run the statement with the role and JWT claims PostgREST would set, so the real RLS policies, functions and triggers apply.
   3. Record what changed.
 - Each visitor's changes travel in a signed, compressed cookie (`st-demo-changes.*`). Nothing about a visitor is stored on the server. Any function instance can serve any request, and one visitor can never see or change another visitor's demo.
-- Visitors pick **Continue as a member** or **Continue as an administrator** on the sign-in page. There is no password, email or sign-up. Sign-out returns to that choice. **Reset demo** in Settings, under Account, throws away this browser's changes.
-- The dates move forward one week at a time from the snapshot's anchor day, so upcoming shows stay upcoming.
+- Visitors pick **Continue as a member** or **Continue as an administrator** on the sign-in page. There is no password, email or sign-up. Sign-out returns to that choice. **Reset demo** in Settings, under Account, throws away this browser's changes. Changes are kept for 24 hours; after that the visitor starts again from the fictional baseline.
+- Both accounts start without a chosen theme, so the first visit opens the app's own introduction at "Choose your look". The choice follows the visitor when they switch between member and administrator, and Reset offers it again.
+- The dates move forward one week at a time from the snapshot's anchor day, so upcoming shows stay upcoming. Days are counted on the America/New_York calendar, so show times stay put across daylight-saving changes.
+- Artwork (posters, release covers, artist images, merchandise) lives in `demo/art/` and is copied to `public/demo-art/` only for demo builds; see `demo/art/README.md`.
 
 ## Turning it on
 
@@ -30,7 +32,9 @@ Demo Mode turns on only when the server has exactly this configuration. If anyth
 
 None of the real-service variables may be set (`DEMO_FORBIDDEN_VARIABLES`): a real Supabase key or project reference, `DATABASE_URL`, `POSTGRES_URL`, `BLOB_READ_WRITE_TOKEN`, `RESEND_API_KEY`, `EMAIL_TEST_RECIPIENTS`, `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` or `DISCORD_BOT_API_URL`. If any is present, the demo will not start.
 
-A normal build never includes the demo engine or PGlite: `next.config.ts` swaps them for a stub.
+A normal build never includes the demo engine, PGlite or the demo artwork: `next.config.ts` swaps the engine for a stub, and `demo/prepare.mjs` removes any `public/demo-art/` copy left by a demo build.
+
+The hosted demo is the `demo-release` branch, built as a Preview of the existing Vercel project with these variables scoped to that branch only. Any all-branch Preview variable not overridden there still reaches the build, which is why the list of refused variables matters.
 
 ## Running it locally
 

@@ -42,7 +42,7 @@ export function DemoChooser({ next, version, notice, success }: { next: string; 
         ))}
       </div>
       <p className="demo-note">
-        Your changes are kept in this browser for 7 days and only you can see them. Switch accounts by signing out, and
+        Your changes are kept in this browser for 24 hours and only you can see them. Switch accounts by signing out, and
         start over from Settings with Reset demo. Email, Discord, uploads and music services are not connected.
       </p>
       <p className="demo-note">

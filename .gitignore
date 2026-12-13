@@ -125,4 +125,6 @@ Thumbs.db
 
 # Demo Mode build output (TD-01b): the snapshot and schema cache demo/prepare.mjs writes.
 /demo/.build/
+# The demo's artwork, copied from demo/art by demo/prepare.mjs in demo builds only (never in other builds).
+/public/demo-art/
 

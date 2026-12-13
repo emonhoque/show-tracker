@@ -58,12 +58,20 @@ const api = (page, path, init = {}) => page.evaluate(async ({ path, init }) => {
 }, { path, init })
 
 const shot = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }) }
+/** Whether the application's introduction opened at its "Choose your look" step (D-02). */
+const appearanceStep = (page, timeout = 30000) => page.getByRole('dialog').getByRole('heading', { name: 'Choose your look' }).waitFor({ state: 'visible', timeout }).then(() => true, () => false)
+const htmlTheme = async (page) => [await page.locator('html').getAttribute('data-color-theme'), await page.locator('html').getAttribute('data-appearance')]
 const going = (rsvps, username) => (rsvps.body?.going ?? []).some((m) => m.username === username)
 
 // --- Visitor A: member ---------------------------------------------------------------------------------------------
 const a = await visitor('member')
 check(new URL(a.page.url()).pathname === '/', 'member sign-in lands on Home')
 check(await a.page.locator('header').getByText('Demo', { exact: true }).isVisible(), 'the Demo indicator is shown')
+check(await appearanceStep(a.page), 'a first visit opens the introduction with the appearance choice')
+await shot(a.page, 'member-intro-appearance')
+const firstLook = await api(a.page, '/api/profile/preferences')
+check(firstLook.body?.theme_id === null, 'the demo member starts without a chosen theme', JSON.stringify(firstLook))
+await a.page.keyboard.press('Escape')
 await shot(a.page, 'member-home')
 
 const upcoming = (await api(a.page, '/api/shows/upcoming')).body ?? []
@@ -114,8 +122,8 @@ const cron = await a.page.evaluate(async () => (await fetch('/api/cron/check-rel
 check(cron === 401 || cron === 403, 'scheduled jobs are refused', String(cron))
 const proxy = await api(a.page, '/api/image-proxy?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fx')
 check(proxy.status === 403 && proxy.body?.demo === true, 'the image proxy refuses outside images in the demo', JSON.stringify(proxy))
-const ownPoster = await a.page.evaluate(async () => { const r = await fetch('/api/image-proxy?url=%2Fdemo-art%2Fp01.png'); return [r.status, r.headers.get('content-type'), new URL(r.url).pathname] })
-check(ownPoster[0] === 200 && ownPoster[1] === 'image/png' && ownPoster[2] === '/demo-art/p01.png', 'the image proxy hands out the demo\'s own posters (Recap artwork)', JSON.stringify(ownPoster))
+const ownPoster = await a.page.evaluate(async () => { const r = await fetch('/api/image-proxy?url=%2Fdemo-art%2Fposters%2Fp01.webp'); return [r.status, r.headers.get('content-type'), new URL(r.url).pathname] })
+check(ownPoster[0] === 200 && ownPoster[1] === 'image/webp' && ownPoster[2] === '/demo-art/posters/p01.webp', 'the image proxy hands out the demo\'s own posters (Recap artwork)', JSON.stringify(ownPoster))
 const sneaky = await api(a.page, '/api/image-proxy?url=%2Fdemo-art%2F..%2Fapi%2Fprofile')
 check(sneaky.status === 403, 'the image proxy refuses any other local path', JSON.stringify(sneaky))
 const upload = await a.page.evaluate(async () => (await fetch('/api/upload-poster', { method: 'POST', body: new FormData() })).status)
@@ -131,8 +139,9 @@ await signOut(a.page)
 await signIn(a.page, 'admin')
 const asAdmin = await api(a.page, `/api/rsvps/${target.id}`)
 check(going(asAdmin, 'jordan'), 'the administrator sees the member\'s RSVP (same visitor)')
-const html = await a.page.locator('html').getAttribute('data-color-theme')
-check(html !== 'lemonade', 'the administrator keeps their own theme', String(html))
+const carried = await htmlTheme(a.page)
+check(carried[0] === 'lemonade' && carried[1] === 'light', 'the visitor\'s appearance carries over to the administrator', JSON.stringify(carried))
+check(!(await appearanceStep(a.page, 4000)) && !(await a.page.getByRole('dialog').isVisible()), 'the introduction is not repeated after switching accounts')
 const adminVenue = venueId ? await api(a.page, `/api/venues/${venueId}`, { method: 'PATCH', body: JSON.stringify({ address: '1 Verification Way' }) }) : { status: 0 }
 check(adminVenue.status === 200, 'the administrator can edit a venue', JSON.stringify(adminVenue).slice(0, 200))
 const audit = await api(a.page, '/api/audit/admin')
@@ -145,6 +154,16 @@ await replay.addCookies([...memberSession, ...(await a.context.cookies()).filter
 const replayed = await replay.request.get(`${base}/api/profile`)
 check(replayed.status() === 401, 'a signed-out session cannot be replayed', String(replayed.status()))
 await replay.close()
+
+// And back: a change made as the administrator follows the visitor to the member.
+const adminLook = await api(a.page, '/api/profile/preferences', { method: 'PATCH', body: JSON.stringify({ theme_id: 'prism', appearance_mode: 'dark' }) })
+check(adminLook.status === 200, 'the administrator changes the appearance', JSON.stringify(adminLook))
+await signOut(a.page)
+await signIn(a.page, 'member')
+const backLook = await htmlTheme(a.page)
+check(backLook[0] === 'prism' && backLook[1] === 'dark', 'the appearance follows the visitor back to the member', JSON.stringify(backLook))
+await a.page.reload()
+check((await htmlTheme(a.page))[0] === 'prism', 'the appearance survives a reload')
 
 // --- Visitor B: independent browser -------------------------------------------------------------------------------
 const b = await visitor('member', { width: 390, height: 844 })
@@ -182,6 +201,9 @@ await a.page.getByRole('dialog').getByRole('button', { name: 'Reset demo' }).cli
 await a.page.waitForURL((u) => u.pathname === '/auth/login', { timeout: 60000 })
 check(await a.page.getByText('The demo was reset').isVisible(), 'reset returns to the chooser with a confirmation')
 await signIn(a.page, 'member')
+check(await appearanceStep(a.page), 'after reset the introduction offers the appearance choice again')
+check((await api(a.page, '/api/profile/preferences')).body?.theme_id === null, 'after reset no theme is chosen')
+await a.page.keyboard.press('Escape')
 check(!going(await api(a.page, `/api/rsvps/${target.id}`), 'jordan'), 'after reset visitor A is back to the baseline')
 const bMaybe = (await api(b.page, `/api/rsvps/${target.id}`)).body
 check(JSON.stringify(bMaybe?.maybe ?? []).includes('jordan'), 'visitor B\'s own change is untouched by A\'s reset',

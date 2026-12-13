@@ -57,9 +57,31 @@ export const CAPTURE_SQL = `
   end $$;
 `
 
-/** demo.shift_dates(days): moves every date and timestamp in the application tables by whole days, triggers off. */
+/**
+ * The demo's bundled artist portraits (demo/art/artists, served from /demo-art/artists in demo builds only). Production
+ * accepts artist artwork only from Spotify's image host and the application's Blob store (artists_image_url_trusted);
+ * the demo database alone also accepts these local paths. The production rule is read from the migrated schema and
+ * kept as it is, so it cannot drift from the migrations. Venue, group and other artwork rules are unchanged.
+ */
+export const ARTWORK_SQL = `
+  do $$ declare v_def text; begin
+    select pg_get_constraintdef(oid) into v_def from pg_constraint
+      where conname = 'artists_image_url_trusted' and conrelid = 'public.artists'::regclass;
+    if v_def is null or v_def !~ '^CHECK \\(.*\\)$' then raise exception 'artists_image_url_trusted not found'; end if;
+    alter table public.artists drop constraint artists_image_url_trusted;
+    execute format('alter table public.artists add constraint artists_image_url_trusted check ((%s) or (image_url ~ %L))',
+      substring(v_def from '^CHECK \\((.*)\\)$'), '^/demo-art/artists/[a-z0-9-]{1,60}\\.webp$');
+  end $$;
+`
+
+/**
+ * demo.shift_dates(days): moves every date and timestamp in the application tables by whole days, triggers off. The
+ * days are counted on the community's calendar (America/New_York, set for the function call only), so a show keeps its
+ * local start time when the shift crosses a daylight-saving change.
+ */
 export const SHIFT_SQL = `
-  create function demo.shift_dates(p_days integer) returns void language plpgsql set search_path = '' as $$
+  create function demo.shift_dates(p_days integer) returns void language plpgsql
+  set search_path = '' set timezone = 'America/New_York' as $$
   declare r record;
   begin
     if p_days = 0 then return; end if;
@@ -217,6 +239,7 @@ export async function buildDemoDatabase({ today } = {}) {
     fingerprint.update(file).update('\0').update(text).update('\0')
     try { await db.exec(text) } catch (error) { throw new Error(`Demo database: ${file} failed: ${error.message}`) }
   }
+  await db.exec(ARTWORK_SQL)
   await db.exec(seed.seedSql())
   await db.exec(CAPTURE_SQL)
   await db.exec(SHIFT_SQL)

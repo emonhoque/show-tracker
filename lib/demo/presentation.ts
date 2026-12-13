@@ -5,12 +5,16 @@ export const DEMO_UI = process.env.NEXT_PUBLIC_SHOW_TRACKER_DEMO === '1'
 
 export { DEMO_REPOSITORY_URL } from './accounts'
 
+/** The demo's own generated artwork: show posters, release covers, artist images and merchandise photos (demo/art). */
+export const DEMO_ARTWORK_PATH = /^\/demo-art\/(?:posters|covers|artists|merch)\/[a-z0-9-]{1,60}\.webp$/
+
 /**
- * The demo's own synthetic posters (public/demo-art), trusted as artwork in demo builds only. Production builds can never
- * set the flag (isDemoMode refuses it without the server's demo configuration), so this adds nothing there.
+ * The demo's own synthetic artwork (served from public/demo-art, which only demo builds contain), trusted as artwork in
+ * demo builds only. Production builds can never set the flag (isDemoMode refuses it without the server's demo
+ * configuration), so this adds nothing there.
  */
 export const isDemoArtworkPath = (value: unknown): value is string =>
-  DEMO_UI && typeof value === 'string' && /^\/demo-art\/p\d{2}\.png$/.test(value)
+  DEMO_UI && typeof value === 'string' && DEMO_ARTWORK_PATH.test(value)
 
 /** The message shown where the demo deliberately does not perform an operation. */
 export const DEMO_RESTRICTED = 'Not available in the demo.'
