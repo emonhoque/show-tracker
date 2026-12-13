@@ -11,6 +11,9 @@
 -- Hash-only tokens are unchanged: the database receives and keeps the SHA-256 of a link, never the link.
 -- Every object is revoked from PUBLIC and the API roles before its minimal grant (DATABASE §2, DEC-081).
 
+-- One transaction: a failure leaves nothing applied.
+begin;
+
 -- ====================================================================================================================
 -- 1. Link issue time and the expiry window
 -- ====================================================================================================================
@@ -280,3 +283,5 @@ grant execute on function public.invitation_email_state(p_limit integer),
   public.finish_invitation_email(p_send_id bigint, p_status text, p_failure text, p_message_id text),
   public.regenerate_invitation_link(p_invitation uuid, p_token_hash text, p_days integer)
   to service_role;
+
+commit;
