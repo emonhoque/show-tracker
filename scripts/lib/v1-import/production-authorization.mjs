@@ -1,7 +1,7 @@
 // Production target authorization for the historical import (Bundle 4, WP-10, ND-R1). PURE: no network, no file, no environment read
 // except what the caller passes in. Nothing here can open a connection.
 //
-// The production executor is DISABLED. `PRODUCTION_EXECUTOR_ENABLED` is a constant, not a setting: turning it on is a reviewed
+// The production executor is ENABLED by the owner-approved activation (AB-1). `PRODUCTION_EXECUTOR_ENABLED` is a constant, not a setting: turning it on is a reviewed
 // source change made when the owner approves activation (design, target-identity mechanism and activation requirements), never a
 // flag, an environment variable or a command-line option. The command line (run-cli.mjs / parseTarget) cannot reach this module.
 //
@@ -15,8 +15,8 @@
 // trusted on its own say-so. Violations are reported by rule name only, never with a value.
 import { createHash } from 'node:crypto'
 
-/** Hard switch. See the header. A test pins this to false. */
-export const PRODUCTION_EXECUTOR_ENABLED = false
+/** Hard switch. See the header. Turned on by the owner-approved activation (AB-1); a test pins it, and turning it off is the same kind of reviewed change. */
+export const PRODUCTION_EXECUTOR_ENABLED = true
 
 export const AUTHORIZATION_FORMAT = 'show-tracker-v1-import/production-authorization'
 export const AUTHORIZATION_VERSION = 1

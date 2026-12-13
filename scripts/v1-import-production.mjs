@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // V1 -> V2 historical import INTO V2 PROD (AB-2, runbook R-28). Owner-run, inside the authorized cutover window only.
 //
-// DISABLED: every target is refused (exit 3, rule executor_disabled) while PRODUCTION_EXECUTOR_ENABLED is false in
-// scripts/lib/v1-import/production-authorization.mjs. Turning it on is AB-1, a reviewed source change, never an option.
+// ACTIVATED by AB-1 (PRODUCTION_EXECUTOR_ENABLED in scripts/lib/v1-import/production-authorization.mjs, a reviewed source change, never
+// an option). Every gate still applies: the owner's pin, the authorization record, the identity marker, verify-full TLS and the rest.
 //
 //   node scripts/v1-import-production.mjs preflight --snapshot <dir> --connection <file> --authorization <file> [plan options] [--out dir]
 //   node scripts/v1-import-production.mjs dry-run   --snapshot <dir> --connection <file> --authorization <dry-run record> --out <new dir> [plan options]

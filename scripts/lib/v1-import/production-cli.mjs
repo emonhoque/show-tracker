@@ -2,8 +2,8 @@
 //
 // It is a separate entry point from scripts/v1-import.mjs on purpose: the isolated-target command line still cannot import the production
 // door (tests/import/v1-import-production.test.mjs pins that). The ONLY way this module reaches a database is openProductionExecutor
-// (remote-executor.mjs), which refuses every target while PRODUCTION_EXECUTOR_ENABLED is false, before any password is read or any process
-// starts. This module adds no gate and removes none: it loads the owner's files, builds the plan, opens the door, and runs the rehearsed
+// (remote-executor.mjs), which applies every gate of the authorization (and, were PRODUCTION_EXECUTOR_ENABLED false again, refuses every
+// target) before any password is read or any process starts. This module adds no gate and removes none: it loads the owner's files, builds the plan, opens the door, and runs the rehearsed
 // sequence through it.
 //
 //   preflight  read-only: the target is the approved, empty `V2 Prod` (any valid authorization record)
