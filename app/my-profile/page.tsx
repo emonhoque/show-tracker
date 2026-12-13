@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useState, useEffect, useCallback, type ReactNode } from 'react'
+import { Fragment, useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
@@ -27,6 +27,7 @@ import { CostCategoryIcon } from '@/components/CategoryIcon'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { Spinner } from '@/components/ui/spinner'
+import { cameBackHere, listState, restoreScroll, useSaveOnLeave } from '@/lib/navigation-history'
 import '@/components/detail/detail.css'
 import './my-shows.css'
 
@@ -57,13 +58,16 @@ export default function MyShowsPage() {
 function MyShowsContent() {
   const mounted = useIsClient()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
-  const [selectedYear, setSelectedYear] = useState(() => showYear(new Date()))
+  // A return with Back puts back the year and the scroll position (FC-048, QA-011).
+  const [restored] = useState(() => typeof window === 'undefined' ? null : listState.take<{ year: number; open: boolean; scrollY: number }>('my-shows', cameBackHere()))
+  const restoreScrollY = useRef(restored?.scrollY ?? null)
+  const [selectedYear, setSelectedYear] = useState(() => restored?.year ?? showYear(new Date()))
   const [summary, setSummary] = useState<CostsSummary | null>(null)
   const [upcoming, setUpcoming] = useState<ShowWithCosts[]>([])
   const [past, setPast] = useState<ShowWithCosts[]>([])
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
-  const [spendingOpen, setSpendingOpen] = useState(false)
+  const [spendingOpen, setSpendingOpen] = useState(restored?.open ?? false)
 
   const router = useRouter()
 
@@ -91,6 +95,15 @@ function MyShowsContent() {
       setLoading(false)
     }
   }, [selectedYear])
+
+  const snapshot = useCallback((scrollY: number) => ({ year: selectedYear, open: spendingOpen, scrollY }), [selectedYear, spendingOpen])
+  useSaveOnLeave('my-shows', snapshot)
+  const listReady = mounted && Boolean(profile) && Boolean(summary) && !loading
+  useEffect(() => {
+    if (!listReady || restoreScrollY.current === null) return
+    restoreScroll(restoreScrollY.current)
+    restoreScrollY.current = null
+  }, [listReady])
 
   // Loaded alongside the profile, not after it: the routes verify the session themselves (P9-27).
   useEffect(() => {

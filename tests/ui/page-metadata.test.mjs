@@ -34,6 +34,7 @@ const stubs = {
   '@/components/AppNavigation': 'export const AppNavigation = () => null',
   '@/components/AppSpeedInsights': 'export const AppSpeedInsights = () => null',
   '@/components/ServiceWorkerRegistration': 'export const ServiceWorkerRegistration = () => null',
+  '@/lib/navigation-history': 'export const NavigationHistory = () => null',
   '@/components/ThemeProvider': 'export const ThemeProvider = ({ children }) => children',
   '@/components/ui/toast': 'export const ToastProvider = ({ children }) => children',
   '@/components/achievements/UnlockToast': 'export const UnlockToast = () => null',
