@@ -4,9 +4,13 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [Unreleased]
+## [2.0.2] - 2026-12-13
 
-Owner QA corrections before member invitations (FC-048).
+A maintenance release after launch: a public demo of version 2, corrections from the owner's review before member invitations, and show cards that give the date and time in the same place on every screen.
+
+### Added
+- **Public demo** — https://show-tracker.emontofazzal.com/ runs Show Tracker with fictional members, shows, artists, releases, merchandise and badges, without an account or sign-up. Visitors continue as a member or as an administrator. Their changes stay in their own browser for 24 hours, and Settings → Account → Reset demo starts again. The demo uploads nothing and makes no outside requests, so outside services such as Apple Music say they are not connected. It is this same application built in Demo Mode (`demo/README.md`); regular builds leave the demo's engine, data and artwork out.
+- **Demo checks** — `npm run demo:check` builds the demo's data and runs the demo tests. `npm run demo:check -- --full` also builds the demo, checks it in a browser across two server processes, keeps each server's output and fails on the errors listed in `demo/server-output.mjs`. `node demo/smoke.mjs <demo address> --expect-commit <commit>` checks a deployed demo from fresh visits of its own without changing anyone else's: both roles, RSVPs including Not going, journals copied between visitors or edited, a replayed signed-out session, refused outside services, the deployed commit, and Reset. It refuses any site that is not the demo.
 
 ### Changed
 - **Page addresses** — Your own pages move from `/my-profile` to `/profile` (My Shows, Merch, Badges, Recap, Settings and the administration pages under it), and other members' pages from `/members/…` to `/member/…`. Old links, bookmarks and installed shortcuts redirect to the new address with the same path and query. API addresses are unchanged.
@@ -17,8 +21,9 @@ Owner QA corrections before member invitations (FC-048).
 - **Tracked artists** — Stop tracking moves from a red button on every row to each row's menu.
 - **Community profiles** — Shows on a member's page have small poster thumbnails.
 - **Recap** — Tied busiest months are named as ties everywhere, and a venue without a picture gets its own street-plan artwork in the story.
-- **Show dates** — Every show card reads the same way on phones and computers, whatever the poster's shape or with no poster: the title, then venue and city, then the date and start time together, then the countdown. The date and countdown are no longer printed over the poster (FC-050).
-- **Grouped shows** — Clicking anywhere on a tour, festival or other group's header (its artwork, name area, details or arrow) opens or closes its dates. The group name still opens the group's page (FC-050).
+- **Show dates** — Every show card reads the same way on phones and computers, whatever the poster's shape or with no poster: the title, then venue and city, then the date and start time together, then the countdown. The date and countdown are no longer printed over the poster.
+- **Grouped shows** — Clicking anywhere on a tour, festival or other group's header (its artwork, name area, details or arrow) opens or closes its dates. The group name still opens the group's page and is underlined as a link.
+- **README** — Describes the public demo and how to try it.
 
 ### Fixed
 - **Badge evidence** — A yearly artist badge no longer counts the artist and its show as two records.
@@ -27,6 +32,13 @@ Owner QA corrections before member invitations (FC-048).
 
 ### Technical
 - The navigation's search box no longer loads the validation library and date formatting on every page.
+- **Demo Mode in the build** — `@electric-sql/pglite` is now a runtime dependency, used only by demo builds; regular builds replace it with a stub. `npm run build` and `npm run dev` also run `demo/prepare.mjs`, which outside Demo Mode only removes demo artwork left behind by an earlier local demo build.
+- **Version metadata** — `package.json` reads 2.0.2, and the demo's sign-in page shows it.
+
+### Upgrade notes
+- No database migration, environment variable or configuration change is needed. Deploy as usual; existing accounts, history, expenses and preferences are unchanged.
+- Old `/my-profile` and `/members` addresses keep working through permanent redirects.
+- The Demo Mode variables (`demo/README.md`) belong only on a separate demo deployment. The application refuses to start if they are incomplete or mixed with a real database's settings.
 
 ---
 
