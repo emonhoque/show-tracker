@@ -193,6 +193,23 @@ test('the demo server refuses every outbound request', async () => {
   await assert.rejects(target.fetch('https://example.com'), /disabled/, 'installing twice keeps one guard')
 })
 
+test('a server action redirect is answered without the network, so Next sends the redirect to the browser (PRA-008)', async () => {
+  let reached = 0
+  const target = { fetch: async () => { reached++; return new Response('reached') } }
+  network.installDemoNetworkGuard(target)
+  // What Next sends after redirect('/auth/login') in a server action (Sign out): a GET for the page, with its RSC header.
+  const redirect = await target.fetch(new URL('https://show-tracker.example/auth/login?_rsc=abc'), { method: 'GET', headers: new Headers({ rsc: '1' }), next: { internal: 1 } })
+  assert.equal(redirect.status, 204)
+  assert.equal(redirect.headers.get('content-type'), null, 'not the RSC payload Next would stream')
+  assert.equal(reached, 0, 'nothing leaves the process')
+  // Only that shape: a page fetch without the RSC header, an action call or any other method is still refused.
+  await assert.rejects(target.fetch('https://show-tracker.example/auth/login'), /disabled/)
+  await assert.rejects(target.fetch('https://example.com/', { method: 'POST', headers: { rsc: '1' } }), /disabled/)
+  await assert.rejects(target.fetch('https://example.com/', { headers: { rsc: '1', 'next-action': 'x' } }), /disabled/)
+  await assert.rejects(target.fetch(new Request('https://example.com/', { method: 'PUT', headers: { rsc: '1' } })), /disabled/)
+  assert.equal(reached, 0)
+})
+
 // --- accounts ------------------------------------------------------------------------------------------------------
 
 test('the chooser\'s accounts are the seed\'s member and administrator', () => {
