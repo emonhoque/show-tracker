@@ -65,10 +65,11 @@ async function run(db, statement, role) {
   }
 }
 
-test('every table read in the application translates and runs against the demo database', async () => {
+test('every table read in the application translates and runs against the demo database', async (t) => {
   const { found, skipped } = appSelects()
   assert.ok(found.length >= 120, `expected the application's selects to be found (found ${found.length})`)
   assert.ok(skipped.length <= 10, `too many selects could not be resolved statically:\n${skipped.join('\n')}`)
+  t.diagnostic(`${found.length} application selects translated and run; ${skipped.length} built dynamically and skipped`)
 
   const { db, introspection } = await buildDemoDatabase({ today: '2026-12-13' })
   const translator = new Translator(introspection)

@@ -1375,7 +1375,8 @@ const auditHook = registerHooks({ resolve(specifier, context, next) {
   return stubResolution({
     'server-only': '',
     '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.localAuditSession',
-    './project-guard': `export const getSupabaseServerEnv = () => ({ url: ${JSON.stringify(API)}, secretKey: globalThis.localAuditKey })`,
+    // isDemoMode: the local stack is never Demo Mode (TD-01b), as the real guard reports for these variables.
+    './project-guard': `export const getSupabaseServerEnv = () => ({ url: ${JSON.stringify(API)}, secretKey: globalThis.localAuditKey }); export const isDemoMode = () => false`,
   }, specifier) ?? next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
 } })
 let tracked, anonymousServer
