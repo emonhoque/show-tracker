@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { isDemoMode } from '@/lib/supabase/project-guard'
+import { DEMO_UI } from '@/lib/demo/presentation'
 import { DemoTerms } from '../DemoLegal'
 
 export const metadata: Metadata = { title: 'Terms of Service' }
 
 export default function TermsOfService() {
   // The public demo (TD-01b) has its own terms: it is not the community these terms describe.
-  if (isDemoMode()) return <DemoTerms />
+  if (DEMO_UI) return <DemoTerms />
   return (
     <article className="legal-document">
       <header>
