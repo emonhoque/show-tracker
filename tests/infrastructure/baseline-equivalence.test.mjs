@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildV2Target } from '../helpers/database/v2-target.mjs'
-import { baselineDir, chainDir } from '../helpers/database/migration-source.mjs'
+import { BASELINE_FILE, baselineDir, chainDir } from '../helpers/database/migration-source.mjs'
 
 const NOT_VALID = ['public.artists.artists_name_length', 'public.artists.artists_spotify_id_format', 'public.artists.artists_spotify_url_format', 'public.artists.artists_image_url_trusted']
 
@@ -33,7 +33,8 @@ const inventory = async (db) => new Set((await db.query(INVENTORY)).rows.map((r)
 
 test('baseline r1 and the 41-file chain build the same application schema and the same initialization rows (four validated constraints aside)', async () => {
   const chain = await buildV2Target(chainDir())
-  const baseline = await buildV2Target(baselineDir())
+  // The three baseline files only: incremental migrations after it (MIG-061 onward) are not part of the chain comparison.
+  const baseline = await buildV2Target(baselineDir(), (f) => BASELINE_FILE.test(f))
   try {
     const a = await inventory(chain), b = await inventory(baseline)
     const onlyChain = [...a].filter((x) => !b.has(x)), onlyBaseline = [...b].filter((x) => !a.has(x))

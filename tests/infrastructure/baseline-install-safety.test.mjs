@@ -12,12 +12,12 @@
 //   5. one incremental migration applies to both lineages (the 41-file chain and the baseline) and behaves the same on both.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { loadLineages, parseProbeOutput, planApplication } from '../../scripts/lib/migration-lineage.mjs'
-import { baselineDir, chainDir } from '../helpers/database/migration-source.mjs'
+import { ACTIVE_DIR, baselineDir, chainDir } from '../helpers/database/migration-source.mjs'
 import { exposure } from '../helpers/database/exposure.mjs'
 import { emptyPlatform } from '../helpers/database/v2-target.mjs'
 
@@ -27,6 +27,8 @@ const chain = lineages.lineages['chain-001']
 const base = lineages.lineages['baseline-r1']
 const PROBE = readFileSync(join(ROOT, 'supabase/diagnostics/migration-state.sql'), 'utf8')
 const baselineSql = base.files.map((f) => readFileSync(join(baselineDir(), f), 'utf8'))
+// The repository's own incremental migrations after the baseline (MIG-061 onward), as scripts/check-migration-history.mjs reads them.
+const repoIncremental = readdirSync(ACTIVE_DIR).filter((f) => /^\d{14}_.*\.sql$/.test(f) && f.slice(0, 14) > base.versions.at(-1)).sort()
 const API = ['anon', 'authenticated']
 
 /** Applies a script as a migration tool does (one session). On failure the open transaction is rolled back, as ending a psql session would. */
@@ -250,7 +252,7 @@ test('probe and planner: a supported history is planned, every other history is 
   const cli = (...args) => spawnSync(process.execPath, [join(ROOT, 'scripts/check-migration-history.mjs'), ...args], { encoding: 'utf8' })
   const ok = cli('--state', 'empty')
   assert.equal(ok.status, 0)
-  assert.deepEqual(JSON.parse(ok.stdout).apply, base.files)
+  assert.deepEqual(JSON.parse(ok.stdout).apply, [...base.files, ...repoIncremental], 'the baseline, then every incremental migration of the repository')
   assert.equal(cli('--state', 'populated', base.versions[0]).status, 1)
   assert.equal(cli('--state', 'populated').status, 1, 'a populated database without history')
 })
@@ -277,7 +279,10 @@ test('the probe fails closed: a failed connection or query, a cut-off, malformed
   assert.deepEqual(parseProbeOutput(good), { ok: true, state: 'populated', versions: base.versions })
   assert.deepEqual(parseProbeOutput(good.replace(/\n/g, '\r\n')), { ok: true, state: 'populated', versions: base.versions }, 'a Windows psql prints CRLF')
   assert.equal(cli(good, '-').status, 0)
-  assert.equal(JSON.parse(cli(good, '-').stdout).action, 'up-to-date')
+  // A database that holds the baseline is up to date, or behind by exactly the repository's incremental migrations.
+  const planned = JSON.parse(cli(good, '-').stdout)
+  assert.equal(planned.action, repoIncremental.length ? 'apply-incremental' : 'up-to-date')
+  assert.deepEqual(planned.apply, repoIncremental)
   assert.equal(JSON.parse(cli(await probeText(empty), '-').stdout).action, 'install-baseline')
 
   // Connection failure: psql prints nothing on standard output. SQL failure: the probe is one statement, so a failing query prints nothing either.

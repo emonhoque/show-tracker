@@ -222,7 +222,10 @@ const ROUTINES = {
     // WP-02 (MIG-053): the guarded creation of an identity together with its decision record (service role only).
     'public.create_artist_with_decision(jsonb, uuid, text, jsonb)',
     // Bundle 2 (MIG-055): the historical reconciliation marker and the double-count archive (service role only; no table is granted).
-    'public.pending_legacy_reconciliation(uuid)', 'public.mark_legacy_reconciled(uuid, uuid[])', 'public.archive_double_counted_badges(uuid, text, uuid[], jsonb)'],
+    'public.pending_legacy_reconciliation(uuid)', 'public.mark_legacy_reconciled(uuid, uuid[])', 'public.archive_double_counted_badges(uuid, text, uuid[], jsonb)',
+    // B-122 (MIG-061): invitation emails and link regeneration. Each is SECURITY DEFINER and requires an administrator as the audited actor.
+    'public.invitation_email_state(integer)', 'public.claim_invitation_email(uuid, timestamp with time zone, integer, integer)',
+    'public.finish_invitation_email(bigint, text, text, text)', 'public.regenerate_invitation_link(uuid, text, integer)'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
@@ -360,7 +363,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.deployment_identity', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
+    JSON.stringify(['private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.deployment_identity', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -1570,6 +1573,64 @@ const heldOut = await Promise.all(held.map(async (r) => {
 const badHeld = heldOut.filter((r) => { const u = userByEmail(r.email); const inv = invitation(r.email); return r.res.status === 200 ? !(u && u.profiles === 1 && inv.used_by === u.id) : Boolean(u) || inv.used_by !== null })
 rec('LR-42b', 'in-flight invitation, deterministic: the invitation row is locked by a revoking transaction while the signup runs; the outcome is one consistent state, no orphan',
   badHeld.length === 0, `${heldOut.filter((r) => r.res.status === 200).length} accounts, ${heldOut.filter((r) => r.res.status >= 400).length} refused (${message(heldOut[0].res).slice(0, 50)})`)
+
+// B-122 (MIG-061): link regeneration and invitation email claims through the real gateway (service role, audited actor header)
+// and real concurrent sessions. No email is sent: the claim and its result are database records only.
+const invRpc = (fn, body) => rest('/rpc/' + fn, { method: 'POST', body, key: SEC, headers: { 'x-audit-actor': adminId } })
+const issuedAt = (id) => one(`select token_issued_at from public.invitations where id = '${id}'`).token_issued_at
+{
+  // (a) A regeneration racing a signup with the previous link: one consistent state, never both.
+  const regen = Array.from({ length: 12 }, (_, i) => ({ email: `regen-${i}-${rand(3)}@example.test`, token: 'tok-' + rand(8), next: 'tok-' + rand(8) }))
+  regen.forEach((r) => { r.id = addInvitation(r.email, r.token) })
+  const out = await Promise.all(regen.map(async (r, i) => {
+    const [res, again] = await Promise.all([
+      (async () => { await pause(i % 2 ? 0 : 400); return signup(r.email, password(), r.token) })(),
+      (async () => { await pause(i % 2 ? i * 40 : 0); return invRpc('regenerate_invitation_link', { p_invitation: r.id, p_token_hash: sha(r.next), p_days: 7 }) })(),
+    ])
+    return { ...r, res, again }
+  }))
+  const badRegen = out.filter((r) => {
+    const u = userByEmail(r.email)
+    const row = one(`select token_hash, used_by from public.invitations where id = '${r.id}'`)
+    if (r.res.status === 200) return !(u && u.profiles === 1 && row.used_by === u.id && r.again.json?.reason === 'used' && row.token_hash === sha(r.token))
+    return Boolean(u) || row.used_by !== null || r.again.json?.ok !== true || row.token_hash !== sha(r.next)
+  })
+  rec('LR-B122a', 'regeneration racing a signup with the previous link: either the account exists and the regeneration reports "used" (hash unchanged), or the signup is refused and the new hash is stored',
+    badRegen.length === 0 && out.every((r) => r.again.status === 200) && out.some((r) => r.res.status === 200) && out.some((r) => r.res.status >= 400), `${out.filter((r) => r.res.status === 200).length} signed up first, ${out.filter((r) => r.res.status >= 400).length} regenerated first`)
+
+  // (b) The regenerated link registers through the real Auth service; the previous one is refused.
+  const rr = { email: `regen-ok-${rand(3)}@example.test`, token: 'tok-' + rand(8), next: 'tok-' + rand(8) }
+  rr.id = addInvitation(rr.email, rr.token)
+  const rgo = await invRpc('regenerate_invitation_link', { p_invitation: rr.id, p_token_hash: sha(rr.next), p_days: 3 })
+  const oldTry = await signup(rr.email, password(), rr.token)
+  const newTry = await signup(rr.email, password(), rr.next)
+  rec('LR-B122b', 'after a regeneration the previous link is refused by the real signup and the new link registers',
+    rgo.json?.ok === true && oldTry.status >= 400 && newTry.status === 200 && invitation(rr.email).used_by === userByEmail(rr.email)?.id, `${oldTry.status} then ${newTry.status}`)
+
+  // (c) Parallel claims of one invitation's email: exactly one wins.
+  const one1 = addInvitation(`claim-${rand(3)}@example.test`, 'tok-' + rand(8))
+  const at = issuedAt(one1)
+  const claims = await Promise.all(Array.from({ length: 8 }, () => invRpc('claim_invitation_email', { p_invitation: one1, p_token_issued_at: at, p_limit: 1000, p_cooldown_seconds: 60 })))
+  const won = claims.filter((c) => c.json?.ok === true)
+  rec('LR-B122c', 'eight parallel claims of one invitation email: exactly one is accepted, the others are refused as in progress',
+    won.length === 1 && claims.filter((c) => c.json?.reason === 'in_progress').length === 7 && one(`select count(*)::int n from private.invitation_email_sends where invitation_id = '${one1}'`).n === 1,
+    claims.map((c) => c.json?.reason ?? (c.json?.ok ? 'ok' : c.status)).join(','))
+
+  // (d) Parallel claims across invitations at the daily limit: no more than the limit is accepted.
+  const used = one(`select count(*)::int n from private.invitation_email_sends where requested_at > now() - interval '24 hours' and status in ('sending','submitted','unknown')`).n
+  const many = Array.from({ length: 8 }, () => addInvitation(`limit-${rand(3)}@example.test`, 'tok-' + rand(8)))
+  const limited = await Promise.all(many.map((id) => invRpc('claim_invitation_email', { p_invitation: id, p_token_issued_at: issuedAt(id), p_limit: used + 3, p_cooldown_seconds: 60 })))
+  rec('LR-B122d', 'eight parallel claims for different invitations with three emails left: exactly three are accepted and five refused at the daily limit',
+    limited.filter((c) => c.json?.ok === true).length === 3 && limited.filter((c) => c.json?.reason === 'daily_limit').length === 5,
+    limited.map((c) => c.json?.reason ?? (c.json?.ok ? 'ok' : c.status)).join(','))
+
+  // (e) The gateway refuses the functions to a member and to the anonymous key, and a server call without an administrator actor.
+  const asMember = await rpc('claim_invitation_email', { p_invitation: one1, p_token_issued_at: at, p_limit: 40, p_cooldown_seconds: 60 }, adm.signIn.token)
+  const asAnon = await rpc('invitation_email_state', { p_limit: 40 })
+  const noActor = await rest('/rpc/invitation_email_state', { method: 'POST', body: { p_limit: 40 }, key: SEC })
+  rec('LR-B122e', 'the invitation email functions are refused to a signed-in member (even an administrator\'s own session), to anon, and to the server without an administrator actor',
+    asMember.status >= 400 && asAnon.status >= 400 && noActor.status >= 400 && /administrator/i.test(message(noActor)), `${asMember.status} ${asAnon.status} ${noActor.status}`)
+}
 
 // Bundle 4 (MIG-059): member removal through the real gateway, the real Auth service and request roles.
 const rmName = 'rm_' + rand(3)

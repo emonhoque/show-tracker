@@ -33,6 +33,7 @@ import { bundle2DatabaseChecks, bundle2UpgradeChecks } from './milestones/bundle
 import { sessionGateChecks, sessionGateUpgradeChecks } from './milestones/session-gate-database.mjs'
 import { performanceIndexChecks, performanceIndexUpgradeChecks } from './milestones/performance-indexes-database.mjs'
 import { bundle4DatabaseChecks, bundle4UpgradeChecks } from './milestones/bundle4-database.mjs'
+import { b122DatabaseChecks } from './milestones/b122-invitation-email-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -2437,6 +2438,11 @@ ok('fresh install and upgrade produce the same ticket schema fingerprint', await
 // only the NOT VALID suffix and the two chain-built databases are still compared byte for byte.
 const NOT_VALID_NEUTRAL = SCHEMA_DIGEST.replace('pg_get_constraintdef(oid) from pg_constraint', "replace(pg_get_constraintdef(oid), ' NOT VALID', '') from pg_constraint")
 const baselineMain = files[0] !== '20261205000000_v2_baseline.sql'
+// The incremental files after the consolidated baseline (MIG-061 onward) apply to every way of building the schema, so the
+// chain-built databases receive them too before the comparison.
+if (baselineMain) {
+  for (const file of files.slice(3)) for (const target of [fresh, U]) await target.exec(readFileSync(join(dir, file), 'utf8'))
+}
 ok('fresh install, upgrade and the main test database produce the same application schema (public and private: columns, constraints, indexes, policies, grants, comments, functions, triggers)',
   await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(U, SCHEMA_DIGEST)
     && (baselineMain ? await fingerprint(fresh, NOT_VALID_NEUTRAL) === await fingerprint(db, NOT_VALID_NEUTRAL) : await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(db, SCHEMA_DIGEST)),
@@ -2621,6 +2627,13 @@ await bundle4.exec(STUBS)
 for (const file of files) await bundle4.exec(readFileSync(join(dir, file), 'utf8'))
 await bundle4DatabaseChecks(bundle4, ok)
 await bundle4.close()
+
+console.log('B-122: invitation email delivery and link regeneration (MIG-061)')
+const b122 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await b122.exec(STUBS)
+for (const file of files) await b122.exec(readFileSync(join(dir, file), 'utf8'))
+await b122DatabaseChecks(b122, ok)
+await b122.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
