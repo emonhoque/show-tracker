@@ -46,9 +46,9 @@ Use a shell with no `.env.local` from the real app, because a real Supabase vari
 
 ## Checking it
 
-- `node --test tests/demo/*.test.mjs` covers the configuration guards, the signed cookies, the engine across two instances and the query translator. The translator test runs every Supabase query in the app.
-- `node demo/verify.mjs http://localhost:3000 [--second http://localhost:3001] [--shots <dir>]` drives a real browser through both roles. It checks that visitors are isolated from each other, that reset works and that the restrictions hold. With `--second`, it switches between two server processes during one visit.
+- `npm run demo:check` builds the snapshot and runs the demo tests: the configuration guards, the signed cookies, the engine across two instances, and the query translator, which runs every Supabase query in the app (158 at 2.0.1).
+- `npm run demo:check -- --full` also builds the demo app, starts two server processes and drives a real browser across both with `demo/verify.mjs`. It covers both roles, isolation between visitors, tampered cookies, reset, refused operations, and state surviving a switch of process. It needs Playwright: see the top of `demo/verify.mjs`.
 
 ## Updating the demo to a new release
 
-Merge or check out the release, then run the build. Migrations and seed are applied fresh at every build, so a new migration needs no demo work unless it renames something the seed writes. In that case, `demo/build-snapshot.mjs` fails loudly. The full procedure is in the project's private records.
+Check out the release and run `npm run demo:check -- --full`. Migrations and seed are applied fresh at every build, so a new migration needs no demo work unless it renames something the seed writes; the snapshot step then fails and names the statement. A new query shape the translator does not support fails the conformance test. The badge step uses the app's own `lib/badges.ts` and the TypeScript loader in `tests/helpers/app/`; if it cannot run, the build says why and the demo awards badges on first visits instead.

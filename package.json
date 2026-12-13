@@ -15,6 +15,7 @@
     "typecheck": "node scripts/typecheck.mjs",
     "test": "node --test --import ./tests/helpers/env/test-env-guard.mjs \"tests/**/*.test.mjs\"",
     "test:auth": "node tests/local-auth/localreg.mjs",
+    "demo:check": "node demo/check.mjs",
     "art:medals": "node scripts/generate-achievement-art.mjs",
     "art:medals:check": "node scripts/generate-achievement-art.mjs --check",
     "verify:supabase-env": "node scripts/verify-supabase-env.mjs"
