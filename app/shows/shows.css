@@ -480,8 +480,10 @@
 }
 .series-card-art { width: 72px; aspect-ratio: 3 / 4; border-radius: calc(var(--radius) - 2px); object-fit: cover; background: var(--muted); display: grid; place-items: center; color: var(--muted-foreground); }
 .series-card-title { margin: 0; font-size: 1rem; font-weight: 600; }
-.series-card-link { color: inherit; text-decoration: none; }
-.series-card-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* The group name is a link to the group's page, and looks like one: the quiet underlined link style of venue names
+   (DESIGN "Links in existing surfaces"). The rest of the header expands and collapses the group (FC-050). */
+.series-card-link { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
+.series-card-link:hover { text-decoration-color: currentColor; }
 .series-card-link:focus-visible { border-radius: 4px; }
 .series-card-meta { margin: 2px 0 0; font-size: 0.8125rem; color: var(--muted-foreground); }
 .series-card-body { display: grid; gap: 10px; padding: 0 12px 12px; }

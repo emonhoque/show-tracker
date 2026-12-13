@@ -181,6 +181,12 @@ test('Shows: the whole series header toggles its dates once, while its name stay
 
     await click(header())
     const card = section().querySelector('.series-card-body article')
+    // The name looks like the link it is: the quiet underlined link style of venue names, at rest, not only on hover.
+    const css = (await import('node:fs')).readFileSync(new URL('app/shows/shows.css', root), 'utf8')
+    const rule = (selector) => css.match(new RegExp(selector.replace('.', '\\.') + ' \\{([^}]*)\\}'))?.[1] ?? ''
+    assert.match(rule('.series-card-link'), /text-decoration: underline;/)
+    assert.match(rule('.series-card-link'), /text-decoration-color: color-mix\(in srgb, currentColor 45%, transparent\)/)
+    assert.match(rule('.series-card-link:hover'), /text-decoration-color: currentColor/)
     await click(card.querySelector('.show-title') ?? card)
     assert.equal(expanded(), true, 'clicks inside the expanded show cards leave the series open')
   })
