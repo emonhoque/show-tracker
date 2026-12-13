@@ -6,6 +6,7 @@ import { newUploadPath, type UploadKind } from '@/lib/blob-paths'
 import { allowedUploadTypes, imageExtensionFor, matchesImageSignature } from '@/lib/image-upload'
 import { MAX_UPLOAD_IMAGE_BYTES, MAX_UPLOAD_REQUEST_BYTES, UPLOAD_SERVER_MESSAGES as messages } from '@/lib/image-limits'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { demoRestriction } from '@/lib/demo/restrictions'
 
 // The poster and merchandise upload routes share this handler (Bundle 7B). The browser prepares the image first
 // (lib/image-upload-client.ts) so the request fits the hosting platform's body limit; nothing here trusts that:
@@ -20,6 +21,8 @@ export async function handleImageUpload(request: NextRequest, kind: UploadKind):
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+    const restricted = demoRestriction('upload') // Demo Mode (TD-01b): no uploads
+    if (restricted) return restricted
 
     // Fail closed: the token must belong to the trusted store, so stored URLs always pass the read allow-list.
     let target: ReturnType<typeof getBlobWriteTarget>

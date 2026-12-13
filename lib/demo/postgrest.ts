@@ -40,8 +40,16 @@ export type ResultShape =
 export interface Statement { sql: string; params: unknown[]; shape: ResultShape; status: number; mutation: boolean }
 
 export class PostgrestError extends Error {
-  constructor(public status: number, public code: string, message: string, public details: string | null = null, public hint: string | null = null) {
+  status: number
+  code: string
+  details: string | null
+  hint: string | null
+  constructor(status: number, code: string, message: string, details: string | null = null, hint: string | null = null) {
     super(message)
+    this.status = status
+    this.code = code
+    this.details = details
+    this.hint = hint
   }
   body() { return { code: this.code, details: this.details, hint: this.hint, message: this.message } }
 }
@@ -132,7 +140,11 @@ function parseSelectItem(item: string): SelectNode {
       else if (modifier === 'left') inner = false
       else hint = modifier
     }
-    const children = body === '' ? [{ kind: 'star' } as StarNode] : splitTopLevel(body).map(parseSelectItem)
+    // Inside an embed a bare `count` (or `alias:count`) is the aggregate, as in `shows(count)`.
+    const children = body === '' ? [{ kind: 'star' } as StarNode] : splitTopLevel(body).map((child) => {
+      const bare = /^(?:([A-Za-z_][A-Za-z0-9_]*):)?count$/.exec(child)
+      return bare ? { kind: 'count', alias: bare[1] ?? null } as CountNode : parseSelectItem(child)
+    })
     return { kind: 'embed', relation, alias, hint, inner, spread, children }
   }
   let alias: string | null = null
@@ -253,7 +265,8 @@ let aliasCounter = 0
 const nextAlias = () => `t${++aliasCounter}`
 
 export class Translator {
-  constructor(private schema: SchemaCache) {}
+  private schema: SchemaCache
+  constructor(schema: SchemaCache) { this.schema = schema }
 
   relation(name: string): RelationInfo {
     const rel = this.schema.relations[name]

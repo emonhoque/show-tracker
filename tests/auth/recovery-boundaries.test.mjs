@@ -17,7 +17,24 @@ const sources = [...walk('app'), ...walk('lib'), ...walk('components'), 'proxy.t
 test('only the email-link route and the OAuth callback turn a link or code into a session', () => {
   const minting = /\.(verifyOtp|exchangeCodeForSession|setSession|signInWithOtp|signInWithIdToken|signInAnonymously)\(/
   const hits = sources.filter((path) => minting.test(read(path)))
-  assert.deepEqual(hits.sort(), ['app/auth/callback/route.ts', 'app/auth/confirm/route.ts'])
+  // lib/demo/routes.server.ts is the public demo's account chooser (TD-01b). It is reachable only in Demo Mode, below.
+  assert.deepEqual(hits.sort(), ['app/auth/callback/route.ts', 'app/auth/confirm/route.ts', 'lib/demo/routes.server.ts'])
+})
+
+test('the demo sign-in that mints sessions is reachable only through the two Demo Mode routes, each gated first', () => {
+  const importers = sources.filter((path) => path !== 'lib/demo/routes.server.ts' && /lib\/demo\/routes\.server/.test(read(path)))
+  assert.deepEqual(importers.sort(), ['app/auth/demo/reset/route.ts', 'app/auth/demo/route.ts'])
+  for (const path of importers) {
+    const route = read(path)
+    assert.doesNotMatch(route, /^import[^\n]*routes\.server/m, `${path} must not import the demo sign-in statically`)
+    const handlers = route.split(/export async function /).slice(1)
+    assert.ok(handlers.length > 0)
+    for (const handler of handlers) {
+      if (!/routes\.server/.test(handler)) continue
+      assert.ok(handler.indexOf('if (!isDemoMode())') !== -1 && handler.indexOf('if (!isDemoMode())') < handler.indexOf('routes.server'),
+        `${path}: Demo Mode is checked before the demo sign-in is loaded`)
+    }
+  }
 })
 
 test('a password is changed only by the reset action, from a recovery session', () => {

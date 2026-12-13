@@ -4,6 +4,7 @@
 // the data carries it and the UUID otherwise; the page redirects a UUID or an earlier slug to the current slug.
 import { z } from 'zod'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { isDemoArtworkPath } from '@/lib/demo/presentation'
 import { normalizedArtistName } from '@/lib/artist-attendance'
 
 /** An entity to link to: its UUID, or the UUID with its readable slug when the data carries one. */
@@ -55,7 +56,7 @@ export const isSpotifyImageUrl = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= 2048 && /^https:\/\/i\.scdn\.co\/\S*$/i.test(value)
 /** Artwork an artist identity may carry: Spotify's image host or the application's own Blob store. */
 export const isTrustedArtworkUrl = (value: unknown): value is string =>
-  typeof value === 'string' && (isSpotifyImageUrl(value) || isTrustedBlobUrl(value))
+  typeof value === 'string' && (isSpotifyImageUrl(value) || isTrustedBlobUrl(value) || isDemoArtworkPath(value))
 
 /** An artist identity as members read it. */
 export interface ArtistIdentity {

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { avatarMimeTypes, maxAvatarBytes } from '@/lib/profile-avatar'
 import { deleteOwnedBlob, ProfilePhotoError, readLimitedBody, uploadProfilePhoto } from '@/lib/profile-photo.server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { demoRestriction } from '@/lib/demo/restrictions'
 
 export const runtime = 'nodejs'
 
@@ -46,6 +47,8 @@ async function replaceAvatar(supabase: SessionClient, userId: string, previous: 
 export async function PUT(request: Request) {
   const { supabase, user } = await getAuthenticatedUser()
   if (!user) return avatarError('Unauthorized', 401)
+  const restricted = demoRestriction('upload') // Demo Mode (TD-01b): no uploads
+  if (restricted) return restricted
 
   const type = avatarContentType.safeParse(request.headers.get('content-type'))
   if (!type.success) return avatarError('Choose a JPEG, PNG, or WebP image.', 415)

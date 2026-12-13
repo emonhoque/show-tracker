@@ -1,11 +1,15 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { isDemoMode } from '@/lib/supabase/project-guard'
+import { DemoPrivacy } from '../DemoLegal'
 
 export const metadata: Metadata = { title: 'Privacy Policy' }
 
 // Every statement here describes the application as built: review this page whenever what it describes changes
 // (sign-in providers, stored data, service providers, cookies, member removal).
 export default function PrivacyPolicy() {
+  // The public demo (TD-01b) has its own notice: it is not the community this policy describes.
+  if (isDemoMode()) return <DemoPrivacy />
   return (
     <article className="legal-document">
       <header>
