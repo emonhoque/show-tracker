@@ -7,6 +7,7 @@ import { Award, CalendarDays, Flame, MapPin, Mic, Sparkles, Ticket, Trophy, type
 import type {
   BadgesSlide, ChartSlide, ComparisonSlide, IntroSlide, ListSlide, OutroSlide, SpotlightSlide, StatSlide, StoryIcon, StorySlide,
 } from './types'
+import { VenueMark } from './VenueMark'
 
 const ICONS: Record<StoryIcon, LucideIcon> = {
   sparkles: Sparkles,
@@ -135,7 +136,7 @@ function ChartSlideView({ slide }: { slide: ChartSlide }) {
   )
 }
 
-/** One artist or venue, large: artwork (or its icon), the name in display type, the count and a chip. */
+/** One artist or venue, large: artwork (or its icon; a venue's own mark), the name in display type, the count and a chip. */
 function SpotlightSlideView({ slide }: { slide: SpotlightSlide }) {
   const Icon = ICONS[slide.icon]
   return (
@@ -143,7 +144,7 @@ function SpotlightSlideView({ slide }: { slide: SpotlightSlide }) {
       <h2 className="story-anim story-eyebrow" style={step(0)}>{slide.title}</h2>
       <Artwork src={slide.imageUrl} size={320} style={step(1)}
         className={`story-anim story-spot-art${slide.round ? ' story-spot-art-round' : ''}${slide.frame === 'flyer' ? ' story-spot-art-flyer' : ''}`}
-        fallback={<Icon aria-hidden="true" />} />
+        fallback={slide.icon === 'map-pin' ? <VenueMark name={slide.name} /> : <Icon aria-hidden="true" />} />
       <p className={`story-anim story-spot-name${slide.name.length > 18 ? ' story-spot-name-long' : ''}`} style={step(2)}>{slide.name}</p>
       {slide.detail && <p className="story-anim story-subtext" style={step(3)}>{slide.detail}</p>}
       <p className="story-anim story-spot-meta" style={step(4)}>

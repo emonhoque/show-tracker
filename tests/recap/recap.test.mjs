@@ -889,3 +889,30 @@ test('MAINT-14 lifetime story & summary: slides, milestones, yearly badges xN, a
   assert.match(summary, /Busiest year: 2023 \(tied\)/)
   assert.doesNotMatch(summary, /avg|\/month|\$|spend|badge/i)
 })
+
+test('FC-048 QA-007: a venue without a picture gets its own street-plan mark in the story palette, not a plain pin', async () => {
+  const { StorySlideView } = await import('../../components/recap/stories/StorySlideView.tsx')
+  const { venuePlan } = await import('../../components/recap/stories/VenueMark.tsx')
+  const venue = { id: 'top-venue', kind: 'spotlight', tone: 1, icon: 'map-pin', round: false, title: 'Top venue', name: 'Harbour Hall', detail: 'Port City', value: '4 visits', imageUrl: null }
+  const markup = renderToStaticMarkup(createElement(StorySlideView, { slide: venue }))
+  assert.match(markup, /class="story-venue-mark"/)
+  assert.match(markup, /aria-hidden="true"/)
+  assert.doesNotMatch(markup, /lucide-map-pin/, 'the plain pin icon is replaced')
+  assert.doesNotMatch(markup, /https?:/, 'no map service or network image')
+  // Stable per venue, distinct between venues, case and spacing ignored.
+  assert.deepEqual(venuePlan('Harbour Hall'), venuePlan(' harbour hall '))
+  assert.notDeepEqual(venuePlan('Harbour Hall'), venuePlan('Riverside Arena'))
+  for (const name of ['Harbour Hall', 'Riverside Arena', 'A', '']) {
+    const plan = venuePlan(name)
+    assert.equal(plan.avenues.length, 2)
+    assert.equal(plan.streets.length, 6)
+    for (const line of [...plan.avenues, ...plan.streets]) assert.ok(Object.values(line).every(Number.isFinite), name)
+  }
+  // A picture still wins; an artist keeps its own icon fallback.
+  assert.doesNotMatch(renderToStaticMarkup(createElement(StorySlideView, { slide: { ...venue, imageUrl: '/venue.webp' } })), /story-venue-mark/)
+  assert.doesNotMatch(renderToStaticMarkup(createElement(StorySlideView, { slide: { ...venue, id: 'top-artist', icon: 'mic', round: true } })), /story-venue-mark/)
+  // Palette variables only: the annual palettes and the all-time theme recolour it.
+  const css = readFileSync(new URL('components/recap/stories/story.css', root), 'utf8')
+  const rules = css.slice(css.indexOf('.story-spot-art .story-venue-mark'), css.indexOf('.story-venue-pin circle'))
+  assert.doesNotMatch(rules, /#[0-9a-f]{3,8}\b|rgb\(/i, 'no fixed colours')
+})
