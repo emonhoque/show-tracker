@@ -52,6 +52,7 @@ Use a shell with no `.env.local` from the real app, because a real Supabase vari
 
 - `npm run demo:check` builds the snapshot and runs the demo tests: the configuration guards, the signed cookies, the engine across two instances, and the query translator, which runs every Supabase query in the app (158 at 2.0.1).
 - `npm run demo:check -- --full` also builds the demo app, starts two server processes and drives a real browser across both with `demo/verify.mjs`. It covers both roles, isolation between visitors, tampered cookies, reset, refused operations, and state surviving a switch of process. It needs Playwright: see the top of `demo/verify.mjs`.
+- The full check keeps each server's output in a new folder, `.local/demo-check/<time>-<commit>/` by default or `--out <dir>` (new or empty, never inside a folder marked `.evidence-protected`), with `RUN-INFO.txt` and `server-output-review.txt`. It fails when the output shows a blocking pattern from `demo/server-output.mjs`: a server action that could not stream its result (`failed to get redirect response`), an integration meeting the network guard, a snapshot or journal error, an unhandled rejection, a stack trace or a 5xx. The `metadataBase` and `outputFileTracingRoot` warnings are expected.
 
 ## Updating the demo to a new release
 
