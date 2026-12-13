@@ -7,8 +7,8 @@ import fs from 'node:fs'
 const ci = fs.readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const code = ci.split('\n').filter((line) => !line.trim().startsWith('#')).join('\n') // comments may explain, never configure
 
-test('CI runs for the V2 development branch only and with read-only permissions', () => {
-  assert.match(code, /^on:\n {2}push:\n {4}branches: \[show-tracker-v2\]\n {2}pull_request:\n {4}branches: \[show-tracker-v2\]\n/m)
+test('CI runs for main (pushes and pull requests into it) only, and with read-only permissions', () => {
+  assert.match(code, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n {4}branches: \[main\]\n/m)
   assert.match(code, /^permissions:\n {2}contents: read\n/m)
   assert.equal((code.match(/^permissions:/gm) ?? []).length, 1, 'no job widens the read-only default')
   for (const forbidden of ['pull_request_target', 'workflow_run', 'schedule:', 'workflow_dispatch', 'issues:', 'id-token', 'write']) {
