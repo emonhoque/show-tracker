@@ -35,6 +35,10 @@ test('old addresses redirect permanently with nested paths; query strings are ca
   const block = config.slice(config.indexOf('async redirects()'), config.indexOf('async headers()'))
   const rules = [...block.matchAll(/\{ source: '([^']+)', destination: '([^']+)', permanent: (true|false) \}/g)].map((m) => m.slice(1))
   assert.deepEqual(rules, [
+    // The retired administration addresses reach their Settings page in one step (QA-019 follow-up).
+    ['/my-profile/badges/admin', '/profile/settings/admin/badges', 'true'],
+    ['/my-profile/invitations/admin', '/profile/settings/admin/registration?tab=invitations', 'true'],
+    ['/my-profile/settings/registration', '/profile/settings/admin/registration', 'true'],
     ['/my-profile', '/profile', 'true'],
     ['/my-profile/:path*', '/profile/:path*', 'true'],
     ['/members/:path*', '/member/:path*', 'true'],
@@ -63,6 +67,7 @@ test('member links, sign-in returns and Back labels use the new addresses', asyn
   assert.match(history, /if \(pathname === '\/profile'\) return 'My Shows'/)
   assert.match(history, /if \(pathname\.startsWith\('\/profile\/'\)\) return 'Profile'/)
   assert.match(history, /if \(pathname\.startsWith\('\/member\/'\)\) return 'Profile'/)
+  assert.match(history, /export function currentAppPath/, 'saved Back origins are read at their new address (tests/ui/return-navigation)')
   const member = read('app/member/[username]/page.tsx')
   assert.match(member, /redirect\(`\/auth\/login\?next=\$\{encodeURIComponent\(`\/member\/\$\{username\}`\)\}`\)/)
   assert.match(read('lib/settings-sections.ts'), /settingsPath = '\/profile\/settings'/)
