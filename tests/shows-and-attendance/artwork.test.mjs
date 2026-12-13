@@ -18,7 +18,7 @@ const stubs = {
 }
 registerHooks({
   resolve: (specifier, context, next) => stubResolution(stubs, specifier) ?? next(
-    specifier === '@/components/ui/button' || specifier === '@/components/ui/dropdown-menu'
+    specifier.startsWith('@/components/ui/')
       ? new URL(`${specifier.slice(2)}.tsx`, root).href : specifier, context),
   load: (url, context, next) => (url.startsWith(new URL('components/', root).href) && url.endsWith('.tsx')
     ? transpileTsx(url, { es2022: true }) : next(url, context)),
@@ -318,7 +318,7 @@ test('a flyer that is missing, corrupt, slow or tiny is not used', async (t) => 
   assert.deepEqual([none.layout, none.flyerFailed, encoded], ['billing', false, [1080, 1350]])
 })
 
-test('Download: a keyboard-operable format menu, then a download, or the share sheet on a phone', async (t) => {
+test('Show image (FC-048, QA-002/QA-010): a preview of the exact PNG, then Download on a desktop or Share alone on a phone', async (t) => {
   const { dom, window, restore } = installDom({
     extraGlobals: { CustomEvent: null, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, navigator: null },
   })
@@ -327,11 +327,21 @@ test('Download: a keyboard-operable format menu, then a download, or the share s
   Object.defineProperty(globalThis, 'CustomEvent', { value: window.CustomEvent, configurable: true })
   Object.defineProperty(globalThis, 'requestAnimationFrame', { value: window.requestAnimationFrame.bind(window), configurable: true })
   Object.defineProperty(globalThis, 'cancelAnimationFrame', { value: window.cancelAnimationFrame.bind(window), configurable: true })
+  Object.defineProperty(globalThis, 'NodeFilter', { value: window.NodeFilter, configurable: true })
+  Object.defineProperty(globalThis, 'HTMLInputElement', { value: window.HTMLInputElement, configurable: true })
   const calls = []
-  const state = { toasts: [], create: async (input, format) => { calls.push([input, format]); return { blob: new Blob(['png']), layout: 'billing', flyerFailed: false } } }
+  const blobs = []
+  const state = { toasts: [], create: async (input, format) => {
+    calls.push([input, format])
+    const blob = new Blob([`png:${format}`])
+    blobs.push(blob)
+    return { blob, layout: 'billing', flyerFailed: false }
+  } }
   globalThis.artworkTest = state
   const saved = []
   t.mock.method(window.HTMLAnchorElement.prototype, 'click', function () { saved.push(this.download) })
+  let objectUrls = 0
+  t.mock.method(URL, 'createObjectURL', () => `blob:preview-${++objectUrls}`)
   const revoke = t.mock.method(URL, 'revokeObjectURL')
   const realTimeout = globalThis.setTimeout
   t.mock.method(globalThis, 'setTimeout', (run, delay, ...rest) => realTimeout(run, delay === 30_000 ? 0 : delay, ...rest))
@@ -343,50 +353,83 @@ test('Download: a keyboard-operable format menu, then a download, or the share s
     delete globalThis.artworkTest
     restore()
   })
-  await act(() => reactRoot.render(createElement(ShareShowImage, { show: byId('typical') })))
-
+  const mount = async () => {
+    await act(() => reactRoot.render(null))
+    await act(() => reactRoot.render(createElement(ShareShowImage, { show: byId('typical') })))
+  }
   const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)))
-  const trigger = document.querySelector('button[aria-label="Download show image"]')
-  const items = () => [...document.querySelectorAll('[role="menuitem"]')]
-  const open = async () => {
-    await act(async () => { trigger.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
-    await settle()
-  }
-  const choose = async (label) => {
-    await open()
-    await act(async () => { items().find((item) => item.textContent.startsWith(label)).dispatchEvent(new window.MouseEvent('click', { bubbles: true })) })
-    await settle()
-  }
+  // Dialog actions by visible text (the page trigger also reads "Download"); the trigger by its accessible name.
+  const button = (name) => [...document.querySelectorAll('[role="dialog"] button')].find((node) => node.textContent.trim() === name)
+    ?? [...document.querySelectorAll('button')].find((node) => node.getAttribute('aria-label') === name)
+  const click = async (node) => { await act(async () => { node.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) }); await settle() }
+  const preview = () => document.querySelector('.show-artwork-stage img')
+  const radio = (label) => [...document.querySelectorAll('input[type="radio"]')].find((input) => input.closest('label')?.textContent.includes(label))
 
-  await open()
-  assert.deepEqual(items().map((item) => item.textContent), ['Portrait1080 × 1350', 'Square1080 × 1080', 'Story1080 × 1920'])
+  // Desktop: the trigger opens a preview; nothing is saved until Download.
+  await mount()
+  await click(button('Download show image'))
+  assert.match(document.body.textContent, /Download show image/)
+  assert.equal(calls.at(-1)[1], 'portrait', 'the default size is drawn for the preview')
+  assert.equal(preview().getAttribute('src'), 'blob:preview-1')
+  assert.match(preview().getAttribute('alt'), /Portrait, 1080 by 1350/)
   assert.doesNotMatch(document.body.textContent, /Print|Billing/, 'the layout is not the member\'s choice')
-  await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  assert.equal(saved.length, 0)
+  // Choosing another size previews that size; going back reuses the PNG already made.
+  await act(async () => { radio('Square').click() })
   await settle()
-
-  await choose('Square')
-  assert.equal(calls[0][1], 'square')
-  assert.deepEqual(saved, ['Night-Orchard-Afterbloom-Tour-square.png'])
+  assert.equal(calls.at(-1)[1], 'square')
+  assert.match(document.body.textContent, /1080 × 1080/)
+  await act(async () => { radio('Portrait').click() })
+  await settle()
+  assert.equal(calls.length, 2, 'Portrait is not drawn twice')
+  // Cancel saves nothing and releases the previews.
+  await click(button('Cancel'))
+  assert.equal(saved.length, 0)
+  assert.equal(revoke.mock.callCount(), 2, 'both previews are released on close')
+  // Download saves the previewed size.
+  await click(button('Download show image'))
+  await act(async () => { radio('Story').click() })
+  await settle()
+  await click(button('Download'))
+  assert.deepEqual(saved, ['Night-Orchard-Afterbloom-Tour-story.png'])
   assert.equal(state.toasts.at(-1).title, 'Image downloaded')
+  assert.equal(document.querySelector('.show-artwork-stage'), null, 'the dialog closes after saving')
 
-  // Phone: the share sheet takes the file; cancelling is silent; a refused share still downloads.
+  // Phone with file sharing: the trigger and the dialog say Share, there is no Download, and the shared file is the
+  // previewed PNG. Cancelling the share sheet keeps the preview open; a refused share still downloads.
   const shared = []
   let failure = null
-  Object.assign(nav, { userAgent: 'iPhone', canShare: () => true, share: async ({ files }) => { shared.push(files[0].name); if (failure) throw Object.assign(new Error(failure), { name: failure }) } })
-  state.toasts.length = 0
-  for (const [name, downloads] of [[null, 1], ['AbortError', 1], ['NotAllowedError', 2]]) {
-    failure = name
-    await choose('Story')
-    assert.equal(saved.length, downloads, String(name))
-  }
-  assert.equal(shared.length, 3)
-  assert.equal(revoke.mock.callCount(), saved.length, 'every object URL is released')
-  assert.deepEqual(state.toasts.map((toast) => toast.type), ['success'])
+  Object.assign(nav, { userAgent: 'iPhone', canShare: () => true, share: async ({ files }) => { shared.push(files[0]); if (failure) throw Object.assign(new Error(failure), { name: failure }) } })
+  await mount()
+  await click(button('Share show image'))
+  assert.equal(button('Download'), undefined)
+  assert.equal(button('Save image'), undefined)
+  await click(button('Share'))
+  assert.equal(shared.length, 1)
+  assert.equal(await shared[0].text(), await blobs.at(-1).text(), 'the shared file is the preview')
+  assert.equal(document.querySelector('.show-artwork-stage'), null)
+  failure = 'AbortError'
+  await click(button('Share show image'))
+  await click(button('Share'))
+  assert.ok(document.querySelector('.show-artwork-stage img'), 'cancelling the share sheet keeps the preview')
+  failure = 'NotAllowedError'
+  await click(button('Share'))
+  assert.equal(saved.length, 2, 'a refused share downloads instead')
+  assert.match(state.toasts.at(-1).description, /Sharing is not available here/)
 
-  // Failure is announced; nothing is saved.
+  // A phone without file sharing keeps Save image.
+  Object.assign(nav, { canShare: () => false })
+  await mount()
+  await click(button('Download show image'))
+  await click(button('Save image'))
+  assert.equal(saved.length, 3)
+
+  // Failure is announced in the preview with a retry; nothing is saved.
   t.mock.method(console, 'error', () => {})
   state.create = async () => { throw new Error('boom') }
-  await choose('Portrait')
-  assert.deepEqual([state.toasts.at(-1).title, state.toasts.at(-1).type, saved.length], ['Download failed', 'error', 2])
-  assert.equal(trigger.getAttribute('aria-busy'), null)
+  await mount()
+  await click(button('Download show image'))
+  assert.match(document.body.textContent, /The image could not be created\./)
+  assert.equal(button('Save image').disabled, true)
+  assert.equal(saved.length, 3)
 })

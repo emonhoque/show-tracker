@@ -12,6 +12,20 @@ export function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30_000)
 }
 
+/**
+ * Whether this device's share sheet takes an image file: phones only, so a desktop keeps its Download. On such a phone
+ * the share sheet already offers Save Image, so Share is the one action and a separate Download is not offered
+ * (FC-048, QA-010). Probed with a tiny PNG file.
+ */
+export function canShareImageFile(): boolean {
+  try {
+    const probe = new File([new Uint8Array(1)], 'probe.png', { type: 'image/png' })
+    return isPhone() && typeof navigator.share === 'function' && navigator.canShare?.({ files: [probe] }) === true
+  } catch {
+    return false
+  }
+}
+
 /** Phones get the share sheet when it accepts files; everyone else, and a failed share, gets a download. */
 export async function shareOrDownload(blob: Blob, name: string): Promise<'shared' | 'cancelled' | 'downloaded'> {
   const file = new File([blob], name, { type: 'image/png' })

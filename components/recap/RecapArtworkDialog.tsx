@@ -21,7 +21,7 @@ import { createRecapImage, drawRecapThumbnail, EMPTY_ASSETS, loadRecapAssets, ty
 import { firstName, recapArtworkInput } from '@/lib/artwork/recap/input'
 import { periodLine } from '@/lib/artwork/recap/kit'
 import { recapFileName, recapStyles, unavailable, type RecapStyleId } from '@/lib/artwork/recap/render'
-import { download, isPhone, shareOrDownload } from '@/lib/artwork/share'
+import { canShareImageFile, download, isPhone, shareOrDownload } from '@/lib/artwork/share'
 import type { AnyRecap } from '@/lib/recap-stats'
 
 interface Props {
@@ -48,6 +48,8 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   const themeId = preferences.theme_id ?? defaultThemeId
   const [now] = useState(() => new Date())
   const [phone] = useState(isPhone)
+  // A phone whose share sheet takes files gets Share alone: the sheet offers Save Image (FC-048, QA-010).
+  const [shareable] = useState(canShareImageFile)
   const [includeName, setIncludeName] = useState(true)
   const input = useMemo(() => recapArtworkInput(recap, { displayName, includeName, now })!, [recap, displayName, includeName, now])
   // The same colours feed the preview, the thumbnails and so the saved or shared file (which is the preview's PNG).
@@ -162,7 +164,7 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   return (
     <>
       <div className="recap-export-head">
-        <DialogTitle>Download artwork</DialogTitle>
+        <DialogTitle>{shareable ? 'Share artwork' : 'Download artwork'}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
       </div>
       <div className="recap-export-body">
@@ -227,13 +229,10 @@ function ArtworkExport({ recap, displayName, load }: Props) {
           <div className="recap-export-foot">
             <p role="status" className="recap-export-status" data-warning={warning && note?.key !== key ? '' : undefined}>{status}</p>
             <div className="recap-export-actions">
-              {phone ? (
-                <>
-                  <Button onClick={() => void share()} disabled={!ready}><Share2 aria-hidden="true" />Share</Button>
-                  <Button variant="outline" onClick={save} disabled={!ready}><Download aria-hidden="true" />Save image</Button>
-                </>
+              {shareable ? (
+                <Button onClick={() => void share()} disabled={!ready}><Share2 aria-hidden="true" />Share</Button>
               ) : (
-                <Button onClick={save} disabled={!ready}><Download aria-hidden="true" />Download</Button>
+                <Button onClick={save} disabled={!ready}><Download aria-hidden="true" />{phone ? 'Save image' : 'Download'}</Button>
               )}
             </div>
           </div>

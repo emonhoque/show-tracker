@@ -492,16 +492,25 @@ test('dialog: choices, the preview guard, failures, the phone actions and the he
   await finish()
   assert.match(status(), /3 flyers could not be loaded and were left out\./)
 
-  // Phone: share the file already made, or save it.
+  // Phone with file sharing: Share alone, because the share sheet offers Save Image (FC-048, QA-010).
   const shared = []
   Object.assign(nav, { userAgent: 'iPhone', canShare: () => true, share: async ({ files }) => { shared.push(files[0].name) } })
   await open(YEARS.typical)
   assert.equal(button('Download'), undefined)
+  assert.equal(button('Save image'), undefined, 'no separate download beside Share')
+  assert.match(document.body.textContent, /Share artwork/)
   assert.equal(button('Share').disabled, true)
   await finish()
   await click(button('Share'))
+  assert.deepEqual([shared, saved.length], [['recap-2025-poster-wall-portrait.png'], 1])
+
+  // A phone whose share sheet cannot take files keeps a way to save.
+  Object.assign(nav, { canShare: () => false })
+  await open(YEARS.typical)
+  await finish()
+  assert.equal(button('Share'), undefined)
   await click(button('Save image'))
-  assert.deepEqual([shared, saved.slice(1)], [['recap-2025-poster-wall-portrait.png'], ['recap-2025-poster-wall-portrait.png']])
+  assert.deepEqual(saved.slice(1), ['recap-2025-poster-wall-portrait.png'])
 
   // The Recap hero offers artwork only when there is a year to draw.
   const { RecapHero } = await load('components/recap/RecapPersonal.tsx')
