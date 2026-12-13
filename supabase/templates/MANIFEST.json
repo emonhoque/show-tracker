@@ -1,0 +1,100 @@
+{
+  "source": "lib/email/auth-templates.ts",
+  "templates": [
+    {
+      "file": "confirm-signup.html",
+      "dashboard": "Confirm sign up",
+      "kind": "Authentication",
+      "subject": "Confirm your email address for Show Tracker",
+      "variables": [
+        ".Email",
+        ".SiteURL",
+        ".TokenHash"
+      ],
+      "sha256": "258b46d8f25ae463305aab9ecfae2111ad853181d3705c9f9b3368d2f4d6c877"
+    },
+    {
+      "file": "reset-password.html",
+      "dashboard": "Reset password",
+      "kind": "Authentication",
+      "subject": "Reset your Show Tracker password",
+      "variables": [
+        ".Email",
+        ".SiteURL",
+        ".TokenHash"
+      ],
+      "sha256": "1f48415a96889abe254965bf953aa848fabc65fe8d96ffc596abd2fde4352f6b"
+    },
+    {
+      "file": "change-email.html",
+      "dashboard": "Change email address",
+      "kind": "Authentication",
+      "subject": "Confirm the change to your Show Tracker email",
+      "variables": [
+        ".Email",
+        ".NewEmail",
+        ".SiteURL",
+        ".TokenHash"
+      ],
+      "sha256": "b8c1b75b6dd28f381694b15096579c2ecb3c24aecd2aceae71307f61c969b11b"
+    },
+    {
+      "file": "reauthentication.html",
+      "dashboard": "Reauthentication",
+      "kind": "Authentication",
+      "subject": "Your Show Tracker verification code",
+      "variables": [
+        ".SiteURL",
+        ".Token"
+      ],
+      "sha256": "c7ab96e18c2cb3b3ec68638e1cf128c357c4ecc5ccc750c775c77d837979f65b"
+    },
+    {
+      "file": "password-changed.html",
+      "dashboard": "Password changed",
+      "kind": "Security notification",
+      "subject": "Your Show Tracker password was changed",
+      "variables": [
+        ".Email",
+        ".SiteURL"
+      ],
+      "sha256": "f014c57a4088c7569b6268534ac9362cc7d157735484bd16bc7bed1907f3fcd5"
+    },
+    {
+      "file": "email-changed.html",
+      "dashboard": "Email address changed",
+      "kind": "Security notification",
+      "subject": "Your Show Tracker sign-in email was changed",
+      "variables": [
+        ".Email",
+        ".OldEmail",
+        ".SiteURL"
+      ],
+      "sha256": "134244108ec812dcb80e2da0ee09cdb06678e52fb95ad2b2ac269ffa73a85206"
+    },
+    {
+      "file": "identity-linked.html",
+      "dashboard": "Identity linked",
+      "kind": "Security notification",
+      "subject": "{{ if eq .Provider \"google\" }}Google{{ else if eq .Provider \"discord\" }}Discord{{ else }}{{ .Provider }}{{ end }} sign-in was added to your Show Tracker account",
+      "variables": [
+        ".Email",
+        ".Provider",
+        ".SiteURL"
+      ],
+      "sha256": "5325bbf0e38195db7222b9831dcc108cd5bf3ea19697a4817a9d64870316931d"
+    },
+    {
+      "file": "identity-unlinked.html",
+      "dashboard": "Identity unlinked",
+      "kind": "Security notification",
+      "subject": "{{ if eq .Provider \"google\" }}Google{{ else if eq .Provider \"discord\" }}Discord{{ else }}{{ .Provider }}{{ end }} sign-in was removed from your Show Tracker account",
+      "variables": [
+        ".Email",
+        ".Provider",
+        ".SiteURL"
+      ],
+      "sha256": "2b18fd5e5fda7ef9b958a98c562087ae843929838a431558a7b452befdae2953"
+    }
+  ]
+}
