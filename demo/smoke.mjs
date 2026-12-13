@@ -14,8 +14,10 @@
 //
 // Requires Playwright Core and a Chromium build, as demo/verify.mjs does:
 //   DEMO_PLAYWRIGHT=file:///…/playwright-core/index.mjs  CHROMIUM_PATH=…/chrome.exe \
-//   node demo/smoke.mjs [base] [--expect-commit <sha>] [--shots <dir>]
-// Exits non-zero on any failed check. A local demo (http://localhost or 127.0.0.1) is accepted for trying the script.
+//   node demo/smoke.mjs [base] --expect-commit <sha> [--shots <dir>]
+// Exits non-zero on any failed check. The deployed revision check is mandatory on a hosted demo: --expect-commit names
+// the commit `/sw.js` must report. A local demo (http://localhost or 127.0.0.1) is accepted for trying the script; there
+// the check is reported as not applicable, because a local build serves the checked-in public/sw.js.
 // Run it from a checkout of the commit being verified (the update procedure's isolated environment): it uses that
 // commit's page addresses and controls, so an older deployment can fail where its routes differ.
 import { mkdirSync } from 'node:fs'
@@ -29,6 +31,8 @@ const target = new URL(base)
 const local = target.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(target.hostname)
 if (target.protocol !== 'https:' && !local) throw new Error('smoke.mjs targets an https demo address, or a local demo')
 if (/(^|\.)edmadoptionclinic\.org$/i.test(target.hostname)) throw new Error('smoke.mjs refuses the production application')
+if (expectCommit && !/^[0-9a-f]{7,40}$/i.test(expectCommit)) throw new Error('--expect-commit needs a commit SHA (7 to 40 hex characters)')
+if (!local && !expectCommit) throw new Error('smoke.mjs needs --expect-commit <sha> for a hosted demo: the deployed revision check is mandatory')
 if (shots) mkdirSync(shots, { recursive: true })
 
 let failures = 0
@@ -204,8 +208,10 @@ for (const path of ['/privacy', '/terms']) {
 const sw = await (await fetch(`${base}/sw.js`)).text()
 const version = sw.match(/VERSION\s*=\s*['"]([^'"]+)['"]/)?.[1] ?? null
 check(Boolean(version), '/sw.js names its VERSION', sw.slice(0, 120))
-if (expectCommit) check(Boolean(version) && version.includes(expectCommit.slice(0, 7)), `/sw.js VERSION names commit ${expectCommit.slice(0, 7)}`, String(version))
-else console.log(`INFO /sw.js VERSION ${version}`)
+// The deployed revision: mandatory on a hosted demo (checked at start). A local build serves the checked-in file, so
+// there the check does not apply and is reported as such, not as a pass or a failure.
+if (local) console.log(`N/A /sw.js deployment identity: not applicable to a local demo (checked-in VERSION ${version}); verify it on the hosted demo`)
+else check(Boolean(version) && version.endsWith(expectCommit.slice(0, 7)), `/sw.js VERSION names the deployed commit ${expectCommit.slice(0, 7)}`, String(version))
 
 // --- 5. Reset ends the visit: back to the chooser, and the next entry starts fresh -----------------------------------
 stage = 'Reset demo'
