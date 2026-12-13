@@ -5,6 +5,7 @@ import {
 import {
   parseAppleReleaseResults, type AppleReleaseCandidate, type AppleReleaseKind, type AppleReleaseQuery,
 } from '@/lib/apple-music-release'
+import { DEMO_NETWORK_DISABLED } from '@/lib/demo/network-guard'
 
 // MAINT-20: the only code that calls Apple. Two fixed endpoints of the public iTunes Search API (no key, no account, no
 // cost). Every outbound request first claims a slot from the shared per-minute budget in the database
@@ -48,6 +49,8 @@ type Raw = { ok: true; body: unknown } | AppleFailure
 
 const BUSY = 'Apple Music is busy. Try again in a moment.'
 const UNAVAILABLE = 'Apple Music could not be reached. Try again.'
+/** The public demo (TD-01b) refuses every outbound request (lib/demo/network-guard.ts): say so rather than suggest a retry. */
+const DEMO_DISCONNECTED = 'Apple Music is not connected in the demo.'
 
 export function createAppleMusicClient(deps: Deps = {}) {
   const doFetch = deps.fetch ?? fetch
@@ -76,7 +79,8 @@ export function createAppleMusicClient(deps: Deps = {}) {
       let response: Response
       try {
         response = await doFetch(url, { signal: AbortSignal.timeout(APPLE_SERVER.timeoutMs), cache: 'no-store', headers: { Accept: 'application/json, text/javascript' } })
-      } catch {
+      } catch (error) {
+        if ((error as Error)?.message === DEMO_NETWORK_DISABLED) return { ok: false, status: 503, error: DEMO_DISCONNECTED }
         if (attempt === 0) { await sleep(APPLE_SERVER.retryDelayMs); continue }
         return { ok: false, status: 502, error: UNAVAILABLE }
       }

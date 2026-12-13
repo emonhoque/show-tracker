@@ -165,3 +165,38 @@ select json_build_object(
 export function weeksBetween(from, to) {
   return Math.floor((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / (7 * 86400000))
 }
+
+/**
+ * Builds the demo database in this process: fixture, every migration in filename order, the synthetic seed, the capture
+ * triggers and the date-shift function, moved forward in whole weeks from the seed's reference day to `today`.
+ * Shared by demo/build-snapshot.mjs and the demo tests. The caller closes `db`.
+ */
+export async function buildDemoDatabase({ today } = {}) {
+  const [{ PGlite }, { pgcrypto }, { uuid_ossp }, { unaccent }, fs, path, url, crypto, seed] = await Promise.all([
+    import('@electric-sql/pglite'), import('@electric-sql/pglite/contrib/pgcrypto'),
+    import('@electric-sql/pglite/contrib/uuid_ossp'), import('@electric-sql/pglite/contrib/unaccent'),
+    import('node:fs'), import('node:path'), import('node:url'), import('node:crypto'), import('./seed.mjs'),
+  ])
+  const root = path.join(path.dirname(url.fileURLToPath(import.meta.url)), '..')
+  const day = today ?? new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' })
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('today must be YYYY-MM-DD')
+
+  const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+  await db.exec(FIXTURE_SQL)
+  const migrationsDir = path.join(root, 'supabase/migrations')
+  const migrations = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()
+  const fingerprint = crypto.createHash('sha256')
+  for (const file of migrations) {
+    const text = fs.readFileSync(path.join(migrationsDir, file), 'utf8')
+    fingerprint.update(file).update('\0').update(text).update('\0')
+    try { await db.exec(text) } catch (error) { throw new Error(`Demo database: ${file} failed: ${error.message}`) }
+  }
+  await db.exec(seed.seedSql())
+  await db.exec(CAPTURE_SQL)
+  await db.exec(SHIFT_SQL)
+  const shiftDays = weeksBetween(seed.REFERENCE_DAY, day) * 7
+  if (shiftDays) await db.query('select demo.shift_dates($1)', [shiftDays])
+  const anchorDay = new Date(Date.parse(`${seed.REFERENCE_DAY}T12:00:00Z`) + shiftDays * 86400000).toISOString().slice(0, 10)
+  const introspection = (await db.query(INTROSPECT_SQL)).rows[0].schema
+  return { db, migrations, migrationsSha256: fingerprint.digest('hex'), anchorDay, referenceDay: seed.REFERENCE_DAY, introspection, root }
+}

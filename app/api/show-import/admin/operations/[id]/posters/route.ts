@@ -3,6 +3,7 @@ import { BlobTargetError } from '@/lib/blob-store.server'
 import { IMPORT_LIMITS } from '@/lib/show-import/contract'
 import { importPosterPath, processImportPoster, sha256Of, storeImportPoster } from '@/lib/show-import/posters.server'
 import { OPERATION_ID, importAdminSession, importDatabaseError, reply } from '@/lib/show-import/route.server'
+import { demoRestriction } from '@/lib/demo/restrictions'
 
 /**
  * POST /api/show-import/admin/operations/[id]/posters?sha256=<hex> (MAINT-17): one poster of a started import, sent as
@@ -34,6 +35,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   try {
     const session = await importAdminSession()
     if (!session.ok) return session.response
+    const restricted = demoRestriction('upload') // Demo Mode (TD-01b): posters are not stored
+    if (restricted) return restricted
     const { id } = await params
     const sha256 = request.nextUrl.searchParams.get('sha256') ?? ''
     if (!OPERATION_ID.test(id) || !/^[0-9a-f]{64}$/.test(sha256)) return reply({ error: 'Invalid request' }, 400)

@@ -5,5 +5,25 @@ export const DEMO_UI = process.env.NEXT_PUBLIC_SHOW_TRACKER_DEMO === '1'
 
 export { DEMO_REPOSITORY_URL } from './accounts'
 
+/**
+ * The demo's own synthetic posters (public/demo-art), trusted as artwork in demo builds only. Production builds can never
+ * set the flag (isDemoMode refuses it without the server's demo configuration), so this adds nothing there.
+ */
+export const isDemoArtworkPath = (value: unknown): value is string =>
+  DEMO_UI && typeof value === 'string' && /^\/demo-art\/p\d{2}\.png$/.test(value)
+
 /** The message shown where the demo deliberately does not perform an operation. */
 export const DEMO_RESTRICTED = 'Not available in the demo.'
+
+/**
+ * What each administration page says about the demo, where it differs from a real deployment. Shown under the page's own
+ * description. The server enforces every one of these limits; the notice only explains them.
+ */
+export const DEMO_ADMIN_NOTICES: Partial<Record<string, string>> = {
+  'artist-management': 'Demo: Spotify and Apple Music are not connected, so searching them and linking new profiles report that the service is unavailable. Everything else here edits your private copy of the demo.',
+  'release-management': 'Demo: the releases are fictional. Spotify and Apple Music are not connected, so searches, track lists and new Apple Music links report that the service is unavailable.',
+  'bulk-import': 'Demo: an import is saved to your private copy of the demo only. Posters at outside addresses are not downloaded.',
+  'registration': 'Demo: invitations are saved to your private copy of the demo and no email is ever sent. Invitation links do not create accounts here.',
+  'secret-badges': 'Demo: badge changes are saved to your private copy of the demo. Artwork uploads are not available.',
+  'integrations': 'Demo: no outside service is connected and no scheduled job runs. The statuses below come from the demo’s fictional records.',
+}

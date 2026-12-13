@@ -4,7 +4,7 @@ import { formatInTimeZone } from 'date-fns-tz'
 import { z } from 'zod'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
-import { artistPath, isTrustedArtworkUrl, memberPath, venuePath } from '@/lib/entities'
+import { artistPath, isSpotifyImageUrl, isTrustedArtworkUrl, memberPath, venuePath } from '@/lib/entities'
 import { seriesPath, showPath } from '@/lib/show-share'
 
 export const SEARCH_MIN = 2
@@ -59,7 +59,7 @@ export function searchGroups(rows: SearchRows): SearchGroup[] {
       id: show.id,
       name: show.title,
       context: line(when(show.date_time), [show.venue, show.city].filter(Boolean).join(', ')),
-      imageUrl: isTrustedBlobUrl(show.poster_url) ? show.poster_url : null,
+      imageUrl: isTrustedArtworkUrl(show.poster_url) && !isSpotifyImageUrl(show.poster_url) ? show.poster_url : null,
       href: showPath(show),
     })),
     artists: () => rows.artists.map((artist) => ({
