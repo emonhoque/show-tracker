@@ -22,8 +22,11 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const lineages = loadLineages()
 const LAST = Object.values(lineages.lineages).filter((l) => l.kind === 'baseline').at(-1).versions.at(-1)
 
-// Incremental migrations applied to a database, pinned by file name. None exists yet.
-const PINNED_INCREMENTAL = {}
+// Incremental migrations applied to a database, pinned by file name.
+const PINNED_INCREMENTAL = {
+  // MIG-061 (B-122, DEC-466): applied to hosted development 2026-12-13 (A1); V2 Production pending (A5).
+  '20261213120000_invitation_email_delivery.sql': 'f92ee6e1a01b5638c45dde94c521218ff89c7aa4f4ac78875928dfd5097d1e88',
+}
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
   assert.deepEqual(verifyIncrementalPins(readIncrementalFiles(ACTIVE_DIR, LAST), PINNED_INCREMENTAL, LAST), [])
