@@ -5,3 +5,6 @@ supabase/baseline/*.sql text eol=lf
 supabase/migration-archive/**/*.sql text eol=lf
 supabase/migration-archive/**/SHA256SUMS text eol=lf
 supabase/migration-archive/**/MANIFEST.json text eol=lf
+# Generated Supabase email templates: MANIFEST.json records each file's SHA-256 over LF bytes, for the dashboard read-back.
+supabase/templates/*.html text eol=lf
+supabase/templates/MANIFEST.json text eol=lf
