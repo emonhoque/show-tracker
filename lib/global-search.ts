@@ -5,10 +5,10 @@ import { z } from 'zod'
 import { trustedAvatarUrl } from '@/lib/avatar-url'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { artistPath, isSpotifyImageUrl, isTrustedArtworkUrl, memberPath, venuePath } from '@/lib/entities'
+import { SEARCH_MAX, SEARCH_MIN } from '@/lib/global-search-limits'
 import { seriesPath, showPath } from '@/lib/show-share'
 
-export const SEARCH_MIN = 2
-export const SEARCH_MAX = 60
+export { SEARCH_MAX, SEARCH_MIN }
 export const SEARCH_PER_GROUP = 5
 
 export const globalSearchQuery = z.string().trim().min(SEARCH_MIN).max(SEARCH_MAX)
