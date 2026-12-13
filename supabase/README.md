@@ -53,8 +53,8 @@ A database's migration history is one **lineage** followed by incremental migrat
 
 | Lineage | Versions | Used by |
 | --- | --- | --- |
-| `chain-001` | the 41 historical migrations, archived unchanged in `supabase/migration-archive/chain-001/` | hosted development |
-| `baseline-r1` | the three files above | every new database |
+| `chain-001` | the 41 historical migrations, archived unchanged in `supabase/migration-archive/chain-001/` | no live database since 2026-12-12; kept for history and the equivalence comparison |
+| `baseline-r1` | the three files above | hosted development (rebuilt on it on 2026-12-12) and every new database |
 
 Both lineages produce the same application schema. The comparison is made by the schema-equivalence tooling with the policy
 `chain-001-vs-baseline-r1`; its one intentional difference is that four `artists` constraints that the chain added `NOT VALID` are
@@ -102,8 +102,9 @@ unfinished installation (Recovery, below).
 Per target:
 
 - **Local development, CI and the test suites** install the files in `supabase/migrations/` (`supabase db reset`, `npm test`, `npm run test:auth`).
-- **Hosted development** is lineage `chain-001` and receives incremental migrations only, by the recipe in `DATABASE.md` section 3
-  (never `supabase db push`, never the baseline); every remote step needs its own approval (`AGENTS.md` section 4).
+- **Hosted development** is lineage `baseline-r1` (rebuilt from the three files on 2026-12-12) and receives incremental migrations only,
+  by the recipe in `DATABASE.md` section 3 (never `supabase db push`, never the baseline again); every remote step needs its own approval
+  (`AGENTS.md` section 4).
 - **Fresh production** is lineage `baseline-r1`: the three files, then the incremental migrations, by the production runbook, on a target
   that carries the production target authorization record. The record names the three baseline versions plus the incrementals and the
   schema digest measured on the production-like build; the import executor still refuses any other history, digest or target identity.

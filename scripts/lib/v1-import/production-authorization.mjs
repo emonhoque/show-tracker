@@ -75,9 +75,9 @@ export const EXECUTOR_RULES = ['run_not_authorized', 'run_mode_unknown', 'commit
  */
 export const ACTIVATION_BLOCKERS = [
   { id: 'AB-1', text: 'The owner-approved activation itself: a reviewed source change of PRODUCTION_EXECUTOR_ENABLED, after the design, the target-identity mechanism and these blockers are accepted (WP-10).' },
-  { id: 'AB-2', text: 'The production command is not written. Nothing on the command line reaches this layer. Before activation it must load the authorization and the dry-run evidence, open the door with the real observation, and write the production binding (buildProductionBinding) into the dry-run evidence file; until then no real evidence satisfies a commit authorization.' },
-  { id: 'AB-3', text: 'The hosted behaviours are untested: verify-full against the real certificate chain, the session-mode pooler, and the member removal trigger on auth.users under the dashboard role. The formal rehearsal is Bundle 5.' },
-  { id: 'AB-4', text: 'The deployment identity marker (MIG-060) must be written on the production database by the reviewed setup step, and its token hash recorded in the authorization. No production database exists yet.' },
+  { id: 'AB-2', text: 'The production command (scripts/v1-import-production.mjs, production-cli.mjs) loads the authorization and the dry-run evidence, opens the door with the real observation and writes the production binding (buildProductionBinding) into the dry-run evidence file. Built and tested on a loopback rehearsal only; it reaches no real target until AB-1. The isolated command line (run-cli.mjs) still cannot reach this layer.' },
+  { id: 'AB-3', text: 'The hosted behaviours on the production project itself: verify-full against the real certificate chain and the session-mode pooler are recorded by the schema-apply step and checked again by the door at cutover. The member removal trigger on auth.users is accepted from the hosted development evidence, without production test writes.' },
+  { id: 'AB-4', text: 'The deployment identity marker (MIG-060) must be written on the production database by the reviewed setup step (scripts/production-identity-marker.mjs) after the schema is installed and before the dry run, and its token hash recorded in the authorization.' },
   { id: 'AB-5', text: 'The application schema digest of the final migration chain must be recorded by the owner from a clean build (SCHEMA-DISPOSITION section 8) and the hosted production catalog compared with it.' },
 ]
 

@@ -2,8 +2,8 @@
 // same session semantics as the Docker door (executors.mjs), a mandatory identity check bound to the transaction's own session, and
 // a refusal that cannot be configured away while PRODUCTION_EXECUTOR_ENABLED is false.
 //
-// NOTHING REACHES THIS FROM THE COMMAND LINE. parseTarget still refuses every address; run-cli.mjs never imports this module. It is a
-// library whose activation is a reviewed source change (production-authorization.mjs). Local tests drive it over the loopback
+// The isolated command line never reaches this: parseTarget still refuses every address, and run-cli.mjs never imports this module. Its one
+// caller is the separate production command (production-cli.mjs, AB-2), and its activation is a reviewed source change (production-authorization.mjs). Local tests drive it over the loopback
 // interface of an isolated PostgreSQL 17 stack with `rehearsalLoopback: true`, which is honoured for loopback hosts only.
 import { createSessionExecutor, startPsqlSession, TargetRefused, SessionLost, dockerBackendEnded } from './executors.mjs'
 import { PRODUCTION_EXECUTOR_ENABLED, ProductionRefused, evaluateAuthorization, isLoopbackHost, projectRefFromConnection, projectRefHash, PRODUCTION_PIN_VARIABLE, switchOpen, preflightViolations, targetAuthorizationViolations, runAuthorizationViolations, validityViolations } from './production-authorization.mjs'
