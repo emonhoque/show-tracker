@@ -473,7 +473,11 @@
 
 /* Series card (Shows list, grouped view): a collapsed header that expands to its matching dates. */
 .series-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); }
-.series-card-header { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; }
+.series-card-header { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px; border-radius: calc(var(--radius) - 1px); cursor: pointer; }
+@media (hover: hover) {
+  .series-card:has(> .series-card-header:hover) { border-color: color-mix(in srgb, var(--border), var(--foreground) 18%); }
+  .series-card-header:hover { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+}
 .series-card-art { width: 72px; aspect-ratio: 3 / 4; border-radius: calc(var(--radius) - 2px); object-fit: cover; background: var(--muted); display: grid; place-items: center; color: var(--muted-foreground); }
 .series-card-title { margin: 0; font-size: 1rem; font-weight: 600; }
 .series-card-link { color: inherit; text-decoration: none; }

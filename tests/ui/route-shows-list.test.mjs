@@ -149,6 +149,43 @@ test('Shows: shows of one series are one collapsed card, the count is still of s
   })
 })
 
+test('Shows: the whole series header toggles its dates once, while its name stays a link and the expanded cards stay independent (FC-050)', async (t) => {
+  await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
+    const section = () => seriesCards(view)[0]
+    const expanded = () => section().querySelector('button[aria-expanded]').getAttribute('aria-expanded') === 'true'
+    const click = (node, detail = 1) => act(async () => {
+      node.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true, cancelable: true, detail }))
+    })
+    const header = () => section().querySelector('.series-card-header')
+    for (const part of [
+      () => header(), () => header().querySelector('.series-card-art'), () => header().querySelector('.series-card-title'),
+      () => header().querySelector('.series-card-meta'), () => header().querySelector('button[aria-expanded] svg'),
+      () => header().querySelector('button[aria-expanded]'),
+    ]) {
+      assert.equal(expanded(), false)
+      await click(part())
+      assert.equal(expanded(), true, 'one click expands: ' + part().className)
+      assert.equal(section().querySelector('.series-card-body').querySelectorAll('article').length, 2)
+      await click(part())
+      assert.equal(expanded(), false, 'a second click collapses')
+    }
+    await click(header(), 2)
+    assert.equal(expanded(), false, 'the second click of a double click does not toggle again')
+
+    // The series name navigates rather than toggling; stop jsdom's navigation only after the page has seen the click.
+    const stop = (event) => event.preventDefault()
+    view.window.addEventListener('click', stop)
+    await click(header().querySelector('a.series-card-link'))
+    view.window.removeEventListener('click', stop)
+    assert.equal(expanded(), false, 'the series name stays a link')
+
+    await click(header())
+    const card = section().querySelector('.series-card-body article')
+    await click(card.querySelector('.show-title') ?? card)
+    assert.equal(expanded(), true, 'clicks inside the expanded show cards leave the series open')
+  })
+})
+
 test('Shows: with grouping off every show is its own card, and a series with one matching date links to its page', async (t) => {
   await mount(t, page('app/shows/page.tsx'), shows, async (view) => {
     assert.equal(seriesCards(view).length, 0)
