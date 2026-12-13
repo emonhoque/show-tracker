@@ -766,7 +766,7 @@ export function UiKit() {
           />
         </Specimen>
 
-        <Specimen label="Profile photo (local preview)" className="max-w-md">
+        <Specimen label="Profile photo with the photo editor (local preview, FC-048 QA-005)" className="max-w-md">
           <ProfileAvatar name="Sample Member" url={avatarPreview} onChange={setAvatarPreview}
             save={async (file) => file ? URL.createObjectURL(file) : null} />
         </Specimen>

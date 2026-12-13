@@ -1,0 +1,67 @@
+/* Profile photo editor (FC-048, QA-005). The square surface shows the photo; outside the circle it is dimmed, so the
+   circle is the preview of the avatar. Tokens only. */
+.avatar-crop-stage {
+  position: relative;
+  width: min(100%, 18rem);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: var(--radius-control, 8px);
+  background: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.avatar-crop-stage:active {
+  cursor: grabbing;
+}
+
+.avatar-crop-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The circle: a transparent disc whose huge spread shadow dims everything around it. */
+.avatar-crop-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 100vmax color-mix(in oklab, var(--background) 62%, transparent);
+  outline: 2px solid color-mix(in oklab, var(--foreground) 70%, transparent);
+  outline-offset: -1px;
+  pointer-events: none;
+}
+
+.avatar-crop-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+.avatar-crop-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.avatar-crop-zoom {
+  display: flex;
+  flex: 1;
+  min-width: 8rem;
+  max-width: 14rem;
+}
+
+.avatar-crop-zoom input {
+  width: 100%;
+  min-height: 44px;
+  accent-color: var(--primary);
+}
