@@ -9,7 +9,7 @@ import { chainFile } from '../helpers/database/migration-source.mjs'
 
 const catalogue = await import('../../lib/achievements/catalogue.ts')
 const { qualifications, addYears } = await import('../../lib/achievements/rules.ts')
-const { currentQualifyingRecords } = await import('../../lib/achievements/qualifying.ts')
+const { currentQualifyingRecords, editionCount, evidenceRecords, recordedEvidence } = await import('../../lib/achievements/qualifying.ts')
 const { artistsAtShow, entriesSeen } = await import('../../lib/artist-attendance.ts')
 const present = await import('../../lib/achievements/present.ts')
 const { showDay } = await import('../../lib/show-calendar.ts')
@@ -216,6 +216,36 @@ test('Ride or Die lists every qualifying artist using selected and deduplicated 
   const withEvidence = present.toAwards([row('artist_devotee', null, undefined, { ...v1('2026-04-05'), evidence: { artist: recorded } })])
   assert.deepEqual(currentQualifyingRecords(input, withEvidence), { 'artist_devotee|': records })
   assert.deepEqual(withEvidence[0].evidence, { artist: recorded })
+})
+
+test('QA-006 (FC-048): an edition counts distinct attendances; its artist reference is the subject of its shows, not another record', () => {
+  const [artist, otherArtist, showA, showB, showC] = [id(), id(), id(), id(), id()]
+  // One attendance with its artist (an annual secret artist edition): one show, not two records.
+  const one = evidenceRecords({ shows: [showA], artist })
+  assert.deepEqual(editionCount(one, []), { count: 1, unit: 'show' })
+  assert.deepEqual(recordedEvidence(one), { subject: [{ kind: 'artist', id: artist }], items: [{ kind: 'shows', id: showA }] })
+  // The live record of the same show adds nothing.
+  assert.deepEqual(editionCount(one, [{ kind: 'shows', id: showA }]), { count: 1, unit: 'show' })
+  // Separate visits stay separate: three shows of an artist fan edition with the live artist record are three shows.
+  const fan = evidenceRecords({ shows: [showA, showB, showC], artist })
+  assert.deepEqual(editionCount(fan, [{ kind: 'artist', id: artist, count: 3 }]), { count: 3, unit: 'show' })
+  // A show seen later in the year that is only in the live records is counted once.
+  assert.deepEqual(editionCount(one, [{ kind: 'shows', id: showA }, { kind: 'shows', id: showB }]), { count: 2, unit: 'show' })
+  // Distinct artists that share a name are different identities; without shows each reference is a record.
+  assert.deepEqual(editionCount([], [{ kind: 'artist', id: artist, count: 3 }, { kind: 'artist', id: otherArtist, count: 3 }]), { count: 2, unit: 'record' })
+  // Historical evidence with only an artist (no shows) keeps its single record and no subject line.
+  const legacy = evidenceRecords({ artist })
+  assert.deepEqual(editionCount(legacy, [{ kind: 'artist', id: artist, count: 7 }]), { count: 1, unit: 'record' })
+  assert.deepEqual(recordedEvidence(legacy), { subject: [], items: [{ kind: 'artist', id: artist }] })
+  // Unknown or unlabelled records (a city label) still count by label.
+  assert.deepEqual(editionCount([], [{ label: 'Boston', count: 2 }]), { count: 1, unit: 'record' })
+  // Venue and event-group evidence behave like the artist: the subject of the shows.
+  assert.deepEqual(recordedEvidence(evidenceRecords({ shows: [showA, showB], venue: otherArtist })).subject, [{ kind: 'venue', id: otherArtist }])
+  // The edition summary and the recorded list use these, never a count of references.
+  const detail = readFileSync(new URL('../../components/achievements/AchievementDetail.tsx', import.meta.url), 'utf8')
+  assert.match(detail, /const \{ count: total, unit \} = editionCount\(records\.recorded, records\.current\)/)
+  assert.match(detail, /\{\.\.\.recordedEvidence\(recorded\)\}/)
+  assert.doesNotMatch(detail, /new Set\(\[\.\.\.records\.recorded, \.\.\.records\.current\]\.map\(recordKey\)\)\.size/)
 })
 
 test('current records for historical awards honor their edition and the current eligibility rules', () => {

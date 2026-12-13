@@ -11,7 +11,7 @@ import { ProgressBar } from '@/components/ui/progress'
 import { CATEGORY_LABELS, TRACKS } from '@/lib/achievements/catalogue'
 import type { Award, ConceptView } from '@/lib/achievements/present'
 import type { EvidenceLabels } from '@/lib/achievements/evidence'
-import { evidenceRecords, type QualifyingRecord, type QualifyingRecords } from '@/lib/achievements/qualifying'
+import { editionCount, evidenceRecords, recordKey, recordedEvidence, type QualifyingRecord, type QualifyingRecords } from '@/lib/achievements/qualifying'
 import './achievements.css'
 
 export type DetailSubject =
@@ -129,8 +129,6 @@ function AchievementHistory({ awards, scope, ...details }: DetailRecords & { awa
   )
 }
 
-const recordKey = (record: QualifyingRecord) => 'id' in record ? `${record.kind}:${record.id}` : record.label
-
 function awardRecords(award: Award, { evidence, qualifying }: DetailRecords) {
   const readable = (records: QualifyingRecord[]) => records.filter((record) => !('id' in record) || evidence[record.id])
   return { recorded: readable(evidenceRecords(award.evidence)), current: readable(qualifying[award.id] ?? []) }
@@ -140,14 +138,15 @@ function YearEdition({ award, ...details }: DetailRecords & { award: Award }) {
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const records = awardRecords(award, details)
-  const total = new Set([...records.recorded, ...records.current].map(recordKey)).size
+  // Attendances, not references: a show and its artist are one record (FC-048, QA-006).
+  const { count: total, unit } = editionCount(records.recorded, records.current)
   return (
     <li className="ach-edition">
       <Button variant="ghost" className="ach-edition-toggle w-full justify-between" aria-expanded={open}
         aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
         <span className="ach-name">{award.scopeYear}</span>
         <span className="ach-edition-summary">
-          {total > 0 && <span className="ach-meta">{total.toLocaleString('en-US')} {total === 1 ? 'record' : 'records'}</span>}
+          {total > 0 && <span className="ach-meta">{total.toLocaleString('en-US')} {total === 1 ? unit : `${unit}s`}</span>}
           <ChevronDown aria-hidden="true" className="ach-edition-chevron" />
         </span>
       </Button>
@@ -171,19 +170,41 @@ function AwardDetails({ award, records, ...details }: DetailRecords & { award: A
   const { recorded, current } = records ?? awardRecords(award, details)
   return (
     <div className="ach-award-details">
-      {recorded.length > 0 && <QualifyingList title="Recorded award evidence" records={recorded} evidence={details.evidence} />}
+      {recorded.length > 0 && <QualifyingList title="Recorded award evidence" {...recordedEvidence(recorded)} evidence={details.evidence} />}
       {current.length > 0 && <QualifyingList title="Current qualifying records" records={current} evidence={details.evidence} />}
       <EditionFacts award={award} />
     </div>
   )
 }
 
-function QualifyingList({ title, records, evidence }: { title: string; records: QualifyingRecord[]; evidence: EvidenceLabels }) {
+const SUBJECT_LABELS: Partial<Record<string, string>> = { artist: 'Artist', venue: 'Venue', group: 'Event' }
+
+function QualifyingList({ title, records, items, subject = [], evidence }: {
+  title: string
+  records?: QualifyingRecord[]
+  /** Recorded evidence: what its shows have in common, named once above them (FC-048, QA-006). */
+  subject?: QualifyingRecord[]
+  items?: QualifyingRecord[]
+  evidence: EvidenceLabels
+}) {
+  const list = items ?? records ?? []
   return (
     <div className="ach-qualifying-group">
       <p className="ach-meta">{title}</p>
+      {subject.map((record) => {
+        const known = 'id' in record ? evidence[record.id] : null
+        if (!known || !('id' in record)) return null
+        return (
+          <p key={recordKey(record)} className="ach-record-subject">
+            <span className="ach-meta">{SUBJECT_LABELS[record.kind] ?? 'Record'}: </span>
+            <Button asChild variant="link" className="inline h-auto min-w-0 p-0 text-start whitespace-normal">
+              <Link href={known.href} prefetch={false}>{known.label}</Link>
+            </Button>
+          </p>
+        )
+      })}
       <ul className="ach-qualifying-list">
-        {records.map((record, index) => {
+        {list.map((record, index) => {
           const known = 'id' in record ? evidence[record.id] : null
           const label = known?.label ?? ('label' in record ? record.label : '')
           return (
