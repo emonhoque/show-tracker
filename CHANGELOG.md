@@ -6,6 +6,9 @@ All notable changes to Show Tracker will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Security policy** — `SECURITY.md` explains how to report a vulnerability privately.
+
 ### Changed
 - **Legal links in Settings** — Signed-in members now find the Privacy Policy and Terms of Service in a "Legal" group at the bottom of Settings → Privacy instead of the application footer. Signed-out visitors still reach both pages from the sign-in screens.
 - **Continuous integration follows `main`** — The CI workflow now runs on pushes to `main` and on pull requests into it, since `main` became the production branch at the 2.0.0 launch.
