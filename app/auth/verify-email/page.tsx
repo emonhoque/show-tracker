@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import { redirect } from 'next/navigation'
+import { isDemoMode } from '@/lib/supabase/project-guard'
 import Link from 'next/link'
 import { MailCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -9,6 +11,8 @@ import { AuthScreen } from '../AuthScreen'
 export const metadata: Metadata = { title: 'Check Your Email' }
 
 export default async function VerifyEmail({ searchParams }: PageProps<'/auth/verify-email'>) {
+  // Demo Mode (TD-01b): no sign-up, password or email flows; visitors choose a demo account on the sign-in page.
+  if (isDemoMode()) redirect('/auth/login')
   const recovery = (await searchParams).purpose === 'recovery'
   // A signed-in member can ask for a reset link; their way back is Home.
   const signedIn = recovery && Boolean((await getAuthenticatedUser()).user)

@@ -4,7 +4,7 @@ import { createServerClient } from '@supabase/ssr'
 import type { User } from '@supabase/supabase-js'
 import { getSupabasePublicEnv } from './env'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
-import { assertV2SupabaseEnv } from './project-guard'
+import { assertV2SupabaseEnv, isDemoMode } from './project-guard'
 import { sessionCookieOptions } from './session-cookie'
 
 /**
@@ -18,6 +18,8 @@ export async function createSupabaseServerClient() {
   const { url, publishableKey } = getSupabasePublicEnv()
 
   return createServerClient(url, publishableKey, {
+    // Demo Mode (TD-01b): Supabase is answered in-process from the visitor's private synthetic database.
+    ...(isDemoMode() ? { global: { fetch: demoFetch } } : {}),
     cookieOptions: sessionCookieOptions(),
     cookies: {
       getAll() {
@@ -34,6 +36,9 @@ export async function createSupabaseServerClient() {
     },
   })
 }
+
+/** Demo Mode only: loads the demo adapter on first use, so no other deployment ever imports it. */
+const demoFetch: typeof fetch = async (input, init) => (await import('@/lib/demo/supabase.server')).demoServerFetch(input, init)
 
 /**
  * Returns the user verified by the Supabase Auth server, or null.

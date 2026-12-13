@@ -3,6 +3,8 @@ import { AuthForm } from '../AuthForm'
 import { safeNextPath } from '@/lib/auth/redirect'
 import { getRegistrationMode } from '@/lib/auth/registration.server'
 import { invitationRequired, registrationUnavailable, verifiedEmailRequired } from '@/lib/auth/registration'
+import { isDemoMode } from '@/lib/supabase/project-guard'
+import { DemoChooser } from '../DemoChooser'
 
 const messages: Record<string, string> = {
   link_invalid_or_expired: 'This email link is invalid or has expired.',
@@ -21,9 +23,23 @@ const successes: Record<string, string> = {
   email_change_pending: 'Confirmed. Open the confirmation link sent to your other address to finish changing your email.',
 }
 
+// Demo Mode (TD-01b) only.
+const demoMessages: Record<string, string> = {
+  demo_unavailable: 'The demo could not start just now. Try again in a moment.',
+}
+const demoSuccesses: Record<string, string> = {
+  demo_reset: 'The demo was reset. Everything is back the way it started.',
+}
+
 export const metadata: Metadata = { title: 'Sign In' }
 
 export default async function Login({ searchParams }: PageProps<'/auth/login'>) {
+  if (isDemoMode()) {
+    const [{ next, error, notice }, { demoMeta }] = await Promise.all([searchParams, import('@/lib/demo/engine')])
+    return <DemoChooser next={safeNextPath(typeof next === 'string' ? next : null)} version={demoMeta().appVersion}
+      success={typeof notice === 'string' && Object.hasOwn(demoSuccesses, notice) ? demoSuccesses[notice] : undefined}
+      notice={typeof error === 'string' && Object.hasOwn(demoMessages, error) ? demoMessages[error] : undefined} />
+  }
   const [{ next, error, notice }, registrationMode] = await Promise.all([searchParams, getRegistrationMode()])
   return <AuthForm mode="login" next={safeNextPath(typeof next === 'string' ? next : null)}
     registrationMode={registrationMode}

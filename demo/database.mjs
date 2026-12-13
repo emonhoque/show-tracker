@@ -1,0 +1,167 @@
+// SQL for the Demo Mode snapshot (TD-01b), used only by demo/build-snapshot.mjs and the demo tests.
+
+/**
+ * The parts of a Supabase project the migrations depend on: API roles, the auth schema with the two platform tables the
+ * application's triggers touch, and auth.uid() / auth.jwt() reading the claims each request sets (as PostgREST does).
+ * Mirrors the stubs of tests/db/baseline.test.mjs.
+ */
+export const FIXTURE_SQL = `
+  create role anon nologin; create role authenticated nologin;
+  create role service_role nologin bypassrls; create role supabase_auth_admin nologin;
+  create schema extensions; create schema auth;
+  create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, last_sign_in_at timestamptz,
+    created_at timestamptz default now(), updated_at timestamptz default now(),
+    raw_app_meta_data jsonb default '{}'::jsonb, raw_user_meta_data jsonb default '{}'::jsonb, is_anonymous boolean default false);
+  create table auth.identities (
+    provider text not null, provider_id text not null,
+    user_id uuid not null references auth.users (id), identity_data jsonb not null,
+    primary key (provider, provider_id)
+  );
+  grant select, insert, update on auth.users, auth.identities to supabase_auth_admin;
+  create function auth.jwt() returns jsonb language sql stable as
+    $$ select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
+  create function auth.uid() returns uuid language sql stable as
+    $$ select coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''), auth.jwt() ->> 'sub')::uuid $$;
+  grant usage on schema auth, extensions, public to anon, authenticated, service_role, supabase_auth_admin;
+  grant execute on function auth.uid(), auth.jwt() to anon, authenticated, service_role;
+`
+
+/**
+ * Change capture: an AFTER row trigger on every application table (public, private) and auth.users records each row
+ * change in demo.changes. The demo runtime reads these rows at the end of a request transaction, then rolls back.
+ * The demo schema is not exposed: the translator serves only public relations, and no API role has any privilege here.
+ */
+export const CAPTURE_SQL = `
+  create schema demo;
+  revoke all on schema demo from public;
+  create table demo.changes (
+    seq bigint generated always as identity primary key,
+    schema_name text not null, table_name text not null, op "char" not null, old_row jsonb, new_row jsonb
+  );
+  revoke all on demo.changes from public;
+  create function demo.capture() returns trigger language plpgsql security definer set search_path = '' as $$
+  begin
+    insert into demo.changes (schema_name, table_name, op, old_row, new_row)
+    values (tg_table_schema, tg_table_name, left(tg_op, 1)::"char",
+      case when tg_op <> 'INSERT' then to_jsonb(old) end, case when tg_op <> 'DELETE' then to_jsonb(new) end);
+    return null;
+  end $$;
+  revoke all on function demo.capture() from public;
+  do $$ declare r record; begin
+    for r in select n.nspname, c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where c.relkind = 'r' and not c.relispartition
+        and (n.nspname in ('public', 'private') or (n.nspname = 'auth' and c.relname = 'users'))
+    loop
+      execute format('create trigger zz_demo_capture after insert or update or delete on %I.%I for each row execute function demo.capture()', r.nspname, r.relname);
+    end loop;
+  end $$;
+`
+
+/** demo.shift_dates(days): moves every date and timestamp in the application tables by whole days, triggers off. */
+export const SHIFT_SQL = `
+  create function demo.shift_dates(p_days integer) returns void language plpgsql set search_path = '' as $$
+  declare r record;
+  begin
+    if p_days = 0 then return; end if;
+    perform set_config('session_replication_role', 'replica', true);
+    for r in
+      select n.nspname, c.relname,
+        string_agg(format('%I = %I + %s', a.attname, a.attname,
+          case when t.typname = 'date' then p_days::text else format('make_interval(days => %s)', p_days) end), ', ') as sets
+      from pg_attribute a
+      join pg_class c on c.oid = a.attrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      join pg_type t on t.oid = a.atttypid
+      where c.relkind = 'r' and a.attnum > 0 and not a.attisdropped and a.attgenerated = ''
+        and t.typname in ('date', 'timestamptz', 'timestamp')
+        and (n.nspname in ('public', 'private') or (n.nspname = 'auth' and c.relname = 'users'))
+      group by n.nspname, c.relname
+    loop
+      execute format('update %I.%I set %s', r.nspname, r.relname, r.sets);
+    end loop;
+    -- A show's readable address carries its local date (private.entity_slug_candidates): move it with the show. Two
+    -- passes, so two same-title shows a whole number of weeks apart never collide on the unique slug mid-update.
+    update public.entity_slugs set slug = slug || '-zshiftz' where entity_type = 'show' and slug ~ '\\d{4}-\\d{2}-\\d{2}';
+    update public.entity_slugs set slug = regexp_replace(replace(slug, '-zshiftz', ''), '\\d{4}-\\d{2}-\\d{2}',
+      to_char(substring(slug from '\\d{4}-\\d{2}-\\d{2}')::date + p_days, 'YYYY-MM-DD')) where entity_type = 'show' and slug like '%-zshiftz';
+    update public.shows set slug = slug || '-zshiftz' where slug ~ '\\d{4}-\\d{2}-\\d{2}';
+    update public.shows set slug = regexp_replace(replace(slug, '-zshiftz', ''), '\\d{4}-\\d{2}-\\d{2}',
+      to_char(substring(slug from '\\d{4}-\\d{2}-\\d{2}')::date + p_days, 'YYYY-MM-DD')) where slug like '%-zshiftz';
+    perform set_config('session_replication_role', 'origin', true);
+  end $$;
+  revoke all on function demo.shift_dates(integer) from public;
+`
+
+/** The schema cache (lib/demo/postgrest.ts SchemaCache) and journal metadata, as one jsonb value. */
+export const INTROSPECT_SQL = `
+with rels as (
+  select c.oid, n.nspname, c.relname, c.relkind from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where c.relkind in ('r', 'v', 'm', 'p') and not c.relispartition
+    and (n.nspname in ('public', 'private') or (n.nspname = 'auth' and c.relname = 'users'))
+),
+cols as (
+  select r.oid, json_agg(json_build_object(
+    'name', a.attname, 'type', format_type(a.atttypid, a.atttypmod), 'generated', a.attgenerated <> '', 'identity', a.attidentity::text,
+    'sequence', pg_get_serial_sequence(format('%I.%I', r.nspname, r.relname), a.attname)
+  ) order by a.attnum) as columns
+  from rels r join pg_attribute a on a.attrelid = r.oid and a.attnum > 0 and not a.attisdropped group by r.oid
+),
+pks as (
+  select x.conrelid as oid, json_agg(a.attname order by k.ord) as pk
+  from pg_constraint x cross join lateral unnest(x.conkey) with ordinality k(attnum, ord)
+  join pg_attribute a on a.attrelid = x.conrelid and a.attnum = k.attnum
+  where x.contype = 'p' group by x.conrelid
+),
+uniques as (
+  select i.indrelid as oid, json_agg(cols order by i.indexrelid) as unique_sets
+  from pg_index i cross join lateral (
+    select json_agg(a.attname order by k.ord) as cols from unnest(i.indkey) with ordinality k(attnum, ord)
+    join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum
+  ) u
+  where i.indisunique and i.indpred is null and not (0 = any (i.indkey::int2[])) group by i.indrelid
+),
+fks as (
+  select json_agg(json_build_object(
+    'name', x.conname, 'table', src.relname, 'refTable', dst.relname,
+    'columns', (select json_agg(a.attname order by k.ord) from unnest(x.conkey) with ordinality k(attnum, ord) join pg_attribute a on a.attrelid = x.conrelid and a.attnum = k.attnum),
+    'refColumns', (select json_agg(a.attname order by k.ord) from unnest(x.confkey) with ordinality k(attnum, ord) join pg_attribute a on a.attrelid = x.confrelid and a.attnum = k.attnum)
+  ) order by x.conname) as list
+  from pg_constraint x
+  join pg_class src on src.oid = x.conrelid join pg_namespace sn on sn.oid = src.relnamespace
+  join pg_class dst on dst.oid = x.confrelid join pg_namespace dn on dn.oid = dst.relnamespace
+  where x.contype = 'f' and sn.nspname = 'public' and dn.nspname = 'public'
+),
+fns as (
+  select json_object_agg(p.proname, json_build_object(
+    'name', p.proname,
+    'args', coalesce((
+      select json_agg(json_build_object('name', u.nm, 'type', format_type(u.typ, null), 'hasDefault', u.i > p.pronargs - p.pronargdefaults) order by u.i)
+      from unnest(p.in_names, p.proargtypes::oid[]) with ordinality u(nm, typ, i)
+    ), '[]'::json),
+    'returns', case when p.prorettype = 'void'::regtype then 'void' when p.proretset then 'set'
+                    when rt.typtype = 'c' or p.prorettype = 'record'::regtype then 'composite' else 'scalar' end,
+    'returnTable', case when rt.typtype = 'c' and rc.relkind in ('r', 'v', 'm', 'p') and rcn.nspname = 'public' then rc.relname end,
+    'outColumns', coalesce((select json_agg(nm order by i) from unnest(p.proargnames, p.proargmodes) with ordinality u(nm, md, i) where md in ('o', 't', 'b')), '[]'::json)
+  )) as map
+  from (
+    select p.*, case when p.proargnames is null then null when p.proargmodes is null then p.proargnames
+      else (select array_agg(nm order by i) from unnest(p.proargnames, p.proargmodes) with ordinality u(nm, md, i) where md in ('i', 'b', 'v')) end as in_names
+    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'
+  ) p
+  join pg_type rt on rt.oid = p.prorettype
+  left join pg_class rc on rc.oid = rt.typrelid left join pg_namespace rcn on rcn.oid = rc.relnamespace
+)
+select json_build_object(
+  'relations', (select json_object_agg(r.relname, json_build_object('name', r.relname, 'columns', c.columns, 'pk', coalesce(p.pk, '[]'::json), 'unique', coalesce(u.unique_sets, '[]'::json)))
+                from rels r join cols c using (oid) left join pks p using (oid) left join uniques u using (oid) where r.nspname = 'public'),
+  'foreignKeys', coalesce((select list from fks), '[]'::json),
+  'functions', coalesce((select map from fns), '{}'::json),
+  'captured', (select json_object_agg(r.nspname || '.' || r.relname, json_build_object('columns', c.columns, 'pk', coalesce(p.pk, '[]'::json)))
+               from rels r join cols c using (oid) left join pks p using (oid) where r.relkind = 'r')
+) as schema
+`
+
+/** Whole weeks from day `from` to day `to` (YYYY-MM-DD), rounded down (negative before `from`). */
+export function weeksBetween(from, to) {
+  return Math.floor((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / (7 * 86400000))
+}

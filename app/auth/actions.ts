@@ -4,6 +4,7 @@ import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { createSupabaseServerClient, getAuthenticatedUser } from '@/lib/supabase/server'
+import { isDemoMode } from '@/lib/supabase/project-guard'
 import { endRecoverySession, getRecoverySession } from '@/lib/supabase/link-session'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { claimLegacyIdentities } from '@/lib/auth/claims'
@@ -18,6 +19,9 @@ import { invitationRequired, oauthProviderSchema, oauthProviders, registrationCl
 const emailField = z.string().trim().email().max(254)
 const passwordField = z.string().min(1)
 const invitationToken = z.string().regex(/^[a-f0-9]{64}$/)
+
+/** Demo Mode (TD-01b): visitors use the demo's fictional accounts; no password, sign-up, email or OAuth flow runs. */
+const demoAccountsOnly = 'The demo has no sign-up or password sign-in. Choose a demo account on the sign-in page.'
 
 function nextPath(form: FormData) {
   const next = form.get('next')
@@ -44,6 +48,7 @@ async function withUsernameStep(supabase: ServerSupabase, userId: string, destin
 }
 
 export async function login(_: string, form: FormData) {
+  if (isDemoMode()) return demoAccountsOnly
   const email = emailField.safeParse(form.get('email'))
   const password = passwordField.safeParse(form.get('password'))
   if (!email.success || !password.success) return 'Enter your email and password.'
@@ -83,6 +88,7 @@ export async function signOut() {
 }
 
 export async function signup(_: string, form: FormData) {
+  if (isDemoMode()) return demoAccountsOnly
   const email = emailField.safeParse(form.get('email'))
   const password = newPasswordSchema.safeParse(form.get('password'))
   const token = invitationToken.safeParse(form.get('token'))
@@ -109,6 +115,7 @@ export async function signup(_: string, form: FormData) {
 }
 
 export async function startOAuth(_: string, form: FormData) {
+  if (isDemoMode()) return demoAccountsOnly
   const provider = oauthProviderSchema.safeParse(form.get('provider'))
   if (!provider.success) return 'Choose an available sign-in provider.'
   const origin = (await headers()).get('origin')
@@ -128,6 +135,7 @@ export async function startOAuth(_: string, form: FormData) {
 }
 
 export async function forgotPassword(_: string, form: FormData) {
+  if (isDemoMode()) return demoAccountsOnly
   const email = emailField.safeParse(form.get('email'))
   if (!email.success) return 'Enter a valid email address.'
   const supabase = await createSupabaseServerClient()
@@ -137,6 +145,7 @@ export async function forgotPassword(_: string, form: FormData) {
 }
 
 export async function resetPassword(_: string, form: FormData) {
+  if (isDemoMode()) return demoAccountsOnly
   const password = newPasswordSchema.safeParse(form.get('password'))
   if (!password.success) return `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`
   if (password.data !== form.get('confirmation')) return 'The passwords do not match.'

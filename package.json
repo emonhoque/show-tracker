@@ -7,9 +7,9 @@
   },
   "scripts": {
     "dev": "next dev",
-    "predev": "node scripts/prepare-satoshi.mjs",
+    "predev": "node scripts/prepare-satoshi.mjs && node demo/prepare.mjs",
     "build": "next build",
-    "prebuild": "node scripts/prepare-satoshi.mjs && node scripts/update-version.mjs",
+    "prebuild": "node scripts/prepare-satoshi.mjs && node scripts/update-version.mjs && node demo/prepare.mjs",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "node scripts/typecheck.mjs",

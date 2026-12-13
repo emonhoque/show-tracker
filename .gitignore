@@ -122,3 +122,7 @@ data*.sql
 Thumbs.db
 
 .VSCodeCounter/
+
+# Demo Mode build output (TD-01b): the snapshot and schema cache demo/prepare.mjs writes.
+/demo/.build/
+

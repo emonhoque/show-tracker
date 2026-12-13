@@ -136,3 +136,48 @@
     align-content: safe center;
   }
 }
+
+/* Demo Mode (TD-01b): the account choices on the demo's sign-in page. */
+.demo-role {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  inline-size: 100%;
+  min-block-size: 4.5rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 0.75rem);
+  background: var(--card, var(--background));
+  color: var(--foreground);
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.demo-role:hover {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+
+.demo-role-icon {
+  flex: none;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  color: var(--primary);
+}
+
+.demo-role-label {
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.demo-role-detail,
+.demo-note {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.demo-note {
+  text-align: center;
+  text-wrap: pretty;
+}

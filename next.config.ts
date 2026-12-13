@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { assertV2SupabaseEnv } from "./lib/supabase/project-guard";
+import { assertV2SupabaseEnv, isDemoMode } from "./lib/supabase/project-guard";
 import { UI_KIT_ROOT } from "./lib/supabase/public-paths";
 import { assertBlobConfigConsistent, trustedBlobHosts } from "./lib/blob-store";
 
@@ -14,6 +14,12 @@ if (!process.env.CRON_SECRET?.trim()) {
 // only if a token for some other store is configured. Reads use the exact trusted host.
 assertBlobConfigConsistent(process.env.BLOB_READ_WRITE_TOKEN);
 const blobHosts = trustedBlobHosts();
+
+// Demo Mode (TD-01b, demo/README.md). isDemoMode() fails the build on any incomplete or conflicting demo configuration.
+// A demo build runs the synthetic database in-process (PGlite) from the snapshot `npm run build` prepares
+// (demo/prepare.mjs); every other build replaces the engine with a stub, so production bundles never include it.
+const demoBuild = isDemoMode();
+const PGLITE_MODULES = ["@electric-sql/pglite", ...["pgcrypto", "uuid_ossp", "unaccent"].map((name) => `@electric-sql/pglite/contrib/${name}`)];
 
 function reportOnlyCsp(frameAncestors: "'none'" | "'self'") {
   return [
@@ -33,10 +39,21 @@ const nextConfig: NextConfig = {
   // Optimize for mobile and PWA
   
   // Enable Turbopack (default in Next.js 16)
-  turbopack: {},
+  turbopack: demoBuild ? {} : {
+    resolveAlias: Object.fromEntries(PGLITE_MODULES.map((name) => [name, "./lib/demo/pglite-disabled.ts"])),
+  },
+
+  ...(demoBuild ? {
+    serverExternalPackages: ["@electric-sql/pglite"],
+    outputFileTracingIncludes: {
+      "/**": ["./demo/.build/snapshot.tgz", "./demo/.build/schema.json", "./node_modules/@electric-sql/pglite/dist/**/*"],
+    },
+  } : {}),
   
   // Configure allowed image domains
   images: {
+    // The demo's images are local synthetic artwork; serving them as-is spends none of the Hobby image allowance.
+    unoptimized: demoBuild,
     remotePatterns: [
       // The trusted shared Blob store, by exact host (lib/blob-store.ts).
       ...blobHosts.map((hostname) => ({
