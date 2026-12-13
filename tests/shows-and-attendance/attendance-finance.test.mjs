@@ -254,7 +254,7 @@ const { GET: getShowCosts, POST: postShowCost } = await import('../../app/api/sh
 const { PATCH: patchCost, DELETE: deleteCost } = await import('../../app/api/costs/[costId]/route.ts')
 const { GET: getRecap } = await import('../../app/api/recap/route.ts')
 const { NextRequest } = await import('next/server')
-const { PrivateValue, PrivacyToggle, FinancialPrivacyProvider } = await import('../../components/FinancialPrivacy.tsx')
+const { PrivateValue, PrivacyToggle, FinancialPrivacyProvider, NothingToConceal } = await import('../../components/FinancialPrivacy.tsx')
 const { ShowCostsCard, showStatusLabel } = await import('../../components/CostsComponents.tsx')
 
 // ---- Helpers --------------------------------------------------------------------------------------------------
@@ -968,6 +968,72 @@ test('financial privacy: Reveal shows amounts, Hide conceals them again, on ever
   } finally {
     restore()
   }
+})
+
+test('financial privacy (FC-048, QA-017): "Always shown" reveals with no Reveal/Hide; "Hidden by default" or a failed read keeps it; nothing to conceal offers none', async () => {
+  const { window, restore } = installDom()
+  const { act } = await import('react')
+  const { createRoot } = await import('react-dom/client')
+  const realFetch = globalThis.fetch
+  let answer = null
+  let release = () => {}
+  globalThis.fetch = async (url) => {
+    assert.equal(String(url), '/api/profile/expense-visibility')
+    await new Promise((resolve) => { release = resolve })
+    if (answer === 'fail') return new Response('no', { status: 500 })
+    return new Response(JSON.stringify({ show_expenses_by_default: answer }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  const page = (inner) => createElement(FinancialPrivacyProvider, { followPreference: true }, inner ?? [createElement(PrivacyToggle, { key: 't', subject: 'expenses' }), createElement(PrivateValue, { key: 'v' }, '$42.00')])
+  const text = () => window.document.getElementById('root').textContent
+  const toggle = () => window.document.querySelector('button')
+  const visit = async (value, inner) => {
+    answer = value
+    const root = createRoot(window.document.getElementById('root'))
+    await act(() => root.render(page(inner)))
+    // While the preference loads: concealed (outside NothingToConceal), and no action yet.
+    if (!inner) assert.ok(!text().includes('42.00'))
+    assert.equal(toggle(), null)
+    await act(async () => { release(); await new Promise((resolve) => setTimeout(resolve, 0)) })
+    return root
+  }
+  try {
+    let root = await visit(true)
+    assert.ok(text().includes('$42.00'), 'always shown')
+    assert.equal(toggle(), null, 'no Reveal/Hide when amounts are always shown')
+    await act(() => root.unmount())
+
+    root = await visit(false)
+    assert.ok(!text().includes('42.00'), 'hidden by default')
+    assert.equal(toggle().getAttribute('aria-label'), 'Reveal expenses')
+    await act(() => toggle().click())
+    assert.ok(text().includes('$42.00'))
+    await act(() => root.unmount())
+
+    root = await visit('fail')
+    assert.ok(!text().includes('42.00'), 'a failed read stays concealed')
+    assert.equal(toggle().getAttribute('aria-label'), 'Reveal expenses', 'and offers Reveal')
+    await act(() => root.unmount())
+
+    root = await visit(false, createElement(NothingToConceal, null, createElement(PrivacyToggle, { subject: 'expenses' }), createElement(PrivateValue, null, '$0.00 · $42.00')))
+    assert.ok(text().includes('$0.00'), 'no recorded amounts: the zero figures show')
+    assert.equal(toggle(), null, 'and there is nothing to reveal')
+    await act(() => root.unmount())
+  } finally {
+    globalThis.fetch = realFetch
+    restore()
+  }
+})
+
+test('financial privacy placement (FC-048, QA-003/QA-017): My Shows puts Reveal inside the collapsible summary; empty surfaces offer none', () => {
+  const myShows = readFileSync(new URL('app/my-profile/page.tsx', root), 'utf8')
+  const header = myShows.slice(myShows.indexOf('<div className="spending-panel-header">'), myShows.indexOf('id="spending-panel-body"'))
+  assert.ok(header.length > 0 && !header.includes('<PrivacyToggle'), 'not in the collapsed header row')
+  const body = myShows.slice(myShows.indexOf('id="spending-panel-body"'))
+  assert.match(body, /spending-panel-privacy[\s\S]{0,200}<PrivacyToggle subject="spending amounts" \/>/)
+  assert.match(myShows, /<SpendingPrivacyScope empty=\{summary\.total_shows_with_costs === 0\}>/)
+  assert.match(readFileSync(new URL('components/ShowExpenses.tsx', root), 'utf8'), /costs && costs\.length > 0 && <PrivacyToggle subject="expenses" \/>/)
+  assert.match(readFileSync(new URL('app/my-profile/merch/page.tsx', root), 'utf8'), /hasPrices && <PrivacyToggle subject="merch prices" \/>/)
+  assert.match(readFileSync(new URL('components/recap/RecapPersonal.tsx', root), 'utf8'), /\{ready && <PrivacyToggle subject="spending" \/>\}/)
 })
 
 // ---- Source guards -------------------------------------------------------------------------------------------

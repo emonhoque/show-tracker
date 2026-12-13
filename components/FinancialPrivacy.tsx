@@ -13,13 +13,18 @@ import './financial-privacy.css'
  * a page wraps its content in <FinancialPrivacyProvider>, so state is created
  * fresh on every page visit or reload.
  *
- * With `followPreference`, the provider reads the member's saved "show expenses
- * by default" preference (MAINT-07.3, /api/profile/expense-visibility) and
- * reveals once it confirms the preference is on. It always starts concealed and
+ * With `followPreference`, the provider reads the member's saved expense
+ * visibility (MAINT-07.3, /api/profile/expense-visibility). "Always shown"
+ * reveals the amounts and removes the Reveal / Hide action altogether; "Hidden
+ * by default" keeps the action (FC-048, QA-017). It always starts concealed and
  * stays concealed if the read fails, so no amount flashes into view during
- * loading or after switching accounts. Reveal and Hide here are temporary: they
- * never change the saved preference, and once the member uses one, a preference
- * read that finishes later does not override it. Only Settings saves it.
+ * loading or after switching accounts; the action appears once the preference
+ * is known (or could not be read). Reveal and Hide are temporary: they never
+ * change the saved preference. Only Settings saves it.
+ *
+ * `NothingToConceal` marks a region with no recorded amounts (for example a
+ * year without expenses): its zero figures are shown and no Reveal / Hide
+ * action is offered there, because there is nothing to reveal.
  *
  * This hides values from view, screen capture over a shoulder, and the DOM.
  * It is NOT an authorization boundary: the API responses are unchanged and
@@ -31,6 +36,9 @@ import './financial-privacy.css'
 
 interface FinancialPrivacyState {
   revealed: boolean
+  /** Whether a Reveal / Hide action belongs here: false while the saved preference is loading, when it is "always
+   * shown", and inside `NothingToConceal`. */
+  canToggle: boolean
   reveal: () => void
   toggle: () => void
 }
@@ -38,6 +46,7 @@ interface FinancialPrivacyState {
 // Fail closed: with no provider, amounts stay concealed.
 const FinancialPrivacyContext = createContext<FinancialPrivacyState>({
   revealed: false,
+  canToggle: true,
   reveal: () => {},
   toggle: () => {},
 })
@@ -60,6 +69,8 @@ export function FinancialPrivacyProvider({ children, followPreference = false }:
   followPreference?: boolean
 }) {
   const [revealed, setRevealed] = useState(false)
+  // 'pending' until the saved preference is read; 'hidden' also covers a failed read (fail closed, action offered).
+  const [preference, setPreference] = useState<'pending' | 'hidden' | 'always'>(followPreference ? 'pending' : 'hidden')
   // Set by the member's own Reveal or Hide; a preference read that finishes afterwards must not override it.
   const chosen = useRef(false)
   const reveal = useCallback(() => { chosen.current = true; setRevealed(true) }, [])
@@ -69,17 +80,33 @@ export function FinancialPrivacyProvider({ children, followPreference = false }:
     if (!followPreference) return
     const controller = new AbortController()
     void fetchExpenseVisibilityPreference(controller.signal).then((show) => {
-      if (show === true && !chosen.current && !controller.signal.aborted) setRevealed(true)
+      if (controller.signal.aborted) return
+      if (show === true && !chosen.current) {
+        setRevealed(true)
+        setPreference('always')
+      } else {
+        setPreference('hidden')
+      }
     })
     return () => controller.abort()
   }, [followPreference])
 
-  const value = useMemo(() => ({ revealed, reveal, toggle }), [revealed, reveal, toggle])
+  const value = useMemo(
+    () => ({ revealed, canToggle: preference === 'hidden', reveal, toggle }),
+    [revealed, preference, reveal, toggle],
+  )
   return <FinancialPrivacyContext.Provider value={value}>{children}</FinancialPrivacyContext.Provider>
 }
 
 export function useFinancialPrivacy() {
   return useContext(FinancialPrivacyContext)
+}
+
+/** A region with no recorded amounts: zero figures are shown and no Reveal / Hide action is offered inside it. */
+export function NothingToConceal({ children }: { children: ReactNode }) {
+  const parent = useFinancialPrivacy()
+  const value = useMemo(() => ({ ...parent, revealed: true, canToggle: false }), [parent])
+  return <FinancialPrivacyContext.Provider value={value}>{children}</FinancialPrivacyContext.Provider>
 }
 
 type MaskSize = 'sm' | 'md' | 'lg' | 'hero' | 'text'
@@ -132,7 +159,8 @@ export function PrivateBarFill({
 
 /**
  * The one Reveal / Hide control (eye / eye-off + label), a standard
- * secondary ActionButton. `subject` names what is being hidden for assistive
+ * secondary ActionButton. It renders nothing when no action belongs here
+ * (`canToggle`: preference loading or "always shown", or nothing to conceal). `subject` names what is being hidden for assistive
  * technology; the visible label stays "Reveal" / "Hide". The name states the
  * action the button will take, so it deliberately has no `aria-pressed`: a
  * toggle must change either its name or its pressed state, never both.
@@ -144,7 +172,8 @@ export function PrivacyToggle({
   subject?: string
   className?: string
 }) {
-  const { revealed, toggle } = useFinancialPrivacy()
+  const { revealed, canToggle, toggle } = useFinancialPrivacy()
+  if (!canToggle) return null
   const Icon = revealed ? EyeOff : Eye
   return (
     <ActionButton

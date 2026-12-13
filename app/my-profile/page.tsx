@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useState, useEffect, useCallback } from 'react'
+import { Fragment, useState, useEffect, useCallback, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
@@ -16,6 +16,7 @@ import { memberPath } from '@/lib/entities'
 import { showYear } from '@/lib/show-calendar'
 import {
   FinancialPrivacyProvider,
+  NothingToConceal,
   PrivacyToggle,
   PrivateBarFill,
   PrivateValue,
@@ -139,6 +140,7 @@ function MyShowsContent() {
             sits right under the year selector, not buried below the list;
             on desktop it's the 35% sidebar alongside concert history. */}
         {summary && (summary.total_attended_shows > 0 || summary.total_spend > 0) && (
+          <SpendingPrivacyScope empty={summary.total_shows_with_costs === 0}>
           <div className="my-shows-sidebar">
             <div className="spending-panel">
               <div className="spending-panel-header">
@@ -161,11 +163,16 @@ function MyShowsContent() {
                   <DollarSign aria-hidden="true" className="w-4 h-4" />
                   {selectedYear} Spending
                 </h3>
-                <PrivacyToggle subject="spending amounts" />
               </div>
 
+              {/* Reveal / Hide lives inside the collapsible summary (FC-048, QA-003), so it no longer takes a row
+                  of its own above the collapsed panel on mobile; it is absent when the member's preference is
+                  "always shown" or the year has no expenses (QA-017). */}
               <div id="spending-panel-body" className={`spending-panel-body lg:flex ${spendingOpen ? 'flex' : 'hidden'}`}>
-                <p className="text-xs text-muted-foreground">Only you can see your spending.</p>
+                <div className="spending-panel-privacy">
+                  <p className="text-xs text-muted-foreground">Only you can see your spending.</p>
+                  <PrivacyToggle subject="spending amounts" />
+                </div>
                 <div>
                   <div className="spending-hero-value">
                     <PrivateValue size="hero">{fmtUSD(summary.total_spend)}</PrivateValue>
@@ -263,6 +270,7 @@ function MyShowsContent() {
               </div>
             </div>
           </div>
+          </SpendingPrivacyScope>
         )}
 
         {/* Concert history -- the primary area on desktop */}
@@ -338,4 +346,9 @@ function MyShowsContent() {
       </div>
     </ProfileShell>
   )
+}
+
+/** A year without recorded expenses has nothing to conceal: its zero figures show and no Reveal / Hide is offered. */
+function SpendingPrivacyScope({ empty, children }: { empty: boolean; children: ReactNode }) {
+  return empty ? <NothingToConceal>{children}</NothingToConceal> : <>{children}</>
 }
