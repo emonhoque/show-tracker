@@ -18,6 +18,7 @@ Owner QA corrections before member invitations (FC-048).
 - **Community profiles** — Shows on a member's page have small poster thumbnails.
 - **Recap** — Tied busiest months are named as ties everywhere, and a venue without a picture gets its own street-plan artwork in the story.
 - **Show dates** — Every show card reads the same way on phones and computers, whatever the poster's shape or with no poster: the title, then venue and city, then the date and start time together, then the countdown. The date and countdown are no longer printed over the poster (FC-050).
+- **Grouped shows** — Clicking anywhere on a tour, festival or other group's header (its artwork, name area, details or arrow) opens or closes its dates. The group name still opens the group's page (FC-050).
 
 ### Fixed
 - **Badge evidence** — A yearly artist badge no longer counts the artist and its show as two records.

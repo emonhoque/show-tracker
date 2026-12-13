@@ -4,6 +4,7 @@ import { useId, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ChevronDown } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
+import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { SeriesArtwork } from '@/components/SeriesArtwork'
 import { seriesArtwork, seriesCountLabel, seriesTypeLabel, summarizeSeries } from '@/lib/series'
 import { seriesPath } from '@/lib/show-share'
@@ -37,7 +38,12 @@ export function SeriesCard({ series, shows, expanded, onExpandedChange, renderSh
   const meta = [typeLabel, countLabel, summary.span, summary.places, yours].filter(Boolean).join(' · ')
   return (
     <section className="series-card" aria-label={`${series.name}, ${typeLabel.toLowerCase()}`} id={`series-${series.id}`} data-expanded={expanded ? '' : undefined}>
-      <div className="series-card-header">
+      {/* The whole header toggles the dates (FC-050), as a Compact show card's surface does (DEC-070): the artwork, the
+          details and the space around them. The chevron stays the keyboard control with aria-expanded and handles its own
+          click, and the series name stays a link to the series page, so neither toggles twice. */}
+      <div className="series-card-header" onClick={(event) => {
+        if (isCompactCardSurfaceClick(event)) onExpandedChange(!expanded)
+      }}>
         <SeriesArtwork src={seriesArtwork(series, shows)} />
         <div className="min-w-0">
           <h2 className="series-card-title">
