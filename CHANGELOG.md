@@ -8,12 +8,56 @@ All notable changes to Show Tracker will be documented in this file.
 
 ### Changed
 - **Legal links in Settings** — Signed-in members now find the Privacy Policy and Terms of Service in a "Legal" group at the bottom of Settings → Privacy instead of the application footer. Signed-out visitors still reach both pages from the sign-in screens.
+- **Continuous integration follows `main`** — The CI workflow now runs on pushes to `main` and on pull requests into it, since `main` became the production branch at the 2.0.0 launch.
 
 ---
 
 ## [2.0.0] - 2026-12-13
 
-Version 2 is a rebuild of Show Tracker as a multi-member app: individual accounts by invitation, pages for every show, artist, venue and member, a personal home page, ticket tracking, private spending, redesigned achievements and Recap, five themes, administration tools, and public Privacy Policy and Terms of Service pages. History from version 1 carried over. Full release notes: [Show Tracker 2.0.0](https://github.com/emonhoque/show-tracker/releases/tag/v2.0.0).
+Version 2 rebuilds Show Tracker from a single shared page into a multi-member app: everyone has their own account, every show, artist, venue and member has a page, and private details are protected by the database itself. The group's history from version 1 carries over. Full release notes: [Show Tracker 2.0.0](https://github.com/emonhoque/show-tracker/releases/tag/v2.0.0).
+
+### Added
+- **Accounts and invitations** — Individual sign-in with email and password, Google or Discord, replacing the shared group password. Registration can be invite-only, open or closed, and new members get a short guided introduction.
+- **Show pages and calendar** — Every show has its own page with poster, full lineup, venue, links, RSVPs and tickets, alongside a month calendar view and the upcoming and past lists.
+- **Ticket tracking** — Mark a ticket as secured, see which friends have theirs, and jump to the right ticketing site; where you keep a ticket stays private to you.
+- **Artist and venue pages** — Each artist and venue has its own history with the group; artists without a Spotify profile are first-class artists.
+- **Event groups** — Related shows, such as a tour run or a festival weekend, are grouped while each show still counts on its own.
+- **Global search** — Shows, artists, venues, groups and members from anywhere in the app, accent-insensitive.
+- **Personal home page** — Your next show with a countdown, your plans, recent numbers, new achievements and fresh releases.
+- **Sets you saw** — For big lineups, mark which artists you actually caught; statistics follow.
+- **Sharing and calendars** — Show images in portrait, square and story formats, and add-to-calendar (Google Calendar or `.ics`).
+- **Administration** — Settings tools for shows, artists, venues (other names and merging duplicates), event groups, releases and achievements, plus a bulk show importer, member management, an audit log of administrative changes and data checks.
+- **Themes** — Five colour themes (Monochrome, Blacklight, Lemonade, Crimson and Prism), each in light and dark, remembered with your account.
+- **Privacy Policy and Terms of Service** — Public pages, readable without an account.
+
+### Changed
+- **Achievements** — Badges are redesigned as achievements with tiers, progress shown on locked ones, and secret achievements that reveal themselves when earned. Version 1 awards are recalculated from history under the new rules rather than copied.
+- **Recap** — Any year or all time, with personal and group statistics, a full-screen story mode and shareable artwork.
+- **Spending** — One editor per show with categories, yearly totals and per-artist figures; amounts are visible only to their owner and can stay hidden on screen until revealed.
+- **New music** — Releases from tracked artists now include release types, collaborators, track lists and Apple Music links where available.
+- **Merchandise** — The collection keeps photos, variants, condition, price and the show each item came from.
+- **Interface** — Redesigned around phones and themes with accessible components, readable links for shows, artists and venues, and images reduced in the browser before upload (originals up to 10 MB, uploads at most 4 MB).
+
+### Security
+- **Row-level security** — The database decides who can read and change each row, so private details such as ticket location and spending are visible only to their owner; member pages require a session.
+- **Project pinning** — A production deployment is pinned to one database project and refuses any other; previews and local runs accept only the development project.
+- **Modern API keys** — Supabase publishable and secret keys replace the legacy anon and service-role keys, which the app now refuses.
+- **Protected endpoints** — Scheduled and maintenance endpoints require a secret token.
+
+### Technical
+- **Platform** — Next.js 16 and React 19 with TypeScript, Tailwind CSS 4 and Supabase.
+- **Database** — A fresh schema installed from three baseline migration files; version 1 databases are not upgraded in place (see `supabase/README.md`).
+- **Testing and CI** — Unit, database, security, route and component tests on synthetic data, real sign-in tests on a throwaway local Supabase stack, and a read-only CI workflow with no secrets.
+
+### Removed
+- **Shared group password** — Replaced by individual accounts.
+- **Discord RSVP sync** — Retired; RSVPs are made in the app.
+
+### Known limitations
+- **Discord notifications** — Release and presale notifications from the companion bot are paused and will return in a later release.
+- **Scheduled release checks** — The endpoints exist but need an external scheduler with `CRON_SECRET`; no schedule is active yet.
+- **Public demo** — The demo still runs version 1 with mock data until a version 2 demo is available.
+- **Version metadata** — `package.json` at the `v2.0.0` tag still reads `2.0.0-dev.1`, and the README has not yet been rewritten for version 2.
 
 ---
 
