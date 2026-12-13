@@ -104,9 +104,11 @@ async function applyJournal(db: PGliteLike, journal: Journal) {
   for (const [table, entries] of ordered) {
     const info = tables[table]
     for (const entry of entries.filter((e) => e.r === null)) {
+      // Column by column: a key of several columns (show_ticket_status, or a whole user_badges row) cannot be compared
+      // with a row subquery, which PostgreSQL limits to one column.
       const cols = Object.keys(entry.k)
-      await db.query(`delete from ${qt(table)} where ctid = (select ctid from ${qt(table)} x where (${cols.map((c) => `x.${qi(c)}`).join(', ')}) is not distinct from
-        (select ${cols.map((c) => `p.${qi(c)}`).join(', ')} from json_populate_record(null::${qt(table)}, $1::json) p) limit 1)`, [JSON.stringify(entry.k)])
+      await db.query(`delete from ${qt(table)} where ctid = (select x.ctid from ${qt(table)} x, json_populate_record(null::${qt(table)}, $1::json) p
+        where ${cols.map((c) => `x.${qi(c)} is not distinct from p.${qi(c)}`).join(' and ')} limit 1)`, [JSON.stringify(entry.k)])
     }
     for (const entry of entries.filter((e) => e.r && !e.f)) {
       const writable = Object.keys(entry.r!).filter((c) => info.columns.some((col) => col.name === c && !col.generated))
