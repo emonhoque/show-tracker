@@ -487,3 +487,70 @@ test('Settings workspace: normal and administrative path changes retain the shel
     assert.equal(view.requests.filter((path) => path === '/api/profile').length, 1)
   }, {}, 1440)
 })
+
+test('B-122: invitations are emailed by default, show their latest email and allowance, and pending or expired ones can get a new link', async (t) => {
+  const PENDING = 'b1220000-0000-4000-8000-000000000001', EXPIRED = 'b1220000-0000-4000-8000-000000000002', USED = 'b1220000-0000-4000-8000-000000000003'
+  const row = (id, email, status, extra = {}) => ({ id, email, status, created_at: '2026-12-04T00:00:00Z', expires_at: '2026-12-11T00:00:00Z', note: null, last_email: null, ...extra })
+  const invitations = [
+    row(PENDING, 'pending@example.invalid', 'pending', { last_email: { attempt: 1, status: 'submitted', failure: null, requested_at: '2026-12-04T00:00:00Z', current_link: true } }),
+    row(EXPIRED, 'expired@example.invalid', 'expired'),
+    row(USED, 'used@example.invalid', 'used'),
+  ]
+  const allowance = { limit: 40, remaining: 39, nextSlotAt: null, configured: true, testRecipientsOnly: false }
+  const sent = []
+  const routes = {
+    ...settingsRoutes(adminProfile),
+    '/api/invitations/admin': (init) => {
+      if (init?.method !== 'POST') return json({ invitations, emailAllowance: allowance })
+      sent.push(JSON.parse(init.body))
+      return json({ invitation: { ...invitations[0], email: 'new@example.invalid' }, signupUrl: '/auth/signup?token=fixture', email: { state: 'accepted' }, emailAllowance: { ...allowance, remaining: 38 } }, 201)
+    },
+    [`/api/invitations/admin/${EXPIRED}/link`]: (init) => {
+      sent.push({ link: EXPIRED, ...JSON.parse(init.body) })
+      return json({ invitation: invitations[1], signupUrl: '/auth/signup?token=renewed', email: { state: 'not_requested' }, emailAllowance: allowance })
+    },
+  }
+  await mount(t, adminPage(registrationTabsPath, '?tab=invitations'), routes, async (view) => {
+    const doc = view.window.document
+    const send = async (element, event) => { await act(async () => { element.dispatchEvent(event) }); await view.settle() }
+    const press = (element) => send(element, new view.window.MouseEvent('click', { bubbles: true, cancelable: true }))
+    const dialog = () => doc.querySelector('[role="dialog"]')
+    const button = (label, within = doc) => [...within.querySelectorAll('button')].find((node) => node.textContent.trim() === label)
+
+    assert.match(view.text(), /39 of 40 invitation emails left in the last 24 hours\./)
+    assert.match(view.text(), /Email accepted for delivery/)
+    assert.doesNotMatch(view.text(), /delivered/i)
+    // Pending and expired rows have the actions menu; a used row does not.
+    for (const id of [PENDING, EXPIRED]) assert.ok(doc.querySelector(`[data-invitation-actions="${id}"]`), id)
+    assert.equal(doc.querySelector(`[data-invitation-actions="${USED}"]`), null)
+
+    await view.click('Invite member')
+    assert.match(dialog().textContent, /Only administrators see this\. It is never included in the email\./)
+    const checkbox = dialog().querySelector('input[name="sendEmail"]')
+    assert.equal(checkbox.checked, true, 'Email the invitation is on by default')
+    assert.equal(dialog().querySelector('select[name="expiresInDays"]').value, '7')
+    assert.deepEqual([...dialog().querySelectorAll('select[name="expiresInDays"] option')].map((o) => o.textContent), ['1 day', '3 days', '7 days', '14 days', '30 days'])
+    await type(view, dialog().querySelector('input[name="email"]'), 'new@example.invalid')
+    await press(button('Create invitation', dialog()))
+    assert.deepEqual(sent[0], { email: 'new@example.invalid', expiresInDays: 7, sendEmail: true })
+    assert.match(dialog().textContent, /Email accepted for delivery/)
+    assert.match(dialog().textContent, /Delivery isn't confirmed/)
+    assert.match(dialog().querySelector('input[readonly]').value, /\/auth\/signup\?token=fixture$/, 'the link is still there to copy')
+    await press(button('Done', dialog()))
+
+    // An expired invitation gets a new link to copy, without email.
+    const trigger = doc.querySelector(`[data-invitation-actions="${EXPIRED}"]`)
+    trigger.focus()
+    await send(trigger, new view.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    const items = [...doc.querySelectorAll('[role="menuitem"]')]
+    assert.deepEqual(items.map((item) => item.textContent.trim()), ['Email a new link…', 'Get a new link to copy…', 'Revoke invitation…'])
+    await press(items[1])
+    assert.match(dialog().textContent, /Get a new link\?/)
+    assert.match(dialog().textContent, /The current link stops working right away/)
+    await press(button('Create new link', dialog()))
+    assert.deepEqual(sent[1], { link: EXPIRED, expiresInDays: 7, sendEmail: false })
+    assert.match(dialog().textContent, /New link ready/)
+    assert.match(dialog().textContent, /No email sent/)
+    assert.match(dialog().querySelector('input[readonly]').value, /\/auth\/signup\?token=renewed$/)
+  })
+})

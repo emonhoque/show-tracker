@@ -26,7 +26,9 @@ export default function PrivacyPolicy() {
         <p><strong>Account information.</strong> When you create an account we collect your email address, the username
           and display name you choose, and, if you add them, a profile photo and a short bio. If you sign up with a
           password, our authentication provider stores it in hashed form; we never see it. An administrator who invites
-          you records the email address the invitation was sent to.</p>
+          you records the email address the invitation was sent to, and, if the invitation is emailed, when it was handed to
+          our email provider and whether that provider accepted it. The invitation email shows the inviting administrator&rsquo;s
+          display name, never their email address or any private note.</p>
         <p><strong>Google and Discord sign-in.</strong> If you sign in with Google or Discord, that provider shares your
           email address (which must be verified), an account identifier and basic profile details such as your name and
           profile picture. During setup we can offer your Google profile picture as your Show Tracker photo, and use it
@@ -77,7 +79,8 @@ export default function PrivacyPolicy() {
           under its own privacy policy:</p>
         <ul>
           <li><strong>Supabase</strong>: database and authentication.</li>
-          <li><strong>Resend</strong>: delivery of account emails, such as confirmations and password resets.</li>
+          <li><strong>Resend</strong>: delivery of invitations and account emails, such as confirmations, password resets
+            and security notices. Open and click tracking is not used.</li>
           <li><strong>Vercel</strong>: hosting, storage for uploaded photos and page performance measurement.</li>
           <li><strong>Google</strong> and <strong>Discord</strong>: sign-in, if you choose them. Discord also receives the
             show announcements described above.</li>

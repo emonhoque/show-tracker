@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Ban, Check, ChevronDown, Copy, Mail, MoreHorizontal, Plus, X } from 'lucide-react'
+import { Ban, Check, ChevronDown, Copy, Link2, Mail, MoreHorizontal, Plus, Send, X } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -10,13 +10,18 @@ import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { ConfirmDialog, DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Field } from '@/components/ui/form'
+import { CheckboxField, Field } from '@/components/ui/form'
 import { IdentityRow } from '@/components/ui/identity-row'
 import { Input } from '@/components/ui/input'
 import { SearchField } from '@/components/ui/search-field'
+import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { formatAdminDate, formatAdminTimestamp } from '@/lib/admin-time'
+import {
+  allowanceLabel, describeEmailResult, lastEmailLabel, validityLabel, DEFAULT_INVITATION_VALIDITY, INVITATION_VALIDITY_DAYS,
+  type EmailAllowance, type EmailOutcomeMessage, type InvitationEmailResult, type InvitationLastEmail,
+} from '@/lib/invitation-email'
 import { LegacyMappings } from './LegacyMappings'
 import '@/components/settings/admin-directory.css'
 import './invitations-admin.css'
@@ -51,10 +56,25 @@ interface Invitation {
   expires_at: string
   note: string | null
   status: InvitationStatus
+  /** B-122: the latest email of this invitation, if any. */
+  last_email?: InvitationLastEmail | null
 }
+
+/** A signup link shown once, with what happened to its email (B-122). */
+interface IssuedLink { email: string; url: string; outcome: EmailOutcomeMessage | null }
+
+/** A response from the create or new-link route, turned into what the page shows. */
+function issuedLink(data: { invitation?: { email?: string } | null; signupUrl: string; email?: InvitationEmailResult }, fallbackEmail: string): IssuedLink {
+  const email = data.invitation?.email ?? fallbackEmail
+  return { email, url: window.location.origin + data.signupUrl, outcome: data.email ? describeEmailResult(data.email, email) : null }
+}
+
+/** Only pending and expired invitations can get a new link (D-4); used and revoked ones are final. */
+const renewable = (status: InvitationStatus) => status === 'pending' || status === 'expired'
 
 export function useInvitationRecords(enabled: boolean) {
   const [invitations, setInvitations] = useState<Invitation[]>([])
+  const [emailAllowance, setEmailAllowance] = useState<EmailAllowance | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
   const latestLoad = useRef(0)
@@ -68,7 +88,10 @@ export function useInvitationRecords(enabled: boolean) {
       const response = await fetch('/api/invitations/admin', { signal })
       if (!response.ok) throw new Error('Could not load invitations')
       const data = await response.json()
-      if (isCurrent()) setInvitations(data.invitations ?? [])
+      if (isCurrent()) {
+        setInvitations(data.invitations ?? [])
+        setEmailAllowance(data.emailAllowance ?? null)
+      }
     } catch {
       if (isCurrent()) setLoadFailed(true)
     } finally {
@@ -86,24 +109,28 @@ export function useInvitationRecords(enabled: boolean) {
   }, [enabled, fetchInvitations])
 
   const pendingCount = invitations.filter((invitation) => invitation.status === 'pending').length
-  return { invitations, setInvitations, loading, loadFailed, fetchInvitations, pendingCount }
+  return { invitations, setInvitations, emailAllowance, setEmailAllowance, loading, loadFailed, fetchInvitations, pendingCount }
 }
 
 // MAINT-19D: the invitation history is the tab; inviting happens in its own dialog (also opened from the Overview).
 // The one-time signup link is shown in the dialog and stays on the page until dismissed, so closing the dialog never
 // loses it. Statuses, actions, legacy identity approval and every server check are unchanged.
+// B-122: the invitation can be emailed (on by default), and a pending or expired invitation can get a new link, emailed or
+// copied. The page says what the email service did with each email, never that it was delivered.
 export function InvitationWorkspace({ records, inviteRequest = 0 }: {
   records: ReturnType<typeof useInvitationRecords>
   /** Increments each time the Overview asks to invite a member. */
   inviteRequest?: number
 }) {
-  const { invitations, setInvitations, loading, loadFailed, fetchInvitations, pendingCount } = records
+  const { invitations, setInvitations, emailAllowance, setEmailAllowance, loading, loadFailed, fetchInvitations, pendingCount } = records
   const { showToast } = useToast()
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<ReadonlySet<InvitationStatus>>(new Set())
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [inviting, setInviting] = useState(false)
-  const [newLink, setNewLink] = useState<{ email: string; url: string } | null>(null)
+  const [newLink, setNewLink] = useState<IssuedLink | null>(null)
+  const [renewTarget, setRenewTarget] = useState<{ invitation: Invitation; email: boolean } | null>(null)
+  const renewTrigger = useRef<HTMLElement | null>(null)
   const [revokeTarget, setRevokeTarget] = useState<Invitation | null>(null)
   const [revoking, setRevoking] = useState(false)
   const [revokeError, setRevokeError] = useState('')
@@ -158,7 +185,10 @@ export function InvitationWorkspace({ records, inviteRequest = 0 }: {
   return (
     <div className="invitation-directory">
       <div className="invitation-directory-head">
-        <p className="invitation-directory-intro">Each invitation is a single-use signup link for one email address.</p>
+        <div className="invitation-directory-intro">
+          <p>Each invitation is a single-use signup link for one email address.</p>
+          {allowanceLabel(emailAllowance) && <p className="invitation-allowance">{allowanceLabel(emailAllowance)}</p>}
+        </div>
         <Button ref={inviteButton} type="button" onClick={() => setInviting(true)}><Plus aria-hidden="true" />Invite member</Button>
       </div>
       {newLink && <SignupLinkPanel link={newLink} onDismiss={() => { setNewLink(null); inviteButton.current?.focus() }} />}
@@ -203,6 +233,11 @@ export function InvitationWorkspace({ records, inviteRequest = 0 }: {
                           <Stamp label="Created" value={invitation.created_at} />
                           <Stamp label={invitation.status === 'expired' ? 'Expired' : 'Expires'} value={invitation.expires_at} />
                         </span>
+                        {invitation.last_email && (
+                          <span className="invitation-row-email">
+                            <Stamp label={lastEmailLabel(invitation.last_email) ?? ''} value={invitation.last_email.requested_at} />
+                          </span>
+                        )}
                         {invitation.note && <span className="invitation-row-note">{invitation.note}</span>}
                       </>
                     )}
@@ -215,7 +250,7 @@ export function InvitationWorkspace({ records, inviteRequest = 0 }: {
                           <ChevronDown aria-hidden="true" className={expanded ? 'rotate-180' : undefined} />
                         </Button>
                         {/* Rows without the menu keep its space so the Legacy identities buttons line up. */}
-                        {invitation.status === 'pending' ? (
+                        {renewable(invitation.status) ? (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <IconButton type="button" variant="outline" label={`More actions for the invitation to ${invitation.email}`}
@@ -224,6 +259,18 @@ export function InvitationWorkspace({ records, inviteRequest = 0 }: {
                               </IconButton>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
+                              <DropdownMenuItem onSelect={() => {
+                                renewTrigger.current = document.querySelector<HTMLElement>(`[data-invitation-actions="${invitation.id}"]`)
+                                setRenewTarget({ invitation, email: true })
+                              }}>
+                                <Send aria-hidden="true" />Email a new link…
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => {
+                                renewTrigger.current = document.querySelector<HTMLElement>(`[data-invitation-actions="${invitation.id}"]`)
+                                setRenewTarget({ invitation, email: false })
+                              }}>
+                                <Link2 aria-hidden="true" />Get a new link to copy…
+                              </DropdownMenuItem>
                               <DropdownMenuItem variant="destructive" onSelect={() => {
                                 revokeTrigger.current = document.querySelector<HTMLElement>(`[data-invitation-actions="${invitation.id}"]`)
                                 setRevokeError('')
@@ -245,7 +292,11 @@ export function InvitationWorkspace({ records, inviteRequest = 0 }: {
         )}
       </div>
       <InviteDialog open={inviting} onClose={() => setInviting(false)} returnFocus={() => inviteButton.current?.focus()}
-        onCreated={(link) => { setNewLink(link); void fetchInvitations() }} />
+        allowance={emailAllowance}
+        onCreated={(link, allowance) => { setNewLink(link); if (allowance) setEmailAllowance(allowance); void fetchInvitations() }} />
+      <NewLinkDialog target={renewTarget} onClose={() => setRenewTarget(null)}
+        returnFocus={() => (renewTrigger.current?.isConnected ? renewTrigger.current : recordsSearch.current)?.focus()}
+        onIssued={(link, allowance) => { setNewLink(link); if (allowance) setEmailAllowance(allowance); void fetchInvitations() }} />
       <ConfirmDialog open={Boolean(revokeTarget)} onOpenChange={(open) => { if (!open && !revoking) setRevokeTarget(null) }}
         title="Revoke invitation?" description={<>The signup link for <strong className="[overflow-wrap:anywhere]">{revokeTarget?.email}</strong> will stop working.</>}
         confirmLabel="Revoke invitation" loadingLabel="Revoking…" loading={revoking} error={revokeError} onConfirm={revokeInvitation}
@@ -259,7 +310,19 @@ export function InvitationWorkspace({ records, inviteRequest = 0 }: {
   )
 }
 
-function SignupLinkPanel({ link, onDismiss }: { link: { email: string; url: string }; onDismiss?: () => void }) {
+/** What happened to the email, above the link. The link itself is always there to copy (D-2, D-9). */
+function EmailOutcome({ outcome }: { outcome: EmailOutcomeMessage }) {
+  return (
+    <Alert tone={outcome.tone === 'success' ? 'success' : outcome.tone === 'warning' ? 'warning' : 'info'}>
+      <div className="min-w-0">
+        <p className="font-bold">{outcome.title}</p>
+        <p className="[overflow-wrap:anywhere]">{outcome.detail}</p>
+      </div>
+    </Alert>
+  )
+}
+
+function SignupLinkPanel({ link, onDismiss }: { link: IssuedLink; onDismiss?: () => void }) {
   const { showToast } = useToast()
   const [copied, setCopied] = useState(false)
   async function copyLink() {
@@ -277,7 +340,9 @@ function SignupLinkPanel({ link, onDismiss }: { link: { email: string; url: stri
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="font-bold">Invitation ready</p>
-            <p className="[overflow-wrap:anywhere]">Copy the link now and share it with {link.email}. It is shown only until you dismiss it.</p>
+            <p className="[overflow-wrap:anywhere]">
+              {link.outcome ? `${link.outcome.title}. ${link.outcome.detail}` : `Copy the link now and share it with ${link.email}.`} The link is shown only until you dismiss it.
+            </p>
           </div>
           {onDismiss && <IconButton type="button" size="icon-sm" label="Dismiss signup link" onClick={onDismiss}><X aria-hidden="true" /></IconButton>}
         </div>
@@ -296,22 +361,25 @@ function SignupLinkPanel({ link, onDismiss }: { link: { email: string; url: stri
   )
 }
 
-function InviteDialog({ open, onClose, onCreated, returnFocus }: {
+function InviteDialog({ open, onClose, onCreated, returnFocus, allowance }: {
   open: boolean
   onClose: () => void
-  onCreated: (link: { email: string; url: string }) => void
+  onCreated: (link: IssuedLink, allowance: EmailAllowance | null) => void
   returnFocus: () => void
+  allowance: EmailAllowance | null
 }) {
   const [email, setEmail] = useState('')
   const [note, setNote] = useState('')
+  const [validity, setValidity] = useState(DEFAULT_INVITATION_VALIDITY)
+  const [sendEmail, setSendEmail] = useState(true)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
-  const [created, setCreated] = useState<{ email: string; url: string } | null>(null)
+  const [created, setCreated] = useState<IssuedLink | null>(null)
   const [discardOpen, setDiscardOpen] = useState(false)
   const emailRef = useRef<HTMLInputElement>(null)
   const dirty = !created && Boolean(email.trim() || note.trim())
 
-  const close = () => { setEmail(''); setNote(''); setError(''); setCreated(null); setDiscardOpen(false); onClose() }
+  const close = () => { setEmail(''); setNote(''); setValidity(DEFAULT_INVITATION_VALIDITY); setSendEmail(true); setError(''); setCreated(null); setDiscardOpen(false); onClose() }
   const requestClose = () => {
     if (creating) return
     if (dirty) setDiscardOpen(true)
@@ -326,22 +394,24 @@ function InviteDialog({ open, onClose, onCreated, returnFocus }: {
       const response = await fetch('/api/invitations/admin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), note: note.trim() || undefined }),
+        body: JSON.stringify({ email: email.trim(), note: note.trim() || undefined, expiresInDays: validity, sendEmail }),
       })
       const data = await response.json().catch(() => ({}))
       if (!response.ok) {
-        setError(data.error || 'Could not create the invitation. Try again.')
+        setError(response.status === 409
+          ? 'This address already has an open invitation. Find it in the list and choose Email a new link or Get a new link to copy.'
+          : data.error || 'Could not create the invitation. Try again.')
         return
       }
-      const link = { email: data.invitation.email, url: window.location.origin + data.signupUrl }
+      const link = issuedLink(data, email.trim())
       setCreated(link)
-      onCreated(link)
+      onCreated(link, data.emailAllowance ?? null)
     } catch {
       setError('Check your connection and try again.')
     } finally {
       setCreating(false)
     }
-  }, [creating, email, note, onCreated])
+  }, [creating, email, note, validity, sendEmail, onCreated])
 
   return (
     <>
@@ -353,11 +423,14 @@ function InviteDialog({ open, onClose, onCreated, returnFocus }: {
           onInteractOutside={(event) => { if (dirty) { event.preventDefault(); setDiscardOpen(true) } }}>
           <DialogHeader>
             <DialogTitle>{created ? 'Invitation ready' : 'Invite a member'}</DialogTitle>
-            <DialogDescription>{created ? `Share this single-use signup link with ${created.email}.` : 'Create a single-use signup link for their email address.'}</DialogDescription>
+            <DialogDescription>{created ? `The single-use signup link for ${created.email} is below.` : 'Create a single-use signup link for their email address.'}</DialogDescription>
           </DialogHeader>
           {created ? (
             <>
-              <DialogBody><SignupLinkPanel link={created} /></DialogBody>
+              <DialogBody>
+                {created.outcome && <EmailOutcome outcome={created.outcome} />}
+                <SignupLinkPanel link={created} />
+              </DialogBody>
               <DialogFooter><Button type="button" onClick={close}>Done</Button></DialogFooter>
             </>
           ) : (
@@ -367,9 +440,12 @@ function InviteDialog({ open, onClose, onCreated, returnFocus }: {
                   <Input ref={emailRef} type="email" name="email" autoComplete="off" required maxLength={254}
                     value={email} onChange={(event) => setEmail(event.target.value)} />
                 </Field>
-                <Field label="Note (optional)">
+                <Field label="Private note (optional)" description="Only administrators see this. It is never included in the email.">
                   <Input name="note" maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} />
                 </Field>
+                <ValidityField value={validity} onChange={setValidity} />
+                <CheckboxField name="sendEmail" label="Email the invitation" checked={sendEmail} onChange={(event) => setSendEmail(event.target.checked)}
+                  description={emailHint(allowance)} />
               </DialogBody>
               <DialogFooter error={error}>
                 <Button type="button" variant="outline" disabled={creating} onClick={requestClose}>Cancel</Button>
@@ -381,5 +457,94 @@ function InviteDialog({ open, onClose, onCreated, returnFocus }: {
       </Dialog>
       <DiscardConfirmDialog open={discardOpen} onOpenChange={setDiscardOpen} subject="item" extra="The invitation was not created." onDiscard={close} />
     </>
+  )
+}
+
+function emailHint(allowance: EmailAllowance | null): string {
+  if (allowance && !allowance.configured) return "Invitation emails aren't set up for this site. You'll get a link to copy."
+  if (allowance && allowance.remaining === 0) return "Today's invitation email limit is reached. You'll get a link to copy."
+  return 'Sends the signup link to this address from no-reply@edmadoptionclinic.org. You can still copy the link.'
+}
+
+function ValidityField({ value, onChange }: { value: number; onChange: (days: number) => void }) {
+  return (
+    <Field label="Link valid for">
+      <NativeSelect name="expiresInDays" value={value} onChange={(event) => onChange(Number(event.target.value))}>
+        {INVITATION_VALIDITY_DAYS.map((days) => <option key={days} value={days}>{validityLabel(days)}</option>)}
+      </NativeSelect>
+    </Field>
+  )
+}
+
+/** B-122 (D-4): a new link for a pending or expired invitation, emailed or to copy. The previous link stops working at once. */
+function NewLinkDialog({ target, onClose, onIssued, returnFocus }: {
+  target: { invitation: Invitation; email: boolean } | null
+  onClose: () => void
+  onIssued: (link: IssuedLink, allowance: EmailAllowance | null) => void
+  returnFocus: () => void
+}) {
+  const [validity, setValidity] = useState(DEFAULT_INVITATION_VALIDITY)
+  const [working, setWorking] = useState(false)
+  const [error, setError] = useState('')
+  const [issued, setIssued] = useState<IssuedLink | null>(null)
+  const invitation = target?.invitation
+  const emailIt = target?.email ?? true
+
+  const close = () => { if (working) return; setValidity(DEFAULT_INVITATION_VALIDITY); setError(''); setIssued(null); onClose() }
+
+  async function issue() {
+    if (!invitation || working) return
+    setWorking(true)
+    setError('')
+    try {
+      const response = await fetch(`/api/invitations/admin/${invitation.id}/link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expiresInDays: validity, sendEmail: emailIt }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        setError(data.error || 'Could not create a new link. Try again.')
+        return
+      }
+      const link = issuedLink(data, invitation.email)
+      setIssued(link)
+      onIssued(link, data.emailAllowance ?? null)
+    } catch {
+      setError('Check your connection and try again.')
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  return (
+    <Dialog open={Boolean(target)} onOpenChange={(next) => { if (!next) close() }}>
+      <DialogContent size="form" busy={working} onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus() }}>
+        <DialogHeader>
+          <DialogTitle>{issued ? 'New link ready' : emailIt ? 'Email a new link?' : 'Get a new link?'}</DialogTitle>
+          <DialogDescription className="[overflow-wrap:anywhere]">
+            {issued ? `The previous link for ${issued.email} no longer works.`
+              : `${emailIt ? `A new signup link will be emailed to ${invitation?.email}.` : `A new signup link for ${invitation?.email} will be shown here to copy. Nothing is emailed.`} The current link stops working right away. The note and legacy identities stay with the invitation.`}
+          </DialogDescription>
+        </DialogHeader>
+        {issued ? (
+          <>
+            <DialogBody>
+              {issued.outcome && <EmailOutcome outcome={issued.outcome} />}
+              <SignupLinkPanel link={issued} />
+            </DialogBody>
+            <DialogFooter><Button type="button" onClick={close}>Done</Button></DialogFooter>
+          </>
+        ) : (
+          <form onSubmit={(event) => { event.preventDefault(); void issue() }}>
+            <DialogBody><ValidityField value={validity} onChange={setValidity} /></DialogBody>
+            <DialogFooter error={error}>
+              <Button type="button" variant="outline" disabled={working} onClick={close}>Cancel</Button>
+              <Button type="submit" loading={working}>{working ? 'Creating…' : emailIt ? 'Email new link' : 'Create new link'}</Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }

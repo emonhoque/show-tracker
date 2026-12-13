@@ -39,3 +39,6 @@
   }
 }
 .invitation-action-spacer { flex: none; width: var(--action-control-size); }
+/* B-122: the daily email allowance and each invitation's latest email. */
+.invitation-allowance { margin-top: 2px; font-size: 0.8125rem; }
+.invitation-row-email { display: block; margin-top: 2px; font-size: 0.8125rem; color: var(--muted-foreground); }

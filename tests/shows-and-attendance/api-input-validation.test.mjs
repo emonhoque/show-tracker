@@ -34,7 +34,7 @@ registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
       'server-only': '',
-      '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.g29.session',
+      '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.g29.session; export const createSupabaseServerClient = async () => globalThis.g29.session?.supabase',
       '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => globalThis.g29.admin',
       '@/lib/discord': 'export const discordService = {}; export const ShowData = undefined',
       '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => []',
