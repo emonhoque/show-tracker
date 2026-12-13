@@ -62,6 +62,17 @@ function previewBadges(badges: readonly StoryBadge[]): StoryBadge[] {
 }
 
 const MONTH_LABELS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']
+/**
+ * " · tied with December" (or "December and March"), naming up to two other months on the same count; more are
+ * counted. The earliest month stays the one named first (DEC-150, MAINT-14 §5.2); FC-048 (QA-008) names the others.
+ */
+function monthTie(busiest: NonNullable<StoryRecap['busiestMonth']>, count: (n: number, word: string) => string) {
+  if (busiest.tiedWith <= 0) return ''
+  const names = busiest.tiedMonths
+  if (names.length === busiest.tiedWith && names.length <= 2) return ` · tied with ${names.join(' and ')}`
+  return ` · tied with ${count(busiest.tiedWith, 'other month')}`
+}
+
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 const isAward = (item: unknown): item is Award => Boolean(item && typeof item === 'object' && 'scopeYear' in item)
@@ -150,7 +161,10 @@ export function toStoryRecap(
       avgPerMonth: 0,
       monthlyCounts: [],
       busiestMonth: me.busiestMonth
-        ? { month: `${MONTH_NAMES[me.busiestMonth.monthIndex]} ${me.busiestMonth.year}`, count: me.busiestMonth.count, tiedWith: me.busiestMonth.ties.length }
+        ? {
+            month: `${MONTH_NAMES[me.busiestMonth.monthIndex]} ${me.busiestMonth.year}`, count: me.busiestMonth.count,
+            tiedWith: me.busiestMonth.ties.length, tiedMonths: me.busiestMonth.ties.map((tie) => `${MONTH_NAMES[tie.monthIndex]} ${tie.year}`),
+          }
         : null,
       badges: collection.items,
       firstShow: me.firstShow
@@ -179,7 +193,10 @@ export function toStoryRecap(
     avgPerMonth: me.avgPerMonth,
     monthlyCounts: me.monthlyCounts,
     busiestMonth: me.busiestMonth
-      ? { month: me.busiestMonth.month, count: me.busiestMonth.count, tiedWith: me.busiestMonth.tiedWith }
+      ? {
+          month: me.busiestMonth.month, count: me.busiestMonth.count, tiedWith: me.busiestMonth.tiedWith,
+          tiedMonths: me.monthlyCounts.flatMap((count, index) => count === me.busiestMonth!.count && index !== me.busiestMonth!.monthIndex ? [MONTH_NAMES[index]] : []),
+        }
       : null,
     // Badges that describe spending never reach a story slide, even the member's own (DEC-143, B-59, M12-D4).
     badges: simpleBadges.filter((badge) => !FINANCIAL_KEYS.has(badge.key.split('|')[0])).map(toStoryBadge),
@@ -248,7 +265,7 @@ function buildLifetimeSlides(recap: StoryRecap): StorySlide[] {
   }
 
   if (recap.totalShows > 1 && recap.busiestMonth && recap.busiestMonth.count > 1) {
-    const tied = recap.busiestMonth.tiedWith > 0 ? ` · tied with ${countWord(recap.busiestMonth.tiedWith, 'other month')}` : ''
+    const tied = monthTie(recap.busiestMonth, countWord)
     slides.push({
       id: 'busiest-month', kind: 'stat', tone: tone(), icon: 'calendar',
       title: 'Busiest month', headline: recap.busiestMonth.month,
@@ -393,7 +410,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
 
   if (recap.busiestMonth) {
     const busiest = getBusiestMonthCopy(recap.busiestMonth.month, recap.busiestMonth.count)
-    const tied = recap.busiestMonth.tiedWith > 0 ? ` · tied with ${plural(recap.busiestMonth.tiedWith, 'other month')}` : ''
+    const tied = monthTie(recap.busiestMonth, plural)
     slides.push({
       id: 'busiest-month', kind: 'stat', tone: tone(), icon: 'flame',
       title: busiest.title, headline: busiest.headline,
@@ -403,7 +420,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
   }
 
   if (recap.monthlyCounts.some((count) => count > 0)) {
-    const chart = getMonthlyChartCopy(recap.monthlyCounts.slice(0, recap.monthsCovered), recap.busiestMonth?.month ?? '')
+    const chart = getMonthlyChartCopy(recap.monthlyCounts.slice(0, recap.monthsCovered), recap.busiestMonth?.month ?? '', recap.busiestMonth?.tiedMonths ?? [])
     slides.push({
       id: 'monthly-trend', kind: 'chart', tone: tone(), durationMs: 8000,
       title: chart.title, subtext: chart.subtext,
@@ -490,7 +507,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
     ...(recap.rank ? [{ label: 'Rank', value: `${recap.rank.tiedWith > 0 ? 'Tied ' : ''}${ordinal(recap.rank.position)}` }] : []),
     ...(leadArtist ? [{ label: 'Most seen', value: leadArtist.name }] : []),
     ...(recap.topVenue ? [{ label: 'Top venue', value: recap.topVenue.name }] : []),
-    ...(recap.busiestMonth ? [{ label: 'Busiest month', value: recap.busiestMonth.month }] : []),
+    ...(recap.busiestMonth ? [{ label: 'Busiest month', value: `${recap.busiestMonth.month}${recap.busiestMonth.tiedWith > 0 ? ' (tied)' : ''}` }] : []),
   ]
   slides.push({
     id: 'outro', kind: 'outro', tone: tone(), durationMs: 10000,

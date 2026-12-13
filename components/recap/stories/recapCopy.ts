@@ -170,7 +170,9 @@ export function getRankingCopy(
 
 export function getMonthlyChartCopy(
   monthlyCounts: readonly number[],
-  busiestMonth: string
+  busiestMonth: string,
+  /** The other months on the busiest month's count (FC-048, QA-008). */
+  tiedMonths: readonly string[] = []
 ): { title: string; subtext: string } {
   const title = 'Your year in shows'
   
@@ -181,8 +183,8 @@ export function getMonthlyChartCopy(
     ? nonZeroValues.reduce((a, b) => a + b, 0) / nonZeroValues.length 
     : 0
   
-  // Check if one month dominates (more than 2x the average)
-  const dominantMonth = maxValue > avgValue * 2 && maxValue >= 3
+  // Check if one month (or two tied months) dominates (more than 2x the average). A tie is never credited to one month.
+  const dominantMonth = maxValue > avgValue * 2 && maxValue >= 3 && tiedMonths.length <= 1
   
   // Check if spread evenly (standard deviation is low)
   const variance = nonZeroValues.length > 0
@@ -193,7 +195,7 @@ export function getMonthlyChartCopy(
   
   let subtext: string
   if (dominantMonth) {
-    subtext = `${busiestMonth} carried the year`
+    subtext = tiedMonths.length ? `${busiestMonth} and ${tiedMonths[0]} carried the year` : `${busiestMonth} carried the year`
   } else if (isEvenlySpread) {
     subtext = 'Pretty consistent all year'
   } else {
@@ -307,7 +309,7 @@ export function generateCopySummary(recap: StoryRecap): string {
   if (recap.uniqueVenues > 0) lines.push(`Venues: ${recap.uniqueVenues}`)
   const artist = recap.topArtists[0]
   if (artist) lines.push(`Most seen artist: ${artist.name}${times(artist.count, 'show', artist.tied)}`)
-  if (recap.busiestMonth) lines.push(`Busiest month: ${recap.busiestMonth.month}`)
+  if (recap.busiestMonth) lines.push(`Busiest month: ${recap.busiestMonth.month}${recap.busiestMonth.tiedWith > 0 ? ' (tied)' : ''}`)
   if (recap.topVenue) lines.push(`Top venue: ${recap.topVenue.name}${times(recap.topVenue.count, 'visit', recap.topVenue.tiedWith > 0)}`)
   if (recap.rank) lines.push(`Ranked ${ordinal(recap.rank.position)}${recap.rank.tiedWith > 0 ? ' (tied)' : ''} out of ${recap.rank.total} attendees`)
   return lines.join('\n')
