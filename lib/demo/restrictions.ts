@@ -1,4 +1,3 @@
-import 'server-only'
 // Demo Mode only (TD-01b): operations the public demo deliberately does not perform, refused on the server with a
 // message the application shows as it is. Outside Demo Mode every check returns null and the route continues unchanged.
 import { NextResponse } from 'next/server'
@@ -13,4 +12,20 @@ export const DEMO_RESTRICTIONS = {
 export function demoRestriction(operation: keyof typeof DEMO_RESTRICTIONS): NextResponse | null {
   if (!isDemoMode()) return null
   return NextResponse.json({ error: DEMO_RESTRICTIONS[operation], demo: true }, { status: 403, headers: { 'Cache-Control': 'private, no-store' } })
+}
+
+/** The demo's own synthetic posters (public/demo-art), the only images the demo's image proxy hands out. */
+const DEMO_ARTWORK_PATH = /^\/demo-art\/p\d{2}\.png$/
+
+/**
+ * The image proxy in Demo Mode: Recap artwork loads flyers through it, and the demo's flyers are its own static
+ * posters, so those are redirected to the same-origin file; anything else is refused and nothing is fetched from
+ * outside. Null outside Demo Mode.
+ */
+export function demoImageProxy(url: string | null): NextResponse | null {
+  if (!isDemoMode()) return null
+  if (url && DEMO_ARTWORK_PATH.test(url)) {
+    return new NextResponse(null, { status: 307, headers: { Location: url, 'Cache-Control': 'private, max-age=3600' } })
+  }
+  return demoRestriction('imageProxy')
 }

@@ -8,37 +8,63 @@
 // Usage: node demo/build-snapshot.mjs [--today YYYY-MM-DD]
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { awardBadges } from './award-badges.mjs'
 import { buildDemoDatabase } from './database.mjs'
 
-const todayArg = process.argv.indexOf('--today')
-const today = todayArg !== -1 ? process.argv[todayArg + 1] : undefined
+/** Builds the snapshot and schema cache into `outDir` (default demo/.build). Returns the written metadata. */
+export async function buildSnapshot({ today, outDir } = {}) {
+  const started = performance.now()
+  const { db, migrations, migrationsSha256, anchorDay, referenceDay, introspection, root: ROOT, buildStartedAt } = await buildDemoDatabase({ today })
+  const OUT = outDir ?? join(ROOT, 'demo/.build')
+  const counts = (await db.query(`select (select count(*) from public.shows)::int shows, (select count(*) from public.rsvps)::int rsvps,
+    (select count(*) from auth.users)::int users, (select count(*) from demo.changes)::int pending`)).rows[0]
+  if (counts.pending !== 0) throw new Error('Demo snapshot: the capture table must start empty')
 
-const started = performance.now()
-const { db, migrations, migrationsSha256, anchorDay, referenceDay, introspection, root: ROOT } = await buildDemoDatabase({ today })
-const OUT = join(ROOT, 'demo/.build')
-const counts = (await db.query(`select (select count(*) from public.shows)::int shows, (select count(*) from public.rsvps)::int rsvps,
-  (select count(*) from auth.users)::int users, (select count(*) from demo.changes)::int pending`)).rows[0]
-if (counts.pending !== 0) throw new Error('Demo snapshot: the capture table must start empty')
+  mkdirSync(OUT, { recursive: true })
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+  const meta = {
+    format: 1,
+    appVersion: pkg.version,
+    builtAt: new Date().toISOString(),
+    anchorDay,
+    referenceDay,
+    migrations,
+    migrationsSha256,
+    snapshotSha256: '',
+    counts: { ...counts, badges: 0 },
+    ...introspection,
+  }
+  let dump
+  const write = async () => {
+    await db.exec('vacuum')
+    dump = Buffer.from(await (await db.dumpDataDir('gzip')).arrayBuffer())
+    meta.snapshotSha256 = createHash('sha256').update(dump).digest('hex')
+    writeFileSync(join(OUT, 'snapshot.tgz'), dump)
+    writeFileSync(join(OUT, 'schema.json'), JSON.stringify(meta))
+  }
+  await write()
 
-await db.exec('vacuum')
-const dump = Buffer.from(await (await db.dumpDataDir('gzip')).arrayBuffer())
-await db.close()
+  // Members' badges, awarded by the application's own backfill through the demo engine (demo/award-badges.mjs), which
+  // reads the snapshot just written; the result is then made part of the final snapshot.
+  if (basename(OUT) === '.build' && basename(dirname(OUT)) === 'demo') {
+    const awarded = await awardBadges(db, ROOT, dirname(dirname(OUT)))
+    if (awarded) {
+      if ((await db.query('select count(*)::int n from demo.changes')).rows[0].n !== 0) throw new Error('Demo snapshot: badge awards left captured changes')
+      meta.counts.badges = awarded.awards
+    }
+  }
+  // Clock-stamped rows move to the anchor day (demo.settle_build_time), so the weekly shift never dates them ahead.
+  await db.query(`select demo.settle_build_time($1, clock_timestamp(), ($2::date)::timestamp at time zone 'America/New_York')`, [buildStartedAt, anchorDay])
+  await write()
+  await db.close()
 
-mkdirSync(OUT, { recursive: true })
-writeFileSync(join(OUT, 'snapshot.tgz'), dump)
-const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
-const meta = {
-  format: 1,
-  appVersion: pkg.version,
-  builtAt: new Date().toISOString(),
-  anchorDay,
-  referenceDay,
-  migrations,
-  migrationsSha256,
-  snapshotSha256: createHash('sha256').update(dump).digest('hex'),
-  counts,
-  ...introspection,
+  return { ...meta, snapshotBytes: dump.length, elapsedMs: Math.round(performance.now() - started) }
 }
-writeFileSync(join(OUT, 'schema.json'), JSON.stringify(meta))
-console.log(`Demo snapshot: ${migrations.length} migrations, ${counts.users} accounts, ${counts.shows} shows, ${counts.rsvps} RSVPs; anchor ${anchorDay}; ${(dump.length / 1e6).toFixed(1)} MB; ${Math.round(performance.now() - started)} ms`)
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const todayArg = process.argv.indexOf('--today')
+  const meta = await buildSnapshot({ today: todayArg !== -1 ? process.argv[todayArg + 1] : undefined })
+  console.log(`Demo snapshot: ${meta.migrations.length} migrations, ${meta.counts.users} accounts, ${meta.counts.shows} shows, ${meta.counts.rsvps} RSVPs, ${meta.counts.badges} badges; anchor ${meta.anchorDay}; ${(meta.snapshotBytes / 1e6).toFixed(1)} MB; ${meta.elapsedMs} ms`)
+}

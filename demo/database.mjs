@@ -90,6 +90,31 @@ export const SHIFT_SQL = `
     perform set_config('session_replication_role', 'origin', true);
   end $$;
   revoke all on function demo.shift_dates(integer) from public;
+
+  -- Values the database stamped with the clock while the snapshot was built (audit events, invitations, job checks,
+  -- account creation) move to the start of the anchor day, keeping their order: the weekly shift then never carries them
+  -- past "now". Seeded dates are whole minutes relative to the reference day and never fall inside the build window.
+  create function demo.settle_build_time(p_from timestamptz, p_to timestamptz, p_base timestamptz) returns void
+  language plpgsql set search_path = '' as $$
+  declare r record;
+  begin
+    perform set_config('session_replication_role', 'replica', true);
+    for r in
+      select n.nspname, c.relname, a.attname
+      from pg_attribute a
+      join pg_class c on c.oid = a.attrelid
+      join pg_namespace n on n.oid = c.relnamespace
+      join pg_type t on t.oid = a.atttypid
+      where c.relkind = 'r' and a.attnum > 0 and not a.attisdropped and a.attgenerated = ''
+        and t.typname = 'timestamptz'
+        and (n.nspname in ('public', 'private') or (n.nspname = 'auth' and c.relname = 'users'))
+    loop
+      execute format('update %I.%I set %I = $3 + (%I - $1) where %I between $1 and $2', r.nspname, r.relname, r.attname, r.attname, r.attname)
+        using p_from, p_to, p_base;
+    end loop;
+    perform set_config('session_replication_role', 'origin', true);
+  end $$;
+  revoke all on function demo.settle_build_time(timestamptz, timestamptz, timestamptz) from public;
 `
 
 /** The schema cache (lib/demo/postgrest.ts SchemaCache) and journal metadata, as one jsonb value. */
@@ -182,6 +207,7 @@ export async function buildDemoDatabase({ today } = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('today must be YYYY-MM-DD')
 
   const db = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+  const buildStartedAt = (await db.query('select clock_timestamp() as t')).rows[0].t
   await db.exec(FIXTURE_SQL)
   const migrationsDir = path.join(root, 'supabase/migrations')
   const migrations = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()
@@ -198,5 +224,5 @@ export async function buildDemoDatabase({ today } = {}) {
   if (shiftDays) await db.query('select demo.shift_dates($1)', [shiftDays])
   const anchorDay = new Date(Date.parse(`${seed.REFERENCE_DAY}T12:00:00Z`) + shiftDays * 86400000).toISOString().slice(0, 10)
   const introspection = (await db.query(INTROSPECT_SQL)).rows[0].schema
-  return { db, migrations, migrationsSha256: fingerprint.digest('hex'), anchorDay, referenceDay: seed.REFERENCE_DAY, introspection, root }
+  return { db, migrations, migrationsSha256: fingerprint.digest('hex'), anchorDay, referenceDay: seed.REFERENCE_DAY, introspection, root, buildStartedAt }
 }

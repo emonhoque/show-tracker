@@ -2,6 +2,8 @@
 // sign-in for both roles, writes through the application's own API routes, persistence across reloads and role
 // switches, isolation between independent visitors, tampered and revoked cookies, reset, refused operations and direct
 // API probes. Exits non-zero on any failed check. Optional --shots <dir> saves screenshots of the main screens.
+// Optional --second <base> names another server process of the same build (another port): one visit then alternates
+// between the two, proving that no visitor state lives in a process (as on Vercel, where requests reach any instance).
 //
 // Requires Playwright Core and a Chromium build, which are not project dependencies:
 //   DEMO_PLAYWRIGHT=file:///…/playwright-core/index.mjs  CHROMIUM_PATH=…/chrome.exe  node demo/verify.mjs [base] [--shots dir]
@@ -11,8 +13,11 @@ import { mkdirSync } from 'node:fs'
 const args = process.argv.slice(2)
 const shotsAt = args.indexOf('--shots')
 const shots = shotsAt !== -1 ? args.splice(shotsAt, 2)[1] : null
+const secondAt = args.indexOf('--second')
+const second = secondAt !== -1 ? args.splice(secondAt, 2)[1].replace(/\/$/, '') : null
 const base = (args[0] ?? 'http://localhost:3311').replace(/\/$/, '')
 if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(base)) throw new Error('verify.mjs only targets a local demo (http://localhost or 127.0.0.1)')
+if (second && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(second)) throw new Error('--second must also be a local demo')
 if (shots) mkdirSync(shots, { recursive: true })
 
 const { chromium } = await import(process.env.DEMO_PLAYWRIGHT ?? 'playwright-core')
@@ -82,6 +87,17 @@ check(going(afterReload, 'jordan'), 'the RSVP survives a reload')
 const costs = await api(a.page, `/api/shows/${target.id}/costs`)
 check(JSON.stringify(costs.body).includes('verify.mjs'), 'the expense survives a reload', JSON.stringify(costs).slice(0, 200))
 
+// Another process: the same visit continues there, and a change made there comes back here.
+if (second) {
+  await a.page.goto(`${second}/`)
+  check(going(await api(a.page, `/api/rsvps/${target.id}`), 'jordan'), 'a second server process sees the visitor\'s RSVP')
+  const there = await api(a.page, `/api/shows/${target.id}/costs`, { method: 'POST', body: JSON.stringify({ category: 'parking', amount_minor: 900, note: 'second process' }) })
+  check(there.status === 200 || there.status === 201, 'the second process saves an expense', JSON.stringify(there).slice(0, 200))
+  await a.page.goto(`${base}/`)
+  const back = await api(a.page, `/api/shows/${target.id}/costs`)
+  check(JSON.stringify(back.body).includes('second process') && JSON.stringify(back.body).includes('verify.mjs'), 'the first process sees both expenses', JSON.stringify(back).slice(0, 300))
+}
+
 // Member may not change shared records it does not own: the database refuses (RLS), not only the interface.
 const venues = await api(a.page, '/api/venues?q=Harbor')
 const venueId = venues.body?.venues?.[0]?.id
@@ -97,7 +113,11 @@ check(memberAudit.status === 403 || memberAudit.status === 401, 'a member cannot
 const cron = await a.page.evaluate(async () => (await fetch('/api/cron/check-releases', { headers: { Authorization: 'Bearer anything' } })).status)
 check(cron === 401 || cron === 403, 'scheduled jobs are refused', String(cron))
 const proxy = await api(a.page, '/api/image-proxy?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fx')
-check(proxy.status === 403 && proxy.body?.demo === true, 'the image proxy is refused in the demo', JSON.stringify(proxy))
+check(proxy.status === 403 && proxy.body?.demo === true, 'the image proxy refuses outside images in the demo', JSON.stringify(proxy))
+const ownPoster = await a.page.evaluate(async () => { const r = await fetch('/api/image-proxy?url=%2Fdemo-art%2Fp01.png'); return [r.status, r.headers.get('content-type'), new URL(r.url).pathname] })
+check(ownPoster[0] === 200 && ownPoster[1] === 'image/png' && ownPoster[2] === '/demo-art/p01.png', 'the image proxy hands out the demo\'s own posters (Recap artwork)', JSON.stringify(ownPoster))
+const sneaky = await api(a.page, '/api/image-proxy?url=%2Fdemo-art%2F..%2Fapi%2Fprofile')
+check(sneaky.status === 403, 'the image proxy refuses any other local path', JSON.stringify(sneaky))
 const upload = await a.page.evaluate(async () => (await fetch('/api/upload-poster', { method: 'POST', body: new FormData() })).status)
 check(upload === 403, 'uploads are refused in the demo', String(upload))
 const signup = await a.context.request.post(`${base}/auth/demo`, { form: { role: 'superuser' }, headers: { Origin: base } })
@@ -137,11 +157,14 @@ check(!JSON.stringify(bVenue.body).includes('1 Verification Way'), 'another visi
 await shot(b.page, 'member-home-mobile')
 
 // Tampering: visitor A's change journal does not work in visitor B's browser (bound to A's workspace and signed).
+const bJournal = (await b.context.cookies()).filter((c) => c.name.startsWith('st-demo-changes'))
 const aJournal = (await a.context.cookies()).filter((c) => c.name.startsWith('st-demo-changes'))
 check(aJournal.length > 0, 'visitor A has a change journal')
 await b.context.addCookies(aJournal)
 const bAfterSteal = await api(b.page, `/api/rsvps/${target.id}`)
 check(!going(bAfterSteal, 'jordan'), 'a journal copied from another visitor is ignored')
+await b.context.clearCookies({ name: /^st-demo-changes/ })
+await b.context.addCookies(bJournal)
 const forged = aJournal.map((c) => ({ ...c, value: c.value.slice(0, -4) + (c.value.endsWith('AAAA') ? 'BBBB' : 'AAAA') }))
 await a.context.addCookies(forged)
 const aForged = await api(a.page, `/api/rsvps/${target.id}`)
@@ -151,7 +174,8 @@ check(going(await api(a.page, `/api/rsvps/${target.id}`), 'jordan'), 'the genuin
 
 // --- Reset affects only visitor A -----------------------------------------------------------------------------------
 await b.page.reload()
-await api(b.page, '/api/rsvp', { method: 'POST', body: JSON.stringify({ show_id: target.id, status: 'maybe' }) })
+const bWrite = await api(b.page, '/api/rsvp', { method: 'POST', body: JSON.stringify({ show_id: target.id, status: 'maybe' }) })
+check(bWrite.status === 200, 'visitor B saves their own RSVP', JSON.stringify(bWrite).slice(0, 200))
 await a.page.goto(`${base}/my-profile/settings/account`)
 await a.page.getByRole('button', { name: 'Reset demo' }).click()
 await a.page.getByRole('dialog').getByRole('button', { name: 'Reset demo' }).click()
@@ -160,7 +184,8 @@ check(await a.page.getByText('The demo was reset').isVisible(), 'reset returns t
 await signIn(a.page, 'member')
 check(!going(await api(a.page, `/api/rsvps/${target.id}`), 'jordan'), 'after reset visitor A is back to the baseline')
 const bMaybe = (await api(b.page, `/api/rsvps/${target.id}`)).body
-check(JSON.stringify(bMaybe?.maybe ?? []).includes('jordan'), 'visitor B\'s own change is untouched by A\'s reset', JSON.stringify(bMaybe).slice(0, 200))
+check(JSON.stringify(bMaybe?.maybe ?? []).includes('jordan'), 'visitor B\'s own change is untouched by A\'s reset',
+  JSON.stringify(bMaybe).slice(0, 200) + ' cookies: ' + JSON.stringify((await b.context.cookies()).map((c) => [c.name, c.domain, c.value.length])))
 
 // --- Screens --------------------------------------------------------------------------------------------------------
 if (shots) {

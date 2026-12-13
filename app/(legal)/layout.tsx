@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
 import { LegalLinks } from '@/components/LegalLinks'
 import { Button } from '@/components/ui/button'
-import { isDemoMode } from '@/lib/supabase/project-guard'
+import { DEMO_UI } from '@/lib/demo/presentation'
 import './legal.css'
 
 // The privacy policy and terms of service. Anyone can read them without signing in (LEGAL_PATHS in
@@ -21,7 +21,7 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
       <main id="main-content" tabIndex={-1}>{children}</main>
       <footer className="legal-footer">
         <LegalLinks />
-        <p>{isDemoMode() ? 'Show Tracker public demo' : 'EDM Adoption Clinic'}</p>
+        <p>{DEMO_UI ? 'Show Tracker public demo' : 'EDM Adoption Clinic'}</p>
       </footer>
     </div>
   )

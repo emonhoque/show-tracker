@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isTrustedBlobHost } from '@/lib/blob-store'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { demoRestriction } from '@/lib/demo/restrictions'
+import { demoImageProxy } from '@/lib/demo/restrictions'
 
 // P1-APP-11 / SEC-005: the proxy previously fetched any caller-supplied URL,
 // an open SSRF primitive (internal metadata endpoints, localhost services,
@@ -67,8 +67,9 @@ function validateImageUrl(raw: string): URL | null {
 }
 
 export async function GET(request: NextRequest) {
-  const restricted = demoRestriction('imageProxy') // Demo Mode (TD-01b): nothing is fetched from outside
-  if (restricted) return restricted
+  // Demo Mode (TD-01b): only the demo's own posters, by redirect; nothing is fetched from outside.
+  const demo = demoImageProxy(request.nextUrl.searchParams.get('url'))
+  if (demo) return demo
   const { user } = await getAuthenticatedUser()
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'private, no-store' } })

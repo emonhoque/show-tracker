@@ -1,0 +1,197 @@
+// Demo Mode (TD-01b) engine: the real migrations and synthetic seed in PGlite, with each visitor's changes carried only in
+// their own journal. Two separately imported copies of lib/demo/engine.ts stand in for two Vercel function instances:
+// nothing a visitor does may live in an instance, so the second instance must see exactly what the journal says and the
+// shared baseline must never change. Builds a fresh snapshot into a temporary directory (a few seconds).
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { stubResolution } from '../helpers/app/tsx-loader.mjs'
+import '../helpers/app/load-app-typescript.mjs'
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return stubResolution({ 'server-only': 'export {}' }, specifier) ?? nextResolve(specifier, context)
+  },
+})
+
+const { buildSnapshot } = await import('../../demo/build-snapshot.mjs')
+const { DEMO_ROLES } = await import('../../lib/demo/accounts.ts')
+const { emptyJournal } = await import('../../lib/demo/journal.ts')
+
+const JORDAN = DEMO_ROLES.member.id
+const AVERY = DEMO_ROLES.admin.id
+const BASE = 'https://demo.show-tracker.invalid/rest/v1/'
+
+let workDir
+let previousDir
+let instanceA
+let instanceB
+
+before(async () => {
+  workDir = mkdtempSync(join(tmpdir(), 'st-demo-engine-'))
+  await buildSnapshot({ outDir: join(workDir, 'demo', '.build') })
+  previousDir = process.cwd()
+  // The engine finds the snapshot under process.cwd()/demo/.build when it is first loaded.
+  process.chdir(workDir)
+  instanceA = await import('../../lib/demo/engine.ts?instance=a')
+  instanceB = await import('../../lib/demo/engine.ts?instance=b')
+})
+
+after(async () => {
+  await instanceA?.closeDemoDatabase()
+  await instanceB?.closeDemoDatabase()
+  if (previousDir) process.chdir(previousDir)
+  if (workDir) rmSync(workDir, { recursive: true, force: true })
+})
+
+const claimsFor = (sub) => ({ sub, role: 'authenticated', aud: 'authenticated', aal: 'aal1', amr: [{ method: 'password', timestamp: 0 }] })
+
+function rest(engine, { method = 'GET', path, body = null, as = null, journal = emptyJournal(), prefer = null }) {
+  const headers = new Headers({ accept: 'application/json' })
+  if (prefer) headers.set('prefer', prefer)
+  if (body !== null) headers.set('content-type', 'application/json')
+  return engine.executeRest({
+    method,
+    url: new URL(path, BASE),
+    headers,
+    body,
+    role: as ? 'authenticated' : 'anon',
+    claims: as ? claimsFor(as) : null,
+    journal,
+  })
+}
+
+async function bioOf(engine, journal, user = JORDAN) {
+  const { response } = await rest(engine, { path: `profiles?select=bio&id=eq.${user}`, as: user, journal })
+  assert.equal(response.status, 200)
+  const rows = await response.json()
+  assert.equal(rows.length, 1)
+  return rows[0].bio
+}
+
+test('two engine copies are separate instances that load the same baseline', async () => {
+  assert.notEqual(instanceA, instanceB)
+  assert.equal(instanceA.demoMeta().snapshotSha256, instanceB.demoMeta().snapshotSha256)
+  const a = await instanceA.warmDemoDatabase()
+  const b = await instanceB.warmDemoDatabase()
+  assert.equal(a.shows, 36)
+  assert.equal(b.shows, 36)
+  // Members' badges are awarded at build time by the app's own backfill, so a first visit writes nothing for them.
+  assert.ok(instanceA.demoMeta().counts.badges >= 50, `pre-awarded badges: ${instanceA.demoMeta().counts.badges}`)
+})
+
+test('a visitor change lives only in their journal, and any instance replays it', async () => {
+  const before = await bioOf(instanceA, emptyJournal())
+  const write = await rest(instanceA, {
+    method: 'PATCH', path: `profiles?id=eq.${JORDAN}`, body: { bio: 'Front row at every show.' }, as: JORDAN, prefer: 'return=representation',
+  })
+  assert.equal(write.response.status, 200)
+  assert.equal(write.changed, true)
+  assert.ok(write.journal.e.length >= 1)
+
+  // The same visitor's next request reaches the other instance: the journal carries the change there.
+  assert.equal(await bioOf(instanceB, write.journal), 'Front row at every show.')
+  // The baseline itself is untouched on both instances, so a second visitor (no journal) still sees the original.
+  assert.equal(await bioOf(instanceA, emptyJournal()), before)
+  assert.equal(await bioOf(instanceB, emptyJournal()), before)
+})
+
+test('row level security still applies: a member cannot change someone else, and nothing is journalled', async () => {
+  const before = await bioOf(instanceA, emptyJournal(), AVERY)
+  const attempt = await rest(instanceA, {
+    method: 'PATCH', path: `profiles?id=eq.${AVERY}`, body: { bio: 'hijacked' }, as: JORDAN, prefer: 'return=representation',
+  })
+  // A statement-level trigger still bumps private.badge_input_epoch (as it does in production); no profile row changes.
+  assert.deepEqual(attempt.journal.e.filter((entry) => entry.t === 'public.profiles'), [])
+  assert.deepEqual(await attempt.response.json(), [])
+  assert.equal(await bioOf(instanceB, emptyJournal(), AVERY), before)
+
+  // Deleting a venue is administrator-only in production RLS, and stays that way here.
+  const venues = await (await rest(instanceA, { path: 'venues?select=id&limit=1', as: JORDAN })).response.json()
+  const del = await rest(instanceA, { method: 'DELETE', path: `venues?id=eq.${venues[0].id}`, as: JORDAN })
+  assert.deepEqual(del.journal.e.filter((entry) => entry.t === 'public.venues'), [])
+  const still = await (await rest(instanceB, { path: `venues?select=id&id=eq.${venues[0].id}`, as: JORDAN })).response.json()
+  assert.equal(still.length, 1)
+})
+
+test('signed-out requests get nothing private and cannot write', async () => {
+  const profiles = await rest(instanceA, { path: 'profiles?select=id' })
+  if (profiles.response.status === 200) assert.deepEqual(await profiles.response.json(), [])
+  else assert.ok([401, 403].includes(profiles.response.status))
+  const write = await rest(instanceA, { method: 'PATCH', path: `profiles?id=eq.${JORDAN}`, body: { bio: 'anon' } })
+  assert.equal(write.changed, false)
+  assert.equal(await bioOf(instanceA, emptyJournal()) === 'anon', false)
+})
+
+test('an RSVP flows through the real constraints and is independent per visitor', async () => {
+  const upcoming = await (await rest(instanceA, {
+    path: `shows?select=id&date_time=gt.${new Date().toISOString()}&order=date_time.asc&limit=1`, as: JORDAN,
+  })).response.json()
+  assert.equal(upcoming.length, 1)
+  const showId = upcoming[0].id
+  const mine = await (await rest(instanceA, { path: `rsvps?select=id,status&show_id=eq.${showId}&user_id=eq.${JORDAN}`, as: JORDAN })).response.json()
+
+  const write = mine.length
+    ? await rest(instanceA, { method: 'PATCH', path: `rsvps?id=eq.${mine[0].id}`, body: { status: mine[0].status === 'going' ? 'maybe' : 'going' }, as: JORDAN })
+    : await rest(instanceA, { method: 'POST', path: 'rsvps', body: { show_id: showId, user_id: JORDAN, status: 'going' }, as: JORDAN })
+  assert.ok(write.response.status < 300, `RSVP write returned ${write.response.status}`)
+  assert.equal(write.changed, true)
+
+  const read = async (engine, journal) => (await (await rest(engine, { path: `rsvps?select=status&show_id=eq.${showId}&user_id=eq.${JORDAN}`, as: JORDAN, journal })).response.json())
+  const after = await read(instanceB, write.journal)
+  assert.equal(after.length, 1)
+  assert.notDeepEqual(after, mine.map(({ status }) => ({ status })))
+  assert.deepEqual(await read(instanceB, emptyJournal()), mine.map(({ status }) => ({ status })))
+
+  // An invalid status is refused by the real CHECK constraint, and the journal does not change.
+  const bad = await rest(instanceA, { method: 'PATCH', path: `rsvps?show_id=eq.${showId}&user_id=eq.${JORDAN}`, body: { status: 'definitely' }, as: JORDAN, journal: write.journal })
+  assert.equal(bad.response.status, 400)
+  assert.equal(bad.journal, write.journal)
+})
+
+test('saving a show runs the real RPC for a member and is refused when signed out', async () => {
+  const venue = (await (await rest(instanceA, { path: 'venues?select=id,name,city&limit=1', as: AVERY })).response.json())[0]
+  const date = new Date(Date.now() + 40 * 86400000).toISOString()
+  const payload = {
+    p_show_id: null,
+    p_show: { title: 'Engine Test Night', date_time: date, time_local: '20:00', venue: venue.name, city: venue.city, venue_id: venue.id },
+    p_lineup: [{ name: 'Engine Test Band', position: 'Headliner' }],
+  }
+  const saved = await rest(instanceA, { method: 'POST', path: 'rpc/save_show', body: payload, as: AVERY })
+  assert.equal(saved.response.status, 200, await saved.response.clone().text())
+  assert.equal(saved.changed, true)
+  const find = async (engine, journal) => (await (await rest(engine, { path: 'shows?select=id&title=eq.Engine%20Test%20Night', as: AVERY, journal })).response.json()).length
+  assert.equal(await find(instanceB, saved.journal), 1)
+  assert.equal(await find(instanceB, emptyJournal()), 0)
+
+  // Production lets any member add a show (private.is_member()); signed-out callers are refused.
+  const denied = await rest(instanceA, { method: 'POST', path: 'rpc/save_show', body: payload })
+  assert.ok(denied.response.status >= 400)
+  assert.deepEqual(denied.journal.e.filter((entry) => entry.t === 'public.shows'), [])
+})
+
+test('a journal changes only what the visitor who carries it sees', async () => {
+  // A journal is signed in its cookie (lib/demo/session.ts), so a visitor can only ever replay their own. Even a valid
+  // journal never reaches another visitor: their requests start from the baseline.
+  const write = await rest(instanceA, { method: 'PATCH', path: `profiles?id=eq.${JORDAN}`, body: { bio: 'mine only' }, as: JORDAN })
+  assert.equal(await bioOf(instanceA, write.journal), 'mine only')
+  assert.notEqual(await bioOf(instanceA, emptyJournal()), 'mine only')
+})
+
+test('a journal that no longer fits the release falls back to the baseline instead of failing every request', async () => {
+  const write = await rest(instanceA, { method: 'PATCH', path: `profiles?id=eq.${JORDAN}`, body: { bio: 'before the upgrade' }, as: JORDAN })
+  // As if an upgrade changed a column type: the recorded value cannot be replayed any more.
+  const stale = structuredClone(write.journal)
+  for (const entry of stale.e) if (entry.t === 'public.profiles') entry.r = { ...entry.r, updated_at: 'not a timestamp' }
+  const read = await rest(instanceB, { path: `profiles?select=bio&id=eq.${JORDAN}`, as: JORDAN, journal: stale })
+  assert.equal(read.response.status, 200)
+  assert.notEqual((await read.response.json())[0].bio, 'before the upgrade')
+  assert.equal(read.changed, true)
+  assert.deepEqual(read.journal, emptyJournal())
+  // The visitor carries on normally from there.
+  const next = await rest(instanceB, { method: 'PATCH', path: `profiles?id=eq.${JORDAN}`, body: { bio: 'after the upgrade' }, as: JORDAN, journal: read.journal })
+  assert.equal(await bioOf(instanceA, next.journal), 'after the upgrade')
+})

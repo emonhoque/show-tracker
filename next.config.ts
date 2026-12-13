@@ -48,8 +48,11 @@ const nextConfig: NextConfig = {
     outputFileTracingIncludes: {
       "/**": ["./demo/.build/snapshot.tgz", "./demo/.build/schema.json", "./node_modules/@electric-sql/pglite/dist/**/*"],
     },
-  } : {}),
-  
+  } : {
+    // A regular build never ships the demo's synthetic snapshot, even when a local demo build left one behind.
+    outputFileTracingExcludes: { "/**": ["./demo/.build/**/*"] },
+  }),
+
   // Configure allowed image domains
   images: {
     // The demo's images are local synthetic artwork; serving them as-is spends none of the Hobby image allowance.

@@ -9,7 +9,7 @@ import 'server-only'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PostgrestError, Translator, statusForPgError, type SchemaCache } from './postgrest'
-import { mergeChanges, type CapturedChange, type Journal, type JournalEntry } from './journal'
+import { emptyJournal, mergeChanges, type CapturedChange, type Journal, type JournalEntry } from './journal'
 
 interface CapturedTable { columns: Array<{ name: string; generated: boolean; identity: string; sequence: string | null }>; pk: string[] }
 export interface DemoMeta extends SchemaCache {
@@ -133,6 +133,24 @@ async function applyJournal(db: PGliteLike, journal: Journal) {
   await db.exec("set local session_replication_role = 'origin'")
 }
 
+/**
+ * Replays the journal, or none of it when it no longer fits this release (an upgrade changed a table it touches): the
+ * visitor then starts again from the baseline instead of every request failing. Returns the journal actually in effect.
+ */
+async function replay(db: PGliteLike, journal: Journal): Promise<Journal> {
+  if (!journal.e.length) return journal
+  await db.exec('savepoint demo_replay')
+  try {
+    await applyJournal(db, journal)
+    await db.exec('release savepoint demo_replay')
+    return journal
+  } catch {
+    await db.exec('rollback to savepoint demo_replay')
+    await db.exec("set local session_replication_role = 'origin'")
+    return emptyJournal()
+  }
+}
+
 export interface DemoRestRequest {
   method: string
   url: URL
@@ -179,7 +197,7 @@ export async function executeRest(request: DemoRestRequest): Promise<DemoRestRes
     }
     await db.exec('begin')
     try {
-      await applyJournal(db, request.journal)
+      const journalIn = await replay(db, request.journal)
       const claims = request.claims ?? { role: request.role }
       const forwarded: Record<string, string> = {}
       request.headers.forEach((value, key) => { if (key === 'x-audit-actor' || key === 'user-agent') forwarded[key] = value })
@@ -193,14 +211,14 @@ export async function executeRest(request: DemoRestRequest): Promise<DemoRestRes
       } catch (error) {
         const e = error as { code?: string; message?: string; detail?: string; hint?: string }
         const status = statusForPgError(e.code, request.role !== 'anon')
-        return { response: jsonResponse(status, { code: e.code ?? 'PGRST000', message: e.message ?? 'Database error', details: e.detail ?? null, hint: e.hint ?? null }), journal: request.journal, changed: false }
+        return { response: jsonResponse(status, { code: e.code ?? 'PGRST000', message: e.message ?? 'Database error', details: e.detail ?? null, hint: e.hint ?? null }), journal: journalIn, changed: journalIn !== request.journal }
       }
       await db.exec('reset role')
       const captured = (await db.query<{ schema_name: string; table_name: string; op: 'I' | 'U' | 'D'; old_row: Record<string, unknown> | null; new_row: Record<string, unknown> | null }>(
         'select schema_name, table_name, op, old_row, new_row from demo.changes order by seq')).rows
       const changes: CapturedChange[] = captured.map((c) => ({ schema: c.schema_name, table: c.table_name, op: c.op, old: c.old_row, new: c.new_row }))
-      const journal = changes.length ? mergeChanges(request.journal, changes, journalKeys()) : request.journal
-      return { response: shapeResponse(request, statement, rows), journal, changed: changes.length > 0 }
+      const journal = changes.length ? mergeChanges(journalIn, changes, journalKeys()) : journalIn
+      return { response: shapeResponse(request, statement, rows), journal, changed: changes.length > 0 || journalIn !== request.journal }
     } finally {
       await db.exec('rollback')
     }
@@ -236,7 +254,7 @@ export async function readAuthUser(journal: Journal, userId: string): Promise<Re
   return exclusive(async () => {
     await db.exec('begin')
     try {
-      await applyJournal(db, journal)
+      await replay(db, journal)
       const { rows } = await db.query<Record<string, unknown>>(
         'select id, email, email_confirmed_at, last_sign_in_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data, is_anonymous from auth.users where id = $1', [userId])
       return rows[0] ?? null
@@ -252,13 +270,13 @@ export async function updateAuthUserMetadata(journal: Journal, userId: string, d
   return exclusive(async () => {
     await db.exec('begin')
     try {
-      await applyJournal(db, journal)
+      const journalIn = await replay(db, journal)
       const { rows } = await db.query<Record<string, unknown>>(
         `update auth.users set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || $2::jsonb, updated_at = now() where id = $1
          returning id, email, email_confirmed_at, last_sign_in_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data, is_anonymous`, [userId, JSON.stringify(data)])
       const captured = (await db.query<{ schema_name: string; table_name: string; op: 'I' | 'U' | 'D'; old_row: Record<string, unknown> | null; new_row: Record<string, unknown> | null }>(
         'select schema_name, table_name, op, old_row, new_row from demo.changes order by seq')).rows
-      const next = mergeChanges(journal, captured.map((c) => ({ schema: c.schema_name, table: c.table_name, op: c.op, old: c.old_row, new: c.new_row })), journalKeys())
+      const next = mergeChanges(journalIn, captured.map((c) => ({ schema: c.schema_name, table: c.table_name, op: c.op, old: c.old_row, new: c.new_row })), journalKeys())
       return { journal: next, user: rows[0] ?? null }
     } finally {
       await db.exec('rollback')
@@ -273,4 +291,26 @@ export async function warmDemoDatabase(): Promise<{ shift: number; shows: number
     const { rows } = await db.query<{ n: number }>('select count(*)::int as n from public.shows')
     return { shift: instance?.shift ?? 0, shows: rows[0].n }
   })
+}
+
+/** Closes this instance's baseline database (tests and scripts; a function instance simply ends). */
+export async function closeDemoDatabase(): Promise<void> {
+  const current = instance
+  instance = null
+  if (current) await (await current.db).close()
+}
+
+/**
+ * Build tooling only (demo/award-badges.mjs), never a request: makes a journal permanent in `target`, the database the
+ * snapshot is being built from (not this instance's baseline, which stays as it was).
+ */
+export async function persistJournal(target: PGliteLike, journal: Journal): Promise<void> {
+  await target.exec('begin')
+  try {
+    await applyJournal(target, journal)
+    await target.exec('commit')
+  } catch (error) {
+    await target.exec('rollback')
+    throw error
+  }
 }
