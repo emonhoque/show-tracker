@@ -18,6 +18,7 @@ import { CostCategoryIcon, MerchCategoryIcon, PurchaseSourceIcon } from '@/compo
 import {
   ConcealableField,
   FinancialPrivacyProvider,
+  NothingToConceal,
   PrivacyToggle,
   PrivateBarFill,
   PrivateValue,
@@ -693,6 +694,16 @@ export function UiKit() {
             </ConcealableField>
           </div>
         </FinancialPrivacyProvider>
+        <Specimen label="Nothing to conceal (FC-048, QA-017): a region with no recorded amounts shows its zero figures and offers no Reveal / Hide. With the member's preference set to Always shown, pages render the same way: amounts visible, no action." className="max-w-xl">
+          <FinancialPrivacyProvider>
+            <NothingToConceal>
+              <div className="flex items-center justify-between gap-3 rounded-card border bg-card p-4">
+                <p className="text-sm">Total recorded spend <span className="font-bold"><PrivateValue size="sm">$0.00</PrivateValue></span></p>
+                <PrivacyToggle subject="sample amounts" />
+              </div>
+            </NothingToConceal>
+          </FinancialPrivacyProvider>
+        </Specimen>
         <Specimen label="Expense editor (MAINT-19A; made-up expenses: Edit expenses opens one session, and Save changes is refused here because the show does not exist)" className="max-w-xl">
           <ExpenseEditorSpecimen />
         </Specimen>
