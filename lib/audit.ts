@@ -13,11 +13,13 @@ export const AUDIT_RECORDS = [
   ['badge_backfill', 'Badge backfills'], ['show_import', 'Bulk imports'],
   // MAINT-21 (MIG-051): administrators' release link changes and the automatic matching switch.
   ['release', 'Releases'], ['release_matching', 'Apple Music matching'],
+  // B-122 (MIG-061): a new signup link issued on an invitation. The address is masked and the link is never recorded.
+  ['invitation', 'Invitations'],
 ] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
 export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
-  | 'release' | 'release_matching'
+  | 'release' | 'release_matching' | 'invitation'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -57,7 +59,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
   from: day.optional(),
@@ -113,10 +115,12 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
   // MAINT-21 (MIG-051): manual changes only; automatic links are summarized in the matching runs, not logged one by one.
   release: { apple_music_url: 'Apple Music link', apple_music_search: 'Automatic Apple Music search' },
   release_matching: { enabled: 'Automatic matching' },
+  invitation: { token_issued_at: 'Signup link issued', expires_at: 'Link expires' },
 }
 const NOUN: Record<AuditEntityType, string> = {
   show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge',
   badge_backfill: 'badge backfill', show_import: 'bulk import', release: 'release', release_matching: 'Apple Music matching',
+  invitation: 'invitation',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
@@ -253,6 +257,10 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     const archived = (change.changes.archived_at as { to?: string }).to !== undefined
     return { title: `${archived ? 'Archived' : 'Restored'} secret badge ${quoted(change.entity_label)}`, detail: '', kind: 'updated' }
   }
+  if (change.entity_type === 'invitation' && 'token_issued_at' in change.changes) {
+    const expires = (change.changes.expires_at as { to?: string } | undefined)?.to
+    return { title: `Issued a new signup link for the invitation to ${quoted(change.entity_label)}`, detail: expires ? `The previous link stopped working. Expires ${formatAdminTimestamp(expires, expires)}` : 'The previous link stopped working', kind: 'updated' }
+  }
   if (change.entity_type === 'release_matching') {
     const on = (change.changes.enabled as { to?: boolean } | undefined)?.to === true
     return { title: `Turned ${on ? 'on' : 'off'} automatic Apple Music matching`, detail: '', kind: 'updated' }
@@ -334,7 +342,7 @@ function fieldValue(field: string, value: unknown): AuditValue {
   if (field === 'ticket_provider') return { text: getTicketProvider(text)?.name ?? text }
   if (field === 'type') return { text: SERIES_TYPE_LABELS[text as keyof typeof SERIES_TYPE_LABELS] ?? text }
   if (field === 'scope') return { text: text === 'year' ? 'Yearly' : text === 'lifetime' ? 'Lifetime' : text }
-  if (field === 'archived_at' || field === 'revoked_at') return { text: formatAdminTimestamp(text, text) }
+  if (field === 'archived_at' || field === 'revoked_at' || field === 'token_issued_at' || field === 'expires_at') return { text: formatAdminTimestamp(text, text) }
   if (field === 'apple_music_search') return { text: text === 'off' ? "Don't search" : 'Automatic' }
   return { text }
 }
