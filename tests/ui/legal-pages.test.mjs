@@ -1,5 +1,5 @@
 // Privacy policy and terms of service (freeze change FC-041): two public pages, readable without a session or an
-// invitation, linked from the sign-in screens and the application footer, holding no member data.
+// invitation, linked from the sign-in screens and Settings → Privacy, holding no member data.
 // Synthetic checks only; no network and no Supabase.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -59,13 +59,18 @@ test('they render outside the member shell, with a way back and their own links'
   assert.match(read('components/ThemeProvider.tsx'), /!path\.startsWith\('\/dev\/'\) && !isLegalPath\(path\)\)/)
 })
 
-test('the sign-in screens and the application footer link to both pages', () => {
+test('the sign-in screens and Settings → Privacy link to both pages; the application footer does not', () => {
   const links = read('components/LegalLinks.tsx')
   assert.match(links, /<Link href="\/privacy"[^>]*>Privacy Policy<\/Link>/)
   assert.match(links, /<Link href="\/terms"[^>]*>Terms of Service<\/Link>/)
   assert.match(read('app/auth/layout.tsx'), /<LegalLinks \/>/)
   const footer = read('components/AppNavigation.tsx').match(/<footer[\s\S]*?<\/footer>/)?.[0] ?? ''
-  assert.match(footer, /<LegalLinks /)
+  assert.doesNotMatch(footer, /LegalLinks|\/privacy|\/terms/)
+  const settings = read('components/settings/LegalSettingsLinks.tsx')
+  assert.match(settings, /href: '\/privacy', label: 'Privacy Policy'/)
+  assert.match(settings, /href: '\/terms', label: 'Terms of Service'/)
+  const privacyPanel = read('components/settings/SettingsWorkspace.tsx').match(/case 'privacy':[\s\S]*?<\/SettingsPanel>/)?.[0] ?? ''
+  assert.match(privacyPanel, /<LegalSettingsLinks \/>/)
 })
 
 test('each page covers the sections the owner asked for', () => {

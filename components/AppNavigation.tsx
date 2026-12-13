@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation'
 import { CalendarDays, House, Music, User } from 'lucide-react'
 import { AccountMenu } from '@/components/AccountMenu'
 import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
-import { LegalLinks } from '@/components/LegalLinks'
 import type { AccountIdentity } from '@/lib/auth/account'
 import { isLegalPath, isUiKitPath } from '@/lib/supabase/public-paths'
 import { cn } from '@/lib/utils'
@@ -43,7 +42,6 @@ export function AppNavigation({ member, copyrightYear, children }: {
         <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground">
           <p className="font-semibold">Show Tracker</p>
           <p>EDM Adoption Clinic · {copyrightYear}</p>
-          <LegalLinks className="mt-1" />
         </footer>
         <MobileNavigation pathname={pathname} />
       </div>

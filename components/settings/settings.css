@@ -305,6 +305,11 @@
 .settings-admin-directory .settings-rows { margin: 0; }
 .settings-admin-directory section:not(:last-child) .settings-rows li:last-child .settings-row { border-radius: 0; }
 
+/* Settings → Privacy: the Privacy Policy and Terms of Service rows close the card (FC-041). */
+.settings-legal { display: grid; margin: 16px -16px -16px; }
+.settings-legal .settings-admin-group-label { padding: 14px 16px 6px; border-top: 1px solid var(--border); }
+.settings-legal .settings-rows { margin: 0; }
+
 /* ---- Appearance: five compact previews, in one row when there is room ---- */
 
 .settings-appearance {
@@ -400,6 +405,8 @@
 
   .settings-admin-directory { margin: 0 -24px -24px; }
   .settings-admin-directory .settings-admin-group-label { padding-inline: 24px; }
+  .settings-legal { margin: 24px -24px -24px; }
+  .settings-legal .settings-admin-group-label { padding-inline: 24px; }
 
   .settings-nav li + li {
     margin-top: 1px;

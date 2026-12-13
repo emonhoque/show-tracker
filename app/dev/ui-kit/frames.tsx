@@ -39,6 +39,7 @@ import { MerchCard } from '@/components/MerchCard'
 import { SeriesCard } from '@/components/SeriesCard'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { AdminLinks } from '@/components/settings/AdminLinks'
+import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
 import { SettingsLayout, SettingsPanel } from '@/components/settings/SettingsLayout'
 import { administrationSections, settingsSections, type SettingsSection } from '@/lib/settings-sections'
 import { ShowCalendar } from '@/components/ShowCalendar'
@@ -619,6 +620,7 @@ function SettingsFrame() {
           <SettingsPanel section={shown} title={[...settingsSections, ...administrationSections].find(({ id }) => id === shown)!.label}
             description={shown === 'administration' ? 'Manage who can join and the secret badges, and review changes.' : 'This preview has no account, so the category has no controls.'}>
             {shown === 'administration' && <AdminLinks />}
+            {shown === 'privacy' && <LegalSettingsLinks />}
           </SettingsPanel>
         )}
       </SettingsLayout>
