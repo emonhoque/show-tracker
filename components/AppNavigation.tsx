@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CalendarDays, House, Music, User } from 'lucide-react'
 import { AccountMenu } from '@/components/AccountMenu'
+import { BrandMark } from '@/components/BrandMark'
 import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
 import type { AccountIdentity } from '@/lib/auth/account'
 import { isLegalPath, isUiKitPath } from '@/lib/supabase/public-paths'
@@ -64,8 +65,9 @@ function GlobalHeader({ pathname, member }: { pathname: string; member: AccountI
         <div className="flex shrink-0 items-center gap-2">
           <Link
             href="/"
-            className="inline-flex min-h-[var(--control-height)] shrink-0 items-center gap-2 whitespace-nowrap text-[1.0625rem] font-extrabold tracking-[-0.035em] text-foreground"
+            className="inline-flex min-h-[var(--control-height)] shrink-0 items-center gap-2 whitespace-nowrap text-[1.0625rem] font-extrabold tracking-[-0.035em] text-foreground lg:gap-2.5"
           >
+            <BrandMark className="size-[1.625rem] lg:size-7" />
             Show Tracker
           </Link>
           {DEMO_UI && (

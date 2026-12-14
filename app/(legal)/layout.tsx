@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { ArrowLeft } from 'lucide-react'
+import { BrandMark } from '@/components/BrandMark'
 import { LegalLinks } from '@/components/LegalLinks'
 import { Button } from '@/components/ui/button'
 import { DEMO_UI } from '@/lib/demo/presentation'
@@ -13,7 +14,7 @@ export default function LegalLayout({ children }: { children: React.ReactNode })
   return (
     <div className="legal-layout">
       <header className="legal-header">
-        <p className="font-bold">Show Tracker</p>
+        <p className="inline-flex items-center gap-2 font-bold"><BrandMark className="size-6" />Show Tracker</p>
         <Button asChild variant="link" className="min-h-9">
           <Link href="/"><ArrowLeft aria-hidden="true" /> Back to Show Tracker</Link>
         </Button>
