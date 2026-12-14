@@ -1,0 +1,74 @@
+/* Installing Show Tracker (FC-054): the Home invitation card, the introduction's install step and the Settings row.
+   Theme roles only (no colour of its own); the launcher icon is the brand file itself. */
+
+.install-card {
+  gap: 16px;
+  padding: 16px;
+}
+
+.install-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.install-tile {
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+
+.install-card-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.install-card-title {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.install-card-summary {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.install-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.install-steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 1.4em;
+  list-style: decimal;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.install-steps[hidden] { display: none; }
+
+/* Settings → Account: the steps take the row's full width under the text and button. */
+.install-settings .install-steps { flex-basis: 100%; }
+
+/* The introduction's install step: the action and the steps under the step's copy. */
+.intro-install {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.intro-install-note {
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 479px) {
+  .install-card-actions > * { flex: 1 1 auto; }
+}

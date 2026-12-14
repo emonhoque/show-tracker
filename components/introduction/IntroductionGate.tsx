@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { WelcomeIntroduction } from '@/components/introduction/WelcomeIntroduction'
+import { DEMO_UI } from '@/lib/demo/presentation'
+import { automaticInvitationAllowed, installEnvironment, recordInvitationShown, type InstallEnvironment } from '@/lib/install/client'
 import { claimIntroduction, finishIntroduction, isIntroductionFinished } from '@/lib/introduction-client'
 import { isModalBusy } from '@/lib/modal-busy'
 import { isUsernameGatedRequest } from '@/lib/username-gate'
@@ -19,6 +21,8 @@ export function IntroductionGate() {
   const [claimed, setClaimed] = useState(false)
   const [chooseAppearance, setChooseAppearance] = useState(false)
   const [open, setOpen] = useState(false)
+  // FC-054: whether the last step offers installation, decided once as the introduction opens (the step list stays fixed).
+  const [install, setInstall] = useState<InstallEnvironment | null>(null)
 
   useEffect(() => {
     if (!eligible || claimed || isIntroductionFinished()) return
@@ -36,6 +40,7 @@ export function IntroductionGate() {
     if (!claimed || open || isIntroductionFinished()) return
     const release = () => {
       if (isModalBusy()) return false
+      setInstall(automaticInvitationAllowed({ demo: DEMO_UI }) ? installEnvironment() : null)
       setOpen(true)
       return true
     }
@@ -49,6 +54,8 @@ export function IntroductionGate() {
     <WelcomeIntroduction
       chooseAppearance={chooseAppearance}
       open={open}
+      install={install}
+      onInstallStepShown={() => { recordInvitationShown() }}
       onClose={() => {
         // Stays mounted, closed, so the dialog can animate out and return focus.
         finishIntroduction()

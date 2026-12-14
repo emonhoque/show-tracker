@@ -9,6 +9,8 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ui/toast";
 import { UnlockToast } from "@/components/achievements/UnlockToast";
 import { IntroductionGate } from "@/components/introduction/IntroductionGate";
+import { IntroductionStatusProvider } from "@/components/introduction/IntroductionStatus";
+import { InstallCapture } from "@/components/install/InstallCapture";
 import { getAccountShell } from "@/lib/auth/account";
 import { BRAND_ICONS, STARTUP_IMAGES } from "@/lib/brand/assets";
 import { TALLY_TILE } from "@/lib/brand/tally";
@@ -123,12 +125,16 @@ export default async function RootLayout({
     <html lang="en" data-color-theme={theme_id ?? defaultThemeId} data-appearance={appearance_mode}>
       <head>
         <style>{themeCss}</style>
+        {/* FC-054: keeps Chromium's install prompt if it fires before the app's scripts load (lib/install/client.ts). */}
+        <script src="/install-capture.js" async />
       </head>
       <body className={`${satoshi.variable} font-sans antialiased`}>
         <ThemeProvider initialPreferences={account?.preferences ?? null}>
           <AppNavigation member={member} copyrightYear={new Date().getFullYear()}>
             <ToastProvider>
-              {children}
+              <IntroductionStatusProvider status={introduction}>
+                {children}
+              </IntroductionStatusProvider>
               {member && <UnlockToast />}
               {/* MAINT-16: only an account never offered the one-time introduction mounts its gate. */}
               {introduction === 'pending' && <IntroductionGate />}
@@ -136,6 +142,7 @@ export default async function RootLayout({
           </AppNavigation>
         </ThemeProvider>
         <ServiceWorkerRegistration />
+        <InstallCapture />
         <NavigationHistory />
         <AppSpeedInsights />
       </body>
