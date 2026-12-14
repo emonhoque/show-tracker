@@ -444,10 +444,11 @@ test('robots.txt keeps crawlers out and lets link-preview fetchers read pages, n
   }
 })
 
-test('robots.txt and the preview image are served without a session: the proxy never sees them', () => {
+test('robots.txt, the preview image and the static scripts are served without a session: the proxy never sees them', () => {
   const source = read('proxy.ts')
   const matcher = JSON.parse(`"${source.match(/matcher: \[\s*(?:\/\/[^\n]*\n\s*)*'([^']+)'/)[1].replace(/\\\\/g, '\\\\')}"`)
   const handledByProxy = (path) => new RegExp(`^${matcher}$`).test(path)
-  for (const path of ['/robots.txt', '/opengraph-image.png']) assert.equal(handledByProxy(path), false, path)
+  // FC-054: the early install-prompt script loads on every page; through the proxy it was redirected to sign-in when signed out.
+  for (const path of ['/robots.txt', '/opengraph-image.png', '/sw.js', '/install-capture.js']) assert.equal(handledByProxy(path), false, path)
   for (const path of ['/', '/shows/sample-night', '/auth/login', '/member/sample_member']) assert.equal(handledByProxy(path), true, path)
 })
