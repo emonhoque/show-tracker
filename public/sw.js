@@ -1,12 +1,15 @@
 const VERSION = 'v2026-12-07T00-34-36-c2cb7b0';
 const CACHE = 'show-tracker-assets-' + VERSION;
 const ICONS = [
-  '/assets/android-chrome-192x192.png',
-  '/assets/android-chrome-512x512.png',
-  '/assets/apple-touch-icon.png',
-  '/assets/favicon-16x16.png',
-  '/assets/favicon-32x32.png',
-  '/assets/favicon.ico'
+  '/assets/brand/v1/favicon.svg',
+  '/assets/brand/v1/favicon-16x16.png',
+  '/assets/brand/v1/favicon-32x32.png',
+  '/assets/brand/v1/favicon.ico',
+  '/assets/brand/v1/apple-touch-icon.png',
+  '/assets/brand/v1/icon-192.png',
+  '/assets/brand/v1/icon-512.png',
+  '/assets/brand/v1/icon-maskable-192.png',
+  '/assets/brand/v1/icon-maskable-512.png'
 ];
 const host = self.location.hostname;
 const local = host === 'localhost' || host.endsWith('.localhost') || /^127(?:\.\d{1,3}){3}$/.test(host) || host === '[::1]';

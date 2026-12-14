@@ -8,3 +8,6 @@ supabase/migration-archive/**/MANIFEST.json text eol=lf
 # Generated Supabase email templates: MANIFEST.json records each file's SHA-256 over LF bytes, for the dashboard read-back.
 supabase/templates/*.html text eol=lf
 supabase/templates/MANIFEST.json text eol=lf
+# Generated brand assets (scripts/generate-brand-assets.mjs --check compares bytes): the SVG favicon and the manifest keep LF.
+public/assets/brand/**/*.svg text eol=lf
+public/assets/brand/**/manifest.json text eol=lf

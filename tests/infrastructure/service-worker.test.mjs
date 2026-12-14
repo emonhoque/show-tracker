@@ -1,6 +1,6 @@
 // Bundle 7B (WP-C 6.1, DR-066 / DR-067): regression protection for the service worker's caching boundary. public/sw.js is
 // run unmodified in a Node vm sandbox with a fake Cache Storage, fetch and event dispatch, so the behaviour (not just the
-// text) is checked: nothing authenticated, navigational, RSC or cross-origin is ever stored; only the six icons and
+// text) is checked: nothing authenticated, navigational, RSC or cross-origin is ever stored; only the brand icons and
 // immutable same-origin /_next/static assets without a query are; requests omit credentials; obsolete Show Tracker caches
 // are removed. This does NOT replace the hosted checks (Cache Storage on a deployment, two-account switching, the HTTPS
 // cookie attributes); those stay outstanding (see the Bundle 7B verification record).
@@ -86,12 +86,14 @@ const boot = sandbox
 const CURRENT = /^show-tracker-assets-v/
 const currentCache = (box) => [...box.store.keys()].find((key) => CURRENT.test(key))
 
-test('install precaches only the six icons, without credentials, and activates at once', async () => {
+test('install precaches only the brand icons, without credentials, and activates at once', async () => {
   const box = boot()
   await box.install()
+  // The versioned Tally icons (DEC-500, lib/brand/assets.ts); never the startup images, which iOS fetches once at install.
   assert.deepEqual(box.log.added.map((entry) => new URL(entry.url).pathname).sort(), [
-    '/assets/android-chrome-192x192.png', '/assets/android-chrome-512x512.png', '/assets/apple-touch-icon.png',
-    '/assets/favicon-16x16.png', '/assets/favicon-32x32.png', '/assets/favicon.ico',
+    '/assets/brand/v1/apple-touch-icon.png', '/assets/brand/v1/favicon-16x16.png', '/assets/brand/v1/favicon-32x32.png',
+    '/assets/brand/v1/favicon.ico', '/assets/brand/v1/favicon.svg', '/assets/brand/v1/icon-192.png', '/assets/brand/v1/icon-512.png',
+    '/assets/brand/v1/icon-maskable-192.png', '/assets/brand/v1/icon-maskable-512.png',
   ])
   assert.ok(box.log.added.every((entry) => entry.credentials === 'omit'))
   assert.match(box.log.added[0].cache, CURRENT)
@@ -141,12 +143,14 @@ test('React Server Component payloads, data fetches, non-GET requests and other 
     { url: '/_next/static/chunks/page.js', destination: 'document' }, // not a script, style, font or image
     { url: '/_next/static/chunks/page.js', destination: '' },
     { url: '/_next/image?url=%2Fa.png&w=64&q=75', destination: 'image' },
-    { url: '/avatars/someone.png', destination: 'image' }, // not one of the six icons
+    { url: '/avatars/someone.png', destination: 'image' }, // not one of the brand icons
     { url: '/assets/other.png', destination: 'image' },
     { url: '/_next/static/chunks/page.js', destination: 'script', method: 'POST' },
-    { url: '/assets/favicon.ico?v=2', destination: 'image' },
+    { url: '/assets/brand/v1/favicon.ico?v=2', destination: 'image' },
+    { url: '/assets/favicon.ico', destination: 'image' }, // a legacy icon address (DEC-500): served, not precached
+    { url: '/assets/brand/v1/splash/apple-splash-light-1206x2622.png', destination: 'image' }, // startup images: never cached
     { url: 'https://other.example.test/_next/static/chunks/page.js', destination: 'script' }, // cross-origin
-    { url: 'https://cdn.example.test/assets/favicon.ico', destination: 'image' },
+    { url: 'https://cdn.example.test/assets/brand/v1/favicon.ico', destination: 'image' },
     { url: 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/posters/2026/12/1-a.jpg', destination: 'image' },
   ]
   for (const init of untouched) {
@@ -171,8 +175,8 @@ test('only the icons and immutable /_next/static assets are stored, without cred
 
   // Stored: each of the four eligible kinds, and an icon with no cache header.
   for (const destination of ['script', 'style', 'font', 'image']) assert.equal(await attempt({ url: '/_next/static/x', destination }, fakeResponse({ cacheControl: immutable })), 1, destination)
-  assert.equal(await attempt({ url: '/assets/favicon.ico', destination: 'image' }, fakeResponse()), 1)
-  assert.equal(await attempt({ url: '/assets/apple-touch-icon.png', destination: 'image' }, fakeResponse({ cacheControl: 'public, max-age=60' })), 1)
+  assert.equal(await attempt({ url: '/assets/brand/v1/favicon.ico', destination: 'image' }, fakeResponse()), 1)
+  assert.equal(await attempt({ url: '/assets/brand/v1/apple-touch-icon.png', destination: 'image' }, fakeResponse({ cacheControl: 'public, max-age=60' })), 1)
   assert.ok(box.log.puts.every((entry) => entry.credentials === 'omit' && entry.cache.match(CURRENT)), 'every stored request omits credentials, in the current cache')
   assert.ok(box.log.fetched.every((request) => request.credentials === 'omit'), 'the network request omitted credentials too')
 
@@ -187,8 +191,8 @@ test('only the icons and immutable /_next/static assets are stored, without cred
     ['500', fakeResponse({ ok: false, status: 500, cacheControl: immutable })],
     ['redirected', fakeResponse({ redirected: true, cacheControl: immutable })],
   ]) assert.equal(await attempt(script, response), 0, label)
-  assert.equal(await attempt({ url: '/assets/favicon.ico', destination: 'image' }, fakeResponse({ cacheControl: 'private' })), 0, 'a private icon')
-  assert.equal(await attempt({ url: '/assets/favicon.ico', destination: 'image' }, fakeResponse({ ok: false, status: 404 })), 0, 'a missing icon')
+  assert.equal(await attempt({ url: '/assets/brand/v1/favicon.ico', destination: 'image' }, fakeResponse({ cacheControl: 'private' })), 0, 'a private icon')
+  assert.equal(await attempt({ url: '/assets/brand/v1/favicon.ico', destination: 'image' }, fakeResponse({ ok: false, status: 404 })), 0, 'a missing icon')
 })
 
 test('offline, a stored public asset is served; otherwise the request fails, never a stored page', async () => {
