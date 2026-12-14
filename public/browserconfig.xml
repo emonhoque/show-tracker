@@ -2,8 +2,8 @@
 <browserconfig>
     <msapplication>
         <tile>
-            <square150x150logo src="/assets/android-chrome-192x192.png"/>
-            <TileColor>#1f2937</TileColor>
+            <square150x150logo src="/assets/brand/v1/mstile-150x150.png"/>
+            <TileColor>#0B0B26</TileColor>
         </tile>
     </msapplication>
 </browserconfig>
