@@ -53,7 +53,9 @@ application's own). Leave their live templates as they are. MFA and phone notifi
 - "Expires in 1 hour" is the email OTP expiry, 3600 seconds (Authentication → Providers → Email, DR-022). If that setting
   changes, change the wording in the source and regenerate.
 - Site URL must be the environment's own address (production: `https://edmadoptionclinic.org`).
-- No images, scripts or web fonts; light colors inline with dark overrides for clients that support them.
+- No scripts or web fonts, and one image: the logo at `https://edmadoptionclinic.org/assets/brand/v1/email-logo-56.png`
+  (FC-052). That address is permanent, because sent emails point at it: keep the file published, also after a rollback. Light
+  colors inline with dark overrides for clients that support them.
 
 ## Installing (hosted development first, then production after approval)
 
