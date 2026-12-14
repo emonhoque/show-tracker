@@ -1,6 +1,8 @@
 // Canvas text measurement, wrapping and fitting for the show artwork. Every block reports the height it
 // occupies, from the measured ascent and descent of its own lines, so layouts can stack without overlap.
 
+import { brandMarkSize, drawTallyMark } from '@/lib/brand/tally'
+
 export interface Pen {
   ctx: CanvasRenderingContext2D
   /** CSS font-family list. */
@@ -20,6 +22,28 @@ export function write({ ctx }: Pen, text: string, x: number, baseline: number, c
   ctx.textAlign = align
   ctx.textBaseline = 'alphabetic'
   ctx.fillText(text, x, baseline)
+}
+
+/**
+ * How much wider `writeBrand` sets `text` than `write` would, in the type already set: the mark and the gap after it.
+ * A layout that keeps a fixed width for the name beside other text adds this, so the mark does not eat into the gap.
+ */
+export function brandMarkRoom(pen: Pen, text: string): number {
+  const mark = brandMarkSize(pen.ctx.measureText(text).actualBoundingBoxAscent)
+  return mark.width + mark.gap
+}
+
+/**
+ * The product name with the Tally mark before it, both in `color` (DEC-500 D-7), in the type already set. `x` is the left
+ * edge, centre or right edge of the whole group, so a right-aligned name ends where it did without the mark.
+ */
+export function writeBrand(pen: Pen, text: string, x: number, baseline: number, color: string, align: Align | 'right' = 'left') {
+  const metrics = pen.ctx.measureText(text)
+  const mark = brandMarkSize(metrics.actualBoundingBoxAscent)
+  const width = mark.width + mark.gap + metrics.width
+  const left = align === 'left' ? x : align === 'center' ? x - width / 2 : x - width
+  drawTallyMark(pen.ctx, left, baseline - metrics.actualBoundingBoxAscent / 2, mark.scale, color)
+  write(pen, text, left + mark.width + mark.gap, baseline, color)
 }
 
 const segmenter = new Intl.Segmenter()

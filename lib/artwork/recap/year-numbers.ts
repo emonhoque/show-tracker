@@ -7,7 +7,7 @@ import { MONTH_NAMES } from '../../recap-stats'
 import type { NumbersColors } from './colors'
 import type { RecapArtworkInput } from './input'
 import {
-  bottomOf, brand, fit, measure, number, owner, PAD, periodLine, plural, rect, SHORT_MONTHS, soFar, upper, widthOf,
+  bottomOf, brand, brandMarkWidth, fit, measure, number, owner, PAD, periodLine, plural, rect, SHORT_MONTHS, soFar, upper, widthOf,
   type Report,
 } from './kit'
 
@@ -63,7 +63,7 @@ function venuePlan(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, ve
   const venues = input.topVenues
   const count = venues[0]?.count ?? 0
   const once = count === 1
-  const width = format.width - PAD * 2 - 240
+  const width = format.width - PAD * 2 - 240 - brandMarkWidth(pen)
   // A tie is listed by name, as many as the band holds, and the rest counted; a venue is never picked out of it.
   const several = venues.length > 1
   // "Most visited" says nothing when every venue was visited once.

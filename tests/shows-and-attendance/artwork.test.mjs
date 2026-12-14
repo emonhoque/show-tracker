@@ -44,6 +44,7 @@ function draw(show, formatId, flyer = flyerFor(show)) {
 
 const byId = (id) => SHOWS.find((show) => show.id === id)
 const squash = (text) => text.toUpperCase().replace(/[\s·]+/g, '')
+const MARK_CLEARANCE = 32
 const overlaps = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
 
 test('the renderer input is an allow-list: no attendance, ticket, note or member data can reach a layout', () => {
@@ -99,6 +100,16 @@ test('every fixture, format and layout: no overlapping text, safe bounds, whole 
           assert.doesNotMatch(a.text.trim(), /^[/,•]|[/•]$|\s,$/, `${at}: stray separator in "${a.text}"`)
           assert.doesNotMatch(a.text, /undefined|null|Invalid|NaN|Upcoming|Past Event/, at)
         })
+        assert.equal(result.marks.length, 1, `${at}: one Tally mark`)
+        for (const mark of result.marks) {
+          assert.ok(inside(mark), `${at}: the mark leaves the safe area`)
+          for (const text of result.texts) assert.ok(!overlaps(mark, text), `${at}: the mark overlaps "${text.text}"`)
+          // The mark takes room the name used to leave free: text beside it keeps a clear gap, not just no overlap.
+          const clear = { ...mark, left: mark.left - MARK_CLEARANCE }
+          for (const text of result.texts) assert.ok(!overlaps(clear, text), `${at}: "${text.text}" crowds the mark`)
+          for (const image of result.images) assert.ok(!overlaps(mark, image), `${at}: the mark covers the flyer`)
+          if (result.band !== null) assert.ok(mark.top >= result.band, `${at}: the mark sits on the band`)
+        }
         for (const image of result.images) {
           assert.ok(inside(image), `${at}: the flyer leaves the safe area`)
           assert.ok(Math.abs(image.w / image.h / (flyer.width / flyer.height) - 1) < 0.01, `${at}: the flyer keeps its ratio`)
@@ -264,6 +275,26 @@ test('Print: one palette for all three formats, the venue band to the foot, and 
   }
   // A wide flyer is limited by width alone, so it runs edge to edge.
   assert.equal(draw(byId('typical'), 'portrait', { image: {}, width: 1920, height: 1080, palette }).images[0].w, 1080)
+})
+
+test('the product name carries the Tally mark before it, in its colour, without moving its edge (DEC-500 D-7)', () => {
+  for (const format of ARTWORK_FORMATS) {
+    for (const [show, flyer] of [[byId('typical'), undefined], [byId('typical'), null]]) {
+      const result = draw(show, format.id, flyer)
+      const name = result.texts.find((item) => /^show tracker$/i.test(item.text))
+      const [mark] = result.marks
+      const at = `${format.id}/${result.layout}`
+      assert.ok(name && mark, `${at}: the name and the mark`)
+      assert.equal(mark.strokes.length, 5, `${at}: four beams and the strike`)
+      assert.ok(mark.strokes.every((s) => s.cap === 'round' && s.color === name.color && s.points.length === 2), `${at}: one colour, round caps`)
+      const cap = name.size * 0.74
+      assert.ok(Math.abs(mark.bottom - mark.top - cap * 1.45) < 0.01, `${at}: the mark's ink is 1.45 cap heights`)
+      assert.ok(Math.abs(name.left - mark.right - cap * 0.55) < 0.01, `${at}: a 0.55 cap-height gap before the name`)
+      assert.ok(Math.abs((mark.top + mark.bottom) / 2 - (name.top + cap / 2)) < 0.01, `${at}: centred on the capitals`)
+      if (result.layout === 'print') assert.ok(Math.abs(name.right - (format.width - 56)) < 0.01, `${at}: the name keeps its right edge`)
+      else assert.ok(Math.abs((mark.left + name.right) / 2 - format.width / 2) < 0.01, `${at}: mark and name are centred together`)
+    }
+  }
 })
 
 test('file names keep any script and never collapse to dashes', () => {
