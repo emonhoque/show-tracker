@@ -1,3 +1,4 @@
+import { HomeInstallInvitation } from '@/components/install/HomeInstallInvitation'
 import { Suspense } from 'react'
 import type {
   AttendanceStats, BadgeCounts, DashboardBadge, DashboardPlans, Loaded,
@@ -41,6 +42,7 @@ export function HomeDashboard({ displayName, today, plans, attendance, earnedBad
       <div className="home-grid">
         <div className="home-intro">
           <h1 className="home-greeting">{greetingName ? `Welcome back, ${greetingName}.` : 'Welcome back.'}</h1>
+          <HomeInstallInvitation />
           <HomeShortcuts />
         </div>
 

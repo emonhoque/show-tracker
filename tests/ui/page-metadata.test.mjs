@@ -39,6 +39,8 @@ const stubs = {
   '@/components/ui/toast': 'export const ToastProvider = ({ children }) => children',
   '@/components/achievements/UnlockToast': 'export const UnlockToast = () => null',
   '@/components/introduction/IntroductionGate': 'export const IntroductionGate = () => null',
+  '@/components/introduction/IntroductionStatus': 'export const IntroductionStatusProvider = ({ children }) => children',
+  '@/components/install/InstallCapture': 'export const InstallCapture = () => null',
   '@/lib/auth/account': 'export const getAccountShell = async () => ({ member: null, introduction: null })',
   '@/components/MemberProfileView': 'export const MemberProfileView = () => null',
   '@/components/ShowDetail': 'export const ShowDetail = () => null',

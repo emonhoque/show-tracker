@@ -8,6 +8,10 @@ import {
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { InstallButton, InstallSteps, useInstallAction } from '@/components/install/InstallAction'
+import type { InstallEnvironment } from '@/lib/install/client'
+import { INSTALL_LABEL, installSummary } from '@/lib/install/copy'
+import '@/components/install/install.css'
 import './introduction.css'
 
 /*
@@ -23,7 +27,7 @@ import './introduction.css'
 
 type Point = { icon: LucideIcon; text: string }
 export type IntroductionStep = {
-  id: 'appearance' | 'welcome' | 'shows' | 'discover' | 'music' | 'collection' | 'recap'
+  id: 'appearance' | 'welcome' | 'shows' | 'discover' | 'music' | 'collection' | 'recap' | 'install'
   title: string
   description: string
   points: readonly Point[]
@@ -99,10 +103,32 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
   },
 ]
 
-export const introductionSteps = (chooseAppearance: boolean): readonly IntroductionStep[] =>
-  chooseAppearance ? INTRODUCTION_STEPS : INTRODUCTION_STEPS.filter((step) => step.id !== 'appearance')
+/**
+ * The optional last step (FC-054, DEC-503): offered only when installing can start here (see the gate), so it is never a
+ * dead end. Its description follows the platform; Get started closes the introduction whether or not anything was installed.
+ */
+export const INSTALL_STEP: IntroductionStep = { id: 'install', title: INSTALL_LABEL, description: '', points: [] }
 
-export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, initialStep = 0 }: {
+export const introductionSteps = (chooseAppearance: boolean, install = false): readonly IntroductionStep[] => {
+  const steps = chooseAppearance ? INTRODUCTION_STEPS : INTRODUCTION_STEPS.filter((step) => step.id !== 'appearance')
+  return install ? [...steps, INSTALL_STEP] : steps
+}
+
+function IntroductionInstall({ environment }: { environment: InstallEnvironment }) {
+  const [installedNow, setInstalledNow] = useState(false)
+  const action = useInstallAction(environment, (result) => { if (result === 'accepted') setInstalledNow(true) })
+  return (
+    <div className="intro-install">
+      {installedNow
+        ? <p role="status">Installing. When it’s ready, open Show Tracker from your Home Screen, dock or app list.</p>
+        : <InstallButton action={action} variant="outline" />}
+      <InstallSteps action={action} />
+      <p className="intro-install-note">You can install it any time from Settings → Account.</p>
+    </div>
+  )
+}
+
+export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, initialStep = 0, install = null, onInstallStepShown }: {
   open: boolean
   /** Called once for Get started, Skip or Escape. */
   onClose: () => void
@@ -110,8 +136,12 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
   chooseAppearance?: boolean
   /** UI Kit only: start on another step. */
   initialStep?: number
+  /** Offer installation as the last step (FC-054), for this environment; null leaves the step out. */
+  install?: InstallEnvironment | null
+  /** Called once, the first time the install step is shown (the gate records the offer). */
+  onInstallStepShown?: () => void
 }) {
-  const steps = introductionSteps(chooseAppearance)
+  const steps = introductionSteps(chooseAppearance, install !== null)
   const last = steps.length - 1
   const [index, setIndex] = useState(() => Math.min(Math.max(initialStep, 0), last))
   const [announce, setAnnounce] = useState('')
@@ -120,6 +150,12 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
   const moved = useRef(false)
   const step = steps[index]
   const position = `Step ${index + 1} of ${steps.length}`
+  const installShown = useRef(false)
+  useEffect(() => {
+    if (!open || step.id !== 'install' || installShown.current) return
+    installShown.current = true
+    onInstallStepShown?.()
+  }, [open, step.id, onInstallStepShown])
 
   // After a step change: start the new step at its top, keep focus on a control that still exists (Back disappears on
   // the first step), and announce the step. The dialog's own name announces the first step when it opens.
@@ -174,7 +210,9 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
           <div key={step.id} className="intro-step" data-step={step.id}>
             <div className="intro-copy">
               <DialogTitle className="intro-title">{step.title}</DialogTitle>
-              <DialogDescription className="intro-description">{step.description}</DialogDescription>
+              <DialogDescription className="intro-description">
+                {step.id === 'install' && install ? installSummary(install.platform) : step.description}
+              </DialogDescription>
             </div>
             {step.points.length > 0 && (
               <ul className="intro-points">
@@ -186,6 +224,7 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
                 ))}
               </ul>
             )}
+            {step.id === 'install' && install && <IntroductionInstall environment={install} />}
             {step.id === 'appearance' && (
               <div className="intro-appearance">
                 <AppearancePicker variant="compact" headingId="intro-appearance-heading" />

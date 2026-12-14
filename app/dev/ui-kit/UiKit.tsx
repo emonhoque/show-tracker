@@ -81,6 +81,7 @@ import { GlobalSearchSpecimen } from './GlobalSearchSpecimen'
 import { IdentitySpecimens } from './IdentitySpecimens'
 import { RecapArtworkSpecimen } from './RecapArtworkSpecimen'
 import { IntroductionSpecimen } from './IntroductionSpecimen'
+import { InstallCardSpecimens, InstallSettingsSpecimens } from './InstallSpecimens'
 import { ResponsiveFrame } from './ResponsiveFrame'
 import { ThemeWorkshop } from './ThemeWorkshop'
 import { searchSample, syntheticMerch, syntheticStats } from './kit-data'
@@ -797,6 +798,14 @@ export function UiKit() {
           <IntroductionSpecimen />
         </Specimen>
 
+        <Specimen label="Install Show Tracker: the one-time Home card (FC-054; made-up environments, nothing recorded)">
+          <InstallCardSpecimens />
+        </Specimen>
+
+        <Specimen label="Install Show Tracker: Settings → Account row, per platform (FC-054)">
+          <InstallSettingsSpecimens />
+        </Specimen>
+
         <Specimen label="Appearance picker (Settings layout)" className="max-w-3xl">
           <Card><CardContent><AppearancePicker headingId="kit-appearance" description="Changes apply to the UI Kit and its preview frames." /></CardContent></Card>
         </Specimen>
@@ -892,7 +901,7 @@ export function UiKit() {
         <ResponsiveFrame
           name="introduction"
           title="One-time introduction"
-          description="MAINT-16. The shared sized dialog: centred from 640px, the full-screen sheet below it. Open any step; Skip, Back and Continue work; the first step embeds the compact appearance picker."
+          description="MAINT-16. The shared sized dialog: centred from 640px, the full-screen sheet below it. Open any step; Skip, Back and Continue work; the first step embeds the compact appearance picker; the optional last step offers installation (FC-054)."
           height={760}
         />
         <ResponsiveFrame
