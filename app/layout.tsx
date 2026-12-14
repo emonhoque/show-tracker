@@ -12,6 +12,7 @@ import { IntroductionGate } from "@/components/introduction/IntroductionGate";
 import { getAccountShell } from "@/lib/auth/account";
 import { BRAND_ICONS, STARTUP_IMAGES } from "@/lib/brand/assets";
 import { TALLY_TILE } from "@/lib/brand/tally";
+import { DEMO_PUBLIC_ORIGIN } from "@/lib/demo/public-site";
 import { TITLE_TEMPLATE } from "@/lib/page-title";
 import { isDemoMode } from "@/lib/supabase/project-guard";
 import { appearanceCookieName, defaultThemeId, defaultThemePreferences, parseAppearanceCookie, themeStyleSheet } from "@/lib/theme-registry";
@@ -36,14 +37,23 @@ const applicationName = demo ? "Show Tracker Demo" : "EDM Adoption Clinic Show T
 const description = demo
   ? "A public demo of Show Tracker with fictional shows, members, merch and recaps."
   : "Shows, RSVPs, new music, merch and yearly recaps for the EDM Adoption Clinic.";
+// Demo Mode only (FC-054): the link preview names the demo's public address and its image there. On a Vercel Preview build
+// Next.js resolves app/opengraph-image.png against the protected branch URL even with a metadataBase, so the demo states
+// its image explicitly (an image given here takes precedence over the file at the same level). Production gives none of
+// this and keeps the file convention exactly as before.
+const demoPreviewImage = { url: `${DEMO_PUBLIC_ORIGIN}/opengraph-image.png`, width: 1200, height: 630, type: "image/png", alt: "Show Tracker for the EDM Adoption Clinic" };
 
 export const metadata: Metadata = {
   title: { default: applicationName, template: TITLE_TEMPLATE },
   description,
   // A private, members-only application: never indexed (with the X-Robots-Tag header and robots.txt).
   robots: { index: false, follow: false },
-  openGraph: { type: "website", siteName: applicationName, title: "Show Tracker", description, locale: "en_US" },
-  twitter: { card: "summary_large_image", title: "Show Tracker", description },
+  ...(demo ? { metadataBase: new URL(DEMO_PUBLIC_ORIGIN) } : {}),
+  openGraph: {
+    type: "website", siteName: applicationName, title: "Show Tracker", description, locale: "en_US",
+    ...(demo ? { url: DEMO_PUBLIC_ORIGIN, images: [demoPreviewImage] } : {}),
+  },
+  twitter: { card: "summary_large_image", title: "Show Tracker", description, ...(demo ? { images: [demoPreviewImage] } : {}) },
   keywords: ["EDM", "shows", "events", "RSVP", "music", "concerts"], // change to your own keywords
   authors: [{ name: "EDM Adoption Clinic" }], // change to your own authors
   creator: "EDM Adoption Clinic", // change to your own creator
