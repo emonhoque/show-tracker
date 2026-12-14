@@ -4,13 +4,19 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [Unreleased]
+## [2.0.4] - 2026-12-13
+
+Members can install Show Tracker on their phone or computer, and links to the public demo show their preview image again.
 
 ### Added
 - **Install Show Tracker** — Members are invited to add Show Tracker to their Home Screen, dock or desktop. New members see it as the last, optional step of the welcome introduction; members who already finished it see a card on Home once. Where the browser has its own install dialog (Chrome, Edge, Samsung Internet) the button opens it; on iPhone and iPad it shows the Add to Home Screen steps. **Not now**, or leaving it unanswered, waits 90 days and asks again on a later visit; **Don't ask again** stops it in that browser, and so does installing. It never appears in the installed app, in browsers that cannot install, or in the public demo. Settings → Account → App offers installing at any time, with steps for Safari on a Mac and Firefox for Android too. The answers are kept in that browser only.
 
 ### Fixed
 - **Public demo link previews** — Links to the public demo now show their preview image: the image and address point at the demo's public domain instead of a protected Vercel address. Production previews are unchanged.
+
+### Technical
+- The choice is kept in the browser's local storage under `show-tracker.install-invitation`; no database or account change. An invitation is recorded only once it is actually on screen, and installation only when the browser confirms it (`appinstalled`).
+- `public/install-capture.js`, loaded from the page head, keeps Chromium's install prompt if it arrives before the app's own scripts. Install dialogs, installed-app mode and Add to Home Screen were tested with mocked browser APIs, not on physical devices.
 
 ---
 
