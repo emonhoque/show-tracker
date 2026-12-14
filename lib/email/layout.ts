@@ -1,5 +1,7 @@
 // Transactional email layout (B-122, DEC-466 D-12): the approved Claude Design handoff "Show Tracker emails"
-// (version 1797137806-ca28), rebuilt for email clients. Monochrome palette, text wordmark, no images and no web fonts.
+// (version 1797137806-ca28), rebuilt for email clients. Monochrome palette, text wordmark and no web fonts. The one image
+// is the Tally mark before the wordmark (DEC-500 D-6): a 28 px tile at a permanent production address, decorative
+// (empty alt), so a client that blocks images still shows the text wordmark.
 //
 // Client adaptations (permitted by D-12 as minor): tables for layout, so Outlook for Windows keeps the 600 px column;
 // a table-cell button so the dark fill survives Outlook; light colors inline with dark overrides in a style block for
@@ -8,6 +10,8 @@
 //
 // Pure and client-safe: no environment, no network. Every value that is not a literal of this module must reach it
 // already escaped (`escapeHtml`), or be a Supabase template variable written by auth-templates.ts.
+
+import { EMAIL_LOGO_URL } from '@/lib/brand/assets'
 
 export const EMAIL_FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, 'Courier New', monospace"
@@ -160,7 +164,7 @@ ${darkCss()}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;margin:0 auto">
 <tr><td class="st-frame" style="border:1px solid ${L.border};background:${L.card}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%">
-<tr><td class="st-bar st-band" bgcolor="${L.bar}" style="background:${L.bar};color:${L.barText};padding:18px 40px;font-family:${EMAIL_FONT};font-size:20px;font-weight:800;line-height:1.2;letter-spacing:-0.02em">Show Tracker</td></tr>
+<tr><td class="st-bar st-band" bgcolor="${L.bar}" style="background:${L.bar};color:${L.barText};padding:18px 40px;font-family:${EMAIL_FONT};font-size:20px;font-weight:800;line-height:1.2;letter-spacing:-0.02em"><img src="${EMAIL_LOGO_URL}" width="28" height="28" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:6px;margin:-4px 10px 0 0">Show Tracker</td></tr>
 <tr><td class="st-card" style="padding:36px 40px;text-align:left">
 <p class="st-subtle" style="margin:0 0 8px;font-family:${EMAIL_FONT};font-size:13px;font-weight:700;line-height:1.4;color:${L.subtle}">${doc.eyebrow}</p>
 <h1 class="st-h st-text" style="margin:0 0 14px;font-family:${EMAIL_FONT};font-size:26px;font-weight:800;line-height:1.2;letter-spacing:-0.01em;color:${L.text}">${doc.headingHtml}</h1>

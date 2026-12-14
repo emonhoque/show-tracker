@@ -11,7 +11,7 @@
         ".SiteURL",
         ".TokenHash"
       ],
-      "sha256": "258b46d8f25ae463305aab9ecfae2111ad853181d3705c9f9b3368d2f4d6c877"
+      "sha256": "d0e5efd0bf57391d9ca796bf3cc6cb75dd4895daf3930fe5f22d9bd8814b48fe"
     },
     {
       "file": "reset-password.html",
@@ -23,7 +23,7 @@
         ".SiteURL",
         ".TokenHash"
       ],
-      "sha256": "1f48415a96889abe254965bf953aa848fabc65fe8d96ffc596abd2fde4352f6b"
+      "sha256": "1c272f183ab2dd5d18cd50dec21e0fc1bea701dc44fa5bb26aa451fb48a85944"
     },
     {
       "file": "change-email.html",
@@ -36,7 +36,7 @@
         ".SiteURL",
         ".TokenHash"
       ],
-      "sha256": "b8c1b75b6dd28f381694b15096579c2ecb3c24aecd2aceae71307f61c969b11b"
+      "sha256": "25d8d02b52870aacd1c11e2ea2dcd0b9368ede71a611203cf76b7388aa31bdf8"
     },
     {
       "file": "reauthentication.html",
@@ -47,7 +47,7 @@
         ".SiteURL",
         ".Token"
       ],
-      "sha256": "c7ab96e18c2cb3b3ec68638e1cf128c357c4ecc5ccc750c775c77d837979f65b"
+      "sha256": "adc66184b0f15e21552f1ba329d98362162ad0fe87fc4d4196c9fb7b823a3599"
     },
     {
       "file": "password-changed.html",
@@ -58,7 +58,7 @@
         ".Email",
         ".SiteURL"
       ],
-      "sha256": "f014c57a4088c7569b6268534ac9362cc7d157735484bd16bc7bed1907f3fcd5"
+      "sha256": "262c001078d524e0d7ff6c879b3a90810218ad1dece585bf2adad932cc6fc95d"
     },
     {
       "file": "email-changed.html",
@@ -70,7 +70,7 @@
         ".OldEmail",
         ".SiteURL"
       ],
-      "sha256": "134244108ec812dcb80e2da0ee09cdb06678e52fb95ad2b2ac269ffa73a85206"
+      "sha256": "49829abef0cf21659be9a2af615c2d4c76bf218c45519114b2add8cda98a9a17"
     },
     {
       "file": "identity-linked.html",
@@ -82,7 +82,7 @@
         ".Provider",
         ".SiteURL"
       ],
-      "sha256": "5325bbf0e38195db7222b9831dcc108cd5bf3ea19697a4817a9d64870316931d"
+      "sha256": "bc7042bba392486adee496bfc9867e8de49acec2522d8edbdd736ea5673eeb3a"
     },
     {
       "file": "identity-unlinked.html",
@@ -94,7 +94,7 @@
         ".Provider",
         ".SiteURL"
       ],
-      "sha256": "2b18fd5e5fda7ef9b958a98c562087ae843929838a431558a7b452befdae2953"
+      "sha256": "39023a04d7cb06f68e5540fa97b8b2c61f2c5c9c55fd8ad28ad7e9e678433d6f"
     }
   ]
 }
