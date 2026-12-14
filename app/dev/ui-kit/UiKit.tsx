@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { AccountMenu } from '@/components/AccountMenu'
 import { AppearancePicker } from '@/components/AppearancePicker'
+import { BrandMark } from '@/components/BrandMark'
 import { EditProfileDialog } from '@/components/EditProfileDialog'
 import { CostCategoryIcon, MerchCategoryIcon, PurchaseSourceIcon } from '@/components/CategoryIcon'
 import {
@@ -256,6 +257,15 @@ export function UiKit() {
           <div className="space-y-1 rounded-card border bg-card p-3 text-sm"><b>Control height</b><p className="text-muted-foreground">44px: buttons, search, inputs, selects, segmented controls, icon buttons (square).</p></div>
           <div className="space-y-1 rounded-card border bg-card p-3 text-sm"><b>Compact / chip height</b><p className="text-muted-foreground">36px: dense inline rows (`sm`) and filter chips.</p></div>
           <div className="space-y-1 rounded-card border bg-card p-3 text-sm"><b>Radii</b><p className="text-muted-foreground">Controls 8px, chips 6px (pills for filter chips), cards 14px. Icons 16px (lucide only).</p></div>
+        </Specimen>
+
+        <Specimen label="Brand mark (Tally, DEC-500): header, sign-in and legal pages" className="flex flex-wrap items-end gap-8">
+          <div className="inline-flex items-center gap-2 text-[1.0625rem] font-extrabold tracking-[-0.035em] lg:gap-2.5">
+            <BrandMark className="size-[1.625rem] lg:size-7" />Show Tracker
+          </div>
+          <p className="flex flex-col items-center gap-1.5 text-[1.0625rem] font-extrabold tracking-[-0.035em]"><BrandMark className="size-12" />Show Tracker</p>
+          <p className="inline-flex items-center gap-2 font-bold"><BrandMark className="size-6" />Show Tracker</p>
+          <p className="max-w-sm text-xs text-muted-foreground">The brand&apos;s own colours, not theme roles: the light-ground set in Light and the dark-ground set in Dark, in every theme. Decorative; the wordmark beside it is the name.</p>
         </Specimen>
       </Section>
 

@@ -1,0 +1,34 @@
+/* The Tally mark's colours (DEC-500; the values of lib/brand/tally.ts, held equal by tests/ui/brand-identity.test.mjs).
+   They are the brand's own, not theme roles: light-ground inks in Light, dark-ground inks in Dark, in every theme. */
+.brand-mark {
+  --tally-pink: #E0245A;
+  --tally-yellow: #C98A00;
+  --tally-lime: #4F8F00;
+  --tally-cyan: #058E9E;
+  --tally-strike: #13132E;
+  flex: none;
+}
+
+html[data-appearance="dark"] .brand-mark {
+  --tally-pink: #FF3D6E;
+  --tally-yellow: #FFD43B;
+  --tally-lime: #C8F031;
+  --tally-cyan: #2DE2E6;
+  --tally-strike: #F5F5FF;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-appearance="system"] .brand-mark {
+    --tally-pink: #FF3D6E;
+    --tally-yellow: #FFD43B;
+    --tally-lime: #C8F031;
+    --tally-cyan: #2DE2E6;
+    --tally-strike: #F5F5FF;
+  }
+}
+
+.brand-mark [data-stroke="pink"] { stroke: var(--tally-pink); }
+.brand-mark [data-stroke="yellow"] { stroke: var(--tally-yellow); }
+.brand-mark [data-stroke="lime"] { stroke: var(--tally-lime); }
+.brand-mark [data-stroke="cyan"] { stroke: var(--tally-cyan); }
+.brand-mark [data-stroke="strike"] { stroke: var(--tally-strike); }
