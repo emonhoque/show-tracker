@@ -327,10 +327,18 @@ test('email settings: production is decided by VERCEL_ENV only; the allowlist ap
   }
 })
 
+// The one image in every email: the Tally mark before the text wordmark (DEC-500 D-6), at its permanent production address.
+const LOGO_TAG = /<img src="https:\/\/edmadoptionclinic\.org\/assets\/brand\/v1\/email-logo-56\.png" width="28" height="28" alt="" style="[^"<>]*">/g
+const withoutLogo = (html) => {
+  assert.equal(html.match(LOGO_TAG)?.length, 1, 'exactly one logo image, in the top bar')
+  assert.match(html, /<td class="st-bar st-band"[^>]*><img [^>]*>Show Tracker<\/td>/, 'the logo precedes the text wordmark')
+  return html.replace(LOGO_TAG, '')
+}
+
 test('invitation email: values are escaped, the display name is cleaned or replaced by the fallback, and the expiry is in Eastern time', () => {
   const base = { email: 'alex@example.test', expiresAt: new Date('2026-12-20T02:15:00Z'), signupUrl: 'https://edmadoptionclinic.org/auth/signup?token=abc&x=<y>', siteOrigin: 'https://edmadoptionclinic.org' }
   const hostile = buildInvitationEmail({ ...base, inviterName: '<img src=x onerror=alert(1)>Jo' })
-  assert.ok(!hostile.html.includes('<img'), 'no markup from a display name')
+  assert.ok(!withoutLogo(hostile.html).includes('<img'), 'no markup from a display name')
   assert.ok(hostile.html.includes('&lt;img src=x onerror=alert(1)&gt;Jo'))
   assert.ok(hostile.html.includes('token=abc&amp;x=&lt;y&gt;'))
   assert.equal(formatInvitationExpiry(base.expiresAt), 'Saturday, December 19, 2026, 9:15 PM EST')
@@ -343,7 +351,7 @@ test('invitation email: values are escaped, the display name is cleaned or repla
   assert.match(anonymous.text, /Accept the invitation:\nhttps:\/\/edmadoptionclinic\.org\/auth\/signup\?token=abc&x=<y>\n/)
   assert.match(anonymous.text, /replies aren't read/)
   assert.match(anonymous.html, /<meta name="color-scheme" content="light dark">/)
-  assert.doesNotMatch(anonymous.html, /<img|<script|@import|fonts\.googleapis|<link /i, 'no images, scripts or web fonts')
+  assert.doesNotMatch(withoutLogo(anonymous.html), /<img|<script|@import|fonts\.googleapis|<link /i, 'no other images, no scripts or web fonts')
 })
 
 test('wording: the page says "accepted for delivery", never "delivered", and always offers the link', () => {
@@ -368,7 +376,7 @@ test('Supabase templates: existing link handling, the right variables for each t
     const text = t.subject + t.html
     assert.doesNotMatch(text, /ConfirmationURL|RedirectTo|\[ADMIN|ADMIN_CONTACT|mailto:/, `${t.file}: no confirmation-URL shortcut or contact placeholder`)
     assert.doesNotMatch(text, /in your account settings|remove any you don't recognise from|open your account settings/, `${t.file}: no account-settings unlink V2 does not have`)
-    assert.doesNotMatch(t.html, /<img|<script|@import|fonts\.googleapis/i, t.file)
+    assert.doesNotMatch(withoutLogo(t.html), /<img|<script|@import|fonts\.googleapis/i, t.file)
     for (const href of t.html.matchAll(/href="([^"]+)"/g)) assert.match(href[1], /^\{\{ \.SiteURL \}\}\//, `${t.file}: ${href[1]}`)
     if (t.file !== 'change-email.html') assert.ok(!text.includes('.NewEmail'), t.file)
     if (t.file !== 'email-changed.html') assert.ok(!text.includes('.OldEmail'), t.file)
