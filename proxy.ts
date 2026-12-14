@@ -8,7 +8,7 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Everything except Next.js internals, Vercel internals, the service
-    // worker, and static public assets.
-    '/((?!_next/static|_next/image|_vercel|sw\\.js|robots\\.txt|browserconfig\\.xml|favicon\\.ico|assets/|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|webmanifest)$).*)',
+    // worker, the early install-prompt script (FC-054) and static public assets.
+    '/((?!_next/static|_next/image|_vercel|sw\\.js|install-capture\\.js|robots\\.txt|browserconfig\\.xml|favicon\\.ico|assets/|.*\\.(?:png|jpg|jpeg|gif|svg|webp|ico|webmanifest)$).*)',
   ],
 }
