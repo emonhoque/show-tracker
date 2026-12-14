@@ -4,6 +4,15 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [Unreleased]
+
+### Changed
+- **New logo: Tally** — Show Tracker has a logo: four leaning coloured strokes crossed by a fifth. It appears beside the name in the header, on the sign-in, invitation and legal pages, in the browser tab, on the installed app's icon, in link previews, in account and invitation emails, and on Recap and show images. The name and the app's themes, navigation and icons are otherwise unchanged.
+- **Installed app** — On iPhone and iPad, an installed Show Tracker opens on a startup screen with the logo, light or dark. iOS keeps the icon and startup screen from when the app was added: remove it from the Home Screen and add it again to see the new ones. Android uses the new icon and a dark startup background.
+- **README** — The logo heads the README, and its screenshots are retaken from the new version.
+
+---
+
 ## [2.0.2] - 2026-12-13
 
 A maintenance release after launch: a public demo of version 2, corrections from the owner's review before member invitations, and show cards that give the date and time in the same place on every screen.

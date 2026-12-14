@@ -1,6 +1,11 @@
 <div align="center">
 
-# Show Tracker
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/logo-dark.png">
+    <img src=".github/readme/logo-light.png" alt="Show Tracker" width="380" height="100">
+  </picture>
+</h1>
 
 **An open-source app for keeping track of the concerts you go to with your friends.**
 
