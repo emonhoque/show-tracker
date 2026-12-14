@@ -56,6 +56,7 @@ const { renderRecap, unavailable, recapFileName, recapStyles } = await load('lib
 const { balanceByYear, gatherFlyers, spread, WALL_CAP, WALL_POOL } = await load('lib/artwork/recap/flyers.ts')
 const { billingTiers, omittedLabel } = await load('lib/artwork/recap/festival-lineup.ts')
 const { wallCaption } = await load('lib/artwork/recap/poster-wall.ts')
+const { brandMarkWidth } = await load('lib/artwork/recap/kit.ts')
 
 // ---- Synthetic years -----------------------------------------------------------------------------------------------
 
@@ -96,6 +97,9 @@ const YEARS = {
   tied: year(Array.from({ length: 24 }, (_, i) => Array.from({ length: i < 12 ? 4 : 0 }, (_, n) => act_(i * 4 + n))
     .concat(Array.from({ length: i >= 12 ? 4 : 0 }, (_, n) => act_((i - 12) * 4 + n)))), { venue: (i) => `Room ${i % 12}` }),
   venueTie: year(Array.from({ length: 9 }, (_, i) => ['Vela', act_(i)]), { venue: (i) => ['The Palladium', 'Big Night Live', 'Roadrunner'][i % 3] }),
+  // Four venues tied, as on the README's synthetic data: the second line runs up to the brand.
+  wideVenueTie: year(Array.from({ length: 8 }, (_, i) => ['Vela', act_(i)]),
+    { venue: (i) => ['Harborline Hall', 'Echo Warehouse', 'The Lantern Room', 'Riverside Pavilion'][i % 4] }),
   longVenueTie: year(Array.from({ length: 8 }, (_, i) => ['Vela', act_(i)]),
     { venue: (i) => `The Grand Metropolitan Performing Arts Pavilion Number ${i % 4} at Union Wharf` }),
   // Same display name, different artists: two identities with notes, then an identity and an unresolved billing.
@@ -122,6 +126,7 @@ function draw(input, style, formatId, flyers = wallFlyers(input), colors = undef
   const report = renderRecap(surface.pen, style, input, formatId, { flyers }, colors)
   return { ...surface, report, words: surface.texts.map((item) => item.text), joined: surface.texts.map((item) => item.text).join(' ') }
 }
+const MARK_CLEARANCE = 32
 const overlaps = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
 
 // ---- Input and privacy ----------------------------------------------------------------------------------------------
@@ -163,7 +168,7 @@ test('every style and size keeps its text on the page, inside the safe areas, an
       if (unavailable(style, input, wallFlyers(input).length)) continue
       for (const format of ARTWORK_FORMATS) {
         const at = `${name} ${style} ${format.id}`
-        const { texts, images } = draw(input, style, format.id)
+        const { texts, images, marks } = draw(input, style, format.id)
         assert.ok(texts.length, at)
         for (const item of texts) {
           assert.ok(item.left >= 0 && item.right <= format.width, `${at}: "${item.text}" leaves the page`)
@@ -172,7 +177,40 @@ test('every style and size keeps its text on the page, inside the safe areas, an
           for (const image of images) assert.ok(!overlaps(item, image), `${at}: "${item.text}" is over a flyer`)
         }
         texts.forEach((a, i) => texts.slice(i + 1).forEach((b) => assert.ok(!overlaps(a, b), `${at}: "${a.text}" meets "${b.text}"`)))
+        assert.equal(marks.length, 1, `${at}: one Tally mark`)
+        for (const mark of marks) {
+          assert.ok(mark.left >= 0 && mark.right <= format.width, `${at}: the mark leaves the page`)
+          assert.ok(mark.top >= format.safeTop - 2 && mark.bottom <= format.height - format.safeBottom + 2, `${at}: the mark leaves the safe area`)
+          for (const item of texts) assert.ok(!overlaps(mark, item), `${at}: the mark meets "${item.text}"`)
+          // The mark takes room the name used to leave free: text beside it keeps a clear gap, not just no overlap.
+          const clear = { ...mark, left: mark.left - MARK_CLEARANCE }
+          for (const item of texts) assert.ok(!overlaps(clear, item), `${at}: "${item.text}" crowds the mark`)
+          for (const image of images) assert.ok(!overlaps(mark, image), `${at}: the mark is over a flyer`)
+        }
       }
+    }
+  }
+})
+
+test('the product name carries the Tally mark before it, in its colour, at the same edge as before (DEC-500 D-7)', () => {
+  const input = inputFor(YEARS.one)
+  for (const style of ['wall', 'numbers', 'lineup']) {
+    if (unavailable(style, input, wallFlyers(input).length)) continue
+    for (const format of ARTWORK_FORMATS) {
+      const at = `${style} ${format.id}`
+      const { texts, marks } = draw(input, style, format.id)
+      const name = texts.find((item) => item.text === 'SHOW TRACKER')
+      const [mark] = marks
+      assert.ok(name && mark, at)
+      assert.equal(mark.strokes.length, 5, `${at}: four beams and the strike`)
+      assert.ok(mark.strokes.every((s) => s.cap === 'round' && s.color === name.color), `${at}: one colour, round caps`)
+      const cap = name.size * 0.74
+      assert.ok(Math.abs(name.left - mark.right - cap * 0.55) < 0.01, `${at}: the gap`)
+      // The layouts widen the brand's reserved room by exactly what the mark and its gap take.
+      assert.ok(Math.abs(name.left - mark.left - brandMarkWidth(recorder().pen)) < 0.01, `${at}: the room kept for the mark`)
+      assert.ok(Math.abs((mark.top + mark.bottom) / 2 - (name.top + cap / 2)) < 0.01, `${at}: centred on the capitals`)
+      if (style === 'lineup') assert.ok(Math.abs((mark.left + name.right) / 2 - format.width / 2) < 0.01, `${at}: centred together`)
+      else assert.ok(name.right < format.width - 40, `${at}: the name keeps its margin`)
     }
   }
 })

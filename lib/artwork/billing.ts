@@ -3,7 +3,7 @@
 import type { ArtworkFormat } from './formats'
 import type { ArtworkInput } from './input'
 import {
-  drawBlock, drawFlow, fitBlock, fitFlow, setType, titleAddsNothing, titleRemainder, write, type Block, type Flow, type Pen,
+  drawBlock, drawFlow, fitBlock, fitFlow, setType, titleAddsNothing, titleRemainder, writeBrand, type Block, type Flow, type Pen,
 } from './text'
 
 /** `on` is the text color on the `hi` band. Every text pair is 4.5:1 or better. */
@@ -46,7 +46,7 @@ function footerBand(pen: Pen, input: ArtworkInput, format: ArtworkFormat, way: C
   if (venue) y = drawBlock(pen, venue, centre, y, way.on, 'center')
   if (city) drawBlock(pen, city, centre, y + 10, way.on, 'center')
   setType(pen, 700, 26)
-  write(pen, 'Show Tracker', centre, format.height - format.safeBottom - 4, way.on, 'center')
+  writeBrand(pen, 'Show Tracker', centre, format.height - format.safeBottom - 4, way.on, 'center')
   return top
 }
 

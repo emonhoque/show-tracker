@@ -6,7 +6,7 @@ import type { Palette } from '../palette'
 import { balanceByYear, spread, WALL_CAP } from './flyers'
 import type { RecapArtworkInput } from './input'
 import {
-  bottomOf, brand, fit, number, owner, periodLine, rect, soFar, upper, widthOf, type Report,
+  bottomOf, brand, brandMarkWidth, fit, number, owner, periodLine, rect, soFar, upper, widthOf, type Report,
 } from './kit'
 
 export interface WallFlyer { image: CanvasImageSource; width: number; height: number; shows: number; year?: number }
@@ -165,7 +165,7 @@ function footerBand(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, p
   const square = format.id === 'square'
   const story = format.id === 'story'
   const pad = margin(format)
-  const brandRoom = 230
+  const brandRoom = 230 + brandMarkWidth(pen)
   const column = (format.width - pad * 2 - brandRoom) / 3
   const blocks = stats.map((stat) => ({
     value: fit(pen, stat.value, { width: column - 24, weight: 900, max: square ? 70 : story ? 112 : 92, min: 48, tracking: -0.03, leading: 1 }),

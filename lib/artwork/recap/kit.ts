@@ -1,5 +1,5 @@
 // Recap artwork (MAINT-08.4): what the three styles share. Text measuring and fitting are the show artwork's own.
-import { fitBlock, setType, write, type Block, type Pen } from '../text'
+import { brandMarkRoom, fitBlock, setType, writeBrand, type Block, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'
 import { MONTH_NAMES } from '../../recap-stats'
 import type { RecapArtworkInput } from './input'
@@ -46,12 +46,17 @@ export function measure(pen: Pen, text: string, weight: number, size: number, tr
 
 export const BRAND = 'SHOW TRACKER'
 
-/** The one mention of the product, set as on the Print show artwork. `x` is the left, centre or right edge. */
+/** The one mention of the product, set as on the Print show artwork, with the Tally mark before it (DEC-500 D-7).
+ *  `x` is the left, centre or right edge of the mark and name together. */
 export function brand(pen: Pen, x: number, baseline: number, color: string, align: 'left' | 'center' | 'right' = 'right') {
-  const width = measure(pen, BRAND, 900, 22, 0.14)
-  const left = align === 'left' ? x : align === 'center' ? x - width / 2 : x - width
   setType(pen, 900, 22, 0.14)
-  write(pen, BRAND, left, baseline, color)
+  writeBrand(pen, BRAND, x, baseline, color, align)
+}
+
+/** The width the Tally mark adds before the brand: added to the room a layout keeps for the name beside its text. */
+export function brandMarkWidth(pen: Pen): number {
+  setType(pen, 900, 22, 0.14)
+  return brandMarkRoom(pen, BRAND)
 }
 
 export interface Report {

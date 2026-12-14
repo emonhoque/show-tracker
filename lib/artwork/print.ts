@@ -4,7 +4,7 @@ import type { ArtworkFormat } from './formats'
 import type { ArtworkInput } from './input'
 import type { Palette } from './palette'
 import {
-  drawBlock, drawFlow, fitBlock, fitFlow, setType, write, type Align, type Block, type Pen,
+  brandMarkRoom, drawBlock, drawFlow, fitBlock, fitFlow, setType, writeBrand, type Align, type Block, type Pen,
 } from './text'
 
 export interface Flyer {
@@ -151,7 +151,9 @@ const complete = (info: Caption) => !info.omitted && !info.truncated && info.hea
 
 /** The venue band: venue and city left, brand right. Its text ends at the safe line; its color runs to the edge. */
 function footerBand(pen: Pen, input: ArtworkInput, format: ArtworkFormat, palette: Palette) {
-  const width = format.width - PAD * 2 - 230
+  setType(pen, 900, 22, 0.14)
+  // The name's room, plus the Tally mark before it (DEC-500 D-7), so the venue keeps its distance from the brand.
+  const width = format.width - PAD * 2 - 230 - brandMarkRoom(pen, BRAND)
   const headline = input.venue || input.city
   const venue = headline ? fitBlock(pen, upper(headline), {
     width, weight: 900, max: format.id === 'square' ? 42 : 48, min: 30, floor: 22, maxLines: 3, leading: 1, tracking: -0.01,
@@ -168,7 +170,7 @@ function footerBand(pen: Pen, input: ArtworkInput, format: ArtworkFormat, palett
   if (venue) y = drawBlock(pen, venue, PAD, y, palette.onAccent)
   if (city) drawBlock(pen, city, PAD, y + 8, palette.onAccent)
   setType(pen, 900, 22, 0.14)
-  write(pen, BRAND, format.width - PAD - pen.ctx.measureText(BRAND).width, bottom - 6, palette.onAccent)
+  writeBrand(pen, BRAND, format.width - PAD, bottom - 6, palette.onAccent, 'right')
   return top
 }
 
