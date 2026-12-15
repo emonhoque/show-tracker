@@ -434,3 +434,5 @@ Release history: [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://gith
 ## License
 
 [MIT](LICENSE) © Emon Tofazzal
+
+<!-- B-128 verification: run one of two, to be cancelled by the next push. -->
