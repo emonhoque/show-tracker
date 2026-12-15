@@ -92,3 +92,5 @@ export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassNa
     </DropdownMenu>
   )
 }
+
+export const B128_HOSTED_STANDARD_PATH_MARKER = 1
