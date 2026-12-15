@@ -14,7 +14,9 @@
 # it (scripts/lib/ci-checks.mjs). Every job asks `scripts/test.mjs ci-plan` what the change needs and leaves a step out only when
 # that command succeeded and answered `false` for it; a failed or silent plan runs everything. Only a pull request can be narrowed:
 # pushes to main, manual runs and release branches are always full (rules: scripts/lib/test-selection.mjs). No other job carries a
-# condition or a path filter; the production build waits for the types, lint, test and artwork jobs.
+# condition or a path filter; the production build waits for the types, lint, test and artwork jobs. The tests run as two explicit jobs,
+# not a matrix: jobs of a matrix share one output name and the last to finish would hide the other's list of files, and the gate
+# compares the exact files each share ran with the files this run owes.
 name: CI
 
 on:
@@ -69,11 +71,12 @@ jobs:
           STEPS: ${{ toJSON(steps) }}
         run: node scripts/test.mjs ci-report
 
-  tests:
-    name: Tests (unit, database, route, source)
+  tests-1:
+    name: Tests, shard 1 of 2
     outputs:
       answer: ${{ steps.report.outputs.answer }}
       ran: ${{ steps.report.outputs.ran }}
+      files: ${{ steps.report.outputs.files }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -91,14 +94,51 @@ jobs:
         continue-on-error: true # a failure leaves no answer, and every step below then runs
         timeout-minutes: 5
         run: node scripts/test.mjs ci-plan
-      - name: Tests (unit, database, route, source)
+      - name: Tests (unit, database, route, source), shard 1 of 2
         id: tests
         if: steps.plan.outcome != 'success' || steps.plan.outputs.db != 'false'
-        run: npm test
-      - name: Tests without a database (the change needs no more)
+        run: node scripts/test.mjs ci-shard 1/2 all
+      - name: Tests without a database (the change needs no more), shard 1 of 2
         id: tests-fast
         if: steps.plan.outcome == 'success' && steps.plan.outputs.db == 'false'
-        run: npm run test:fast
+        run: node scripts/test.mjs ci-shard 1/2 fast
+      - name: Report what this job ran
+        id: report
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: node scripts/test.mjs ci-report
+
+  tests-2:
+    name: Tests, shard 2 of 2
+    outputs:
+      answer: ${{ steps.report.outputs.answer }}
+      ran: ${{ steps.report.outputs.ran }}
+      files: ${{ steps.report.outputs.files }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the plan compares the pull request with its base commit
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Plan the checks this change needs
+        id: plan
+        continue-on-error: true # a failure leaves no answer, and every step below then runs
+        timeout-minutes: 5
+        run: node scripts/test.mjs ci-plan
+      - name: Tests (unit, database, route, source), shard 2 of 2
+        id: tests
+        if: steps.plan.outcome != 'success' || steps.plan.outputs.db != 'false'
+        run: node scripts/test.mjs ci-shard 2/2 all
+      - name: Tests without a database (the change needs no more), shard 2 of 2
+        id: tests-fast
+        if: steps.plan.outcome == 'success' && steps.plan.outputs.db == 'false'
+        run: node scripts/test.mjs ci-shard 2/2 fast
       - name: Report what this job ran
         id: report
         env:
@@ -139,7 +179,7 @@ jobs:
 
   build:
     name: Production build
-    needs: [static, tests, art]
+    needs: [static, tests-1, tests-2, art]
     outputs:
       answer: ${{ steps.report.outputs.answer }}
       ran: ${{ steps.report.outputs.ran }}
@@ -178,7 +218,7 @@ jobs:
 
   verify:
     name: Types, lint, tests, artwork, build
-    needs: [static, tests, art, build]
+    needs: [static, tests-1, tests-2, art, build]
     if: always() # never skipped: a skipped, failed or cancelled job above fails this check instead
     runs-on: ubuntu-latest
     timeout-minutes: 5
