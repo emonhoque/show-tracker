@@ -71,6 +71,7 @@ if (command === 'fast' || command === 'db') {
   }
   process.exit(runTests(wanted.join(', '), files))
 } else if (command === 'ci-plan') {
+  console.log('::warning::verification only: the plan fails on purpose'); process.exit(1)
   // Everything CI passes is read from the event file, never from text placed in a shell command.
   let selection
   try {
