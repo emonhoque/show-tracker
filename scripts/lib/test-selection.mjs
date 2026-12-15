@@ -1,0 +1,122 @@
+// Which checks a change needs. One set of rules for the local command (scripts/test.mjs) and for CI
+// (`node scripts/test.mjs ci-plan`), so both can agree. It fails safe: a path no rule names, a missing comparison or any doubt selects everything.
+//
+//   trivial    prose only, or a change proven to touch nothing but comments and visible JSX text: types, lint, fast tests
+//   standard   application code, styles, assets and tests: adds the database tests, and the production build unless
+//              only tests changed
+//   high       authentication, authorization, database, APIs, dependencies, configuration, CI, demo routing, and anything
+//              without a rule: everything, including the real-Auth suite
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+
+export const LEVELS = ['trivial', 'standard', 'high']
+
+/** First match wins, so the exceptions come before the folders that contain them. */
+export const RULES = [
+  ['high', /^supabase\//, 'database, migrations and Auth configuration'],
+  ['high', /^\.github\//, 'continuous integration'],
+  ['trivial', /^[^]*\.md$/, 'prose'],
+  ['high', /^proxy\.ts$/, 'the session proxy'],
+  ['high', /^app\/(api|auth)\//, 'server routes and authentication pages'],
+  ['high', /(^|\/)(route|actions)\.tsx?$/, 'server routes and actions'],
+  ['high', /^lib\/(auth|supabase|demo)\//, 'sessions, database clients and demo isolation'],
+  ['high', /^lib\/[^]*\.server\.ts$/, 'server-only code with elevated access'],
+  ['high', /^lib\/(admin|cron-auth|username-gate)\.ts$/, 'authorization'],
+  // Found by tests/infrastructure/test-selection.test.mjs, which fails when another file starts using the service role.
+  ['high', /^lib\/(badges|attendance-selection|achievements\/reconcile)\.ts$/, 'uses the service role'],
+  ['high', /^tests\/(local-auth|helpers\/env)\//, 'the real-Auth suite and the test environment guard'],
+  ['standard', /^(app|components|lib|public|demo|tests)\//, 'application code, assets and tests'],
+]
+
+/** @returns {{ level: string, reason: string }} */
+export function classifyPath(path) {
+  const rule = RULES.find(([, pattern]) => pattern.test(path))
+  return rule ? { level: rule[0], reason: rule[2] } : { level: 'high', reason: 'no rule names this path' }
+}
+
+const ART = /^(public\/assets\/|lib\/achievements\/|scripts\/generate-achievement-art)/
+const DEMO = /^(demo|lib\/demo|tests\/demo)\//
+
+/**
+ * @param {string[] | null} paths changed paths (both sides of a rename), or null when they could not be determined
+ * @param {{ release?: boolean, wordingOnly?: (path: string) => boolean }} [options] `release`: a release candidate.
+ *   `wordingOnly`: proves that a standard file changed in comments or visible text only.
+ */
+export function selectSuites(paths, { release = false, wordingOnly = () => false } = {}) {
+  const everything = (reason) => ({ level: 'high', reasons: [reason], suites: { fast: true, db: true, build: true, art: true, auth: true, demo: true } })
+  if (release) return everything('a release candidate always runs everything')
+  if (!paths) return everything('the changed files could not be determined')
+  if (!paths.length) return everything('no changed file was found')
+  let level = 'trivial'
+  const reasons = []
+  for (const path of paths) {
+    let found = classifyPath(path)
+    if (found.level === 'standard' && wordingOnly(path)) found = { level: 'trivial', reason: 'comments or visible text only' }
+    reasons.push(`${found.level.padEnd(8)} ${path} (${found.reason})`)
+    if (LEVELS.indexOf(found.level) > LEVELS.indexOf(level)) level = found.level
+  }
+  const high = level === 'high'
+  return {
+    level, reasons,
+    suites: {
+      fast: true, db: level !== 'trivial',
+      // A change to tests alone cannot change what is built.
+      build: high || (level === 'standard' && paths.some((p) => !/^tests\/|\.md$/.test(p))),
+      art: high || paths.some((p) => ART.test(p)), auth: high, demo: high || paths.some((p) => DEMO.test(p)),
+    },
+  }
+}
+
+/**
+ * True only when two versions of a script parse to the same program apart from comments, white space between tokens and the
+ * text between JSX tags. Attributes and string literals count as code.
+ * @param {typeof import('typescript')} ts
+ */
+export function sameExceptWording(ts, before, after, path) {
+  if (!/\.(tsx?|mjs)$/.test(path)) return false
+  const shape = (text) => {
+    const kind = path.endsWith('x') ? ts.ScriptKind.TSX : path.endsWith('.ts') ? ts.ScriptKind.TS : ts.ScriptKind.JS
+    const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, kind)
+    if (file.parseDiagnostics?.length) return null
+    const out = []
+    // A directive written as a comment changes what the compiler, linter or bundler does.
+    for (const [directive] of text.matchAll(/@ts-[a-z-]+[^\n]*|eslint-[a-z-]+[^\n]*|@jsx[^\n]*|[#@]__[A-Z_]+__|webpack[A-Z][^\n]*|\/\/\/[^\n]*/g)) out.push(directive)
+    const visit = (node) => {
+      if (ts.isJsxText(node)) { if (!node.containsOnlyTriviaWhiteSpaces) out.push('text'); return }
+      const children = node.getChildren(file)
+      out.push(children.length ? `(${node.kind}` : `${node.kind} ${node.getText(file)}`)
+      for (const child of children) if (child.kind < ts.SyntaxKind.FirstJSDocNode || child.kind > ts.SyntaxKind.LastJSDocNode) visit(child)
+      if (children.length) out.push(')')
+    }
+    visit(file)
+    return out.join('\n')
+  }
+  const first = shape(before)
+  return first !== null && first === shape(after)
+}
+
+// ---- Which test files need a database ------------------------------------------------------------------------------------
+
+/** Every test file that npm test runs, relative to the repository and in a stable order. */
+export function testFiles(root) {
+  return readdirSync(join(root, 'tests'), { recursive: true }).map((file) => `tests/${file.split(sep).join('/')}`).filter((file) => file.endsWith('.test.mjs')).sort()
+}
+
+/** A test belongs to the database suite when it, or anything it imports, loads PGlite. Nothing has to be registered. */
+export function needsDatabase(root, file, seen = new Set()) {
+  const path = resolve(root, file)
+  if (seen.has(path) || !existsSync(path)) return false
+  seen.add(path)
+  const text = readFileSync(path, 'utf8')
+  for (const [, specifier] of text.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"\n]+)['"]/g)) {
+    if (specifier.startsWith('@electric-sql/pglite')) return true
+    if (/^\.\.?\/[^]*\.mjs$/.test(specifier) && needsDatabase(root, relative(root, resolve(dirname(path), specifier)), seen)) return true
+  }
+  return false
+}
+
+export function suiteFiles(root) {
+  const files = testFiles(root)
+  const db = files.filter((file) => needsDatabase(root, file))
+  return { fast: files.filter((file) => !db.includes(file)), db }
+}

@@ -1,0 +1,79 @@
+// Which checks a change needs (scripts/lib/test-selection.mjs), used by `npm run test:changed`. Choosing too few is the dangerous
+// mistake, so most of this is about what must never be classified lower.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
+import { classifyPath, sameExceptWording, selectSuites, suiteFiles, testFiles } from '../../scripts/lib/test-selection.mjs'
+
+const root = fileURLToPath(new URL('../../', import.meta.url))
+const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }).split('\0').filter(Boolean)
+const on = (selection) => Object.keys(selection.suites).filter((name) => selection.suites[name])
+const ALL = ['fast', 'db', 'build', 'art', 'auth', 'demo']
+
+test('authentication, authorization, database, API, dependency, configuration and CI paths are always high risk', () => {
+  for (const path of ['supabase/migrations/20261213120000_invitation_email_delivery.sql', 'supabase/README.md', 'supabase/config.toml', '.github/workflows/ci.yml',
+    'proxy.ts', 'next.config.ts', 'vercel.json', 'package.json', 'package-lock.json', 'instrumentation.ts', 'app/api/shows/route.ts', 'app/auth/login/page.tsx',
+    'app/auth/actions.ts', 'app/anything/new/route.ts', 'lib/auth/claims.ts', 'lib/supabase/server.ts', 'lib/demo/engine.ts', 'lib/admin.ts', 'lib/cron-auth.ts',
+    'lib/admin-session.server.ts', 'tests/local-auth/localreg.mjs', 'tests/helpers/env/test-env-guard.mjs', 'scripts/test.mjs', 'scripts/lib/test-selection.mjs']) {
+    assert.equal(classifyPath(path).level, 'high', path)
+    assert.deepEqual(on(selectSuites([path], { wordingOnly: () => true })), ALL, `${path}: no proof of wording lowers it`)
+  }
+})
+
+test('every API route, server action and file that uses the service role or checks an administrator is high risk', () => {
+  const privileged = tracked.filter((path) => /^(app|lib|components)\/.*\.tsx?$/.test(path) &&
+    (/^app\/api\//.test(path) || /createSupabaseAdminClient|export async function require\w*Admin|^['"]use server['"]/m.test(readFileSync(join(root, path), 'utf8'))))
+  assert.ok(privileged.length > 50)
+  assert.deepEqual(privileged.filter((path) => classifyPath(path).level !== 'high'), [])
+})
+
+test('a path without a rule, an unknown change and an empty change select everything', () => {
+  for (const path of ['Dockerfile', 'new-folder/file.ts', 'tsconfig.json', 'eslint.config.mjs', '.vercelignore']) assert.equal(classifyPath(path).level, 'high', path)
+  for (const nothing of [null, []]) assert.deepEqual(on(selectSuites(nothing)), ALL)
+})
+
+test('prose needs no database, build, artwork check, demo check or Docker', () => {
+  const selection = selectSuites(['README.md', 'CHANGELOG.md', 'tests/README.md'])
+  assert.equal(selection.level, 'trivial')
+  assert.deepEqual(on(selection), ['fast'])
+})
+
+test('application code adds the database tests and the build; tests alone need no build; artwork and demo follow their files', () => {
+  assert.deepEqual(on(selectSuites(['components/ReleaseCard.tsx', 'README.md'])), ['fast', 'db', 'build'])
+  assert.deepEqual(on(selectSuites(['tests/ui/route-states.test.mjs'])), ['fast', 'db'])
+  assert.deepEqual(on(selectSuites(['lib/achievements/medal-svg.ts'])), ['fast', 'db', 'build', 'art'])
+  assert.deepEqual(on(selectSuites(['demo/seed.mjs'])), ['fast', 'db', 'build', 'demo'])
+})
+
+test('one high-risk file among many makes the change high risk, and a release candidate always runs everything', () => {
+  assert.equal(selectSuites(['README.md', 'components/ReleaseCard.tsx', 'proxy.ts']).level, 'high')
+  assert.deepEqual(on(selectSuites(['README.md'], { release: true })), ALL)
+})
+
+test('wording is proven by comparing the parsed programs: comments and visible text may change, nothing else', () => {
+  const same = (before, after, path = 'a.tsx') => sameExceptWording(ts, before, after, path)
+  const page = (text, extra = '') => `// note\nexport function Page() {${extra}\n  return <p className="a">${text}</p>\n}\n`
+  assert.ok(same(page('Your shows'), page('All your shows')))
+  assert.ok(same(page('x'), page('x').replace('// note', '/* another note */')))
+  for (const [what, after] of Object.entries({
+    'an attribute': page('x').replace('"a"', '"b"'), 'an expression in the text': page('{secret}'), 'a new element': page('x<br />'),
+    'a statement': page('x', ' track()'), 'a string': page("{'y'}"), 'removed text': page(''),
+    'a lint directive': page('x').replace('// note', '// eslint-disable-next-line'), 'a type directive': page('x').replace('// note', '// @ts-nocheck'), 'broken code': page('<p'),
+  })) assert.ok(!same(page('x'), after), what)
+  assert.ok(!same('const a = "x"', 'const a = "y"', 'a.ts'), 'a string literal is code')
+  assert.ok(!same('a { color: red }', '/* c */ a { color: red }', 'a.css'), 'only scripts can be proven')
+  const wording = selectSuites(['app/(legal)/terms/page.tsx'], { wordingOnly: () => true })
+  assert.deepEqual([wording.level, on(wording)], ['trivial', ['fast']])
+})
+
+test('the fast and database suites together are exactly npm test, and no fast test loads PGlite', () => {
+  const { fast, db } = suiteFiles(root)
+  assert.deepEqual([...fast, ...db].sort(), testFiles(root))
+  assert.ok(db.includes('tests/db/baseline.test.mjs') && db.includes('tests/import/v1-import.test.mjs') && db.includes('tests/demo/engine.test.mjs'))
+  assert.match(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts.test, /"tests\/\*\*\/\*\.test\.mjs"$/, 'npm test stays the complete set')
+  for (const file of fast) assert.doesNotMatch(readFileSync(join(root, file), 'utf8'), /^import .* from '@electric-sql\/pglite/m, file)
+})
