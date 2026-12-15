@@ -8,10 +8,13 @@
 # Runs for `main`, the production branch since the V2 launch (DEC-453): on every push to it and on every pull request
 # into it, and on request (Actions, "Run workflow"). `show-tracker-v2` is kept only as the historical V2 development branch.
 #
-# Both jobs are required checks, so neither is ever skipped: no job-level condition, no dependency between jobs and no
-# path filter. Each asks `scripts/test.mjs ci-plan` what the change needs and leaves a step out only when that command
-# succeeded and answered `false` for it. A failed or silent plan runs everything. Only a pull request can be narrowed:
-# pushes to main, manual runs and release branches are always full (rules: scripts/lib/test-selection.mjs).
+# The checks run in parallel jobs (B-128, DEC-537). Three status checks are required on main: `Vercel`, the Real-Auth job and the
+# job named `Types, lint, tests, artwork, build`, which is the aggregate gate. The gate waits for every other job, always runs
+# (`if: always()`, so it is never reported as skipped), and passes only when each job succeeded and ran exactly what the plan owed
+# it (scripts/lib/ci-checks.mjs). Every job asks `scripts/test.mjs ci-plan` what the change needs and leaves a step out only when
+# that command succeeded and answered `false` for it; a failed or silent plan runs everything. Only a pull request can be narrowed:
+# pushes to main, manual runs and release branches are always full (rules: scripts/lib/test-selection.mjs). No other job carries a
+# condition or a path filter; the production build waits for the types, lint, test and artwork jobs.
 name: CI
 
 on:
@@ -29,8 +32,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Types, lint, tests, artwork, build
+  static:
+    name: Types and lint
+    outputs:
+      answer: ${{ steps.report.outputs.answer }}
+      ran: ${{ steps.report.outputs.ran }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the plan compares the pull request with its base commit
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Plan the checks this change needs
+        id: plan
+        continue-on-error: true # a failure leaves no answer, and every step below then runs
+        timeout-minutes: 5
+        run: node scripts/test.mjs ci-plan
+      - name: Types
+        id: types
+        run: npm run typecheck
+      - name: Lint
+        id: lint
+        run: npm run lint
+      - name: Migration integrity
+        id: migration
+        run: node --test tests/infrastructure/migration-integrity.test.mjs
+      - name: Report what this job ran
+        id: report
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: node scripts/test.mjs ci-report
+
+  tests:
+    name: Tests (unit, database, route, source)
+    outputs:
+      answer: ${{ steps.report.outputs.answer }}
+      ran: ${{ steps.report.outputs.ran }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -48,22 +91,77 @@ jobs:
         continue-on-error: true # a failure leaves no answer, and every step below then runs
         timeout-minutes: 5
         run: node scripts/test.mjs ci-plan
-      - name: Types
-        run: npm run typecheck
-      - name: Lint
-        run: npm run lint
       - name: Tests (unit, database, route, source)
+        id: tests
         if: steps.plan.outcome != 'success' || steps.plan.outputs.db != 'false'
         run: npm test
       - name: Tests without a database (the change needs no more)
+        id: tests-fast
         if: steps.plan.outcome == 'success' && steps.plan.outputs.db == 'false'
         run: npm run test:fast
-      - name: Migration integrity
-        run: node --test tests/infrastructure/migration-integrity.test.mjs
+      - name: Report what this job ran
+        id: report
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: node scripts/test.mjs ci-report
+
+  art:
+    name: Achievement artwork
+    outputs:
+      answer: ${{ steps.report.outputs.answer }}
+      ran: ${{ steps.report.outputs.ran }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the plan compares the pull request with its base commit
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Plan the checks this change needs
+        id: plan
+        continue-on-error: true # a failure leaves no answer, and every step below then runs
+        timeout-minutes: 5
+        run: node scripts/test.mjs ci-plan
       - name: Achievement artwork is current
+        id: art
         if: steps.plan.outcome != 'success' || steps.plan.outputs.art != 'false'
         run: npm run art:medals:check
+      - name: Report what this job ran
+        id: report
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: node scripts/test.mjs ci-report
+
+  build:
+    name: Production build
+    needs: [static, tests, art]
+    outputs:
+      answer: ${{ steps.report.outputs.answer }}
+      ran: ${{ steps.report.outputs.ran }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the plan compares the pull request with its base commit
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Plan the checks this change needs
+        id: plan
+        continue-on-error: true # a failure leaves no answer, and every step below then runs
+        timeout-minutes: 5
+        run: node scripts/test.mjs ci-plan
       - name: Build
+        id: build
         if: steps.plan.outcome != 'success' || steps.plan.outputs.build != 'false'
         run: npm run build
         env:
@@ -72,6 +170,29 @@ jobs:
           SUPABASE_URL: http://127.0.0.1:54321
           SUPABASE_SECRET_KEY: sb_secret_ciplaceholder00000000000000
           CRON_SECRET: ci-placeholder
+      - name: Report what this job ran
+        id: report
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: node scripts/test.mjs ci-report
+
+  verify:
+    name: Types, lint, tests, artwork, build
+    needs: [static, tests, art, build]
+    if: always() # never skipped: a skipped, failed or cancelled job above fails this check instead
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Judge what the jobs ran
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/test.mjs ci-gate
 
   real-auth:
     name: Real-Auth suite (throwaway local stack)

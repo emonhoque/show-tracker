@@ -11,8 +11,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { load } from 'js-yaml'
+import { CHECK_IDS, JOBS, judge, reportOf } from '../../scripts/lib/ci-checks.mjs'
 
 const ci = fs.readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const root = fileURLToPath(new URL('../..', import.meta.url))
 const code = ci.split('\n').filter((line) => !line.trim().startsWith('#')).join('\n') // comments may explain, never configure
 
 test('CI runs for main (pushes and pull requests into it) and on request, with read-only permissions', () => {
@@ -30,7 +32,9 @@ test('CI uses no repository secret, token or hosted address', () => {
   assert.ok(!/supabase\.(co|com)|vercel\.(app|com)|blob\.vercel|spotify|discord/i.test(code), 'no hosted address')
   const values = [...code.matchAll(/^\s+([A-Z][A-Z0-9_]+): (.+)$/gm)]
   assert.ok(values.length >= 5, 'the build placeholders are declared')
-  for (const [, name, value] of values) {
+  // The two data variables carry job reports (JSON of step and job results), never a secret.
+  for (const [, name, value] of values.filter(([, name]) => name === 'STEPS' || name === 'NEEDS')) assert.equal(value, `\${{ toJSON(${name === 'STEPS' ? 'steps' : 'needs'}) }}`)
+  for (const [, name, value] of values.filter(([, name]) => name !== 'STEPS' && name !== 'NEEDS')) {
     assert.ok(/^(http:\/\/127\.0\.0\.1:\d+|sb_(publishable|secret)_ci[a-z0-9]+|ci-placeholder)$/.test(value), `${name} is a local placeholder`)
   }
   assert.ok(!ci.includes('checkout') || code.includes('persist-credentials: false'), 'checkout keeps no credentials')
@@ -71,7 +75,7 @@ test('npm run typecheck is reproducible on a fresh clone: it generates the Next 
   const scripts = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).scripts
   assert.equal(scripts.typecheck, 'node scripts/typecheck.mjs')
   assert.ok(!/\bnext typegen\b/.test(code), 'CI has no separate type-generation step: local and CI verification are the same command')
-  assert.match(code, /- name: Types\n {8}run: npm run typecheck\n/, 'the Types step is the standard command, with no extra environment')
+  assert.match(code, /- name: Types\n {8}id: types\n {8}run: npm run typecheck\n/, 'the Types step is the standard command, with no extra environment')
 
   const script = fs.readFileSync(new URL('../../scripts/typecheck.mjs', import.meta.url), 'utf8')
   const body = script.split('\n').filter((line) => !line.trim().startsWith('//')).join('\n')
@@ -107,11 +111,14 @@ const commandOf = (step) => step.run ?? step.uses.split('@')[0]
 const ALWAYS_WHEN_HEALTHY = /^steps\.plan\.outcome != 'success' \|\| steps\.plan\.outputs\.(\w+) != 'false'$/
 const ONLY_WHEN_OMITTED = /^steps\.plan\.outcome == 'success' && steps\.plan\.outputs\.(\w+) == 'false'$/
 const SUITES = ['fast', 'db', 'build', 'art', 'auth', 'demo']
+const GATE = 'verify'
+const WORKERS = Object.keys(workflow.jobs).filter((id) => id !== GATE) // every job that does work
 
 /** Applies Actions' step rules to one job: what would run, and how the job would end. An unknown condition is an error. */
 function simulate(job, { outcome, outputs, failing }) {
   let status = 'success'
   const ran = []
+  const ids = []
   for (const step of job.steps) {
     let runs = status === 'success'
     if (step.if === 'failure()') runs = status === 'failure'
@@ -123,22 +130,34 @@ function simulate(job, { outcome, outputs, failing }) {
     }
     if (!runs) continue
     ran.push(commandOf(step))
+    if (step.id) ids.push(step.id)
     if (commandOf(step) === failing && !step['continue-on-error']) status = 'failure'
   }
-  return { ran, status }
+  return { ran, ids, status }
 }
 
 const CHECKOUT = ['actions/checkout', 'actions/setup-node', 'npm ci', 'node scripts/test.mjs ci-plan']
-const VERIFY_FULL = [...CHECKOUT, 'npm run typecheck', 'npm run lint', 'npm test', 'node --test tests/infrastructure/migration-integrity.test.mjs', 'npm run art:medals:check', 'npm run build']
+const REPORT = 'node scripts/test.mjs ci-report'
+const MIGRATION = 'node --test tests/infrastructure/migration-integrity.test.mjs'
 const AUTH_FULL = [...CHECKOUT, 'supabase/setup-cli', 'npm run test:auth']
 const notice = workflow.jobs['real-auth'].steps.find((step) => step.name === 'Real-Auth suite not needed for this change').run
-const ran = (answer) => Object.fromEntries(Object.entries(workflow.jobs).map(([id, job]) => [id, simulate(job, answer).ran]))
-const FULL = { verify: VERIFY_FULL, 'real-auth': AUTH_FULL }
+const ran = (answer) => Object.fromEntries(WORKERS.map((id) => [id, simulate(workflow.jobs[id], answer).ran]))
+const FULL = {
+  static: [...CHECKOUT, 'npm run typecheck', 'npm run lint', MIGRATION, REPORT], tests: [...CHECKOUT, 'npm test', REPORT],
+  art: [...CHECKOUT, 'npm run art:medals:check', REPORT], build: [...CHECKOUT, 'npm run build', REPORT], 'real-auth': AUTH_FULL,
+}
 
-test('both required checks keep their names and are never skipped as a whole', () => {
-  assert.deepEqual(jobs.map((job) => job.name), ['Types, lint, tests, artwork, build', 'Real-Auth suite (throwaway local stack)'])
-  for (const job of jobs) {
-    for (const key of ['if', 'needs', 'strategy', 'continue-on-error', 'uses']) assert.equal(job[key], undefined, `${job.name}: no job-level ${key}`)
+test('the three required checks keep their names; only the gate is conditional on others, and it is never skipped', () => {
+  assert.equal(workflow.jobs[GATE].name, 'Types, lint, tests, artwork, build')
+  assert.equal(workflow.jobs['real-auth'].name, 'Real-Auth suite (throwaway local stack)')
+  assert.equal(new Set(jobs.map((job) => job.name)).size, jobs.length, 'job names are unique')
+  assert.deepEqual(workflow.jobs[GATE].needs, ['static', 'tests', 'art', 'build'], 'the gate waits for every job whose result it judges')
+  assert.equal(workflow.jobs[GATE].if, 'always()', 'a failed, cancelled or skipped job above must fail the gate, never skip it')
+  assert.deepEqual(workflow.jobs.build.needs, ['static', 'tests', 'art'], 'the production build waits for types, lint, tests and artwork')
+  for (const id of WORKERS) {
+    const job = workflow.jobs[id]
+    for (const key of ['if', 'strategy', 'continue-on-error', 'uses']) assert.equal(job[key], undefined, `${job.name}: no job-level ${key}`)
+    if (id !== 'build') assert.equal(job.needs, undefined, `${job.name}: nothing but the build waits for another job`)
     const plans = job.steps.filter((step) => step.id === 'plan')
     assert.equal(plans.length, 1)
     assert.equal(plans[0].run, 'node scripts/test.mjs ci-plan')
@@ -149,14 +168,29 @@ test('both required checks keep their names and are never skipped as a whole', (
   for (const trigger of Object.values(workflow.on)) assert.deepEqual(Object.keys(trigger ?? {}).filter((key) => key !== 'branches'), [], 'no path or other filter leaves a required check pending')
 })
 
+test('every job except real-Auth ends by reporting its plan answer and the checks it ran, and the gate judges exactly that', () => {
+  for (const id of WORKERS.filter((worker) => worker !== 'real-auth')) {
+    const job = workflow.jobs[id]
+    assert.deepEqual(job.steps.at(-1), { name: 'Report what this job ran', id: 'report', env: { STEPS: '${{ toJSON(steps) }}' }, run: REPORT }, id)
+    assert.deepEqual(Object.keys(job.outputs), ['answer', 'ran'], id)
+    for (const [name, value] of Object.entries(job.outputs)) assert.equal(value, `\${{ steps.report.outputs.${name} }}`)
+  }
+  const gate = workflow.jobs[GATE].steps.at(-1)
+  assert.equal(gate.run, 'node scripts/test.mjs ci-gate')
+  assert.deepEqual(gate.env, { NEEDS: '${{ toJSON(needs) }}' }, 'job reports reach the gate as data in the environment, never as text in a shell command')
+  assert.deepEqual(Object.keys(JOBS).sort(), WORKERS.filter((id) => id !== 'real-auth').sort(), 'the gate judges every job the workflow runs, except real-Auth, which is its own required check')
+  const ids = new Set(jobs.flatMap((job) => job.steps).map((step) => step.id).filter(Boolean))
+  for (const id of CHECK_IDS) assert.ok(ids.has(id), `step id ${id} exists`)
+})
+
 test('types, lint and migration integrity always run; every other check is left out only on a successful false', () => {
   const gated = jobs.flatMap((job) => job.steps).filter((step) => step.if && step.if !== 'failure()')
   for (const step of gated) {
     const [, output] = ALWAYS_WHEN_HEALTHY.exec(step.if) ?? ONLY_WHEN_OMITTED.exec(step.if) ?? []
     assert.ok(SUITES.includes(output), `${commandOf(step)}: ${step.if}`)
   }
-  for (const command of ['npm run typecheck', 'npm run lint', 'node --test tests/infrastructure/migration-integrity.test.mjs']) {
-    assert.equal(workflow.jobs.verify.steps.find((step) => step.run === command).if, undefined, command)
+  for (const command of ['npm run typecheck', 'npm run lint', MIGRATION]) {
+    assert.equal(workflow.jobs.static.steps.find((step) => step.run === command).if, undefined, command)
   }
 })
 
@@ -170,14 +204,90 @@ test('a plan that fails, says nothing or says something unexpected runs everythi
 })
 
 test('a failed check fails its job: nothing later turns it into a pass', () => {
-  for (const [job, failing] of [['verify', 'npm ci'], ['verify', 'npm run typecheck'], ['verify', 'npm test'], ['verify', 'npm run build'], ['real-auth', 'npm run test:auth']]) {
+  for (const [job, failing] of [['static', 'npm ci'], ['static', 'npm run typecheck'], ['static', 'npm run lint'], ['tests', 'npm test'], ['art', 'npm run art:medals:check'], ['build', 'npm run build'], ['real-auth', 'npm run test:auth']]) {
     const result = simulate(workflow.jobs[job], { outcome: 'success', outputs: {}, failing })
     assert.equal(result.status, 'failure', failing)
-    assert.ok(!result.ran.includes(notice), failing)
+    assert.ok(!result.ran.includes(notice) && !result.ran.includes(REPORT), `${failing}: no report and no notice after a failure`)
   }
-  const fast = simulate(workflow.jobs.verify, { outcome: 'success', outputs: { db: 'false' }, failing: 'npm run test:fast' })
+  const fast = simulate(workflow.jobs.tests, { outcome: 'success', outputs: { db: 'false' }, failing: 'npm run test:fast' })
   assert.equal(fast.status, 'failure')
   assert.ok(!/\|\|\s*(true|:)|set \+e|exit 0/.test(jobs.flatMap((job) => job.steps).filter((step) => step.run && step.name !== 'Stack diagnostics (only when the suite failed)').map((step) => step.run).join('\n')), 'no command swallows its own failure')
+})
+
+// ---- The gate, on what the simulated jobs would report ---------------------------------------------------------------------
+
+/** What each judged job would hand the gate for a plan answer: its report, built from the steps the simulation says ran. */
+function reports(answer, tamper = () => {}) {
+  const needs = {}
+  for (const id of Object.keys(JOBS)) {
+    const { ids } = simulate(workflow.jobs[id], answer)
+    const steps = { plan: { outcome: answer.outcome, outputs: answer.outputs } }
+    for (const step of workflow.jobs[id].steps.filter((item) => item.id && item.id !== 'plan' && item.id !== 'report')) steps[step.id] = { outcome: ids.includes(step.id) ? 'success' : 'skipped' }
+    needs[id] = { result: 'success', outputs: reportOf(steps) }
+  }
+  tamper(needs)
+  return needs
+}
+const SAMPLE_ANSWERS = [
+  { outcome: 'success', outputs: { fast: 'true', db: 'false', build: 'false', art: 'false', auth: 'false', demo: 'false' } },
+  { outcome: 'success', outputs: { fast: 'true', db: 'true', build: 'true', art: 'false', auth: 'false', demo: 'false' } },
+  { outcome: 'success', outputs: { fast: 'true', db: 'true', build: 'true', art: 'true', auth: 'true', demo: 'true' } },
+  { outcome: 'failure', outputs: {} },
+]
+
+test('the gate accepts every legitimate outcome, including a step left out on a successful false', () => {
+  for (const answer of SAMPLE_ANSWERS) {
+    const verdict = judge(reports(answer), root)
+    assert.deepEqual(verdict.problems, [], JSON.stringify(answer))
+    assert.equal(verdict.ok, true)
+  }
+})
+
+test('the gate fails when a job failed, was cancelled or skipped, or is missing', () => {
+  for (const id of Object.keys(JOBS)) {
+    for (const result of ['failure', 'cancelled', 'skipped']) {
+      const verdict = judge(reports(SAMPLE_ANSWERS[2], (needs) => { needs[id].result = result }), root)
+      assert.equal(verdict.ok, false, `${id} ${result}`)
+      assert.match(verdict.problems.join('\n'), new RegExp(`${id}: ${result}`))
+    }
+    assert.equal(judge(reports(SAMPLE_ANSWERS[2], (needs) => { delete needs[id] }), root).ok, false, `${id} missing`)
+  }
+  assert.equal(judge(undefined, root).ok, false)
+  assert.equal(judge({}, root).ok, false)
+})
+
+test('the gate tells a step the plan left out from one that was owed and missing', () => {
+  const full = SAMPLE_ANSWERS[2]
+  for (const [id, step] of [['static', 'lint'], ['static', 'migration'], ['tests', 'tests'], ['art', 'art'], ['build', 'build']]) {
+    const verdict = judge(reports(full, (needs) => { needs[id].outputs.ran = needs[id].outputs.ran.split(',').filter((name) => name !== step).join(',') }), root)
+    assert.equal(verdict.ok, false, `${id} without ${step}`)
+    assert.match(verdict.problems.join('\n'), new RegExp(`${id}: did not run ${step}`))
+  }
+  // The same omission is correct when the plan said false, and the gate says so only when every job's plan agrees.
+  assert.equal(judge(reports(SAMPLE_ANSWERS[0]), root).ok, true)
+  const lie = reports(SAMPLE_ANSWERS[0], (needs) => { needs.static.outputs.answer = 'failed' })
+  assert.equal(judge(lie, root).ok, false, 'one job that failed its plan makes every job owe everything')
+  const narrower = reports(SAMPLE_ANSWERS[2], (needs) => { needs.build.outputs.answer = 'fast=true,db=true,build=false,art=true,auth=true,demo=true'; needs.build.outputs.ran = '' })
+  assert.equal(judge(narrower, root).ok, false, 'a plan that disagrees with the others cannot excuse a check another plan asked for')
+  assert.equal(judge(reports(full, (needs) => { needs.art.outputs.ran = 'art,build' }), root).ok, false, 'a check the plan did not call for is also reported')
+})
+
+test('the gate fails closed on a missing, unreadable or empty report', () => {
+  for (const tamper of [
+    (needs) => { delete needs.tests.outputs }, (needs) => { needs.tests.outputs = {} }, (needs) => { needs.tests.outputs.answer = '' },
+    (needs) => { needs.tests.outputs.answer = 'fast=true,db=maybe,build=true,art=true,auth=true,demo=true' }, (needs) => { needs.static.outputs.ran = '' },
+    (needs) => { needs.build.outputs.answer = undefined },
+  ]) assert.equal(judge(reports(SAMPLE_ANSWERS[2], tamper), root).ok, false, tamper.toString())
+})
+
+test('the gate command reads the jobs from the environment and exits with the verdict', () => {
+  const run = (needs) => spawnSync(process.execPath, ['scripts/test.mjs', 'ci-gate'], { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, NEEDS: JSON.stringify(needs) } })
+  assert.equal(run(reports(SAMPLE_ANSWERS[2])).status, 0)
+  const bad = run(reports(SAMPLE_ANSWERS[2], (needs) => { needs.tests.result = 'cancelled' }))
+  assert.equal(bad.status, 1)
+  assert.match(bad.stdout, /::error::tests: cancelled, not success/)
+  assert.equal(run(undefined).status, 1)
+  assert.equal(spawnSync(process.execPath, ['scripts/test.mjs', 'ci-gate'], { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, NEEDS: 'not json' } }).status !== 0, true)
 })
 
 // ---- The plan step, run for real -----------------------------------------------------------------------------------------
@@ -191,7 +301,7 @@ function repository(t, change = () => {}) {
   const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_NAME: 'ci', GIT_AUTHOR_EMAIL: 'ci@example.test', GIT_COMMITTER_NAME: 'ci', GIT_COMMITTER_EMAIL: 'ci@example.test' }
   const git = (...words) => execFileSync('git', words, { cwd: dir, env, encoding: 'utf8' }).trim()
   const commit = () => { git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', 'step'); return git('rev-parse', 'HEAD') }
-  for (const file of ['scripts/test.mjs', 'scripts/lib/test-selection.mjs']) write(file, fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'))
+  for (const file of ['scripts/test.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/ci-checks.mjs']) write(file, fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'))
   fs.symlinkSync(fileURLToPath(new URL('../../node_modules', import.meta.url)), at('node_modules'))
   write('.gitignore', 'node_modules\n/event.json\n/output\n/summary\n')
   for (const [file, text] of Object.entries({
@@ -208,7 +318,7 @@ function repository(t, change = () => {}) {
     write('event.json', payload ?? JSON.stringify({ pull_request: { base: { sha }, head: { ref: branch } } }))
     write('output', '')
     write('summary', '')
-    const command = workflow.jobs.verify.steps.find((step) => step.id === 'plan').run
+    const command = workflow.jobs.static.steps.find((step) => step.id === 'plan').run
     const result = spawnSync('bash', ['-e', '-c', command], {
       cwd: dir, encoding: 'utf8',
       env: { ...env, PATH: `${path.dirname(process.execPath)}:${env.PATH}`, GITHUB_EVENT_NAME: name, GITHUB_EVENT_PATH: at('event.json'), GITHUB_OUTPUT: at('output'), GITHUB_STEP_SUMMARY: at('summary') },
@@ -219,8 +329,8 @@ function repository(t, change = () => {}) {
   return { plan, write }
 }
 
-const lightest = { verify: [...CHECKOUT, 'npm run typecheck', 'npm run lint', 'npm run test:fast', 'node --test tests/infrastructure/migration-integrity.test.mjs'], 'real-auth': [...CHECKOUT, notice] }
-const standard = { verify: [...VERIFY_FULL.filter((command) => command !== 'npm run art:medals:check')], 'real-auth': [...CHECKOUT, notice] }
+const lightest = { ...FULL, tests: [...CHECKOUT, 'npm run test:fast', REPORT], art: [...CHECKOUT, REPORT], build: [...CHECKOUT, REPORT], 'real-auth': [...CHECKOUT, notice] }
+const standard = { ...FULL, art: [...CHECKOUT, REPORT], 'real-auth': [...CHECKOUT, notice] }
 
 for (const [what, expected, change] of [
   ['prose', lightest, ({ write }) => write('README.md', 'two\n')],
@@ -270,7 +380,7 @@ test('a missing comparison or an unreadable event runs everything and still succ
   }
 })
 
-test('a planner that crashes leaves no answer, so both jobs run everything', (t) => {
+test('a planner that crashes leaves no answer, so every job runs everything', (t) => {
   const { plan, write } = repository(t, ({ write }) => write('README.md', 'two\n'))
   for (const broken of ['export const {', 'throw new Error("broken")']) {
     write('scripts/lib/test-selection.mjs', broken)
