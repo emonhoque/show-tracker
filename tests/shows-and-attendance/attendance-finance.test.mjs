@@ -593,7 +593,7 @@ test('B-44: adding and removing historical attendance moves every count together
   })
 })
 
-test("Phase 8: spending stays with its owner; neither member's Recap carries an amount", async () => {
+test("spending stays with its owner; neither member's Recap carries an amount", async () => {
   resetStore()
   const s = seedAttendance()
   rsvp(s.going1, B, 'going')
@@ -1093,7 +1093,7 @@ function discoveryFixture() {
   store.secret_badge_definitions.push({ key: 'secret_aurora', spotify_id: spotifyId(1), name: 'Aurora fixture', description: 'Synthetic', scope: 'year' })
 }
 
-test('MAINT-09 B-79: one shared artist total across Home, profiles, Recap, story, summary and all artwork inputs', async () => {
+test('B-79: one shared artist total across Home, profiles, Recap, story, summary and all artwork inputs', async () => {
   discoveryFixture()
   await withNow(NOW, async () => {
     const h = await home()
@@ -1126,7 +1126,7 @@ test('MAINT-09 B-79: one shared artist total across Home, profiles, Recap, story
   })
 })
 
-test('MAINT-15 B2/B3: "Seen by me" follows my Artists Seen, matches my personal figure, and exposes nobody else\'s selection', async () => {
+test('"Seen by me" follows my Artists Seen, matches my personal figure, and exposes nobody else\'s selection', async () => {
   discoveryFixture()
   store.show_lineup.forEach((row) => { row.id = crypto.randomUUID() })
   const entry = (show, name) => store.show_lineup.find((row) => row.show_id === sid(show) && row.billed_name === name).id
@@ -1149,7 +1149,7 @@ test('MAINT-15 B2/B3: "Seen by me" follows my Artists Seen, matches my personal 
   })
 })
 
-test('MAINT-09: conservative normalization, aliases, same-name identities, duplicate billing and missing lineups', () => {
+test('conservative normalization, aliases, same-name identities, duplicate billing and missing lineups', () => {
   const entry = (billed_name, artist_id = null, billing = 'Support') => ({ billed_name, artist_id, billing })
   assert.equal(normalizedArtistName('  DJ\t  NOVA  '), 'dj nova')
   assert.equal(normalizedArtistName('Cafe\u0301'), normalizedArtistName('Caf\u00e9'))
@@ -1160,7 +1160,7 @@ test('MAINT-09: conservative normalization, aliases, same-name identities, dupli
   assert.equal(memberAttendanceStats([{ id: 'x', date_time: NOW, venue_id: null, lineup: entries }]).allTime.uniqueArtists, 6)
 })
 
-test('MAINT-09: identity linking corrects counts without extra credits; claims transfer attendance without duplication', async () => {
+test('identity linking corrects counts without extra credits; claims transfer attendance without duplication', async () => {
   discoveryFixture()
   await withNow(NOW, async () => {
     const before = await recap(2026)
@@ -1178,7 +1178,7 @@ test('MAINT-09: identity linking corrects counts without extra credits; claims t
   })
 })
 
-test('MAINT-09: current identity Spotify IDs govern new secret eligibility; system corrections preserve earned badges', async () => {
+test('current identity Spotify IDs govern new secret eligibility; system corrections preserve earned badges', async () => {
   discoveryFixture()
   store.user_badges.push({ user_id: A, badge_key: 'artist_devotee', scope_year: null, unlocked_at: '2026-01-01T00:00:00Z' })
   store.artists[0].spotify_id = 'Z'.repeat(22)
@@ -1191,7 +1191,7 @@ test('MAINT-09: current identity Spotify IDs govern new secret eligibility; syst
   assert.ok(calls.filter((call) => call.table === 'user_badges').every((call) => ['GET', 'POST'].includes(call.method)), 'no revocation or rewriting')
 })
 
-test('MAINT-09: missing lineup estimates one financial credit only; no positive spend stays unavailable', async () => {
+test('missing lineup estimates one financial credit only; no positive spend stays unavailable', async () => {
   resetStore(); signInAs(A)
   const id = addShow(1, '2026-01-10T01:00:00Z'); rsvp(id, A, 'going'); cost(1, id, 6000)
   await withNow(NOW, async () => {
@@ -1202,7 +1202,7 @@ test('MAINT-09: missing lineup estimates one financial credit only; no positive 
   })
 })
 
-test('MAINT-09: paged reads exceed response caps for years of attendance and 200-artist lineups', async (t) => {
+test('paged reads exceed response caps for years of attendance and 200-artist lineups', async (t) => {
   resetStore(); signInAs(A); responseCap = 137
   store.profiles.push({ id: A, display_name: 'Member A', username: null, avatar_url: null, bio: null })
   store.artists.push({ id: artistId(1), artist_name: 'Scale fixture', spotify_id: spotifyId(1), image_url: null })
@@ -1245,7 +1245,7 @@ test('MAINT-09: paged reads exceed response caps for years of attendance and 200
   t.diagnostic(`Scale: 3,205 shows, 4,399 lineup rows, 1,006 attendees; 137-row response cap; ${Math.round(performance.now() - started)} ms; ${calls.filter((call) => call.method === 'GET').length} synthetic GET requests across Home, Recap, profile, badges, artist page and lineup verification (includes automatic badge evaluation).`)
 })
 
-test('MAINT-09: read failures produce unavailable statistics and never award badges from incomplete history', async () => {
+test('read failures produce unavailable statistics and never award badges from incomplete history', async () => {
   discoveryFixture(); failedTable = 'show_lineup'
   await assert.rejects(home(), /complete statistics/)
   const response = await getRecap(req('/api/recap?year=2026'))
@@ -1330,7 +1330,7 @@ test('audit corrections: backfill pages exact multiples, distinguishes zero awar
   } finally {if(saved===undefined)delete process.env.CRON_SECRET;else process.env.CRON_SECRET=saved}
 })
 
-test('MAINT-14: GET /api/recap?year=all and historic years compute full history without evaluating badges', async () => {
+test('GET /api/recap?year=all and historic years compute full history without evaluating badges', async () => {
   resetStore()
   const s17 = addShow(1, '2017-04-10T23:00:00Z', { venue: 'Club 17' })
   const s22 = addShow(2, '2022-07-15T23:00:00Z', { venue: 'Club 22' })
@@ -1359,7 +1359,7 @@ test('MAINT-14: GET /api/recap?year=all and historic years compute full history 
   })
 })
 
-test('MAINT-14: GET /api/costs/summary?year=all includes later-year expenses, lifetime ratios, and member isolation', async () => {
+test('GET /api/costs/summary?year=all includes later-year expenses, lifetime ratios, and member isolation', async () => {
   resetStore()
   const s17 = addShow(1, '2017-04-10T23:00:00Z')
   const s25 = addShow(2, '2025-05-10T23:00:00Z')
@@ -1391,7 +1391,7 @@ test('MAINT-14: GET /api/costs/summary?year=all includes later-year expenses, li
   })
 })
 
-test('MAINT-14: requestedYear and validateDate accept historic years down to 2000 and reject earlier dates', async () => {
+test('requestedYear and validateDate accept historic years down to 2000 and reject earlier dates', async () => {
   const { requestedYear } = await import('../../lib/member-spending.ts')
   const { FIRST_SHOW_YEAR, validateDate } = await import('../../lib/validation.ts')
   assert.equal(FIRST_SHOW_YEAR, 2000)

@@ -1161,7 +1161,7 @@ test('profile sign-out uses the session-scoped server client', async () => {
   assert.deepEqual(globalThis.routeTestCookieOps, [['delete', 'show-tracker-appearance'], ['delete', 'st-username']])
 })
 
-test('sign-in replaces the appearance cookie with the signing-in member’s own preferences (MAINT-02, SEC-022)', async () => {
+test('sign-in replaces the appearance cookie with the signing-in member’s own preferences (SEC-022)', async () => {
   const session = globalThis.routeTestSession
   const user = { id: member, email: 'member@example.test', user_metadata: { profile_setup_complete: true } }
   const form = new FormData()
@@ -1201,7 +1201,7 @@ test('sign-in replaces the appearance cookie with the signing-in member’s own 
   assert.ok(!globalThis.routeTestCookieOps.some(([, name]) => name === 'st-username'), 'no onboarding marker before setup is finished')
 })
 
-test('password sign-in sends a member without a username to choose one first, since a server-action redirect bypasses the page gate (MAINT-01)', async () => {
+test('password sign-in sends a member without a username to choose one first, since a server-action redirect bypasses the page gate', async () => {
   const session = globalThis.routeTestSession
   const form = new FormData()
   form.set('email', 'member@example.test')

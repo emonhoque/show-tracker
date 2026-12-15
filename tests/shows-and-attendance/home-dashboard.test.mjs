@@ -153,7 +153,7 @@ test('B-20: the full timestamp orders badges that fall on the same Boston day', 
   }
 })
 
-test('B-20 and MAINT-12: tiers recorded together show only the highest; yearly editions separate by year', () => {
+test('B-20: tiers recorded together show only the highest; yearly editions separate by year', () => {
   const stamp = '2026-12-01T12:00:00.000+00:00'
   const rows = [
     row('yearly_warrior', stamp, 2026), row('secret_hidden', stamp), row('yearly_warrior', stamp, 2025),
@@ -167,7 +167,7 @@ test('B-20 and MAINT-12: tiers recorded together show only the highest; yearly e
   assert.ok(!forward.some((b) => b.key.startsWith('secret_')), 'a secret row without its projection is never listed')
 })
 
-test('MAINT-12: Achieved date when recorded, otherwise Recorded; New only after the watermark and never for a backfill', () => {
+test('Achieved date when recorded, otherwise Recorded; New only after the watermark and never for a backfill', () => {
   const rows = [
     row('then_and_now', '2026-12-03T05:00:00Z', null, v1('2026-12-03')),
     row('moved_up', '2026-12-02T05:00:00Z', null, v1('2026-12-01', 'backfill')),
@@ -184,7 +184,7 @@ test('MAINT-12: Achieved date when recorded, otherwise Recorded; New only after 
   assert.equal(superseded[0].artworkKey, 'back_to_back_v2', 'a superseded version uses its successor\'s medal')
 })
 
-test('MAINT-12: an earned secret appears with its projection, a locked one never', () => {
+test('an earned secret appears with its projection, a locked one never', () => {
   const rows = [row('secret_one', '2026-12-01T12:00:00Z'), row('secret_two', '2026-12-02T12:00:00Z')]
   const projection = [{ badge_key: 'secret_one', scope_year: null, unlocked_at: '2026-12-01T12:00:00Z', secret_kind: 'artist', secret_name: 'Example', secret_description: 'Saw them.', secret_image_url: null }]
   const picked = queries.recentBadgesFrom(queries.dashboardAwards(rows, projection))

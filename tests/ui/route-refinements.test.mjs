@@ -9,7 +9,7 @@ import { root, profile, json, pending, mount, failure, page, alertText, selectTa
 // ---- MAINT-13B: ShowHistory grouping/limit, action promotion, Member profile and My Shows -------------------------
 
 // MAINT-15 part B (decision D2) replaces the six-show preview of MAINT-13B §5.4: every past show is listed.
-test('MAINT-15: groupPastShows lists every show newest first; rendering in batches never changes the year counts', async () => {
+test('groupPastShows lists every show newest first; rendering in batches never changes the year counts', async () => {
   const { HISTORY_BATCH, groupPastShows } = await import(new URL('components/detail/ShowHistory.tsx', root).href)
   assert.equal(HISTORY_BATCH, 50)
   const shows = [
@@ -26,7 +26,7 @@ test('MAINT-15: groupPastShows lists every show newest first; rendering in batch
   assert.equal(batch.remaining, 3)
 })
 
-test('MAINT-15: entity history lists more than 500 past shows, renders them progressively, and filters to my own through the address', async (t) => {
+test('entity history lists more than 500 past shows, renders them progressively, and filters to my own through the address', async (t) => {
   const { ShowHistory } = await import(new URL('components/detail/ShowHistory.tsx', root).href)
   // 520 past shows over three Eastern years; I went to every fourth.
   const shows = Array.from({ length: 520 }, (_, i) => ({
@@ -88,7 +88,7 @@ test('MAINT-15: entity history lists more than 500 past shows, renders them prog
 
 // MAINT-15 final corrections: Seen by me is decided on the server (Going on a past show and Artists Seen includes the
 // artist), so the artist page reads it again after either changes instead of waiting for a reload.
-test('MAINT-15: Seen by me follows a Went change and an Artists Seen save without a reload; a failed refresh keeps the page', async (t) => {
+test('Seen by me follows a Went change and an Artists Seen save without a reload; a failed refresh keeps the page', async (t) => {
   const ARTIST = '20000000-0000-4000-8000-000000000a01'
   const SHOW = '10000000-0000-4000-8000-000000000b01'
   const server = { going: false, sawArtist: true, artistFails: false, artistReads: 0 }
@@ -179,7 +179,7 @@ test('MAINT-15: Seen by me follows a Went change and an Artists Seen save withou
 
 // MAINT-15 hosted finding (DEC-271): the history filter could not be toggled on the hosted artist and venue pages. It
 // wrote the address with the router's own history state, which Next takes for its own write and ignores.
-test('MAINT-15: the artist, venue and event group history filters toggle both ways, follow the address and keep upcoming shows', async (t) => {
+test('the artist, venue and event group history filters toggle both ways, follow the address and keep upcoming shows', async (t) => {
   const nextRouter = readFileSync(new URL('node_modules/next/dist/client/components/app-router.js', root), 'utf8')
   assert.match(nextRouter, /data\?\.__NA \|\| data\?\._N/, 'the navigation stub above still matches Next: update both together')
 
@@ -251,7 +251,7 @@ test('MAINT-15: the artist, venue and event group history filters toggle both wa
 
 // MAINT-15 (DEC-272): the lightweight artist view reuses the artist page's parts, has no show figures, and tracks only
 // when asked.
-test('MAINT-15: the Spotify artist view shows identity and releases without statistics, tracks only on request, and degrades', async (t) => {
+test('the Spotify artist view shows identity and releases without statistics, tracks only on request, and degrades', async (t) => {
   const SPOTIFY = 'G'.repeat(22)
   const server = { details: true, posts: [], trackFails: true }
   const payload = () => json({
@@ -307,7 +307,7 @@ test('MAINT-15: the Spotify artist view shows identity and releases without stat
   })
 })
 
-test('MAINT-13B: splitEntityActions promotes the first non-destructive menu action only when no primary action exists', async () => {
+test('splitEntityActions promotes the first non-destructive menu action only when no primary action exists', async () => {
   const { splitEntityActions } = await import(new URL('components/detail/EntityActions.tsx', root).href)
   const edit = { label: 'Edit artist', danger: false }
   const del = { label: 'Delete artist', danger: true }
@@ -318,7 +318,7 @@ test('MAINT-13B: splitEntityActions promotes the first non-destructive menu acti
   assert.deepEqual(splitEntityActions(false, [false, null, edit]), { promoted: edit, menuItems: [] })
 })
 
-test('MAINT-13B: MemberProfileView shows visible badge count, omits 0 on unavailable read, limits history to 12 and updates period figures', async (t) => {
+test('MemberProfileView shows visible badge count, omits 0 on unavailable read, limits history to 12 and updates period figures', async (t) => {
   const { MemberProfileView } = await import(new URL('components/MemberProfileView.tsx', root).href)
   const mkBadges = (n) => Array.from({ length: n }, (_, i) => ({
     id: `b${i}`, artworkKey: 'shows_1', name: `Badge ${i + 1}`, description: `Desc ${i + 1}`,
@@ -366,7 +366,7 @@ test('MAINT-13B: MemberProfileView shows visible badge count, omits 0 on unavail
   })
 })
 
-test('MAINT-13B: My Shows links to community profile, labels private spending, and shows month-only Past headings', async (t) => {
+test('My Shows links to community profile, labels private spending, and shows month-only Past headings', async (t) => {
   const memberProfile = { ...profile, username: 'fixture_user' }
   const costShow = (id, title, date_time) => ({
     id, title, date_time, venue: 'Fixture Hall', city: 'Boston',
@@ -400,7 +400,7 @@ test('MAINT-13B: My Shows links to community profile, labels private spending, a
 
 // ---- MAINT-13C: dialog sizes, discard prompt, merch pickers & drafts, calendar agenda, Music Artists tab ----
 
-test('MAINT-13C: a route error has a page heading, keeps technical details private, and can retry', async (t) => {
+test('a route error has a page heading, keeps technical details private, and can retry', async (t) => {
   const { default: ErrorPage } = await import(new URL('app/error.tsx', root).href)
   let retries = 0
   const Host = () => createElement(ErrorPage, { error: new Error('internal fixture details'), retry: () => retries++ })
@@ -413,7 +413,7 @@ test('MAINT-13C: a route error has a page heading, keeps technical details priva
   })
 })
 
-test('MAINT-13C: DialogContent sets data-size only when sized and leaves unsized dialogs unchanged', async (t) => {
+test('DialogContent sets data-size only when sized and leaves unsized dialogs unchanged', async (t) => {
   const { Dialog, DialogContent, DialogTitle } = await import(new URL('components/ui/dialog.tsx', root).href)
   for (const size of ['confirm', 'form', 'complex', 'picker', undefined]) {
     await mount(t, async () => ({
@@ -428,7 +428,7 @@ test('MAINT-13C: DialogContent sets data-size only when sized and leaves unsized
   }
 })
 
-test('MAINT-13C: Edit venue discard prompt asks only when changed and closes immediately when unchanged', async (t) => {
+test('Edit venue discard prompt asks only when changed and closes immediately when unchanged', async (t) => {
   const { VenueEditDialog } = await import(new URL('components/EntityDialogs.tsx', root).href)
   const { useState } = await import('react')
   const venue = { id: '50000000-0000-4000-8000-000000000010', name: 'Sample Hall', city: 'Boston', address: '1 Main St', image_url: null }
@@ -473,7 +473,7 @@ test('MAINT-13C: Edit venue discard prompt asks only when changed and closes imm
   })
 })
 
-test('MAINT-13C: Add Merch supports labelled pickers, draft retention, explicit discard, and failed and successful saves', async (t) => {
+test('Add Merch supports labelled pickers, draft retention, explicit discard, and failed and successful saves', async (t) => {
   const { AddMerchModal } = await import(new URL('components/AddMerchModal.tsx', root).href)
   const { useState } = await import('react')
   const pastShow = { id: '10000000-0000-4000-8000-000000000099', title: 'Draft Show', date_time: '2026-10-10T23:00:00Z', venue: 'The Hall', myStatus: 'going', show_artists: [] }
@@ -588,7 +588,7 @@ test('MAINT-13C: Add Merch supports labelled pickers, draft retention, explicit 
   })
 })
 
-test('MAINT-13C: Calendar agenda shows whole month, empty month, day selection with focus return, and loading state', async (t) => {
+test('Calendar agenda shows whole month, empty month, day selection with focus return, and loading state', async (t) => {
   const { ShowCalendar } = await import(new URL('components/ShowCalendar.tsx', root).href)
   const { useState } = await import('react')
   const showA = listShow('10000000-0000-4000-8000-000000000g01', 'Alpha Night', '10', { date_time: '2099-03-10T01:00:00Z' })
@@ -630,7 +630,7 @@ test('MAINT-13C: Calendar agenda shows whole month, empty month, day selection w
   })
 })
 
-test('MAINT-13C: Music Artists tab reads count, confirms Stop tracking, moves focus cleanly, and keeps Releases alert-free when /api/artists fails', async (t) => {
+test('Music Artists tab reads count, confirms Stop tracking, moves focus cleanly, and keeps Releases alert-free when /api/artists fails', async (t) => {
   const { ReleasesFeed } = await import(new URL('components/ReleasesFeed.tsx', root).href)
   const artistsData = [
     { id: 'a1', spotify_id: 's1', artist_name: 'First Act', image_url: null, genres: ['bass'], popularity: 40, followers_count: 1000, spotify_url: null, is_active: true, created_at: '2026-01-01T00:00:00Z' },
@@ -678,7 +678,7 @@ test('MAINT-13C: Music Artists tab reads count, confirms Stop tracking, moves fo
 })
 
 // MAINT-15 (DEC-275): festival groups keep their day-by-day layout and take the same "I went" filter.
-test('MAINT-15: a festival filters its past shows to the ones I went to, day by day, in order, keeping upcoming ones', async (t) => {
+test('a festival filters its past shows to the ones I went to, day by day, in order, keeping upcoming ones', async (t) => {
   const ID = '20000000-0000-4000-8000-000000000f10'
   const day = (id, title, date, extra) => listShow(id, title, '10', { date_time: date, ...extra })
   const festivalShows = [
@@ -729,7 +729,7 @@ test('MAINT-15: a festival filters its past shows to the ones I went to, day by 
 })
 
 // MAINT-15 (DEC-275): signed-in members are sent Home from sign-in, so recovery pages offer Home, not "sign in".
-test('MAINT-15: the password recovery pages name where their way back leads', async (t) => {
+test('the password recovery pages name where their way back leads', async (t) => {
   const { renderToStaticMarkup } = await import('react-dom/server')
   t.after(() => { delete globalThis.routeStatesUser; delete globalThis.routeStatesRecovery })
   const render = async (path, props) => renderToStaticMarkup(await (await import(new URL(path, root).href)).default(props ?? {}))

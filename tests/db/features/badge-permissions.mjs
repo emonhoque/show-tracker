@@ -171,7 +171,7 @@ export async function badgePermissionChecks(db, migration, ok) {
       assert.equal((await q("select count(*)::int n from user_badges where user_id=$1 and badge_key='first_show'", [A]))[0].n, 1)
       assert.equal(JSON.stringify(await q("select * from user_badges where user_id=$1 and badge_key='artist_devotee'", [A])), earned)
       await drain()
-      ok('MAINT-09.7 backfill through the session proxy: refused requests write nothing; the secret alone restores a missing award and keeps earned ones', true)
+      ok('backfill through the session proxy: refused requests write nothing; the secret alone restores a missing award and keeps earned ones', true)
     }
     assert.ok(api.requests.some((r) => r.table==='rsvps' && Number(r.params.get('offset'))>0))
     ok('MIG-033 application paths: artist and non-artist awards, earned retention, Badges 200, Recap + badge data, paged backfill + zero awards',true)
@@ -249,7 +249,7 @@ export async function badgePermissionChecks(db, migration, ok) {
     const [evidenceShow] = await q("select to_char(date_time at time zone 'America/New_York', 'YYYY-MM-DD') as day from shows where id = $1", [afterArt[1].metadata.evidence.shows[0]])
     assert.equal(afterArt[1].metadata.achievedOn, evidenceShow.day, 'the Eastern date of the qualifying show, never the recorded date')
     assert.ok(!(await claimNotifications(owner)).items.some((item) => item.key === key), 'a dated historical award is still never announced')
-    ok('MAINT-12 presentation: historical and new secrets resolve artwork, merch stays distinct, and private records stay owner-only; MAINT-15 D4 dates the historical award without announcing it', true)
+    ok('presentation: historical and new secrets resolve artwork, merch stays distinct, and private records stay owner-only; MAINT-15 D4 dates the historical award without announcing it', true)
   } finally {
     await drain(); mock.timers.reset(); console.error=originalLog
     if(originalSecret===undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET=originalSecret

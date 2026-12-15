@@ -983,7 +983,7 @@ test('routes: resolution returns each existing show with the values an update is
   assert.deepEqual(globalThis.importTest.filters, [])
 })
 
-test('formatter: the instructions, JSON Schema descriptions and example carry the owner-approved extraction policy (MAINT-17B)', () => {
+test('formatter: the instructions, JSON Schema descriptions and example carry the owner-approved extraction policy', () => {
   const text = instructions.aiImportInstructions()
   const schema = JSON.stringify(contract.importJsonSchema())
   const must = (pattern, label) => assert.match(text, pattern, label)

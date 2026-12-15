@@ -134,7 +134,7 @@ const APPROVED_THEME_PALETTES = {
 }
 const hex = (values) => values.split(' ').map((value) => `#${value}`)
 
-test('All time: each of the five themes keeps its approved MAINT-14 palette, and only the theme selects it', () => {
+test('All time: each of the five themes keeps its approved palette, and only the theme selects it', () => {
   assert.deepEqual(Object.keys(RECAP_COLORS).sort(), [...THEMES].sort())
   assert.deepEqual(Object.keys(APPROVED_THEME_PALETTES).sort(), [...THEMES].sort())
   for (const theme of THEMES) {
