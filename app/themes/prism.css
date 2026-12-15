@@ -2,7 +2,7 @@
  * Prism (experimental, MAINT-08.1): a translucent material on top of the theme's opaque palette.
  *
  * Isolation: every selector starts with html[data-color-theme="prism"], so no other theme matches a rule
- * here (tests/maintenance-checkpoint.test.mjs checks this). Components are not edited per theme; the rules use
+ * here (tests/appearance/theme-styles.test.mjs checks this). Components are not edited per theme; the rules use
  * the shared data-slot and data-variant hooks. Rules are deliberately unlayered so they win over Tailwind's
  * utility layer without !important.
  *

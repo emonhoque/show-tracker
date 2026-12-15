@@ -1,5 +1,5 @@
 // The Supabase Auth email template files, built from lib/email/auth-templates.ts (B-122). Shared by
-// scripts/email-templates.mjs (writes them) and tests/email/email-templates.test.mjs (checks the committed copies).
+// scripts/email-templates.mjs (writes them) and tests/administration/invitation-email.test.mjs (checks the committed copies).
 import { createHash } from 'node:crypto'
 import '../../tests/helpers/app/load-app-typescript.mjs'
 

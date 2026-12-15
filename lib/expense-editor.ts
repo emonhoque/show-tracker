@@ -1,6 +1,6 @@
 // MAINT-19A: the model behind one expense editing session for one show. The editor keeps every addition, edit and
 // removal as a draft and saves them together (PUT /api/shows/[id]/costs, MIG-047). Pure functions only, so the session
-// rules are tested without a browser (tests/maint19.test.mjs).
+// rules are tested without a browser (tests/shows-and-attendance/expense-editing.test.mjs).
 
 import { formatMinorToDecimal, parseAmountToMinorUnits, type CostCategory, type ShowCost } from '@/lib/costs'
 

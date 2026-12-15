@@ -1,6 +1,6 @@
 // MAINT-01 username rules (DEC-137). The database enforces every rule (MIG-020: format, reserved names, single
 // ownership of every name ever held, 10 usernames per account); this module gives the form the same answers first.
-// RESERVED_USERNAMES must equal private.is_reserved_username in the migration (tests/username-profiles.test.mjs).
+// RESERVED_USERNAMES must equal private.is_reserved_username in the migration (tests/community/identities-profiles.test.mjs).
 
 export const USERNAME_PATTERN = /^[a-z0-9_]{3,24}$/
 

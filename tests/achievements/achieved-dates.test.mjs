@@ -1,5 +1,5 @@
-// MAINT-15 part C: historical achieved dates (acceptance M15-C1 to M15-C4). Pure rules and correction planning with
-// synthetic fixtures only; the database side of corrections (MIG-042) is in tests/db/milestones/maint15-database.mjs.
+// Historical achieved dates: pure rules and correction planning with synthetic fixtures only. The database side of
+// corrections (MIG-042) is in tests/db/features/achieved-dates-database.mjs.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
@@ -34,7 +34,7 @@ const correct = (input, held, secrets) => dateCorrections(run(input), held, cont
 const editions = (qs, key) => qs.filter((q) => q.key === key).map((q) => `${q.scopeYear ?? 'life'}@${q.achievedOn}`).sort()
 const normal = (qs) => JSON.stringify([...qs].sort((a, b) => `${a.key}|${a.scopeYear}`.localeCompare(`${b.key}|${b.scopeYear}`)))
 
-// ---- M15-C1: every definition, the expected date, identically on repeated and reordered input --------------------
+// ---- Every definition, the expected date, identically on repeated and reordered input --------------------
 const RECURRING = '10000000-0000-4000-8000-000000000001'
 const histories = (() => {
   const h = {}
@@ -111,7 +111,7 @@ const reversed = ({ shows = [], merch = [], groups = new Map() }) => ({
   groups: new Map([...groups].reverse()),
 })
 
-test('M15-C1: every active definition has a history giving its expected date, identically on repeated and reordered input', () => {
+test('every active definition has a history giving its expected date, identically on repeated and reordered input', () => {
   assert.deepEqual(Object.keys(histories).sort(), ACTIVE_DEFINITIONS.map((d) => d.key).sort(), 'one history per active definition')
   for (const [key, [input, expected]] of Object.entries(histories)) {
     const first = run(input)
@@ -121,8 +121,8 @@ test('M15-C1: every active definition has a history giving its expected date, id
   }
 })
 
-// ---- M15-C2: insufficient evidence yields no date, never a recording date ----------------------------------------
-test('M15-C2: insufficient evidence gives no date; an undated item without an artist no longer hides artist variety', () => {
+// ---- Insufficient evidence yields no date, never a recording date ----------------------------------------
+test('insufficient evidence gives no date; an undated item without an artist no longer hides artist variety', () => {
   assert.deepEqual(editions(run({ merch: [item('2025-01-01'), item(null)] }), 'first_merch'), ['life@null'])
   // Gap 3: only items that name an artist decide whether artist variety is dated.
   const variety = Array.from({ length: 5 }, (_, i) => item(plus('2025-07-01', i), { artistKey: `artist:v${i}` }))
@@ -136,8 +136,8 @@ test('M15-C2: insufficient evidence gives no date; an undated item without an ar
   assert.deepEqual(correct({ merch: [item(null)] }, [{ ...held[0], metadata: null }]), [], 'a legacy award with no supported date stays undated')
 })
 
-// ---- M15-C3: claim and sign-in order -------------------------------------------------------------------------------
-test('M15-C3: unclaimed attendees count once through the pinned identity, whatever the claim order', () => {
+// ---- Claim and sign-in order -------------------------------------------------------------------------------
+test('unclaimed attendees count once through the pinned identity, whatever the claim order', () => {
   const ALEX = '00000000-0000-4000-8000-00000000a1e0'
   const shows = daily(6, '2026-02-01', () => ({}))
   const ids = { alex: uid(), sam: uid(), kai: uid(), ren: uid(), jo: uid() }
@@ -185,7 +185,7 @@ test('M15-C3: unclaimed attendees count once through the pinned identity, whatev
   assert.deepEqual(editions(unnamedOnly, 'the_crew'), [])
 })
 
-test('M15-C3: the award detail names members and only counts people who have no account yet', () => {
+test('the award detail names members and only counts people who have no account yet', () => {
   const friend = '00000000-0000-4000-8000-0000000000f1'
   const legacyPerson = `${LEGACY_PREFIX}00000000-0000-4000-8000-0000000000e1`
   const shows = daily(5, '2026-05-01', () => ({ going: new Set([ME, friend, legacyPerson]) }))
@@ -197,9 +197,9 @@ test('M15-C3: the award detail names members and only counts people who have no 
   assert.ok(!JSON.stringify(records).includes(LEGACY_PREFIX), 'no legacy identity leaves the evaluator')
 })
 
-// ---- M15-C4: corrections -------------------------------------------------------------------------------------------
+// ---- Corrections -------------------------------------------------------------------------------------------
 const v1 = (achievedOn, extra = {}) => ({ v: 1, achievedOn, evidence: { shows: ['x'] }, rule: 'r', origin: 'badges', ...extra })
-test('M15-C4: a back-dated record moves a held date earlier, changing only the date, evidence and rule', () => {
+test('a back-dated record moves a held date earlier, changing only the date, evidence and rule', () => {
   const later = daily(5, '2026-01-10')
   const held = [{ badge_key: 'shows_5', scope_year: null, unlocked_at: '2026-01-14T20:00:00Z', metadata: v1('2026-01-14') }]
   assert.deepEqual(correct({ shows: later }, held), [], 'nothing to correct when the records agree')
@@ -211,7 +211,7 @@ test('M15-C4: a back-dated record moves a held date earlier, changing only the d
   assert.deepEqual(corrections[0].evidence, { shows: [backDated[4].id] })
 })
 
-test('M15-C4: what is never corrected, and the order corrections are sent in', () => {
+test('what is never corrected, and the order corrections are sent in', () => {
   const shows = daily(12, '2026-01-01', (i) => ({ time: i === 3 ? '15:00' : '20:00' }))
   const all = run({ shows })
   const held = [
@@ -234,7 +234,7 @@ test('M15-C4: what is never corrected, and the order corrections are sent in', (
   assert.equal(CORRECTION_BATCH, 1000, 'the database function accepts at most 1000 per call')
 })
 
-// ---- Date policy (MAINT-15 final corrections): temporary lack of evidence versus a date shown to be unsupported -------
+// ---- Date policy: temporary lack of evidence versus a date shown to be unsupported -------
 test('date policy: a stored date awaiting evidence is kept; one its dated records no longer give is withdrawn', () => {
   const merchHeld = (achievedOn, key = 'first_merch') => [{ badge_key: key, scope_year: null, unlocked_at: '2025-06-01T00:00:00Z', metadata: v1(achievedOn, { origin: 'merch' }) }]
 
@@ -271,7 +271,7 @@ test('date policy: a stored date awaiting evidence is kept; one its dated record
   assert.equal(correct({}, secret, ['secret_fixture'])[0]?.withdraw, true, 'an evaluated secret with no supporting records does not')
 })
 
-test('§5.10 dry run: dated and undated counts per definition, and every date later than the recorded date', () => {
+test('dry run: dated and undated counts per definition, and every date later than the recorded date', () => {
   const input = { shows: daily(5, '2026-01-10'), merch: [item(null)] }
   const all = run(input)
   const report = datingReport(all, [

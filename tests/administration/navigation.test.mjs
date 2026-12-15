@@ -1,0 +1,41 @@
+// The grouped administration navigation model. No network and no Supabase.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import '../helpers/app/load-app-typescript.mjs'
+
+const root = new URL('../../', import.meta.url)
+const sections = await import('../../lib/settings-sections.ts')
+
+const source = (path) => readFileSync(new URL(path, root), 'utf8')
+
+// ---- Navigation ------------------------------------------------------------------------------------------------------
+
+test('navigation: three administration groups in order, short labels, unchanged URLs, an icon for every section', () => {
+  assert.deepEqual(sections.administrationGroups.map((group) => [group.id, group.label]), [['content', 'Content management'], ['community', 'Community'], ['system', 'System']])
+  assert.deepEqual(sections.administrationByGroup().map(({ id, sections: list }) => [id, list.map((s) => s.label)]), [
+    ['content', ['Shows', 'Artists', 'Releases', 'Venues', 'Groups', 'Bulk Import']],
+    ['community', ['Registration & Members', 'Secret Badges']],
+    ['system', ['Integrations & Jobs', 'Data Management', 'Audit Log']],
+  ])
+  const href = Object.fromEntries(sections.administrationSections.map((s) => [s.id, s.href]))
+  // Existing destinations keep their addresses; the four new ones live beside them.
+  assert.deepEqual(href, {
+    'show-management': '/profile/settings/admin/shows', 'artist-management': '/profile/settings/admin/artists',
+    'release-management': '/profile/settings/admin/releases', 'venue-management': '/profile/settings/admin/venues',
+    'group-management': '/profile/settings/admin/groups', 'bulk-import': '/profile/settings/admin/bulk-importer',
+    registration: '/profile/settings/admin/registration', 'secret-badges': '/profile/settings/admin/badges',
+    integrations: '/profile/settings/admin/integrations', 'data-management': '/profile/settings/admin/data',
+    'audit-log': '/profile/settings/admin/audit',
+  })
+  const icons = source('components/settings/admin-icons.ts')
+  for (const { id } of sections.administrationSections) assert.match(icons, new RegExp(`^ +'?${id}'?: [A-Z]`, 'm'), `${id} has an icon`)
+  const layout = source('components/settings/SettingsLayout.tsx')
+  assert.match(layout, /role="group"/, 'each category is a labelled group')
+  assert.match(layout, /settings-admin-group-label/)
+  // Category headings are labels, not controls: only Administration itself collapses.
+  assert.doesNotMatch(layout, /<button[^>]*settings-admin-group-label/)
+  for (const [id, path] of [['show-management', 'shows'], ['venue-management', 'venues'], ['integrations', 'integrations'], ['data-management', 'data']]) {
+    assert.match(source(`app/profile/settings/admin/${path}/page.tsx`), new RegExp(`requireSettingsAdmin\\('${id}'\\)`), `${path} page checks on the server`)
+  }
+})

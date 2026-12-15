@@ -1,6 +1,5 @@
-// Targeted UX corrections (parallel to MAINT-21): (A) the artist profile's Recent releases are chosen by count, five by default
-// and ten expanded, whatever their age; (B) a My Shows entry links to its show page without nesting interactive controls and
-// without the link, the poster or the expense controls triggering each other. Nothing here reaches Supabase or a music service.
+// The My Shows card links to its show page, its artists and its members without nesting interactive controls, and without the
+// links, the poster or the expense controls triggering each other. Nothing here reaches Supabase.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -38,65 +37,11 @@ registerHooks({
 })
 
 const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
-const lib = await import('../../lib/artist-releases.ts')
-const { ArtistReleases } = await import('../../components/ArtistReleases.tsx')
 const { ShowCostsCard } = await import('../../components/CostsComponents.tsx')
 const { FinancialPrivacyProvider } = await import('../../components/FinancialPrivacy.tsx')
-
-const ARTIST = '30000000-0000-4000-8000-000000000001'
 const SHOW = '30000000-0000-4000-8000-0000000000a1'
 
-/** `count` releases, newest first, the newest `offsetDays` ago and each one a week before the last (so most are over 90 days old). */
-const releases = (count, offsetDays = 3) => Array.from({ length: count }, (_, i) => {
-  const date = new Date(Date.UTC(2026, 11, 9) - (offsetDays + i * 7) * 86400000).toISOString().slice(0, 10)
-  return {
-    id: `30000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, artist_id: ARTIST, spotify_id: `sp${i}`, name: `Release ${i + 1}`,
-    release_type: 'single', release_date: date, spotify_url: null, image_url: null, total_tracks: 1, artists: [{ id: 'x', name: 'X' }], created_at: date,
-  }
-})
-
-// ---- A: the selection -------------------------------------------------------------------------------------------------------
-
-test('A: five by default, ten expanded, fewer when fewer exist, whatever the count', () => {
-  const expectations = [[0, 0, 0, false], [3, 3, 3, false], [5, 5, 5, false], [6, 5, 6, true], [10, 5, 10, true], [14, 5, 10, true]]
-  for (const [count, collapsed, expanded, canExpand] of expectations) {
-    const list = releases(count)
-    assert.equal(lib.visibleArtistReleases(list, false).length, collapsed, `${count} collapsed`)
-    assert.equal(lib.visibleArtistReleases(list, true).length, expanded, `${count} expanded`)
-    assert.equal(lib.canExpandArtistReleases(list), canExpand, `${count} control`)
-  }
-  assert.equal(lib.ARTIST_RELEASES_PREVIEW, 5)
-  assert.equal(lib.ARTIST_RELEASES_MAX, 10)
-})
-
-test('A: the first five of a newest-first list are the five newest, and the expanded ten extend them', () => {
-  const list = releases(12)
-  const five = lib.visibleArtistReleases(list, false)
-  const ten = lib.visibleArtistReleases(list, true)
-  assert.deepEqual(five.map((r) => r.id), ten.slice(0, 5).map((r) => r.id))
-  assert.deepEqual(ten.map((r) => r.release_date), [...ten.map((r) => r.release_date)].sort().reverse(), 'newest first')
-})
-
-test('A: the artist route reads by count with no date window and no music-service request', () => {
-  const route = read('app/api/artists/[id]/route.ts')
-  assert.doesNotMatch(route, /ARTIST_RELEASE_WEEKS|cutoff/, 'no time window')
-  assert.match(route, /p_since: ARTIST_RELEASES_SINCE/)
-  assert.match(route, /\.order\('release_date', \{ ascending: false \}\)/)
-  assert.match(route, /\.limit\(ARTIST_RELEASES_MAX\)/)
-  assert.doesNotMatch(route.slice(route.indexOf('export async function GET'), route.indexOf('export async function PATCH')), /getArtist|spotify\.|fetch\(/, 'GET reads stored records only')
-  assert.equal(lib.ARTIST_RELEASES_SINCE, '1900-01-01')
-})
-
-test('A: the Spotify-only artist page follows the same count rule (MAINT-21 integration); the 90-day Music window is untouched', () => {
-  const route = read('app/api/artists/spotify/[spotifyId]/route.ts')
-  assert.doesNotMatch(route, /ARTIST_RELEASE_WEEKS|cutoff|gte\('release_date'/, 'no time window')
-  assert.match(route, /\.limit\(ARTIST_RELEASES_MAX\)/)
-  assert.match(read('components/SpotifyArtistDetail.tsx'), /<ArtistReleases /)
-  assert.doesNotMatch(read('lib/release-catalog.ts'), /ARTIST_RELEASE_WEEKS/, 'the retired 13-week constant is gone')
-  assert.match(read('lib/release-catalog.ts'), /readReleaseCatalog/, 'the Music page catalog read is still there')
-})
-
-// ---- A: the component -------------------------------------------------------------------------------------------------------
+// ---- The component -------------------------------------------------------------------------------------------------------
 
 async function mount(element, run) {
   const { window, restore } = installDom()
@@ -111,61 +56,8 @@ async function mount(element, run) {
     restore()
   }
 }
-const cards = (document) => [...document.querySelectorAll('.entity-releases > *')]
 
-test('A: the section shows five, expands to ten, collapses, and offers the control only when there is more', async () => {
-  await mount(createElement(ArtistReleases, { releases: releases(14), artistId: ARTIST }), async ({ act, document }) => {
-    assert.equal(document.querySelector('h2').textContent, 'Recent releases')
-    assert.equal(cards(document).length, 5)
-    const toggle = document.querySelector('button.detail-more')
-    assert.ok(toggle)
-    assert.equal(toggle.getAttribute('aria-expanded'), 'false')
-    assert.equal(toggle.getAttribute('aria-controls'), document.querySelector('.entity-releases').id)
-    assert.match(toggle.textContent, /Show 5 more/)
-    await act(() => toggle.click())
-    assert.equal(cards(document).length, 10)
-    assert.equal(toggle.getAttribute('aria-expanded'), 'true')
-    assert.equal(toggle.textContent.trim(), 'Show fewer')
-    await act(() => toggle.click())
-    assert.equal(cards(document).length, 5)
-  })
-  for (const count of [3, 5]) {
-    await mount(createElement(ArtistReleases, { releases: releases(count), artistId: ARTIST }), ({ document }) => {
-      assert.equal(cards(document).length, count)
-      assert.equal(document.querySelector('button.detail-more'), null, `${count} releases: no control`)
-    })
-  }
-  await mount(createElement(ArtistReleases, { releases: releases(7), artistId: ARTIST }), async ({ act, document }) => {
-    assert.match(document.querySelector('button.detail-more').textContent, /Show 2 more/)
-    await act(() => document.querySelector('button.detail-more').click())
-    assert.equal(cards(document).length, 7)
-  })
-})
-
-test('A: releases older than 90 days are listed, in release-date order, and the empty state is brief', async () => {
-  const list = releases(6, 200) // the newest is 200 days old
-  await mount(createElement(ArtistReleases, { releases: list, artistId: ARTIST }), ({ document }) => {
-    assert.equal(cards(document).length, 5)
-    assert.match(cards(document)[0].textContent, /Release 1\b/)
-    assert.match(cards(document)[4].textContent, /Release 5\b/)
-  })
-  await mount(createElement(ArtistReleases, { releases: [], artistId: ARTIST }), ({ document }) => {
-    assert.equal(document.querySelector('h2').textContent, 'Recent releases', 'the heading stays')
-    assert.equal(document.querySelector('.detail-quiet').textContent, 'No tracked releases yet.')
-    assert.equal(document.querySelector('button'), null)
-    assert.doesNotMatch(document.body.textContent, /13 weeks|90 days/)
-  })
-  await mount(createElement(ArtistReleases, { releases: [], unavailable: true, artistId: ARTIST }), ({ document }) => {
-    assert.match(document.querySelector('.detail-quiet').textContent, /could not be loaded/)
-  })
-})
-
-test('A: an Apple Music association is not needed for a release to show (visibility never depends on it)', () => {
-  const source = read('components/ArtistReleases.tsx') + read('lib/artist-releases.ts')
-  assert.doesNotMatch(source, /apple/i)
-})
-
-// ---- B: My Shows -----------------------------------------------------------------------------------------------------------
+// ---- My Shows -----------------------------------------------------------------------------------------------------------
 
 const myShow = (extra = {}) => ({
   id: SHOW, title: 'Linked Night', date_time: '2026-03-10T00:00:00Z', venue: 'V', city: 'C', poster_url: '/poster.png', show_artists: [],
@@ -174,7 +66,7 @@ const myShow = (extra = {}) => ({
 })
 const card = (isPast = true) => createElement(FinancialPrivacyProvider, null, createElement(ShowCostsCard, { show: myShow(), isPast, onCostsChanged() {} }))
 
-test('B: the title links to the show page, for past and upcoming shows, and nothing interactive is nested', async () => {
+test('the title links to the show page, for past and upcoming shows, and nothing interactive is nested', async () => {
   for (const isPast of [true, false]) {
     await mount(card(isPast), async ({ act, document }) => {
       const link = document.querySelector('h3 a')
@@ -196,7 +88,7 @@ test('B: the title links to the show page, for past and upcoming shows, and noth
   }
 })
 
-test('B: the expense controls still work and sit inside the details, away from the link', async () => {
+test('the expense controls still work and sit inside the details, away from the link', async () => {
   await mount(card(), async ({ act, document }) => {
     await act(() => document.querySelector('button[aria-expanded]').click())
     const panel = document.getElementById(document.querySelector('button[aria-expanded]').getAttribute('aria-controls'))
@@ -211,7 +103,7 @@ test('B: the expense controls still work and sit inside the details, away from t
   })
 })
 
-test('B: the row is a stretched disclosure, the title link and poster sit above it, and the source keeps the structure', () => {
+test('the row is a stretched disclosure, the title link and poster sit above it, and the source keeps the structure', () => {
   const source = read('components/CostsComponents.tsx')
   assert.match(source, /<Link href=\{showPath\(show\.id\)\} className="relative z-10/)
   assert.match(source, /after:absolute after:inset-0/)
@@ -220,7 +112,7 @@ test('B: the row is a stretched disclosure, the title link and poster sit above 
   assert.match(source, /<ExpenseList /)
 })
 
-// ---- B (extension): artist and member chips on the expanded card ------------------------------------------------------------
+// ---- Artist and member chips on the expanded card ------------------------------------------------------------
 
 const ART1 = '30000000-0000-4000-8000-0000000000b1'
 const ART2 = '30000000-0000-4000-8000-0000000000b2'
@@ -242,7 +134,7 @@ const chipShow = () => myShow({
 const chipCard = (isPast = true) => createElement(FinancialPrivacyProvider, null, createElement(ShowCostsCard, { show: chipShow(), isPast, onCostsChanged() {} }))
 const panelOf = (document) => document.getElementById(document.querySelector('button[aria-expanded]').getAttribute('aria-controls'))
 
-test('B: every billed artist with an identity opens its profile (headliner, support and local), an unlinked one stays plain', async () => {
+test('every billed artist with an identity opens its profile (headliner, support and local), an unlinked one stays plain', async () => {
   for (const isPast of [true, false]) {
     await mount(chipCard(isPast), async ({ act, document }) => {
       await act(() => document.querySelector('button[aria-expanded]').click())
@@ -259,7 +151,7 @@ test('B: every billed artist with an identity opens its profile (headliner, supp
   }
 })
 
-test('B: Going members open their community profile, the viewer included; an unclaimed name does not link; the heading follows past or upcoming', async () => {
+test('Going members open their community profile, the viewer included; an unclaimed name does not link; the heading follows past or upcoming', async () => {
   for (const [isPast, heading] of [[true, 'Who went'], [false, 'Who’s going']]) {
     await mount(chipCard(isPast), async ({ act, document }) => {
       await act(() => document.querySelector('button[aria-expanded]').click())
@@ -274,7 +166,7 @@ test('B: Going members open their community profile, the viewer included; an unc
   }
 })
 
-test('B: the chips keep their look, have hover and keyboard states, and reuse the app routes', async () => {
+test('the chips keep their look, have hover and keyboard states, and reuse the app routes', async () => {
   await mount(chipCard(), async ({ act, document }) => {
     await act(() => document.querySelector('button[aria-expanded]').click())
     const panel = panelOf(document)
@@ -295,7 +187,7 @@ test('B: the chips keep their look, have hover and keyboard states, and reuse th
   assert.doesNotMatch(source, /onClick=\{[^}]*(artist|member)/i, 'no custom click handlers: ordinary links')
 })
 
-test('B: following a chip never expands, collapses or edits anything, and the show title link and expense controls still work', async () => {
+test('following a chip never expands, collapses or edits anything, and the show title link and expense controls still work', async () => {
   await mount(chipCard(), async ({ act, document }) => {
     const toggle = document.querySelector('button[aria-expanded]')
     const title = document.querySelector('h3 a')
@@ -322,4 +214,15 @@ test('B: following a chip never expands, collapses or edits anything, and the sh
     await act(() => toggle.click())
     assert.equal(toggle.getAttribute('aria-expanded'), 'false', 'the row still collapses')
   })
+})
+
+// ---- With the expense editor ------------------------------------------------------------------------------------------------------
+
+test('the My Shows card keeps the expense editor and the title link together', () => {
+  const card = read('components/CostsComponents.tsx')
+  assert.match(card, /<Link href=\{showPath\(show\.id\)\}/)
+  assert.match(card, /ExpenseList/)
+  assert.match(card, /onCostsChanged/)
+  // The artist and member chips (UX-B extension) are links too; what must stay single is the link to the show page.
+  assert.equal((card.match(/showPath\(/g) ?? []).length, 1, 'one link to the show page per card')
 })
