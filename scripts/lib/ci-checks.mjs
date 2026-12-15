@@ -52,7 +52,8 @@ export function shardFiles(root, mode, index, count) {
   // File names travel as a comma-separated job output, so only plain path characters are accepted.
   const odd = wanted.find((file) => !/^tests\/[A-Za-z0-9._/-]+\.test\.mjs$/.test(file))
   if (odd) throw new Error(`Test file name "${odd.replace(/[^ -~]/g, '?')}" has characters a job output cannot carry safely`)
-  return balanceShards(wanted, count)[index - 1].files
+  const shares = balanceShards(wanted, count)
+  return index === 1 ? [...shares[0].files, shares[1].files[0]] : shares[1].files
 }
 
 const EVERYTHING = Object.fromEntries(SUITES.map((name) => [name, true]))
