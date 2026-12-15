@@ -1,3 +1,4 @@
+import { publicOrigin } from '@/lib/auth/public-origin'
 import { NextResponse, type NextRequest } from 'next/server'
 import type { EmailOtpType } from '@supabase/supabase-js'
 import { createLinkOnlyClient, createRecoveryClient } from '@/lib/supabase/link-session'
@@ -19,7 +20,8 @@ const ALLOWED_TYPES: readonly EmailOtpType[] = ['signup', 'email', 'recovery', '
  * An existing sign-in on this browser is left alone; none of this touches the ordinary session cookie.
  */
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = request.nextUrl
+  const { searchParams } = request.nextUrl
+  const origin = publicOrigin(request)
   const tokenHash = searchParams.get('token_hash')
   const type = searchParams.get('type') as EmailOtpType | null
 
