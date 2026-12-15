@@ -100,10 +100,7 @@ Thank you for your interest in contributing to Show Tracker! This document provi
 
 3. **Check code quality**
    ```bash
-   npm run typecheck
-   npm run lint
-   npm test
-   npm run build
+   npm run test:changed   # what your change needs: types, lint, tests and, for most changes, a build
    ```
 
 ### Pull Request Guidelines
@@ -174,9 +171,14 @@ npm run typecheck
 # Run the test suite (database, route, component and guard tests)
 npm test
 
+# Run the tests of one feature while you work (folders under tests/)
+npm run test:feature -- apple-music
+
 # Build the project
 npm run build
 ```
+
+[tests/README.md](tests/README.md) explains how the checks are chosen and where a new test belongs.
 
 ## Performance Considerations
 
