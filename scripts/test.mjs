@@ -96,8 +96,9 @@ if (command === 'fast' || command === 'db') {
   const status = run(`shard ${index}/${count}`, [process.execPath, '--test', '--import', './tests/helpers/env/test-env-guard.mjs',
     '--test-reporter=spec', '--test-reporter-destination=stdout', '--test-reporter=./scripts/lib/file-seconds-reporter.mjs', `--test-reporter-destination=${seconds}`, ...files])
   if (status === 0 && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `files=${files.join(',')}\n`)
+  const rows = readFileSync(seconds, 'utf8').split('\n').filter(Boolean).sort((a, b) => parseFloat(b) - parseFloat(a))
+  console.log(`\nSeconds per file, shard ${index} of ${count}\n${rows.map((row) => `  ${row.split('\t')[0].padStart(6)}  ${relative(root, row.split('\t')[1])}`).join('\n')}`)
   if (process.env.GITHUB_STEP_SUMMARY) {
-    const rows = readFileSync(seconds, 'utf8').split('\n').filter(Boolean).sort((a, b) => parseFloat(b) - parseFloat(a))
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Test shard ${index} of ${count}: seconds per file\n\n| Seconds | File |\n| --- | --- |\n${rows.map((row) => `| ${row.split('\t')[0]} | ${relative(root, row.split('\t')[1])} |`).join('\n')}\n`)
   }
   rmSync(folder, { recursive: true, force: true })
