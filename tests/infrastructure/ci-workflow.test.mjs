@@ -1,8 +1,8 @@
 // WP-01: the V2 CI workflow can only ever run synthetic checks, and (B-128) it omits one only on a clear answer from the
 // change plan. What the file may mention is checked on its text. What it runs is checked on the parsed workflow: the plan
 // step's own command runs against throwaway repositories, and the step conditions are applied to its answer. That is a
-// model of how Actions evaluates them; only a run on GitHub shows the real thing. js-yaml is ESLint's parser, already
-// installed by `npm ci`: if it ever goes, this import fails loudly.
+// model of how Actions evaluates them; only a run on GitHub shows the real thing. js-yaml is declared as a development
+// dependency in package.json: if it ever goes, this import fails loudly.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
