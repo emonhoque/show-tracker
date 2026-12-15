@@ -434,3 +434,5 @@ Release history: [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://gith
 ## License
 
 [MIT](LICENSE) © Emon Tofazzal
+
+<!-- B-128 hosted light-path verification: prose only, never merged. -->
