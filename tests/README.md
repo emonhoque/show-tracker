@@ -144,7 +144,7 @@ The Types step is `npm run typecheck`, the same command as above, with no extra 
 names and weights. A new test file needs no registration: it weighs the median until it is recorded. Each share reports the exact files it
 ran, and the gate compares their union with the files the plan owes; nothing is counted instead of listed. Two shards is the limit while
 `tests/db/baseline.test.mjs` and `tests/infrastructure/schema-equivalence.test.mjs` stay whole files: the longest file bounds a share.
-To refresh the weights, read the "seconds per file" table in the summary of a CI run's test jobs (written by
+To refresh the weights, read the "seconds per file" table in the log and summary of a CI run's test jobs (written by
 `scripts/lib/file-seconds-reporter.mjs`) and update the JSON; stale weights only worsen the balance, never the coverage. Jobs are two
 explicit jobs, not a matrix, because the jobs of a matrix share an output name and the last to finish would hide the other's file list.
 
