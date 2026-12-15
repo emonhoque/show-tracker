@@ -2,7 +2,7 @@
 // Achievement catalogue (MAINT-12, DEC-236): every stored badge key the application knows, with its status, lineage,
 // concept, track and tier, category, scope, wording, progress kind and flags. Pure data, no database access: the server
 // evaluator, the presentation helpers and every surface read it. The database mirrors the key list in
-// private.badge_registry() (MIG-040); tests/achievements.test.mjs asserts that the two agree.
+// private.badge_registry() (MIG-040); tests/achievements/achievements.test.mjs asserts that the two agree.
 //
 //   active      evaluated and shown (59 definitions in 37 concepts, 8 tracks with 30 tiers)
 //   superseded  an earlier version of an active achievement: never evaluated again, its awards shown under the concept

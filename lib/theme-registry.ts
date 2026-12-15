@@ -9,7 +9,7 @@ type Appearance = Exclude<AppearanceMode, 'system'>
  * Every palette is sRGB hex (the picker previews and the contrast test read them directly). Each light and dark
  * set must keep foreground, muted and primary at 4.5:1 on background, surface, raised and selected, primary at
  * 4.5:1 on a 12% primary wash, and on-primary at 4.5:1 on primary-fill and primary-hover
- * (tests/member-routes.test.mjs). Sources and every deviation from a source palette: docs/v2/DESIGN.md, MAINT-08.1.
+ * (tests/community/member-routes.test.mjs). Sources and every deviation from a source palette: docs/v2/DESIGN.md, MAINT-08.1.
  *
  * Two accent roles:
  * - primary: the accessible accent for text, links, focus rings, borders, tints and graphical marks.

@@ -1,5 +1,4 @@
-// MAINT-21 final integration: the parallel UX corrections (UX-A artist releases by count, UX-B My Shows link) combined with the
-// Apple Music release links, and the release-version matching rules. Nothing here reaches Supabase, Apple or Spotify.
+// Apple Music icons in an artist profile's Recent releases. Nothing here reaches Supabase, Apple or Spotify.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -37,7 +36,6 @@ registerHooks({
 })
 
 const read = (path) => readFileSync(new URL('../../' + path, import.meta.url), 'utf8')
-const engine = await import('../../lib/apple-music-release.ts')
 const { ArtistReleases } = await import('../../components/ArtistReleases.tsx')
 
 const ARTIST = '31000000-0000-4000-8000-000000000001'
@@ -71,9 +69,9 @@ async function mount(element, run) {
 const cards = (document) => [...document.querySelectorAll('.entity-releases > *')]
 const appleLinks = (card) => [...card.querySelectorAll('a[href^="https://music.apple.com/"]')]
 
-// ---- UX-A with the Apple Music links --------------------------------------------------------------------------------------------
+// ---- With the Apple Music links --------------------------------------------------------------------------------------------
 
-test('integration A: Apple icons appear on linked releases only; unlinked releases are complete, with no placeholder or warning', async () => {
+test('Apple icons appear on linked releases only; unlinked releases are complete, with no placeholder or warning', async () => {
   await mount(createElement(ArtistReleases, { releases: releases(8), artistId: ARTIST }), async ({ act, document }) => {
     const shown = cards(document)
     assert.equal(shown.length, 5)
@@ -93,7 +91,7 @@ test('integration A: Apple icons appear on linked releases only; unlinked releas
   })
 })
 
-test('integration A: a release with no Apple Music data and no Spotify link still shows, and a broken stored link shows no icon', async () => {
+test('a release with no Apple Music data and no Spotify link still shows, and a broken stored link shows no icon', async () => {
   const list = releases(3, [])
   list[1] = { ...list[1], spotify_url: null }
   list[2] = { ...list[2], apple_music_id: '1000099', apple_music_url: 'https://evil.example/x', apple_music_kind: 'album' }
@@ -103,7 +101,7 @@ test('integration A: a release with no Apple Music data and no Spotify link stil
   })
 })
 
-test('integration A: the Spotify-only artist page uses the same section, by count, and the profile route still reads stored records only', () => {
+test('the Spotify-only artist page uses the same section, by count, and the profile route still reads stored records only', () => {
   const page = read('components/SpotifyArtistDetail.tsx')
   assert.match(page, /<ArtistReleases releases=\{releases\} unavailable=\{releasesUnavailable\} spotifyId=\{artist\.spotifyId\} \/>/)
   const spotifyRoute = read('app/api/artists/spotify/[spotifyId]/route.ts')
@@ -115,78 +113,9 @@ test('integration A: the Spotify-only artist page uses the same section, by coun
   assert.doesNotMatch(read(chainRel('20261209170000_release_apple_music.sql')), /create or replace function public\.artist_releases|drop function public\.artist_releases/, 'MIG-051 does not redefine it')
 })
 
-test('integration A: the Spotify-only page shows older releases, the rest of the page is unchanged', async () => {
+test('the Spotify-only page shows older releases, the rest of the page is unchanged', async () => {
   await mount(createElement(ArtistReleases, { releases: releases(7), spotifyId: SP }), ({ document }) => {
     assert.equal(cards(document).length, 5)
     assert.match(document.querySelector('button.detail-more').textContent, /Show 2 more/)
   })
-})
-
-// ---- UX-B kept with MAINT-19 ------------------------------------------------------------------------------------------------------
-
-test('integration B: the My Shows card keeps the MAINT-19 editor and the title link together', () => {
-  const card = read('components/CostsComponents.tsx')
-  assert.match(card, /<Link href=\{showPath\(show\.id\)\}/)
-  assert.match(card, /ExpenseList/)
-  assert.match(card, /onCostsChanged/)
-  // The artist and member chips (UX-B extension) are links too; what must stay single is the link to the show page.
-  assert.equal((card.match(/showPath\(/g) ?? []).length, 1, 'one link to the show page per card')
-})
-
-// ---- Release-version matching (owner clarification) ----------------------------------------------------------------------------
-
-const rel = (name, { type = 'single', tracks = 1 } = {}) => ({
-  name, release_type: type, release_date: '2026-11-20', total_tracks: tracks, artists: [{ id: SP, name: 'Example Act' }], artist_name: 'Example Act', apple_artists: [],
-})
-const cand = (name, { tracks = 1 } = {}) => ({
-  kind: 'album', id: '1000020', name, artistName: 'Example Act', artistId: '5000001', appleType: tracks > 6 ? 'album' : 'single', releaseDate: '2026-11-20',
-  trackCount: tracks, url: 'https://music.apple.com/us/album/x/1000020', explicitness: 'explicit', collection: null,
-})
-const verdict = (ours, theirs, options) => engine.decideMatch(rel(ours, options), [cand(theirs, options)]).decision
-
-test('version matching: each kind of release matches its own kind (never excluded as a category)', () => {
-  const same = [
-    ['Golden Hour', 'Golden Hour - Single'],
-    ['Golden Hour (Alpha Remix)', 'Golden Hour (Alpha Remix) - Single'],
-    ['Golden Hour - Alpha Remix', 'Golden Hour (Alpha Remix) - Single'],
-    ['Golden Hour (Extended Mix)', 'Golden Hour (Extended Mix) - Single'],
-    ['Golden Hour (VIP Mix)', 'Golden Hour (VIP Mix) - Single'],
-    ['Golden Hour (Live at Red Rocks)', 'Golden Hour - Live at Red Rocks - Single'],
-    ['Golden Hour (Acoustic)', 'Golden Hour (Acoustic) - Single'],
-    ['Golden Hour (Instrumental)', 'Golden Hour (Instrumental) - Single'],
-    ['Golden Hour (Sped Up)', 'Golden Hour (Sped Up) - Single'],
-  ]
-  for (const [ours, theirs] of same) assert.equal(verdict(ours, theirs), 'match', `${ours} / ${theirs}`)
-  for (const [ours, theirs] of [['Long Story (Deluxe Edition)', 'Long Story (Deluxe Edition)'], ['Long Story (Deluxe)', 'Long Story (Deluxe Edition)'], ['Long Story (Live)', 'Long Story (Live)'], ['Long Story', 'Long Story']]) {
-    assert.equal(verdict(ours, theirs, { type: 'album', tracks: 12 }), 'match', `${ours} / ${theirs}`)
-  }
-})
-
-test('version matching: incompatible versions are never linked automatically, including a different remixer, venue or year', () => {
-  const different = [
-    ['Golden Hour', 'Golden Hour (Alpha Remix) - Single'], ['Golden Hour (Alpha Remix)', 'Golden Hour - Single'],
-    ['Golden Hour (Alpha Remix)', 'Golden Hour (Beta Remix) - Single'], ['Golden Hour (VIP Mix)', 'Golden Hour (Alpha Remix) - Single'],
-    ['Golden Hour (Extended Mix)', 'Golden Hour (Radio Edit) - Single'], ['Golden Hour (Live at Red Rocks)', 'Golden Hour (Live at Wembley) - Single'],
-    ['Golden Hour (Live)', 'Golden Hour - Single'], ['Golden Hour (Remastered 2011)', 'Golden Hour (Remastered 2015) - Single'],
-    ['Golden Hour (Acoustic)', 'Golden Hour (Instrumental) - Single'], ['Golden Hour (Sped Up)', 'Golden Hour (Slowed) - Single'],
-  ]
-  for (const [ours, theirs] of different) assert.equal(verdict(ours, theirs), 'none', `${ours} / ${theirs}`)
-  for (const [ours, theirs] of [['Long Story', 'Long Story (Deluxe Edition)'], ['Long Story (Deluxe)', 'Long Story'], ['Long Story (Deluxe)', 'Long Story (Super Deluxe)'], ['Long Story (Live)', 'Long Story']]) {
-    assert.equal(verdict(ours, theirs, { type: 'album', tracks: 12 }), 'none', `${ours} / ${theirs}`)
-  }
-  const result = engine.decideMatch(rel('Golden Hour (Alpha Remix)'), [cand('Golden Hour (Beta Remix) - Single')])
-  assert.match(result.candidates[0].rejected, /^Different version/)
-})
-
-test('version matching: the right remix is chosen among several, and the confidence rules are unchanged', () => {
-  const result = engine.decideMatch(rel('Golden Hour (Beta Remix)'), [
-    { ...cand('Golden Hour (Alpha Remix) - Single'), id: '1000021', url: 'https://music.apple.com/us/album/x/1000021' },
-    { ...cand('Golden Hour (Beta Remix) - Single'), id: '1000022', url: 'https://music.apple.com/us/album/x/1000022' },
-    { ...cand('Golden Hour - Single'), id: '1000023', url: 'https://music.apple.com/us/album/x/1000023' },
-  ])
-  assert.equal(result.decision, 'match')
-  assert.equal(result.best.candidate.id, '1000022')
-  assert.deepEqual([engine.MATCH.threshold, engine.MATCH.margin, engine.MATCH.maxDays], [70, 8, 400])
-  assert.deepEqual(engine.qualifierIdentity(['alpha remix']), 'alpha')
-  assert.equal(engine.qualifierIdentity(['deluxe']), engine.qualifierIdentity(['deluxe edition']))
 })

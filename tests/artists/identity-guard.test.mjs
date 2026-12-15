@@ -1,7 +1,7 @@
-// WP-02 (B-91, G-50, MIG-053): the artist identity guard in the application. The matching rule (tiers), the decision logic,
-// the four routes that create or change an identity, and the administrator review routes. Nothing here reaches Spotify or
-// Supabase: both are stubbed. The database side (member writes refused, the decision record, the link and review
-// functions) is in the canonical database suite (tests/db/milestones/wp02-g07a-database.mjs).
+// The artist identity guard in the application (B-91, G-50, MIG-053): the matching rule (tiers), the decision logic, the four
+// routes that create or change an identity, and the administrator review routes. Nothing here reaches Spotify or Supabase:
+// both are stubbed. The database side (member writes refused, the decision record, the link and review functions) is in the
+// canonical database suite (tests/db/features/artist-identity-guard-database.mjs).
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
