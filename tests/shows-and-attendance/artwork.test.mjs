@@ -149,7 +149,7 @@ test('headliner, support and local support stay distinct', () => {
   assert.ok(set('DJ Halcyon').top > set('Brass Weather').top, 'Print: local support follows the lineup')
 })
 
-test('titles and artist names: Billing does not repeat them; Print always lists every headliner (MAINT-22)', () => {
+test('titles and artist names: Billing does not repeat them; Print always lists every headliner', () => {
   const count = (result, needle) => result.words.filter((text) => squash(text).includes(squash(needle))).length
   assert.equal(count(draw(byId('short'), 'portrait', null), 'KOI'), 1, 'Billing: the headliner is the title')
   const billing = draw(byId('typical'), 'portrait', null)

@@ -561,7 +561,7 @@ test('dialog: choices, the preview guard, failures, the phone actions and the he
 
 // ---- MAINT-14: All-time artwork, theme palettes, year balancing and Story venue fix --------------------------------
 
-test('MAINT-14 palettes: all five themes cover every style, pass 4.5:1 contrast, and keep identical layout', () => {
+test('palettes: all five themes cover every style, pass 4.5:1 contrast, and keep identical layout', () => {
   const channel = (hex, i) => parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16)
   const luminance = (hex) => {
     const [r, g, b] = [0, 1, 2].map((i) => {
@@ -608,7 +608,7 @@ test('MAINT-14 palettes: all five themes cover every style, pass 4.5:1 contrast,
   }
 })
 
-test('MAINT-14 balanceByYear: fits, spreads >= count years, and allocates proportional remainders in date order', async () => {
+test('balanceByYear: fits, spreads >= count years, and allocates proportional remainders in date order', async () => {
   const items = [
     ...[1, 2].map((i) => ({ year: 2019, id: `19-${i}` })),
     ...[1, 2, 3, 4, 5, 6].map((i) => ({ year: 2022, id: `22-${i}` })),
@@ -633,7 +633,7 @@ test('MAINT-14 balanceByYear: fits, spreads >= count years, and allocates propor
   assert.deepEqual([2019, 2022, 2025].map((y) => gathered.flyers.filter((f) => f.year === y).length), [1, 3, 5])
 })
 
-test('MAINT-14 All-time artwork: styles, formats, 4-digit totals, 12+ years, and file names', () => {
+test('All-time artwork: styles, formats, 4-digit totals, 12+ years, and file names', () => {
   const shows = []
   const lineup = []
   // 14 years (2013..2026), with zero years, long names, and 1,000+ shows? Let's test both normal multi-year and 4-digit totals.
@@ -694,7 +694,7 @@ test('MAINT-14 All-time artwork: styles, formats, 4-digit totals, 12+ years, and
   }
 })
 
-test('MAINT-14 Story venue fix: wrapping venue in Story compacts venue band/chart to preserve >=4 artists without changing other formats', () => {
+test('Story venue fix: wrapping venue in Story compacts venue band/chart to preserve >=4 artists without changing other formats', () => {
   const input = inputFor(YEARS.longVenueTie)
   const story = draw(input, 'numbers', 'story', [], RECAP_COLORS.crimson)
   assert.ok(story.report.artistsShown >= 2, 'at least two artists fit')

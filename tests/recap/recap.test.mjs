@@ -746,7 +746,7 @@ const lifetime = (shows, { lineup = [], artists = [], venues = [], overrides = u
   members,
 })
 
-test('MAINT-14 availableYears: Eastern years with started shows plus current year, newest first', () => {
+test('availableYears: Eastern years with started shows plus current year, newest first', () => {
   const years = availableYears([
     show(1, '2020-01-01T02:00:00Z', []), // Dec 31, 2019 9 PM EST -> 2019
     show(2, '2024-05-01T01:00:00Z', []),
@@ -755,7 +755,7 @@ test('MAINT-14 availableYears: Eastern years with started shows plus current yea
   assert.deepEqual(years, [2026, 2024, 2019])
 })
 
-test('MAINT-14 lifetime: cross-year streaks, breaks, back-to-back, zero years, milestones and ties', () => {
+test('lifetime: cross-year streaks, breaks, back-to-back, zero years, milestones and ties', () => {
   const shows = [
     // 2023-12-31 9 PM EST -> 2023; 2024-01-01 9 PM EST -> 2024 (back-to-back across New Year!)
     show(1, '2024-01-01T02:00:00Z', [going(ME)]), // Dec 31, 2023
@@ -803,7 +803,7 @@ test('MAINT-14 lifetime: cross-year streaks, breaks, back-to-back, zero years, m
   assert.equal(data.community.biggestStreak.streak, 3)
 })
 
-test('MAINT-14 lifetime: zero years included, selections, same-name artists and leaderboard tie-break', () => {
+test('lifetime: zero years included, selections, same-name artists and leaderboard tie-break', () => {
   const shows = [
     show(1, '2022-05-01T23:00:00Z', [going(ME), going(OTHER)]),
     show(2, '2022-05-02T23:00:00Z', [going(OTHER)]),
@@ -840,7 +840,7 @@ test('MAINT-14 lifetime: zero years included, selections, same-name artists and 
   for (const key of keys) assert.doesNotMatch(key, /cost|spend|amount|price|ticket|badge|email|auth|role|admin/i, key)
 })
 
-test('MAINT-14 lifetime story & summary: slides, milestones, yearly badges xN, and no financial data', async () => {
+test('lifetime story & summary: slides, milestones, yearly badges xN, and no financial data', async () => {
   const { toAwards } = await import('../../lib/achievements/present.ts')
   const { blobHostForStore, TRUSTED_BLOB_STORE_IDS } = await import('../../lib/blob-store.ts')
   const host = blobHostForStore(TRUSTED_BLOB_STORE_IDS[0])

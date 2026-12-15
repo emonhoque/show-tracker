@@ -181,7 +181,7 @@ test('Search: the shortcut stays out of the way while another dialog is open', a
   }
 })
 
-test('Search: the global header owns the entry point across shell pages without per-page duplication (MAINT-13A)', () => {
+test('Search: the global header owns the entry point across shell pages without per-page duplication', () => {
   const source = (file) => readFileSync(new URL(file, root), 'utf8')
   assert.match(source('components/AppNavigation.tsx'), /<GlobalSearchButton responsiveLabel \/>/)
   for (const file of ['app/shows/page.tsx', 'components/ReleasesFeed.tsx', 'components/ProfileShell.tsx', 'components/ui/page-title-bar.tsx', 'components/home/HomeDashboard.tsx']) {

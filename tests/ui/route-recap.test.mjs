@@ -404,7 +404,7 @@ test('Recap B-82: rapid period switches ignore stale responses and aborted fetch
   })
 })
 
-test('Recap MAINT-14: All-time Personal, Community, chart navigation, and empty personal history', async (t) => {
+test('Recap: All-time Personal, Community, chart navigation, and empty personal history', async (t) => {
   const { buildRecap, year } = await recapTools()
   const { buildLifetimeRecap } = await import(new URL('lib/recap-stats.ts', root).href)
   const { me, other, artist, venue } = recapIds
