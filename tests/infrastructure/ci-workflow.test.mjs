@@ -10,8 +10,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { suiteFiles } from '../../scripts/lib/test-selection.mjs'
 import { load } from 'js-yaml'
-import { CHECK_IDS, JOBS, judge, reportOf } from '../../scripts/lib/ci-checks.mjs'
+import { balanceShards, CHECK_IDS, JOBS, judge, reportOf, SHARDS, shardFiles } from '../../scripts/lib/ci-checks.mjs'
 
 const ci = fs.readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const root = fileURLToPath(new URL('../..', import.meta.url))
@@ -48,7 +49,7 @@ test('every action is pinned to a full commit, and only the three expected actio
 })
 
 test('CI runs every check the foundation requires, and the real-Auth suite is its own job on the supported CLI', () => {
-  for (const command of ['npm ci', 'npm run typecheck', 'npm run lint', 'npm test', 'npm run test:fast', 'node --test tests/infrastructure/migration-integrity.test.mjs', 'npm run art:medals:check', 'npm run build', 'npm run test:auth']) {
+  for (const command of ['npm ci', 'npm run typecheck', 'npm run lint', 'node scripts/test.mjs ci-shard 1/2 all', 'node scripts/test.mjs ci-shard 2/2 all', 'node scripts/test.mjs ci-shard 1/2 fast', 'node scripts/test.mjs ci-shard 2/2 fast', 'node --test tests/infrastructure/migration-integrity.test.mjs', 'npm run art:medals:check', 'npm run build', 'npm run test:auth']) {
     assert.ok(code.includes(`run: ${command}\n`), command)
   }
   assert.match(code, /^ {2}real-auth:\n/m)
@@ -143,7 +144,8 @@ const AUTH_FULL = [...CHECKOUT, 'supabase/setup-cli', 'npm run test:auth']
 const notice = workflow.jobs['real-auth'].steps.find((step) => step.name === 'Real-Auth suite not needed for this change').run
 const ran = (answer) => Object.fromEntries(WORKERS.map((id) => [id, simulate(workflow.jobs[id], answer).ran]))
 const FULL = {
-  static: [...CHECKOUT, 'npm run typecheck', 'npm run lint', MIGRATION, REPORT], tests: [...CHECKOUT, 'npm test', REPORT],
+  static: [...CHECKOUT, 'npm run typecheck', 'npm run lint', MIGRATION, REPORT],
+  'tests-1': [...CHECKOUT, 'node scripts/test.mjs ci-shard 1/2 all', REPORT], 'tests-2': [...CHECKOUT, 'node scripts/test.mjs ci-shard 2/2 all', REPORT],
   art: [...CHECKOUT, 'npm run art:medals:check', REPORT], build: [...CHECKOUT, 'npm run build', REPORT], 'real-auth': AUTH_FULL,
 }
 
@@ -151,9 +153,9 @@ test('the three required checks keep their names; only the gate is conditional o
   assert.equal(workflow.jobs[GATE].name, 'Types, lint, tests, artwork, build')
   assert.equal(workflow.jobs['real-auth'].name, 'Real-Auth suite (throwaway local stack)')
   assert.equal(new Set(jobs.map((job) => job.name)).size, jobs.length, 'job names are unique')
-  assert.deepEqual(workflow.jobs[GATE].needs, ['static', 'tests', 'art', 'build'], 'the gate waits for every job whose result it judges')
+  assert.deepEqual(workflow.jobs[GATE].needs, ['static', 'tests-1', 'tests-2', 'art', 'build'], 'the gate waits for every job whose result it judges')
   assert.equal(workflow.jobs[GATE].if, 'always()', 'a failed, cancelled or skipped job above must fail the gate, never skip it')
-  assert.deepEqual(workflow.jobs.build.needs, ['static', 'tests', 'art'], 'the production build waits for types, lint, tests and artwork')
+  assert.deepEqual(workflow.jobs.build.needs, ['static', 'tests-1', 'tests-2', 'art'], 'the production build waits for types, lint, tests and artwork')
   for (const id of WORKERS) {
     const job = workflow.jobs[id]
     for (const key of ['if', 'strategy', 'continue-on-error', 'uses']) assert.equal(job[key], undefined, `${job.name}: no job-level ${key}`)
@@ -172,7 +174,7 @@ test('every job except real-Auth ends by reporting its plan answer and the check
   for (const id of WORKERS.filter((worker) => worker !== 'real-auth')) {
     const job = workflow.jobs[id]
     assert.deepEqual(job.steps.at(-1), { name: 'Report what this job ran', id: 'report', env: { STEPS: '${{ toJSON(steps) }}' }, run: REPORT }, id)
-    assert.deepEqual(Object.keys(job.outputs), ['answer', 'ran'], id)
+    assert.deepEqual(Object.keys(job.outputs), id.startsWith('tests-') ? ['answer', 'ran', 'files'] : ['answer', 'ran'], id)
     for (const [name, value] of Object.entries(job.outputs)) assert.equal(value, `\${{ steps.report.outputs.${name} }}`)
   }
   const gate = workflow.jobs[GATE].steps.at(-1)
@@ -204,12 +206,12 @@ test('a plan that fails, says nothing or says something unexpected runs everythi
 })
 
 test('a failed check fails its job: nothing later turns it into a pass', () => {
-  for (const [job, failing] of [['static', 'npm ci'], ['static', 'npm run typecheck'], ['static', 'npm run lint'], ['tests', 'npm test'], ['art', 'npm run art:medals:check'], ['build', 'npm run build'], ['real-auth', 'npm run test:auth']]) {
+  for (const [job, failing] of [['static', 'npm ci'], ['static', 'npm run typecheck'], ['static', 'npm run lint'], ['tests-1', 'node scripts/test.mjs ci-shard 1/2 all'], ['tests-2', 'node scripts/test.mjs ci-shard 2/2 all'], ['art', 'npm run art:medals:check'], ['build', 'npm run build'], ['real-auth', 'npm run test:auth']]) {
     const result = simulate(workflow.jobs[job], { outcome: 'success', outputs: {}, failing })
     assert.equal(result.status, 'failure', failing)
     assert.ok(!result.ran.includes(notice) && !result.ran.includes(REPORT), `${failing}: no report and no notice after a failure`)
   }
-  const fast = simulate(workflow.jobs.tests, { outcome: 'success', outputs: { db: 'false' }, failing: 'npm run test:fast' })
+  const fast = simulate(workflow.jobs['tests-2'], { outcome: 'success', outputs: { db: 'false' }, failing: 'node scripts/test.mjs ci-shard 2/2 fast' })
   assert.equal(fast.status, 'failure')
   assert.ok(!/\|\|\s*(true|:)|set \+e|exit 0/.test(jobs.flatMap((job) => job.steps).filter((step) => step.run && step.name !== 'Stack diagnostics (only when the suite failed)').map((step) => step.run).join('\n')), 'no command swallows its own failure')
 })
@@ -223,6 +225,8 @@ function reports(answer, tamper = () => {}) {
     const { ids } = simulate(workflow.jobs[id], answer)
     const steps = { plan: { outcome: answer.outcome, outputs: answer.outputs } }
     for (const step of workflow.jobs[id].steps.filter((item) => item.id && item.id !== 'plan' && item.id !== 'report')) steps[step.id] = { outcome: ids.includes(step.id) ? 'success' : 'skipped' }
+    const at = SHARDS.indexOf(id)
+    for (const [step, mode] of [['tests', 'all'], ['tests-fast', 'fast']]) if (at >= 0 && ids.includes(step)) steps[step].outputs = { files: shardFiles(root, mode, at + 1, SHARDS.length).join(',') }
     needs[id] = { result: 'success', outputs: reportOf(steps) }
   }
   tamper(needs)
@@ -258,7 +262,7 @@ test('the gate fails when a job failed, was cancelled or skipped, or is missing'
 
 test('the gate tells a step the plan left out from one that was owed and missing', () => {
   const full = SAMPLE_ANSWERS[2]
-  for (const [id, step] of [['static', 'lint'], ['static', 'migration'], ['tests', 'tests'], ['art', 'art'], ['build', 'build']]) {
+  for (const [id, step] of [['static', 'lint'], ['static', 'migration'], ['tests-1', 'tests'], ['tests-2', 'tests'], ['art', 'art'], ['build', 'build']]) {
     const verdict = judge(reports(full, (needs) => { needs[id].outputs.ran = needs[id].outputs.ran.split(',').filter((name) => name !== step).join(',') }), root)
     assert.equal(verdict.ok, false, `${id} without ${step}`)
     assert.match(verdict.problems.join('\n'), new RegExp(`${id}: did not run ${step}`))
@@ -274,8 +278,8 @@ test('the gate tells a step the plan left out from one that was owed and missing
 
 test('the gate fails closed on a missing, unreadable or empty report', () => {
   for (const tamper of [
-    (needs) => { delete needs.tests.outputs }, (needs) => { needs.tests.outputs = {} }, (needs) => { needs.tests.outputs.answer = '' },
-    (needs) => { needs.tests.outputs.answer = 'fast=true,db=maybe,build=true,art=true,auth=true,demo=true' }, (needs) => { needs.static.outputs.ran = '' },
+    (needs) => { delete needs['tests-1'].outputs }, (needs) => { needs['tests-1'].outputs = {} }, (needs) => { needs['tests-1'].outputs.answer = '' },
+    (needs) => { needs['tests-2'].outputs.answer = 'fast=true,db=maybe,build=true,art=true,auth=true,demo=true' }, (needs) => { needs.static.outputs.ran = '' },
     (needs) => { needs.build.outputs.answer = undefined },
   ]) assert.equal(judge(reports(SAMPLE_ANSWERS[2], tamper), root).ok, false, tamper.toString())
 })
@@ -283,9 +287,9 @@ test('the gate fails closed on a missing, unreadable or empty report', () => {
 test('the gate command reads the jobs from the environment and exits with the verdict', () => {
   const run = (needs) => spawnSync(process.execPath, ['scripts/test.mjs', 'ci-gate'], { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, NEEDS: JSON.stringify(needs) } })
   assert.equal(run(reports(SAMPLE_ANSWERS[2])).status, 0)
-  const bad = run(reports(SAMPLE_ANSWERS[2], (needs) => { needs.tests.result = 'cancelled' }))
+  const bad = run(reports(SAMPLE_ANSWERS[2], (needs) => { needs['tests-2'].result = 'cancelled' }))
   assert.equal(bad.status, 1)
-  assert.match(bad.stdout, /::error::tests: cancelled, not success/)
+  assert.match(bad.stdout, /::error::tests-2: cancelled, not success/)
   assert.equal(run(undefined).status, 1)
   assert.equal(spawnSync(process.execPath, ['scripts/test.mjs', 'ci-gate'], { cwd: root, encoding: 'utf8', env: { PATH: process.env.PATH, NEEDS: 'not json' } }).status !== 0, true)
 })
@@ -301,7 +305,7 @@ function repository(t, change = () => {}) {
   const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_NAME: 'ci', GIT_AUTHOR_EMAIL: 'ci@example.test', GIT_COMMITTER_NAME: 'ci', GIT_COMMITTER_EMAIL: 'ci@example.test' }
   const git = (...words) => execFileSync('git', words, { cwd: dir, env, encoding: 'utf8' }).trim()
   const commit = () => { git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', 'step'); return git('rev-parse', 'HEAD') }
-  for (const file of ['scripts/test.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/ci-checks.mjs']) write(file, fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'))
+  for (const file of ['scripts/test.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/test-weights.json']) write(file, fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'))
   fs.symlinkSync(fileURLToPath(new URL('../../node_modules', import.meta.url)), at('node_modules'))
   write('.gitignore', 'node_modules\n/event.json\n/output\n/summary\n')
   for (const [file, text] of Object.entries({
@@ -329,7 +333,7 @@ function repository(t, change = () => {}) {
   return { plan, write }
 }
 
-const lightest = { ...FULL, tests: [...CHECKOUT, 'npm run test:fast', REPORT], art: [...CHECKOUT, REPORT], build: [...CHECKOUT, REPORT], 'real-auth': [...CHECKOUT, notice] }
+const lightest = { ...FULL, 'tests-1': [...CHECKOUT, 'node scripts/test.mjs ci-shard 1/2 fast', REPORT], 'tests-2': [...CHECKOUT, 'node scripts/test.mjs ci-shard 2/2 fast', REPORT], art: [...CHECKOUT, REPORT], build: [...CHECKOUT, REPORT], 'real-auth': [...CHECKOUT, notice] }
 const standard = { ...FULL, art: [...CHECKOUT, REPORT], 'real-auth': [...CHECKOUT, notice] }
 
 for (const [what, expected, change] of [
@@ -389,4 +393,71 @@ test('a planner that crashes leaves no answer, so every job runs everything', (t
     assert.deepEqual(answer.outputs, {})
     assert.deepEqual(ran(answer), FULL, broken)
   }
+})
+
+// ---- The test shards -------------------------------------------------------------------------------------------------------
+
+const ALL_FILES = fs.readdirSync(path.join(root, 'tests'), { recursive: true }).map((file) => `tests/${file.split(path.sep).join('/')}`).filter((file) => file.endsWith('.test.mjs')).sort()
+
+test('the shards run exactly the test files npm test would run, each once, and are close in expected duration', () => {
+  const shares = [1, 2].map((index) => shardFiles(root, 'all', index, 2))
+  assert.deepEqual(shares.flat().sort(), ALL_FILES, 'the union is the exact inventory')
+  assert.equal(new Set(shares.flat()).size, ALL_FILES.length, 'no file in two shards')
+  assert.ok(shares.every((share) => share.length > 0))
+  const fast = [1, 2].map((index) => shardFiles(root, 'fast', index, 2)).flat().sort()
+  assert.deepEqual(fast, suiteFiles(root).fast.sort(), 'the light path runs the files that need no database, exactly')
+  const totals = balanceShards(ALL_FILES, 2).map((share) => share.total)
+  assert.ok(Math.max(...totals) / Math.min(...totals) < 1.05, `expected seconds are balanced: ${totals}`)
+  assert.equal(SHARDS.length, 2, 'two shards: the two largest files bound what more would gain')
+  assert.deepEqual(SHARDS, Object.keys(workflow.jobs).filter((id) => id.startsWith('tests-')))
+})
+
+test('a new test file, an unlisted one, is assigned without any registration; a file name that a job output cannot carry is refused', (t) => {
+  const files = [...ALL_FILES, 'tests/newly/added-behaviour.test.mjs']
+  const shares = balanceShards(files, 2).map((share) => share.files)
+  assert.deepEqual(shares.flat().sort(), [...files].sort())
+  assert.deepEqual(balanceShards(files, 2), balanceShards([...files].reverse(), 2), 'the split depends on names and weights, never on order')
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shard-names-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  fs.mkdirSync(path.join(dir, 'tests'))
+  fs.writeFileSync(path.join(dir, 'tests', 'bad,name.test.mjs'), '')
+  assert.throws(() => shardFiles(dir, 'all', 1, 2), /cannot carry safely/)
+  assert.throws(() => shardFiles(root, 'all', 3, 2), /not one/)
+  assert.throws(() => shardFiles(root, 'all', 1, 3), /not one/)
+  assert.throws(() => shardFiles(root, 'some', 1, 2), /"all" or "fast"/)
+})
+
+test('the weights name only files that exist, and every weight is a positive number of seconds', () => {
+  const weights = JSON.parse(fs.readFileSync(new URL('../../scripts/lib/test-weights.json', import.meta.url), 'utf8'))
+  assert.deepEqual(Object.keys(weights).filter((file) => !ALL_FILES.includes(file)), [], 'a removed or renamed test file leaves its weight behind')
+  for (const [file, seconds] of Object.entries(weights)) assert.ok(Number.isFinite(seconds) && seconds > 0, file)
+})
+
+test('the gate compares the exact files: a lost, extra, duplicated or swapped file fails it, and so does a shard that reports none', () => {
+  const answer = SAMPLE_ANSWERS[2]
+  const files = (needs, id) => needs[id].outputs.files.split(',')
+  const set = (needs, id, list) => { needs[id].outputs.files = list.join(',') }
+  const cases = {
+    'a lost file': (needs) => set(needs, 'tests-1', files(needs, 'tests-1').slice(1)),
+    'a file no run owns': (needs) => set(needs, 'tests-1', [...files(needs, 'tests-1'), 'tests/invented/phantom.test.mjs']),
+    'a file in both shards': (needs) => set(needs, 'tests-2', [...files(needs, 'tests-2'), files(needs, 'tests-1')[0]]),
+    'one file swapped for another': (needs) => set(needs, 'tests-2', [...files(needs, 'tests-2').slice(1), 'tests/invented/phantom.test.mjs']),
+    'no files reported': (needs) => set(needs, 'tests-2', []),
+    'a shard that never reported': (needs) => { delete needs['tests-2'].outputs.files },
+  }
+  for (const [what, tamper] of Object.entries(cases)) {
+    const verdict = judge(reports(answer, tamper), root)
+    assert.equal(verdict.ok, false, what)
+  }
+  assert.equal(judge(reports(answer), root).ok, true)
+  // One shard cannot hide the other: each reports under its own job, and the gate names the job rows separately.
+  const rows = judge(reports(answer), root).rows.map((row) => row[0])
+  assert.ok(rows.includes('tests-1 files') && rows.includes('tests-2 files') && rows.includes('expected files'))
+})
+
+test('the light path owes the fast files only, and the gate rejects a run that tested fewer or more than its plan said', () => {
+  const light = SAMPLE_ANSWERS[0]
+  assert.equal(judge(reports(light), root).ok, true)
+  const wrong = judge(reports(light, (needs) => { needs['tests-1'].outputs.files = shardFiles(root, 'all', 1, 2).join(',') }), root)
+  assert.equal(wrong.ok, false, 'the all-files list does not equal the fast inventory')
 })

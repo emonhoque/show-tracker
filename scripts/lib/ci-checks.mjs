@@ -5,6 +5,7 @@
 // `Types, lint, tests, artwork, build` runs last, always, and calls `judge`: it passes only when every job succeeded and ran exactly what
 // the plan owed it. This file is the one place that says what each job owes; the selection itself stays in test-selection.mjs.
 import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { suiteFiles, testFiles } from './test-selection.mjs'
 
 export const SUITES = ['fast', 'db', 'build', 'art', 'auth', 'demo']
@@ -15,13 +16,44 @@ export const CHECK_IDS = ['types', 'lint', 'migration', 'tests', 'tests-fast', '
 /** What each job owes for a plan answer (`suites`, true or false per suite). Real-Auth is its own required check and is not judged here. */
 export const JOBS = {
   static: () => ['types', 'lint', 'migration'],
-  tests: (suites) => [suites.db ? 'tests' : 'tests-fast'],
+  'tests-1': (suites) => [suites.db ? 'tests' : 'tests-fast'],
+  'tests-2': (suites) => [suites.db ? 'tests' : 'tests-fast'],
   art: (suites) => (suites.art ? ['art'] : []),
   build: (suites) => (suites.build ? ['build'] : []),
 }
 
-/** The jobs that each run one share of the test files; none in an unsharded workflow. */
-export const SHARDS = []
+/** The jobs that each run one share of the test files. Two: the largest test file bounds what more would gain (CI-PERFORMANCE-REVIEW.md). */
+export const SHARDS = ['tests-1', 'tests-2']
+
+const WEIGHTS = JSON.parse(readFileSync(new URL('./test-weights.json', import.meta.url), 'utf8'))
+
+/**
+ * Splits test files into `count` shares of about equal duration: heaviest first, each into the lightest share so far. A file with no
+ * recorded duration weighs the median, so a new file needs no registration. The result depends only on the file names and the weights.
+ */
+export function balanceShards(files, count, weights = WEIGHTS) {
+  const known = Object.values(weights).sort((a, b) => a - b)
+  const fallback = known.length ? known[Math.floor(known.length / 2)] : 1
+  const weight = (file) => weights[file] ?? fallback
+  const shares = Array.from({ length: count }, () => ({ files: [], total: 0 }))
+  for (const file of [...files].sort((a, b) => weight(b) - weight(a) || a.localeCompare(b))) {
+    const lightest = shares.reduce((best, share) => (share.total < best.total ? share : best))
+    lightest.files.push(file)
+    lightest.total += weight(file)
+  }
+  return shares.map((share) => ({ files: share.files.sort(), total: share.total }))
+}
+
+/** The test files shard `index` of `count` runs: all of them, or only those that need no database. */
+export function shardFiles(root, mode, index, count) {
+  if (!['all', 'fast'].includes(mode)) throw new Error(`The test set is "all" or "fast", not "${mode}"`)
+  if (count !== SHARDS.length || !Number.isInteger(index) || index < 1 || index > count) throw new Error(`The workflow has ${SHARDS.length} test shards; "${index}/${count}" is not one`)
+  const wanted = mode === 'all' ? testFiles(root) : suiteFiles(root).fast
+  // File names travel as a comma-separated job output, so only plain path characters are accepted.
+  const odd = wanted.find((file) => !/^tests\/[A-Za-z0-9._/-]+\.test\.mjs$/.test(file))
+  if (odd) throw new Error(`Test file name "${odd.replace(/[^ -~]/g, '?')}" has characters a job output cannot carry safely`)
+  return balanceShards(wanted, count)[index - 1].files
+}
 
 const EVERYTHING = Object.fromEntries(SUITES.map((name) => [name, true]))
 
@@ -52,7 +84,7 @@ export function requiredSuites(answers) {
 
 /** What one job reports from the outcomes of its own steps (`toJSON(steps)`). */
 export function reportOf(steps) {
-  const files = (steps?.tests ?? steps?.['tests-fast'])?.outputs?.files
+  const files = [steps?.tests, steps?.['tests-fast']].find((step) => step?.outcome === 'success')?.outputs?.files // the step that ran, not the one that was left out
   return {
     answer: answerOf(steps?.plan?.outcome, steps?.plan?.outputs),
     ran: CHECK_IDS.filter((id) => steps?.[id]?.outcome === 'success').join(','),

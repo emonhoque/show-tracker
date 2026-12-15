@@ -118,10 +118,14 @@ cron secret; the project guard accepts a local address outside Vercel. The build
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on pushes to `main`, on pull requests into it and on request (Actions, **Run workflow**). Two
-required jobs: `verify` (types, lint, tests, migration integrity, artwork, build with placeholders) and `real-auth` (Supabase CLI
-3.5.0, `npm run test:auth`). Both always run, so both always report. Inside them `node scripts/test.mjs ci-plan` applies the
-levels above to a pull request, and a step is left out only when the plan succeeded and said `false` for it:
+`.github/workflows/ci.yml` runs on pushes to `main`, on pull requests into it and on request (Actions, **Run workflow**). The checks run
+as parallel jobs: `static` (types, lint, migration integrity), `tests-1` and `tests-2` (the test files, in two shares), `art` (artwork), `build`
+(placeholders; it waits for the four jobs before it) and `real-auth` (Supabase CLI 3.5.0, `npm run test:auth`). Three checks are required
+on `main`: `Vercel`, `Real-Auth suite (throwaway local stack)` and **`Types, lint, tests, artwork, build`, which is the gate job**: it waits for
+the others, always runs, and passes only when every job succeeded and ran exactly what the plan owed it, down to the list of test files
+(`scripts/lib/ci-checks.mjs`). A job that failed, was cancelled or skipped, a step that was owed and did not run, or a test file that no
+shard ran fails it. Every job runs `node scripts/test.mjs ci-plan` itself and applies the levels above to a pull request; a step is left
+out only when the plan succeeded and said `false` for it.
 
 | Event | Runs |
 | --- | --- |
@@ -133,6 +137,17 @@ levels above to a pull request, and a step is left out only when the plan succee
 
 The plan step's log and the run summary say what was decided and why. CI does not run `demo:check`.
 The Types step is `npm run typecheck`, the same command as above, with no extra environment.
+### Test shards
+
+`node scripts/test.mjs ci-shard <n>/2 <all|fast>` runs one of two shares of the test files. The split is made by recorded duration
+(`scripts/lib/test-weights.json`, seconds per file, heaviest first into the lighter share), not by file count, and depends only on file
+names and weights. A new test file needs no registration: it weighs the median until it is recorded. Each share reports the exact files it
+ran, and the gate compares their union with the files the plan owes; nothing is counted instead of listed. Two shards is the limit while
+`tests/db/baseline.test.mjs` and `tests/infrastructure/schema-equivalence.test.mjs` stay whole files: the longest file bounds a share.
+To refresh the weights, read the "seconds per file" table in the summary of a CI run's test jobs (written by
+`scripts/lib/file-seconds-reporter.mjs`) and update the JSON; stale weights only worsen the balance, never the coverage. Jobs are two
+explicit jobs, not a matrix, because the jobs of a matrix share an output name and the last to finish would hide the other's file list.
+
 Read-only permissions, no repository secrets, pinned actions, no hosted address (checked by
 `tests/infrastructure/ci-workflow.test.mjs`, which also runs the plan step against sample changes). It does not deploy. The existing release workflow is unchanged.
 

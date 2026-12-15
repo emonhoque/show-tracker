@@ -12,13 +12,15 @@
 // build, then names the suites that need Docker or a browser, which are started on their own.
 // `node scripts/test.mjs ci-plan` is what .github/workflows/ci.yml asks: the same selection for a pull request, written to
 // $GITHUB_OUTPUT. Pushes to main, manual runs and release branches are always everything.
+// `ci-shard <n>/<count> <all|fast>` is one share of the test files in CI, balanced by recorded duration (scripts/lib/test-weights.json).
 // `ci-report` ends every CI job: it states what the job's plan answered and which checks ran. `ci-gate` is the last CI job: it passes
 // only when every job succeeded and ran what the plan owed it (scripts/lib/ci-checks.mjs).
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { judge, reportOf } from './lib/ci-checks.mjs'
+import { judge, reportOf, shardFiles } from './lib/ci-checks.mjs'
 import { sameExceptWording, selectForEvent, selectSuites, suiteFiles, testFiles } from './lib/test-selection.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -84,6 +86,22 @@ if (command === 'fast' || command === 'db') {
   const answers = Object.entries(selection.suites).map(([name, on]) => `${name}=${on}\n`).join('')
   appendFileSync(process.env.GITHUB_OUTPUT, answers)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Change level: ${selection.level}\n\n\`\`\`\n${answers}\`\`\`\n`)
+} else if (command === 'ci-shard') {
+  const [share, mode] = args
+  const [index, count] = String(share).split('/').map(Number)
+  const files = shardFiles(root, mode, index, count)
+  console.log(`Shard ${index} of ${count} (${mode}): ${files.length} test files\n${files.map((file) => `  ${file}`).join('\n')}`)
+  const folder = mkdtempSync(join(tmpdir(), 'shard-'))
+  const seconds = join(folder, 'seconds.tsv')
+  const status = run(`shard ${index}/${count}`, [process.execPath, '--test', '--import', './tests/helpers/env/test-env-guard.mjs',
+    '--test-reporter=spec', '--test-reporter-destination=stdout', '--test-reporter=./scripts/lib/file-seconds-reporter.mjs', `--test-reporter-destination=${seconds}`, ...files])
+  if (status === 0 && process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `files=${files.join(',')}\n`)
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    const rows = readFileSync(seconds, 'utf8').split('\n').filter(Boolean).sort((a, b) => parseFloat(b) - parseFloat(a))
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Test shard ${index} of ${count}: seconds per file\n\n| Seconds | File |\n| --- | --- |\n${rows.map((row) => `| ${row.split('\t')[0]} | ${relative(root, row.split('\t')[1])} |`).join('\n')}\n`)
+  }
+  rmSync(folder, { recursive: true, force: true })
+  process.exit(status)
 } else if (command === 'ci-report') {
   const report = reportOf(JSON.parse(process.env.STEPS ?? 'null'))
   console.log(Object.entries(report).map(([name, value]) => `${name}=${value}`).join('\n'))
@@ -121,6 +139,6 @@ if (command === 'fast' || command === 'db') {
   const separate = [suites.auth && 'npm run test:auth (real Auth, needs Docker)', suites.demo && `npm run demo:check${selection.level === 'high' ? ' -- --full' : ''} (the public demo)`].filter(Boolean)
   console.log(separate.length ? `\nPassed so far. This change also needs:\n  ${separate.join('\n  ')}` : '\nEverything this change needs has passed.')
 } else {
-  console.error('Usage: node scripts/test.mjs fast | db | feature <name ...> | changed [--plan] [--base <commit>] [--release] | ci-plan | ci-report | ci-gate')
+  console.error('Usage: node scripts/test.mjs fast | db | feature <name ...> | changed [--plan] [--base <commit>] [--release] | ci-plan | ci-shard <n>/<count> <all|fast> | ci-report | ci-gate')
   process.exit(2)
 }
