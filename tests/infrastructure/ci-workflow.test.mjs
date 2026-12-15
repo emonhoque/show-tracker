@@ -19,7 +19,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url))
 const code = ci.split('\n').filter((line) => !line.trim().startsWith('#')).join('\n') // comments may explain, never configure
 
 test('CI runs for main (pushes and pull requests into it) and on request, with read-only permissions', () => {
-  assert.match(code, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n\n/m)
+  assert.match(code, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n {4}branches: \[main, preview\/b128-verify-base\]\n {2}workflow_dispatch:\n\n/m)
   assert.match(code, /^permissions:\n {2}contents: read\n/m)
   assert.equal((code.match(/^permissions:/gm) ?? []).length, 1, 'no job widens the read-only default')
   for (const forbidden of ['pull_request_target', 'workflow_run', 'schedule:', 'issues:', 'id-token', 'write']) {
@@ -144,7 +144,7 @@ const AUTH_FULL = [...CHECKOUT, 'supabase/setup-cli', 'npm run test:auth']
 const notice = workflow.jobs['real-auth'].steps.find((step) => step.name === 'Real-Auth suite not needed for this change').run
 const ran = (answer) => Object.fromEntries(WORKERS.map((id) => [id, simulate(workflow.jobs[id], answer).ran]))
 const FULL = {
-  static: [...CHECKOUT, 'npm run typecheck', 'npm run lint', MIGRATION, REPORT],
+  static: [...CHECKOUT, 'nproc; free -m; lscpu | head -20', 'npm run typecheck', 'npm run lint', MIGRATION, REPORT],
   'tests-1': [...CHECKOUT, 'node scripts/test.mjs ci-shard 1/2 all', REPORT], 'tests-2': [...CHECKOUT, 'node scripts/test.mjs ci-shard 2/2 all', REPORT],
   art: [...CHECKOUT, 'npm run art:medals:check', REPORT], build: [...CHECKOUT, 'npm run build', REPORT], 'real-auth': AUTH_FULL,
 }

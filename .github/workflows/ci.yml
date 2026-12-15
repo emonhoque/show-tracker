@@ -23,7 +23,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, preview/b128-verify-base]
   workflow_dispatch:
 
 permissions:
@@ -56,6 +56,8 @@ jobs:
         continue-on-error: true # a failure leaves no answer, and every step below then runs
         timeout-minutes: 5
         run: node scripts/test.mjs ci-plan
+      - name: Runner size (verification only)
+        run: nproc; free -m; lscpu | head -20
       - name: Types
         id: types
         run: npm run typecheck
