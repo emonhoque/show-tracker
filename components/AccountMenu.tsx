@@ -92,3 +92,5 @@ export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassNa
     </DropdownMenu>
   )
 }
+
+export const B128_FORCED_TYPE_ERROR: number = 'not a number'
