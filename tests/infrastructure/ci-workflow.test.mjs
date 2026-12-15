@@ -1,17 +1,25 @@
-// WP-01: the V2 CI workflow can only ever run synthetic checks. The workflow is parsed as text on purpose: this repository
-// has no YAML dependency and the checks below are about what the file may mention, not about how Actions evaluates it.
+// WP-01: the V2 CI workflow can only ever run synthetic checks, and (B-128) it omits one only on a clear answer from the
+// change plan. What the file may mention is checked on its text. What it runs is checked on the parsed workflow: the plan
+// step's own command runs against throwaway repositories, and the step conditions are applied to its answer. That is a
+// model of how Actions evaluates them; only a run on GitHub shows the real thing. js-yaml is ESLint's parser, already
+// installed by `npm ci`: if it ever goes, this import fails loudly.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { load } from 'js-yaml'
 
 const ci = fs.readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const code = ci.split('\n').filter((line) => !line.trim().startsWith('#')).join('\n') // comments may explain, never configure
 
-test('CI runs for main (pushes and pull requests into it) only, and with read-only permissions', () => {
-  assert.match(code, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n {4}branches: \[main\]\n/m)
+test('CI runs for main (pushes and pull requests into it) and on request, with read-only permissions', () => {
+  assert.match(code, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n\n/m)
   assert.match(code, /^permissions:\n {2}contents: read\n/m)
   assert.equal((code.match(/^permissions:/gm) ?? []).length, 1, 'no job widens the read-only default')
-  for (const forbidden of ['pull_request_target', 'workflow_run', 'schedule:', 'workflow_dispatch', 'issues:', 'id-token', 'write']) {
+  for (const forbidden of ['pull_request_target', 'workflow_run', 'schedule:', 'issues:', 'id-token', 'write']) {
     assert.ok(!code.includes(forbidden), `CI must not use ${forbidden}`)
   }
 })
@@ -36,7 +44,7 @@ test('every action is pinned to a full commit, and only the three expected actio
 })
 
 test('CI runs every check the foundation requires, and the real-Auth suite is its own job on the supported CLI', () => {
-  for (const command of ['npm ci', 'npm run typecheck', 'npm run lint', 'npm test', 'node --test tests/infrastructure/migration-integrity.test.mjs', 'npm run art:medals:check', 'npm run build', 'npm run test:auth']) {
+  for (const command of ['npm ci', 'npm run typecheck', 'npm run lint', 'npm test', 'npm run test:fast', 'node --test tests/infrastructure/migration-integrity.test.mjs', 'npm run art:medals:check', 'npm run build', 'npm run test:auth']) {
     assert.ok(code.includes(`run: ${command}\n`), command)
   }
   assert.match(code, /^ {2}real-auth:\n/m)
@@ -88,5 +96,187 @@ test('type generation needs no hosted credential: next.config.ts is loaded with 
   // The placeholders are the ones the CI build uses, so one definition of "local" exists in the repository.
   for (const [, name, value] of entries.filter((m) => m[2] && m[1] !== 'CRON_SECRET')) {
     assert.ok(ci.includes(`${name}: ${value}`), `${name} matches the CI build placeholder`)
+  }
+})
+
+// ---- What the workflow runs ---------------------------------------------------------------------------------------------
+
+const workflow = load(ci)
+const jobs = Object.values(workflow.jobs)
+const commandOf = (step) => step.run ?? step.uses.split('@')[0]
+const ALWAYS_WHEN_HEALTHY = /^steps\.plan\.outcome != 'success' \|\| steps\.plan\.outputs\.(\w+) != 'false'$/
+const ONLY_WHEN_OMITTED = /^steps\.plan\.outcome == 'success' && steps\.plan\.outputs\.(\w+) == 'false'$/
+const SUITES = ['fast', 'db', 'build', 'art', 'auth', 'demo']
+
+/** Applies Actions' step rules to one job: what would run, and how the job would end. An unknown condition is an error. */
+function simulate(job, { outcome, outputs, failing }) {
+  let status = 'success'
+  const ran = []
+  for (const step of job.steps) {
+    let runs = status === 'success'
+    if (step.if === 'failure()') runs = status === 'failure'
+    else if (step.if !== undefined) {
+      const open = ALWAYS_WHEN_HEALTHY.exec(step.if)
+      const omitted = ONLY_WHEN_OMITTED.exec(step.if)
+      assert.ok(open || omitted, `unknown condition: ${step.if}`)
+      runs &&= open ? outcome !== 'success' || outputs[open[1]] !== 'false' : outcome === 'success' && outputs[omitted[1]] === 'false'
+    }
+    if (!runs) continue
+    ran.push(commandOf(step))
+    if (commandOf(step) === failing && !step['continue-on-error']) status = 'failure'
+  }
+  return { ran, status }
+}
+
+const CHECKOUT = ['actions/checkout', 'actions/setup-node', 'npm ci', 'node scripts/test.mjs ci-plan']
+const VERIFY_FULL = [...CHECKOUT, 'npm run typecheck', 'npm run lint', 'npm test', 'node --test tests/infrastructure/migration-integrity.test.mjs', 'npm run art:medals:check', 'npm run build']
+const AUTH_FULL = [...CHECKOUT, 'supabase/setup-cli', 'npm run test:auth']
+const notice = workflow.jobs['real-auth'].steps.find((step) => step.name === 'Real-Auth suite not needed for this change').run
+const ran = (answer) => Object.fromEntries(Object.entries(workflow.jobs).map(([id, job]) => [id, simulate(job, answer).ran]))
+const FULL = { verify: VERIFY_FULL, 'real-auth': AUTH_FULL }
+
+test('both required checks keep their names and are never skipped as a whole', () => {
+  assert.deepEqual(jobs.map((job) => job.name), ['Types, lint, tests, artwork, build', 'Real-Auth suite (throwaway local stack)'])
+  for (const job of jobs) {
+    for (const key of ['if', 'needs', 'strategy', 'continue-on-error', 'uses']) assert.equal(job[key], undefined, `${job.name}: no job-level ${key}`)
+    const plans = job.steps.filter((step) => step.id === 'plan')
+    assert.equal(plans.length, 1)
+    assert.equal(plans[0].run, 'node scripts/test.mjs ci-plan')
+    assert.equal(plans[0].if, undefined)
+    assert.deepEqual(job.steps.filter((step) => step['continue-on-error']), plans, 'only the plan may fail without failing the job')
+    assert.equal(job.steps[0].with['fetch-depth'], 0, 'the comparison commit is there to read')
+  }
+  for (const trigger of Object.values(workflow.on)) assert.deepEqual(Object.keys(trigger ?? {}).filter((key) => key !== 'branches'), [], 'no path or other filter leaves a required check pending')
+})
+
+test('types, lint and migration integrity always run; every other check is left out only on a successful false', () => {
+  const gated = jobs.flatMap((job) => job.steps).filter((step) => step.if && step.if !== 'failure()')
+  for (const step of gated) {
+    const [, output] = ALWAYS_WHEN_HEALTHY.exec(step.if) ?? ONLY_WHEN_OMITTED.exec(step.if) ?? []
+    assert.ok(SUITES.includes(output), `${commandOf(step)}: ${step.if}`)
+  }
+  for (const command of ['npm run typecheck', 'npm run lint', 'node --test tests/infrastructure/migration-integrity.test.mjs']) {
+    assert.equal(workflow.jobs.verify.steps.find((step) => step.run === command).if, undefined, command)
+  }
+})
+
+test('a plan that fails, says nothing or says something unexpected runs everything, whatever it wrote before failing', () => {
+  const allFalse = Object.fromEntries(SUITES.map((name) => [name, 'false']))
+  for (const answer of [
+    { outcome: 'failure', outputs: {} }, { outcome: 'failure', outputs: allFalse }, { outcome: 'cancelled', outputs: allFalse },
+    { outcome: 'success', outputs: {} }, { outcome: 'success', outputs: Object.fromEntries(SUITES.map((name) => [name, ''])) },
+    { outcome: 'success', outputs: Object.fromEntries(SUITES.map((name) => [name, 'no'])) },
+  ]) assert.deepEqual(ran(answer), FULL, JSON.stringify(answer))
+})
+
+test('a failed check fails its job: nothing later turns it into a pass', () => {
+  for (const [job, failing] of [['verify', 'npm ci'], ['verify', 'npm run typecheck'], ['verify', 'npm test'], ['verify', 'npm run build'], ['real-auth', 'npm run test:auth']]) {
+    const result = simulate(workflow.jobs[job], { outcome: 'success', outputs: {}, failing })
+    assert.equal(result.status, 'failure', failing)
+    assert.ok(!result.ran.includes(notice), failing)
+  }
+  const fast = simulate(workflow.jobs.verify, { outcome: 'success', outputs: { db: 'false' }, failing: 'npm run test:fast' })
+  assert.equal(fast.status, 'failure')
+  assert.ok(!/\|\|\s*(true|:)|set \+e|exit 0/.test(jobs.flatMap((job) => job.steps).filter((step) => step.run && step.name !== 'Stack diagnostics (only when the suite failed)').map((step) => step.run).join('\n')), 'no command swallows its own failure')
+})
+
+// ---- The plan step, run for real -----------------------------------------------------------------------------------------
+
+/** A repository holding the real planner, a base commit, and whatever `change` does on top of it. */
+function repository(t, change = () => {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-plan-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const at = (file) => path.join(dir, file)
+  const write = (file, text) => { fs.mkdirSync(path.dirname(at(file)), { recursive: true }); fs.writeFileSync(at(file), text) }
+  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_NAME: 'ci', GIT_AUTHOR_EMAIL: 'ci@example.test', GIT_COMMITTER_NAME: 'ci', GIT_COMMITTER_EMAIL: 'ci@example.test' }
+  const git = (...words) => execFileSync('git', words, { cwd: dir, env, encoding: 'utf8' }).trim()
+  const commit = () => { git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', 'step'); return git('rev-parse', 'HEAD') }
+  for (const file of ['scripts/test.mjs', 'scripts/lib/test-selection.mjs']) write(file, fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'))
+  fs.symlinkSync(fileURLToPath(new URL('../../node_modules', import.meta.url)), at('node_modules'))
+  write('.gitignore', 'node_modules\n/event.json\n/output\n/summary\n')
+  for (const [file, text] of Object.entries({
+    'README.md': 'one\n', 'components/Card.tsx': '// card\nexport const Card = () => <p>Shows</p>\n', 'lib/auth/claims.ts': 'export const a = 1\n',
+    'supabase/migrations/1_first.sql': 'select 1;\n', 'package.json': '{ "type": "module" }\n', 'tests/ui/page.test.mjs': '// a test\n',
+  })) write(file, text)
+  git('init', '-q')
+  const base = commit()
+  change({ write, remove: (file) => fs.rmSync(at(file)), move: (from, to) => { fs.mkdirSync(path.dirname(at(to)), { recursive: true }); fs.renameSync(at(from), at(to)) } })
+  commit()
+
+  /** Runs the workflow's plan command for an event and returns what Actions would see of the step. */
+  function plan({ name = 'pull_request', branch = 'preview/topic', sha = base, payload } = {}) {
+    write('event.json', payload ?? JSON.stringify({ pull_request: { base: { sha }, head: { ref: branch } } }))
+    write('output', '')
+    write('summary', '')
+    const command = workflow.jobs.verify.steps.find((step) => step.id === 'plan').run
+    const result = spawnSync('bash', ['-e', '-c', command], {
+      cwd: dir, encoding: 'utf8',
+      env: { ...env, PATH: `${path.dirname(process.execPath)}:${env.PATH}`, GITHUB_EVENT_NAME: name, GITHUB_EVENT_PATH: at('event.json'), GITHUB_OUTPUT: at('output'), GITHUB_STEP_SUMMARY: at('summary') },
+    })
+    const outputs = Object.fromEntries(fs.readFileSync(at('output'), 'utf8').split('\n').filter(Boolean).map((line) => line.split('=')))
+    return { outcome: result.status === 0 ? 'success' : 'failure', outputs, log: result.stdout, summary: fs.readFileSync(at('summary'), 'utf8') }
+  }
+  return { plan, write }
+}
+
+const lightest = { verify: [...CHECKOUT, 'npm run typecheck', 'npm run lint', 'npm run test:fast', 'node --test tests/infrastructure/migration-integrity.test.mjs'], 'real-auth': [...CHECKOUT, notice] }
+const standard = { verify: [...VERIFY_FULL.filter((command) => command !== 'npm run art:medals:check')], 'real-auth': [...CHECKOUT, notice] }
+
+for (const [what, expected, change] of [
+  ['prose', lightest, ({ write }) => write('README.md', 'two\n')],
+  ['a comment and visible text in a component', lightest, ({ write }) => write('components/Card.tsx', '// the card\nexport const Card = () => <p>All shows</p>\n')],
+  ['component code', standard, ({ write }) => write('components/Card.tsx', 'export const Card = () => <div>Shows</div>\n')],
+  ['a renamed component', standard, ({ move }) => move('components/Card.tsx', 'components/ShowCard.tsx')],
+  ['a deleted component', standard, ({ remove }) => remove('components/Card.tsx')],
+  ['authentication code', FULL, ({ write }) => write('lib/auth/claims.ts', 'export const a = 2\n')],
+  ['a new migration', FULL, ({ write }) => write('supabase/migrations/2_second.sql', 'select 2;\n')],
+  ['a deleted migration', FULL, ({ remove }) => remove('supabase/migrations/1_first.sql')],
+  ['authentication code renamed out of its folder', FULL, ({ move }) => move('lib/auth/claims.ts', 'components/claims.ts')],
+  ['a dependency change', FULL, ({ write }) => write('package.json', '{ "type": "module", "private": true }\n')],
+  ['the workflow itself', FULL, ({ write }) => write('.github/workflows/ci.yml', 'name: CI\n')],
+  ['a path no rule names', FULL, ({ write }) => write('Dockerfile', 'FROM scratch\n')],
+  ['no change at all', FULL, () => {}],
+]) {
+  test(`a pull request with ${what} runs what it needs`, (t) => {
+    const answer = repository(t, change).plan()
+    assert.equal(answer.outcome, 'success', answer.log)
+    assert.deepEqual(Object.keys(answer.outputs), SUITES)
+    assert.deepEqual(ran(answer), expected, answer.log)
+    assert.match(answer.summary, /### Change level: (trivial|standard|high)/)
+  })
+}
+
+test('release branches, pushes to main, manual runs and other events are always full, even for prose', (t) => {
+  const { plan } = repository(t, ({ write }) => write('README.md', 'two\n'))
+  for (const event of [
+    { branch: 'preview/release-2.1' }, { branch: 'release/2.1' }, { branch: 'preview/Release-candidate' },
+    { name: 'push', payload: '{ "before": "0000000000000000000000000000000000000000" }' }, { name: 'workflow_dispatch', payload: '{}' },
+    { name: 'merge_group', payload: '{}' }, { name: '' },
+  ]) {
+    const answer = plan(event)
+    assert.deepEqual(ran(answer), FULL, `${JSON.stringify(event)}\n${answer.log}`)
+  }
+})
+
+test('a missing comparison or an unreadable event runs everything and still succeeds', (t) => {
+  const { plan } = repository(t, ({ write }) => write('README.md', 'two\n'))
+  for (const event of [
+    { sha: 'f'.repeat(40) }, { sha: 'main' }, { sha: '--output=x' }, { branch: '' },
+    { payload: '{ "pull_request": {} }' }, { payload: '{}' }, { payload: 'null' }, { payload: 'not json' },
+  ]) {
+    const answer = plan(event)
+    assert.equal(answer.outcome, 'success', answer.log)
+    assert.deepEqual(ran(answer), FULL, `${JSON.stringify(event)}\n${answer.log}`)
+  }
+})
+
+test('a planner that crashes leaves no answer, so both jobs run everything', (t) => {
+  const { plan, write } = repository(t, ({ write }) => write('README.md', 'two\n'))
+  for (const broken of ['export const {', 'throw new Error("broken")']) {
+    write('scripts/lib/test-selection.mjs', broken)
+    const answer = plan()
+    assert.equal(answer.outcome, 'failure', broken)
+    assert.deepEqual(answer.outputs, {})
+    assert.deepEqual(ran(answer), FULL, broken)
   }
 })

@@ -1,4 +1,4 @@
-# V2 continuous integration (Phase 9, WP-01). Read-only, no repository secrets, no hosted project.
+# V2 continuous integration (Phase 9, WP-01; change-aware since B-128). Read-only, no repository secrets, no hosted project.
 #
 # Every value below is a local placeholder. The suite refuses hosted credentials and non-local network access
 # (tests/helpers/env/test-env-guard.mjs), the build uses a loopback Supabase address the project guard accepts outside
@@ -6,7 +6,12 @@
 # or production. Unlike check-releases.yml this workflow touches no deployment, so it carries no production guard.
 #
 # Runs for `main`, the production branch since the V2 launch (DEC-453): on every push to it and on every pull request
-# into it. `show-tracker-v2` is kept only as the historical V2 development branch.
+# into it, and on request (Actions, "Run workflow"). `show-tracker-v2` is kept only as the historical V2 development branch.
+#
+# Both jobs are required checks, so neither is ever skipped: no job-level condition, no dependency between jobs and no
+# path filter. Each asks `scripts/test.mjs ci-plan` what the change needs and leaves a step out only when that command
+# succeeded and answered `false` for it. A failed or silent plan runs everything. Only a pull request can be narrowed:
+# pushes to main, manual runs and release branches are always full (rules: scripts/lib/test-selection.mjs).
 name: CI
 
 on:
@@ -14,12 +19,13 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,22 +37,34 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the plan compares the pull request with its base commit
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Plan the checks this change needs
+        id: plan
+        continue-on-error: true # a failure leaves no answer, and every step below then runs
+        timeout-minutes: 5
+        run: node scripts/test.mjs ci-plan
       - name: Types
         run: npm run typecheck
       - name: Lint
         run: npm run lint
       - name: Tests (unit, database, route, source)
+        if: steps.plan.outcome != 'success' || steps.plan.outputs.db != 'false'
         run: npm test
+      - name: Tests without a database (the change needs no more)
+        if: steps.plan.outcome == 'success' && steps.plan.outputs.db == 'false'
+        run: npm run test:fast
       - name: Migration integrity
         run: node --test tests/infrastructure/migration-integrity.test.mjs
       - name: Achievement artwork is current
+        if: steps.plan.outcome != 'success' || steps.plan.outputs.art != 'false'
         run: npm run art:medals:check
       - name: Build
+        if: steps.plan.outcome != 'success' || steps.plan.outputs.build != 'false'
         run: npm run build
         env:
           NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
@@ -63,16 +81,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
+      - run: npm ci
+      - name: Plan the checks this change needs
+        id: plan
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node scripts/test.mjs ci-plan
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        if: steps.plan.outcome != 'success' || steps.plan.outputs.auth != 'false'
         with:
           version: 3.5.0 # the line tests/local-auth is verified against; the suite refuses another major
-      - run: npm ci
       - name: Real-Auth checks and ACL guard
+        if: steps.plan.outcome != 'success' || steps.plan.outputs.auth != 'false'
         run: npm run test:auth
+      - name: Real-Auth suite not needed for this change
+        if: steps.plan.outcome == 'success' && steps.plan.outputs.auth == 'false'
+        run: echo "Not run - the change plan found nothing that reaches authentication, authorization, the database or the server. The reasons are in the plan step."
       - name: Stack diagnostics (only when the suite failed)
         if: failure()
         run: |
