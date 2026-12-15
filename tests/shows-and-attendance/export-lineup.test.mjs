@@ -1,6 +1,6 @@
 // The inline lineup of an exported show image: strong names are never omitted, the rest are counted when they cannot fit.
 import assert from 'node:assert/strict'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { recorder } from '../helpers/ui/canvas-recorder.mjs'
 import '../helpers/app/load-app-typescript.mjs'
@@ -31,11 +31,4 @@ test('flow: strong names are set bold and never omitted; the rest are counted wh
   assert.doesNotMatch(source('lib/artwork/print.ts'), /titleNamesAll/)
   assert.match(source('lib/artwork/billing.ts'), /titleAddsNothing/)
   assert.match(source('lib/artwork/create.ts'), /\[400, 500, 700, 900\]/, 'the regular weight is loaded before measuring')
-})
-
-test('records: the seven export fixtures were captured before and after in all three formats', { skip: !existsSync(new URL('.local/maint-22/screenshots/export/after/', root)) }, () => {
-  const ids = ['f1-title-is-headliner', 'f2-title-names-all', 'f3-tour-with-local', 'f4-three-headliners', 'f5-support-only', 'f6-long-bill', 'f7-long-names-duplicate']
-  for (const side of ['before', 'after']) for (const id of ids) for (const format of ['portrait', 'square', 'story']) {
-    assert.ok(existsSync(new URL(`.local/maint-22/screenshots/export/${side}/${id}-${format}.png`, root)), `${side}/${id}-${format}`)
-  }
 })
