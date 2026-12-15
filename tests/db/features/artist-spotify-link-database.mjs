@@ -1,15 +1,15 @@
 import { dbSession } from '../../helpers/database/db-session.mjs'
-// MAINT-18 database checks inside the canonical database suite. No migration was added: these confirm that the writes the
+// Linking an existing artist to Spotify, inside the canonical database suite. No migration was added: these confirm that the writes the
 // new Spotify link route makes (a member's own session, conditional on what was read) work on the existing columns,
 // grants, constraints and audit trigger. Group removal and show preservation are covered by the Series checks and the
-// MAINT-11 audit checks in this suite. All data is synthetic.
+// audit checks in this suite. All data is synthetic.
 
 const ADMIN = 'a1800000-0000-4000-8000-0000000000ad'
 const SP1 = 'AAAAAAAAAAAAAAAAAAAAA1'
 const SP2 = 'BBBBBBBBBBBBBBBBBBBBB2'
 const IMG = 'https://i.scdn.co/image/ab6761610000e5eb11111111'
 
-export async function maint18DatabaseChecks(db, ok) {
+export async function artistSpotifyLinkChecks(db, ok) {
   const { q, one, member, failure } = dbSession(db)
 
   await db.query("insert into invitations(email, token_hash, expires_at) values ('m18@example.test', encode(extensions.digest('m18', 'sha256'), 'hex'), now() + interval '7 days')")

@@ -1,5 +1,5 @@
 // Bundle 2 (DEC-358): historical achievement reconciliation. Pure rules only; the database behaviour (MIG-055, the writer,
-// notifications, retries) is in tests/db/milestones/bundle2-database.mjs. All data is synthetic.
+// notifications, retries) is in tests/db/features/historical-reconciliation-database.mjs. All data is synthetic.
 //   B-90 requirements 1 to 4 and verification cases BV-1 to BV-5, the claim-order permutation (BV-3), which awards are
 //   history and which are live, and which awards the double-count archive may take (requirement 6).
 import assert from 'node:assert/strict'

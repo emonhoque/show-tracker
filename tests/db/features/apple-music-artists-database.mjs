@@ -1,5 +1,5 @@
 import { dbSession } from '../../helpers/database/db-session.mjs'
-// MAINT-20 database checks inside the canonical database suite (MIG-050): the optional Apple Music identity on artists,
+// Apple Music artist profiles inside the canonical database suite (MIG-050): the optional Apple Music identity on artists,
 // the administrator-only write functions, the audit record and the shared request budget. All data is synthetic.
 
 const ADMIN = 'a2000000-0000-4000-8000-0000000000ad'
@@ -27,7 +27,7 @@ async function seedPeople(db) {
   await db.query('insert into app_admins(user_id) values ($1)', [ADMIN])
 }
 
-export async function maint20DatabaseChecks(db, ok) {
+export async function appleMusicArtistChecks(db, ok) {
   const { q, one, as, failure, admin, member } = helpers(db)
   await seedPeople(db)
 
@@ -205,7 +205,7 @@ export async function maint20DatabaseChecks(db, ok) {
 }
 
 /** MIG-050 applied onto a database that already holds artists (the hosted state): nothing existing changes. */
-export async function maint20UpgradeChecks(db, ok, apply) {
+export async function appleMusicArtistUpgradeChecks(db, ok, apply) {
   const { q, one, failure } = helpers(db)
   await db.query("insert into artists(artist_name, is_active, spotify_id, spotify_url) values ('Existing Linked', false, $1, $2)", [SP1, `https://open.spotify.com/artist/${SP1}`])
   await db.query("insert into artists(artist_name, is_active) values ('Existing Unlinked', false)")

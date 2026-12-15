@@ -1,15 +1,14 @@
 import { dbSession } from '../../helpers/database/db-session.mjs'
-// MAINT-19 database checks inside the canonical database suite: the batch expense save (MIG-047) and global secret badge
-// revocation (MIG-048). All data is synthetic, and no secret name used here is a real definition. PGlite is one session:
-// the advisory and epoch locks are checked by their effect on sequential calls, and the grants and real roles by
-// `npm run test:auth`.
+import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
+// Global secret badge revocation (MIG-048) and reactivation (MIG-049) inside the canonical database suite. All data is synthetic,
+// and no secret name used here is a real definition. PGlite is one session: the epoch lock is checked by its effect on
+// sequential calls, and the grants and real roles by `npm run test:auth`.
 
 const ADA = 'a1900000-0000-4000-8000-0000000000ad' // administrator
 const BEN = 'a1900000-0000-4000-8000-000000000001'
 const CAL = 'a1900000-0000-4000-8000-000000000002'
-const SHOW = 'b1900000-0000-4000-8000-000000000001'
-const OTHER_SHOW = 'b1900000-0000-4000-8000-000000000002'
-const MISSING_SHOW = 'b1900000-0000-4000-8000-0000000000ff'
+const MISSING_BADGE = 'b1900000-0000-4000-8000-0000000000ff'
+const PEOPLE = [{ id: ADA, email: 'm19-0@example.test', name: 'Ada Admin' }, { id: BEN, email: 'm19-1@example.test', name: 'Ben Member' }, { id: CAL, email: 'm19-2@example.test', name: 'Cal Member' }]
 
 function tools(db) {
   const { q, one, as, member, failure } = dbSession(db, { headers: true })
@@ -18,88 +17,9 @@ function tools(db) {
   return { q, one, as, member, server, failure }
 }
 
-async function seedPeople(db) {
-  for (const [i, id] of [ADA, BEN, CAL].entries()) {
-    await db.query("insert into invitations(email, token_hash, expires_at) values ($1, encode(extensions.digest($2, 'sha256'), 'hex'), now() + interval '7 days')", [`m19-${i}@example.test`, `m19-${i}`])
-    await db.query("insert into auth.users(id, email, raw_app_meta_data, raw_user_meta_data) values ($1, $2, '{\"provider\":\"email\"}', $3)",
-      [id, `m19-${i}@example.test`, JSON.stringify({ invite_token: `m19-${i}`, display_name: ['Ada Admin', 'Ben Member', 'Cal Member'][i] })])
-  }
-  await db.query('insert into app_admins(user_id) values ($1)', [ADA])
-}
-
-export async function maint19DatabaseChecks(db, ok) {
-  const { q, one, as, member, server, failure } = tools(db)
-  await seedPeople(db)
-  await db.query(`insert into shows(id, title, date_time, time_local, venue, city) values
-    ($1, 'Batch Fixture', '2026-03-01T01:00:00Z', '20:00', 'Hall', 'City'), ($2, 'Other Fixture', '2026-04-01T01:00:00Z', '20:00', 'Hall', 'City')`, [SHOW, OTHER_SHOW])
-
-  // -- MIG-047: batch expense save -----------------------------------------------------------------------------------
-  const save = (user, expected, changes, show = SHOW) => member(user, () => q('select * from public.save_show_costs($1, $2, $3)',
-    [show, JSON.stringify(expected), JSON.stringify(changes)]))
-  const listed = (user, show = SHOW) => q('select id, category, amount_minor, note, created_at, updated_at from show_costs where user_id = $1 and show_id = $2 order by created_at, id', [user, show])
-  const expect = (rows) => rows.map((r) => ({ id: r.id, updated_at: r.updated_at.toISOString() }))
-
-  const first = await save(BEN, [], { inserts: [
-    { category: 'ticket', amount_minor: 5000, note: ' floor ' },
-    { category: 'parking', amount_minor: 2000, note: null },
-    { category: 'food_drink', amount_minor: 1250, note: '' },
-  ] })
-  ok('MIG-047: several new expenses are saved in one call, in the order entered, owned by the caller in USD',
-    first.map((r) => r.category).join() === 'ticket,parking,food_drink' && first.every((r) => r.user_id === BEN && r.currency === 'USD') &&
-    first[0].note === 'floor' && first[2].note === null &&
-    (await one('select count(distinct created_at)::int n from show_costs where user_id = $1', [BEN])).n === 3, JSON.stringify(first))
-
-  const before = await listed(BEN)
-  const mixed = await save(BEN, expect(before), {
-    inserts: [{ category: 'merch', amount_minor: 3500, note: 'tee' }],
-    updates: [{ id: before[0].id, category: 'ticket', amount_minor: 5500, note: 'floor' }, { id: before[1].id, category: 'parking', amount_minor: 2000, note: null }],
-    deletes: [before[2].id],
-  })
-  const after = await listed(BEN)
-  ok('MIG-047: one call adds, edits and removes together; unchanged rows keep their id and updated_at',
-    after.length === 3 && after[0].id === before[0].id && after[0].amount_minor === 5500 &&
-    after[1].id === before[1].id && after[1].updated_at.getTime() === before[1].updated_at.getTime() &&
-    !after.some((r) => r.id === before[2].id) && after[2].category === 'merch' && mixed.length === 3, JSON.stringify(after))
-  ok('MIG-047: the total is the sum of the saved rows', after.reduce((sum, r) => sum + r.amount_minor, 0) === 11000)
-
-  const snapshot = JSON.stringify(await listed(BEN))
-  const invalid = await failure(() => save(BEN, expect(after), {
-    inserts: [{ category: 'ticket', amount_minor: 100 }, { category: 'ticket', amount_minor: -5 }],
-    deletes: [after[0].id],
-  }))
-  ok('MIG-047: one invalid item refuses the whole save and nothing is written', invalid?.code === '22023' && JSON.stringify(await listed(BEN)) === snapshot, invalid?.message)
-  const badCategory = await failure(() => save(BEN, expect(after), { inserts: [{ category: 'yacht', amount_minor: 100 }] }))
-  const fraction = await failure(() => save(BEN, expect(after), { inserts: [{ category: 'other', amount_minor: 10.5 }] }))
-  const textAmount = await failure(() => save(BEN, expect(after), { inserts: [{ category: 'other', amount_minor: '100' }] }))
-  ok('MIG-047: unknown categories, fractional cents and non-number amounts are refused',
-    [badCategory, fraction, textAmount].every((e) => e?.code === '22023') && JSON.stringify(await listed(BEN)) === snapshot,
-    [badCategory, fraction, textAmount].map((e) => e?.message).join(' | '))
-
-  const stale = await failure(() => save(BEN, expect(before), { inserts: [{ category: 'other', amount_minor: 100 }] }))
-  ok('MIG-047: a stale list (rows changed since loading) is refused with PT409 and nothing is written',
-    stale?.code === 'PT409' && stale.message === 'expenses_changed' && JSON.stringify(await listed(BEN)) === snapshot, stale?.message)
-  const missingRow = await failure(() => save(BEN, expect(after).slice(1), {}))
-  ok('MIG-047: an editor that did not load every current row is stale too', missingRow?.code === 'PT409')
-  const twice = await failure(() => save(BEN, expect(after), { updates: [{ id: after[0].id, category: 'ticket', amount_minor: 1, note: null }], deletes: [after[0].id] }))
-  ok('MIG-047: an expense cannot be both edited and removed in one save', twice?.code === '22023')
-
-  // Ownership: Cal's own list is empty; naming Ben's expense is refused, and Ben's rows are untouched.
-  const foreign = await failure(() => save(CAL, expect(after), { deletes: [after[0].id] }))
-  const foreignNamed = await failure(() => save(CAL, [], { updates: [{ id: after[0].id, category: 'other', amount_minor: 1, note: null }] }))
-  ok('MIG-047: another member cannot edit or remove the caller\'s expenses (their list is their own)',
-    foreign?.code === 'PT409' && foreignNamed?.code === '22023' && JSON.stringify(await listed(BEN)) === snapshot)
-  const calRows = await save(CAL, [], { inserts: [{ category: 'travel', amount_minor: 900 }] })
-  ok('MIG-047: the result lists only the caller\'s own rows', calRows.length === 1 && calRows[0].user_id === CAL)
-  ok('MIG-047: a missing show is refused', (await failure(() => save(BEN, [], { inserts: [{ category: 'other', amount_minor: 1 }] }, MISSING_SHOW)))?.code === 'P0002')
-  ok('MIG-047: rows of another show are separate', (await save(BEN, [], {}, OTHER_SHOW)).length === 0)
-  const signedOut = await failure(() => member(null, () => q('select * from public.save_show_costs($1, $2, $3)', [SHOW, '[]', '{}'])))
-  ok('MIG-047: a signed-out caller is refused', signedOut?.code === '42501')
-  const anon = await failure(() => as('anon', null, () => q('select * from public.save_show_costs($1, $2, $3)', [SHOW, '[]', '{}'])))
-  ok('MIG-047: anon cannot execute the function', anon?.code === '42501', anon?.message)
-  const fnAcl = await one("select proacl::text acl, prosecdef from pg_proc where proname = 'save_show_costs'")
-  ok('MIG-047: SECURITY INVOKER, executable by authenticated only', fnAcl.prosecdef === false && /authenticated=X/.test(fnAcl.acl) && !/(anon|service_role)=X/.test(fnAcl.acl) && !/(^|,|{)=X/.test(fnAcl.acl), fnAcl.acl)
-  const imported = await one("insert into show_costs(show_id, legacy_user_name, category, amount_minor, created_at) values ($1, 'Fixture Legacy', 'other', 100, '2020-01-01T00:00:00Z') returning created_at", [SHOW])
-  ok('MIG-047: an explicit created_at (the import) is kept', imported.created_at.toISOString() === '2020-01-01T00:00:00.000Z')
+export async function secretBadgeRevocationChecks(db, ok) {
+  const { q, one, member, server, failure } = tools(db)
+  await seedMembers(db, PEOPLE, [ADA])
 
   // -- MIG-048: global secret badge revocation -----------------------------------------------------------------------
   const define = (key, spotify, scope = 'lifetime') => server(() => one(
@@ -185,7 +105,7 @@ export async function maint19DatabaseChecks(db, ok) {
   ok('MIG-048: archiving and restoring an ordinary badge still works and keeps its awards',
     (await one('select archived_at from secret_badge_definitions where id = $1', [keep.id])).archived_at === null &&
     (await one("select count(*)::int n from user_badges where badge_key = 'secret_kept_fx'")).n === 1)
-  const missing = await failure(() => revoke(ADA, 0, 0, 'Created by mistake', MISSING_SHOW))
+  const missing = await failure(() => revoke(ADA, 0, 0, 'Created by mistake', MISSING_BADGE))
   ok('MIG-048: an unknown badge is reported as not found', missing?.code === 'P0002')
   const revokeAcl = await one("select proacl::text acl, prosecdef, proconfig::text config from pg_proc where proname = 'revoke_secret_badge'")
   ok('MIG-048: SECURITY DEFINER with a fixed search_path, executable by service_role only',
@@ -208,7 +128,7 @@ export async function maint19DatabaseChecks(db, ok) {
   ok('MIG-049: only an administrator, through the secret-key route, can reactivate (member actor, no actor, a member session refused)',
     reNotAdmin?.code === '42501' && reNoActor?.code === '42501' && reMember?.code === '42501', [reNotAdmin, reNoActor, reMember].map((e) => e?.message).join(' | '))
   ok('MIG-049: a reason is required', (await failure(() => reactivate(ADA, ' x ')))?.code === '22023')
-  ok('MIG-049: an unknown badge is reported as not found', (await failure(() => reactivate(ADA, 'Revoked for the wrong artist', MISSING_SHOW)))?.code === 'P0002')
+  ok('MIG-049: an unknown badge is reported as not found', (await failure(() => reactivate(ADA, 'Revoked for the wrong artist', MISSING_BADGE)))?.code === 'P0002')
   const stillRevoked = await one('select revoked_at, archived_at from secret_badge_definitions where id = $1', [target.id])
   ok('MIG-049: refused and cancelled attempts leave the badge revoked and archived', stillRevoked.revoked_at !== null && stillRevoked.archived_at !== null)
 
@@ -293,9 +213,9 @@ export async function maint19DatabaseChecks(db, ok) {
  * MIG-049 on a database that already holds a badge revoked under MIG-048 (the hosted state): `db` has every migration
  * through MIG-048, `applyCorrection` applies MIG-049. The badge revoked before is reactivated afterwards, with no repair.
  */
-export async function maint19UpgradeChecks(db, ok, applyCorrection) {
+export async function secretBadgeRevocationUpgradeChecks(db, ok, applyCorrection) {
   const { q, one, server, failure } = tools(db)
-  await seedPeople(db)
+  await seedMembers(db, PEOPLE, [ADA])
   const definition = await server(() => one(
     "insert into secret_badge_definitions (key, spotify_id, name, description, scope) values ('secret_legacy_revoked_fx', 'spLegacyRevokedAAAAAAAA', 'Legacy Revoked', 'Synthetic.', 'lifetime') returning *"))
   await db.query("insert into user_badges(user_id, badge_key, unlocked_at) values ($1, 'secret_legacy_revoked_fx', '2025-05-01Z'), ($2, 'secret_merch_legacy_revoked_fx', '2025-05-01Z')", [BEN, CAL])

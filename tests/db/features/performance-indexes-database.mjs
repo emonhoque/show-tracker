@@ -1,4 +1,4 @@
-// MIG-057 (candidate, Phase 9 Bundle 3): IMP-P01 covers discord_release_posts.release_id, IMP-P02 drops the duplicate idx_shows_past.
+// MIG-057: IMP-P01 covers discord_release_posts.release_id, IMP-P02 drops the duplicate idx_shows_past.
 // A step passes only when it returns exactly true (as in session-gate-database.mjs).
 const INDEXES = `select indexrelid::regclass::text as name from pg_index where indrelid in ('public.shows'::regclass, 'public.discord_release_posts'::regclass) order by 1`
 const PUBLIC_INDEXES = `select count(*)::int n, md5(string_agg(indexdef, '|' order by indexname)) h from pg_indexes where schemaname in ('public', 'private')`

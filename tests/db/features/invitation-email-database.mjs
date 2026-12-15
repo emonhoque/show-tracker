@@ -9,7 +9,7 @@ const BEN = 'b1220000-0000-4000-8000-000000000001' // member, not an administrat
 const NEW_USER = 'b1220000-0000-4000-8000-000000000002'
 const sha = (s) => createHash('sha256').update(s).digest('hex')
 
-export async function b122DatabaseChecks(db, ok) {
+export async function invitationEmailChecks(db, ok) {
   const { q, one, member, server, failure } = dbSession(db, { headers: true })
   const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { ok(title, false, e.stack ?? e.message) } }
   const asAdmin = (fn) => server(fn, { 'x-audit-actor': ADA })
