@@ -75,6 +75,7 @@ jobs:
 
   tests-1:
     name: Tests, shard 1 of 2
+    timeout-minutes: 1
     outputs:
       answer: ${{ steps.report.outputs.answer }}
       ran: ${{ steps.report.outputs.ran }}
