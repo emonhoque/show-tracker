@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { classifyPath, sameExceptWording, selectSuites, suiteFiles, testFiles } from '../../scripts/lib/test-selection.mjs'
+import { classifyPath, sameExceptWording, selectForEvent, selectSuites, suiteFiles, testFiles } from '../../scripts/lib/test-selection.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1e8 }).split('\0').filter(Boolean)
@@ -18,7 +18,8 @@ test('authentication, authorization, database, API, dependency, configuration an
   for (const path of ['supabase/migrations/20261213120000_invitation_email_delivery.sql', 'supabase/README.md', 'supabase/config.toml', '.github/workflows/ci.yml',
     'proxy.ts', 'next.config.ts', 'vercel.json', 'package.json', 'package-lock.json', 'instrumentation.ts', 'app/api/shows/route.ts', 'app/auth/login/page.tsx',
     'app/auth/actions.ts', 'app/anything/new/route.ts', 'lib/auth/claims.ts', 'lib/supabase/server.ts', 'lib/demo/engine.ts', 'lib/admin.ts', 'lib/cron-auth.ts',
-    'lib/admin-session.server.ts', 'tests/local-auth/localreg.mjs', 'tests/helpers/env/test-env-guard.mjs', 'scripts/test.mjs', 'scripts/lib/test-selection.mjs']) {
+    'lib/admin-session.server.ts', 'lib/validation.ts', 'lib/request-input.ts', 'lib/api-schemas.ts', 'lib/image-upload.ts', 'lib/blob-paths.ts', 'lib/blob-store.ts', 'public/sw.js',
+    'tests/infrastructure/ci-workflow.test.mjs', 'tests/infrastructure/test-selection.test.mjs', 'tests/auth/proxy-gates.test.mjs', 'tests/db/baseline.test.mjs', 'tests/helpers/database/synthetic-members.mjs', 'tests/local-auth/localreg.mjs', 'tests/helpers/env/test-env-guard.mjs', 'scripts/test.mjs', 'scripts/lib/test-selection.mjs']) {
     assert.equal(classifyPath(path).level, 'high', path)
     assert.deepEqual(on(selectSuites([path], { wordingOnly: () => true })), ALL, `${path}: no proof of wording lowers it`)
   }
@@ -76,4 +77,19 @@ test('the fast and database suites together are exactly npm test, and no fast te
   assert.ok(db.includes('tests/db/baseline.test.mjs') && db.includes('tests/import/v1-import.test.mjs') && db.includes('tests/demo/engine.test.mjs'))
   assert.match(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts.test, /"tests\/\*\*\/\*\.test\.mjs"$/, 'npm test stays the complete set')
   for (const file of fast) assert.doesNotMatch(readFileSync(join(root, file), 'utf8'), /^import .* from '@electric-sql\/pglite/m, file)
+})
+
+test('CI narrows only a pull request it can compare, and asks for that comparison only then', async () => {
+  const sha = 'a'.repeat(40)
+  const pull = (branch, base = sha) => ({ pull_request: { base: { sha: base }, head: { ref: branch } } })
+  const asked = []
+  const changes = async (base) => { asked.push(base); return { paths: ['README.md'], wordingOnly: () => false } }
+  for (const [name, event] of [['push', {}], ['workflow_dispatch', {}], ['schedule', pull('preview/x')], [undefined, pull('preview/x')],
+    ['pull_request', null], ['pull_request', {}], ['pull_request', pull('preview/x', 'main')], ['pull_request', pull('')], ['pull_request', pull('preview/release-2.1')]]) {
+    assert.deepEqual(on(await selectForEvent(name, event, changes)), ALL, `${name} ${JSON.stringify(event)}`)
+  }
+  assert.deepEqual(asked, [], 'no comparison was needed')
+  assert.deepEqual(on(await selectForEvent('pull_request', pull('preview/x'), changes)), ['fast'])
+  assert.deepEqual(asked, [sha])
+  await assert.rejects(selectForEvent('pull_request', pull('preview/x'), async () => { throw new Error('unknown commit') }), 'the caller turns this into everything')
 })

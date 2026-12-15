@@ -32,9 +32,10 @@ working tree with `main`, says what it found, and runs what that needs. `-- --pl
 | --- | --- | --- |
 | Trivial | Prose (`*.md` outside `supabase/` and `.github/`), or scripts proven to differ only in comments and visible JSX text | types, lint, fast |
 | Standard | Application code, styles, assets, tests | also the database tests, and a production build unless only tests changed |
-| High risk | Authentication, authorization, database, API routes and server actions, server-only code, the demo boundary, dependencies, configuration, CI, and **any path without a rule** | everything, with `test:auth` and `demo:check -- --full` |
+| High risk | Authentication, authorization, database, API routes and server actions, server-only code, input validation and uploads, the service worker, the demo boundary, dependencies, configuration, CI, security tests, safety nets and shared test code, and **any path without a rule** | everything, with `test:auth` and `demo:check -- --full` |
 
-A release candidate always runs everything (`-- --release`). The rules are in `scripts/lib/test-selection.mjs`, and
+A release candidate always runs everything (`-- --release`). Before one, also run `npm run demo:check -- --full`, which builds the
+public demo and drives it in a browser; CI does not. The rules are in `scripts/lib/test-selection.mjs`, and
 `tests/infrastructure/test-selection.test.mjs` fails if a file that uses the service role, an API route or a server action is ever
 rated lower. `test:changed` does not start `test:auth` or `demo:check` itself; it names them at the end.
 
@@ -117,12 +118,23 @@ cron secret; the project guard accepts a local address outside Vercel. The build
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on pushes to `main` and pull requests into it: job `verify` (types, lint, tests,
-migration integrity, artwork, build with placeholders) and job `real-auth` (Supabase CLI 3.5.0, `npm run test:auth`). Both are
-required checks and currently run everything on every change.
+`.github/workflows/ci.yml` runs on pushes to `main`, on pull requests into it and on request (Actions, **Run workflow**). Two
+required jobs: `verify` (types, lint, tests, migration integrity, artwork, build with placeholders) and `real-auth` (Supabase CLI
+3.5.0, `npm run test:auth`). Both always run, so both always report. Inside them `node scripts/test.mjs ci-plan` applies the
+levels above to a pull request, and a step is left out only when the plan succeeded and said `false` for it:
+
+| Event | Runs |
+| --- | --- |
+| Pull request, trivial | types, lint, `test:fast`, migration integrity |
+| Pull request, standard | also the database tests; the build unless only tests changed; artwork when artwork files changed |
+| Pull request, high risk | everything, with the real-Auth suite |
+| Push to `main`, manual run, a branch with `release` in its name | everything |
+| The plan fails, or the event or comparison commit cannot be read | everything |
+
+The plan step's log and the run summary say what was decided and why. CI does not run `demo:check`.
 The Types step is `npm run typecheck`, the same command as above, with no extra environment.
 Read-only permissions, no repository secrets, pinned actions, no hosted address (checked by
-`tests/infrastructure/ci-workflow.test.mjs`). It does not deploy. The existing release workflow is unchanged.
+`tests/infrastructure/ci-workflow.test.mjs`, which also runs the plan step against sample changes). It does not deploy. The existing release workflow is unchanged.
 
 ## Before a deployment
 

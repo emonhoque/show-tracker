@@ -24,7 +24,9 @@ export const RULES = [
   ['high', /^lib\/(admin|cron-auth|username-gate)\.ts$/, 'authorization'],
   // Found by tests/infrastructure/test-selection.test.mjs, which fails when another file starts using the service role.
   ['high', /^lib\/(badges|attendance-selection|achievements\/reconcile)\.ts$/, 'uses the service role'],
-  ['high', /^tests\/(local-auth|helpers\/env)\//, 'the real-Auth suite and the test environment guard'],
+  ['high', /^lib\/(api-schemas|blob-paths|blob-store|image-upload|request-input|validation)\.ts$/, 'input validation and upload controls'],
+  ['high', /^public\/sw\.js$/, 'the service worker decides what a browser keeps'],
+  ['high', /^tests\/(auth|db|helpers|infrastructure|local-auth)\//, 'security checks, safety nets, shared test code and the tests of this selection'],
   ['standard', /^(app|components|lib|public|demo|tests)\//, 'application code, assets and tests'],
 ]
 
@@ -37,13 +39,35 @@ export function classifyPath(path) {
 const ART = /^(public\/assets\/|lib\/achievements\/|scripts\/generate-achievement-art)/
 const DEMO = /^(demo|lib\/demo|tests\/demo)\//
 
+/** The full selection, with why it was made. */
+export function everything(reason) {
+  return { level: 'high', reasons: [reason], suites: { fast: true, db: true, build: true, art: true, auth: true, demo: true } }
+}
+
+/**
+ * What CI runs for one GitHub event. Only a pull request whose comparison can be read is ever narrowed.
+ * @param {string | undefined} name the event name (`GITHUB_EVENT_NAME`)
+ * @param {any} event the event payload
+ * @param {(base: string) => Promise<{ paths: string[], wordingOnly: (path: string) => boolean }>} changes
+ */
+export async function selectForEvent(name, event, changes) {
+  if (name === 'workflow_dispatch') return everything('a manual run is the full suite')
+  if (name === 'push') return everything('a push to main is a release')
+  if (name !== 'pull_request') return everything('no rule narrows this kind of event')
+  const base = event?.pull_request?.base?.sha
+  const branch = event?.pull_request?.head?.ref
+  if (!/^[0-9a-f]{40}$/.test(base) || typeof branch !== 'string' || !branch) return everything('the event names no comparison commit or no branch')
+  if (/release/i.test(branch)) return everything('a release branch always runs everything')
+  const { paths, wordingOnly } = await changes(base)
+  return selectSuites(paths, { wordingOnly })
+}
+
 /**
  * @param {string[] | null} paths changed paths (both sides of a rename), or null when they could not be determined
  * @param {{ release?: boolean, wordingOnly?: (path: string) => boolean }} [options] `release`: a release candidate.
  *   `wordingOnly`: proves that a standard file changed in comments or visible text only.
  */
 export function selectSuites(paths, { release = false, wordingOnly = () => false } = {}) {
-  const everything = (reason) => ({ level: 'high', reasons: [reason], suites: { fast: true, db: true, build: true, art: true, auth: true, demo: true } })
   if (release) return everything('a release candidate always runs everything')
   if (!paths) return everything('the changed files could not be determined')
   if (!paths.length) return everything('no changed file was found')

@@ -10,12 +10,13 @@
 //
 // `npm test` remains the complete in-process suite (fast and db together). `test:changed` runs the in-process checks and the
 // build, then names the suites that need Docker or a browser, which are started on their own.
-// `node scripts/test.mjs ci-plan` writes the same selection for a pull request or push to $GITHUB_OUTPUT, for a CI workflow.
+// `node scripts/test.mjs ci-plan` is what .github/workflows/ci.yml asks: the same selection for a pull request, written to
+// $GITHUB_OUTPUT. Pushes to main, manual runs and release branches are always everything.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { sameExceptWording, selectSuites, suiteFiles, testFiles } from './lib/test-selection.mjs'
+import { sameExceptWording, selectForEvent, selectSuites, suiteFiles, testFiles } from './lib/test-selection.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const [command, ...args] = process.argv.slice(2)
@@ -69,15 +70,17 @@ if (command === 'fast' || command === 'db') {
   let selection
   try {
     const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
-    const pull = event.pull_request
-    const { paths, wordingOnly } = await changes(pull ? pull.base.sha : event.before, 'HEAD')
-    selection = selectSuites(paths, { release: pull ? pull.head.ref.startsWith('preview/release-') : false, wordingOnly })
+    selection = await selectForEvent(process.env.GITHUB_EVENT_NAME, event, (base) => changes(base, 'HEAD'))
   } catch (error) {
-    console.log(`The change could not be read (${error.message.split('\n')[0]}).`)
+    console.log(`::warning::The change could not be read, so everything runs (${error.message.split('\n')[0]}).`)
     selection = selectSuites(null)
   }
+  // A file name must not be able to start a line of its own in the log.
+  selection.reasons = selection.reasons.map((reason) => reason.replace(/[\u0000-\u001f]/g, '?'))
   report(selection)
-  appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(selection.suites).map(([name, on]) => `${name}=${on}\n`).join(''))
+  const answers = Object.entries(selection.suites).map(([name, on]) => `${name}=${on}\n`).join('')
+  appendFileSync(process.env.GITHUB_OUTPUT, answers)
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Change level: ${selection.level}\n\n\`\`\`\n${answers}\`\`\`\n`)
 } else if (command === 'changed') {
   const at = args.indexOf('--base')
   const { paths, wordingOnly } = await changes(at === -1 ? 'main' : args[at + 1])
