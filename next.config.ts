@@ -35,7 +35,17 @@ function reportOnlyCsp(frameAncestors: "'none'" | "'self'") {
   ].join('; ');
 }
 
+// Hostnames, other than localhost, that may load the development server's own resources (its hot-reload WebSocket and
+// dev overlay) when a reverse proxy serves it, for example a private HTTPS name in front of `next dev`. Without the
+// name the dev server answers those requests with 403, the page never hydrates and a sign-in form posts natively with
+// `Origin: null` (the auth pages send `Referrer-Policy: no-referrer`), which the Server Actions origin check rightly
+// refuses. Set per machine in the environment, never in this public file. Development only: ignored by `next build`
+// and `next start`. It does not touch the Server Actions origin check.
+const devOrigins = (process.env.NEXT_DEV_ALLOWED_ORIGINS ?? "").split(",").map((host) => host.trim()).filter(Boolean);
+
 const nextConfig: NextConfig = {
+  allowedDevOrigins: devOrigins,
+
   // Optimize for mobile and PWA
   
   // Enable Turbopack (default in Next.js 16)
