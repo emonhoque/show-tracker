@@ -434,3 +434,5 @@ Release history: [CHANGELOG.md](CHANGELOG.md) and [GitHub Releases](https://gith
 ## License
 
 [MIT](LICENSE) © Emon Tofazzal
+
+<!-- B-128 hosted release-path classification check: prose on a release-named branch, never merged. -->
