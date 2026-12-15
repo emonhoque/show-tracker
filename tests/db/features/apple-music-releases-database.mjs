@@ -1,5 +1,5 @@
 import { dbSession } from '../../helpers/database/db-session.mjs'
-// MAINT-21 database checks inside the canonical database suite (MIG-051): optional Apple Music links on releases, the
+// Apple Music release links inside the canonical database suite (MIG-051): optional Apple Music links on releases, the
 // private matching state, the worker functions (service role), the administrator functions and their audit records, and the
 // shared request budget with its background share. All data is synthetic. Time is controlled by moving stored due times.
 
@@ -33,7 +33,7 @@ async function seedPeople(db) {
 let spotifySeq = 0
 const spotifyId = () => `R${String(++spotifySeq).padStart(21, '0')}`
 
-export async function maint21DatabaseChecks(db, ok) {
+export async function appleMusicReleaseChecks(db, ok) {
   const { q, one, as, failure, admin, member, service } = helpers(db)
   await seedPeople(db)
 
@@ -307,7 +307,7 @@ export async function maint21DatabaseChecks(db, ok) {
   ok('deleting a release removes its matching state with it', (await one('select count(*)::int c from private.release_apple_music where release_id = $1', [r6])).c === 0)
 }
 
-export async function maint21UpgradeChecks(db, ok, apply) {
+export async function appleMusicReleaseUpgradeChecks(db, ok, apply) {
   const { q, one, failure } = helpers(db)
   const a = (await one("insert into artists(artist_name, is_active) values ('Existing Act', false) returning id")).id
   await db.query("insert into releases(artist_id, spotify_id, name, release_type, release_date, total_tracks, artists) values ($1, 'UPGRADE00000000000001', 'Existing Single', 'single', '2026-01-01', 1, '[]'), ($1, 'UPGRADE00000000000002', 'Existing Album', 'album', '2025-01-01', 9, '[]')", [a])

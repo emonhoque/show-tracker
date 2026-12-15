@@ -3,7 +3,7 @@ import '../../helpers/app/load-app-typescript.mjs'
 import { stubResolution } from '../../helpers/app/tsx-loader.mjs'
 import { pgliteApi } from '../../helpers/database/pglite-api.mjs'
 import { dbSession } from '../../helpers/database/db-session.mjs'
-// Bundle 2 (MIG-055, DEC-358): historical reconciliation, run through the real evaluator, writer and notification function
+// Historical reconciliation (MIG-055, DEC-358), run through the real evaluator, writer and notification function
 // on PostgreSQL permissions. All data is synthetic. HTTP/SQL translation is the same small simulation the other
 // application-on-database checks use; grants, RLS, constraints, locks and every function are real PGlite SQL.
 //   The story: Pat (an account) and Quinn (another account) go to shows together with Pat's earlier identity "Pat Legacy"
@@ -23,7 +23,7 @@ const QUINN = 'b2000000-0000-4000-8000-0000000000a2'
 const NOW = new Date('2026-12-01T12:00:00Z')
 const show = (n) => `b2100000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
-export async function bundle2DatabaseChecks(db, ok) {
+export async function historicalReconciliationChecks(db, ok) {
   const { q, one, as, failure } = dbSession(db)
   const step = async (title, fn) => {
     try {
@@ -287,7 +287,7 @@ export async function bundle2DatabaseChecks(db, ok) {
 }
 
 /** MIG-055 on a database that already holds members, awards and carried-over identities: it changes none of them. */
-export async function bundle2UpgradeChecks(db, ok, apply) {
+export async function historicalReconciliationUpgradeChecks(db, ok, apply) {
   const { q } = dbSession(db)
   const digest = async () => JSON.stringify((await q(`select
     (select md5(coalesce(string_agg(b::text, '|' order by b.user_id, b.badge_key, b.scope_year), '')) from public.user_badges b) badges,

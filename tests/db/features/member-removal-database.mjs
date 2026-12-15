@@ -1,4 +1,4 @@
-// Bundle 4 (MIG-058, MIG-059, MIG-060): production schema finalization, the member removal lifecycle (B-112) and the deployment identity
+// The member removal lifecycle (B-112; MIG-058, MIG-059, MIG-060): production schema finalization, removal and the deployment identity
 // marker. Synthetic data only. A step passes only when it returns exactly `true` (as in session-gate-database.mjs).
 //
 //   MIG-058  two exact duplicate indexes dropped; the platform function privilege revoke is a no-op where the function is absent
@@ -15,7 +15,7 @@ const [H_INV, H_AUDIT, H_POLICY, H_AVATAR, H_SELECTION, H_RSVP, H_ADMIN, H_CLEAN
 const SHOW1 = id(101), SHOW2 = id(102), VENUE = id(103), ART1 = id(104), ART2 = id(105), MERCH_OLD = id(106), MERCH_NEW = id(107)
 const amr = [{ method: 'password', timestamp: 1796900000 }]
 
-export async function bundle4UpgradeChecks(db, ok, apply58, apply59, apply60) {
+export async function memberRemovalUpgradeChecks(db, ok, apply58, apply59, apply60) {
   const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { ok(title, false, e.stack ?? e.message) } }
   const rows = async (sql) => (await db.query(sql)).rows
   const indexes = async () => new Map((await rows(`select indexname n, indexdef d from pg_indexes where schemaname in ('public','private') order by 1`)).map((r) => [r.n, r.d]))
@@ -56,7 +56,7 @@ export async function bundle4UpgradeChecks(db, ok, apply58, apply59, apply60) {
   })
 }
 
-export async function bundle4DatabaseChecks(db, ok) {
+export async function memberRemovalChecks(db, ok) {
   const q = async (sql, params) => (await db.query(sql, params)).rows
   const one = async (sql, params) => (await q(sql, params))[0]
   const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { ok(title, false, e.stack ?? e.message) } }

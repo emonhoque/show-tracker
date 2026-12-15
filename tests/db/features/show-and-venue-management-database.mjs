@@ -1,5 +1,5 @@
 import { dbSession } from '../../helpers/database/db-session.mjs'
-// MAINT-22 database checks inside the canonical database suite (MIG-052): venue aliases and their ambiguity rules, the
+// Show and Venue Management inside the canonical database suite (MIG-052): venue aliases and their ambiguity rules, the
 // duplicate suggestions, controlled venue consolidation (stale preview, atomic rollback, slug history, audit), the Show
 // and Venue Management directories and the Data Management overview. All data is synthetic.
 
@@ -26,7 +26,7 @@ async function seedPeople(db) {
   await db.query('insert into app_admins(user_id) values ($1)', [ADMIN])
 }
 
-export async function maint22DatabaseChecks(db, ok) {
+export async function showAndVenueManagementChecks(db, ok) {
   const { q, one, as, failure, admin, member } = helpers(db)
   await seedPeople(db)
 
@@ -249,7 +249,7 @@ export async function maint22DatabaseChecks(db, ok) {
   ok('venues in different cities with the same name remain distinct after a merge', (await one('select count(*)::int c from venues where id = $1', [lanternBoston])).c === 1)
 }
 
-export async function maint22UpgradeChecks(db, ok, apply) {
+export async function showAndVenueManagementUpgradeChecks(db, ok, apply) {
   const { q, failure } = helpers(db)
   const v = (await db.query("insert into venues(name, city) values ('Existing Hall', 'Boston') returning id")).rows[0].id
   await db.query("insert into shows(title, date_time, time_local, venue, city, venue_id) values ('Existing Show', '2025-01-01T00:00:00Z', '20:00', 'Existing Hall', 'Boston', $1)", [v])

@@ -19,21 +19,25 @@ import { attendanceApplicationChecks } from './features/attendance-application.m
 import { searchDatabaseChecks } from './features/search-database.mjs'
 import { auditLogChecks } from './features/audit-log.mjs'
 import { badgeRedesignChecks } from './features/badge-redesign.mjs'
-import { maint15DatabaseChecks } from './milestones/maint15-database.mjs'
 import { introductionDatabaseChecks } from './features/introduction-database.mjs'
 import { showImportDatabaseChecks } from './features/show-import-database.mjs'
 import { showImportEnrichmentChecks } from './features/show-import-enrichment-database.mjs'
-import { maint18DatabaseChecks } from './milestones/maint18-database.mjs'
-import { maint19DatabaseChecks, maint19UpgradeChecks } from './milestones/maint19-database.mjs'
-import { maint20DatabaseChecks, maint20UpgradeChecks } from './milestones/maint20-database.mjs'
-import { maint21DatabaseChecks, maint21UpgradeChecks } from './milestones/maint21-database.mjs'
-import { maint22DatabaseChecks, maint22UpgradeChecks } from './milestones/maint22-database.mjs'
-import { wp02DatabaseChecks, g07aDatabaseChecks, g07aUpgradeChecks } from './milestones/wp02-g07a-database.mjs'
-import { bundle2DatabaseChecks, bundle2UpgradeChecks } from './milestones/bundle2-database.mjs'
-import { sessionGateChecks, sessionGateUpgradeChecks } from './milestones/session-gate-database.mjs'
-import { performanceIndexChecks, performanceIndexUpgradeChecks } from './milestones/performance-indexes-database.mjs'
-import { bundle4DatabaseChecks, bundle4UpgradeChecks } from './milestones/bundle4-database.mjs'
-import { b122DatabaseChecks } from './milestones/b122-invitation-email-database.mjs'
+import { entitySlugChecks } from './features/entity-slugs-database.mjs'
+import { releaseCreditChecks } from './features/release-credits-database.mjs'
+import { achievedDateChecks } from './features/achieved-dates-database.mjs'
+import { artistSpotifyLinkChecks } from './features/artist-spotify-link-database.mjs'
+import { expenseBatchSaveChecks } from './features/expense-batch-save-database.mjs'
+import { secretBadgeRevocationChecks, secretBadgeRevocationUpgradeChecks } from './features/secret-badge-revocation-database.mjs'
+import { appleMusicArtistChecks, appleMusicArtistUpgradeChecks } from './features/apple-music-artists-database.mjs'
+import { appleMusicReleaseChecks, appleMusicReleaseUpgradeChecks } from './features/apple-music-releases-database.mjs'
+import { showAndVenueManagementChecks, showAndVenueManagementUpgradeChecks } from './features/show-and-venue-management-database.mjs'
+import { artistIdentityGuardChecks } from './features/artist-identity-guard-database.mjs'
+import { discordRsvpRetirementChecks, discordRsvpRetirementUpgradeChecks } from './features/discord-rsvp-retirement-database.mjs'
+import { historicalReconciliationChecks, historicalReconciliationUpgradeChecks } from './features/historical-reconciliation-database.mjs'
+import { sessionGateChecks, sessionGateUpgradeChecks } from './features/session-gate-database.mjs'
+import { performanceIndexChecks, performanceIndexUpgradeChecks } from './features/performance-indexes-database.mjs'
+import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/member-removal-database.mjs'
+import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -2378,7 +2382,7 @@ for (const file of MAINT19) {
   try { await U.exec(sql.replace(/^commit;$/m, 'select 1 / 0;\ncommit;')) } catch (e) { aborted = /division by zero/.test(e.message) }
   await U.exec('rollback').catch(() => {})
   ok(`a failure at the end of ${HISTORY} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
-  await bundle2UpgradeChecks(U, ok, () => U.exec(sql))
+  await historicalReconciliationUpgradeChecks(U, ok, () => U.exec(sql))
   const applied = await fingerprint(U, SCHEMA_DIGEST)
   let rerun = ''
   try { await U.exec(sql) } catch (e) { rerun = e.message }
@@ -2424,7 +2428,7 @@ for (const file of MAINT19) {
     await U.exec('rollback').catch(() => {})
     ok(`a failure at the end of ${f} rolls everything back`, aborted && await fingerprint(U, SCHEMA_DIGEST) === schema)
   }
-  await bundle4UpgradeChecks(U, ok, () => U.exec(sqls[0]), () => U.exec(sqls[1]), () => U.exec(sqls[2]))
+  await memberRemovalUpgradeChecks(U, ok, () => U.exec(sqls[0]), () => U.exec(sqls[1]), () => U.exec(sqls[2]))
 }
 
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
@@ -2493,147 +2497,150 @@ for (const file of files) await diagnostics.exec(readFileSync(join(dir, file), '
 await identityDiagnosticChecks(diagnostics, ok)
 await diagnostics.close()
 
-console.log('MAINT-15: slugs, release credits and achieved-date corrections (MIG-041 to MIG-043)')
-const maint15 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await maint15.exec(STUBS)
-for (const file of files) await maint15.exec(readFileSync(join(dir, file), 'utf8'))
-await maint15DatabaseChecks(maint15, ok)
-await maint15.close()
+console.log('Slugs, release credits and achieved-date corrections (MIG-041 to MIG-043)')
+const entityRecords = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await entityRecords.exec(STUBS)
+for (const file of files) await entityRecords.exec(readFileSync(join(dir, file), 'utf8'))
+await entitySlugChecks(entityRecords, ok)
+await releaseCreditChecks(entityRecords, ok)
+await achievedDateChecks(entityRecords, ok)
+await entityRecords.close()
 
-console.log('MAINT-16: one-time introduction (MIG-044)')
+console.log('One-time introduction (MIG-044)')
 const introduction = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await introduction.exec(STUBS)
 for (const file of files) await introduction.exec(readFileSync(join(dir, file), 'utf8'))
 await introductionDatabaseChecks(introduction, ok)
 await introduction.close()
 
-console.log('MAINT-17: bulk show import (MIG-045)')
+console.log('Bulk show import (MIG-045)')
 const showImport = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await showImport.exec(STUBS)
 for (const file of files) await showImport.exec(readFileSync(join(dir, file), 'utf8'))
 await showImportDatabaseChecks(showImport, ok)
 await showImport.close()
 
-console.log('MAINT-17B: mixed import, upcoming lineup additions and checked Edit Show saves (MIG-046)')
+console.log('Mixed import, upcoming lineup additions and checked Edit Show saves (MIG-046)')
 const enrichment = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await enrichment.exec(STUBS)
 for (const file of files) await enrichment.exec(readFileSync(join(dir, file), 'utf8'))
 await showImportEnrichmentChecks(enrichment, ok)
 await enrichment.close()
 
-console.log('MAINT-18: Spotify link writes on existing columns (no migration)')
-const maint18 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await maint18.exec(STUBS)
-for (const file of files) await maint18.exec(readFileSync(join(dir, file), 'utf8'))
-await maint18DatabaseChecks(maint18, ok)
-await maint18.close()
+console.log('Spotify link writes on existing columns (no migration)')
+const spotifyLink = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await spotifyLink.exec(STUBS)
+for (const file of files) await spotifyLink.exec(readFileSync(join(dir, file), 'utf8'))
+await artistSpotifyLinkChecks(spotifyLink, ok)
+await spotifyLink.close()
 
-console.log('MAINT-19: batch expense save (MIG-047), global secret badge revocation (MIG-048) and reactivation (MIG-049)')
-const maint19 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await maint19.exec(STUBS)
-for (const file of files) await maint19.exec(readFileSync(join(dir, file), 'utf8'))
-await maint19DatabaseChecks(maint19, ok)
-await maint19.close()
+console.log('Batch expense save (MIG-047), global secret badge revocation (MIG-048) and reactivation (MIG-049)')
+const expensesAndBadges = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await expensesAndBadges.exec(STUBS)
+for (const file of files) await expensesAndBadges.exec(readFileSync(join(dir, file), 'utf8'))
+await expenseBatchSaveChecks(expensesAndBadges, ok)
+await secretBadgeRevocationChecks(expensesAndBadges, ok)
+await expensesAndBadges.close()
 
 // MIG-049 on a database that already holds a badge revoked under MIG-048: the hosted state of the owner's revoked badge.
 const reactivation = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await reactivation.exec(STUBS)
 const correction = MAINT19[MAINT19.length - 1]
 for (const file of chainFiles.filter((name) => name !== correction)) await reactivation.exec(readFileSync(join(chain, file), 'utf8'))
-await maint19UpgradeChecks(reactivation, ok, () => reactivation.exec(readFileSync(join(chain, correction), 'utf8')))
+await secretBadgeRevocationUpgradeChecks(reactivation, ok, () => reactivation.exec(readFileSync(join(chain, correction), 'utf8')))
 await reactivation.close()
 
-console.log('MAINT-20: Apple Music artist profiles, administrator-only writes and the shared request budget (MIG-050)')
-const maint20 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await maint20.exec(STUBS)
-for (const file of files) await maint20.exec(readFileSync(join(dir, file), 'utf8'))
-await maint20DatabaseChecks(maint20, ok)
-await maint20.close()
+console.log('Apple Music artist profiles, administrator-only writes and the shared request budget (MIG-050)')
+const appleArtists = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await appleArtists.exec(STUBS)
+for (const file of files) await appleArtists.exec(readFileSync(join(dir, file), 'utf8'))
+await appleMusicArtistChecks(appleArtists, ok)
+await appleArtists.close()
 
 // MIG-050 on a database that already holds artists: the hosted state.
 const appleUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await appleUpgrade.exec(STUBS)
 for (const file of chainFiles.filter((name) => name < MAINT20)) await appleUpgrade.exec(readFileSync(join(chain, file), 'utf8'))
-await maint20UpgradeChecks(appleUpgrade, ok, () => appleUpgrade.exec(readFileSync(join(chain, MAINT20), 'utf8')))
+await appleMusicArtistUpgradeChecks(appleUpgrade, ok, () => appleUpgrade.exec(readFileSync(join(chain, MAINT20), 'utf8')))
 await appleUpgrade.close()
 
-console.log('MAINT-21: Apple Music release links, automatic matching state, worker and administrator functions (MIG-051)')
-const maint21 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await maint21.exec(STUBS)
-for (const file of files) await maint21.exec(readFileSync(join(dir, file), 'utf8'))
-await maint21DatabaseChecks(maint21, ok)
-await maint21.close()
+console.log('Apple Music release links, automatic matching state, worker and administrator functions (MIG-051)')
+const appleReleases = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await appleReleases.exec(STUBS)
+for (const file of files) await appleReleases.exec(readFileSync(join(dir, file), 'utf8'))
+await appleMusicReleaseChecks(appleReleases, ok)
+await appleReleases.close()
 
 // MIG-051 on a database that already holds releases: the hosted state.
 const releaseUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await releaseUpgrade.exec(STUBS)
 for (const file of chainFiles.filter((name) => name < MAINT21)) await releaseUpgrade.exec(readFileSync(join(chain, file), 'utf8'))
-await maint21UpgradeChecks(releaseUpgrade, ok, () => releaseUpgrade.exec(readFileSync(join(chain, MAINT21), 'utf8')))
+await appleMusicReleaseUpgradeChecks(releaseUpgrade, ok, () => releaseUpgrade.exec(readFileSync(join(chain, MAINT21), 'utf8')))
 await releaseUpgrade.close()
 
-console.log('MAINT-22: venue aliases, consolidation, administration directories and the data overview (MIG-052)')
-const maint22 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await maint22.exec(STUBS)
-for (const file of files) await maint22.exec(readFileSync(join(dir, file), 'utf8'))
-await maint22DatabaseChecks(maint22, ok)
-await maint22.close()
+console.log('Venue aliases, consolidation, administration directories and the data overview (MIG-052)')
+const showsAndVenues = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showsAndVenues.exec(STUBS)
+for (const file of files) await showsAndVenues.exec(readFileSync(join(dir, file), 'utf8'))
+await showAndVenueManagementChecks(showsAndVenues, ok)
+await showsAndVenues.close()
 
 // MIG-052 on a database that already holds venues and shows: the hosted state.
 const adminUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await adminUpgrade.exec(STUBS)
 for (const file of chainFiles.filter((name) => name < MAINT22)) await adminUpgrade.exec(readFileSync(join(chain, file), 'utf8'))
-await maint22UpgradeChecks(adminUpgrade, ok, () => adminUpgrade.exec(readFileSync(join(chain, MAINT22), 'utf8')))
+await showAndVenueManagementUpgradeChecks(adminUpgrade, ok, () => adminUpgrade.exec(readFileSync(join(chain, MAINT22), 'utf8')))
 await adminUpgrade.close()
 
-console.log('Bundle 1: the artist identity guard (WP-02, MIG-053) and the retired Discord RSVP write path (G-07a, MIG-054)')
-const bundle1 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await bundle1.exec(STUBS)
-for (const file of files) await bundle1.exec(readFileSync(join(dir, file), 'utf8'))
-await wp02DatabaseChecks(bundle1, ok)
-await g07aDatabaseChecks(bundle1, ok)
-await bundle1.close()
+console.log('The artist identity guard (WP-02, MIG-053) and the retired Discord RSVP write path (G-07a, MIG-054)')
+const identityGuard = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await identityGuard.exec(STUBS)
+for (const file of files) await identityGuard.exec(readFileSync(join(dir, file), 'utf8'))
+await artistIdentityGuardChecks(identityGuard, ok)
+await discordRsvpRetirementChecks(identityGuard, ok)
+await identityGuard.close()
 
 // MIG-054 on a database that already holds Discord history and the rows the old trigger wrote: the hosted state.
 const discordUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await discordUpgrade.exec(STUBS)
 for (const file of chainFiles.filter((name) => name < G07A)) await discordUpgrade.exec(readFileSync(join(chain, file), 'utf8'))
-await g07aUpgradeChecks(discordUpgrade, ok, () => discordUpgrade.exec(readFileSync(join(chain, G07A), 'utf8')))
+await discordRsvpRetirementUpgradeChecks(discordUpgrade, ok, () => discordUpgrade.exec(readFileSync(join(chain, G07A), 'utf8')))
 await discordUpgrade.close()
 
-console.log('Bundle 2: historical reconciliation, the double-count archive and the notification rule (MIG-055)')
-const bundle2 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await bundle2.exec(STUBS)
-for (const file of files) await bundle2.exec(readFileSync(join(dir, file), 'utf8'))
-await bundle2DatabaseChecks(bundle2, ok)
-await bundle2.close()
+console.log('Historical reconciliation, the double-count archive and the notification rule (MIG-055)')
+const reconciled = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await reconciled.exec(STUBS)
+for (const file of files) await reconciled.exec(readFileSync(join(dir, file), 'utf8'))
+await historicalReconciliationChecks(reconciled, ok)
+await reconciled.close()
 
-console.log('Phase 9 parallel A: an email link is not a sign-in (MIG-056)')
+console.log('An email link is not a sign-in (MIG-056)')
 const sessionGate = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await sessionGate.exec(STUBS)
 for (const file of files) await sessionGate.exec(readFileSync(join(dir, file), 'utf8'))
 await sessionGateChecks(sessionGate, ok)
 await sessionGate.close()
 
-console.log('Phase 9 Bundle 3: performance indexes (MIG-057)')
+console.log('Performance indexes (MIG-057)')
 const perf = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await perf.exec(STUBS)
 for (const file of files) await perf.exec(readFileSync(join(dir, file), 'utf8'))
 await performanceIndexChecks(perf, ok)
 await perf.close()
 
-console.log('Phase 9 Bundle 4: production finalization, member removal lifecycle, deployment identity (MIG-058 to MIG-060)')
-const bundle4 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await bundle4.exec(STUBS)
-for (const file of files) await bundle4.exec(readFileSync(join(dir, file), 'utf8'))
-await bundle4DatabaseChecks(bundle4, ok)
-await bundle4.close()
+console.log('Production finalization, member removal lifecycle, deployment identity (MIG-058 to MIG-060)')
+const memberRemoval = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await memberRemoval.exec(STUBS)
+for (const file of files) await memberRemoval.exec(readFileSync(join(dir, file), 'utf8'))
+await memberRemovalChecks(memberRemoval, ok)
+await memberRemoval.close()
 
 console.log('B-122: invitation email delivery and link regeneration (MIG-061)')
-const b122 = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await b122.exec(STUBS)
-for (const file of files) await b122.exec(readFileSync(join(dir, file), 'utf8'))
-await b122DatabaseChecks(b122, ok)
-await b122.close()
+const invitationEmail = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await invitationEmail.exec(STUBS)
+for (const file of files) await invitationEmail.exec(readFileSync(join(dir, file), 'utf8'))
+await invitationEmailChecks(invitationEmail, ok)
+await invitationEmail.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
