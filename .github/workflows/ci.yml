@@ -75,13 +75,12 @@ jobs:
 
   tests-1:
     name: Tests, shard 1 of 2
-    timeout-minutes: 1
     outputs:
       answer: ${{ steps.report.outputs.answer }}
       ran: ${{ steps.report.outputs.ran }}
       files: ${{ steps.report.outputs.files }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
