@@ -9,15 +9,34 @@ third-party service. Real member data and credentials never belong in this direc
 | --- | --- | --- | --- |
 | `npm run typecheck` | Generates Next.js's route and page types (`next typegen`), then TypeScript. See Typecheck below | Node 24 | ~25 s |
 | `npm run lint` | ESLint, no exclusions | Node 24 | ~45 s |
-| `npm test` | Every `tests/**/*.test.mjs`, found recursively: guards, migration integrity, the PGlite database suite, route, component and source tests | Node 24 | ~1.2 min (16 threads), longer on fewer cores |
-| `node --test tests/infrastructure/migration-integrity.test.mjs` | The 33 applied migration files still match their pinned hashes | Node 24 | seconds |
+| `npm test` | Every `tests/**/*.test.mjs`, found recursively: `test:fast` and `test:db` together | Node 24 | ~1.2 min on 16 threads, ~11 min on 2 cores |
+| `npm run test:changed` | What this branch and working tree need, and no more. See Choosing what to run | Node 24 | depends on the change |
+| `npm run test:feature -- <name ...>` | The tests of one feature folder or file: `apple-music`, `auth/proxy-gates` | Node 24 | seconds |
+| `npm run test:fast` | Every test that needs no database | Node 24 | |
+| `npm run test:db` | Every test that runs on PGlite, the in-process PostgreSQL | Node 24 | |
+| `node --test tests/infrastructure/migration-integrity.test.mjs` | The applied migration files still match their pinned hashes | Node 24 | seconds |
 | `npm run art:medals:check` | Achievement artwork is complete, within budget and reproducible | Node 24 | seconds |
 | `npm run build` | Production build (see Build below) | Node 24, the five placeholder variables | ~20 to 40 s |
+| `npm run demo:check` | The public demo: its snapshot and tests; `-- --full` also builds it and drives a browser | Node 24 | ~30 s |
 | `npm run test:auth` | Real GoTrue, PostgREST and Postgres on a throwaway Docker stack, plus the privilege (ACL) guard | Docker and Supabase CLI **3.5.0** (major 3) | ~4 min |
 
-Run one file with `node --test --import ./tests/helpers/env/test-env-guard.mjs tests/<directory>/<file>.test.mjs`, for
-example `tests/infrastructure/migration-integrity.test.mjs`. The `--import` keeps the environment guard below on;
-`npm test` adds it for you.
+Run one file with `npm run test:feature -- infrastructure/migration-integrity`. To call Node directly, keep the environment guard
+below on: `node --test --import ./tests/helpers/env/test-env-guard.mjs tests/<folder>/<file>.test.mjs`.
+
+## Choosing what to run
+
+While you work, run the feature you are changing. Before you finish, run `npm run test:changed`: it compares your branch and
+working tree with `main`, says what it found, and runs what that needs. `-- --plan` only prints the choice.
+
+| Level | What changed | Runs |
+| --- | --- | --- |
+| Trivial | Prose (`*.md` outside `supabase/` and `.github/`), or scripts proven to differ only in comments and visible JSX text | types, lint, fast |
+| Standard | Application code, styles, assets, tests | also the database tests, and a production build unless only tests changed |
+| High risk | Authentication, authorization, database, API routes and server actions, server-only code, the demo boundary, dependencies, configuration, CI, and **any path without a rule** | everything, with `test:auth` and `demo:check -- --full` |
+
+A release candidate always runs everything (`-- --release`). The rules are in `scripts/lib/test-selection.mjs`, and
+`tests/infrastructure/test-selection.test.mjs` fails if a file that uses the service role, an API route or a server action is ever
+rated lower. `test:changed` does not start `test:auth` or `demo:check` itself; it names them at the end.
 
 ## Typecheck
 
@@ -34,78 +53,41 @@ the script, the placeholders and that CI runs exactly this command.
 
 ## Directory layout
 
-`npm test` finds every `*.test.mjs` under `tests/` (the glob is recursive), so a new suite needs no registration:
-put it in the directory for its feature. A file that does not end in `.test.mjs` is never run on its own. Test
-filenames, test titles and milestone identifiers are kept as they were (acceptance documents cite them); only the
-directories changed (WP-01, DEC-336).
+Tests are organized by feature. `npm test` finds every `*.test.mjs` under `tests/`, so a new file needs no registration: put it in
+the folder of its feature and name it after the behaviour, never after a milestone, phase or ticket. A file belongs to the
+database suite when it, or anything it imports, loads PGlite; nothing has to be declared.
 
-```text
-tests/
-  README.md                          this guide
-  achievements/    (2)               catalogue, eligibility rules, presentation; the retrospective-versus-live award rule (DEC-362)
-  auth/            (3)               link sessions are not sign-ins: the session-kind rule (TypeScript and SQL parity) and the recovery boundary guards (AUTH-D01 to D05); the session cookie attributes (Secure, HttpOnly, SameSite) on every write, chunk, refresh and removal (session-cookie, SEC-033)
-  administration/  (3)               audit log route, Bulk Import (package, review, routes, paste)
-  community/       (3)               member routes and RSVPs, artist/venue identities and profiles, the introduction
-  import/          (7)               the V1 historical import pipeline (WP-10) on a synthetic snapshot and a PGlite copy of the schema; the Bundle 2 reconciliation; session safety (a transaction never moves to another session; confirmed, rejected and uncertain COMMIT; DEC-363); the exit-code contract of the real command (a genuinely rejected COMMIT, interruptions, rollback baseline, attempt-level attribution, rollback check on a failure)
-  infrastructure/  (11)              safety nets: environment, Supabase and Blob guards, migrations, CI, the PGlite adapter, the cron boundary; the image proxy boundary (G-28); the poster and merchandise upload contract and month-organized names (image-upload, Bundle 7B); the service-worker caching boundary (service-worker)
-  milestones/      (12)              historical milestone suites (MAINT-15 to MAINT-22, WP-02, the pre-Phase 4 checkpoint, UX corrections)
-  recap/           (2)               Recap 2.0 calculations and stories, Recap artwork
-  shows-and-attendance/ (7)          Home, attendance and expenses, artist attendance, series and calendar, tickets, show artwork, legacy API input validation (G-29)
-  ui/              (16)              pages rendered in jsdom (route-*), the focus indicator, the UI Kit gate, global search, badge contrast, the pull-to-refresh gesture; browser titles, the generic link preview and indexing (page-metadata, DEC-395)
-  db/                                database verification (below)
-    baseline.test.mjs                the one test that applies the migrations to PGlite and runs ~1,680 checks
-    features/    (10 modules)        checks for one feature, called by baseline
-    milestones/  (10 modules)        checks recorded per milestone (MAINT-15, MAINT-18 to MAINT-22, WP-02 and G-07a, Bundle 2 reconciliation, the MIG-056 session gate, the MIG-057 index changes), called by baseline
-  helpers/                           reusable code only; nothing here asserts a requirement
-    env/                             the fail-closed environment: test-env-guard (preloaded), test-env-policy (the rules)
-    app/                             loading application TypeScript and sending a request through the real proxy
-    database/                        db-session (role and JWT claims for a check), pglite-api (the SQL adapter), v2-target (a fresh PGlite database with every migration)
-    ui/                              jsdom environment, the route-rendering harness, the recording canvas
-    fixtures/                        synthetic fixtures shared by suites (including a synthetic V1 snapshot writer)
-  local-auth/                        the real-Auth harness (npm run test:auth), kept whole; not part of npm test
-```
-
-| Where | What |
+| Folder | Covers |
 | --- | --- |
-| `db/baseline.test.mjs` | **One** test: applies the 38 migrations (MIG-055 to MIG-057 are unapplied, unpinned candidates) to PGlite and runs ~1,757 database checks (RLS, grants, triggers, upgrade fingerprints). It imports the modules under `db/features/` and `db/milestones/` and runs them inside itself |
-| `db/features/`, `db/milestones/` | Verification modules (they contain the checks), not helpers. Name = the feature, or the milestone that introduced the checks. Add checks for a new migration here and register the module in `baseline.test.mjs` |
-| `helpers/database/db-session.mjs` | The one place that switches a database role and sets the JWT claims for a check (`as`, `member`, `server`, `failure`). Every database module uses it; change it only with the database suite open |
-| `ui/route-*.test.mjs` | Client pages rendered in jsdom with a stubbed `fetch`, one file per feature: `route-states` (loading, empty and error states per route), `route-recap`, `route-shows-list`, `route-show-editing`, `route-settings`, `route-search-audit`, `route-refinements`. All use `helpers/ui/route-harness.mjs` (`mount`, module hooks, shared fixtures); add a test to the file for its feature |
-| `milestones/` | Suites named for the milestone that introduced them: route handlers against a PostgREST double, pure rules, source contracts. Keep their names: acceptance documents cite them |
-| `infrastructure/` | Safety nets for the environment (`test-env-guard`), migrations (`migration-integrity`), CI (`ci-workflow`), the test adapter (`pglite-api-isolation`), the Supabase and Blob guards, and the cron path through the proxy (`backfill-boundary`) |
-| `local-auth/` | The real-Auth harness (`localreg.mjs`, `config.toml`, its own README); one coherent subsystem, run by `npm run test:auth`. `import-claim.mjs` is a separate, manual PostgreSQL 17 check of the V1 importer with real Auth, a claim and the achievement reconciliation (see `scripts/lib/v1-import/README.md`); `import-session-loss.mjs` ends the importer's real PostgreSQL 17 backend at each interruption point (before insertion, after insertion, during verification, before COMMIT, while COMMIT is processed, acknowledgement lost, during the post-commit check, a COMMIT the server really rejects, a second importer of the same plan, and the real command's exit codes) and needs the protected V1 snapshot. Both need a running throwaway stack with an allowlisted container name (`supabase_db_st-p9-import` or `supabase_db_st-p9-integration`) and are not part of `npm test` |
+| `achievements/` | Catalogue, eligibility, achieved dates, historical reconciliation, secret badge revocation |
+| `administration/` | Navigation, page conventions, audit log, invitations, Bulk Import, Artist, Group, Show and Venue Management, the release catalog, integrations and diagnostics, timestamps |
+| `appearance/` | Colour themes, the appearance cookie, RSVP status colours |
+| `apple-music/` | The client, artist links and matching, release matching, worker, management and card |
+| `artists/` | The identity guard (no silent duplicates), Spotify linking |
+| `auth/` | Session kinds, the session cookie, recovery boundaries, the proxy's gates |
+| `community/` | Members, RSVPs, identities and profiles, the introduction |
+| `import/` | The V1 historical import on a synthetic snapshot |
+| `music/` | Release credits, an artist's recent releases |
+| `recap/` | Recap calculations, stories and artwork |
+| `shows-and-attendance/` | Home, attendance, expenses, tickets, series and calendar, the My Shows card, show artwork and export |
+| `ui/` | Pages rendered in jsdom (`route-*`), search, navigation, metadata, install, focus and gestures |
+| `demo/` | The public demo: engine, sessions, query conformance |
+| `infrastructure/` | Safety nets: environment, Supabase and Blob guards, migrations, CI, test selection, image and cron boundaries |
+| `db/` | `baseline.test.mjs` is **one** test that applies every migration to PGlite and runs about 1,800 checks; the checks of each feature are in `db/features/` and called from it. Add the checks of a new migration there |
+| `helpers/` | Shared code that asserts no requirement: `env/` (the preloaded guard), `app/` (loading TypeScript, stubs for a feature's clients), `database/` (roles, members, the SQL adapter), `ui/` (jsdom, the route harness), `fixtures/` |
+| `local-auth/` | The real-Auth harness (`npm run test:auth`, its own README), not part of `npm test`. `import-claim.mjs` and `import-session-loss.mjs` are separate manual PostgreSQL 17 checks of the V1 importer (`scripts/lib/v1-import/README.md`) |
 
-Counts are not additive: `npm test` reports ~1,166 tests, of which **one** is the database script when run through `npm test` (its ~1,784 checks); `npm run test:auth` is a
-separate 141 checks (including the recovery-session lifecycle LR-90 to LR-105). Each test file is its own process, so a new file costs about 2 to 5 s of loading; prefer adding to the
-file for the feature unless it is already hard to navigate. A test that opens a PGlite must close it, and a test must not
-leave a long timer running, or the process stays alive after the last test.
+Each test file is its own process and costs 2 to 5 s of loading, so add to the file of the behaviour unless it is hard to
+navigate. `helpers/database/db-session.mjs` is the one place that switches a database role and sets the JWT claims for a check.
+Importing a `helpers/app/*-stubs.mjs` file registers module hooks, so load the application modules under test after it. A test that
+opens a PGlite must close it, and must not leave a long timer running, or the process stays alive after the last test.
 
-### Where did a file go?
+### Where did a test go?
 
-Files kept their names. Before WP-01 every suite sat directly in `tests/` and every helper in `tests/helpers/`; find a
-file by name with `git log --follow -- tests/<new path>`, or from this table.
-
-| Formerly | Now |
-| --- | --- |
-| `tests/achievements.test.mjs` | `tests/achievements/` |
-| `tests/audit-log`, `show-import`, `show-import-paste` `.test.mjs` | `tests/administration/` |
-| `tests/identities-profiles`, `introduction`, `member-routes` `.test.mjs` | `tests/community/` |
-| `tests/backfill-boundary`, `blob-store-guard`, `ci-workflow`, `migration-integrity`, `pglite-api-isolation`, `supabase-guard`, `test-env-guard` `.test.mjs` | `tests/infrastructure/` |
-| `tests/maint15-achievements`, `maint15-app`, `maint18`, `maint19`, `maint20`, `maint21`, `maint21-integration`, `maint22`, `maint22-ui-refinements`, `maintenance-checkpoint`, `ux-corrections` `.test.mjs` | `tests/milestones/` |
-| `tests/recap`, `recap-artwork` `.test.mjs` | `tests/recap/` |
-| `tests/artwork`, `attendance-finance`, `attendance-selection`, `home-dashboard`, `series-calendar`, `tickets` `.test.mjs` | `tests/shows-and-attendance/` |
-| `tests/dev-kit-access`, `focus-indicator`, `global-search`, `route-*` `.test.mjs` | `tests/ui/` |
-| `tests/helpers/test-env-guard`, `test-env-policy` | `tests/helpers/env/` |
-| `tests/helpers/app-boundary`, `load-app-typescript`, `tsx-loader` | `tests/helpers/app/` |
-| `tests/helpers/db-session`, `pglite-api` | `tests/helpers/database/` |
-| `tests/helpers/canvas-recorder`, `jsdom-env`, `route-harness` | `tests/helpers/ui/` |
-| `tests/helpers/artwork-fixtures` | `tests/helpers/fixtures/` |
-| `tests/helpers/attendance-application`, `attendance-database`, `audit-log`, `badge-permissions`, `badge-redesign`, `identity-diagnostics`, `introduction-database`, `search-database`, `show-import-database`, `show-import-enrichment-database` | `tests/db/features/` |
-| `tests/helpers/maint15-database`, `maint18-database`, `maint19-database`, `maint20-database`, `maint21-database`, `maint22-database` | `tests/db/milestones/` |
-| `tests/db/baseline.test.mjs`, `tests/local-auth/*` | unchanged |
-
-Older documents and comments in application code and applied migrations still cite the former paths; read them through
-this table. Applied migration files and application source were not edited for this move.
+Suites used to be named after the milestone that introduced them. They were reorganized by feature from commit `5a69de4`, with no
+test removed and every body kept. To read an original, use `git show 5a69de4:tests/milestones/<file>`; to find a test now, search
+for its title, which changed only by losing a label such as `MAINT-20` or `20B`. Maintainers keep a file and case crosswalk with the
+private project records; a later move, split, merge or removal of a test is added to it in the same change.
 
 ## Safety rules the suite enforces
 
@@ -135,8 +117,9 @@ cron secret; the project guard accepts a local address outside Vercel. The build
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on pushes and pull requests for `show-tracker-v2`: job `verify` (types, lint, tests,
-migration integrity, artwork, build with placeholders) and job `real-auth` (Supabase CLI 3.5.0, `npm run test:auth`).
+`.github/workflows/ci.yml` runs on pushes to `main` and pull requests into it: job `verify` (types, lint, tests,
+migration integrity, artwork, build with placeholders) and job `real-auth` (Supabase CLI 3.5.0, `npm run test:auth`). Both are
+required checks and currently run everything on every change.
 The Types step is `npm run typecheck`, the same command as above, with no extra environment.
 Read-only permissions, no repository secrets, pinned actions, no hosted address (checked by
 `tests/infrastructure/ci-workflow.test.mjs`). It does not deploy. The existing release workflow is unchanged.
@@ -148,12 +131,6 @@ Read-only permissions, no repository secrets, pinned actions, no hosted address 
 3. `npm run test:auth` when a migration, a privilege, registration or Auth code changed (and always before cutover).
 4. Migration changes: a new file only, never an edit; hash added to the integrity manifest in the change that records it
    as applied.
-
-## Proposed deployment gate (not yet in force)
-
-Proposal for the owner to adopt after the first green CI run: both CI jobs green on the commit to be deployed, and a
-named person confirms the pre-deployment list above. Making the jobs a required status check is a repository setting
-and is the owner's decision. Until then CI is advisory.
 
 ## After a deployment (smoke checks)
 
