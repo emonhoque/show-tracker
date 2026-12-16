@@ -12,7 +12,7 @@ export interface SecretAwardRow {
 
 export interface SecretAwardCount { awards: number; members: number }
 
-/** secret_illenium_award → secret_merch_illenium_award (private.secret_twin_key). */
+/** secret_example_award → secret_merch_example_award (private.secret_twin_key). */
 export const secretTwinKey = (key: string) => `secret_merch_${key.slice('secret_'.length)}`
 
 /** Award and distinct-holder counts per definition key, from the award rows of every secret key. */
