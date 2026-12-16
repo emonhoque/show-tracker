@@ -46,6 +46,9 @@ export async function storeArtistReleases(
 /** A tracked artist is read from Spotify at most once in this window, however many members ask (FT-0151, DR-134). */
 export const REFRESH_COOLDOWN_SECONDS = 10 * 60
 
+/** A list of ids travels in the request address, so a claim over many artists is made in batches of this size. */
+const CLAIM_BATCH = 100
+
 export interface RefreshClaimArtist {
   id: string
   last_checked: string | null
@@ -77,20 +80,29 @@ export async function claimRefresh<T extends RefreshClaimArtist>(
   const due = artists.filter((artist) => refreshWaitSeconds(artist, now.getTime()) === 0)
   if (due.length === 0) return { claimed: [], stamp, error: null }
 
-  // Everything past the cooldown in one statement, so a second request finds nothing left to take.
-  let stale = db.from('artists').update({ last_checked: stamp }).eq('is_active', true)
-    .or(`last_checked.is.null,last_checked.lt.${cutoff}`)
-  if (artists.length === 1) stale = stale.eq('id', artists[0].id)
-  const { data, error } = await stale.select('id')
-  if (error) return { claimed: [], stamp, error }
-  const taken = new Set((data ?? []).map((row: { id: string }) => row.id))
+  const taken = new Set<string>()
+  // A claim that fails part way gives back what it had taken: nothing will refresh those artists.
+  const fail = async (error: { message: string }) => {
+    for (const artist of due) if (taken.has(artist.id)) await releaseClaim(db, artist, stamp)
+    return { claimed: [] as T[], stamp, error }
+  }
+
+  // Only the artists handed in, and of those only the ones past the cooldown: an artist outside this request is never
+  // stamped, because nothing here would read it. One statement per batch, so a second request finds nothing to take.
+  for (let start = 0; start < due.length; start += CLAIM_BATCH) {
+    const ids = due.slice(start, start + CLAIM_BATCH).map((artist) => artist.id)
+    const { data, error } = await db.from('artists').update({ last_checked: stamp }).eq('is_active', true)
+      .or(`last_checked.is.null,last_checked.lt.${cutoff}`).in('id', ids).select('id')
+    if (error) return fail(error)
+    for (const row of (data ?? []) as { id: string }[]) taken.add(row.id)
+  }
 
   // A just-added artist is inside the window by its insert default; compare and set, one by one.
   for (const artist of due) {
     if (taken.has(artist.id) || artist.last_checked === null || artist.last_checked !== artist.created_at) continue
     const { data: row, error: claimError } = await db.from('artists').update({ last_checked: stamp })
       .eq('id', artist.id).eq('last_checked', artist.last_checked).select('id')
-    if (claimError) return { claimed: [], stamp, error: claimError }
+    if (claimError) return fail(claimError)
     if (row && row.length > 0) taken.add(artist.id)
   }
   return { claimed: due.filter((artist) => taken.has(artist.id)), stamp, error: null }

@@ -37,11 +37,15 @@ let client
 
 // Statements run one at a time, each atomic, so requests that overlap interleave between statements as they would live.
 let queue = Promise.resolve()
+// `rowLimit` stands for the service's own cap on the rows one read returns.
+let rowLimit = Infinity
 const databaseFetch = (input, init = {}) => {
   const task = queue.then(async () => {
+    const url = new URL(String(input))
+    if ((init.method ?? 'GET') === 'GET' && Number(url.searchParams.get('limit') ?? Infinity) > rowLimit) url.searchParams.set('limit', String(rowLimit))
     const result = await engine.executeRest({
       method: (init.method ?? 'GET').toUpperCase(),
-      url: new URL(String(input)),
+      url,
       headers: new Headers(init.headers),
       body: init.body ? JSON.parse(init.body) : null,
       role: 'service_role',
@@ -103,6 +107,7 @@ beforeEach(async () => {
   journal = emptyJournal()
   asked = []
   failing = new Map()
+  rowLimit = Infinity
   globalThis.refreshGuardSession = { user: { id: 'fixture-member' } }
   // Every tracked artist starts an hour stale.
   const { error } = await client.from('artists').update({ last_checked: HOUR_AGO() }).eq('is_active', true)
@@ -139,6 +144,38 @@ test('a just-added artist is due although its insert default is inside the coold
   const [first, second] = await Promise.all([claimRefresh(client, artists), claimRefresh(client, artists)])
   const taken = [...first.claimed, ...second.claimed].filter((artist) => artist.id === added.data.id)
   assert.equal(taken.length, 1, 'taken once, by one of the two')
+})
+
+test('a claim takes only the artists it was given', async () => {
+  const artists = await tracked()
+  const before = await stamps()
+  const chosen = artists.slice(0, 3)
+  const claim = await claimRefresh(client, chosen)
+  assert.deepEqual(claim.claimed.map((artist) => artist.id), chosen.map((artist) => artist.id))
+  const after = await stamps()
+  for (const artist of artists) {
+    const taken = chosen.some((other) => other.id === artist.id)
+    assert.equal(after[artist.id] !== before[artist.id], taken, artist.artist_name)
+  }
+})
+
+test('a claim over more artists than one batch takes each of them', async () => {
+  const rows = Array.from({ length: 230 }, (_, index) => ({ artist_name: `Batch ${index}`, spotify_id: `B${String(index).padStart(21, '0')}`, is_active: true, last_checked: HOUR_AGO() }))
+  assert.equal((await client.from('artists').insert(rows)).error, null)
+  const artists = await tracked()
+  const claim = await claimRefresh(client, artists)
+  assert.equal(claim.error, null)
+  assert.equal(claim.claimed.length, artists.length)
+})
+
+test('a full refresh reaches the artists past the row limit of one read', async () => {
+  const count = (await tracked()).length
+  rowLimit = 3
+  assert.ok(count > rowLimit, 'the fixture tracks more artists than one read returns')
+  const response = await post()
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).totalArtists, count)
+  assert.equal(new Set(asked).size, count)
 })
 
 test('releasing a claim restores the earlier check time and never overwrites a newer one', async () => {
