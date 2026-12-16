@@ -11,6 +11,12 @@ All notable changes to Show Tracker will be documented in this file.
 
 ### Fixed
 - **Accented city names** — A show's city can now contain accented letters, such as Montréal or São Paulo.
+- **Back returns you to your place** — Home and the calendar keep their scroll position, and artist, venue, group and Music pages also keep opened rows, the selected tab and searches.
+- **Festivals are described by day** — A festival now says which days you are going to or attended, and its ticket figure shows the days a ticket covers. Ticket records and attendance counts are unchanged.
+- **Small screens** — Long words and narrow spending rows stay inside the screen, and the generated share image is shown whole in the preview.
+- **Easier tapping** — Row menus, tabs and segmented controls have full-size touch targets, and Delete is set apart from the other show actions.
+- **Posters on past shows** — A past show's poster can now be added or replaced from Edit Show.
+- **Screen readers** — Show cards are named by their show, and pickers announce their current value.
 - **Release refresh** — Each artist is read from Spotify at most once every 10 minutes, and two refreshes at the same moment no longer read the same artists twice. Pressing Refresh again sooner says when to try again. A refresh stops early when Spotify is limiting requests or keeps failing.
 
 ### Security
