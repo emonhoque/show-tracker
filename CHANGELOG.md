@@ -7,7 +7,7 @@ All notable changes to Show Tracker will be documented in this file.
 ## [Unreleased]
 
 ### Added
-- **Historical records follow a verified email** — In Open registration, records an administrator approved for an invitation now reach the account that verified the invited address, without using up the invitation, also when the address is confirmed some time after signing up. Administrators can preview, add and release a member's historical records from Settings → Registration → Members → Historical records, and each change appears in the Audit log. Needs database migration `20261216180000_historical_association.sql`.
+- **Historical records without using up an invitation** — In Open registration, records an administrator approved for an invitation now reach the account created with that invitation's link, or one that signs in only with Google or Discord at the invited address, also when the address is confirmed some time after signing up. Administrators can preview, add and release a member's historical records from Settings → Registration → Members → Historical records, and each change appears in the Audit log. Needs database migrations `20261216180000_historical_association.sql` and `20261216230000_identity_safeguards.sql`.
 - **Consolidating two accounts** — A database function moves the app data of one person's duplicate account into the account they keep, after a preview that shows counts only. The database operator runs it: there is no screen for it and no automatic undo, the duplicate account is not deleted, and members cannot link accounts themselves. Needs `20261216200000_account_consolidation.sql`.
 
 ### Changed
@@ -15,6 +15,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ### Fixed
 - **Email links survive mail scanners** — Opening a confirmation, password reset or email change link now shows a page with a button, and nothing happens until you press it, so a scanner or link preview no longer uses up the link.
+- **My Shows shows the venue's date and time** — A show's date and start time no longer change with the time zone of your phone or computer.
 - **Accented city names** — A show's city can now contain accented letters, such as Montréal or São Paulo.
 - **Back returns you to your place** — Home and the calendar keep their scroll position, and artist, venue, group and Music pages also keep opened rows, the selected tab and searches.
 - **Festivals are described by day** — A festival now says which days you are going to or attended, and its ticket figure shows the days a ticket covers. Ticket records and attendance counts are unchanged.
@@ -22,10 +23,12 @@ All notable changes to Show Tracker will be documented in this file.
 - **Easier tapping** — Row menus, tabs and segmented controls have full-size touch targets, and Delete is set apart from the other show actions.
 - **Posters on past shows** — A past show's poster can now be added or replaced from Edit Show.
 - **Screen readers** — Show cards are named by their show, and pickers announce their current value.
-- **Release refresh** — Each artist is read from Spotify at most once every 10 minutes, and two refreshes at the same moment no longer read the same artists twice. Pressing Refresh again sooner says when to try again. A refresh stops early when Spotify is limiting requests or keeps failing.
+- **Release refresh** — Each artist is read from Spotify at most once every 10 minutes, and two refreshes at the same moment no longer read the same artists twice. Pressing Refresh again sooner says when to try again. A refresh stops early when Spotify is limiting requests or keeps failing, and it now reaches every tracked artist when there are more than 1,000.
 
 ### Security
 - **RSVPs are saved only through the app's RSVP function** — A direct write to the database could skip the past-show rule and leave ticket details out of step. Needs database migration `20261216100000_rsvp_writes_through_function.sql`.
+- **Holding an address is no longer enough to receive its history** — Registering someone else's invited address and waiting for them to press Confirm, or moving an account to an invited address, attaches nothing. Needs `20261216230000_identity_safeguards.sql`.
+- **Removed, frozen and consolidated accounts** — Removing a member revokes the unused invitations for their address. A frozen account, and the duplicate left after a consolidation, lose access to app data at once instead of when their sign-in token expires.
 
 ### Removed
 - **Scheduled Spotify release check** — `GET /api/cron/check-releases` and the `Check Release Radar` workflow are gone. Refreshing releases from the app is unchanged. If you self-host and relied on a scheduler calling that address, it now returns 404: stop the schedule.
@@ -36,9 +39,9 @@ All notable changes to Show Tracker will be documented in this file.
 - Vercel builds automatically only for `main`, `demo-release` and `preview/**` branches (`vercel.json`).
 
 ### Upgrade notes
-- Apply `20261216100000`, `20261216180000` and `20261216200000`, in that order, before deploying, then deploy without delay. No new environment variable or configuration is needed, and the email templates do not change.
-- Version 2.0.4 keeps working on the migrated database, both before the deploy and after a rollback, with one exception: its Audit log page fails to open once the log holds a historical records or account consolidation entry. A rollback needs no database change.
-- The new rule for historical records applies as soon as `20261216180000` is applied, before the new build is deployed.
+- Apply `20261216100000`, `20261216180000`, `20261216200000` and `20261216230000`, in that order and in one sitting, before deploying, then deploy without delay. Do not stop after `20261216180000`: until `20261216230000` is applied, a confirmed address is enough to receive approved history. No new environment variable or configuration is needed, and the email templates do not change.
+- The previous build keeps working on the migrated database, both before the deploy and after a rollback, with one exception: its Audit log page fails to open once the log holds a historical records or account consolidation entry. No record is lost. Rolling back to the previous build with this release's `lib/audit.ts` and `components/audit/AuditEntry.tsx` avoids it. A rollback needs no database change.
+- The new rules for historical records apply as soon as the migrations are applied, before the new build is deployed. Until the new build is live, an Open-registration sign-up through an invitation link does not receive history automatically.
 
 ---
 
