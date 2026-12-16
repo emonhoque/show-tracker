@@ -27,6 +27,8 @@ const LAST = Object.values(lineages.lineages).filter((l) => l.kind === 'baseline
 const PINNED_INCREMENTAL = {
   // MIG-061 (B-122, DEC-466): applied to hosted development 2026-12-13 (A1, DEC-467) and V2 Production 2026-12-13 (A5, DEC-469).
   '20261213120000_invitation_email_delivery.sql': 'f92ee6e1a01b5638c45dde94c521218ff89c7aa4f4ac78875928dfd5097d1e88',
+  // MIG-062 (DR-175, DEC-579): final and accepted locally 2026-12-16; not yet applied to any hosted database.
+  '20261216100000_rsvp_writes_through_function.sql': '2d550f0589a71fd235fae0cf708ab0cc2d1951f52aa23b5908dadbe18b6ae9df',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
