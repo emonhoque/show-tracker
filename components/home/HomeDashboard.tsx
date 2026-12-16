@@ -1,3 +1,4 @@
+import { ReturnScroll } from '@/components/ReturnScroll'
 import { HomeInstallInvitation } from '@/components/install/HomeInstallInvitation'
 import { Suspense } from 'react'
 import type {
@@ -39,6 +40,7 @@ export function HomeDashboard({ displayName, today, plans, attendance, earnedBad
   const greetingName = firstName(displayName)
   return (
     <main id="main-content" tabIndex={-1} className="home-page">
+      <ReturnScroll pageKey="home" />
       <div className="home-grid">
         <div className="home-intro">
           <h1 className="home-greeting">{greetingName ? `Welcome back, ${greetingName}.` : 'Welcome back.'}</h1>

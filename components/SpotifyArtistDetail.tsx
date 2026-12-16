@@ -114,5 +114,5 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
     )
   }
 
-  return <><EntityPageFrame onRefresh={page.reload}>{content}</EntityPageFrame>{choiceDialog}</>
+  return <><EntityPageFrame memory={page.memory} onRefresh={page.reload}>{content}</EntityPageFrame>{choiceDialog}</>
 }

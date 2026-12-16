@@ -8,6 +8,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Layers, ListPlus, Pencil, Plus, Route, Tent, Trash2 } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { PageMemoryContext } from '@/lib/page-memory'
 import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { HistoryFilter, plural, ShowHistory, useMineFilter } from '@/components/detail/ShowHistory'
@@ -111,6 +113,8 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   const [deletingSeries, setDeletingSeries] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const memory = useReturnMemory(`series:${seriesId}`)
+  useReturnedScroll(memory, state.phase === 'ready')
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -346,7 +350,9 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
   return (
     <main id="main-content" tabIndex={-1} className="show-page">
       <DetailBackLink />
-      <div className="show-detail detail-flow">{content}</div>
+      <PageMemoryContext value={memory}>
+        <div className="show-detail detail-flow">{content}</div>
+      </PageMemoryContext>
       {dialogs}
       {management.dialogs}
       <PWAFeatures onRefresh={reload} />

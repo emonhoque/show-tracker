@@ -6,6 +6,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { DetailBackLink } from '@/components/DetailBackLink'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
+import { PageMemoryContext, type PageMemory } from '@/lib/page-memory'
 import { ShowHistory } from '@/components/detail/ShowHistory'
 import { FigureGroup, type Figure } from '@/components/ui/figure-group'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -51,6 +53,9 @@ export function useEntityPage<T extends { shows?: LoadedShow[] }>(url: string) {
   const router = useRouter()
   const [state, setState] = useState<PageState<T>>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  // Back returns to where the member was once the page's data is here again.
+  const memory = useReturnMemory(url)
+  useReturnedScroll(memory, state.phase === 'ready')
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -101,15 +106,22 @@ export function useEntityPage<T extends { shows?: LoadedShow[] }>(url: string) {
     const rsvps = await fetchShowRsvps(showId)
     if (rsvps) patchShow(showId, (show) => ({ ...show, rsvps }))
   }
-  return { state, reload, refresh, retry, setData, patchShow, refreshAttendance }
+  return { state, memory, reload, refresh, retry, setData, patchShow, refreshAttendance }
 }
 
 /** The page frame: Back to Shows, the content, and the shared show dialogs. */
-export function EntityPageFrame({ children, dialogs, onRefresh }: { children: ReactNode; dialogs?: ReactNode; onRefresh: () => void }) {
+export function EntityPageFrame({ children, dialogs, onRefresh, memory }: {
+  children: ReactNode
+  dialogs?: ReactNode
+  onRefresh: () => void
+  memory: PageMemory
+}) {
   return (
     <main id="main-content" tabIndex={-1} className="show-page">
       <DetailBackLink />
-      <div className="show-detail detail-flow">{children}</div>
+      <PageMemoryContext value={memory}>
+        <div className="show-detail detail-flow">{children}</div>
+      </PageMemoryContext>
       {dialogs}
       <PWAFeatures onRefresh={onRefresh} />
     </main>

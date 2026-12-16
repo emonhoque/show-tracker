@@ -5,8 +5,9 @@
 // Back instead of always going to Shows; and tells a list page whether the member came back to it with Back, so it can
 // put back what they were looking at. Everything stays in this tab's sessionStorage and holds paths only.
 
-import { useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
+import type { PageMemory } from '@/lib/page-memory'
 
 const ORIGINS_KEY = 'show-tracker-return-origins'
 const MAX_ORIGINS = 50
@@ -142,9 +143,35 @@ export const listState = {
   },
 }
 
-/** Scrolls back to a saved position once the list it belongs to has rendered (two frames, after layout). */
+/** How long a restore waits for the page to grow tall enough to hold the saved position. */
+const RESTORE_WAIT_MS = 2000
+const MEMBER_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'popstate'] as const
+
+/**
+ * Puts the page back at a saved position. What it belongs to may still be loading or streaming in, so this waits (at
+ * most two seconds) until the page is tall enough, then scrolls once; when it never is, it scrolls as far as it can.
+ * One scroll only, so a list that loads more near its end is never walked down. A touch, wheel, pointer or key from
+ * the member, or another Back, cancels it.
+ */
 export function restoreScroll(top: number) {
-  requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top, behavior: 'instant' })))
+  const started = performance.now()
+  let frame = 0
+  const stop = () => {
+    cancelAnimationFrame(frame)
+    for (const type of MEMBER_INPUT) window.removeEventListener(type, stop)
+  }
+  for (const type of MEMBER_INPUT) window.addEventListener(type, stop, { passive: true })
+  const attempt = () => {
+    const reachable = document.documentElement.scrollHeight - window.innerHeight
+    if (reachable < top && performance.now() - started < RESTORE_WAIT_MS) {
+      frame = requestAnimationFrame(attempt)
+      return
+    }
+    stop()
+    window.scrollTo({ top, behavior: 'instant' })
+  }
+  // Two frames first, so the content that has arrived is laid out.
+  frame = requestAnimationFrame(() => { frame = requestAnimationFrame(attempt) })
 }
 
 /**
@@ -165,4 +192,28 @@ export function useSaveOnLeave(key: string, snapshot: (scrollY: number) => unkno
       save()
     }
   }, [key, snapshot, enabled])
+}
+
+/**
+ * What this page remembered when the member left it, if they came back with Back, and an empty memory otherwise. The
+ * memory, with the scroll position, is saved again when the page is left. Pair it with `useReturnedScroll`.
+ */
+export function useReturnMemory(key: string): PageMemory {
+  const [memory] = useState<PageMemory>(() => new Map(Object.entries(
+    (typeof window === 'undefined' ? null : listState.take<Record<string, unknown>>(key, cameBackHere())) ?? {},
+  )))
+  const snapshot = useCallback((scrollY: number) => ({ ...Object.fromEntries(memory), scrollY }), [memory])
+  useSaveOnLeave(key, snapshot)
+  return memory
+}
+
+/** Puts a remembered scroll position back, once, when `ready` says the content is there. */
+export function useReturnedScroll(memory: PageMemory, ready = true) {
+  const [remembered] = useState(() => memory.get('scrollY'))
+  const pending = useRef(typeof remembered === 'number' ? remembered : null)
+  useEffect(() => {
+    if (!ready || pending.current === null) return
+    restoreScroll(pending.current)
+    pending.current = null
+  }, [ready])
 }

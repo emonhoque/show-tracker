@@ -121,5 +121,5 @@ export function VenueDetail({ venueId }: { venueId: string }) {
     )
   }
 
-  return <EntityPageFrame dialogs={dialogs} onRefresh={page.reload}>{content}</EntityPageFrame>
+  return <EntityPageFrame memory={page.memory} dialogs={dialogs} onRefresh={page.reload}>{content}</EntityPageFrame>
 }
