@@ -6,10 +6,17 @@ All notable changes to Show Tracker will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **Accented city names** — A show's city can now contain accented letters, such as Montréal or São Paulo.
+
+### Security
+- **RSVPs are saved only through the app's RSVP function** — A direct write to the database could skip the past-show rule and leave ticket details out of step. Needs database migration `20261216100000_rsvp_writes_through_function.sql`.
+
 ### Removed
 - **Scheduled Spotify release check** — `GET /api/cron/check-releases` and the `Check Release Radar` workflow are gone. Refreshing releases from the app is unchanged. If you self-host and relied on a scheduler calling that address, it now returns 404: stop the schedule.
 
 ### Technical
+- Local development can test photo uploads without the hosted file store: `node scripts/blob-standin.mjs -- npm run dev`.
 - Vercel builds automatically only for `main`, `demo-release` and `preview/**` branches (`vercel.json`).
 
 ---
