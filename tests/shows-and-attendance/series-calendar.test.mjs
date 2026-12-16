@@ -20,6 +20,8 @@ let handleRequest
 const client = createClient('http://localhost:54321', 'fixture-key', { global: { fetch: (url, init) => handleRequest(new URL(url), init) } })
 globalThis.seriesTestSession = { supabase: client, user: { id: me } }
 const stubs = {
+  // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+  '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.seriesTestSession',
   '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { throw Error("Unexpected admin client") }',
   '@/lib/discord': 'export const discordService = { sendNotificationAsync() {} }; export const ShowData = undefined',

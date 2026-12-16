@@ -116,6 +116,8 @@ const stubs = {
     if (t.who !== 'admin') return { ok: false, response: new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 }) }
     return { ok: true, userId: '${ADMIN}' }
   }`,
+  // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+  '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': `export async function getAuthenticatedUser() {
     const t = globalThis.w2
     return { user: t.who === 'anonymous' ? null : { id: t.who === 'admin' ? '${ADMIN}' : '${ME}' }, supabase: globalThis.w2UserClient() }

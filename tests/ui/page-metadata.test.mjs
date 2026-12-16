@@ -25,6 +25,8 @@ const require = createRequire(import.meta.url)
 // Next.js's own modules import `server-only`, which its bundler provides; Node gets Next.js's empty stand-in.
 const serverOnly = pathToFileURL(require.resolve('next/dist/compiled/server-only/empty.js')).href
 const stubs = {
+  // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+  '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.metadataSession',
   'next/navigation': `
     export const redirect = (path) => { throw Object.assign(new Error('redirect'), { redirectTo: path }) }

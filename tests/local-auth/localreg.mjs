@@ -2004,6 +2004,9 @@ rec('LR-121', 'removing a member revokes the open invitation for their address, 
 
 const froze = await histMember('f')
 const sawBefore = await seenShows(froze.token)
+// The probe getActiveMember() uses (SEC-041 (c)): a person's own profile, read through their own session.
+const ownProfile = async (id, token) => (await rest('/profiles?select=id&id=eq.' + id, { token })).json?.length ?? 0
+const probeBefore = await ownProfile(froze.id, froze.token)
 await auth('/admin/users/' + froze.id, { method: 'PUT', key: SEC, body: { ban_duration: '720h' } })
 const sawFrozen = await seenShows(froze.token)
 const frozenClaim = await rpc('claim_my_legacy_identities', {}, froze.token)
@@ -2013,9 +2016,14 @@ await auth('/admin/users/' + cDup.id, { method: 'PUT', key: SEC, body: { ban_dur
 const retiredSignIn = await signIn(cDupAuth, cPass)
 const retiredSees = await seenShows(retiredSignIn.token)
 const retiredWrite = await rpc('set_my_rsvp', { p_show_id: cShow, p_status: 'going' }, retiredSignIn.token)
+const probeFrozen = await ownProfile(froze.id, froze.token)
+const probeRetired = await ownProfile(cDup.id, retiredSignIn.token)
 rec('LR-122', 'a frozen account loses access at once with its unexpired token, and a consolidated duplicate stays without access even if it is unfrozen',
   sawBefore > 0 && sawFrozen === 0 && frozenClaim.json?.status === 'account_inactive' && retiredSignIn.status === 200 && retiredSees === 0 && retiredWrite.status >= 400,
   `before ${sawBefore}, frozen ${sawFrozen} (${frozenClaim.json?.status}, Auth /user ${frozenUser.status}); retired sign-in ${retiredSignIn.status}, sees ${retiredSees}, write ${retiredWrite.status}`)
+rec('LR-124', 'the profile read that guards the secret-key routes answers an active member and nobody else: not a frozen account, not an unfrozen consolidated duplicate',
+  probeBefore === 1 && probeFrozen === 0 && retiredSignIn.status === 200 && probeRetired === 0,
+  `member ${probeBefore}, frozen ${probeFrozen}, unfrozen duplicate ${probeRetired} (signed in ${retiredSignIn.status})`)
 
 // A second connection holds the row every claim has to update. Auth's confirmation must not wait for it beyond the bound.
 setModeRow('open')

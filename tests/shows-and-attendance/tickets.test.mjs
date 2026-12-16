@@ -111,6 +111,8 @@ const signedOut = () => { globalThis.routeTestSession = { supabase: client, user
 const signInAs = (id) => { globalThis.routeTestSession = { supabase: client, user: { id } } }
 
 const stubs = {
+  // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+  '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.routeTestSession',
   '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => {}',
   'server-only': '',

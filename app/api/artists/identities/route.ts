@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import {
   choiceRequiredBody, choiceRequiredStatus, createSpotifyIdentity, identityDecisionSchema, isAdministrator,
@@ -52,7 +53,7 @@ const identityCreateSchema = artistCreateSchema.extend({ decision: identityDecis
 
 export async function POST(request: NextRequest) {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
+    const { supabase, user } = await getActiveMember()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const parsed = identityCreateSchema.safeParse(await request.json().catch(() => null))
     if (!parsed.success) {

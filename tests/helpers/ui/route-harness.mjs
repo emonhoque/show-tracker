@@ -67,6 +67,8 @@ const stubs = {
   '@/lib/admin': 'export const requireAdmin = async () => globalThis.routeStatesAccess ?? ({ ok: true, userId: "fixture-admin" })',
   // The reset page reads the isolated recovery session, not the ordinary one (AUTH-D02).
   '@/lib/supabase/link-session': 'export const getRecoverySession = async () => ({ user: globalThis.routeStatesRecovery ?? null })',
+  // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+  '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': 'const supabase = { rpc: async (name, args) => globalThis.routeStatesRpc(name, args) }; export const getAuthenticatedUser = async () => ({ supabase, user: globalThis.routeStatesUser ?? null }); export const createSupabaseServerClient = async () => supabase',
 }
 

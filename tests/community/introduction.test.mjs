@@ -18,6 +18,8 @@ registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
       'server-only': '',
+      // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+      '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
       '@/lib/supabase/server': `export const getAuthenticatedUser = async () => globalThis.introSession
         export const createSupabaseServerClient = async () => globalThis.introServerClient`,
       '@/lib/dashboard/queries': 'export const fetchProfile = async (...args) => globalThis.introFetchProfile(...args)',

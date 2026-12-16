@@ -16,6 +16,8 @@ globalThis.uploadTest = { user: { id: '20000000-0000-4000-8000-000000000002' }, 
 registerHooks({
   resolve(specifier, context, next) {
     const stubbed = stubResolution({
+      // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+      '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
       '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => ({ user: globalThis.uploadTest.user })',
       '@vercel/blob': 'export const put = async (path, body, options) => globalThis.uploadTest.put(path, body, options)',
       'server-only': '',

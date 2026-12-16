@@ -18,7 +18,7 @@ let admin = true
 let answers
 globalThis.auditSession = {
   user: { id: PERSON },
-  supabase: { rpc: async (name, args) => { calls.push([name, args]); return answers[name] } },
+  supabase: { rpc: async (name, args) => { calls.push([name, args]); return answers[name] }, from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { id: PERSON }, error: null }) }) }) }) },
 }
 globalThis.auditAdmin = {
   from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: admin ? { user_id: PERSON } : null }) }) }) }),

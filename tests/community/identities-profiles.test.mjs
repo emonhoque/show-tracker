@@ -29,6 +29,8 @@ const client = createClient('http://localhost:54321', 'fixture-key', {
 })
 globalThis.identityTestSession = { supabase: client, user: { id: me } }
 const stubs = {
+  // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+  '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.identityTestSession',
   // E3: none of the identity, venue, username or profile routes may reach for the secret-key client.
   '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { if (globalThis.identityTestAdmin) return globalThis.identityTestAdmin; throw Error("Unexpected admin client") }',

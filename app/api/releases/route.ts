@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getActiveMember } from '@/lib/active-member.server'
 import { getArtistAlbums, isSpotifyConfigured } from '@/lib/spotify'
 import { uuidParam, parsePagination, parseReleaseWindow } from '@/lib/api-schemas'
 import { withReleaseCredits } from '@/lib/release-credits'
@@ -225,7 +226,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const { user } = await getAuthenticatedUser()
+    const { user } = await getActiveMember()
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }

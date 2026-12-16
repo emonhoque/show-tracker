@@ -733,7 +733,7 @@ test('source: the Recap route reads no expense, ticket or badge table and keeps 
   const source = readFileSync(new URL('app/api/recap/route.ts', root), 'utf8')
   assert.doesNotMatch(source, /show_costs|show_ticket|user_badges|merch_items|select\(\s*['"`]\*/)
   assert.match(source, /Cache-Control', 'private, no-store'/)
-  assert.match(source, /getAuthenticatedUser/)
+  assert.match(source, /getActiveMember/)
   assert.doesNotMatch(source, /createSupabaseAdminClient|lib\/db/)
 })
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
 // Stop tracking an artist (the Music page's former "Remove", DEC-137). The identity, its lineups, its stored releases
@@ -12,7 +12,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { user } = await getAuthenticatedUser()
+    const { user } = await getActiveMember()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const parsedId = uuidParam.safeParse((await params).id)

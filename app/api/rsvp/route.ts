@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getActiveMember } from '@/lib/active-member.server'
 import { isShowPast } from '@/lib/time'
 import { showYear } from '@/lib/show-calendar'
 import { validateRsvpStatus } from '@/lib/validation'
@@ -9,7 +9,7 @@ import { readJsonObject } from '@/lib/request-input'
 
 export async function POST(request: NextRequest) {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
+    const { supabase, user } = await getActiveMember()
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
