@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { registrationTabHref } from '@/lib/settings-sections'
 import { useActionState, useState, startTransition } from 'react'
-import { MoreHorizontal, Search, UserMinus } from 'lucide-react'
+import { History, MoreHorizontal, Search, UserMinus } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
@@ -18,12 +18,13 @@ import { matchesSearch } from '@/lib/search'
 import type { MemberPage } from './members.server'
 import { loadMembersForSearch } from './actions'
 import { RemoveMemberDialog, type RemovalTarget } from './RemoveMemberDialog'
+import { MemberHistoryDialog, type HistoryTarget } from './MemberHistoryDialog'
 import { formatAdminDate, formatAdminTimestamp } from '@/lib/admin-time'
 import '@/app/profile/invitations/admin/invitations-admin.css'
 
 // MAINT-19D: a compact member directory. The same fields as before (name, role, joined, last sign-in, sign-in methods,
-// email verification), read through the existing administrator-only RPC; no member administration is added. The RPC
-// returns no avatar, so members show the shared initials avatar. Search and the role filter read every page first.
+// email verification), read through the existing administrator-only RPC. Each other member has two actions: their
+// historical records and removal. The RPC returns no avatar, so members show the shared initials avatar. Search and the role filter read every page first.
 
 const providerLabels = { email: 'Email', google: 'Google', discord: 'Discord' }
 type Role = 'admin' | 'member'
@@ -48,6 +49,7 @@ export function RegistrationMembers({ list, page, pageSize }: {
   const router = useRouter()
   const { showToast } = useToast()
   const [removal, setRemoval] = useState<RemovalTarget | null>(null)
+  const [history, setHistory] = useState<HistoryTarget | null>(null)
   const [removedIds, setRemovedIds] = useState<ReadonlySet<string>>(new Set())
   const [query, setQuery] = useState('')
   const [roles, setRoles] = useState<ReadonlySet<Role>>(new Set())
@@ -162,6 +164,9 @@ export function RegistrationMembers({ list, page, pageSize }: {
                             </IconButton>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
+                            <DropdownMenuItem onSelect={() => setHistory({ id: member.id, display_name: member.display_name })}>
+                              <History aria-hidden="true" />Historical records…
+                            </DropdownMenuItem>
                             <DropdownMenuItem variant="destructive" onSelect={() => setRemoval({ id: member.id, display_name: member.display_name, username: member.username })}>
                               <UserMinus aria-hidden="true" />Remove member…
                             </DropdownMenuItem>
@@ -174,6 +179,7 @@ export function RegistrationMembers({ list, page, pageSize }: {
               </ul>
             </div>
           )}
+          <MemberHistoryDialog target={history} onClose={() => setHistory(null)} />
           <RemoveMemberDialog target={removal} onClose={() => setRemoval(null)} onRemoved={memberRemoved} onRefresh={() => router.refresh()} />
           {(currentPage > 1 || hasMore) && (
             <nav aria-label="Member pages" className="flex flex-wrap items-center gap-3">

@@ -194,6 +194,18 @@ test('audit wording: each event reads as one sentence', () => {
   assert.equal(audit.auditActorName(event([], { actor_kind: 'operator', actor_name: null })), 'Database operator')
 })
 
+test('audit wording: associating and releasing historical records reads plainly and never names the account', () => {
+  const history = (association, id = '1', label = 'Old Name') => change('member_history', { association, account: { to: 'f'.repeat(64) } }, { entity_id: id, entity_label: label })
+  const headline = (changes) => audit.auditHeadline(event(changes))
+  assert.deepEqual(headline([history({ to: 'administrator' })]),
+    { title: 'Associated the historical records of “Old Name” with a member', detail: '', kind: 'updated' })
+  assert.deepEqual(headline([history({ to: 'invitation' }), history({ to: 'invitation' }, '2', 'Other Name')]),
+    { title: 'Associated the historical records of “Old Name” and 1 more with a member', detail: 'Through an approved invitation', kind: 'updated' })
+  assert.equal(headline([history({ from: 'administrator' })]).title, 'Released the historical records of “Old Name” from a member')
+  assert.deepEqual(audit.auditFieldRows(history({ from: 'invitation' })).map(({ label, before, after }) => ({ label, before, after })),
+    [{ label: 'Historical records', before: { text: 'Associated through an invitation' }, after: null }])
+})
+
 test('audit wording: days follow Eastern time', () => {
   const days = audit.auditDays([
     event([], { id: 3, occurred_at: '2027-03-07T02:00:00Z' }),

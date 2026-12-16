@@ -15,11 +15,13 @@ export const AUDIT_RECORDS = [
   ['release', 'Releases'], ['release_matching', 'Apple Music matching'],
   // B-122 (MIG-061): a new signup link issued on an invitation. The address is masked and the link is never recorded.
   ['invitation', 'Invitations'],
+  // MIG-063: historical records associated with or released from a member. The account is recorded only as a hash.
+  ['member_history', 'Historical records'],
 ] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
 export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
-  | 'release' | 'release_matching' | 'invitation'
+  | 'release' | 'release_matching' | 'invitation' | 'member_history'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -59,7 +61,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
   from: day.optional(),
@@ -116,11 +118,12 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
   release: { apple_music_url: 'Apple Music link', apple_music_search: 'Automatic Apple Music search' },
   release_matching: { enabled: 'Automatic matching' },
   invitation: { token_issued_at: 'Signup link issued', expires_at: 'Link expires' },
+  member_history: { association: 'Historical records' },
 }
 const NOUN: Record<AuditEntityType, string> = {
   show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge',
   badge_backfill: 'badge backfill', show_import: 'bulk import', release: 'release', release_matching: 'Apple Music matching',
-  invitation: 'invitation',
+  invitation: 'invitation', member_history: 'historical identity',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
@@ -180,6 +183,14 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
         ...(count('posters') ? [`${plural(count('posters'), 'poster')} stored`] : [])].join(' · '),
       kind: 'created',
     }
+  }
+  const history = of('member_history')
+  if (history.length) {
+    const to = (history[0].changes.association as { to?: string }).to
+    const subject = `${quoted(history[0].entity_label)}${history.length > 1 ? ` and ${history.length - 1} more` : ''}`
+    return to === undefined
+      ? { title: `Released the historical records of ${subject} from a member`, detail: '', kind: 'updated' }
+      : { title: `Associated the historical records of ${subject} with a member`, detail: to === 'invitation' ? 'Through an approved invitation' : '', kind: 'updated' }
   }
   const shows = of('show')
   const lineups = of('lineup')
@@ -343,6 +354,7 @@ function fieldValue(field: string, value: unknown): AuditValue {
   if (field === 'type') return { text: SERIES_TYPE_LABELS[text as keyof typeof SERIES_TYPE_LABELS] ?? text }
   if (field === 'scope') return { text: text === 'year' ? 'Yearly' : text === 'lifetime' ? 'Lifetime' : text }
   if (field === 'archived_at' || field === 'revoked_at' || field === 'token_issued_at' || field === 'expires_at') return { text: formatAdminTimestamp(text, text) }
+  if (field === 'association') return { text: text === 'invitation' ? 'Associated through an invitation' : 'Associated by an administrator' }
   if (field === 'apple_music_search') return { text: text === 'off' ? "Don't search" : 'Automatic' }
   return { text }
 }

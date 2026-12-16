@@ -38,6 +38,7 @@ import { sessionGateChecks, sessionGateUpgradeChecks } from './features/session-
 import { performanceIndexChecks, performanceIndexUpgradeChecks } from './features/performance-indexes-database.mjs'
 import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/member-removal-database.mjs'
 import { invitationEmailChecks } from './features/invitation-email-database.mjs'
+import { historicalAssociationChecks } from './features/historical-association-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -194,8 +195,13 @@ await db.exec(`
 `)
 ok('unverified email cannot claim', (await q(`select private.apply_legacy_claims('${ALEX}') r`))[0].r.status === 'email_not_verified')
 await db.exec(`update auth.users set email_confirmed_at = now()`)
+// Confirming the address claims by itself (MIG-063); the counts are read back from the records.
+const claimed = (await q(`select (select count(*) from legacy_identities where user_id='${ALEX}')::int identities,
+  (select count(*) from rsvps where user_id='${ALEX}')::int rsvps, (select count(*) from show_costs where user_id='${ALEX}')::int show_costs,
+  (select count(*) from user_badges where user_id='${ALEX}')::int user_badges, (select count(*) from merch_items where user_id='${ALEX}')::int merch_items,
+  (select count(*) from user_artists where user_id='${ALEX}')::int user_artists`))[0]
+ok('claim attaches records', claimed.identities === 2 && claimed.rsvps === 2 && claimed.show_costs === 1 && claimed.user_badges === 1 && claimed.merch_items === 1 && claimed.user_artists === 1, JSON.stringify(claimed))
 const r1 = (await q(`select private.apply_legacy_claims('${ALEX}') r`))[0].r
-ok('claim attaches records', r1.identities_newly_claimed === 2 && r1.attached.rsvps === 2 && r1.attached.show_costs === 1 && r1.attached.user_badges === 1 && r1.attached.merch_items === 1 && r1.attached.user_artists === 1, JSON.stringify(r1))
 ok('duplicates left unattached, not deleted', r1.unattached_duplicates === 3, JSON.stringify(r1))
 const r2 = (await q(`select private.apply_legacy_claims('${ALEX}') r`))[0].r
 ok('claim retry is idempotent', r2.identities_newly_claimed === 0 && r2.attached.rsvps === 0, JSON.stringify(r2))
@@ -454,8 +460,8 @@ await q('update auth.users set email_confirmed_at = now() where id = $1', [legac
 await as('authenticated', legacyId, () => q('select public.claim_my_legacy_identities()'))
 const legacyAfterOpen = (await q(`select i.used_by, l.user_id from invitations i, legacy_identities l
   where i.email = $1 and l.legacy_name = 'Unclaimed Fixture'`, [legacyEmail]))[0]
-ok('open registration preserves mapped invitations and cannot take legacy ownership',
-  legacyAfterOpen.used_by === null && legacyAfterOpen.user_id === null)
+ok('open registration preserves the mapped invitation and associates its approved history with the verified address (DEC-071 superseded for this only, MIG-063)',
+  legacyAfterOpen.used_by === null && legacyAfterOpen.user_id === legacyId)
 
 // Simulate Auth's verified automatic linking and returning-user updates to
 // auth.identities. Supabase Auth owns account matching and the provider exchange.
@@ -2651,6 +2657,13 @@ await invitationEmail.exec(STUBS)
 for (const file of files) await invitationEmail.exec(readFileSync(join(dir, file), 'utf8'))
 await invitationEmailChecks(invitationEmail, ok)
 await invitationEmail.close()
+
+console.log('Historical identity association independent of registration (MIG-063)')
+const association = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await association.exec(STUBS)
+for (const file of files) await association.exec(readFileSync(join(dir, file), 'utf8'))
+await historicalAssociationChecks(association, ok)
+await association.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

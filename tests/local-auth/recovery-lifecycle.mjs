@@ -514,8 +514,9 @@ export async function recoveryLifecycle(ctx) {
   const legacyId = psql(`insert into public.legacy_identities (legacy_name) values ('Recovery Claim Fixture') returning id`).split('\n')[0]
   const legacyEmail = `recover-legacy-${rand()}@example.test`, legacyTok = 'tok-' + rand(12)
   const legacyInvitation = addInvitation(legacyEmail, legacyTok)
-  psql(`insert into public.invitation_legacy_identities (invitation_id, legacy_identity_id) values ('${legacyInvitation}', '${legacyId}')`)
   const legacy = await provision(legacyEmail, { token: legacyTok })
+  // Mapped after the address is confirmed: confirming claims by itself (MIG-063), and this checks the sign-in paths.
+  psql(`insert into public.invitation_legacy_identities (invitation_id, legacy_identity_id) values ('${legacyInvitation}', '${legacyId}')`)
   const markers = () => Number(one('select count(*) c from private.legacy_reconciliations').c)
   const markersBefore = markers()
   const wL = new Browser()

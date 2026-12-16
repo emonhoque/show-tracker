@@ -205,7 +205,10 @@ const ROUTINES = {
     'public.link_artist_spotify(uuid, text, text, text, text, jsonb)', 'public.list_artist_identity_decisions(text, integer)',
     'public.review_artist_identity_decision(uuid, text, text)',
     // Bundle 4 (MIG-059): the administrator's member removal. Both are SECURITY DEFINER, check private.is_admin() inside and refuse anyone else.
-    'public.admin_member_removal_preview(uuid)', 'public.admin_remove_member(uuid, text, text)'],
+    'public.admin_member_removal_preview(uuid)', 'public.admin_remove_member(uuid, text, text)',
+    // MIG-063: the administrator's historical association and release. Each is SECURITY DEFINER and checks private.is_admin() inside.
+    'public.admin_history_association_preview(uuid, uuid[])', 'public.admin_associate_history(uuid, uuid[], text, text)',
+    'public.admin_member_history(uuid)', 'public.admin_release_history(uuid, uuid, text)'],
   service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)',
@@ -224,7 +227,9 @@ const ROUTINES = {
     'public.pending_legacy_reconciliation(uuid)', 'public.mark_legacy_reconciled(uuid, uuid[])', 'public.archive_double_counted_badges(uuid, text, uuid[], jsonb)',
     // B-122 (MIG-061): invitation emails and link regeneration. Each is SECURITY DEFINER and requires an administrator as the audited actor.
     'public.invitation_email_state(integer)', 'public.claim_invitation_email(uuid, timestamp with time zone, integer, integer)',
-    'public.finish_invitation_email(bigint, text, text, text)', 'public.regenerate_invitation_link(uuid, text, integer)'],
+    'public.finish_invitation_email(bigint, text, text, text)', 'public.regenerate_invitation_link(uuid, text, integer)',
+    // MIG-063: applying a new mapping to an address that is already verified.
+    'public.admin_apply_invitation_claims(uuid)'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
@@ -362,7 +367,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.deployment_identity', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
+    JSON.stringify(['private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.deployment_identity', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -669,9 +674,10 @@ const emL = `legacy-${rand()}@example.test`, tokL = 'tok-' + rand(12)
 const invL = addInvitation(emL, tokL)
 psql(`insert into public.invitation_legacy_identities (invitation_id, legacy_identity_id) values ('${invL}', '${lgA}')`)
 const prL = await provision(emL, { token: tokL })
+const attachedL = one(`select user_id from public.legacy_identities where id = '${lgA}'`).user_id
 const claimL = await rpc('claim_my_legacy_identities', {}, prL.signIn?.token)
-rec('LR-12', 'legacy identity: an invited, verified member claims exactly the identity mapped to their invitation',
-  claimL.json?.identities_newly_claimed === 1 && one(`select user_id from public.legacy_identities where id = '${lgA}'`).user_id === userByEmail(emL).id, JSON.stringify(claimL.json).slice(0, 90))
+rec('LR-12', 'legacy identity: confirming the address of an invited member attaches exactly the identity mapped to their invitation, and claiming again attaches nothing',
+  attachedL === userByEmail(emL).id && claimL.json?.identities_newly_claimed === 0 && claimL.json?.identities_owned === 1, `attached ${attachedL === userByEmail(emL).id}; ${JSON.stringify(claimL.json).slice(0, 90)}`)
 
 // ---------------------------------------------------------------- admin and policy changes
 const emAdmin = `admin-${rand()}@example.test`, tokAdmin = 'tok-' + rand(12)
@@ -1467,9 +1473,11 @@ const openY = await provision(emY)
 const claimY = await rpc('claim_my_legacy_identities', {}, openY.signIn?.token)
 const iY = invitation(emY)
 rec('LR-25', 'Open: signing up with an address that holds an unused invitation does not consume it (preserved)', openY.signIn?.status === 200 && iY.used_at === null && iY.used_by === null, JSON.stringify(iY).slice(0, 80))
-rec('LR-26', 'legacy isolation: an Open member cannot claim the legacy identity mapped to a preserved invitation, and an unrelated Open member cannot either',
-  claimY.json?.identities_newly_claimed === 0 && one(`select user_id from public.legacy_identities where id = '${lgB}'`).user_id === null &&
-  (await rpc('claim_my_legacy_identities', {}, openMember.signIn.token)).json?.identities_newly_claimed === 0)
+const holderY = one(`select user_id from public.legacy_identities where id = '${lgB}'`).user_id
+const claimOther = await rpc('claim_my_legacy_identities', {}, openMember.signIn.token)
+rec('LR-26', 'legacy isolation: in Open the history mapped to a preserved invitation goes to the verified invited address only, and an unrelated Open member gets nothing',
+  holderY === userByEmail(emY).id && claimY.json?.identities_owned === 1 && claimOther.json?.identities_owned === 0 && iY.used_at === null && iY.used_by === null,
+  `holder is the invited address ${holderY === userByEmail(emY).id}; unrelated ${claimOther.json?.identities_owned}`)
 
 // ---------------------------------------------------------------- Closed and existing-member recovery
 const s1 = (await rpc('get_registration_settings', {}, T)).json
@@ -1819,6 +1827,91 @@ const badRace = raced2.filter((x) => /deadlock|40P01/i.test(x.claim.err + x.remo
   !(x.removal.code === 0 ? nothingLeft(x.state) : (/PT409|changed after the preview/.test(x.removal.err) && intact(x.state))))
 rec('LR-B4-12', 'claims and removals racing for the same accounts: every pair ends with the member either fully removed (nothing points at the account) or untouched with a stale refusal; no deadlock, no claim error',
   badRace.length === 0, `${raced2.filter((x) => x.removal.code === 0).length} removed, ${raced2.filter((x) => x.removal.code !== 0).length} refused as stale; ${badRace.map((x) => `${x.removal.code}/${x.claim.code} ${x.removal.err.slice(0, 40)}${x.claim.err.slice(0, 40)}`).join(' | ')}`)
+
+// ---------------------------------------------------------------- historical association (MIG-063), through the real API and Auth
+const histMember = async (label) => {
+  const email = `hist-${label}-${rand(3)}@example.test`, tok = 'tok-' + rand(8)
+  addInvitation(email, tok)
+  const pr = await provision(email, { token: tok })
+  const name = ('h' + label + rand(3)).toLowerCase()
+  await setName(pr.signIn.token, name)
+  return { id: pr.signIn.id, name, token: pr.signIn.token }
+}
+const histIdentity = (label) => {
+  const name = `History Fixture ${label} ${rand(2)}`
+  const id = psql(`insert into public.legacy_identities (legacy_name) values ('${name}') returning id`).split('\n')[0]
+  psql(`insert into public.show_costs (show_id, legacy_user_name, category, amount_minor) values ('${rmShow}', '${name}', '${costCategory}', 300)`)
+  return { id, name }
+}
+const holderOf = (identity) => rows(`select user_id from public.legacy_identities where id = '${identity.id}'`)[0].user_id
+const costsOf = (identity) => rows(`select user_id from public.show_costs where legacy_user_name = '${identity.name}'`).map((r) => r.user_id)
+
+const hA = await histMember('a'), hB = await histMember('b'), h1 = histIdentity('one')
+const histRefusals = []
+for (const [who, token] of [['member', hA.token], ['signed out', undefined]]) {
+  for (const [fn, body] of [['admin_history_association_preview', { p_user: hB.id, p_identity_ids: [h1.id] }], ['admin_associate_history', { p_user: hB.id, p_identity_ids: [h1.id], p_confirm: hB.name, p_digest: '0'.repeat(64) }],
+    ['admin_member_history', { p_user: hB.id }], ['admin_release_history', { p_user: hB.id, p_identity: h1.id, p_digest: '0'.repeat(64) }], ['admin_apply_invitation_claims', { p_invitation: h1.id }]]) {
+    const r = await rpc(fn, body, token)
+    if (r.status < 400) histRefusals.push(`${who} ${fn} ${r.status}`)
+  }
+}
+const histServerOnly = await rpc('admin_apply_invitation_claims', { p_invitation: h1.id }, T)
+rec('LR-110', 'historical association: members and signed-out callers can neither preview, associate, list nor release, and applying an approval is closed to every signed-in account',
+  histRefusals.length === 0 && histServerOnly.status >= 400 && holderOf(h1) === null, histRefusals.join(' | ') || `apply as administrator ${histServerOnly.status}`)
+
+const hPlan = await rpc('admin_history_association_preview', { p_user: hA.id, p_identity_ids: [h1.id] }, T)
+const hDone = await rpc('admin_associate_history', { p_user: hA.id, p_identity_ids: [h1.id], p_confirm: hA.name, p_digest: hPlan.json?.digest }, T)
+const attached = holderOf(h1) === hA.id && costsOf(h1).join() === hA.id
+const hList = await rpc('admin_member_history', { p_user: hA.id }, T)
+const histListed = hList.json?.identities?.find((i) => i.id === h1.id)
+const hReleased = await rpc('admin_release_history', { p_user: hA.id, p_identity: h1.id, p_digest: histListed?.digest }, T)
+rec('LR-111', 'an administrator associates a member through the Data API, sees the association and releases it again, leaving the records unclaimed',
+  hPlan.json?.status === 'ok' && hDone.json?.status === 'associated' && attached && histListed?.authority === 'administrator' && histListed?.blocker === null &&
+  hReleased.json?.status === 'released' && holderOf(h1) === null && costsOf(h1).join() === '',
+  `preview ${hPlan.status}, associate ${hDone.status}, release ${hReleased.status}`)
+
+const h2 = histIdentity('two')
+const histPlanFor = async (m) => (await rpc('admin_history_association_preview', { p_user: m.id, p_identity_ids: [h2.id] }, T)).json
+const histAssociateSql = (m, digest, identity, hold = 0) => asAdminSql(`select public.admin_associate_history('${m.id}', array['${identity.id}']::uuid[], '${m.name}', '${digest}')::text; ${hold ? `select pg_sleep(${hold});` : ''} commit;`)
+const histPlanA = await histPlanFor(hA), histPlanB = await histPlanFor(hB)
+const histFirstRun = session(histAssociateSql(hA, histPlanA.digest, h2, 2.5))
+await pause(700)
+const histSecondRun = await session(histAssociateSql(hB, histPlanB.digest, h2))
+const histFirst = await histFirstRun
+rec('LR-112', 'two associations of one identity to different members at the same moment: one succeeds, the other is refused and attaches nothing; no deadlock',
+  histFirst.code === 0 && histSecondRun.code !== 0 && /cannot be associated|changed after the preview/.test(histSecondRun.err) && !/deadlock/i.test(histFirst.err + histSecondRun.err) &&
+  holderOf(h2) === hA.id && costsOf(h2).join() === hA.id, `${histFirst.code}/${histSecondRun.code} ${histSecondRun.err.slice(0, 90)}`)
+
+const hC = await histMember('c'), h3 = histIdentity('three')
+const histRemovalPlan = previewOf(hC.id)
+const histPlanC = (await rpc('admin_history_association_preview', { p_user: hC.id, p_identity_ids: [h3.id] }, T)).json
+const histAssociating = session(histAssociateSql(hC, histPlanC.digest, h3, 2.5))
+await pause(700)
+const histRemoving = await session(removeSql(hC, histRemovalPlan.digest))
+const histAssociated = await histAssociating
+rec('LR-113', 'a removal that meets an association of the same member waits for it and is refused as out of date; nothing is left half done',
+  histAssociated.code === 0 && histRemoving.code !== 0 && /changed after the preview/.test(histRemoving.err) && !/deadlock/i.test(histAssociated.err + histRemoving.err) && holderOf(h3) === hC.id,
+  `${histAssociated.code}/${histRemoving.code} ${histRemoving.err.slice(0, 90)}`)
+
+// Auth's own confirmation must go through even when the claim cannot run at that moment.
+const busyEmail = `hist-busy-${rand(3)}@example.test`, busyTok = 'tok-' + rand(8), busyPass = password(), h4 = histIdentity('four')
+const busyInvitation = addInvitation(busyEmail, busyTok)
+psql(`insert into public.invitation_legacy_identities (invitation_id, legacy_identity_id) values ('${busyInvitation}', '${h4.id}')`)
+await clearMail()
+await signup(busyEmail, busyPass, busyTok)
+const busyId = userByEmail(busyEmail).id
+const busyLink = (await mailLink(busyEmail)).link
+const histHolding = session(`begin; select pg_advisory_xact_lock(hashtextextended('legacy_claim:${busyId}', 0)); select pg_sleep(4); commit;`)
+await pause(900)
+await follow(busyLink)
+const confirmedWhileBusy = userByEmail(busyEmail).email_confirmed_at !== null
+const heldDuring = holderOf(h4)
+await histHolding
+const busySession = await signIn(busyEmail, busyPass)
+const histLater = await rpc('claim_my_legacy_identities', {}, busySession.token)
+rec('LR-114', 'confirming an address succeeds while the claim lock is busy, attaches nothing then, and the next claim attaches the history',
+  confirmedWhileBusy && heldDuring === null && histLater.json?.identities_newly_claimed === 1 && holderOf(h4) === busyId,
+  `confirmed ${confirmedWhileBusy}, held during ${heldDuring}, later ${histLater.json?.identities_newly_claimed}`)
 
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)

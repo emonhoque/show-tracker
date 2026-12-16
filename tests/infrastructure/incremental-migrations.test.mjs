@@ -29,6 +29,8 @@ const PINNED_INCREMENTAL = {
   '20261213120000_invitation_email_delivery.sql': 'f92ee6e1a01b5638c45dde94c521218ff89c7aa4f4ac78875928dfd5097d1e88',
   // MIG-062 (DR-175, DEC-579): final and accepted locally 2026-12-16; not yet applied to any hosted database.
   '20261216100000_rsvp_writes_through_function.sql': '2d550f0589a71fd235fae0cf708ab0cc2d1951f52aa23b5908dadbe18b6ae9df',
+  // MIG-063 (FT-0020, DR-352, DEC-526): final and accepted locally 2026-12-16; not yet applied to any hosted database.
+  '20261216180000_historical_association.sql': 'e79a93af897e236e0b2dff03aa825aae7339676a4e24fd7386a97a006eead356',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
