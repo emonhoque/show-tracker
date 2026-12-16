@@ -367,7 +367,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.deployment_identity', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
+    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -1912,6 +1912,45 @@ const histLater = await rpc('claim_my_legacy_identities', {}, busySession.token)
 rec('LR-114', 'confirming an address succeeds while the claim lock is busy, attaches nothing then, and the next claim attaches the history',
   confirmedWhileBusy && heldDuring === null && histLater.json?.identities_newly_claimed === 1 && holderOf(h4) === busyId,
   `confirmed ${confirmedWhileBusy}, held during ${heldDuring}, later ${histLater.json?.identities_newly_claimed}`)
+
+// ---------------------------------------------------------------- account consolidation (MIG-064), on the real Auth schema
+const cKept = await histMember('k'), cDup = await histMember('x')
+const cDupAuth = one(`select email from auth.users where id = '${cDup.id}'`).email
+const cShow = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Consolidation Fixture Show', now() + interval '40 days', 'V', '20:00') returning id`).split('\n')[0]
+await rpc('set_my_rsvp', { p_show_id: cShow, p_status: 'going' }, cDup.token)
+psql(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ('${cShow}', '${cDup.id}', '${costCategory}', 500)`)
+const cPreview = () => JSON.parse(psql(`select private.preview_consolidation('${cKept.id}', '${cDup.id}')::text`))
+const cBefore = cPreview()
+// A password the fixture knows, so that the frozen account's sign-in can be tried.
+const cPass = password()
+await auth('/admin/users/' + cDup.id, { method: 'PUT', key: SEC, body: { password: cPass } })
+const cSession = await signIn(cDupAuth, cPass)
+const cBan = await auth('/admin/users/' + cDup.id, { method: 'PUT', key: SEC, body: { ban_duration: '720h' } })
+const cRefresh = await auth('/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: cSession.json?.refresh_token } })
+const cSignIn = await signIn(cDupAuth, cPass)
+const cRecent = cPreview()
+psql(`update auth.sessions set created_at = now() - interval '2 hours', updated_at = now() - interval '2 hours', refreshed_at = (now() - interval '2 hours') at time zone 'UTC' where user_id = '${cDup.id}'`)
+const cReady = cPreview()
+rec('LR-115', 'consolidation: the duplicate must be frozen, a frozen account can neither sign in nor refresh, and recent sessions must have run out',
+  cBefore.blocked === 'secondary_not_frozen' && cSession.status === 200 && cBan.status === 200 && cRefresh.status >= 400 && cSignIn.status >= 400 && cRecent.blocked === 'recent_session' && cReady.blocked === null,
+  `${cBefore.blocked}; ban ${cBan.status}, refresh ${cRefresh.status}, sign-in ${cSignIn.status}; ${cRecent.blocked}; ${cReady.blocked}`)
+
+// The kept member writes while the consolidation holds its locks: the write waits, then both stand; no deadlock.
+const cShow2 = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Consolidation Fixture Show Two', now() + interval '41 days', 'V', '20:00') returning id`).split('\n')[0]
+const cRun = session(`begin; select private.consolidate_accounts('${cKept.id}', '${cDup.id}', '${adminId}', 'signed_in_to_both', '${cReady.digest}', '${cReady.confirm_with}')::text; select pg_sleep(2.5); commit;`)
+await pause(700)
+const cStarted = Date.now()
+const cWrite = await rpc('set_my_rsvp', { p_show_id: cShow2, p_status: 'maybe' }, cKept.token)
+const cWaited = Date.now() - cStarted
+const cDone = await cRun
+const cHeld = rows(`select (select count(*)::int from public.rsvps where user_id = '${cKept.id}') rsvps, (select count(*)::int from public.show_costs where user_id = '${cKept.id}') costs,
+  (select count(*)::int from public.rsvps where user_id = '${cDup.id}') + (select count(*)::int from public.show_costs where user_id = '${cDup.id}') left_behind`)[0]
+rec('LR-116', 'a consolidation moves the data on the real schema while the kept member keeps using the app: their write waits and then stands, with no deadlock',
+  cDone.code === 0 && cWrite.status === 200 && cWaited > 1000 && cHeld.rsvps === 2 && cHeld.costs === 1 && cHeld.left_behind === 0,
+  `${cDone.code} ${cDone.err.slice(0, 120)}, write ${cWrite.status} after ${cWaited} ms, ${JSON.stringify(cHeld)}`)
+const cApi = await rest('/rpc/preview_consolidation', { method: 'POST', body: { p_canonical: cKept.id, p_secondary: cDup.id }, token: T })
+const cApiKey = await rest('/rpc/consolidate_accounts', { method: 'POST', body: {}, key: SEC })
+rec('LR-117', 'consolidation is not reachable through the Data API, by an administrator or with the server key', cApi.status === 404 && cApiKey.status === 404, `${cApi.status}/${cApiKey.status}`)
 
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)

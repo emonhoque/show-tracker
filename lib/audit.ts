@@ -17,11 +17,13 @@ export const AUDIT_RECORDS = [
   ['invitation', 'Invitations'],
   // MIG-063: historical records associated with or released from a member. The account is recorded only as a hash.
   ['member_history', 'Historical records'],
+  // MIG-064: an operator's consolidation of two accounts of one person. Neither account is named.
+  ['account_consolidation', 'Account consolidations'],
 ] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
 export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
-  | 'release' | 'release_matching' | 'invitation' | 'member_history'
+  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -61,7 +63,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
   from: day.optional(),
@@ -119,11 +121,13 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
   release_matching: { enabled: 'Automatic matching' },
   invitation: { token_issued_at: 'Signup link issued', expires_at: 'Link expires' },
   member_history: { association: 'Historical records' },
+  account_consolidation: { basis: 'Common ownership verified by' },
 }
 const NOUN: Record<AuditEntityType, string> = {
   show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge',
   badge_backfill: 'badge backfill', show_import: 'bulk import', release: 'release', release_matching: 'Apple Music matching',
   invitation: 'invitation', member_history: 'historical identity',
+  account_consolidation: 'account consolidation',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
@@ -192,6 +196,7 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
       ? { title: `Released the historical records of ${subject} from a member`, detail: '', kind: 'updated' }
       : { title: `Associated the historical records of ${subject} with a member`, detail: to === 'invitation' ? 'Through an approved invitation' : '', kind: 'updated' }
   }
+  if (of('account_consolidation').length) return { title: 'Consolidated two accounts belonging to one member', detail: '', kind: 'updated' }
   const shows = of('show')
   const lineups = of('lineup')
   const records = new Set(event.changes.map(recordKey))
@@ -355,6 +360,7 @@ function fieldValue(field: string, value: unknown): AuditValue {
   if (field === 'scope') return { text: text === 'year' ? 'Yearly' : text === 'lifetime' ? 'Lifetime' : text }
   if (field === 'archived_at' || field === 'revoked_at' || field === 'token_issued_at' || field === 'expires_at') return { text: formatAdminTimestamp(text, text) }
   if (field === 'association') return { text: text === 'invitation' ? 'Associated through an invitation' : 'Associated by an administrator' }
+  if (field === 'basis') return { text: text === 'signed_in_to_both' ? 'Signing in to both accounts' : 'A request from both addresses' }
   if (field === 'apple_music_search') return { text: text === 'off' ? "Don't search" : 'Automatic' }
   return { text }
 }

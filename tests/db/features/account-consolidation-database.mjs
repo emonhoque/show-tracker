@@ -1,0 +1,251 @@
+import { createHash } from 'node:crypto'
+import { dbSession } from '../../helpers/database/db-session.mjs'
+// MIG-064 (FT-0021, DR-353): an operator consolidates a duplicate account into the kept one. Preview, refusals, the conflict
+// rules, reconciliation, recovery evidence, audit and privileges. Synthetic data only. PGlite is one session: real concurrent
+// sessions and Auth's handling of a frozen account are covered by `npm run test:auth`.
+
+const id = (n) => `64000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const ADMIN = id(0xad), KEPT = id(1), DUP = id(2), OTHER = id(3)
+const sha = (s) => createHash('sha256').update(s).digest('hex')
+const PHOTO = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/duplicate.webp'
+
+export async function accountConsolidationChecks(db, ok) {
+  const { q, one, member, failure } = dbSession(db, { headers: true })
+  const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, e.stack ?? e.message) } }
+
+  // What the hosted auth schema has and the stubs lack.
+  await db.exec(`alter table auth.users add column if not exists banned_until timestamptz;
+    create table if not exists auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users (id) on delete cascade,
+      created_at timestamptz default now(), updated_at timestamptz default now(), refreshed_at timestamp);`)
+
+  await db.query("update private.registration_policy set mode = 'open'")
+  const register = (user, name) => db.query(
+    `insert into auth.users (id, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data) values ($1, $2, now(), '{"provider":"email"}', $3)`,
+    [user, `${name.toLowerCase().replace(/ /g, '.')}@example.test`, JSON.stringify({ display_name: name })])
+  await register(ADMIN, 'Ada Admin')
+  await db.query('insert into public.app_admins (user_id) values ($1)', [ADMIN])
+  await register(KEPT, 'Kay Kept')
+  await register(DUP, 'Dee Duplicate')
+  await register(OTHER, 'Otto Other')
+  for (const [user, username] of [[KEPT, 'kept_name'], [DUP, 'dup_name']]) {
+    await member(user, () => one('select public.set_my_username($1)', [username]))
+  }
+  await db.query("update public.profiles set bio = 'Kept biography' where id = $1", [KEPT])
+  await db.query("update public.profiles set bio = 'Duplicate biography', avatar_url = $2 where id = $1", [DUP, PHOTO])
+
+  const show = async (title, days) => (await one(`insert into public.shows (title, date_time, venue, time_local) values ($1, now() + make_interval(days => $2), 'Venue', '20:00') returning id`, [title, days])).id
+  const [newerDup, newerKept, tie, onlyDup, goneDup] = [await show('Newer duplicate', 10), await show('Newer kept', 11), await show('Tie', 12), await show('Only duplicate', 13), await show('Duplicate says no', 14)]
+  const rsvp = (user, showId, status, age, name = null) => db.query(
+    `insert into public.rsvps (show_id, user_id, status, updated_at, name) values ($1, $2, $3, date_trunc('day', now()) - make_interval(days => $4), $5)`, [showId, user, status, age, name])
+  await rsvp(KEPT, newerDup, 'maybe', 5); await rsvp(DUP, newerDup, 'going', 1)
+  await rsvp(KEPT, newerKept, 'going', 1); await rsvp(DUP, newerKept, 'maybe', 5, 'Old Dee')
+  await rsvp(KEPT, tie, 'going', 3); await rsvp(DUP, tie, 'maybe', 3)
+  await rsvp(DUP, onlyDup, 'going', 2)
+  await rsvp(KEPT, goneDup, 'going', 9); await rsvp(DUP, goneDup, 'not_going', 1)
+
+  const ticket = async (user, showId, status, provider, age) => {
+    if (status) await db.query('insert into public.show_ticket_status (show_id, user_id, status) values ($1, $2, $3)', [showId, user, status])
+    await db.query(`insert into public.show_ticket_private (show_id, user_id, question_state, provider_override, updated_at) values ($1, $2, 'answered', $3, now() - make_interval(days => $4))`, [showId, user, provider, age])
+  }
+  await ticket(KEPT, newerDup, 'not_yet', 'axs', 1); await ticket(DUP, newerDup, 'secured', 'dice', 9)
+  await ticket(KEPT, newerKept, 'secured', 'tixr', 9); await ticket(DUP, newerKept, 'not_yet', 'posh', 1)
+  await ticket(KEPT, goneDup, 'secured', 'eventim', 9)
+  await ticket(DUP, onlyDup, 'secured', 'seetickets', 2)
+
+  const artist = async (name, spotify) => (await one('insert into public.artists (artist_name, spotify_id) values ($1, $2) returning id', [name, spotify])).id
+  const [shared, extra] = [await artist('Shared Artist', 'spSharedAAAAAAAAAAAAAA'), await artist('Extra Artist', 'spExtraAAAAAAAAAAAAAAA')]
+  await db.query(`insert into public.user_artists (user_id, artist_id, added_at) values ($1, $2, now() - interval '1 day'), ($3, $2, now() - interval '50 days'), ($3, $4, now())`, [KEPT, shared, DUP, extra])
+  await db.query(`insert into public.user_badges (user_id, badge_key, unlocked_at) values ($1, 'first_show', now() - interval '1 day'), ($2, 'first_show', now() - interval '40 days'), ($2, 'ten_shows', now())`, [KEPT, DUP])
+
+  // Attendance choices: both chose on the show the duplicate wins and on the one the kept account wins; one only on the duplicate.
+  const lineup = async (showId) => (await one(`insert into public.show_lineup (show_id, slot, billed_name) values ($1, 1, 'Opener') returning id`, [showId])).id
+  const choose = async (user, showId, entry) => {
+    await db.query('insert into public.show_attendance_selections (user_id, show_id, reviewed_revision) values ($1, $2, $3)', [user, showId, user === KEPT ? 1 : 2])
+    if (entry) await db.query('insert into public.show_attendance_entries (user_id, show_id, entry_id) values ($1, $2, $3)', [user, showId, entry])
+  }
+  const entries = { newerDup: await lineup(newerDup), newerKept: await lineup(newerKept), onlyDup: await lineup(onlyDup) }
+  await choose(KEPT, newerDup, null); await choose(DUP, newerDup, entries.newerDup)
+  await choose(KEPT, newerKept, entries.newerKept); await choose(DUP, newerKept, null)
+  await choose(DUP, onlyDup, entries.onlyDup)
+
+  const cost = (user, showId, amount, note) => db.query(`insert into public.show_costs (show_id, user_id, category, amount_minor, note) values ($1, $2, 'ticket', $3, $4)`, [showId, user, amount, note])
+  await cost(KEPT, newerDup, 7777, 'row one'); await cost(DUP, newerDup, 7777, 'row one'); await cost(DUP, newerDup, 8888, 'another')
+  const item = (await one(`insert into public.merch_items (user_id, artist_name, name, purchase_price_minor) values ($1, 'Shared Artist', 'Hoodie', 6500) returning id`, [DUP])).id
+  await db.query(`insert into public.merch_item_images (merch_item_id, image_url) values ($1, 'https://example.test/hoodie.webp')`, [item])
+  const identity = (await one(`insert into public.legacy_identities (legacy_name, user_id, claimed_at) values ('Old Dee', $1, now()) returning id`, [DUP])).id
+  await db.query('insert into private.legacy_reconciliations (user_id, legacy_identity_id) values ($1, $2)', [DUP, identity])
+  await db.query(`insert into auth.sessions (user_id) values ($1)`, [DUP])
+
+  const preview = async (kept = KEPT, dup = DUP, photo = false, bio = false) =>
+    (await one('select private.preview_consolidation($1, $2, $3, $4) r', [kept, dup, photo, bio])).r
+  const run = (over = {}) => {
+    const a = { kept: KEPT, dup: DUP, admin: ADMIN, basis: 'signed_in_to_both', confirm: 'keep kept_name retire dup_name', photo: true, bio: false, ...over }
+    return db.query('select private.consolidate_accounts($1, $2, $3, $4, $5, $6, $7, $8) r', [a.kept, a.dup, a.admin, a.basis, a.digest, a.confirm, a.photo, a.bio]).then((r) => r.rows[0].r)
+  }
+  const rows = async (user) => one(`select
+      (select count(*) from public.rsvps where user_id = $1)::int rsvps, (select count(*) from public.show_costs where user_id = $1)::int costs,
+      (select count(*) from public.merch_items where user_id = $1)::int merch, (select count(*) from public.user_badges where user_id = $1)::int badges,
+      (select count(*) from public.user_artists where user_id = $1)::int artists, (select count(*) from public.show_ticket_status where user_id = $1)::int tickets,
+      (select count(*) from public.show_ticket_private where user_id = $1)::int details, (select count(*) from public.show_attendance_selections where user_id = $1)::int choices,
+      (select count(*) from public.legacy_identities where user_id = $1)::int identities`, [user])
+  const everything = async () => JSON.stringify([await rows(KEPT), await rows(DUP), await q('select id, user_id, status, name from public.rsvps order by id'),
+    await q('select id, username, bio, avatar_url from public.profiles order by id'), (await one('select count(*)::int n from private.account_consolidations')).n])
+
+  await step('MIG-064: nothing about consolidation is reachable through the API: no role may run the functions or read the tables', async () => {
+    const open = await q(`select r.rolname, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace cross join pg_roles r
+      where n.nspname = 'private' and p.proname in ('consolidation_fingerprint', 'consolidation_plan', 'preview_consolidation', 'consolidate_accounts')
+        and r.rolname in ('anon', 'authenticated', 'service_role') and has_function_privilege(r.oid, p.oid, 'execute')`)
+    const tables = await q(`select r.rolname, t.name from (values ('private.account_consolidations'), ('private.consolidation_archive')) t(name)
+      cross join pg_roles r where r.rolname in ('anon', 'authenticated', 'service_role') and has_table_privilege(r.oid, t.name, 'select,insert,update,delete')`)
+    const denied = await failure(() => member(ADMIN, () => one('select private.preview_consolidation($1, $2)', [KEPT, DUP])))
+    return (open.length === 0 && tables.length === 0 && denied?.code === '42501') || JSON.stringify({ open, tables, denied: denied?.code })
+  })
+
+  await step('MIG-064: a preview refuses the same account twice, an administrator as the duplicate, an unfrozen duplicate and a recent session', async () => {
+    const same = await preview(KEPT, KEPT)
+    const admin = await preview(KEPT, ADMIN)
+    const unfrozen = await preview()
+    await db.query("update auth.users set banned_until = now() + interval '30 days' where id = $1", [DUP])
+    const fresh = await preview()
+    await db.query("update auth.sessions set created_at = now() - interval '2 hours', updated_at = now() - interval '2 hours', refreshed_at = (now() - interval '2 hours') at time zone 'UTC' where user_id = $1", [DUP])
+    const ready = await preview()
+    await db.query('update auth.users set email_confirmed_at = null where id = $1', [OTHER])
+    const unverified = await preview(KEPT, OTHER)
+    return (same.status === 'same_account' && admin.blocked === 'secondary_is_administrator' && unfrozen.blocked === 'secondary_not_frozen'
+      && fresh.blocked === 'recent_session' && ready.blocked === null && unverified.blocked === 'email_not_verified') || JSON.stringify({ same, admin, unfrozen, fresh, ready, unverified })
+  })
+
+  await step('MIG-064: the preview gives counts and the conflicts, and no amount, note or ticket detail', async () => {
+    const p = await preview(KEPT, DUP, true)
+    // The digest is random hexadecimal and would match a short number by chance.
+    const text = JSON.stringify({ ...p, digest: undefined })
+    const counted = p.rsvps.both_answered === 4 && p.rsvps.secondary_wins === 2 && p.tickets.both === 2 && p.expenses.secondary === 2 && p.expenses.possible_duplicates === 1
+      && p.merchandise.images === 1 && p.artists.both === 1 && p.achievements.both === 1 && p.historical_identities === 1 && p.usernames_retired === 1
+      && p.offer.photo === true && p.offer.bio === false && p.confirm_with === 'keep kept_name retire dup_name'
+    const leaked = ['7777', '8888', '6500', 'row one', 'another', 'dice', 'seetickets', 'Hoodie', 'biography'].filter((value) => text.includes(value))
+    return (counted && leaked.length === 0 && /^[0-9a-f]{64}$/.test(p.digest)) || JSON.stringify({ p, leaked })
+  })
+
+  await step('MIG-064: a biography or photo can only be taken over where the kept account has none', async () => {
+    const bio = await preview(KEPT, DUP, false, true)
+    return bio.blocked === 'nothing_to_adopt' || JSON.stringify(bio)
+  })
+
+  await step('MIG-064: it is refused without a named administrator, a stated ownership check, a current preview and the typed confirmation, and changes nothing', async () => {
+    const before = await everything()
+    const { digest } = await preview(KEPT, DUP, true)
+    const codes = []
+    for (const over of [{ admin: null }, { admin: KEPT }, { admin: OTHER }, { basis: 'same_name' }, { digest: '0'.repeat(64) }, { confirm: 'keep dup_name retire kept_name' }]) {
+      codes.push((await failure(() => run({ digest, ...over })))?.code)
+    }
+    await db.query(`update public.rsvps set status = 'maybe' where user_id = $1 and show_id = $2`, [KEPT, newerKept])
+    codes.push((await failure(() => run({ digest })))?.code)
+    await db.query(`update public.rsvps set status = 'going' where user_id = $1 and show_id = $2`, [KEPT, newerKept])
+    return (codes.join() === '42501,42501,42501,22023,PT409,22023,PT409' && (await everything()) === before) || codes.join()
+  })
+
+  await step('MIG-064: a failure part way through leaves both accounts exactly as they were', async () => {
+    const before = await everything()
+    await db.exec(`create function private.interrupt_consolidation() returns trigger language plpgsql as $$ begin raise exception 'interrupted'; end; $$;
+      create trigger interrupt_consolidation before update on public.merch_items for each row execute function private.interrupt_consolidation();`)
+    const { digest } = await preview(KEPT, DUP, true)
+    const stopped = await failure(() => run({ digest }))
+    await db.exec('drop trigger interrupt_consolidation on public.merch_items; drop function private.interrupt_consolidation();')
+    const archived = (await one('select count(*)::int n from private.consolidation_archive')).n
+    return (/interrupted/.test(stopped?.message) && (await everything()) === before && archived === 0) || JSON.stringify({ stopped: stopped?.message, archived })
+  })
+
+  const auditBefore = JSON.stringify(await q('select id, actor_kind, actor_id, actor_name from private.audit_events order by id'))
+  let done
+  await step('MIG-064: consolidating moves everything to the kept account and leaves the duplicate holding nothing', async () => {
+    const { digest } = await preview(KEPT, DUP, true)
+    done = await run({ digest })
+    const kept = await rows(KEPT), dup = await rows(DUP)
+    return (done.status === 'consolidated' && Object.values(dup).every((n) => n === 0) && kept.rsvps === 5 && kept.costs === 3 && kept.merch === 1
+      && kept.badges === 2 && kept.artists === 2 && kept.identities === 1) || JSON.stringify({ done, kept, dup })
+  })
+
+  const answer = (showId) => one('select status, name from public.rsvps where user_id = $1 and show_id = $2', [KEPT, showId])
+  await step('MIG-064: the most recently updated answer wins, the kept account on a tie; a losing historical answer stays as history', async () => {
+    const got = [(await answer(newerDup)).status, (await answer(newerKept)).status, (await answer(tie)).status, (await answer(onlyDup)).status, (await answer(goneDup)).status]
+    const history = await one(`select user_id, status from public.rsvps where name = 'Old Dee'`)
+    return (got.join() === 'going,going,going,going,not_going' && history.user_id === null && history.status === 'maybe') || JSON.stringify({ got, history })
+  })
+
+  await step('MIG-064: secured beats not yet with its details; a winning Not going clears the ticket status and reopens the question', async () => {
+    const ticketOf = async (showId) => one(`select (select status from public.show_ticket_status where user_id = $1 and show_id = $2) status, provider_override provider, question_state state
+      from public.show_ticket_private where user_id = $1 and show_id = $2`, [KEPT, showId])
+    const [a, b, c, d] = [await ticketOf(newerDup), await ticketOf(newerKept), await ticketOf(goneDup), await ticketOf(onlyDup)]
+    return (a.status === 'secured' && a.provider === 'dice' && b.status === 'secured' && b.provider === 'tixr' && c.status === null && c.state === 'reopened' && c.provider === 'eventim'
+      && d.status === 'secured' && d.provider === 'seetickets') || JSON.stringify({ a, b, c, d })
+  })
+
+  await step('MIG-064: attendance choices follow the winning answer, and a choice made on one side only is kept', async () => {
+    const choice = async (showId) => one(`select s.reviewed_revision revision, (select count(*)::int from public.show_attendance_entries e where e.user_id = s.user_id and e.show_id = s.show_id) entries
+      from public.show_attendance_selections s where s.user_id = $1 and s.show_id = $2`, [KEPT, showId])
+    const [a, b, c] = [await choice(newerDup), await choice(newerKept), await choice(onlyDup)]
+    return (a.revision === 2 && a.entries === 1 && b.revision === 1 && b.entries === 1 && c.revision === 2 && c.entries === 1) || JSON.stringify({ a, b, c })
+  })
+
+  await step('MIG-064: every expense and piece of merchandise is kept with its images, and a likely double entry is noted rather than removed', async () => {
+    const amounts = (await q('select amount_minor from public.show_costs where user_id = $1 order by 1', [KEPT])).map((r) => r.amount_minor)
+    const images = (await one('select count(*)::int n from public.merch_item_images i join public.merch_items m on m.id = i.merch_item_id where m.user_id = $1', [KEPT])).n
+    const noted = (await one(`select count(*)::int n from private.consolidation_archive where reason = 'possible_duplicate'`)).n
+    return (amounts.join() === '7777,7777,8888' && images === 1 && noted === 1) || JSON.stringify({ amounts, images, noted })
+  })
+
+  await step('MIG-064: followed artists and awards are unioned with the earlier date; reconciliation is set to run again', async () => {
+    const follow = await one(`select added_at < now() - interval '40 days' earlier from public.user_artists where user_id = $1 and artist_id = $2`, [KEPT, shared])
+    const badge = await one(`select unlocked_at < now() - interval '30 days' earlier from public.user_badges where user_id = $1 and badge_key = 'first_show'`, [KEPT])
+    const pending = (await one('select public.pending_legacy_reconciliation($1) r', [KEPT])).r
+    return (follow.earlier && badge.earlier && pending.length === 1) || JSON.stringify({ follow, badge, pending })
+  })
+
+  await step('MIG-064: the kept profile wins, the photo moves off the duplicate, and the retired username cannot be taken again', async () => {
+    const kept = await one('select username, display_name, bio, avatar_url from public.profiles where id = $1', [KEPT])
+    const dup = await one('select username, avatar_url from public.profiles where id = $1', [DUP])
+    const retired = await one(`select user_id, retired_at is not null retired from public.member_usernames where username = 'dup_name'`)
+    const taken = await failure(() => member(OTHER, () => one(`select public.set_my_username('dup_name')`)))
+    return (kept.username === 'kept_name' && kept.display_name === 'Kay Kept' && kept.bio === 'Kept biography' && kept.avatar_url === PHOTO
+      && dup.username === null && dup.avatar_url === null && retired.user_id === null && retired.retired && taken !== null) || JSON.stringify({ kept, dup, retired, taken: taken?.code })
+  })
+
+  await step('MIG-064: what lost is kept privately as whole rows, tied to the kept account', async () => {
+    const lost = await q(`select source, count(*)::int n from private.consolidation_archive where reason = 'superseded' group by source order by source`)
+    const record = await one('select canonical_user_id, secondary_sha256, performed_by, ownership_basis from private.account_consolidations')
+    return (record.canonical_user_id === KEPT && record.secondary_sha256 === sha(DUP) && record.performed_by === ADMIN && record.ownership_basis === 'signed_in_to_both'
+      && lost.map((r) => `${r.source}:${r.n}`).join() === 'profiles:1,rsvps:4,show_attendance_selections:2,show_ticket_private:2,show_ticket_status:3,user_artists:1,user_badges:1') || JSON.stringify({ lost, record })
+  })
+
+  await step('MIG-064: the consolidation is its own audit event by the administrator, naming neither account; earlier events are untouched', async () => {
+    const event = await one(`select e.actor_id, e.actor_kind, c.entity_label, c.changes, c::text raw from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_type = 'account_consolidation'`)
+    const earlier = JSON.stringify(await q('select id, actor_kind, actor_id, actor_name from private.audit_events order by id'))
+    return (event.actor_id === ADMIN && event.actor_kind === 'member' && !event.raw.includes(KEPT) && !event.raw.includes(DUP) && !/Dee|Kay/.test(event.raw)
+      && earlier.startsWith(auditBefore.slice(0, -1))) || JSON.stringify(event)
+  })
+
+  await step('MIG-064: running it again reports what was done and changes nothing', async () => {
+    const before = await everything()
+    const again = await run({ digest: '0'.repeat(64), confirm: '' })
+    const p = await preview()
+    return (again.status === 'already_consolidated' && again.consolidation_id === done.consolidation_id && p.status === 'already_consolidated' && (await everything()) === before) || JSON.stringify(again)
+  })
+
+  await step('MIG-064: the emptied duplicate can then be removed, and removing the kept account later removes its recovery copies with it', async () => {
+    const remove = async (user) => {
+      const plan = (await one('select private.member_removal_plan($1) p', [user])).p
+      const digest = (await one('select private.member_removal_digest($1) d', [JSON.stringify(plan)])).d
+      await db.exec('begin')
+      await db.query('select private.remove_member_data($1, $2, $3, $4)', [user, ADMIN, plan.confirm_with, digest])
+      await db.query(`select set_config('show_tracker.member_removal', $1, true)`, [user])
+      await db.query('delete from auth.users where id = $1', [user])
+      await db.exec('commit')
+    }
+    const before = await rows(KEPT)
+    await remove(DUP)
+    const intact = JSON.stringify(await rows(KEPT)) === JSON.stringify(before)
+    await remove(KEPT)
+    const left = await one('select (select count(*) from private.account_consolidations)::int records, (select count(*) from private.consolidation_archive)::int copies')
+    return (intact && left.records === 0 && left.copies === 0) || JSON.stringify({ intact, left })
+  })
+}

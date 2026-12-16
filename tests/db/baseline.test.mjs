@@ -39,6 +39,7 @@ import { performanceIndexChecks, performanceIndexUpgradeChecks } from './feature
 import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/member-removal-database.mjs'
 import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { historicalAssociationChecks } from './features/historical-association-database.mjs'
+import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -2664,6 +2665,13 @@ await association.exec(STUBS)
 for (const file of files) await association.exec(readFileSync(join(dir, file), 'utf8'))
 await historicalAssociationChecks(association, ok)
 await association.close()
+
+console.log('Administrator consolidation of duplicate accounts (MIG-064)')
+const consolidation = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await consolidation.exec(STUBS)
+for (const file of files) await consolidation.exec(readFileSync(join(dir, file), 'utf8'))
+await accountConsolidationChecks(consolidation, ok)
+await consolidation.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
