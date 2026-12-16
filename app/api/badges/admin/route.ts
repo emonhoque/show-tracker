@@ -58,7 +58,7 @@ interface DefinitionRow {
 /** The administrator's view: `locked` once the badge has ever been awarded (artist and unlock type fixed). */
 const present = ({ first_awarded_at, ...row }: DefinitionRow) => ({ ...row, locked: first_awarded_at !== null })
 
-/** "Illenium Award" → "secret_illenium_award". */
+/** "Example Artist Award" → "secret_example_artist_award". */
 const secretKeyFor = (name: string) => `secret_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`
 
 /** Lifecycle refusals from the database trigger, in words an administrator can act on. */
