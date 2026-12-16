@@ -1388,6 +1388,8 @@ const auditHook = registerHooks({ resolve(specifier, context, next) {
   return stubResolution({
     'server-only': '',
     '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.localAuditSession',
+    // Not the membership probe (LR-124 covers that): the stand-in keeps the real helper out of the module cache, where it would stay bound to this stub for the later sections.
+    '@/lib/active-member.server': 'export const getActiveMember = async () => globalThis.localAuditSession',
     // isDemoMode: the local stack is never Demo Mode (TD-01b), as the real guard reports for these variables.
     './project-guard': `export const getSupabaseServerEnv = () => ({ url: ${JSON.stringify(API)}, secretKey: globalThis.localAuditKey }); export const isDemoMode = () => false`,
   }, specifier) ?? next(specifier === 'next/server' ? 'next/server.js' : specifier, context)
