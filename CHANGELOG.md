@@ -4,7 +4,9 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [Unreleased]
+## [2.0.5] - 2026-12-16
+
+Historical records follow a member whether or not registration is open, two accounts belonging to one person can be consolidated by the database operator, and several security, performance and interface problems found in testing are fixed. This release needs four database migrations, applied before the deploy (see Upgrade notes).
 
 ### Added
 - **Historical records without using up an invitation** — In Open registration, records an administrator approved for an invitation now reach the account created with that invitation's link, or one that signs in only with Google or Discord at the invited address, also when the address is confirmed some time after signing up. Administrators can preview, add and release a member's historical records from Settings → Registration → Members → Historical records, and each change appears in the Audit log. Needs database migrations `20261216180000_historical_association.sql` and `20261216230000_identity_safeguards.sql`.
@@ -20,6 +22,7 @@ All notable changes to Show Tracker will be documented in this file.
 - **Back returns you to your place** — Home and the calendar keep their scroll position, and artist, venue, group and Music pages also keep opened rows, the selected tab and searches.
 - **Festivals are described by day** — A festival now says which days you are going to or attended, and its ticket figure shows the days a ticket covers. Ticket records and attendance counts are unchanged.
 - **Small screens** — Long words and narrow spending rows stay inside the screen, and the generated share image is shown whole in the preview.
+- **Ticket buttons open the app on a phone** — On a phone or tablet, the button for a secured ticket opens the Ticketmaster or DICE app instead of a web page where the provider's app can take the link (Ticketmaster from its home address with the app-launch parameter, DICE from its link address). Computers keep the account pages. Eventbrite already opened its app; AXS, TicketWeb and Universe stay websites. Tested on one iPhone with the apps installed; see Known limitations.
 - **Easier tapping** — Row menus, tabs and segmented controls have full-size touch targets, and Delete is set apart from the other show actions.
 - **Posters on past shows** — A past show's poster can now be added or replaced from Edit Show.
 - **Screen readers** — Show cards are named by their show, and pickers announce their current value.
@@ -37,11 +40,21 @@ All notable changes to Show Tracker will be documented in this file.
 - A new database migration refuses to apply if it would store a function with Windows line endings (`supabase/migration-guard.sql`).
 - Local development can test photo uploads without the hosted file store: `node scripts/blob-standin.mjs -- npm run dev`.
 - Vercel builds automatically only for `main`, `demo-release` and `preview/**` branches (`vercel.json`).
+- Server code creates its service-role Supabase clients when they are needed instead of keeping one for the life of the process, and every actions file and request-schema module is classed high risk for test selection.
+- The package and lockfile version is 2.0.5; the demo's sign-in page shows it.
 
 ### Upgrade notes
 - Apply `20261216100000`, `20261216180000`, `20261216200000` and `20261216230000`, in that order and in one sitting, before deploying, then deploy without delay. Do not stop after `20261216180000`: until `20261216230000` is applied, a confirmed address is enough to receive approved history. No new environment variable or configuration is needed, and the email templates do not change.
 - The previous build keeps working on the migrated database, both before the deploy and after a rollback, with one exception: its Audit log page fails to open once the log holds a historical records or account consolidation entry. No record is lost. Rolling back to the previous build with this release's `lib/audit.ts` and `components/audit/AuditEntry.tsx` avoids it. A rollback needs no database change.
 - The new rules for historical records apply as soon as the migrations are applied, before the new build is deployed. Until the new build is live, an Open-registration sign-up through an invitation link does not receive history automatically.
+
+### Known limitations and checks still owed
+Shipped as described above. Not shipped, and not yet verified:
+- **Not shipped:** a screen for consolidating accounts (the database operator runs it; no automatic undo); opening a ticket in the external browser; opening the AXS, TicketWeb or Universe apps; any V2.1 feature.
+- **Tested locally only, with synthetic data:** historical records, account consolidation (including a frozen account and a recent session being refused), the RSVP function, email links, uploads through a local stand-in for the file store. They have not run against the hosted database or the real file store.
+- **Checks deferred until this release is deployed from `main`:** production performance and navigation responsiveness, Music release-list performance and the refresh cooldown, the Prism animation's performance, and Firefox and Safari compatibility.
+- **Device checks owed:** Android and iPad, and the behaviour of the ticket buttons when the provider's app is not installed (a DICE link then goes to the App Store page on an iPhone), have not been tried on a device; the iPhone VoiceOver check has not been done.
+- **Known residual risks:** a consolidated duplicate that is later unfrozen can sign in again, and a few server routes that check only the sign-in accept it, so duplicates stay frozen; the consolidation archive has no retention period; a sign-up's invitation token stays in the account's identity record (older than this release, low risk).
 
 ---
 
