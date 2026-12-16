@@ -6,11 +6,14 @@ import { cn } from "@/lib/utils"
 
 /** Shared look of a segmented group; also used by the Tabs primitive. */
 export const segmentedListClasses =
-  "focus-inset inline-flex h-[var(--control-height)] w-fit items-stretch overflow-hidden rounded-control border border-border bg-transparent"
+  "focus-inset inline-flex h-[var(--control-height)] w-fit items-stretch rounded-control border border-border bg-transparent"
 
-/** Shared look of one segment (works for buttons, tab triggers and radio labels). */
+/**
+ * Shared look of one segment (works for buttons, tab triggers and radio labels). Each reaches over the group's top and
+ * bottom border, so its target is the full 44px; the background stops inside that edge and the border shows.
+ */
 export const segmentClasses =
-  "inline-flex min-w-0 flex-auto cursor-pointer items-center justify-center gap-1.5 px-4 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 not-first:border-s not-first:border-border first:rounded-s-[calc(var(--radius-control)-1px)] last:rounded-e-[calc(var(--radius-control)-1px)]"
+  "-my-px border-y border-y-transparent bg-clip-padding inline-flex min-w-0 flex-auto cursor-pointer items-center justify-center gap-1.5 px-4 text-[0.8125rem] font-semibold whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0 not-first:border-s not-first:border-border first:rounded-s-[calc(var(--radius-control)-1px)] last:rounded-e-[calc(var(--radius-control)-1px)]"
 
 export const segmentActiveClasses = "bg-accent text-selected-foreground hover:text-selected-foreground"
 
