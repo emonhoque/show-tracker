@@ -87,7 +87,7 @@ export function describeImpact(preview: MemberRemovalPreview) {
   if (d.attendance_selections) deleted.push(plural(d.attendance_selections, 'artist attendance choice', 'artist attendance choices'))
   const notes: string[] = []
   if (preview.detach.rsvps) notes.push(`${plural(preview.detach.rsvps, 'historical attendance record stays', 'historical attendance records stay')} in the show history under the original name, no longer linked to an account.`)
-  if (preview.release_legacy_identities) notes.push(`${plural(preview.release_legacy_identities, 'historical identity becomes', 'historical identities become')} unclaimed again. Claiming one still needs an invitation from an administrator.`)
+  if (preview.release_legacy_identities) notes.push(`${plural(preview.release_legacy_identities, 'historical identity becomes', 'historical identities become')} unclaimed again. Only an administrator’s approval can attach one to an account again.`)
   if (preview.retire_usernames) notes.push(`${plural(preview.retire_usernames, 'username stays', 'usernames stay')} reserved for good. No one else can take it.`)
   if (preview.shared_shows) notes.push(`${plural(preview.shared_shows, 'show', 'shows')} will no longer count this member as going.`)
   if (preview.anonymise_invitations || preview.anonymise_audit_events) notes.push('Their email address and name are removed from the invitation and history records that remain.')

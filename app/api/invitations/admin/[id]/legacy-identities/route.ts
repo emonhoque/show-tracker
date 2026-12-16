@@ -46,10 +46,12 @@ export async function GET(
 
 /**
  * POST /api/invitations/admin/[id]/legacy-identities — approve one legacy
- * identity for this invitation's account to claim on sign-in
- * (`private.apply_legacy_claims`, MIG-013). Rejects an already-claimed
- * identity up front — mapping it would never apply (DEC-007: claims never
- * reassign an owned identity).
+ * identity for this invitation's account (`private.apply_legacy_claims`,
+ * MIG-013 and MIG-063). If the invitation was used, or its address already
+ * belongs to a member who verified it, the history is attached now and the
+ * answer says `applied: true`; otherwise it is attached when that happens.
+ * Rejects an already-claimed identity up front — mapping it would never apply
+ * (DEC-007: claims never reassign an owned identity).
  */
 export async function POST(
   request: NextRequest,
@@ -112,8 +114,14 @@ export async function POST(
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
+  // The approval is saved whatever happens here: a claim that does not run now runs at the member's next sign-in.
+  const audited = createSupabaseAdminClient({ auditActorId: admin.userId })
+  const { data: claim, error: claimError } = await audited.rpc('admin_apply_invitation_claims', { p_invitation: invitationId })
+  if (claimError) console.error('Applying a legacy approval failed:', claimError.code ?? 'unknown')
+  const applied = !claimError && claim?.status === 'ok' && claim.identities_newly_claimed > 0
+
   return NextResponse.json(
-    { identity: { ...identity, approved_at: data.approved_at } },
+    { identity: { ...identity, approved_at: data.approved_at }, applied },
     { status: 201 },
   )
 }

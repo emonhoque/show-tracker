@@ -86,9 +86,10 @@ export function LegacyMappings({ id }: { id: string }) {
         showToast({ title: 'Could not approve identity', description: data.error, type: 'error' })
         return
       }
+      const { applied } = await response.json().catch(() => ({}))
       setResults((current) => current?.filter((result) => result.id !== identity.id) ?? null)
       searchInput.current?.focus()
-      showToast({ title: 'Legacy identity approved', type: 'success' })
+      showToast({ title: 'Legacy identity approved', description: applied ? 'Their historical records were added to their account.' : undefined, type: 'success' })
       await loadMappings()
     } catch {
       showToast({ title: 'Could not approve identity', description: 'Check your connection and try again.', type: 'error' })
@@ -125,7 +126,7 @@ export function LegacyMappings({ id }: { id: string }) {
     <section id={'legacy-' + id} aria-labelledby={'legacy-title-' + id} className="mt-3 grid gap-4 rounded-card border border-border bg-muted/40 p-3">
       <div>
         <h3 id={'legacy-title-' + id} className="text-sm font-bold">Legacy identities</h3>
-        <p className="mt-0.5 text-sm text-muted-foreground">Approve unclaimed names so the invited member can claim their historical records at sign-in.</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">Approve unclaimed names to add their historical records to the account that verifies this email address, with or without the invitation link.</p>
       </div>
       <div className="grid gap-2">
         <h4 className="text-sm font-bold">Approved names</h4>

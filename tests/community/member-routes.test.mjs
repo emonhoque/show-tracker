@@ -2203,3 +2203,108 @@ test('member removal actions require a session, validate input and map every dat
   assert.equal(confirmationMatches('fixture', 'fixture_member'), false)
   assert.equal(confirmationMatches('', ''), false)
 })
+
+test('historical record actions require a session, validate input and tell a refusal from a lost answer', async () => {
+  const { loadMemberHistory, previewHistoryAssociation, associateHistory, releaseHistory } = await import('../../app/profile/settings/registration/history-actions.ts')
+  const { describeRecords, UNKNOWN_HISTORY_MESSAGE } = await import('../../app/profile/settings/registration/member-history.ts')
+  const target = '40000000-0000-4000-8000-000000000004'
+  const identityId = '40000000-0000-4000-8000-000000000005'
+  const digest = 'b'.repeat(64)
+  const counts = { rsvps: 2, show_costs: 1, merch_items: 0, user_badges: 0, user_artists: 0 }
+  const held = { id: identityId, name: 'Old Name', authority: 'invitation', records: counts, blocker: null, digest }
+  const preview = { status: 'ok', digest, blocked: null, confirm_with: 'fixture_member', has_username: true, identities: [{ id: identityId, name: 'Old Name', state: 'unclaimed' }], attach: counts, own_answers_kept: 1 }
+  const session = globalThis.routeTestSession
+  const writes = [
+    () => associateHistory({ userId: target, identityIds: [identityId], confirm: 'Fixture_Member', digest }),
+    () => releaseHistory({ userId: target, identityId, digest }),
+  ]
+  session.user = null
+  session.supabase = { rpc: () => assert.fail('A signed-out call reached the database') }
+  for (const call of [() => loadMemberHistory(target), () => previewHistoryAssociation({ userId: target, identityIds: [identityId] }), ...writes]) {
+    assert.match((await call()).error, /Sign in/)
+  }
+
+  session.user = { id: member }
+  assert.match((await loadMemberHistory('not-a-uuid')).error, /Choose a member/)
+  assert.match((await previewHistoryAssociation({ userId: target, identityIds: [] })).error, /one and ten/)
+  assert.match((await previewHistoryAssociation({ userId: target, identityIds: Array(11).fill(identityId) })).error, /one and ten/)
+  assert.match((await associateHistory({ userId: target, identityIds: [identityId], confirm: 'x', digest: 'short' })).error, /Type the username/)
+
+  let reply
+  const calls = []
+  session.supabase = { rpc: async (name, args) => { calls.push([name, args]); return reply } }
+  reply = { data: { status: 'ok', identities: [held] }, error: null }
+  assert.deepEqual(await loadMemberHistory(target), { identities: [held] })
+  reply = { data: preview, error: null }
+  assert.deepEqual(await previewHistoryAssociation({ userId: target, identityIds: [identityId] }), { preview })
+  reply = { data: { status: 'email_not_verified' }, error: null }
+  assert.match((await previewHistoryAssociation({ userId: target, identityIds: [identityId] })).error, /not verified/)
+  reply = { data: { status: 'associated', identities: 1, attached: counts, unattached_duplicates: 0 }, error: null }
+  assert.deepEqual(await writes[0](), { done: true })
+  reply = { data: { status: 'released', records: counts }, error: null }
+  assert.deepEqual(await writes[1](), { done: true })
+  assert.deepEqual(calls.map(([name]) => name), ['admin_member_history', 'admin_history_association_preview', 'admin_history_association_preview', 'admin_associate_history', 'admin_release_history'])
+  assert.deepEqual(calls.at(-2)[1], { p_user: target, p_identity_ids: [identityId], p_confirm: 'Fixture_Member', p_digest: digest })
+  assert.deepEqual(calls.at(-1)[1], { p_user: target, p_identity: identityId, p_digest: digest })
+
+  for (const write of writes) {
+    reply = { data: null, error: { code: '42501' } }
+    assert.match((await write()).error, /Administrator access/)
+    reply = { data: null, error: { code: 'PT409' } }
+    assert.equal((await write()).stale, true)
+    reply = { data: null, error: { code: '23503', hint: 'claimed_by_another' } }
+    assert.equal((await write()).stale, true)
+    reply = { data: null, error: { code: 'XX000', message: 'secret internal text' } }
+    const refused = await write()
+    assert.match(refused.error, /nothing was (added|released)/)
+    assert.doesNotMatch(JSON.stringify(refused), /secret internal text/)
+    // No answer, a gateway error or an unreadable body is not a refusal: the change may have been made.
+    for (const lost of [{ data: null, error: { code: '' } }, { data: null, error: { code: '57014' } }, { data: { nonsense: true }, error: null }]) {
+      reply = lost
+      assert.deepEqual(await write(), { error: UNKNOWN_HISTORY_MESSAGE, unknown: true })
+    }
+  }
+  reply = { data: null, error: { code: '22023', hint: 'confirmation' } }
+  assert.match((await writes[0]()).error, /does not match/)
+  session.supabase = { rpc: async () => { throw new TypeError('fetch failed') } }
+  for (const write of writes) assert.equal((await write()).unknown, true)
+
+  assert.equal(describeRecords(counts), '2 attendance records, 1 expense')
+  assert.equal(describeRecords({ rsvps: 0, show_costs: 0, merch_items: 0, user_badges: 0, user_artists: 0 }), 'No records')
+})
+
+test('approving a historical name applies it at once, and a claim that cannot run leaves the approval saved', async () => {
+  const session = globalThis.routeTestSession
+  const original = { user: session.user, admin: globalThis.routeTestAdminClient }
+  const identityId = '40000000-0000-4000-8000-000000000005'
+  let claim
+  const applied = []
+  const rows = { app_admins: { user_id: member }, invitations: { id: show }, legacy_identities: { id: identityId, legacy_name: 'Old Name', user_id: null } }
+  session.user = { id: member }
+  globalThis.routeTestAdminClient = {
+    from: (table) => ({
+      select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: rows[table], error: null }) }) }),
+      insert: () => ({ select: () => ({ single: async () => ({ data: { approved_at: '2027-01-01T00:00:00Z' }, error: null }) }) }),
+    }),
+    rpc: async (name, args) => { applied.push([name, args]); return claim },
+  }
+  const approve = async () => {
+    const response = await legacyMappings.POST(new NextRequest('http://localhost', { method: 'POST', body: JSON.stringify({ legacyIdentityId: identityId }) }), { params: Promise.resolve({ id: show }) })
+    assert.equal(response.status, 201)
+    return (await response.json()).applied
+  }
+  try {
+    claim = { data: { status: 'ok', identities_newly_claimed: 1 }, error: null }
+    assert.equal(await approve(), true)
+    claim = { data: { status: 'no_account' }, error: null }
+    assert.equal(await approve(), false)
+    claim = { data: null, error: { code: 'PGRST202' } }
+    const log = console.error
+    console.error = () => {}
+    try { assert.equal(await approve(), false) } finally { console.error = log }
+    assert.deepEqual(applied[0], ['admin_apply_invitation_claims', { p_invitation: show }])
+  } finally {
+    session.user = original.user
+    globalThis.routeTestAdminClient = original.admin
+  }
+})
