@@ -117,6 +117,18 @@ application objects the planner refuses, and file 1 itself refuses (any relation
 it. Files 2 and 3 refuse a repeat or an out-of-order run on their own (a missing schema, existing functions, existing policies); every
 refusal leaves the database as it was, because each file is one transaction.
 
+## Line endings and function bodies
+
+A function body is stored byte for byte, so a carriage return in the text reaches the database. Two things stop it (DR-144):
+
+- The migration files are LF (`.gitattributes`), and `tests/infrastructure/migration-carriage-returns.test.mjs` fails on a file that holds a
+  carriage return. The hosted apply script refuses such a file too, because its bytes no longer match the pin.
+- A paste into the SQL editor can add carriage returns to a clean file (that is how MIG-061 reached `V2 Prod`), so only the database can
+  see it. **Every new incremental migration ends with the block in [migration-guard.sql](migration-guard.sql), unchanged, just before its
+  `commit;`.** It refuses the whole transaction when a function written by that transaction holds a carriage return. The test above requires
+  the block in every incremental migration after `20261216100000`; earlier files are pinned and stay as they are, so apply them with the
+  script rather than by pasting.
+
 ## Integrity pins
 
 Three classes of migration file are pinned (SHA-256 of the text with LF line endings), each in its own test, so that none is ever edited to make

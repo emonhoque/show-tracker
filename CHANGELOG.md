@@ -17,6 +17,7 @@ All notable changes to Show Tracker will be documented in this file.
 - **Scheduled Spotify release check** — `GET /api/cron/check-releases` and the `Check Release Radar` workflow are gone. Refreshing releases from the app is unchanged. If you self-host and relied on a scheduler calling that address, it now returns 404: stop the schedule.
 
 ### Technical
+- A new database migration refuses to apply if it would store a function with Windows line endings (`supabase/migration-guard.sql`).
 - Local development can test photo uploads without the hosted file store: `node scripts/blob-standin.mjs -- npm run dev`.
 - Vercel builds automatically only for `main`, `demo-release` and `preview/**` branches (`vercel.json`).
 
