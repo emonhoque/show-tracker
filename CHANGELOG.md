@@ -32,6 +32,7 @@ Historical records follow a member whether or not registration is open, two acco
 - **RSVPs are saved only through the app's RSVP function** — A direct write to the database could skip the past-show rule and leave ticket details out of step. Needs database migration `20261216100000_rsvp_writes_through_function.sql`.
 - **Holding an address is no longer enough to receive its history** — Registering someone else's invited address and waiting for them to press Confirm, or moving an account to an invited address, attaches nothing. Needs `20261216230000_identity_safeguards.sql`.
 - **Removed, frozen and consolidated accounts** — Removing a member revokes the unused invitations for their address. A frozen account, and the duplicate left after a consolidation, lose access to app data at once instead of when their sign-in token expires.
+- **Frozen or consolidated accounts are refused by privileged routes too** — The routes that act with the app's own elevated access (refreshing and linking artists, stopping tracking, deleting a show, recording achievements after an RSVP or recap, saving attendance, and every administrator route) now confirm that the signed-in account is still an active member. A consolidated duplicate that is unfrozen by mistake can sign in but is answered as signed out, instead of being accepted by a route that checked only the sign-in.
 
 ### Removed
 - **Scheduled Spotify release check** — `GET /api/cron/check-releases` and the `Check Release Radar` workflow are gone. Refreshing releases from the app is unchanged. If you self-host and relied on a scheduler calling that address, it now returns 404: stop the schedule.
@@ -54,7 +55,7 @@ Shipped as described above. Not shipped, and not yet verified:
 - **Tested locally only, with synthetic data:** historical records, account consolidation (including a frozen account and a recent session being refused), the RSVP function, email links, uploads through a local stand-in for the file store. They have not run against the hosted database or the real file store.
 - **Checks deferred until this release is deployed from `main`:** production performance and navigation responsiveness, Music release-list performance and the refresh cooldown, the Prism animation's performance, and Firefox and Safari compatibility.
 - **Device checks owed:** Android and iPad, and the behaviour of the ticket buttons when the provider's app is not installed (a DICE link then goes to the App Store page on an iPhone), have not been tried on a device; the iPhone VoiceOver check has not been done.
-- **Known residual risks:** a consolidated duplicate that is later unfrozen can sign in again, and a few server routes that check only the sign-in accept it, so duplicates stay frozen; the consolidation archive has no retention period; a sign-up's invitation token stays in the account's identity record (older than this release, low risk).
+- **Known residual risks:** a consolidated duplicate that is later unfrozen can still sign in, though it can read and change nothing (the database and every privileged route refuse it), so duplicates are still kept frozen; the consolidation archive has no retention period yet (to be set before the first production consolidation); a sign-up's invitation token stays in the account's identity record (older than this release, low risk; planned early in V2.1).
 
 ---
 
