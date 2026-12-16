@@ -55,7 +55,8 @@ export function validateVenue(venue: string): ValidationResult {
 
 // Validate and sanitize city name
 export function validateCity(city: string): ValidationResult {
-  const sanitized = sanitizeText(city)
+  // Composed form, so an accented letter counts as one character however it was typed (DR-233).
+  const sanitized = sanitizeText(city).normalize('NFC')
   
   if (!sanitized) {
     return { isValid: false, error: 'City is required' }
@@ -69,8 +70,8 @@ export function validateCity(city: string): ValidationResult {
     return { isValid: false, error: 'City must be at least 2 characters' }
   }
   
-  // Only allow letters, spaces, hyphens, apostrophes, commas, and periods
-  if (!/^[a-zA-Z\s\-',\.]+$/.test(sanitized)) {
+  // Only allow Latin letters (accented ones included), spaces, hyphens, apostrophes, commas, and periods
+  if (!/^[\p{Script=Latin}\p{Mn}\s\-',.]+$/u.test(sanitized)) {
     return { isValid: false, error: 'City can only contain letters, spaces, hyphens, apostrophes, commas, and periods' }
   }
   
