@@ -1,5 +1,5 @@
 // A node:test reporter that writes "<seconds>\t<file>" for every test file, so a CI run can show where the time went. The numbers
-// refresh scripts/lib/test-weights.json (tests/README.md, "Test shards").
+// refresh scripts/lib/test-weights.json (tests/README.md, "Test groups").
 export default async function* fileSeconds(source) {
   const seconds = new Map()
   for await (const event of source) {
