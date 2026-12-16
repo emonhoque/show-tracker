@@ -141,27 +141,27 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
               type="button"
               onClick={() => setPosterOpen(true)}
               aria-label={`View poster for ${show.title}`}
-              className="relative z-10 ml-3 my-2.5 shrink-0 rounded-control overflow-hidden cursor-pointer hover:opacity-80 transition-opacity"
+              className="relative z-10 ml-3 my-2.5 max-[360px]:ml-2 shrink-0 rounded-control overflow-hidden cursor-pointer hover:opacity-80 transition-opacity"
             >
               <Image
                 src={show.poster_url}
                 alt=""
                 width={56}
                 height={56}
-                className="w-14 h-14 object-cover"
+                className="w-14 h-14 max-[360px]:w-11 max-[360px]:h-11 object-cover"
               />
             </button>
           )}
-          <div className="flex-1 min-w-0 flex items-center gap-3 py-2.5 px-3">
+          <div className="flex-1 min-w-0 flex items-center gap-3 max-[360px]:gap-2 py-2.5 px-3 max-[360px]:px-2">
             {!show.poster_url && (
-              <div className="w-14 h-14 rounded-control bg-muted flex items-center justify-center shrink-0" aria-hidden="true">
+              <div className="w-14 h-14 max-[360px]:w-11 max-[360px]:h-11 rounded-control bg-muted flex items-center justify-center shrink-0" aria-hidden="true">
                 <Music className="w-6 h-6 text-muted-foreground" />
               </div>
             )}
 
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h3 className="font-semibold text-foreground">
+                <h3 className="min-w-0 font-semibold text-foreground wrap-anywhere">
                   <Link href={showPath(show.id)} className="relative z-10 hover:underline underline-offset-4">{show.title}</Link>
                 </h3>
                 {statusLabel && <Badge variant="outline">{statusLabel}</Badge>}
@@ -169,7 +169,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
               <p className="text-xs text-muted-foreground mt-0.5">
                 {dateStr} · {timeStr}
               </p>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-muted-foreground wrap-anywhere">
                 {show.venue}, {show.city}
               </p>
             </div>

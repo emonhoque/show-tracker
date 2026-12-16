@@ -486,6 +486,8 @@
 .series-card-link:hover { text-decoration-color: currentColor; }
 .series-card-link:focus-visible { border-radius: 4px; }
 .series-card-meta { margin: 2px 0 0; font-size: 0.8125rem; color: var(--muted-foreground); }
+/* A very long single word breaks inside the card and never widens the page. */
+.series-card-title, .series-card-meta, .show-series { overflow-wrap: anywhere; }
 .series-card-body { display: grid; gap: 10px; padding: 0 12px 12px; }
 @media (max-width: 759.98px) {
   .series-card-header { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; padding: 10px; }
@@ -504,3 +506,11 @@
 }
 .show-detail-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 8px; }
 .entity-releases { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+
+/* The narrowest phones (320px). A smaller poster gives the text column room for a long word, and a word that still
+   does not fit is hyphenated where the browser can. Collapsed Compact rows keep their own poster size. */
+@media (max-width: 359.98px) {
+  .show-row:not([data-collapsed]) { --show-poster-width: 72px; gap: 10px; padding: 12px; }
+  .show-row:not([data-collapsed]) .show-title { font-size: 1rem; }
+  .show-title, .series-card-title { hyphens: auto; }
+}
