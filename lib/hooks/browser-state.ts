@@ -6,6 +6,7 @@
 // useEffect after mount" pattern (react-hooks/set-state-in-effect).
 
 import { useSyncExternalStore } from 'react'
+import { isMobileDevice } from '@/lib/install/platform'
 
 const noopSubscribe = () => () => {}
 
@@ -40,6 +41,15 @@ export function useIsOnline(): boolean {
     },
     () => navigator.onLine,
     () => true,
+  )
+}
+
+/** Whether this is a phone or tablet (false during SSR and hydration, so the server and first render agree). */
+export function useIsMobileDevice(): boolean {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => isMobileDevice({ userAgent: navigator.userAgent ?? '', maxTouchPoints: navigator.maxTouchPoints ?? 0 }),
+    () => false,
   )
 }
 

@@ -1,13 +1,14 @@
 import Link from 'next/link'
 import { showPath } from '@/lib/show-share'
-import { CalendarDays, ExternalLink, MapPin } from 'lucide-react'
-import { ActionButton, Button } from '@/components/ui/button'
+import { CalendarDays, MapPin } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { StatePanel } from '@/components/ui/state-panel'
 import { countdownFor, formatClock, formatFullDate } from '@/lib/dashboard/format'
 import { ticketAction } from '@/lib/tickets'
 import type { DashboardShow } from '@/lib/dashboard/types'
 import { HomeArtwork } from './HomeArtwork'
+import { FeaturedTickets } from './FeaturedTickets'
 
 export function FeaturedShow({ show, today }: { show: DashboardShow | null; today: string }) {
   if (!show) {
@@ -26,7 +27,9 @@ export function FeaturedShow({ show, today }: { show: DashboardShow | null; toda
   const time = formatClock(show.time)
   // The same context-sensitive action as the Shows page (purchase link before a ticket is secured, the
   // member's provider after). The layout is unchanged: this is still the one existing Tickets action.
-  const tickets = ticketAction({ ticket_url: show.ticketUrl, ticket_provider: show.ticketProvider }, show.myTicket)
+  const source = { ticket_url: show.ticketUrl, ticket_provider: show.ticketProvider }
+  const tickets = ticketAction(source, show.myTicket)
+  const mobileTickets = ticketAction(source, show.myTicket, { mobile: true })
 
   return (
     <section aria-labelledby="home-featured-title" className="home-featured" data-status={show.status}>
@@ -54,11 +57,7 @@ export function FeaturedShow({ show, today }: { show: DashboardShow | null; toda
         <Button asChild>
           <Link href={showPath(show)}>View show</Link>
         </Button>
-        {tickets && (
-          <ActionButton asChild>
-            <a href={tickets.href} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />{tickets.label}</a>
-          </ActionButton>
-        )}
+        {tickets && mobileTickets && <FeaturedTickets desktop={tickets} mobile={mobileTickets} />}
       </div>
     </section>
   )
