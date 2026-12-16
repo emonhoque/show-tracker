@@ -23,7 +23,7 @@ export const JOBS = {
 }
 
 /** The jobs that each run one share of the test files. Two: the largest test file bounds what more would gain (CI-PERFORMANCE-REVIEW.md). */
-export const SHARDS = ['tests-1', 'tests-2']
+export const TEST_GROUPS = ['tests-1', 'tests-2']
 
 const WEIGHTS = JSON.parse(readFileSync(new URL('./test-weights.json', import.meta.url), 'utf8'))
 
@@ -31,7 +31,7 @@ const WEIGHTS = JSON.parse(readFileSync(new URL('./test-weights.json', import.me
  * Splits test files into `count` shares of about equal duration: heaviest first, each into the lightest share so far. A file with no
  * recorded duration weighs the median, so a new file needs no registration. The result depends only on the file names and the weights.
  */
-export function balanceShards(files, count, weights = WEIGHTS) {
+export function balanceGroups(files, count, weights = WEIGHTS) {
   const known = Object.values(weights).sort((a, b) => a - b)
   const fallback = known.length ? known[Math.floor(known.length / 2)] : 1
   const weight = (file) => weights[file] ?? fallback
@@ -44,15 +44,15 @@ export function balanceShards(files, count, weights = WEIGHTS) {
   return shares.map((share) => ({ files: share.files.sort(), total: share.total }))
 }
 
-/** The test files shard `index` of `count` runs: all of them, or only those that need no database. */
-export function shardFiles(root, mode, index, count) {
+/** The test files group `index` of `count` runs: all of them, or only those that need no database. */
+export function groupFiles(root, mode, index, count) {
   if (!['all', 'fast'].includes(mode)) throw new Error(`The test set is "all" or "fast", not "${mode}"`)
-  if (count !== SHARDS.length || !Number.isInteger(index) || index < 1 || index > count) throw new Error(`The workflow has ${SHARDS.length} test shards; "${index}/${count}" is not one`)
+  if (count !== TEST_GROUPS.length || !Number.isInteger(index) || index < 1 || index > count) throw new Error(`The workflow has ${TEST_GROUPS.length} test groups; "${index}/${count}" is not one`)
   const wanted = mode === 'all' ? testFiles(root) : suiteFiles(root).fast
   // File names travel as a comma-separated job output, so only plain path characters are accepted.
   const odd = wanted.find((file) => !/^tests\/[A-Za-z0-9._/-]+\.test\.mjs$/.test(file))
   if (odd) throw new Error(`Test file name "${odd.replace(/[^ -~]/g, '?')}" has characters a job output cannot carry safely`)
-  return balanceShards(wanted, count)[index - 1].files
+  return balanceGroups(wanted, count)[index - 1].files
 }
 
 const EVERYTHING = Object.fromEntries(SUITES.map((name) => [name, true]))
@@ -124,17 +124,17 @@ export function judge(needs, root) {
     if (extra.length) problems.push(`${name}: ran ${extra.join(', ')}, which its plan answer did not call for`)
     rows.push([name, job.result ?? 'none', job.outputs?.answer ?? 'none', ran.join(', ') || 'nothing owed'])
   }
-  if (SHARDS.length) {
+  if (TEST_GROUPS.length) {
     const wanted = suites.db ? testFiles(root) : suiteFiles(root).fast
-    const shares = SHARDS.map((name) => list(needs?.[name]?.outputs?.files))
+    const shares = TEST_GROUPS.map((name) => list(needs?.[name]?.outputs?.files))
     const got = shares.flat()
     const missing = difference(wanted, got)
     const extra = difference(got, wanted)
     const twice = got.filter((file, at) => got.indexOf(file) !== at)
-    if (missing.length) problems.push(`test files that no shard ran (${missing.length}): ${missing.slice(0, 5).join(', ')}`)
-    if (extra.length) problems.push(`test files a shard ran that this run does not own (${extra.length}): ${extra.slice(0, 5).join(', ')}`)
-    if (twice.length) problems.push(`test files that ran in more than one shard (${twice.length}): ${twice.slice(0, 5).join(', ')}`)
-    SHARDS.forEach((name, at) => rows.push([`${name} files`, String(shares[at].length), digest(shares[at]), '']))
+    if (missing.length) problems.push(`test files that no group ran (${missing.length}): ${missing.slice(0, 5).join(', ')}`)
+    if (extra.length) problems.push(`test files a group ran that this run does not own (${extra.length}): ${extra.slice(0, 5).join(', ')}`)
+    if (twice.length) problems.push(`test files that ran in more than one group (${twice.length}): ${twice.slice(0, 5).join(', ')}`)
+    TEST_GROUPS.forEach((name, at) => rows.push([`${name} files`, String(shares[at].length), digest(shares[at]), '']))
     rows.push(['expected files', String(wanted.length), digest(wanted), ''])
   }
   return { ok: problems.length === 0, problems, rows }

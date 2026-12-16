@@ -72,7 +72,7 @@ jobs:
         run: node scripts/test.mjs ci-report
 
   tests-1:
-    name: Tests, shard 1 of 2
+    name: Tests (Group 1)
     outputs:
       answer: ${{ steps.report.outputs.answer }}
       ran: ${{ steps.report.outputs.ran }}
@@ -94,14 +94,14 @@ jobs:
         continue-on-error: true # a failure leaves no answer, and every step below then runs
         timeout-minutes: 5
         run: node scripts/test.mjs ci-plan
-      - name: Tests (unit, database, route, source), shard 1 of 2
+      - name: Tests (unit, database, route, source), group 1 of 2
         id: tests
         if: steps.plan.outcome != 'success' || steps.plan.outputs.db != 'false'
-        run: node scripts/test.mjs ci-shard 1/2 all
-      - name: Tests without a database (the change needs no more), shard 1 of 2
+        run: node scripts/test.mjs ci-group 1/2 all
+      - name: Tests without a database (the change needs no more), group 1 of 2
         id: tests-fast
         if: steps.plan.outcome == 'success' && steps.plan.outputs.db == 'false'
-        run: node scripts/test.mjs ci-shard 1/2 fast
+        run: node scripts/test.mjs ci-group 1/2 fast
       - name: Report what this job ran
         id: report
         env:
@@ -109,7 +109,7 @@ jobs:
         run: node scripts/test.mjs ci-report
 
   tests-2:
-    name: Tests, shard 2 of 2
+    name: Tests (Group 2)
     outputs:
       answer: ${{ steps.report.outputs.answer }}
       ran: ${{ steps.report.outputs.ran }}
@@ -131,14 +131,14 @@ jobs:
         continue-on-error: true # a failure leaves no answer, and every step below then runs
         timeout-minutes: 5
         run: node scripts/test.mjs ci-plan
-      - name: Tests (unit, database, route, source), shard 2 of 2
+      - name: Tests (unit, database, route, source), group 2 of 2
         id: tests
         if: steps.plan.outcome != 'success' || steps.plan.outputs.db != 'false'
-        run: node scripts/test.mjs ci-shard 2/2 all
-      - name: Tests without a database (the change needs no more), shard 2 of 2
+        run: node scripts/test.mjs ci-group 2/2 all
+      - name: Tests without a database (the change needs no more), group 2 of 2
         id: tests-fast
         if: steps.plan.outcome == 'success' && steps.plan.outputs.db == 'false'
-        run: node scripts/test.mjs ci-shard 2/2 fast
+        run: node scripts/test.mjs ci-group 2/2 fast
       - name: Report what this job ran
         id: report
         env:

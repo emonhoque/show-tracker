@@ -124,7 +124,7 @@ as parallel jobs: `static` (types, lint, migration integrity), `tests-1` and `te
 on `main`: `Vercel`, `Real-Auth suite (throwaway local stack)` and **`Types, lint, tests, artwork, build`, which is the gate job**: it waits for
 the others, always runs, and passes only when every job succeeded and ran exactly what the plan owed it, down to the list of test files
 (`scripts/lib/ci-checks.mjs`). A job that failed, was cancelled or skipped, a step that was owed and did not run, or a test file that no
-shard ran fails it. Every job runs `node scripts/test.mjs ci-plan` itself and applies the levels above to a pull request; a step is left
+group ran fails it. Every job runs `node scripts/test.mjs ci-plan` itself and applies the levels above to a pull request; a step is left
 out only when the plan succeeded and said `false` for it.
 
 | Event | Runs |
@@ -137,12 +137,12 @@ out only when the plan succeeded and said `false` for it.
 
 The plan step's log and the run summary say what was decided and why. CI does not run `demo:check`.
 The Types step is `npm run typecheck`, the same command as above, with no extra environment.
-### Test shards
+### Test groups
 
-`node scripts/test.mjs ci-shard <n>/2 <all|fast>` runs one of two shares of the test files. The split is made by recorded duration
+`node scripts/test.mjs ci-group <n>/2 <all|fast>` runs one of two shares of the test files. The split is made by recorded duration
 (`scripts/lib/test-weights.json`, seconds per file, heaviest first into the lighter share), not by file count, and depends only on file
 names and weights. A new test file needs no registration: it weighs the median until it is recorded. Each share reports the exact files it
-ran, and the gate compares their union with the files the plan owes; nothing is counted instead of listed. Two shards is the limit while
+ran, and the gate compares their union with the files the plan owes; nothing is counted instead of listed. Two groups is the limit while
 `tests/db/baseline.test.mjs` and `tests/infrastructure/schema-equivalence.test.mjs` stay whole files: the longest file bounds a share.
 To refresh the weights, read the "seconds per file" table in the log and summary of a CI run's test jobs (written by
 `scripts/lib/file-seconds-reporter.mjs`) and update the JSON; stale weights only worsen the balance, never the coverage. Jobs are two
