@@ -47,8 +47,8 @@ import { toAwards, type Award, type AwardRow, type SecretInfo } from '@/lib/achi
 import { currentQualifyingRecords, type QualifyingRecords } from '@/lib/achievements/qualifying'
 import type { SecretArtwork } from '@/lib/achievements/image'
 
-let badgeClient: ReturnType<typeof createSupabaseAdminClient> | null = null
-const db = () => (badgeClient ??= createSupabaseAdminClient())
+// One client per use: a service-role client is never cached at module level (DR-142, AGENT-RULES §7).
+const db = () => createSupabaseAdminClient()
 
 /** What started an evaluation; recorded in award metadata and used by notifications (§10). */
 export type AwardOrigin = 'badges' | 'home' | 'recap' | 'rsvp' | 'selection' | 'merch' | 'backfill'

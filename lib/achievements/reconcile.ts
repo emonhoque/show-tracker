@@ -24,8 +24,8 @@ import { idChunks, logStatisticsError, readAll } from '@/lib/statistics-read'
 // claim reconciles the claimant and the affected co-attendees the same way an early one does.
 // ---------------------------------------------------------------------------
 
-let adminClient: ReturnType<typeof createSupabaseAdminClient> | null = null
-const db = () => (adminClient ??= createSupabaseAdminClient())
+// One client per use: a service-role client is never cached at module level (DR-142, AGENT-RULES §7).
+const db = () => createSupabaseAdminClient()
 
 export interface ReconcileResult {
   status: 'nothing' | 'completed' | 'incomplete' | 'unavailable'
