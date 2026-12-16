@@ -153,7 +153,6 @@ for (const [t, [ins, upd]] of Object.entries({
   member_usernames: [['username', 'user_id', 'claim_number'], []],
   member_preferences: [['user_id', 'show_expenses_by_default'], ['show_expenses_by_default']],
   show_series: [SERIES, SERIES],
-  rsvps: [['show_id', 'user_id', 'status', 'updated_at'], ['status', 'updated_at']],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
   merch_items: [['user_id', ...MERCH], MERCH],
   merch_item_images: [['merch_item_id', 'image_url', 'display_order'], ['image_url', 'display_order']],
@@ -654,6 +653,14 @@ rec('LR-11h', 'past-show RSVP through the Data API: historical Going is accepted
   /55000|past shows/.test(JSON.stringify(pastNotGoing.json)) && /P0002|not found/i.test(JSON.stringify(pastGhost.json)) &&
   pastAfter.rsvp === 'going' && pastAfter.status === 'secured' && pastAfter.mRows === 0 && pastAfter.ghostRows === 0 && upcomingAfterRefusal.status < 300,
   `going ${pastGoing.status}, maybe ${pastMaybe.status}, not going ${pastNotGoing.status}, first not going ${pastFirstNotGoing.status}, ghost ${pastGhost.status}, after ${JSON.stringify(pastAfter)}`)
+// DR-175 (MIG-062): the same rules cannot be bypassed by writing the table through the Data API.
+const directPatch = await rest(`/rsvps?show_id=eq.${TSP}&user_id=eq.${siA.id}`, { method: 'PATCH', token: siA.token, body: { status: 'maybe' } })
+const directInsert = await rest('/rsvps', { method: 'POST', token: uM.token, body: { show_id: TSP, user_id: uM.id, status: 'maybe' } })
+const directAfter = { rsvp: one(`select status from public.rsvps where user_id = '${siA.id}' and show_id = '${TSP}'`).status,
+  mRows: Number(psql(`select count(*) from public.rsvps where user_id = '${uM.id}' and show_id = '${TSP}'`)) }
+rec('LR-11m', 'a member cannot insert or update an RSVP through the Data API (DR-175): both are refused as not permitted and nothing changes',
+  directPatch.status === 403 && directInsert.status === 403 && directAfter.rsvp === 'going' && directAfter.mRows === 0,
+  `patch ${directPatch.status}, insert ${directInsert.status}, after ${JSON.stringify(directAfter)}`)
 psql('delete from public.show_ticket_status; delete from public.show_ticket_private; delete from public.shows')
 
 // legacy isolation inside Invite only

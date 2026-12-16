@@ -134,9 +134,8 @@ test('an RSVP flows through the real constraints and is independent per visitor'
   const showId = upcoming[0].id
   const mine = await (await rest(instanceA, { path: `rsvps?select=id,status&show_id=eq.${showId}&user_id=eq.${JORDAN}`, as: JORDAN })).response.json()
 
-  const write = mine.length
-    ? await rest(instanceA, { method: 'PATCH', path: `rsvps?id=eq.${mine[0].id}`, body: { status: mine[0].status === 'going' ? 'maybe' : 'going' }, as: JORDAN })
-    : await rest(instanceA, { method: 'POST', path: 'rsvps', body: { show_id: showId, user_id: JORDAN, status: 'going' }, as: JORDAN })
+  const next = mine[0]?.status === 'going' ? 'maybe' : 'going'
+  const write = await rest(instanceA, { method: 'POST', path: 'rpc/set_my_rsvp', body: { p_show_id: showId, p_status: next }, as: JORDAN })
   assert.ok(write.response.status < 300, `RSVP write returned ${write.response.status}`)
   assert.equal(write.changed, true)
 
@@ -146,8 +145,8 @@ test('an RSVP flows through the real constraints and is independent per visitor'
   assert.notDeepEqual(after, mine.map(({ status }) => ({ status })))
   assert.deepEqual(await read(instanceB, emptyJournal()), mine.map(({ status }) => ({ status })))
 
-  // An invalid status is refused by the real CHECK constraint, and the journal does not change.
-  const bad = await rest(instanceA, { method: 'PATCH', path: `rsvps?show_id=eq.${showId}&user_id=eq.${JORDAN}`, body: { status: 'definitely' }, as: JORDAN, journal: write.journal })
+  // An invalid status is refused by the real function, and the journal does not change.
+  const bad = await rest(instanceA, { method: 'POST', path: 'rpc/set_my_rsvp', body: { p_show_id: showId, p_status: 'definitely' }, as: JORDAN, journal: write.journal })
   assert.equal(bad.response.status, 400)
   assert.equal(bad.journal, write.journal)
 })

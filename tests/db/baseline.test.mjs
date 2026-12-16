@@ -257,12 +257,15 @@ await as('authenticated', ALEX, async () => {
   await expectError('invitations hidden', 'select * from public.invitations', /permission denied/)
   await expectError('legacy identities hidden', 'select * from public.legacy_identities', /permission denied/)
   await expectError('discord tables hidden', 'select * from public.discord_rsvps', /permission denied/)
-  await expectError('cannot RSVP as another user', `insert into rsvps (show_id, user_id, status) values ('${S2}', '${BOB}', 'going')`, /row-level security/)
-  await expectError('one RSVP per show per user', `insert into rsvps (show_id, user_id, status) values ('${S2}', '${ALEX}', 'maybe')`, /rsvps_show_id_user_id_key/)
+  // DR-175 (MIG-062): RSVPs are written only through set_my_rsvp; a member holds no direct insert or update.
+  await expectError('cannot RSVP as another user', `insert into rsvps (show_id, user_id, status) values ('${S2}', '${BOB}', 'going')`, /permission denied/)
+  await expectError('cannot insert an own RSVP directly', `insert into rsvps (show_id, user_id, status) values ('${S2}', '${ALEX}', 'maybe')`, /permission denied/)
   await expectError('cannot write legacy name column', `insert into rsvps (show_id, name, user_id, status) values ('${S2}', 'Bob', '${ALEX}', 'going')`, /permission denied/)
   await expectError('cannot reassign RSVP owner', `update rsvps set user_id = '${BOB}' where user_id = '${ALEX}'`, /permission denied/)
-  await db.exec(`update rsvps set status = 'maybe' where show_id = '${S2}'`)
-  ok('can update only own RSVP', (await q(`select count(*)::int c from rsvps where show_id='${S2}' and status='maybe'`))[0].c === 1)
+  await expectError('cannot update an own RSVP directly', `update rsvps set status = 'maybe' where show_id = '${S2}'`, /permission denied/)
+  await db.exec(`select public.set_my_rsvp('${S2}', 'maybe')`)
+  await db.exec(`select public.set_my_rsvp('${S2}', 'maybe')`)
+  ok('the function changes only the own RSVP, and keeps one per show', (await q(`select count(*)::int c from rsvps where show_id='${S2}' and status='maybe'`))[0].c === 1)
   await db.exec(`insert into show_costs (show_id, user_id, category, amount_minor) values ('${S2}', '${ALEX}', 'travel', 1200)`)
   await expectError('cannot add expense for another user', `insert into show_costs (show_id, user_id, category, amount_minor) values ('${S2}', '${BOB}', 'travel', 1)`, /row-level security/)
   // B-43: expenses depend on ownership and membership only, never on an RSVP or attendance.
@@ -272,7 +275,7 @@ await as('authenticated', ALEX, async () => {
   ok('member can record an expense for a show with no RSVP', (await q(`select count(*)::int c from show_costs where show_id = '${expenseOnly}'`))[0].c === 1)
   await db.exec(`update show_costs set amount_minor = 5000 where show_id = '${expenseOnly}'`)
   ok('member can edit that expense', (await q(`select amount_minor from show_costs where show_id = '${expenseOnly}'`))[0].amount_minor === 5000)
-  await db.exec(`insert into rsvps (show_id, user_id, status) values ('${expenseOnly}', '${ALEX}', 'going')`)
+  await db.exec(`select public.set_my_rsvp('${expenseOnly}', 'going')`)
   await db.exec(`delete from rsvps where show_id = '${expenseOnly}' and user_id = '${ALEX}'`)
   ok('removing the RSVP (attendance) leaves the expense readable', (await q(`select count(*)::int c from show_costs where show_id = '${expenseOnly}'`))[0].c === 1)
   await db.exec(`delete from show_costs where show_id = '${expenseOnly}'`)
@@ -797,10 +800,10 @@ await db.exec(`insert into public.rsvps (show_id, user_id, status) values ('${T1
 const ticketSnapshot = async () => JSON.stringify([await q(`select * from public.show_ticket_status where show_id = '${T1}' order by user_id`), await q(`select * from public.show_ticket_private where show_id = '${T1}' order by user_id`)])
 const before = await as('authenticated', ALEX, ticketSnapshot)
 await as('authenticated', ALEX, async () => {
-  await db.query(`update public.rsvps set status = 'maybe' where show_id = $1 and user_id = auth.uid()`, [T1])
+  await db.query(`select public.set_my_rsvp($1, 'maybe')`, [T1])
   await db.query(`delete from public.rsvps where show_id = $1 and user_id = auth.uid()`, [T1])
   ok('changing and then removing an RSVP leaves status, details and question state exactly as they were', await ticketSnapshot() === before)
-  await db.query(`insert into public.rsvps (show_id, user_id, status) values ($1, auth.uid(), 'going')`, [T1])
+  await db.query(`select public.set_my_rsvp($1, 'going')`, [T1])
   ok('restoring the RSVP brings back the same ticket record, with the question still resolved', await ticketSnapshot() === before)
   const costs = await tcount('show_costs')
   await db.query(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ($1, auth.uid(), 'ticket', 7000)`, [T1])
@@ -823,8 +826,8 @@ const rsvp = (show, status) => q('select * from public.set_my_rsvp($1, $2)', [sh
 const myStatus = async (show) => JSON.stringify(await q('select status from public.show_ticket_status where show_id = $1 and user_id = auth.uid()', [show]))
 const myPrivate = async (show) => JSON.stringify(await q('select question_state, provider_override, access_method from public.show_ticket_private where show_id = $1 and user_id = auth.uid()', [show]))
 const myRsvp = async (show) => JSON.stringify(await q('select status from public.rsvps where show_id = $1 and user_id = auth.uid()', [show]))
-ok('set_my_rsvp is SECURITY INVOKER with an empty search_path, executable by members only',
-  JSON.stringify(await q(`select prosecdef, proconfig from pg_proc where oid = 'public.set_my_rsvp(uuid,text)'::regprocedure`)) === JSON.stringify([{ prosecdef: false, proconfig: ['search_path=""'] }]) &&
+ok('set_my_rsvp is SECURITY DEFINER (MIG-062) with an empty search_path, executable by signed-in users only',
+  JSON.stringify(await q(`select prosecdef, proconfig from pg_proc where oid = 'public.set_my_rsvp(uuid,text)'::regprocedure`)) === JSON.stringify([{ prosecdef: true, proconfig: ['search_path=""'] }]) &&
   (await q(`select has_function_privilege('authenticated','public.set_my_rsvp(uuid,text)','execute') m, has_function_privilege('anon','public.set_my_rsvp(uuid,text)','execute') a,
     has_function_privilege('service_role','public.set_my_rsvp(uuid,text)','execute') s, has_function_privilege('public','public.set_my_rsvp(uuid,text)','execute') p`))
     .every((r) => r.m === true && r.a === false && r.s === false && r.p === false))
@@ -884,10 +887,12 @@ await as('authenticated', ALEX, async () => {
   await save(NG, 'secured', null, 'guest_list')
   await rsvp(NG, 'going')
 })
+// The function runs as its owner, so a failure is injected with a temporary trigger rather than a revoked grant.
+await db.exec(`create function public.injected_failure() returns trigger language plpgsql as $$ begin raise exception 'injected failure'; end $$`)
 let atomicRefused = false
-await db.exec('revoke delete on public.show_ticket_status from authenticated')
-try { await as('authenticated', ALEX, async () => { await db.query('select public.set_my_rsvp($1, $2)', [NG, 'not_going']) }) } catch (e) { atomicRefused = /permission denied/.test(e.message) }
-finally { await db.exec('grant delete on public.show_ticket_status to authenticated') }
+await db.exec('create trigger injected_failure before delete on public.show_ticket_status for each row execute function public.injected_failure()')
+try { await as('authenticated', ALEX, async () => { await db.query('select public.set_my_rsvp($1, $2)', [NG, 'not_going']) }) } catch (e) { atomicRefused = /injected failure/.test(e.message) }
+finally { await db.exec('drop trigger injected_failure on public.show_ticket_status') }
 ok('a failed reset aborts the whole call: the function reports the error', atomicRefused)
 await as('authenticated', ALEX, async () => {
   ok('after the failed call the RSVP is still Going and the ticket status is still secured (nothing partial persisted)', await myRsvp(NG) === '[{"status":"going"}]' && await myStatus(NG) === '[{"status":"secured"}]')
@@ -968,15 +973,15 @@ await as('authenticated', BOB, async () => {
 // Atomicity: if the question reset cannot run, the RSVP and the status delete roll back with it.
 await as('authenticated', ALEX, async () => { await rsvp(Q2, 'going'); await save(Q2, 'secured', null, 'email') })
 let reopenRefused = false
-await db.exec('revoke update (question_state) on public.show_ticket_private from authenticated')
-try { await as('authenticated', ALEX, async () => { await db.query('select public.set_my_rsvp($1, $2)', [Q2, 'not_going']) }) } catch (e) { reopenRefused = /permission denied/.test(e.message) }
-finally { await db.exec('grant update (question_state) on public.show_ticket_private to authenticated') }
+await db.exec('create trigger injected_failure before update on public.show_ticket_private for each row execute function public.injected_failure()')
+try { await as('authenticated', ALEX, async () => { await db.query('select public.set_my_rsvp($1, $2)', [Q2, 'not_going']) }) } catch (e) { reopenRefused = /injected failure/.test(e.message) }
+finally { await db.exec('drop trigger injected_failure on public.show_ticket_private; drop function public.injected_failure()') }
 await as('authenticated', ALEX, async () => {
   ok('a failed question reset aborts the whole call: the RSVP is still Going, the status row (deleted earlier in the same call) is back, and the question state is unchanged',
     reopenRefused && await myRsvp(Q2) === '[{"status":"going"}]' && await myStatus(Q2) === '[{"status":"secured"}]' && await qstate(Q2) === 'answered')
 })
-ok('the invoker functions still carry a fixed search_path and no execute grant for anon, service_role or PUBLIC after MIG-025',
-  (await q(`select count(*)::int c from pg_proc where pronamespace = 'public'::regnamespace and proname in ('save_my_ticket','set_my_rsvp') and not prosecdef and proconfig = array['search_path=""']`))[0].c === 2 &&
+ok('the ticket and RSVP functions still carry a fixed search_path and no execute grant for anon, service_role or PUBLIC after MIG-025 and MIG-062',
+  (await q(`select count(*)::int c from pg_proc where pronamespace = 'public'::regnamespace and proname in ('save_my_ticket','set_my_rsvp') and prosecdef = (proname = 'set_my_rsvp') and proconfig = array['search_path=""']`))[0].c === 2 &&
   (await q(`select bool_and(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute') and not has_function_privilege('service_role', f, 'execute') and not has_function_privilege('public', f, 'execute')) ok
     from unnest(array['public.save_my_ticket(uuid,text,text,text)','public.set_my_rsvp(uuid,text)']) f`))[0].ok === true)
 
@@ -1039,14 +1044,19 @@ await as('authenticated', BOB, async () => {
 await as('authenticated', MAL, async () => { await fails('a non-member cannot record attendance on a past show', 'select public.set_my_rsvp($1, $2)', [PAST, 'going'], /Show not found|P0002/) })
 await as('anon', null, async () => { await expectError('anon cannot call set_my_rsvp for a past show', `select public.set_my_rsvp('${PAST}', 'going')`, /permission denied/) })
 ok('no RSVP or ticket row exists for a non-member', (await tcount('rsvps', `show_id = '${PAST}' and user_id = '${MAL}'`)) === 0)
-// Direct table writes are outside the function's status validation; the statement trigger only guards badge inputs.
+// DR-175 (MIG-062): the past-show rule cannot be bypassed by writing the table.
 await as('authenticated', ALEX, async () => {
-  await db.query(`update public.rsvps set status = 'maybe' where show_id = $1 and user_id = auth.uid()`, [PAST])
-  ok('documented limit: a direct table write is outside the function guarantee (the app never writes RSVPs directly)', await myRsvp(PAST) === '[{"status":"maybe"}]')
-  await db.query(`update public.rsvps set status = 'going' where show_id = $1 and user_id = auth.uid()`, [PAST])
+  await expectError('a direct update cannot change past attendance (DR-175)', `update public.rsvps set status = 'maybe' where show_id = '${PAST}' and user_id = auth.uid()`, /permission denied/)
+  await expectError('a direct insert cannot record a past Maybe (DR-175)', `insert into public.rsvps (show_id, user_id, status) values ('${JUST_PAST}', '${ALEX}', 'maybe')`, /permission denied/)
+  ok('the past RSVP is unchanged', await myRsvp(PAST) === '[{"status":"going"}]')
 })
-ok('set_my_rsvp remains SECURITY INVOKER with a fixed search_path after the validation change',
-  JSON.stringify(await q(`select prosecdef, proconfig from pg_proc where oid = 'public.set_my_rsvp(uuid,text)'::regprocedure`)) === JSON.stringify([{ prosecdef: false, proconfig: ['search_path=""'] }]) &&
+ok('authenticated holds no insert or update on rsvps, and the own-row write policies are gone',
+  (await q(`select has_any_column_privilege('authenticated', 'public.rsvps', 'insert') i, has_any_column_privilege('authenticated', 'public.rsvps', 'update') u,
+    has_table_privilege('authenticated', 'public.rsvps', 'select') s, has_table_privilege('authenticated', 'public.rsvps', 'delete') d`))
+    .every((r) => !r.i && !r.u && r.s && r.d) &&
+  JSON.stringify((await q(`select policyname from pg_policies where schemaname = 'public' and tablename = 'rsvps' order by 1`)).map((r) => r.policyname)) === '["rsvps_delete_own","rsvps_select_members"]')
+ok('set_my_rsvp keeps a fixed search_path, and no trigger other than the badge-input one stands on rsvps',
+  JSON.stringify(await q(`select prosecdef, proconfig from pg_proc where oid = 'public.set_my_rsvp(uuid,text)'::regprocedure`)) === JSON.stringify([{ prosecdef: true, proconfig: ['search_path=""'] }]) &&
   (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.rsvps'::regclass
     and not tgisinternal and tgfoid <> 'private.bump_badge_input_epoch()'::regprocedure`))[0].c === 0)
 
@@ -1075,7 +1085,7 @@ await db.exec(`insert into public.shows (id, title, date_time, venue, time_local
   ('${SB}', 'Tour Night 2', now() + interval '21 days', 'Arena', '20:00', 'Boston'),
   ('${SC}', 'Tour Night 0', now() - interval '20 days', 'Arena', '20:00', 'Boston')`)
 await as('authenticated', ALEX, async () => {
-  await db.query(`insert into public.rsvps (show_id, user_id, status) values ($1, auth.uid(), 'going'), ($2, auth.uid(), 'going')`, [SA, SC])
+  await db.query(`select public.set_my_rsvp($1, 'going'), public.set_my_rsvp($2, 'going')`, [SA, SC])
   await db.query(`insert into public.show_costs (show_id, user_id, category, amount_minor) values ($1, auth.uid(), 'ticket', 9100)`, [SA])
 })
 const seriesRecords = async () => JSON.stringify({
@@ -2435,7 +2445,6 @@ const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of chainFiles.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(chain, file), 'utf8'))
 await badgePermissionChecks(fresh, readFileSync(join(chain, BADGE_READ), 'utf8'), ok)
-ok('fresh install and upgrade produce the same ticket schema fingerprint', await fingerprint(fresh) === await fingerprint(U) && await fingerprint(fresh) === await fingerprint(db))
 // The one intentional difference between the historical chain and the consolidated baseline (DEC-379, supabase/README.md):
 // four artists constraints were added NOT VALID by MIG-029 (the table could hold legacy rows) and a database built from empty has none, so the
 // baseline creates them validated. Every other catalog fact must be identical, so the comparison for the main database in baseline mode ignores
@@ -2447,6 +2456,7 @@ const baselineMain = files[0] !== '20261205000000_v2_baseline.sql'
 if (baselineMain) {
   for (const file of files.slice(3)) for (const target of [fresh, U]) await target.exec(readFileSync(join(dir, file), 'utf8'))
 }
+ok('fresh install and upgrade produce the same ticket schema fingerprint', await fingerprint(fresh) === await fingerprint(U) && await fingerprint(fresh) === await fingerprint(db))
 ok('fresh install, upgrade and the main test database produce the same application schema (public and private: columns, constraints, indexes, policies, grants, comments, functions, triggers)',
   await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(U, SCHEMA_DIGEST)
     && (baselineMain ? await fingerprint(fresh, NOT_VALID_NEUTRAL) === await fingerprint(db, NOT_VALID_NEUTRAL) : await fingerprint(fresh, SCHEMA_DIGEST) === await fingerprint(db, SCHEMA_DIGEST)),

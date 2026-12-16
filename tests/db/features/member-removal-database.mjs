@@ -360,7 +360,7 @@ export async function memberRemovalChecks(db, ok) {
     const r = await session(CLAIMED, async () => ({
       member: (await one('select private.is_member() m')).m,
       shows: (await one('select count(*)::int n from public.shows')).n,
-      write: await rejected(() => q(`insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'going')`, [SHOW1, CLAIMED]), /row-level security|violates|foreign key/),
+      write: await rejected(() => q(`insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'going')`, [SHOW1, CLAIMED]), /permission denied for table rsvps/),
       admin: await rejected(() => q('select public.admin_member_removal_preview($1)', [PLAIN]), /Only administrators/),
       claim: (await one('select public.claim_my_legacy_identities() r')).r,
     }))
