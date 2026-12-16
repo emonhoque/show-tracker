@@ -156,7 +156,8 @@ migration in a temporary directory; no synthetic migration is kept in the reposi
   planner refuses to continue it in a later session, because nothing proves what state the unfinished installation is in. The database
   was empty, so the supported recovery is to recreate it empty and install again; nothing is lost. Until then it exposes nothing (above).
 - A file was applied twice: it refuses and changes nothing (file 3 by the policy that already exists).
-- Never edit an accepted baseline file. Fix forward with an incremental migration, or a new baseline revision at a release milestone.
+- Never edit an accepted baseline file. Fix forward with an incremental migration; a new baseline revision comes only at a release
+  checkpoint (below).
 
 ## Layout
 
@@ -168,16 +169,30 @@ A database built from the chain keeps its history; see the lineage section above
 
 ## Rolling baseline convention
 
+From **V2.1.0**, every **minor and major** version release is a baseline consolidation checkpoint (DEC-582). **Patch releases** keep their
+separate incremental migrations, and nothing is consolidated between releases. Nothing is consolidated for V2.0.5.
+
 1. **During development** each change is a small, focused forward migration in `supabase/migrations/`, after the current baseline.
-2. **At a release milestone** the accepted incremental migrations are folded into a new baseline revision (`r2`, ...): superseded
-   definitions and intermediate steps disappear from the fresh-install files. The originals, their checksums and decisions move to a new
-   archive directory `supabase/migration-archive/<lineage>/` with a manifest, checksums and traceability.
-3. **Existing databases** receive only the incrementals they lack. A refresh never resets production, loses data or edits a migration
-   that was applied.
-4. **Verification** at every refresh: a fresh install of the new baseline and the previous baseline plus the incrementals produce
-   equivalent schemas (`node scripts/schema-equivalence.mjs compare`, new policy in `scripts/lib/schema-equivalence/policies.mjs`) and
-   the same initialization rows; the same behavioural suites pass against both.
-5. Do not consolidate after every small change. Consolidate when a release milestone or accumulated complexity justifies it.
+2. **At a checkpoint**, after the release's schema changes are final and before final release verification, the incremental migrations
+   accumulated since the current revision are folded into the next one (`r2`, ...), in the same three files: **schema, logic, security**.
+   Superseded definitions and intermediate steps disappear from the fresh-install files. If no database change has accumulated, the
+   current revision is retained.
+3. **The originals are preserved unchanged.** The folded incrementals and the superseded baseline files move to
+   `supabase/migration-archive/<lineage>/` with a manifest, checksums and traceability, and stay pinned; `lineages.json` declares the
+   new lineage and what it supersedes.
+4. **Existing databases** receive only the incrementals they lack, archived ones included, and never another revision's baseline files.
+   A refresh never resets a production database, loses data, edits an applied migration or rewrites applied migration history.
+5. **Verification** at every checkpoint:
+   - schema equivalence: a fresh install of the new baseline against the previous baseline plus the incrementals
+     (`node scripts/schema-equivalence.mjs compare`, new policy in `scripts/lib/schema-equivalence/policies.mjs`), with the same
+     initialization rows;
+   - a fresh installation from an empty database;
+   - the upgrade of an existing database that holds none, some and all of the folded incrementals, with its data preserved;
+   - regression compatibility: the same behavioural suites pass against both builds.
+
+**Not supported yet.** Before the first checkpoint the tooling has to handle a second revision: `scripts/lib/migration-lineage.mjs`
+counts only files after the newest baseline as incrementals, so it could not plan the upgrade of an `r1` database once `r2` is declared,
+and the incremental pin test would report an archived file as missing.
 
 ## Reading the SQL without the private documentation
 
