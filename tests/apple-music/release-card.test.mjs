@@ -40,13 +40,11 @@ test('non-blocking: without a valid stored link the card is exactly as before, w
 
 test('non-blocking: member pages, Spotify sync, notifications and Discord never call Apple; Home reads stored links only', () => {
   for (const path of ['components/ReleaseCard.tsx', 'components/ReleasesFeed.tsx', 'app/api/releases/route.ts', 'app/api/artists/[id]/route.ts', 'lib/dashboard/queries.ts',
-    'lib/release-refresh.ts', 'app/api/cron/check-releases/route.ts']) {
+    'lib/release-refresh.ts']) {
     const text = source(path)
     assert.doesNotMatch(text, /apple-music\.server|release-apple-music\.server|itunes\.apple\.com/, `${path} never asks Apple`)
   }
-  for (const path of ['lib/release-refresh.ts', 'app/api/cron/check-releases/route.ts']) {
-    assert.doesNotMatch(source(path), /apple/i, `${path}: Spotify sync knows nothing of Apple Music`)
-  }
+  assert.doesNotMatch(source('lib/release-refresh.ts'), /apple/i, 'Spotify release storage knows nothing of Apple Music')
   const home = source('lib/dashboard/queries.ts')
   assert.match(home, /if \(result\.error\?\.code === '42703'\) result = await read\(releaseColumns\)/, 'Home still shows New Music where the Apple columns do not exist yet')
 })

@@ -260,7 +260,6 @@ SUPABASE_URL=http://127.0.0.1:54421
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<PUBLISHABLE_KEY from supabase status>
 SUPABASE_SECRET_KEY=<SECRET_KEY from supabase status>
 CRON_SECRET=<any long random string>
-TZ=America/New_York
 ```
 
 **Run it:**
@@ -306,7 +305,6 @@ untick **Email the invitation** and copy the link instead.
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Always | Supabase publishable key (`sb_publishable_…`) |
 | `SUPABASE_SECRET_KEY` | Always | Supabase secret key (`sb_secret_…`), server only |
 | `CRON_SECRET` | Always | Protects the scheduled and maintenance endpoints; the app won't start without it |
-| `TZ` | Recommended | Server time zone, for example `America/New_York` |
 | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` | For music features | Spotify artist search and new-release checks; the app runs without them |
 | `BLOB_READ_WRITE_TOKEN` | For uploads | Vercel Blob token for posters, merchandise and profile photos (see [Deploy your own copy](#deploy-your-own-copy)) |
 | `SUPABASE_PRODUCTION_PROJECT_REF_SHA256` | Production only | Pins a production deployment to one Supabase project |
@@ -403,12 +401,10 @@ yours.
 | Deployment kind | `VERCEL_ENV` | Set by Vercel; it decides whether the production pin applies. On another host, set `VERCEL_ENV=production` together with the pin. |
 | Endpoint secret | `CRON_SECRET` | A long random string, also given to your scheduler. The app won't start without it. |
 
-**Scheduled release checks.** New Spotify releases are fetched when a scheduler calls `GET /api/cron/check-releases`
-with the header `Authorization: Bearer <CRON_SECRET>`. The repository includes `.github/workflows/check-releases.yml`,
-which does this from `main` using the repository secrets `VERCEL_URL` and `CRON_SECRET`; it is disabled in this
-repository, and any scheduler that can send the request works. Automatic Apple Music matching for releases
-(`/api/cron/apple-music-releases`) is off until an administrator turns it on under Settings → Administration →
-Integrations & Jobs. A `401` means the secret is missing or differs between the scheduler and the deployment.
+**New releases.** Spotify releases are fetched when someone refreshes them in the app; this repository includes no
+scheduler for it. Automatic Apple Music matching for releases (`/api/cron/apple-music-releases`) is off until an
+administrator turns it on under Settings → Administration → Integrations & Jobs. A scheduled or maintenance endpoint
+answers `401` when the secret is missing or differs between the caller and the deployment.
 
 ## Known limitations
 

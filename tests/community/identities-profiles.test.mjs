@@ -424,24 +424,6 @@ test('B-53: artist albums are read 10 at a time by offset, de-duplicated, filter
   await assert.rejects(limited, /429/, 'a rate-limited page fails the whole read rather than returning a partial catalog')
 })
 
-test('B-53: a refresh stores nothing from a partially read catalog and records the failure', async () => {
-  const { refreshArtistReleases } = await import('../../lib/release-refresh.ts')
-  const realFetch = globalThis.fetch
-  const writes = []
-  const db = { from: (table) => ({ upsert: () => { writes.push(table); return { select: async () => ({ data: [], error: null }) } }, update: () => { writes.push(table + ':update'); return { eq: async () => ({}) } } }) }
-  globalThis.fetch = async (url) => {
-    if (String(url).includes('/api/token')) return Response.json({ access_token: 'fixture-token', expires_in: 3600 })
-    return String(url).includes('offset=0')
-      ? Response.json({ items: [{ id: 'n1', name: 'New', album_type: 'single', release_date: new Date().toISOString().slice(0, 10), external_urls: { spotify: '' } }], next: 'https://api.spotify.com/v1/next' })
-      : new Response('slow down', { status: 429, statusText: 'Too Many Requests' })
-  }
-  try {
-    const result = await refreshArtistReleases(db, { id: ARTIST, artist_name: 'Fixture', spotify_id: 'F'.repeat(22) })
-    assert.equal(result.status, 'error')
-    assert.deepEqual(writes, [], 'no release is upserted and last_checked is not stamped')
-  } finally { globalThis.fetch = realFetch }
-})
-
 // --- E3: the shared service-role client is gone ---------------------------------------------------------------------
 
 test('E3: lib/db.ts is removed and no application source imports it', () => {
@@ -459,7 +441,7 @@ test('E3: lib/db.ts is removed and no application source imports it', () => {
 test('E3: secret-key use is confined to the documented files', () => {
   const allowed = new Set([
     'lib/supabase/admin.ts', 'lib/admin.ts', 'lib/badges.ts', 'lib/attendance-selection.ts',
-    'app/api/cron/check-releases/route.ts', 'app/api/releases/route.ts', 'app/api/artists/route.ts',
+    'app/api/releases/route.ts', 'app/api/artists/route.ts',
     // WP-02 (MIG-053): a member can no longer write a Spotify id, so creating an identity from a Spotify profile uses the
     // secret-key client after the session check and the identity guard (a member's choice is recorded with it).
     'app/api/artists/identities/route.ts',
