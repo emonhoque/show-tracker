@@ -206,6 +206,12 @@ test('audit wording: associating and releasing historical records reads plainly 
     [{ label: 'Historical records', before: { text: 'Associated through an invitation' }, after: null }])
 })
 
+test('audit wording: an account consolidation says what happened and how ownership was checked, naming neither account', () => {
+  const record = change('account_consolidation', { basis: { to: 'signed_in_to_both' }, accounts: { from: 'a'.repeat(64), to: 'b'.repeat(64) } }, { entity_label: 'Duplicate account' })
+  assert.deepEqual(audit.auditHeadline(event([record])), { title: 'Consolidated two accounts belonging to one member', detail: '', kind: 'updated' })
+  assert.deepEqual(audit.auditFieldRows(record).map(({ label, after }) => [label, after]), [['Common ownership verified by', { text: 'Signing in to both accounts' }]])
+})
+
 test('audit wording: days follow Eastern time', () => {
   const days = audit.auditDays([
     event([], { id: 3, occurred_at: '2027-03-07T02:00:00Z' }),
