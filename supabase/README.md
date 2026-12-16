@@ -156,8 +156,8 @@ migration in a temporary directory; no synthetic migration is kept in the reposi
   planner refuses to continue it in a later session, because nothing proves what state the unfinished installation is in. The database
   was empty, so the supported recovery is to recreate it empty and install again; nothing is lost. Until then it exposes nothing (above).
 - A file was applied twice: it refuses and changes nothing (file 3 by the policy that already exists).
-- Never edit an accepted baseline file. Fix forward with an incremental migration; a new baseline revision comes only at a release
-  checkpoint (below).
+- Never edit an accepted baseline file. Fix forward with an incremental migration; a new baseline revision follows the rolling baseline
+  convention (below).
 
 ## Layout
 
@@ -170,7 +170,8 @@ A database built from the chain keeps its history; see the lineage section above
 ## Rolling baseline convention
 
 From **V2.1.0**, every **minor and major** version release is a baseline consolidation checkpoint (DEC-582). **Patch releases** keep their
-separate incremental migrations, and nothing is consolidated between releases. Nothing is consolidated for V2.0.5.
+separate incremental migrations. Routine consolidation happens only at these milestones; a consolidation outside them needs the
+owner's explicit approval. Nothing is consolidated for V2.0.5.
 
 1. **During development** each change is a small, focused forward migration in `supabase/migrations/`, after the current baseline.
 2. **At a checkpoint**, after the release's schema changes are final and before final release verification, the incremental migrations
