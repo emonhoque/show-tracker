@@ -79,6 +79,7 @@ export async function GET(request: NextRequest) {
         id: show.id,
         title: show.title,
         date_time: show.date_time,
+        time_local: show.time_local,
         venue: show.venue,
         city: show.city,
         poster_url: show.poster_url,

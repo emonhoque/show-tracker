@@ -3,6 +3,7 @@
 import { useState, useId } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
+import { formatInTimeZone } from 'date-fns-tz'
 import { Badge, badgeVariants } from '@/components/ui/badge'
 import { ChevronDown, Music, DollarSign, Users } from 'lucide-react'
 import { ImageModal } from '@/components/ImageModal'
@@ -10,6 +11,7 @@ import { ExpenseList } from '@/components/ExpenseEditor'
 import { formatMinorUnits, type MyShowStatus, type ShowCardArtist, type ShowCost, type ShowMemberRef } from '@/lib/costs'
 import { PrivateValue } from '@/components/FinancialPrivacy'
 import { showPath } from '@/lib/show-share'
+import { formatShowClock } from '@/lib/time'
 import { artistPath, memberPath } from '@/lib/entities'
 import { cn } from '@/lib/utils'
 
@@ -18,6 +20,7 @@ interface ShowCostsCardProps {
     id: string
     title: string
     date_time: string
+    time_local: string
     venue: string
     city: string
     poster_url?: string | null
@@ -104,18 +107,9 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
     setCosts(show.costs)
   }
 
-  const showDate = new Date(show.date_time)
-  const dateStr = showDate.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
-  const timeStr = showDate.toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  })
+  // The venue's date and the time as entered, as on the show cards: never the viewer's time zone.
+  const dateStr = formatInTimeZone(show.date_time, 'America/New_York', 'EEE, MMM d, yyyy')
+  const timeStr = formatShowClock(show.date_time, show.time_local)
 
   const totalCents = costs.reduce((acc, cost) => acc + cost.amount_minor, 0)
 
@@ -167,7 +161,7 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                 {statusLabel && <Badge variant="outline">{statusLabel}</Badge>}
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                {dateStr} · {timeStr}
+                {dateStr}{timeStr && ` · ${timeStr}`}
               </p>
               <p className="text-xs text-muted-foreground wrap-anywhere">
                 {show.venue}, {show.city}
