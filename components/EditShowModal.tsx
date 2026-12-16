@@ -417,8 +417,19 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
                 </DialogSection>
               )}
 
-              <DialogSection title={isPast ? 'Photos and notes' : 'Poster and notes'}>
-                {isPast ? (
+              <DialogSection title={isPast ? 'Poster, photos and notes' : 'Poster and notes'}>
+                <ImageDropzone
+                  id="poster-upload-edit"
+                  replaceLabel="Drop to replace poster"
+                  label="Poster"
+                  hint={UPLOAD_HINT}
+                  previewUrl={previewUrl}
+                  hasImage={Boolean(selectedFile || previewUrl)}
+                  onSelect={handleFileSelect}
+                  onRemove={removeFile}
+                  dragHandlers={{ onDragOver: handleDragOver, onDragEnter: handleDragEnter, onDragLeave: handleDragLeave, onDrop: handleDrop }}
+                />
+                {isPast && (
                   <Field label="Google Photos invite">
                     <Input
                       type="url"
@@ -427,18 +438,6 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
                       placeholder="https://photos.app.goo.gl/..."
                     />
                   </Field>
-                ) : (
-                  <ImageDropzone
-                    id="poster-upload-edit"
-                    replaceLabel="Drop to replace poster"
-                    label="Poster"
-                    hint={UPLOAD_HINT}
-                    previewUrl={previewUrl}
-                    hasImage={Boolean(selectedFile || previewUrl)}
-                    onSelect={handleFileSelect}
-                    onRemove={removeFile}
-                    dragHandlers={{ onDragOver: handleDragOver, onDragEnter: handleDragEnter, onDragLeave: handleDragLeave, onDrop: handleDrop }}
-                  />
                 )}
 
                 <Field label="Notes">

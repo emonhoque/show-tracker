@@ -726,6 +726,44 @@ test('Edit Show: a platform 413 (plain text, not JSON) shows a plain message, ke
   })
 })
 
+// ---- Posters on past shows --------------------------------------------------------------------------------------------
+
+test('Edit Show: a past show takes a new or replacement poster, offers no ticket fields, and sends only the poster change', async (t) => {
+  t.mock.method(URL, 'createObjectURL', () => 'blob:replacement')
+  t.mock.method(URL, 'revokeObjectURL', () => {})
+  const stored = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/posters/2020/01/1578000000000-abc123.png'
+  const saved = 'https://blob.example.test/saved.png'
+  const poster = new File([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13])], 'p.png', { type: 'image/png' })
+  for (const before of [null, saved]) {
+    const past = { ...persistedShow, date_time: '2020-06-10T00:00:00Z', poster_url: before }
+    const bodies = []
+    await t.test(before ? 'replacing' : 'adding', async (t) => {
+      await showEditor(t, {
+        [`/api/shows/${editId}`]: (init) => {
+          if (init?.method === 'PUT') bodies.push(JSON.parse(init.body))
+          return json(past)
+        },
+        '/api/upload-poster': () => json({ url: stored, filename: 'posters/2020/01/1578000000000-abc123.png' }),
+      }, async ({ view, send, press, dialog, button, open }) => {
+        await open()
+        const labels = [...dialog().querySelectorAll('label')].map((node) => node.textContent.replace('*', '').trim())
+        assert.ok(labels.includes('Google Photos invite'))
+        assert.ok(!labels.includes('Ticket URL'), 'historical ticket fields stay closed')
+        const zone = dialog().querySelector('#poster-upload-edit, #poster-upload-edit-change')
+        assert.ok(zone, 'the poster control is offered')
+        const drop = new view.window.MouseEvent('drop', { bubbles: true, cancelable: true })
+        Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [poster] } })
+        await send(dialog().querySelector('img[src*="blob"]') ?? zone.parentElement, drop)
+        await press(button('Save changes'))
+        assert.equal(bodies.length, 1)
+        assert.equal(bodies[0].poster_url, stored)
+        assert.equal(bodies[0].expected_details.poster_url, before)
+        for (const field of ['ticket_url', 'ticket_provider']) assert.ok(!(field in bodies[0]), field)
+      }, past)
+    })
+  }
+})
+
 // ---- DR-101: focus returns to the actions-menu trigger after every normal dismissal (Bundle 7B) ----------------------------
 
 // A click outside the dialog is not simulated: jsdom cannot drive Radix's outside-pointer detection. It ends in the same
