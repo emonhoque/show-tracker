@@ -92,7 +92,7 @@ export function MerchCard({ item, onEdit, onDelete }: MerchCardProps) {
             {(onEdit || onDelete) && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <IconButton label={`More options for ${item.name}`} size="icon-sm" className="merch-card-menu text-muted-foreground">
+                  <IconButton label={`More options for ${item.name}`} size="icon" className="merch-card-menu text-muted-foreground">
                     <MoreVertical />
                   </IconButton>
                 </DropdownMenuTrigger>
