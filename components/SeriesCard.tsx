@@ -6,7 +6,7 @@ import { ChevronDown } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { SeriesArtwork } from '@/components/SeriesArtwork'
-import { seriesArtwork, seriesCountLabel, seriesTypeLabel, summarizeSeries } from '@/lib/series'
+import { seriesArtwork, seriesAttendanceLine, seriesCountLabel, seriesTypeLabel, summarizeSeries } from '@/lib/series'
 import { seriesPath } from '@/lib/show-share'
 import type { SeriesRef, Show } from '@/lib/types'
 
@@ -20,19 +20,18 @@ interface SeriesCardProps {
   renderShow: (show: Show) => ReactNode
   isPast: boolean
   filtered?: boolean
+  /** The group also has dates on the other tab (a festival in progress). */
+  split?: boolean
 }
 
 /**
  * A collapsed-by-default card for a series with two or more matching dates on the Shows list (DEC-130). The header
  * names the series (a link to its page), summarises its matching dates and expands to the existing show cards.
  */
-export function SeriesCard({ series, shows, expanded, onExpandedChange, renderShow, isPast, filtered }: SeriesCardProps) {
+export function SeriesCard({ series, shows, expanded, onExpandedChange, renderShow, isPast, filtered, split }: SeriesCardProps) {
   const bodyId = useId()
   const summary = summarizeSeries(shows)
-  const personalCount = isPast ? summary.attended : summary.goingUpcoming
-  const yours = personalCount > 0
-    ? `${isPast ? 'You attended' : 'You’re going to'} ${personalCount} show${personalCount === 1 ? '' : 's'}`
-    : null
+  const yours = seriesAttendanceLine(series.type, shows, isPast, filtered || split)
   const typeLabel = seriesTypeLabel(series.type)
   const countLabel = seriesCountLabel(series.type, shows, filtered)
   const meta = [typeLabel, countLabel, summary.span, summary.places, yours].filter(Boolean).join(' · ')

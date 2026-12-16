@@ -485,6 +485,8 @@ export default function ShowsPage() {
   const countText = shownCount === 0
     ? `No ${activeTab} shows match your search and filters.${viewingPast && pastShowsPagination.hasNext ? ' Load more to look through older shows.' : ''}`
     : `${shownCount} ${activeTab} show${shownCount === 1 ? '' : 's'}${viewingPast && pastShowsPagination.hasNext ? ' loaded' : ''}`
+  // A festival in progress has days on both tabs; its cards then make no claim about the whole festival.
+  const otherTabSeries = new Set((viewingPast ? upcomingShows : [...pastShows, ...pastSeriesExtras]).map(show => show.series_id))
   const hasGroupFilters = !selectedStatusFilters.has('all') || selectedPeopleFilters.size > 0
   const filtersActive = myRsvpFilter !== 'all' || (!viewingPast && hasGroupFilters)
   const toggleSeries = (key: string, expanded: boolean) => setExpandedSeries(prev => {
@@ -587,6 +589,7 @@ export default function ShowsPage() {
                   {items.map(item => item.kind === 'series' ? (
                     <SeriesCard key={`series-${item.series.id}`} series={item.series} shows={item.shows} isPast={viewingPast}
                       filtered={filtersActive || searchQuery.trim().length > 0}
+                      split={otherTabSeries.has(item.series.id)}
                       expanded={expandedSeries.has(`${activeTab}:${item.series.id}`)}
                       onExpandedChange={(expanded) => toggleSeries(`${activeTab}:${item.series.id}`, expanded)}
                       renderShow={(show) => renderCard(show, true)} />

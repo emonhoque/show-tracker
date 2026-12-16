@@ -30,7 +30,7 @@ import { hasShowStarted } from '@/lib/attendance'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
-import { seriesArtwork, seriesCountLabel, seriesTypeLabel, summarizeSeries } from '@/lib/series'
+import { seriesArtwork, seriesCountLabel, seriesTicketFigure, seriesTypeLabel, summarizeSeries } from '@/lib/series'
 import { showDay } from '@/lib/show-calendar'
 import { fetchShowRsvps } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
@@ -205,6 +205,7 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     const { series, shows } = state
     const orderedShows = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
     const summary = summarizeSeries(orderedShows)
+    const tickets = seriesTicketFigure(series.type, summary)
     const past = orderedShows.filter(show => hasShowStarted(show.date_time))
     const upcoming = orderedShows.filter(show => !hasShowStarted(show.date_time))
     const TypeIcon = TYPE_ICON[series.type ?? 'other'] ?? Layers
@@ -272,11 +273,10 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
               <FigureGroup
                 title="You"
                 figures={[
-                  { label: 'Attended', value: summary.attended },
-                  { label: 'Going', value: summary.goingUpcoming },
-                  ...(summary.goingUpcoming > 0
-                    ? [{ label: 'Tickets secured', value: `${summary.ticketsSecured} of ${summary.goingUpcoming}`, text: true }]
-                    : []),
+                  ...(series.type === 'festival'
+                    ? [{ label: 'Days attended', value: summary.attendedDays }, { label: 'Days going', value: summary.goingDays }]
+                    : [{ label: 'Attended', value: summary.attended }, { label: 'Going', value: summary.goingUpcoming }]),
+                  ...(tickets ? [{ ...tickets, text: true }] : []),
                 ]}
               />
               <FigureGroup
