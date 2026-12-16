@@ -1292,7 +1292,12 @@ test('email signup follows the current mode and handles a policy change during s
   assert.equal(authCalls[1].options, undefined)
   form.set('token', 'a'.repeat(64))
   await assert.rejects(signup('', form), { message: '/auth/verify-email' })
-  assert.equal(authCalls[2].options, undefined)
+  // MIG-065: an invitation link's token is sent in open mode too; anything that is not one is left out.
+  assert.equal(authCalls[2].options.data.invite_token, 'a'.repeat(64))
+  form.set('token', 'not-a-token')
+  await assert.rejects(signup('', form), { message: '/auth/verify-email' })
+  assert.equal(authCalls[3].options, undefined)
+  form.set('token', 'a'.repeat(64))
   switchModeDuringSignup = true
   assert.match(await signup('', form), /currently closed/)
   form.set('token', 'a'.repeat(64))
@@ -1303,7 +1308,7 @@ test('email signup follows the current mode and handles a policy change during s
   assert.match(await signup('', form), /temporarily unavailable/)
   lookupError = { code: 'fixture_outage' }
   assert.match(await signup('', form), /temporarily unavailable/)
-  assert.equal(authCalls.length, 4)
+  assert.equal(authCalls.length, 5)
 })
 
 // DEC-390: a new or changed password needs 12 characters, the hosted Auth minimum; sign-in accepts any existing password.
