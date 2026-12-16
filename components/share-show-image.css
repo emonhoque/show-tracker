@@ -1,6 +1,9 @@
 /* Show image preview (FC-048, QA-002): the whole picture, at its own proportions, never cropped. */
 .show-artwork-stage {
   display: grid;
+  /* One cell exactly the size of the stage: with an automatic row the image's 100% height resolves to nothing, the
+     picture takes its own height and the stage cuts it off. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   width: 100%;
   height: min(52dvh, 30rem);
