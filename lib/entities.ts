@@ -2,7 +2,7 @@
 // nothing server-only. Members have a readable canonical URL keyed by username and a stable UUID route that redirects
 // to it (DEC-137). Artists, venues, shows and groups have readable slugs (MAINT-15, MIG-043): links use the slug when
 // the data carries it and the UUID otherwise; the page redirects a UUID or an earlier slug to the current slug.
-import { z } from 'zod'
+import type { LineupEntry } from '@/lib/entity-schemas'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { isDemoArtworkPath } from '@/lib/demo/presentation'
 import { normalizedArtistName } from '@/lib/artist-attendance'
@@ -46,7 +46,7 @@ export function cityAttendanceKey(show: { city?: string | null }, venueCity?: st
   return !city || isPlaceholderVenueText(city) ? null : `city:${city}`
 }
 
-const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/
+export const SPOTIFY_ID = /^[A-Za-z0-9]{22}$/
 export const isSpotifyArtistId = (value: unknown): value is string => typeof value === 'string' && SPOTIFY_ID.test(value)
 export const spotifyArtistUrl = (spotifyId: string) => `https://open.spotify.com/artist/${spotifyId}`
 /** Only Spotify's own artist URLs are rendered as external links (the same rule as the database). */
@@ -96,43 +96,7 @@ export function isMissingTableError(error: unknown, table?: string): boolean {
   return Boolean(table && message.includes(`Could not find the table 'public.${table}'`))
 }
 
-const optionalText = (max: number) => z.union([z.string().trim().max(max), z.null()]).optional()
-  .transform((value) => (value ? value : null))
-
-export const artistCreateSchema = z.strictObject({
-  artist_name: z.string().trim().min(1, 'Enter the artist name.').max(200, 'Artist names are at most 200 characters.'),
-  disambiguation: optionalText(80),
-  spotify_id: z.union([z.string().trim().regex(SPOTIFY_ID, 'That is not a Spotify artist ID.'), z.literal(''), z.null()]).optional()
-    .transform((value) => (value ? value : null)),
-  image_url: z.union([z.string().refine(isTrustedBlobUrl, 'Upload the artwork again.'), z.literal(''), z.null()]).optional()
-    .transform((value) => (value ? value : null)),
-})
-// WP-02: no spotify_id here. An existing artist's Spotify profile is linked by an administrator, never edited with the name.
-export const artistPatchSchema = artistCreateSchema.omit({ spotify_id: true }).partial().refine((value) => Object.keys(value).length > 0, 'Nothing to change.')
-
-export const venueFieldsSchema = z.strictObject({
-  name: z.string().trim().min(1, 'Enter the venue name.').max(200, 'Venue names are at most 200 characters.'),
-  city: z.string().trim().min(1, 'Enter the city.').max(100, 'Cities are at most 100 characters.'),
-  address: optionalText(200),
-  image_url: z.union([z.string().refine(isTrustedBlobUrl, 'Upload the artwork again.'), z.literal(''), z.null()]).optional()
-    .transform((value) => (value ? value : null)),
-})
-export const venuePatchSchema = venueFieldsSchema.partial().refine((value) => Object.keys(value).length > 0, 'Nothing to change.')
-
-/** One lineup entry as the editor sends it. Spotify fields and artwork matter only for an unresolved entry. */
-export const lineupEntrySchema = z.object({
-  name: z.string().trim().min(1, 'Every artist needs a billed name.').max(200, 'Billed names are at most 200 characters.'),
-  position: z.enum(LINEUP_POSITIONS),
-  artist_id: z.union([z.string().uuid(), z.null()]).optional().transform((value) => value ?? null),
-  spotify_id: z.string().max(64).optional(),
-  spotify_url: z.string().max(2048).optional(),
-  image_url: z.string().max(2048).optional(),
-  /** The stored entry being edited; absent for a new one. */
-  entry_id: z.string().uuid().optional(),
-  same_act: z.boolean().optional(),
-})
-export const lineupSchema = z.array(lineupEntrySchema).max(LINEUP_MAX, `A lineup can list at most ${LINEUP_MAX} artists.`)
-export type LineupEntry = z.infer<typeof lineupEntrySchema>
+export type { LineupEntry }
 
 /** Converts a stored show_artists element into an editor entry. Unknown legacy positions become Support only when edited. */
 export function lineupEntryFromShowArtist(value: {

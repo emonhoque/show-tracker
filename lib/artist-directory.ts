@@ -1,7 +1,7 @@
 // MAINT-18 (18D): the Artist Management directory model. Pure and client-safe; nothing here reads or writes data.
 // The directory shows every artist identity with what an administrator needs to keep identities tidy. Counts that could
 // not be read are null and shown as "not available", never as zero. Duplicate hints are read-only: nothing is merged.
-import { looseKey } from '@/lib/show-import/review'
+import { looseKey } from '@/lib/loose-key'
 
 export interface DirectoryArtist {
   id: string

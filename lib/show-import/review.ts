@@ -3,6 +3,7 @@
 // /resolve; the duplicate rules are repeated in SQL inside public.run_show_import (MIG-045), which is authoritative at
 // execution. Nothing here writes anything.
 import { normalizedArtistName } from '@/lib/artist-attendance'
+import { looseKey } from '@/lib/loose-key'
 import { cityAttendanceKey } from '@/lib/entities'
 import { BILLING_POSITION, type Billing, type ImportManifest } from '@/lib/show-import/contract'
 import { isTicketProviderKey } from '@/lib/ticket-providers'
@@ -11,13 +12,9 @@ import { validateCity, validateDate, validateNotes, validateTime, validateTitle,
 // ---- Keys ------------------------------------------------------------------------------------------------------------
 
 /** The exact key: the same rule as private.artist_name_key (NFC, whitespace collapsed and trimmed, ASCII case folded). */
-export const nameKey = (value: string | null | undefined) => normalizedArtistName(value ?? '')
+export { looseKey }
 
-/** A looser key for "similar" suggestions only: accents, punctuation, "&" and a leading "The" ignored. Never for identity. */
-export function looseKey(value: string | null | undefined): string {
-  return (value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/&/g, ' and ')
-    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^the /, '')
-}
+export const nameKey = (value: string | null | undefined) => normalizedArtistName(value ?? '')
 
 function editDistance(a: string, b: string, cap: number): number {
   if (Math.abs(a.length - b.length) > cap) return cap + 1

@@ -1,8 +1,6 @@
-import { z } from 'zod'
-import { isTrustedBlobUrl } from '@/lib/blob-store'
 import { hasShowStarted } from '@/lib/attendance'
 import { showDay } from '@/lib/show-calendar'
-import { SERIES_TYPES, type SeriesRef, type SeriesType, type Show } from '@/lib/types'
+import { type SeriesRef, type SeriesType, type Show } from '@/lib/types'
 
 // Show series (Phase 5C, DEC-108, DEC-130). A series is a manually assigned container for display and navigation;
 // it never changes what a show is or how anything is counted. Pure and client-safe: the Shows list, the series page
@@ -15,36 +13,6 @@ export const SERIES_DESCRIPTION_MAX = 2000
 export const SERIES_COLUMNS = 'id, slug, name, description, artwork_url, type'
 /** Embedded on a `shows` select: the show's series, many-to-one. */
 export const SERIES_EMBED = `series:show_series(${SERIES_COLUMNS})`
-
-const trimmed = z.string().trim()
-// Empty text clears an optional field (null); a field that was not sent stays undefined, so an edit that omits it
-// leaves it as it is instead of wiping it.
-const emptyToNull = (value: string | null | undefined) => (value === undefined ? undefined : value || null)
-const artworkUrl = z.string().max(2048).refine(isTrustedBlobUrl, 'Artwork must be an image uploaded to Show Tracker')
-const seriesTypeSchema = z.enum(SERIES_TYPES, { error: 'Choose a group type' })
-
-/** Fields of a series a member may write. Empty text clears the optional fields. */
-export const seriesFieldsSchema = z.object({
-  name: trimmed.min(1, 'Give the group a name').max(SERIES_NAME_MAX, `Use at most ${SERIES_NAME_MAX} characters for the name`),
-  description: z.union([z.literal(''), trimmed.max(SERIES_DESCRIPTION_MAX, `Use at most ${SERIES_DESCRIPTION_MAX} characters for the description`), z.null()])
-    .optional().transform(emptyToNull),
-  artwork_url: z.union([z.literal(''), artworkUrl, z.null()]).optional().transform(emptyToNull),
-}).strict()
-
-export const seriesCreateSchema = seriesFieldsSchema.extend({ type: seriesTypeSchema })
-
-/** Edits are partial: only the keys sent change. */
-export const seriesPatchSchema = z.object({
-  name: seriesFieldsSchema.shape.name.optional(),
-  description: seriesFieldsSchema.shape.description,
-  artwork_url: seriesFieldsSchema.shape.artwork_url,
-  type: seriesTypeSchema.optional(),
-}).strict().refine((value) => Object.keys(value).length > 0, 'Nothing to change')
-
-export const seriesShowIdsSchema = z.object({ show_ids: z.array(z.string().uuid()).min(1).max(100) }).strict()
-
-/** `series_id` accepted by Add Show and Edit Show: a UUID, or empty/null for none. */
-export const showSeriesIdSchema = z.union([z.string().uuid(), z.literal(''), z.null()])
 
 // ---- Display -------------------------------------------------------------------------------------------------
 

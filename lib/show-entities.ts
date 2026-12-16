@@ -1,7 +1,8 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { entityWriteError, lineupSchema, type LineupEntry } from '@/lib/entities'
+import { entityWriteError, type LineupEntry } from '@/lib/entities'
+import { lineupSchema } from '@/lib/entity-schemas'
 
 // Show writes and the Phase 6 identities (DEC-137, DEC-141). Add, Edit and Duplicate Show save the show row and its
 // lineup through public.save_show, one transaction on the member's session (the lineup part is set_show_lineup, which

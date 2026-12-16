@@ -7,42 +7,13 @@
 // NOT contract errors: the review reports them per show so the administrator can correct them.
 import { z } from 'zod'
 import { TICKET_PROVIDERS } from '@/lib/ticket-providers'
-import { MAX_IMAGE_PIXELS, MAX_IMAGE_SIDE, MAX_UPLOAD_IMAGE_BYTES } from '@/lib/image-limits'
+import { IMPORT_LIMITS } from '@/lib/show-import/limits'
+
+export { IMPORT_LIMITS }
 
 export const IMPORT_SCHEMA_VERSION = 1
 export const MANIFEST_FILENAME = 'shows.json'
 export const POSTER_FOLDER = 'posters'
-
-const MiB = 1024 * 1024
-
-/** Every limit the importer enforces. Quoted by the instructions and the reference; checked in browser and server. */
-export const IMPORT_LIMITS = {
-  /** The ZIP or JSON file the administrator chooses. Read in the browser only; never uploaded. */
-  packageBytes: 60 * MiB,
-  manifestBytes: 1 * MiB,
-  /** Archive entries, folders and ignored system files included. */
-  archiveEntries: 160,
-  posterFiles: 100,
-  /** One poster as stored in the archive, uncompressed. */
-  posterBytes: 15 * MiB,
-  /** Everything extracted from one archive. */
-  extractedBytes: 200 * MiB,
-  /** Uncompressed to compressed size, for entries of 64 KiB or more. */
-  compressionRatio: 100,
-  shows: 100,
-  venues: 100,
-  artists: 500,
-  groups: 50,
-  lineup: 50,
-  reviewFlags: 10,
-  /** Poster pixel bounds (either side, and in total). */
-  imageSide: MAX_IMAGE_SIDE,
-  imagePixels: MAX_IMAGE_PIXELS,
-  /** One poster upload request: the shared processed-image budget (lib/image-limits.ts), below Vercel's 4.5 MB function request limit. Larger posters are scaled down first. */
-  uploadBytes: MAX_UPLOAD_IMAGE_BYTES,
-  /** The longest side of a stored poster. */
-  storedEdge: 4096,
-} as const
 
 export const BILLINGS = ['headliner', 'support', 'local'] as const
 export type Billing = (typeof BILLINGS)[number]

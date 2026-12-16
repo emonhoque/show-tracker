@@ -33,7 +33,7 @@ registerHooks({
 })
 
 const calendar = await import('../../lib/show-calendar.ts')
-const series = await import('../../lib/series.ts')
+const series = { ...await import('../../lib/series.ts'), ...await import('../../lib/series-schemas.ts') }
 const grouping = await import('../../lib/hooks/use-show-grouping.ts')
 const share = await import('../../lib/show-share.ts')
 const showRoute = await import('../../app/api/shows/[id]/route.ts')

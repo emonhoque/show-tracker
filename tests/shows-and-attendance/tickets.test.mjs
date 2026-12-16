@@ -273,8 +273,8 @@ test('summarizeRsvps attaches community ticket status to Going and Maybe members
 
 // ---- Request validation ---------------------------------------------------------------------------------------
 
-test('validation: the manual edit accepts the documented shapes and rejects everything else', () => {
-  const { ticketEditSchema, ticketQuestionSchema, showProviderSchema } = tickets
+test('validation: the manual edit accepts the documented shapes and rejects everything else', async () => {
+  const { ticketEditSchema, ticketQuestionSchema, showProviderSchema } = await import('../../lib/ticket-schemas.ts')
   for (const good of [edit(), edit({ status: 'secured' }), edit({ status: 'not_yet', accessMethod: 'email' }),
     edit({ status: 'secured', providerOverride: 'dice' }), edit({ providerOverride: 'axs' })]) assert.ok(ticketEditSchema.safeParse(good).success, JSON.stringify(good))
   for (const bad of [edit({ status: 'maybe' }), edit({ providerOverride: 'nope' }), edit({ providerOverride: 'https://evil.example' }),

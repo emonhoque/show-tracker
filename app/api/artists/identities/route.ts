@@ -7,8 +7,9 @@ import {
 import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
 import { searchQueryParam } from '@/lib/api-schemas'
 import {
-  ARTIST_IDENTITY_COLUMNS, artistCreateSchema, entityWriteError, isSpotifyImageUrl, spotifyArtistUrl,
+  ARTIST_IDENTITY_COLUMNS, entityWriteError, isSpotifyImageUrl, spotifyArtistUrl,
 } from '@/lib/entities'
+import { artistCreateSchema } from '@/lib/entity-schemas'
 
 // Artist identities for the show editor's selector (DEC-137). Reads run on the member's session: members read every
 // identity. Creating an identity WITHOUT a Spotify profile also runs on the member's session (RLS requires is_active
