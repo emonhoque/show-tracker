@@ -1,10 +1,10 @@
 import type { NextRequest } from 'next/server'
 
 /**
- * The origin the browser used to reach this request, for redirects built in the email-link routes.
+ * The origin the browser used to reach this request, for redirects built in the auth callback.
  *
  * Behind a reverse proxy, `next dev` reports its bind address in `request.nextUrl.origin` (for example
- * `https://localhost:3100`), so a redirect from `/auth/confirm` would leave the proxied development hostname (B-132).
+ * `https://localhost:3100`), so a redirect from an auth route would leave the proxied development hostname (B-132).
  * Outside production, and only for a host listed in NEXT_DEV_ALLOWED_ORIGINS (the same per-machine list that admits
  * that host to the development server), the forwarded host is used. In production, and for any other host, the result
  * is exactly `request.nextUrl.origin`, so production behaviour does not change.

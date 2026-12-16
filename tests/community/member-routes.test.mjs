@@ -120,7 +120,7 @@ const rsvps = await import('../../app/api/rsvps/[show_id]/route.ts')
 const { saveProfile } = await import('../../app/auth/setup-profile/actions.ts')
 const { getGoogleAvatar } = await import('../../lib/auth/google-avatar.ts')
 const { profileSetupDestination } = await import('../../lib/auth/onboarding.ts')
-const { GET: confirmEmail } = await import('../../app/auth/confirm/route.ts')
+const { confirmEmailLink } = await import('../../app/auth/confirm/actions.ts')
 const { GET: callback } = await import('../../app/auth/callback/route.ts')
 const { login, signOut, signup, startOAuth, forgotPassword, resetPassword } = await import('../../app/auth/actions.ts')
 const { MIN_PASSWORD_LENGTH, newPasswordSchema } = await import('../../lib/auth/password-policy.ts')
@@ -1100,27 +1100,43 @@ test('password sign-in and the OAuth callback route first-time members to setup;
     }
     return calls
   }
+  // The destination is where the action redirects to; the stubbed redirect() throws it.
+  const press = async (fields) => {
+    const data = new FormData()
+    for (const [name, value] of Object.entries(fields)) data.set(name, value)
+    try { return { returned: await confirmEmailLink('', data) } } catch (error) { return { location: error.message } }
+  }
   const signupCalls = linkSession({ sub: member, amr: [{ method: 'otp' }] })
-  const confirmed = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=signup&token_hash=fixture&next=%2Fprofile'))
-  assert.equal(confirmed.headers.get('location'), 'http://localhost/auth/login?notice=email_confirmed&next=%2Fprofile')
+  const confirmed = await press({ type: 'signup', token_hash: 'fixture', next: '/profile' })
+  assert.equal(confirmed.location, '/auth/login?notice=email_confirmed&next=%2Fprofile')
   assert.deepEqual(signupCalls, [['verifyOtp', 'signup'], ['signOut', 'local']])
-  const changed = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=email_change&token_hash=fixture'))
-  assert.equal(changed.headers.get('location'), 'http://localhost/auth/login?notice=email_changed')
+  const changed = await press({ type: 'email_change', token_hash: 'fixture' })
+  assert.equal(changed.location, '/auth/login?notice=email_changed')
+  const foreign = await press({ type: 'signup', token_hash: 'fixture', next: 'https://elsewhere.example/' })
+  assert.equal(foreign.location, '/auth/login?notice=email_confirmed', 'only a path on this site is carried on')
   // Recovery keeps its session for the reset form only (and never signs it out unless it is not a link session).
   const recoveryCalls = linkSession({ sub: member, amr: [{ method: 'otp' }] })
-  const recovery = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=recovery&token_hash=fixture'))
-  assert.equal(recovery.headers.get('location'), 'http://localhost/auth/reset-password')
+  const recovery = await press({ type: 'recovery', token_hash: 'fixture' })
+  assert.equal(recovery.location, '/auth/reset-password')
   assert.deepEqual(recoveryCalls, [['verifyOtp', 'recovery']])
   // A recovery token that did not yield a link session is refused and revoked, not kept.
   const oddCalls = linkSession({ sub: member, amr: [{ method: 'password' }] })
-  const odd = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=recovery&token_hash=fixture'))
-  assert.equal(odd.headers.get('location'), 'http://localhost/auth/login?error=link_invalid_or_expired')
+  const odd = await press({ type: 'recovery', token_hash: 'fixture' })
+  assert.equal(odd.location, '/auth/login?error=link_invalid_or_expired')
   assert.deepEqual(oddCalls, [['verifyOtp', 'recovery'], ['signOut', 'local']])
-  // A failed verification, an unsupported type and a missing token never create a session.
-  globalThis.routeTestLink.client.auth.verifyOtp = async () => ({ data: { user: null }, error: { message: 'expired' } })
-  for (const path of ['/auth/confirm?type=signup&token_hash=fixture', '/auth/confirm?type=recovery&token_hash=fixture', '/auth/confirm?type=magiclink&token_hash=fixture', '/auth/confirm?type=signup']) {
-    const refused = await confirmEmail(new NextRequest('http://localhost' + path))
-    assert.equal(refused.headers.get('location'), 'http://localhost/auth/login?error=link_invalid_or_expired')
+  // A refused verification, an unsupported type and a missing token never create a session.
+  globalThis.routeTestLink.client.auth.verifyOtp = async () => ({ data: { user: null }, error: { status: 403, message: 'expired' } })
+  for (const fields of [{ type: 'signup', token_hash: 'fixture' }, { type: 'recovery', token_hash: 'fixture' }, { type: 'magiclink', token_hash: 'fixture' }, { type: 'signup' }]) {
+    const refused = await press(fields)
+    assert.equal(refused.location, '/auth/login?error=link_invalid_or_expired')
+  }
+  // When Auth did not decide (rate limit, outage, no answer), the member stays on the page and the link stays usable.
+  for (const status of [429, 500, 503, 0, undefined]) {
+    globalThis.routeTestLink.client.auth.verifyOtp = async () => ({ data: { user: null }, error: { status, message: 'unavailable' } })
+    for (const type of ['signup', 'recovery']) {
+      const waiting = await press({ type, token_hash: 'fixture' })
+      assert.match(waiting.returned, /Try again/, `${type} with status ${status}`)
+    }
   }
   // The callback refuses a code that did not come from a password or provider sign-in.
   const refusedSignOut = []
@@ -1364,8 +1380,9 @@ test('password and both OAuth providers keep existing sessions and recovery acro
       verifyOtp: async () => ({ data: { user }, error: null }),
       signOut: async () => ({ error: null }),
     } } }
-    const confirmation = await confirmEmail(new NextRequest('http://localhost/auth/confirm?type=signup&token_hash=fixture&next=%2Fprofile'))
-    assert.equal(confirmation.headers.get('location'), 'http://localhost/auth/login?notice=email_confirmed&next=%2Fprofile')
+    const link = new FormData()
+    for (const [name, value] of [['type', 'signup'], ['token_hash', 'fixture'], ['next', '/profile']]) link.set(name, value)
+    await assert.rejects(confirmEmailLink('', link), { message: '/auth/login?notice=email_confirmed&next=%2Fprofile' })
     for (const provider of ['google', 'discord']) {
       form.set('provider', provider)
       await assert.rejects(startOAuth('', form), { message: `https://provider.example.test/${provider}` })

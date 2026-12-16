@@ -2,7 +2,7 @@
 // (Phase 9 parallel assignment A, AUTH-D01 to AUTH-D05). Called by localreg.mjs with its helpers; not run on its own.
 //
 // What is real: GoTrue, PostgREST and Postgres (the throwaway stack), the root proxy (lib/supabase/proxy.ts), the email-link
-// route (app/auth/confirm), the server actions (app/auth/actions.ts), getAuthenticatedUser and the API route handlers.
+// action (app/auth/confirm), the server actions (app/auth/actions.ts), getAuthenticatedUser and the API route handlers.
 // What is stubbed: only the framework edges a Node process does not have: next/headers (a cookie jar that honours path, expiry
 // and deletion like a browser) and redirect() (throws, as Next does). Synthetic accounts only (example.test).
 import { registerHooks } from 'node:module'
@@ -79,7 +79,7 @@ export async function recoveryLifecycle(ctx) {
   const load = (path) => import(new URL(path, base).href)
   const { NextRequest } = await import('next/server.js')
   const proxy = await load('lib/supabase/proxy.ts')
-  const confirm = await load('app/auth/confirm/route.ts')
+  const confirm = await load('app/auth/confirm/actions.ts')
   const actions = await load('app/auth/actions.ts')
   const linkSession = await load('lib/supabase/link-session.ts')
   const serverLib = await load('lib/supabase/server.ts')
@@ -104,13 +104,19 @@ export async function recoveryLifecycle(ctx) {
     world.applyResponse(res)
     return { status: res.status, location: where(res.headers.get('location')), body: await res.clone().text().catch(() => ''), gated: false }
   }
-  /** Opens an email link at /auth/confirm; returns where the browser is sent. */
+  /** Opens an email link at /auth/confirm and presses the page's button; returns where the browser is sent. */
   async function openLink(world, tokenHash, type, extra = '') {
     const url = new URL(`/auth/confirm?token_hash=${encodeURIComponent(tokenHash)}&type=${type}${extra}`, origin)
-    stand(world, url.pathname)
-    const res = await confirm.GET(new NextRequest(url, { headers: world.header(url.pathname) ? { cookie: world.header(url.pathname) } : {} }))
-    world.applyResponse(res)
-    return where(res.headers.get('location')) ?? `status ${res.status}`
+    const opened = await request(world, 'GET', url.pathname + url.search)
+    if (opened.gated) return `opening was refused: ${opened.status} ${opened.location}`
+    return pressLink(world, tokenHash, type, url.searchParams.get('next'))
+  }
+  /** The button alone. The page itself calls nothing (tests/auth/recovery-boundaries.test.mjs). */
+  async function pressLink(world, tokenHash, type, next) {
+    stand(world, '/auth/confirm')
+    const fields = { token_hash: tokenHash, type, ...(next ? { next } : {}) }
+    const result = await redirectOf(() => confirm.confirmEmailLink('', form(fields)))
+    return result.redirect ? where(result.redirect) : `stayed: ${result.returned}`
   }
   /** A fresh recovery email for `email`; the throttle on repeated requests for one account is cleared (throwaway database). */
   async function recoveryToken(email, type = 'recovery') {
@@ -572,5 +578,40 @@ export async function recoveryLifecycle(ctx) {
   rec('LR-105', 'another account\'s signup confirmation and this account\'s own email-change links, opened on a browser holding a primary session, leave that ordinary session cookie untouched (same tokens) AND the member really signed in: getAuthenticatedUser is the member, the protected API answers 200 and Home is not sent to sign in, after each',
     /email_confirmed/.test(signupLanding) && keepAfterSignup?.refresh_token === keepBefore?.refresh_token && keepAfterChange?.refresh_token === keepBefore?.refresh_token && signedInAfterSignup && signedInAfterChange,
     `${signupLanding}; same after signup ${keepAfterSignup?.refresh_token === keepBefore?.refresh_token}; same after change ${keepAfterChange?.refresh_token === keepBefore?.refresh_token}; after signup: user ${signupUser.user?.id === keep.signIn.id} api ${signupApi.status} home ${signupHome.gated ? 'redirected to ' + signupHome.location : 'served'} (a member without a finished profile is sent to setup, never to sign in); after change: user ${keepUser.user?.id === keep.signIn.id} api ${keepApi.status}`)
+
+  // ---- LR-106 opening a link uses nothing; the button uses it once (FT-0013: mail scanners open links first) --------------------------------------
+  const scanEmail = `scan-${rand()}@example.test`, scanTok = 'tok-' + rand(12), scanPass = password()
+  addInvitation(scanEmail, scanTok)
+  await clearMail()
+  await auth('/signup', { method: 'POST', body: { email: scanEmail, password: scanPass, data: { invite_token: scanTok } } })
+  const scanHash = new URL((await mailLink(scanEmail)).link).searchParams.get('token')
+  const scanConfirmedAt = () => one(`select email_confirmed_at from auth.users where email = '${scanEmail}'`).email_confirmed_at
+  const scanner = new Browser()
+  const scans = []
+  for (const method of ['GET', 'HEAD', 'GET']) scans.push(await request(scanner, method, `/auth/confirm?token_hash=${scanHash}&type=signup`))
+  const untouched = scanConfirmedAt() === null && scanner.names().length === 0 && scans.every((scan) => !scan.gated)
+  const pressed = await pressLink(new Browser(), scanHash, 'signup')
+  const again = await pressLink(new Browser(), scanHash, 'signup')
+  rec('LR-106a', 'opening a confirmation link repeatedly (a scanner) confirms nothing and sets no cookie; the button then confirms it, and pressing it again is refused',
+    untouched && /email_confirmed/.test(pressed) && scanConfirmedAt() !== null && /link_invalid_or_expired/.test(again), `untouched ${untouched}; ${pressed}; ${again}`)
+  const scanRecovery = await recoveryToken(scanEmail)
+  const scannedRecovery = await request(new Browser(), 'GET', `/auth/confirm?token_hash=${scanRecovery.hash}&type=recovery`)
+  const wScan = new Browser()
+  const opened1 = await pressLink(wScan, scanRecovery.hash, 'recovery')
+  const heldSession = wScan.session('st-recovery')?.refresh_token
+  const opened2 = await pressLink(wScan, scanRecovery.hash, 'recovery')
+  stand(wScan, '/auth/reset-password')
+  const stillHeld = await linkSession.getRecoverySession()
+  rec('LR-106b', 'a recovery link survives being opened by a scanner; a second press is refused and the recovery session the first press opened still reaches the reset form',
+    !scannedRecovery.gated && opened1 === '/auth/reset-password' && /link_invalid_or_expired/.test(opened2) && Boolean(heldSession) && wScan.session('st-recovery')?.refresh_token === heldSession && Boolean(stillHeld.user),
+    `${opened1}; ${opened2}; form ${Boolean(stillHeld.user)}`)
+  const downLink = await recoveryToken(scanEmail)
+  const fetchBeforeOutage = globalThis.fetch
+  globalThis.fetch = async (input, init) => { if (String(input?.url ?? input).includes('/auth/v1/verify')) throw new TypeError('fetch failed'); return fetchBeforeOutage(input, init) }
+  let duringOutage
+  try { duringOutage = await pressLink(new Browser(), downLink.hash, 'recovery') } finally { globalThis.fetch = fetchBeforeOutage }
+  const afterOutage = await pressLink(new Browser(), downLink.hash, 'recovery')
+  rec('LR-106c', 'when Auth cannot be reached the member stays on the page and the same link works afterwards',
+    /^stayed: .*Try again/.test(duringOutage) && afterOutage === '/auth/reset-password', `${duringOutage}; ${afterOutage}`)
 
 }
