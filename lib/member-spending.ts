@@ -20,6 +20,7 @@ export interface MemberShowRow {
   id: string
   title: string
   date_time: string
+  time_local: string
   venue: string
   city: string
   poster_url: string | null
@@ -55,7 +56,7 @@ export async function fetchMemberYear(db: SupabaseClient, userId: string, year: 
     const rows: MemberShowRow[] = []
     for (const ids of idChunks(showIds)) {
       rows.push(...await readAll<MemberShowRow>((from, to) => {
-        const query = db.from('shows').select('id, title, date_time, venue, city, poster_url, show_artists', { count: 'exact' }).in('id', ids)
+        const query = db.from('shows').select('id, title, date_time, time_local, venue, city, poster_url, show_artists', { count: 'exact' }).in('id', ids)
         const within = bounds ? query.gte('date_time', bounds.start.toISOString()).lt('date_time', bounds.end.toISOString()) : query
         return within.order('date_time').order('id').range(from, to)
       }, (row) => row.id))

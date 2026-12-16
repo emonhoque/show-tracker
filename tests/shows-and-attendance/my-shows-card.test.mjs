@@ -88,6 +88,23 @@ test('the title links to the show page, for past and upcoming shows, and nothing
   }
 })
 
+test('the date and time are the venue\'s, whatever time zone the browser is in', async () => {
+  const before = process.env.TZ
+  try {
+    // 8:00 PM on 9 March in Boston is already 10 March in UTC and in Tokyo.
+    for (const zone of ['UTC', 'Asia/Tokyo', 'America/Los_Angeles']) {
+      process.env.TZ = zone
+      await mount(createElement(FinancialPrivacyProvider, null, createElement(ShowCostsCard, { show: myShow({ date_time: '2026-03-10T00:00:00Z', time_local: '20:00' }), isPast: true, onCostsChanged() {} })), async ({ document }) => {
+        assert.match(document.body.textContent, /Mon, Mar 9, 2026 · 8:00 PM/, zone)
+        assert.doesNotMatch(document.body.textContent, /Mar 10/, zone)
+      })
+    }
+  } finally {
+    if (before === undefined) delete process.env.TZ
+    else process.env.TZ = before
+  }
+})
+
 test('the expense controls still work and sit inside the details, away from the link', async () => {
   await mount(card(), async ({ act, document }) => {
     await act(() => document.querySelector('button[aria-expanded]').click())

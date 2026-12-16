@@ -95,6 +95,8 @@ export interface ShowWithCosts {
   id: string
   title: string
   date_time: string
+  /** The start time as entered for the venue ("20:00"). */
+  time_local: string
   venue: string
   city: string
   poster_url?: string | null
