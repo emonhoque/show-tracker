@@ -654,13 +654,13 @@ rec('LR-11h', 'past-show RSVP through the Data API: historical Going is accepted
   pastAfter.rsvp === 'going' && pastAfter.status === 'secured' && pastAfter.mRows === 0 && pastAfter.ghostRows === 0 && upcomingAfterRefusal.status < 300,
   `going ${pastGoing.status}, maybe ${pastMaybe.status}, not going ${pastNotGoing.status}, first not going ${pastFirstNotGoing.status}, ghost ${pastGhost.status}, after ${JSON.stringify(pastAfter)}`)
 // DR-175 (MIG-062): the same rules cannot be bypassed by writing the table through the Data API.
-const directPatch = await rest(`/rsvps?show_id=eq.${TSP}&user_id=eq.${siA.id}`, { method: 'PATCH', token: siA.token, body: { status: 'maybe' } })
-const directInsert = await rest('/rsvps', { method: 'POST', token: uM.token, body: { show_id: TSP, user_id: uM.id, status: 'maybe' } })
-const directAfter = { rsvp: one(`select status from public.rsvps where user_id = '${siA.id}' and show_id = '${TSP}'`).status,
+const rsvpPatch = await rest(`/rsvps?show_id=eq.${TSP}&user_id=eq.${siA.id}`, { method: 'PATCH', token: siA.token, body: { status: 'maybe' } })
+const rsvpInsert = await rest('/rsvps', { method: 'POST', token: uM.token, body: { show_id: TSP, user_id: uM.id, status: 'maybe' } })
+const rsvpAfter = { rsvp: one(`select status from public.rsvps where user_id = '${siA.id}' and show_id = '${TSP}'`).status,
   mRows: Number(psql(`select count(*) from public.rsvps where user_id = '${uM.id}' and show_id = '${TSP}'`)) }
 rec('LR-11m', 'a member cannot insert or update an RSVP through the Data API (DR-175): both are refused as not permitted and nothing changes',
-  directPatch.status === 403 && directInsert.status === 403 && directAfter.rsvp === 'going' && directAfter.mRows === 0,
-  `patch ${directPatch.status}, insert ${directInsert.status}, after ${JSON.stringify(directAfter)}`)
+  rsvpPatch.status === 403 && rsvpInsert.status === 403 && rsvpAfter.rsvp === 'going' && rsvpAfter.mRows === 0,
+  `patch ${rsvpPatch.status}, insert ${rsvpInsert.status}, after ${JSON.stringify(rsvpAfter)}`)
 psql('delete from public.show_ticket_status; delete from public.show_ticket_private; delete from public.shows')
 
 // legacy isolation inside Invite only
