@@ -454,7 +454,6 @@ test('the application files that write the artists table are exactly the reviewe
     'app/api/releases/route.ts', // last_checked only
     'lib/artist-identity-guard.ts', // the guard
     'lib/artist-spotify.ts', // administrator link and refresh
-    'lib/release-refresh.ts', // last_checked only
   ])
 })
 
