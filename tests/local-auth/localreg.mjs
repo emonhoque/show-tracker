@@ -367,7 +367,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
+    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -1469,13 +1469,13 @@ const lgB = psql(`insert into public.legacy_identities (legacy_name) values ('Le
 const emY = `preserved-${rand()}@example.test`, tokY = 'tok-' + rand(12)
 const invY = addInvitation(emY, tokY)
 psql(`insert into public.invitation_legacy_identities (invitation_id, legacy_identity_id) values ('${invY}', '${lgB}')`)
-const openY = await provision(emY)
+const openY = await provision(emY, { token: tokY })
 const claimY = await rpc('claim_my_legacy_identities', {}, openY.signIn?.token)
 const iY = invitation(emY)
-rec('LR-25', 'Open: signing up with an address that holds an unused invitation does not consume it (preserved)', openY.signIn?.status === 200 && iY.used_at === null && iY.used_by === null, JSON.stringify(iY).slice(0, 80))
+rec('LR-25', 'Open: signing up through the link of an unused invitation does not consume it (preserved)', openY.signIn?.status === 200 && iY.used_at === null && iY.used_by === null, JSON.stringify(iY).slice(0, 80))
 const holderY = one(`select user_id from public.legacy_identities where id = '${lgB}'`).user_id
 const claimOther = await rpc('claim_my_legacy_identities', {}, openMember.signIn.token)
-rec('LR-26', 'legacy isolation: in Open the history mapped to a preserved invitation goes to the verified invited address only, and an unrelated Open member gets nothing',
+rec('LR-26', 'legacy isolation: in Open the history mapped to a preserved invitation goes to the account created through its link, and an unrelated Open member gets nothing',
   holderY === userByEmail(emY).id && claimY.json?.identities_owned === 1 && claimOther.json?.identities_owned === 0 && iY.used_at === null && iY.used_by === null,
   `holder is the invited address ${holderY === userByEmail(emY).id}; unrelated ${claimOther.json?.identities_owned}`)
 
@@ -1951,6 +1951,93 @@ rec('LR-116', 'a consolidation moves the data on the real schema while the kept 
 const cApi = await rest('/rpc/preview_consolidation', { method: 'POST', body: { p_canonical: cKept.id, p_secondary: cDup.id }, token: T })
 const cApiKey = await rest('/rpc/consolidate_accounts', { method: 'POST', body: {}, key: SEC })
 rec('LR-117', 'consolidation is not reachable through the Data API, by an administrator or with the server key', cApi.status === 404 && cApiKey.status === 404, `${cApi.status}/${cApiKey.status}`)
+
+// ---------------------------------------------------------------- identity safeguards (MIG-065), through the real API and Auth
+const setModeRow = (value) => psql(`update private.registration_policy set mode = '${value}'`)
+const approve = (invitationId, identity) => psql(`insert into public.invitation_legacy_identities (invitation_id, legacy_identity_id) values ('${invitationId}', '${identity.id}')`)
+const seenShows = async (token) => (await rest('/shows?select=id&limit=1', { token })).json?.length ?? 0
+
+setModeRow('open')
+const victim = `hist-victim-${rand(3)}@example.test`, victimTok = 'tok-' + rand(8), h5 = histIdentity('five')
+const victimInvitation = addInvitation(victim, victimTok)
+approve(victimInvitation, h5)
+// Somebody else registers the address first, without the link; the owner of the mailbox then presses Confirm.
+const squat = await provision(victim)
+const squatClaim = await rpc('claim_my_legacy_identities', {}, squat.signIn?.token)
+const squatApply = psql(`select public.admin_apply_invitation_claims('${victimInvitation}')::text`)
+rec('LR-118', 'open registration: an account created without the invitation link receives nothing when the owner of the address confirms it',
+  Boolean(userByEmail(victim)?.email_confirmed_at) && squat.signIn?.status === 200 && squatClaim.json?.identities_newly_claimed === 0 && JSON.parse(squatApply).identities_newly_claimed === 0 && holderOf(h5) === null && costsOf(h5).join() === '',
+  `confirmed ${Boolean(userByEmail(victim)?.email_confirmed_at)}, claimed ${squatClaim.json?.identities_newly_claimed}, held by ${holderOf(h5) ? 'the account' : 'nobody'}`)
+
+const invitee = `hist-invitee-${rand(3)}@example.test`, inviteeTok = 'tok-' + rand(8), h6 = histIdentity('six')
+const inviteeInvitation = addInvitation(invitee, inviteeTok)
+approve(inviteeInvitation, h6)
+const arrived = await provision(invitee, { token: inviteeTok })
+const stored = one(`select (select count(*)::int from auth.users where raw_user_meta_data ? 'invite_token') users, (select count(*)::int from auth.identities where identity_data ? 'invite_token') identities`)
+rec('LR-119', 'open registration with the invitation link: the history attaches at confirmation and the invitation stays unused',
+  holderOf(h6) === arrived.signIn?.id && invitation(invitee).used_at === null && stored.users === 0,
+  `held ${holderOf(h6) === arrived.signIn?.id}; token stored on ${stored.users} account(s), in ${stored.identities} identity record(s)`)
+setModeRow('invite_only')
+
+const mover = await histMember('m'), wanted = `hist-wanted-${rand(3)}@example.test`, h7 = histIdentity('seven')
+const moverEmail = one(`select email from auth.users where id = '${mover.id}'`).email
+approve(addInvitation(wanted, 'tok-' + rand(8)), h7)
+await clearMail()
+const changing = await auth('/user', { method: 'PUT', token: mover.token, body: { email: wanted } })
+const fromOld = await mailLink(moverEmail), fromNew = await mailLink(wanted)
+if (fromOld?.link) await follow(fromOld.link)
+if (fromNew?.link) await follow(fromNew.link)
+const moved = one(`select email from auth.users where id = '${mover.id}'`).email === wanted
+const moverClaim = await rpc('claim_my_legacy_identities', {}, mover.token)
+rec('LR-120', 'a member who moves their account to an invited address, confirmed by that address, receives none of its history',
+  changing.status === 200 && moved && holderOf(h7) === null && moverClaim.json?.identities_newly_claimed === 0,
+  `change ${changing.status}, moved ${moved}, held by ${holderOf(h7) === mover.id ? 'the mover' : holderOf(h7) ? 'another' : 'nobody'}`)
+
+const leaver = await histMember('v'), leaverEmail = one(`select email from auth.users where id = '${leaver.id}'`).email, leaverTok = 'tok-' + rand(8)
+addInvitation(leaverEmail, leaverTok)
+const leaverRemoval = await session(removeSql(leaver, previewOf(leaver.id).digest))
+await clearMail()
+const comeback = await signup(leaverEmail, password(), leaverTok)
+rec('LR-121', 'removing a member revokes the open invitation for their address, which can then no longer register',
+  leaverRemoval.code === 0 && invitation(leaverEmail).revoked_at !== null && comeback.status >= 400 && !userByEmail(leaverEmail),
+  `removal ${leaverRemoval.code}, revoked ${invitation(leaverEmail).revoked_at !== null}, sign-up ${comeback.status}`)
+
+const froze = await histMember('f')
+const sawBefore = await seenShows(froze.token)
+await auth('/admin/users/' + froze.id, { method: 'PUT', key: SEC, body: { ban_duration: '720h' } })
+const sawFrozen = await seenShows(froze.token)
+const frozenClaim = await rpc('claim_my_legacy_identities', {}, froze.token)
+const frozenUser = await auth('/user', { token: froze.token })
+// The consolidated duplicate of LR-116, unfrozen by mistake: it can sign in again, and still is not a member.
+await auth('/admin/users/' + cDup.id, { method: 'PUT', key: SEC, body: { ban_duration: 'none' } })
+const retiredSignIn = await signIn(cDupAuth, cPass)
+const retiredSees = await seenShows(retiredSignIn.token)
+const retiredWrite = await rpc('set_my_rsvp', { p_show_id: cShow, p_status: 'going' }, retiredSignIn.token)
+rec('LR-122', 'a frozen account loses access at once with its unexpired token, and a consolidated duplicate stays without access even if it is unfrozen',
+  sawBefore > 0 && sawFrozen === 0 && frozenClaim.json?.status === 'account_inactive' && retiredSignIn.status === 200 && retiredSees === 0 && retiredWrite.status >= 400,
+  `before ${sawBefore}, frozen ${sawFrozen} (${frozenClaim.json?.status}, Auth /user ${frozenUser.status}); retired sign-in ${retiredSignIn.status}, sees ${retiredSees}, write ${retiredWrite.status}`)
+
+// A second connection holds the row every claim has to update. Auth's confirmation must not wait for it beyond the bound.
+setModeRow('open')
+const slowEmail = `hist-slow-${rand(3)}@example.test`, slowTok = 'tok-' + rand(8), slowPass = password(), h8 = histIdentity('eight')
+approve(addInvitation(slowEmail, slowTok), h8)
+await clearMail()
+await signup(slowEmail, slowPass, slowTok)
+const slowLink = (await mailLink(slowEmail)).link
+const epochHeld = session(`begin; select * from private.badge_input_epoch for update; select pg_sleep(9); commit;`)
+await pause(900)
+const slowStarted = Date.now()
+await follow(slowLink)
+const slowTook = Date.now() - slowStarted
+const slowConfirmed = userByEmail(slowEmail).email_confirmed_at !== null
+const slowDuring = holderOf(h8)
+await epochHeld
+const slowSession = await signIn(slowEmail, slowPass)
+const slowLater = await rpc('claim_my_legacy_identities', {}, slowSession.token)
+rec('LR-123', 'confirming an address waits at most about two seconds for a lock another connection holds, succeeds, and leaves the claim to the next sign-in',
+  slowConfirmed && slowTook >= 1500 && slowTook < 6000 && slowDuring === null && slowLater.json?.identities_newly_claimed === 1 && holderOf(h8) === slowSession.id,
+  `confirmed ${slowConfirmed} after ${slowTook} ms, held during ${slowDuring}, later ${slowLater.json?.identities_newly_claimed}`)
+setModeRow('invite_only')
 
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)

@@ -2237,7 +2237,7 @@ test('member removal actions require a session, validate input and map every dat
   assert.ok(impact.notes.some((n) => /reserved for good/.test(n)))
   assert.ok(impact.notes.some((n) => /2 shows will no longer count/.test(n)))
   assert.deepEqual(describeImpact({ ...preview, delete: delta, detach: { rsvps: 0 }, shared_shows: 0, release_legacy_identities: 0, retire_usernames: 0, anonymise_invitations: 0, anonymise_audit_events: 0 }),
-    { deleted: ['Account, profile and sign-in methods'], notes: [], permanent: null })
+    { deleted: ['Account, profile and sign-in methods'], notes: ['Any unused invitation for their email address is revoked.'], permanent: null })
   assert.equal(confirmationMatches('  Fixture_Member ', 'fixture_member'), true)
   assert.equal(confirmationMatches('fixture', 'fixture_member'), false)
   assert.equal(confirmationMatches('', ''), false)

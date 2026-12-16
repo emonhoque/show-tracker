@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { dbSession } from '../../helpers/database/db-session.mjs'
 // MIG-063 (FT-0020, DR-352, DEC-526): historical records are associated independently of registration, by an open or used
-// invitation for the account's verified address, or by an administrator; releases; audit; privileges. Synthetic data only.
+// invitation for the account's verified address, or by an administrator; releases; audit; privileges. MIG-065 (SEC-041): an
+// open invitation counts only for an account that proved the address; frozen and consolidated accounts; removal. Synthetic data only.
 // PGlite is one session: two real sessions racing a claim, an association and Auth writes are covered by `npm run test:auth`.
 
 const id = (n) => `63000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -13,14 +14,21 @@ export async function historicalAssociationChecks(db, ok) {
   const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, e.stack ?? e.message) } }
 
   const setMode = (mode) => db.query('update private.registration_policy set mode = $1', [mode])
-  const invite = async (email, { expired = false, revoked = false } = {}) => (await one(
+  /** `token` is what the invitation link would carry; without it the link is one nobody in the test holds. */
+  const invite = async (email, { expired = false, revoked = false, token } = {}) => (await one(
     `insert into public.invitations (email, token_hash, created_at, expires_at, revoked_at)
        values ($1, $2, ${expired ? "now() - interval '10 days'" : 'now()'}, ${expired ? "now() - interval '1 day'" : "now() + interval '7 days'"}, ${revoked ? 'now()' : 'null'}) returning id`,
-    [email, sha(email + Math.random())])).id
-  /** An Auth account as GoTrue writes it: a provider account is confirmed at insert, an e-mail one later. */
-  const register = (n, email, { provider = 'email', confirmed = false, token, name = `Member ${n}` } = {}) => db.query(
-    `insert into auth.users (id, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data) values ($1, $2, ${confirmed ? 'now()' : 'null'}, $3, $4)`,
-    [id(n), email, JSON.stringify({ provider }), JSON.stringify({ display_name: name, ...(provider === 'email' ? {} : { email_verified: true }), ...(token ? { invite_token: token } : {}) })])
+    [email, sha(token ?? email + Math.random())])).id
+  /** An Auth account as GoTrue writes it: the account first, then, for a provider, its identity, then the confirmation. */
+  const register = async (n, email, { provider = 'email', confirmed = false, token, password = provider === 'email', name = `Member ${n}` } = {}) => {
+    await db.query('insert into auth.users (id, email, encrypted_password, raw_app_meta_data, raw_user_meta_data) values ($1, $2, $3, $4, $5)',
+      [id(n), email, password ? 'synthetic-hash' : '', JSON.stringify({ provider }), JSON.stringify({ display_name: name, ...(provider === 'email' ? {} : { email_verified: true }), ...(token ? { invite_token: token } : {}) })])
+    if (provider !== 'email') {
+      await db.query('insert into auth.identities (provider, provider_id, user_id, identity_data) values ($1, $2, $3, $4)',
+        [provider, `${provider}-${n}`, id(n), JSON.stringify({ email, email_verified: true })])
+    }
+    if (confirmed) await confirm(n)
+  }
   const confirm = (n) => db.query('update auth.users set email_confirmed_at = now() where id = $1', [id(n)])
   const claim = (n) => member(id(n), () => one('select public.claim_my_legacy_identities() r')).then((r) => r.r)
 
@@ -60,11 +68,11 @@ export async function historicalAssociationChecks(db, ok) {
   // -- Open registration: an open invitation for the verified address ----------------------------------------------------
   await setMode('open')
   const openIdentity = await identity('Hist Open')
-  const openInvite = await invite('open63@example.test')
+  const openInvite = await invite('open63@example.test', { token: 'open63' })
   await map(openInvite, openIdentity)
 
   await step('MIG-063: an unconfirmed address receives nothing, even with an open invitation and approval', async () => {
-    await register(1, 'open63@example.test', { name: 'Olive Open' })
+    await register(1, 'open63@example.test', { token: 'open63', name: 'Olive Open' })
     const o = await owner(openIdentity)
     const c = await claim(1)
     return (o.user_id === null && c.status === 'email_not_verified' && (await owned(1)).rsvps === 0) || JSON.stringify({ o, c })
@@ -142,13 +150,65 @@ export async function historicalAssociationChecks(db, ok) {
     }
     return answers.every((status) => status === 'no_account') || JSON.stringify(answers)
   })
-  await step('MIG-063: changing the address to an invited one and confirming it associates that history', async () => {
+  await step('MIG-065: moving an account to an invited address and confirming it gives nothing, however the account signs in', async () => {
     const identityId = await identity('Hist moved', { showIndex: [] })
-    await map(await invite('moved-to63@example.test'), identityId)
+    await map(await invite('moved-to63@example.test', { token: 'moved63' }), identityId)
     await register(11, 'moved-from63@example.test', { provider: 'google', confirmed: true })
-    if ((await owner(identityId)).user_id !== null) return 'claimed before the change'
-    await db.query(`update auth.users set email = 'moved-to63@example.test' where id = $1`, [id(11)])
-    return (await owner(identityId)).user_id === id(11)
+    await register(16, 'moved-mail63@example.test', { confirmed: true })
+    const answers = []
+    for (const [n, address] of [[11, 'moved-to63@example.test'], [16, 'moved-to63@example.test']]) {
+      await db.query('update auth.users set email = $2 where id = $1', [id(n), address])
+      answers.push(await claim(n))
+      await db.query('update auth.users set email = $2 where id = $1', [id(n), `moved-away${n}@example.test`])
+    }
+    return ((await owner(identityId)).user_id === null && answers.every((c) => c.identities_newly_claimed === 0 && c.conflicting_identities.length === 0)) || JSON.stringify(answers)
+  })
+  await step('MIG-065: an account registered in open mode without the invitation link receives nothing when the address is confirmed', async () => {
+    const identityId = await identity('Hist unsolicited', { showIndex: [] })
+    const invitationId = await invite('victim63@example.test', { token: 'victim63' })
+    await map(invitationId, identityId)
+    await register(17, 'victim63@example.test', { name: 'Not Victor' })
+    await confirm(17)
+    const c = await claim(17)
+    const admin = await server(() => one('select public.admin_apply_invitation_claims($1) r', [invitationId]), { 'x-audit-actor': ADMIN })
+    return ((await owner(identityId)).user_id === null && c.identities_newly_claimed === 0 && admin.r.identities_newly_claimed === 0 && (await owned(17)).rsvps === 0) || JSON.stringify({ c, admin })
+  })
+  await step('MIG-065: a wrong token, or a provider account that also has a password, proves nothing', async () => {
+    const results = {}
+    for (const [n, label, options] of [[18, 'wrong token', { token: 'guessed' }], [19, 'password', { provider: 'google', password: true }]]) {
+      const identityId = await identity(`Hist ${label}`, { showIndex: [] })
+      const email = `proof${n}@example.test`
+      await map(await invite(email, { token: `real${n}` }), identityId)
+      await register(n, email, { ...options, confirmed: true })
+      await claim(n)
+      results[label] = (await owner(identityId)).user_id
+    }
+    return Object.values(results).every((v) => v === null) || JSON.stringify(results)
+  })
+  await step('MIG-065: a link regenerated after the account was created withdraws the proof the old one gave', async () => {
+    const identityId = await identity('Hist regenerated', { showIndex: [] })
+    const invitationId = await invite('regenerated63@example.test', { token: 'first63' })
+    await map(invitationId, identityId)
+    await register(25, 'regenerated63@example.test', { token: 'first63' })
+    await db.query('update public.invitations set token_hash = $2 where id = $1', [invitationId, sha('second63')])
+    await confirm(25)
+    const c = await claim(25)
+    return ((await owner(identityId)).user_id === null && c.identities_newly_claimed === 0) || JSON.stringify(c)
+  })
+  await step('MIG-065: the token is still never stored; only the fact that the account was created with it', async () => {
+    const stored = (await one(`select count(*)::int n from auth.users where raw_user_meta_data ? 'invite_token'`)).n
+    const proofs = await q('select user_id from private.invitation_proofs where user_id = any ($1) order by user_id', [[id(1), id(11), id(17), id(18)]])
+    return (stored === 0 && proofs.map((row) => row.user_id).join() === id(1)) || JSON.stringify({ stored, proofs })
+  })
+  await step('MIG-065: confirming an address leaves the transaction\'s lock wait as it was', async () => {
+    const identityId = await identity('Hist waits', { showIndex: [] })
+    await map(await invite('waits63@example.test', { token: 'waits63' }), identityId)
+    await register(22, 'waits63@example.test', { token: 'waits63' })
+    await db.exec(`begin; set local lock_timeout = '7s'`)
+    await confirm(22)
+    const after = (await one(`select current_setting('lock_timeout') v`)).v
+    await db.exec('commit')
+    return (after === '7s' && (await owner(identityId)).user_id === id(22)) || after
   })
   await step('MIG-063: a used invitation still claims after it expires, and revoking an invitation later unclaims nothing', async () => {
     await setMode('invite_only')
@@ -188,8 +248,8 @@ export async function historicalAssociationChecks(db, ok) {
   })
   await step('MIG-063: a failure while claiming never fails the Auth write; the claim is left to the next sign-in', async () => {
     const identityId = await identity('Hist resilient', { showIndex: [] })
-    await map(await invite('resilient63@example.test'), identityId)
-    await register(15, 'resilient63@example.test')
+    await map(await invite('resilient63@example.test', { token: 'resilient63' }), identityId)
+    await register(15, 'resilient63@example.test', { token: 'resilient63' })
     await db.exec(`create function public.test_refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$;
       create trigger test_refuse before update on public.legacy_identities for each row execute function public.test_refuse()`)
     await confirm(15)
@@ -313,10 +373,35 @@ export async function historicalAssociationChecks(db, ok) {
     await member(ADMIN, () => q('select public.admin_remove_member($1, $2, $3)', [id(1), p.confirm_with, p.digest]))
     return (await owner(openIdentity)).user_id === null && (await one('select count(*)::int n from public.profiles where id = $1', [id(1)])).n === 0
   })
+  await step('MIG-065: removing a member revokes the open invitations for their address, and nobody else\'s', async () => {
+    const theirs = await invite('leaving63@example.test'), other = await invite('staying63@example.test')
+    await register(23, 'leaving63@example.test', { provider: 'google', confirmed: true, name: 'Lee Leaving' })
+    const p = (await member(ADMIN, () => one('select public.admin_member_removal_preview($1) r', [id(23)]))).r
+    await member(ADMIN, () => q('select public.admin_remove_member($1, $2, $3)', [id(23), p.confirm_with, p.digest]))
+    return ((await invitation(theirs)).revoked_at !== null && (await invitation(other)).revoked_at === null) || JSON.stringify([await invitation(theirs), await invitation(other)])
+  })
+  await step('MIG-065: a frozen account, and a consolidated duplicate even if unfrozen, is not a member and claims nothing', async () => {
+    const identityId = await identity('Hist frozen', { showIndex: [] })
+    const invitationId = await invite('frozen63@example.test')
+    await register(24, 'frozen63@example.test', { provider: 'google', confirmed: true })
+    await map(invitationId, identityId)
+    const visible = () => member(id(24), () => one('select count(*)::int n from public.shows')).then((r) => r.n)
+    const before = await visible()
+    await db.query(`update auth.users set banned_until = now() + interval '1 day' where id = $1`, [id(24)])
+    const frozen = { claim: await claim(24), sees: await visible() }
+    await db.query('update auth.users set banned_until = null where id = $1', [id(24)])
+    await db.query(`insert into private.account_consolidations (canonical_user_id, secondary_sha256, ownership_basis, counts) values ($1, $2, 'signed_in_to_both', '{}')`, [ADMIN, sha(id(24))])
+    const retired = { claim: await claim(24), sees: await visible() }
+    await db.query('delete from private.account_consolidations where secondary_sha256 = $1', [sha(id(24))])
+    const restored = await claim(24)
+    return (before > 0 && frozen.sees === 0 && retired.sees === 0 && frozen.claim.status === 'account_inactive' && retired.claim.status === 'account_inactive' &&
+      restored.status === 'ok' && (await owner(identityId)).user_id === id(24)) || JSON.stringify({ before, frozen, retired, restored })
+  })
   await step('MIG-063: the release table and the inner functions are granted to no API role', async () => {
-    const grants = await q(`select grantee, privilege_type from information_schema.role_table_grants where table_schema = 'private' and table_name = 'history_releases' and grantee in ('anon','authenticated','service_role','PUBLIC')`)
+    const grants = await q(`select grantee, privilege_type from information_schema.role_table_grants where table_schema = 'private' and table_name in ('history_releases', 'invitation_proofs') and grantee in ('anon','authenticated','service_role','PUBLIC')`)
     const inner = await q(`select p.proname, r.rolname from pg_proc p join pg_namespace n on n.oid = p.pronamespace cross join (values ('anon'), ('authenticated'), ('service_role')) r(rolname)
-      where n.nspname = 'private' and p.proname in ('audit_history','attach_legacy_records','claim_history_on_verified_email','history_association_plan','history_release_blocker','history_identity_state')
+      where n.nspname = 'private' and p.proname in ('audit_history','attach_legacy_records','claim_history_on_verified_email','history_association_plan','history_release_blocker','history_identity_state',
+        'account_is_active','record_invitation_proof','holds_invitation_proof','revoke_invitations_of_removed_member')
         and has_function_privilege(r.rolname, p.oid, 'execute')`)
     const api = await q(`select p.proname, string_agg(r.rolname, ',' order by r.rolname) roles from pg_proc p cross join (values ('anon'), ('authenticated'), ('service_role')) r(rolname)
       where p.pronamespace = 'public'::regnamespace and p.proname in ('admin_apply_invitation_claims','admin_history_association_preview','admin_associate_history','admin_member_history','admin_release_history')

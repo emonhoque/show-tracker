@@ -101,7 +101,8 @@ export async function signup(_: string, form: FormData) {
   const { error } = await supabase.auth.signUp({
     email: email.data,
     password: password.data,
-    options: mode === 'invite_only' && token.success ? { data: { invite_token: token.data } } : undefined,
+    // Sent in open mode too: an account created with its invitation's token may receive the history approved on it (MIG-065).
+    options: token.success ? { data: { invite_token: token.data } } : undefined,
   })
   if (error) {
     const currentMode = await getRegistrationMode(supabase)

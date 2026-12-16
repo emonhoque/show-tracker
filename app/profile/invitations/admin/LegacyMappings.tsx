@@ -126,7 +126,7 @@ export function LegacyMappings({ id }: { id: string }) {
     <section id={'legacy-' + id} aria-labelledby={'legacy-title-' + id} className="mt-3 grid gap-4 rounded-card border border-border bg-muted/40 p-3">
       <div>
         <h3 id={'legacy-title-' + id} className="text-sm font-bold">Legacy identities</h3>
-        <p className="mt-0.5 text-sm text-muted-foreground">Approve unclaimed names to add their historical records to the account that verifies this email address, with or without the invitation link.</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">Approve unclaimed names to add their historical records to the account created with this invitation link, or one that signs in only with Google or Discord at this email address. For any other account, use Historical records under Registration &amp; Members.</p>
       </div>
       <div className="grid gap-2">
         <h4 className="text-sm font-bold">Approved names</h4>

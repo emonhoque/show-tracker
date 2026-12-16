@@ -47,8 +47,8 @@ export async function GET(
 /**
  * POST /api/invitations/admin/[id]/legacy-identities — approve one legacy
  * identity for this invitation's account (`private.apply_legacy_claims`,
- * MIG-013 and MIG-063). If the invitation was used, or its address already
- * belongs to a member who verified it, the history is attached now and the
+ * MIG-013, MIG-063 and MIG-065). If the invitation was used, or a member holds
+ * its address with proof of the invitation, the history is attached now and the
  * answer says `applied: true`; otherwise it is attached when that happens.
  * Rejects an already-claimed identity up front — mapping it would never apply
  * (DEC-007: claims never reassign an owned identity).
