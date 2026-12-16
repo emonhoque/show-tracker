@@ -39,7 +39,8 @@ registerHooks({
       '@/lib/discord': 'export const discordService = {}; export const ShowData = undefined',
       '@/lib/badges': 'export const evaluateAndUnlockBadges = async () => []',
       '@/lib/spotify': 'export const isSpotifyConfigured = () => true; export const getArtistAlbums = async () => []',
-      '@/lib/release-refresh': 'export const storeArtistReleases = async () => ({})',
+      // The refresh claim must never be reached by a refused body.
+      '@/lib/release-refresh': 'const unreached = () => { throw new Error("claim reached") }; export const storeArtistReleases = unreached; export const claimRefresh = unreached; export const releaseClaim = unreached; export const refreshWaitSeconds = unreached',
       '@/lib/release-credits': 'export const withReleaseCredits = (rows) => rows',
     }, specifier)
     if (stubbed) return stubbed
