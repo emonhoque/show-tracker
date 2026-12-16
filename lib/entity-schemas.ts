@@ -1,0 +1,43 @@
+// Request validation for the entity routes. Kept apart from lib/entities.ts, which pages and components import for
+// links and labels, so those do not download zod.
+import { z } from 'zod'
+import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { LINEUP_MAX, LINEUP_POSITIONS, SPOTIFY_ID } from '@/lib/entities'
+
+const optionalText = (max: number) => z.union([z.string().trim().max(max), z.null()]).optional()
+  .transform((value) => (value ? value : null))
+
+export const artistCreateSchema = z.strictObject({
+  artist_name: z.string().trim().min(1, 'Enter the artist name.').max(200, 'Artist names are at most 200 characters.'),
+  disambiguation: optionalText(80),
+  spotify_id: z.union([z.string().trim().regex(SPOTIFY_ID, 'That is not a Spotify artist ID.'), z.literal(''), z.null()]).optional()
+    .transform((value) => (value ? value : null)),
+  image_url: z.union([z.string().refine(isTrustedBlobUrl, 'Upload the artwork again.'), z.literal(''), z.null()]).optional()
+    .transform((value) => (value ? value : null)),
+})
+// WP-02: no spotify_id here. An existing artist's Spotify profile is linked by an administrator, never edited with the name.
+export const artistPatchSchema = artistCreateSchema.omit({ spotify_id: true }).partial().refine((value) => Object.keys(value).length > 0, 'Nothing to change.')
+
+export const venueFieldsSchema = z.strictObject({
+  name: z.string().trim().min(1, 'Enter the venue name.').max(200, 'Venue names are at most 200 characters.'),
+  city: z.string().trim().min(1, 'Enter the city.').max(100, 'Cities are at most 100 characters.'),
+  address: optionalText(200),
+  image_url: z.union([z.string().refine(isTrustedBlobUrl, 'Upload the artwork again.'), z.literal(''), z.null()]).optional()
+    .transform((value) => (value ? value : null)),
+})
+export const venuePatchSchema = venueFieldsSchema.partial().refine((value) => Object.keys(value).length > 0, 'Nothing to change.')
+
+/** One lineup entry as the editor sends it. Spotify fields and artwork matter only for an unresolved entry. */
+export const lineupEntrySchema = z.object({
+  name: z.string().trim().min(1, 'Every artist needs a billed name.').max(200, 'Billed names are at most 200 characters.'),
+  position: z.enum(LINEUP_POSITIONS),
+  artist_id: z.union([z.string().uuid(), z.null()]).optional().transform((value) => value ?? null),
+  spotify_id: z.string().max(64).optional(),
+  spotify_url: z.string().max(2048).optional(),
+  image_url: z.string().max(2048).optional(),
+  /** The stored entry being edited; absent for a new one. */
+  entry_id: z.string().uuid().optional(),
+  same_act: z.boolean().optional(),
+})
+export const lineupSchema = z.array(lineupEntrySchema).max(LINEUP_MAX, `A lineup can list at most ${LINEUP_MAX} artists.`)
+export type LineupEntry = z.infer<typeof lineupEntrySchema>

@@ -1,7 +1,7 @@
 // MAINT-18 (18E): the Group Management directory model. Pure and client-safe; nothing here reads or writes data.
 // A group is a display and navigation container: removing one keeps every show (the foreign key sets the show's group
 // to none), so attendance, RSVPs, expenses and achievements are untouched.
-import { looseKey } from '@/lib/show-import/review'
+import { looseKey } from '@/lib/loose-key'
 import { SERIES_TYPES, type SeriesType } from '@/lib/types'
 
 export interface DirectoryGroup {

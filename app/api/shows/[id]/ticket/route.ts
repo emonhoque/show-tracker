@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { myTicketFrom, ticketEditSchema, ticketQuestionSchema, type MyTicket } from '@/lib/tickets'
+import { myTicketFrom, type MyTicket } from '@/lib/tickets'
+import { ticketEditSchema, ticketQuestionSchema } from '@/lib/ticket-schemas'
 
 /*
  * The signed-in member's own ticket record for one show (Phase 4A). Identity is the session; the show id is the

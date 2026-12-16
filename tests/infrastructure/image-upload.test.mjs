@@ -360,5 +360,5 @@ test('every poster and merchandise dialog uses the shared upload; none keeps its
     assert.doesNotMatch(source, /10 \* 1024 \* 1024|max 10MB|under 10MB/, `${name} must not carry its own size limit`)
   }
   // Bulk Import has its own database-pinned pipeline and shares the budget through its contract.
-  assert.match(readFileSync(new URL('lib/show-import/contract.ts', root), 'utf8'), /uploadBytes: MAX_UPLOAD_IMAGE_BYTES/)
+  assert.match(readFileSync(new URL('lib/show-import/limits.ts', root), 'utf8'), /uploadBytes: MAX_UPLOAD_IMAGE_BYTES/)
 })

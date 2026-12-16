@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { isSpotifyImageUrl, spotifyArtistUrl } from '@/lib/entities'
 import { GROUP_TYPES, IMPORT_LIMITS } from '@/lib/show-import/contract'
 import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
-import { showProviderSchema } from '@/lib/tickets'
+import { showProviderSchema } from '@/lib/ticket-schemas'
 import { bostonToUTC } from '@/lib/time'
 import { validateCity, validateDate, validateNotes, validateTime, validateTitle, validateUrl, validateVenue } from '@/lib/validation'
 

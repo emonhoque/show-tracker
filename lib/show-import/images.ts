@@ -1,7 +1,7 @@
 // MAINT-17: poster checks that need no decoding. Reads the type from the leading bytes and the pixel size from the
 // image header (JPEG SOF, PNG IHDR, WebP VP8/VP8L/VP8X), and refuses animation. The browser uses it for the review;
 // the server decodes every uploaded poster with sharp regardless (lib/show-import/posters.server.ts).
-import { IMPORT_LIMITS } from '@/lib/show-import/contract'
+import { IMPORT_LIMITS } from '@/lib/show-import/limits'
 
 export type PosterType = 'image/jpeg' | 'image/png' | 'image/webp'
 

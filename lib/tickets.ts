@@ -1,5 +1,4 @@
-import { z } from 'zod'
-import { getTicketProvider, isTicketProviderKey, type TicketProvider } from '@/lib/ticket-providers'
+import { getTicketProvider, type TicketProvider } from '@/lib/ticket-providers'
 
 /*
  * Phase 4A ticket domain. Three independent concepts: RSVP (planning to go), ticket status (access secured)
@@ -151,19 +150,3 @@ export const communityTicketLabel: Record<TicketStatus, string> = {
   secured: 'Ticket secured',
   not_yet: 'Ticket not yet secured',
 }
-
-// --- Request validation (shared by routes and tests) ---------------------------------------------------------
-
-const providerKey = z.string().trim().refine(isTicketProviderKey, 'Unknown ticketing provider')
-
-export const ticketEditSchema = z.object({
-  status: z.enum(TICKET_STATUSES).nullable(),
-  providerOverride: providerKey.nullable(),
-  accessMethod: z.enum(['email', 'physical', 'guest_list', 'other']).nullable(),
-}).strict().refine((value) => !(value.providerOverride && value.accessMethod), 'Choose a provider or another way, not both')
-
-export const ticketQuestionSchema = z.object({ answer: z.enum(['yes', 'not_yet', 'dismiss']) }).strict()
-
-/** Empty string or missing means "no provider"; anything else must be a registered key. */
-export const showProviderSchema = z.union([z.literal(''), z.null(), z.undefined(), providerKey])
-  .transform((value) => (value ? value.trim() : null))

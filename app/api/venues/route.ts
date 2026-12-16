@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { searchQueryParam } from '@/lib/api-schemas'
-import { VENUE_COLUMNS, entityWriteError, isMissingTableError, venueFieldsSchema } from '@/lib/entities'
+import { VENUE_COLUMNS, entityWriteError, isMissingTableError } from '@/lib/entities'
+import { venueFieldsSchema } from '@/lib/entity-schemas'
 
 // Venue identities for the show editor's selector (DEC-137). Runs on the member's session: members read and create
 // venues; RLS and column grants decide. Two venues may share a name (different cities, or a renamed room); nothing

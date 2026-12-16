@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
-import { seriesShowIdsSchema } from '@/lib/series'
+import { seriesShowIdsSchema } from '@/lib/series-schemas'
 
 /** Places existing shows in the series (replacing any series they had). Only `series_id` changes on those shows. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
