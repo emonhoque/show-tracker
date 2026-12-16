@@ -26,6 +26,25 @@ function refreshedRecently(artists: readonly RefreshClaimArtist[]) {
   )
 }
 
+/**
+ * Every tracked artist. The database service answers with at most its own row limit (1,000 by default), so this reads on
+ * until a page comes back empty; a single read would leave the artists past the limit out of every full refresh.
+ */
+async function trackedArtists(supabase: SupabaseClient) {
+  const artists = []
+  for (;;) {
+    const { data, error } = await supabase
+      .from('artists')
+      .select('*')
+      .eq('is_active', true)
+      .order('id')
+      .range(artists.length, artists.length + 999)
+    if (error) return { data: null, error }
+    if (!data || data.length === 0) return { data: artists, error: null }
+    artists.push(...data)
+  }
+}
+
 async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
   try {
     if (!isSpotifyConfigured) {
@@ -35,11 +54,7 @@ async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
       }, { status: 503 })
     }
 
-    // Get all active artists
-    const { data: artists, error: artistsError } = await supabase
-      .from('artists')
-      .select('*')
-      .eq('is_active', true)
+    const { data: artists, error: artistsError } = await trackedArtists(supabase)
 
     if (artistsError) {
       console.error('Error fetching artists:', artistsError)

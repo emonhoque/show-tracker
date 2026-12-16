@@ -1869,7 +1869,14 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
     from: (table) => {
       if (table === 'artists') {
         return {
-          select: () => ({ eq: async (column, value) => ({ data: artistsError ? null : artists.filter((row) => row[column] === value).map((row) => ({ ...row })), error: artistsError }) }),
+          // The paged read of every tracked artist: eq, order, then range until a page comes back empty.
+          select: () => ({
+            eq: (column, value) => {
+              const read = (from, to) => ({ data: artistsError ? null : artists.filter((row) => row[column] === value).slice(from, to + 1).map((row) => ({ ...row })), error: artistsError })
+              const chain = { order: () => chain, range: async (from, to) => read(from, to) }
+              return chain
+            },
+          }),
           // The conditional writes of the refresh claim (FT-0151): every filter must hold for the row to change.
           update: (values) => {
             const filters = []
@@ -1880,6 +1887,7 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
             }
             const chain = {
               eq: (column, value) => { filters.push((row) => row[column] === value); return chain },
+              in: (column, values) => { filters.push((row) => values.includes(row[column])); return chain },
               or: (expression) => {
                 const cutoff = expression.match(/^last_checked\.is\.null,last_checked\.lt\.(.+)$/)[1]
                 filters.push((row) => row.last_checked === null || row.last_checked < cutoff)
