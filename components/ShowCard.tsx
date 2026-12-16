@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useId } from 'react'
 import Link from 'next/link'
 import type { Show, RSVPSummary } from '@/lib/types'
 import { formatUserTime, formatShowClock, formatDaysUntilShow } from '@/lib/time'
@@ -89,6 +89,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
   }, [show.id])
 
   const Heading = headingLevel
+  const titleId = useId()
   const collapsed = compact && !inlineExpanded
   const toggleExpanded = () => setInlineExpanded(expanded => !expanded)
   const dateLabel = formatUserTime(show.date_time, '')
@@ -114,6 +115,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
   return (
     <article
       id={'show-' + show.id}
+      aria-labelledby={titleId}
       className={cn('show-row', isHighlighted && 'ring-2 ring-primary ring-offset-2 ring-offset-background')}
       data-collapsed={collapsed ? '' : undefined}
       data-compact={compact ? '' : undefined}
@@ -128,7 +130,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
               together and the countdown. Nothing about the date is drawn over the artwork. */}
           <header className="show-summary">
             <div className="show-title-row">
-              <Heading className="show-title">
+              <Heading id={titleId} className="show-title">
                 {detailHref && !collapsed ? <Link href={detailHref} className="show-title-link">{show.title}</Link> : show.title}
                 {isPast && <span className="show-past-label">Past</span>}
               </Heading>
@@ -163,6 +165,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
         <div className="show-community" ref={communityRef}>
           <ShowAttendance rsvps={rsvps} isPast={isPast} variant={collapsed ? (attendanceSummary ? 'summary' : 'compact') : 'detailed'} />
           <ShowRsvp
+            title={show.title}
             isPast={isPast}
             status={userStatus}
             loading={loading}
