@@ -1,0 +1,96 @@
+// The local upload stand-in (scripts/blob-standin.mjs, DR-341), driven by the real @vercel/blob SDK.
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import https from 'node:https'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import '../helpers/app/load-app-typescript.mjs'
+import { installRedirect, standinUrl } from '../../scripts/blob-standin-preload.mjs'
+import { STANDIN_HOST, STANDIN_TOKEN, assertLocalOnly, standinEnvironment, startStandin } from '../../scripts/blob-standin.mjs'
+
+const { BlobNotFoundError, del, head, put } = await import('@vercel/blob')
+const { isTrustedBlobUrl, resolveBlobWriteTarget } = await import('../../lib/blob-store.ts')
+
+const dir = mkdtempSync(join(tmpdir(), 'blob-standin-'))
+const standin = await startStandin({ dir, port: 0 })
+process.env.VERCEL_BLOB_API_URL = `${standin.origin}/api`
+process.env.VERCEL_BLOB_RETRIES = '0'
+test.after(async () => {
+  delete process.env.VERCEL_BLOB_API_URL
+  delete process.env.VERCEL_BLOB_RETRIES
+  await standin.close()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+const options = { access: 'public', allowOverwrite: false, token: STANDIN_TOKEN, contentType: 'image/png' }
+const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
+const stored = (url) => fetch(`${standin.origin}/objects${new URL(url).pathname}`)
+
+test('the stand-in token passes the application write guard and names the trusted store', () => {
+  const target = resolveBlobWriteTarget(STANDIN_TOKEN)
+  assert.equal(target.ok, true)
+  assert.equal(target.host, STANDIN_HOST)
+})
+
+test('the real SDK stores, describes and deletes an object, and the stored URL has the trusted shape', async () => {
+  const blob = await put('posters/2026/12/1-abc.png', bytes, options)
+  assert.equal(blob.url, `https://${STANDIN_HOST}/posters/2026/12/1-abc.png`)
+  assert.equal(isTrustedBlobUrl(blob.url), true)
+
+  const described = await head(blob.url, { token: STANDIN_TOKEN })
+  assert.deepEqual([described.size, described.contentType, described.pathname], [bytes.length, 'image/png', 'posters/2026/12/1-abc.png'])
+  const read = await stored(blob.url)
+  assert.equal(read.headers.get('content-type'), 'image/png')
+  assert.deepEqual(Buffer.from(await read.arrayBuffer()), bytes)
+
+  await del(blob.url, { token: STANDIN_TOKEN })
+  await assert.rejects(head(blob.url, { token: STANDIN_TOKEN }), BlobNotFoundError)
+  assert.equal((await stored(blob.url)).status, 404)
+})
+
+test('an existing object is never replaced, and another token is refused', async () => {
+  await put('merch/2026/12/2-abc.png', bytes, options)
+  await assert.rejects(put('merch/2026/12/2-abc.png', Buffer.from('other'), options), /already exists/)
+  assert.deepEqual(Buffer.from(await (await stored(`https://${STANDIN_HOST}/merch/2026/12/2-abc.png`)).arrayBuffer()), bytes)
+  await assert.rejects(put('merch/2026/12/3-abc.png', bytes, { ...options, token: `${STANDIN_TOKEN}x` }))
+})
+
+test('a pathname cannot leave the stand-in folder', async () => {
+  for (const pathname of ['../outside.png', 'posters/../../outside.png', 'posters/./x.png', 'a%2f..%2fb.png', 'posters\\x.png']) {
+    await assert.rejects(put(pathname, bytes, options), undefined, pathname)
+  }
+})
+
+test('server-side reads of the store host, and no other, are answered locally', async (t) => {
+  await put('posters/2026/12/4-abc.png', bytes, options)
+  const url = `https://${STANDIN_HOST}/posters/2026/12/4-abc.png`
+  assert.equal(standinUrl('https://i.scdn.co/image/x', standin.origin), null)
+  assert.equal(standinUrl(`https://other.public.blob.vercel-storage.com/x`, standin.origin), null)
+  assert.equal(standinUrl(`http://${STANDIN_HOST}/x`, standin.origin), null)
+
+  t.after(installRedirect(standin.origin))
+  assert.deepEqual(Buffer.from(await (await fetch(url)).arrayBuffer()), bytes)
+  // next/image fetches remote images with https.request, not fetch.
+  const chunks = await new Promise((resolve, reject) => {
+    https.request(new URL(url), { headers: {} }, async (response) => resolve(await response.toArray())).on('error', reject).end()
+  })
+  assert.deepEqual(Buffer.concat(chunks), bytes)
+})
+
+test('it refuses Vercel and any Supabase project that is not on this machine', () => {
+  const local = { NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1:54321', SUPABASE_URL: 'http://localhost:54321' }
+  assert.doesNotThrow(() => assertLocalOnly(local))
+  assert.throws(() => assertLocalOnly({ ...local, VERCEL_ENV: 'preview' }), /Vercel/)
+  assert.throws(() => assertLocalOnly({ ...local, VERCEL: '1' }), /Vercel/)
+  assert.throws(() => assertLocalOnly({ ...local, SUPABASE_URL: 'https://project.supabase.co' }), /SUPABASE_URL/)
+  assert.throws(() => assertLocalOnly({ ...local, NEXT_PUBLIC_SUPABASE_URL: 'http://127.0.0.1.example.com' }), /NEXT_PUBLIC_SUPABASE_URL/)
+  assert.throws(() => assertLocalOnly({}), /NEXT_PUBLIC_SUPABASE_URL/)
+})
+
+test('a command receives the local address and the stand-in token, never a configured real one', () => {
+  const env = standinEnvironment(standin.origin, { BLOB_READ_WRITE_TOKEN: 'real', NODE_OPTIONS: '--max-old-space-size=512' })
+  assert.equal(env.BLOB_READ_WRITE_TOKEN, STANDIN_TOKEN)
+  assert.equal(env.VERCEL_BLOB_API_URL, `${standin.origin}/api`)
+  assert.match(env.NODE_OPTIONS, /^--max-old-space-size=512 --import=file:.*blob-standin-preload\.mjs$/)
+})
