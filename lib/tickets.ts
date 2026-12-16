@@ -1,4 +1,4 @@
-import { getTicketProvider, suggestTicketProvider, type TicketProvider } from '@/lib/ticket-providers'
+import { getTicketProvider, type TicketProvider } from '@/lib/ticket-providers'
 
 /*
  * Phase 4A ticket domain. Three independent concepts: RSVP (planning to go), ticket status (access secured)
@@ -116,26 +116,23 @@ export interface TicketAction {
  * What the existing Tickets button does for this member, or null when there is nothing honest to open.
  *   Unspecified / not yet secured -> the show's purchase URL ("Tickets" / "Buy tickets").
  *   Secured -> the member's provider (override first, then the show's) destination from the registry:
- *              "Open tickets" only where it is a ticket list, otherwise "Open <provider>". Where the provider's app is
- *              known to open from the show's own event link, and that link is on this provider's own domain, the event
- *              link is used instead, so the app can open and the web page is the fallback.
+ *              "Open tickets" only where it is a ticket list, otherwise "Open <provider>". On a phone or tablet a provider
+ *              with a device-verified `mobileDestination` uses that, so its app launches.
  *   Secured with a non-provider access method, or with no known provider -> the purchase URL if it exists,
  *              labelled "Ticket page" (it opens the event's ticket page, not a ticket).
  */
 export function ticketAction(
   show: { ticket_url?: string | null; ticket_provider?: string | null },
   ticket: MyTicket | null | undefined,
+  { mobile = false }: { mobile?: boolean } = {},
 ): TicketAction | null {
   const purchase = purchaseUrl(show.ticket_url)
   if (ticket?.status === 'secured') {
     if (!ticket.accessMethod) {
       const applies = effectiveProvider(show, ticket)
       if (applies) {
-        const { name, destination, opensAppFromEventLink } = applies.provider
-        if (opensAppFromEventLink && purchase && suggestTicketProvider(purchase)?.key === applies.provider.key) {
-          return { href: purchase, label: `Open ${name}`, kind: 'access' }
-        }
-        return { href: destination.url, label: destination.kind === 'ticket-list' ? 'Open tickets' : `Open ${name}`, kind: 'access' }
+        const { name, destination, mobileDestination } = applies.provider
+        return { href: mobile && mobileDestination ? mobileDestination : destination.url, label: destination.kind === 'ticket-list' ? 'Open tickets' : `Open ${name}`, kind: 'access' }
       }
     }
     return purchase ? { href: purchase, label: 'Ticket page', kind: 'access' } : null

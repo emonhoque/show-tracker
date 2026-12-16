@@ -32,6 +32,16 @@ export type PlatformSignals = {
 const IOS_DEVICE = /\b(iPhone|iPad|iPod)\b/
 const OTHER_ENGINES = /\b(Chrome|Chromium|CriOS|Edg|EdgiOS|OPR|Firefox|FxiOS)\//
 
+/** iPhone, iPad or iPod; iPadOS Safari reports a Mac user agent but has touch. */
+export function isIosDevice({ userAgent, maxTouchPoints }: Pick<PlatformSignals, 'userAgent' | 'maxTouchPoints'>): boolean {
+  return IOS_DEVICE.test(userAgent) || (/\bMacintosh\b/.test(userAgent) && maxTouchPoints > 1)
+}
+
+/** A phone or tablet (iOS or Android), where a provider's app can take over an address. Desktops are false. */
+export function isMobileDevice(signals: Pick<PlatformSignals, 'userAgent' | 'maxTouchPoints'>): boolean {
+  return isIosDevice(signals) || /\bAndroid\b/.test(signals.userAgent)
+}
+
 export function detectInstallPlatform({ userAgent: ua, maxTouchPoints, promptApi }: PlatformSignals): InstallPlatform {
   const mac = /\bMacintosh\b/.test(ua)
   if (IOS_DEVICE.test(ua) || (mac && maxTouchPoints > 1)) {

@@ -9,6 +9,7 @@ import { ArtistsSeen } from '@/components/ArtistsSeen'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
 import { ShareShowImage } from '@/components/ShareShowImage'
 import { ticketAction } from '@/lib/tickets'
+import { useIsMobileDevice } from '@/lib/hooks/browser-state'
 import type { Show } from '@/lib/types'
 
 interface ShowActionsProps {
@@ -97,7 +98,8 @@ export function ShowActionsMenu({
 export function ShowActions({ hasLineup, canRecordArtists = false, onArtistsSeenSaved, ...menu }: ShowActionsProps) {
   const { show, isPast } = menu
   // The one existing Tickets action, made context-sensitive by the member's own ticket status (Phase 4A).
-  const tickets = isPast ? null : ticketAction(show, show.myTicket)
+  const mobile = useIsMobileDevice()
+  const tickets = isPast ? null : ticketAction(show, show.myTicket, { mobile })
   return (
     <div className="show-actions">
       {tickets && (

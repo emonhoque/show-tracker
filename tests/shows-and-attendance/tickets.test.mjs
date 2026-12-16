@@ -216,28 +216,56 @@ test('ticketAction: secured opens the provider destination, the private override
   assert.equal(tickets.ticketAction({}, mine('secured', { providerOverride: 'axs' })).label, 'Open AXS')
 })
 
-test('ticketAction: secured Ticketmaster and DICE reuse the show\'s own event link so the app can open', () => {
-  const tm = 'https://www.ticketmaster.com/some-show-boston-04-12-2027/event/0100656DD11C15BE?camefrom=x'
-  const dice = 'https://dice.fm/event/w8wqdn-new-years-eve-31st-dec-venue-new-york-city-tickets'
-  const diceShort = 'https://link.dice.fm/Ab12Cd34'
-  assert.deepEqual(tickets.ticketAction({ ticket_url: tm, ticket_provider: 'ticketmaster' }, mine('secured')), { href: tm, label: 'Open Ticketmaster', kind: 'access' })
-  assert.deepEqual(tickets.ticketAction({ ticket_url: dice, ticket_provider: 'dice' }, mine('secured')), { href: dice, label: 'Open DICE', kind: 'access' })
-  assert.equal(tickets.ticketAction({ ticket_url: diceShort, ticket_provider: 'dice' }, mine('secured')).href, diceShort, 'a subdomain of the provider counts')
-  // The member's own provider decides: an override reuses the link only when the link is that provider's.
-  assert.equal(tickets.ticketAction({ ticket_url: tm }, mine('secured', { providerOverride: 'ticketmaster' })).href, tm)
-  assert.equal(tickets.ticketAction({ ticket_url: tm, ticket_provider: 'ticketmaster' }, mine('secured', { providerOverride: 'dice' })).href, 'https://dice.fm/tickets', 'a mismatched link never routes to the wrong app')
-  assert.equal(tickets.ticketAction({ ticket_url: dice, ticket_provider: 'dice' }, mine('secured', { providerOverride: 'ticketmaster' })).href, 'https://www.ticketmaster.com/member')
-  // Unsafe, look-alike, missing or other-provider links fall back to the fixed destination.
-  for (const ticket_url of [null, '', 'javascript:alert(1)', 'https://ticketmaster.com.example.org/event/1', 'https://notticketmaster.com/event/1', 'https://tickets.example.com/e/1', 'not a url', dice]) {
-    assert.equal(tickets.ticketAction({ ticket_url, ticket_provider: 'ticketmaster' }, mine('secured')).href, 'https://www.ticketmaster.com/member', String(ticket_url))
+test('ticketAction: on a phone or tablet, secured Ticketmaster and DICE use the address that launches the app; desktops keep the account pages', () => {
+  const tm = 'https://www.ticketmaster.com/some-show-boston-04-12-2027/event/0100656DD11C15BE'
+  const mobile = { mobile: true }
+  const secured = mine('secured')
+  assert.deepEqual(tickets.ticketAction({ ticket_url: tm, ticket_provider: 'ticketmaster' }, secured, mobile), { href: 'https://www.ticketmaster.com/?launch=1', label: 'Open Ticketmaster', kind: 'access' })
+  assert.deepEqual(tickets.ticketAction({ ticket_provider: 'dice' }, secured, mobile), { href: 'https://link.dice.fm/', label: 'Open DICE', kind: 'access' })
+  // Desktops, and anything that does not say it is mobile, are unchanged.
+  assert.equal(tickets.ticketAction({ ticket_provider: 'ticketmaster' }, secured).href, 'https://www.ticketmaster.com/member')
+  assert.equal(tickets.ticketAction({ ticket_provider: 'ticketmaster' }, secured, { mobile: false }).href, 'https://www.ticketmaster.com/member')
+  assert.equal(tickets.ticketAction({ ticket_provider: 'dice' }, secured).href, 'https://dice.fm/tickets')
+  // The member's provider decides, so an override never reaches another provider's app.
+  assert.equal(tickets.ticketAction({ ticket_provider: 'ticketmaster' }, mine('secured', { providerOverride: 'dice' }), mobile).href, 'https://link.dice.fm/')
+  assert.equal(tickets.ticketAction({ ticket_provider: 'dice' }, mine('secured', { providerOverride: 'eventbrite' }), mobile).href, 'https://www.eventbrite.com/mytickets/')
+  assert.equal(tickets.ticketAction({}, mine('secured', { providerOverride: 'ticketmaster' }), mobile).href, 'https://www.ticketmaster.com/?launch=1')
+  // Providers without a device-verified app address keep their destination on a phone too (AXS, TicketWeb, Universe).
+  assert.equal(tickets.ticketAction({ ticket_provider: 'axs' }, secured, mobile).href, 'https://www.axs.com/')
+  assert.equal(tickets.ticketAction({ ticket_provider: 'ticketweb' }, secured, mobile).href, 'https://www.ticketweb.com/')
+  assert.equal(tickets.ticketAction({ ticket_provider: 'universe' }, secured, mobile).href, 'https://www.universe.com/')
+  // Unknown or retired provider, missing or unsafe link: the plain ticket page or nothing, as before.
+  assert.equal(tickets.ticketAction({ ticket_provider: 'retired' }, secured, mobile), null)
+  assert.equal(tickets.ticketAction({ ticket_provider: 'retired', ticket_url: 'javascript:alert(1)' }, secured, mobile), null)
+  assert.deepEqual(tickets.ticketAction({ ticket_provider: 'retired', ticket_url: tm }, secured, mobile), { href: tm, label: 'Ticket page', kind: 'access' })
+  // Non-provider access methods and states before securing never use the app address.
+  for (const accessMethod of ['email', 'physical', 'guest_list', 'other']) {
+    assert.deepEqual(tickets.ticketAction({ ticket_url: tm, ticket_provider: 'ticketmaster' }, mine('secured', { accessMethod }), mobile), { href: tm, label: 'Ticket page', kind: 'access' })
   }
-  // Providers without device-verified app opening keep their fixed destination, even with their own event link.
-  assert.equal(tickets.ticketAction({ ticket_url: 'https://www.axs.com/events/1699222/x-tickets', ticket_provider: 'axs' }, mine('secured')).href, 'https://www.axs.com/')
-  assert.equal(tickets.ticketAction({ ticket_url: 'https://www.eventbrite.com/e/x-tickets-1', ticket_provider: 'eventbrite' }, mine('secured')).href, 'https://www.eventbrite.com/mytickets/')
-  // Before a ticket is secured nothing changes.
-  assert.deepEqual(tickets.ticketAction({ ticket_url: tm, ticket_provider: 'ticketmaster' }, mine('not_yet')), { href: tm, label: 'Buy tickets', kind: 'purchase' })
-  // A non-provider access method still gives the plain ticket page.
-  assert.deepEqual(tickets.ticketAction({ ticket_url: tm, ticket_provider: 'ticketmaster' }, mine('secured', { accessMethod: 'email' })), { href: tm, label: 'Ticket page', kind: 'access' })
+  assert.deepEqual(tickets.ticketAction({ ticket_url: tm, ticket_provider: 'ticketmaster' }, mine('not_yet'), mobile), { href: tm, label: 'Buy tickets', kind: 'purchase' })
+  assert.deepEqual(tickets.ticketAction({ ticket_url: tm, ticket_provider: 'ticketmaster' }, null, mobile), { href: tm, label: 'Tickets', kind: 'purchase' })
+})
+
+test('every registered app address is a fixed https address on the provider\'s own domain', () => {
+  for (const provider of providers.TICKET_PROVIDERS) {
+    for (const url of [provider.destination.url, provider.mobileDestination].filter(Boolean)) {
+      const { protocol, hostname } = new URL(url)
+      assert.equal(protocol, 'https:', url)
+      assert.ok(provider.hosts.some((host) => hostname === host || hostname.endsWith('.' + host)), `${url} is on ${provider.key}'s domain`)
+    }
+  }
+})
+
+test('isMobileDevice: iPhone, iPad (also with a Mac user agent) and Android are mobile; desktops are not', async () => {
+  const { isMobileDevice } = await import('../../lib/install/platform.ts')
+  const mobile = (userAgent, maxTouchPoints = 0) => isMobileDevice({ userAgent, maxTouchPoints })
+  assert.equal(mobile('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1', 5), true)
+  assert.equal(mobile('Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15', 5), true)
+  assert.equal(mobile('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15', 5), true, 'iPadOS asks for the desktop site')
+  assert.equal(mobile('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36', 5), true)
+  assert.equal(mobile('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15', 0), false)
+  assert.equal(mobile('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36', 10), false, 'a touch laptop is not a phone')
+  assert.equal(mobile('', 0), false)
 })
 
 test('ticketAction: secured by email, physical or guest list never claims to open a ticket', () => {
