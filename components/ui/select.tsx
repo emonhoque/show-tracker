@@ -101,6 +101,8 @@ function MenuSelect({
 }) {
   const selected = groups.flatMap((group) => group.options).find((option) => option.value === value)
   // Stable, so it runs when the list opens and not again when a section is toggled.
+  // A <label> names the trigger and hides its text from screen readers, so the current value is its description.
+  const valueId = React.useId()
   const scrollToSelected = React.useCallback((node: HTMLDivElement | null) => node?.scrollIntoView({ block: "nearest" }), [])
   return (
     <div data-slot="select" className={cn("relative min-w-0", wrapperClassName)}>
@@ -116,8 +118,9 @@ function MenuSelect({
               className
             )}
             {...props}
+            aria-describedby={[props["aria-describedby"], valueId].filter(Boolean).join(" ")}
           >
-            <span className="truncate">{selected?.label ?? placeholder ?? ""}</span>
+            <span id={valueId} className="truncate">{selected?.label ?? placeholder ?? ""}</span>
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent

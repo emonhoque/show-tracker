@@ -13,6 +13,8 @@ interface ShowRsvpProps {
   /** The signed-in member's current response, or null for none. */
   status: RsvpStatus | null
   loading?: boolean
+  /** The show's title, so a screen reader can tell one list row's controls from the next. */
+  title?: string
   /** Called with the new status, or null to clear it. */
   onChange: (status: RsvpStatus | null) => void
   /** Compact rows add the expand/collapse control beside the RSVP buttons. */
@@ -26,7 +28,7 @@ interface ShowRsvpProps {
  * buttons (or the single "I went" toggle for past shows) and the optional
  * compact-row expander. Selecting the pressed button clears the response.
  */
-export function ShowRsvp({ isPast, status, loading = false, onChange, expand, children }: ShowRsvpProps) {
+export function ShowRsvp({ isPast, status, loading = false, title, onChange, expand, children }: ShowRsvpProps) {
   const hintId = useId()
   return (
     <div className="show-rsvp">
@@ -39,7 +41,7 @@ export function ShowRsvp({ isPast, status, loading = false, onChange, expand, ch
             {status === 'going' ? 'Went' : 'I went'}
           </ActionButton>
         ) : (
-          <div role="group" aria-label="Your RSVP" aria-describedby={hintId} className="show-rsvp-options">
+          <div role="group" aria-label={title ? `Your RSVP for ${title}` : 'Your RSVP'} aria-describedby={hintId} className="show-rsvp-options">
             {rsvpStatusOptions.map(({ value, label }) => (
               <ActionButton type="button" key={value} data-status={value} className="show-rsvp-button"
                 aria-pressed={status === value} disabled={loading}
