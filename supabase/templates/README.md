@@ -50,6 +50,9 @@ application's own). Leave their live templates as they are. MFA and phone notifi
 - Every link goes to the existing handler, `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=<type>`, with
   `signup`, `recovery` or `email_change`. Confirming an address never signs anyone in, and a recovery link keeps its isolated
   session (AUTH-D02). Do not switch to `{{ .ConfirmationURL }}`.
+- Opening one of these links changes nothing: the page shows a button, and pressing it uses the token, so a mail scanner that
+  follows links first cannot spend it (FT-0013). Supabase's stock templates (`{{ .ConfirmationURL }}`) are verified by Auth on the
+  first request and have no such protection: install these files wherever that matters.
 - "Expires in 1 hour" is the email OTP expiry, 3600 seconds (Authentication → Providers → Email, DR-022). If that setting
   changes, change the wording in the source and regenerate.
 - Site URL must be the environment's own address (production: `https://edmadoptionclinic.org`).

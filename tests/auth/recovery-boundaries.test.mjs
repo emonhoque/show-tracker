@@ -14,11 +14,11 @@ const walk = (dir) => readdirSync(new URL(dir, root)).flatMap((name) => {
 }).filter((path) => /\.(ts|tsx)$/.test(path))
 const sources = [...walk('app'), ...walk('lib'), ...walk('components'), 'proxy.ts']
 
-test('only the email-link route and the OAuth callback turn a link or code into a session', () => {
+test('only the email-link action and the OAuth callback turn a link or code into a session', () => {
   const minting = /\.(verifyOtp|exchangeCodeForSession|setSession|signInWithOtp|signInWithIdToken|signInAnonymously)\(/
   const hits = sources.filter((path) => minting.test(read(path)))
   // lib/demo/routes.server.ts is the public demo's account chooser (TD-01b). It is reachable only in Demo Mode, below.
-  assert.deepEqual(hits.sort(), ['app/auth/callback/route.ts', 'app/auth/confirm/route.ts', 'lib/demo/routes.server.ts'])
+  assert.deepEqual(hits.sort(), ['app/auth/callback/route.ts', 'app/auth/confirm/actions.ts', 'lib/demo/routes.server.ts'])
 })
 
 test('the demo sign-in that mints sessions is reachable only through the two Demo Mode routes, each gated first', () => {
@@ -55,14 +55,24 @@ test('a password is changed only by the reset action, from a recovery session', 
   assert.doesNotMatch(reset, /profileSetupDestination|withUsernameStep|claimLegacyIdentities/, 'a reset claims and onboards nothing')
 })
 
-test('the email-link route keeps link sessions out of the ordinary cookie and never claims or onboards', () => {
-  const route = read('app/auth/confirm/route.ts')
+test('opening an email link changes nothing: the page only shows a button', () => {
+  const page = read('app/auth/confirm/page.tsx')
+  assert.doesNotMatch(page, /supabase\.auth|createRecoveryClient|createLinkOnlyClient|createSupabaseServerClient|verifyOtp/,
+    'a mail scanner that opens the link reaches no Auth call')
+  assert.ok(!sources.includes('app/auth/confirm/route.ts'), 'no GET handler may return to consume the token')
+  const form = read('app/auth/confirm/ConfirmLinkForm.tsx')
+  assert.doesNotMatch(form, /useEffect|requestSubmit|\.submit\(|autoFocus/, 'nothing presses the button for the member')
+})
+
+test('the email-link action keeps link sessions out of the ordinary cookie and never claims or onboards', () => {
+  const route = read('app/auth/confirm/actions.ts')
   assert.doesNotMatch(route, /createSupabaseServerClient|getAuthenticatedUser/, 'it does not use the ordinary session client')
   assert.doesNotMatch(route, /claimLegacyIdentities|profileSetupDestination/, 'a link is not a sign-in: no claims, no onboarding')
   assert.match(route, /createRecoveryClient\(\)/)
   assert.match(route, /createLinkOnlyClient\(\)/)
   assert.match(route, /isLinkOnlySession/)
-  assert.match(route, /ALLOWED_TYPES: readonly EmailOtpType\[\] = \['signup', 'email', 'recovery', 'email_change'\]/)
+  assert.match(route, /parseEmailLink\(/)
+  assert.match(read('lib/auth/email-link.ts'), /EMAIL_LINK_TYPES = \['signup', 'email', 'recovery', 'email_change'\]/)
 })
 
 test('the OAuth callback refuses a session without a primary credential before it claims anything', () => {
@@ -102,7 +112,7 @@ test('the reset page shows the form only for a recovery session and the form off
 test('the login page names the completed step and every notice it can be sent', () => {
   const login = read('app/auth/login/page.tsx')
   for (const key of ['password_updated', 'email_confirmed', 'email_changed']) assert.match(login, new RegExp(key))
-  const confirm = read('app/auth/confirm/route.ts')
+  const confirm = read('app/auth/confirm/actions.ts')
   for (const key of ['email_confirmed', 'email_changed']) assert.match(confirm, new RegExp(key))
   assert.match(read('app/auth/actions.ts'), /notice=password_updated/)
 })

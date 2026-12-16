@@ -141,6 +141,12 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // The email-link page posts back to itself; `no-referrer` would send `Origin: null` with a form posted before
+        // its scripts load, which the Server Actions origin check refuses. Nothing is sent to another origin.
+        source: '/auth/confirm',
+        headers: [{ key: 'Referrer-Policy', value: 'same-origin' }],
+      },
+      {
         source: '/sw.js',
         headers: [
           {

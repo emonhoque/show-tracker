@@ -1,4 +1,4 @@
-// Redirect origin for the email-link routes behind the development proxy (B-132). Production behaviour must not change.
+// Redirect origin for the auth callback behind the development proxy (B-132). Production behaviour must not change.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import '../helpers/app/load-app-typescript.mjs'
