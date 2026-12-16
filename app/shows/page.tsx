@@ -20,9 +20,11 @@ import { fetchShowRsvps } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ShowCalendar } from '@/components/ShowCalendar'
+import { ReturnScroll } from '@/components/ReturnScroll'
 import { isCalendarDay, parseMonth, showMonthOf } from '@/lib/show-calendar'
 import { useInfiniteScroll } from '@/lib/useInfiniteScroll'
 import { cameBackHere, listState, restoreScroll, useSaveOnLeave } from '@/lib/navigation-history'
+import { PageMemoryContext, type PageMemory } from '@/lib/page-memory'
 import { useToast } from '@/components/ui/toast'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -58,6 +60,8 @@ interface ShowsListState {
   people: string[]
   expanded: string[]
   pastPages: number
+  /** What the cards remember, such as which Compact rows are open. */
+  cards?: Record<string, unknown>
   scrollY: number
 }
 /** Past pages of 20 are reloaded in one request on return, up to the route's limit of 100 shows. */
@@ -71,6 +75,7 @@ export default function ShowsPage() {
   const [restored] = useState(() => typeof window === 'undefined' ? null : listState.take<ShowsListState>('shows', cameBackHere()))
   const restorePages = useRef(Math.min(restored?.pastPages ?? 1, MAX_RESTORED_PAST / PAST_PAGE))
   const restoreScrollY = useRef(restored?.scrollY ?? null)
+  const [cardMemory] = useState<PageMemory>(() => new Map(Object.entries(restored?.cards ?? {})))
   const searchParams = useSearchParams()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>({ noCache: true })
   const [upcomingShows, setUpcomingShows] = useState<Show[]>([])
@@ -386,9 +391,9 @@ export default function ShowsPage() {
   const snapshot = useCallback((scrollY: number): ShowsListState => ({
     tab: activeTab, upcomingSearch: upcomingSearchQuery, pastSearch: pastSearchQuery, myRsvp: myRsvpFilter,
     upcomingSort, pastSort, status: [...selectedStatusFilters], people: [...selectedPeopleFilters], expanded: [...expandedSeries],
-    pastPages: pastShowsPagination.page, scrollY,
+    pastPages: pastShowsPagination.page, cards: Object.fromEntries(cardMemory), scrollY,
   }), [activeTab, upcomingSearchQuery, pastSearchQuery, myRsvpFilter, upcomingSort, pastSort, selectedStatusFilters,
-    selectedPeopleFilters, expandedSeries, pastShowsPagination.page])
+    selectedPeopleFilters, expandedSeries, pastShowsPagination.page, cardMemory])
   useSaveOnLeave('shows', snapshot, searchParams.get('view') !== 'calendar')
   const activeListReady = Boolean(profile) && !(activeTab === 'past' ? pending.past : pending.upcoming)
   useEffect(() => {
@@ -552,6 +557,8 @@ export default function ShowsPage() {
 
         {calendarView ? (
           <TabsContent value="calendar">
+            {/* The month and day are in the address; only the position needs remembering. */}
+            <ReturnScroll pageKey="calendar" />
             <ShowCalendar month={calendarMonth} day={calendarDay}
               onMonthChange={(month) => openCalendar(month, null)}
               onDayChange={(day) => openCalendar(calendarMonth, day)} />
@@ -575,15 +582,17 @@ export default function ShowsPage() {
               {viewingPast && grouped && pastSeriesTruncated && (
                 <p className="show-result">Some groups have too many past shows to display together, so past shows are listed one by one.</p>
               )}
-              <div className="show-list">
-                {items.map(item => item.kind === 'series' ? (
-                  <SeriesCard key={`series-${item.series.id}`} series={item.series} shows={item.shows} isPast={viewingPast}
-                    filtered={filtersActive || searchQuery.trim().length > 0}
-                    expanded={expandedSeries.has(`${activeTab}:${item.series.id}`)}
-                    onExpandedChange={(expanded) => toggleSeries(`${activeTab}:${item.series.id}`, expanded)}
-                    renderShow={(show) => renderCard(show, true)} />
-                ) : renderCard(item.show, false))}
-              </div>
+              <PageMemoryContext value={cardMemory}>
+                <div className="show-list">
+                  {items.map(item => item.kind === 'series' ? (
+                    <SeriesCard key={`series-${item.series.id}`} series={item.series} shows={item.shows} isPast={viewingPast}
+                      filtered={filtersActive || searchQuery.trim().length > 0}
+                      expanded={expandedSeries.has(`${activeTab}:${item.series.id}`)}
+                      onExpandedChange={(expanded) => toggleSeries(`${activeTab}:${item.series.id}`, expanded)}
+                      renderShow={(show) => renderCard(show, true)} />
+                  ) : renderCard(item.show, false))}
+                </div>
+              </PageMemoryContext>
               {viewingPast && (
                 <div ref={sentinelRef} className="my-4 flex justify-center">
                   {pastShowsPagination.hasNext && (

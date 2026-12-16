@@ -18,6 +18,7 @@ import { TicketStatusLine } from '@/components/TicketStatusLine'
 import type { MyTicket } from '@/lib/tickets'
 import { seriesPath } from '@/lib/show-share'
 import { venuePath } from '@/lib/entities'
+import { useRemembered } from '@/lib/page-memory'
 
 interface ShowCardProps {
   show: Show
@@ -55,7 +56,8 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
   } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onDuplicate })
   const [isHighlighted, setIsHighlighted] = useState(false)
-  const [inlineExpanded, setInlineExpanded] = useState(false)
+  // An opened Compact card is still open after Back, on pages that remember their state.
+  const [inlineExpanded, setInlineExpanded] = useRemembered(`card:${show.id}`, false)
 
   // Reset inline expansion when leaving compact mode so cards start collapsed
   // next time. Adjusted during render (not in an effect) per the React docs'

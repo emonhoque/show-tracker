@@ -1,7 +1,8 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { useRemembered } from '@/lib/page-memory'
 import { ActionButton } from '@/components/ui/button'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { showYear } from '@/lib/show-calendar'
@@ -110,7 +111,8 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
   const asked = useMineFilter()
   const mine = Boolean(personal) && asked
   const listed = mine && personal ? shows.filter(personal.matches) : shows
-  const [limit, setLimit] = useState({ key: '', count: HISTORY_BATCH })
+  // The rows already revealed come back with Back.
+  const [limit, setLimit] = useRemembered(`history:${title}`, { key: '', count: HISTORY_BATCH })
   const filterKey = mine ? 'mine' : 'all'
   // A new filter starts from the first rows again (adjusted during render, not in an effect).
   if (limit.key !== filterKey) setLimit({ key: filterKey, count: HISTORY_BATCH })
@@ -129,7 +131,7 @@ export function ShowHistory<T extends { id: string; date_time: string }>({
     }, { rootMargin: '600px 0px' })
     observer.observe(node)
     return () => observer.disconnect()
-  }, [remaining])
+  }, [remaining, setLimit])
 
   const count = mine ? `${totalCount} of ${plural(shows.length, unit)}` : plural(totalCount, unit)
   return (

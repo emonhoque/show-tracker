@@ -101,3 +101,70 @@ test('return navigation: Back goes to the in-app origin and names it; outside th
   assert.deepEqual(['/', '/shows', '/shows/x', '/profile', '/profile/recap', '/member/x', '/venues/x', '/series/x', '/music', '/somewhere', '/my-profile', '/my-profile/recap', '/members/x'].map(originLabel),
     ['Home', 'Shows', 'Show', 'My Shows', 'Profile', 'Profile', 'Venue', 'Event', 'Music', 'Back', 'My Shows', 'Profile', 'Profile'])
 })
+
+test('return navigation: a re-created page gets back what it remembered and scrolls once its content is there', async (t) => {
+  const { dom, window, restore } = installDom({ url: 'http://localhost/' })
+  const scrolls = []
+  Object.defineProperty(globalThis, 'sessionStorage', { value: window.sessionStorage, configurable: true })
+  globalThis.requestAnimationFrame = (callback) => setTimeout(callback, 1)
+  globalThis.cancelAnimationFrame = (id) => clearTimeout(id)
+  window.scrollTo = ({ top }) => { scrolls.push(top) }
+  let height = 100
+  Object.defineProperty(window.document.documentElement, 'scrollHeight', { get: () => height, configurable: true })
+  Object.defineProperty(window, 'innerHeight', { value: 100, configurable: true })
+  globalThis.navTest = { pathname: '/', backs: 0, h: createElement }
+  const { NavigationHistory, listState, restoreScroll, useReturnedScroll, useReturnMemory } = await import(new URL('lib/navigation-history.ts', root).href)
+  const { PageMemoryContext, useRemembered } = await import(new URL('lib/page-memory.ts', root).href)
+  const { createRoot } = await import('react-dom/client')
+  const reactRoot = createRoot(dom.window.document.getElementById('root'))
+  t.after(async () => {
+    await act(() => reactRoot.unmount())
+    delete globalThis.navTest
+    delete globalThis.requestAnimationFrame
+    delete globalThis.cancelAnimationFrame
+    restore()
+  })
+  const wait = (ms = 40) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
+
+  let row
+  const Row = () => { row = useRemembered('card:one', false); return null }
+  const Page = ({ ready }) => {
+    const memory = useReturnMemory('artist:fixture')
+    useReturnedScroll(memory, ready)
+    return createElement(PageMemoryContext, { value: memory }, createElement(Row))
+  }
+  const render = (page) => act(() => reactRoot.render(createElement('div', null, page, createElement(NavigationHistory))))
+
+  await render(null)
+  window.history.pushState({}, '', '/artists/fixture')
+  globalThis.navTest.pathname = '/artists/fixture'
+  listState.save('artist:fixture', { 'card:one': true, scrollY: 500 })
+  // A forward visit starts afresh.
+  await render(createElement(Page, { ready: true, key: 'forward' }))
+  await wait()
+  assert.equal(row[0], false)
+  assert.deepEqual(scrolls, [])
+  await render(null)
+
+  // Back: the remembered state is there at once; the scroll waits for the content to be ready and tall enough.
+  listState.save('artist:fixture', { 'card:one': true, scrollY: 500 })
+  window.history.pushState({}, '', '/artists/fixture?back')
+  window.dispatchEvent(new window.PopStateEvent('popstate'))
+  await render(createElement(Page, { ready: false, key: 'back' }))
+  assert.equal(row[0], true)
+  await wait()
+  assert.deepEqual(scrolls, [], 'nothing moves while the page is loading')
+  await render(createElement(Page, { ready: true, key: 'back' }))
+  await wait()
+  assert.deepEqual(scrolls, [], 'nor while it is too short to reach the position')
+  height = 2000
+  await wait()
+  assert.deepEqual(scrolls, [500])
+
+  // The member's own input cancels a restore that is still waiting.
+  restoreScroll(5000)
+  window.dispatchEvent(new window.Event('wheel'))
+  height = 9000
+  await wait()
+  assert.deepEqual(scrolls, [500])
+})

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDays, format, parseISO, startOfWeek, subWeeks } from 'date-fns'
 import { ChevronDown, ChevronRight, SearchX } from 'lucide-react'
+import { useReturnedScroll, useReturnMemory } from '@/lib/navigation-history'
 import { AddArtistModal } from '@/components/AddArtistModal'
 import { ReleaseCard } from '@/components/ReleaseCard'
 import { ReleaseCardSkeleton } from '@/components/ReleaseCardSkeleton'
@@ -46,28 +47,48 @@ function formatWeekLabel(week: string) {
   return `${format(start, 'MMM d')} – ${format(addDays(start, 6), 'MMM d')}`
 }
 
+/** What the Music page puts back when the member returns to it with Back. */
+interface MusicMemory {
+  view: 'releases' | 'artists'
+  search: string
+  artistsSearch: string
+  page: number
+  browseWeeks: Record<string, boolean>
+  searchWeeks: Record<string, boolean>
+}
+
 export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: ReleasesFeedProps) {
-  const [view, setView] = useState<'releases' | 'artists'>('releases')
+  // Back returns to the same tab, search, pages and open weeks (lib/navigation-history.ts).
+  const memory = useReturnMemory('music')
+  const remembered = (memory.get('music') ?? {}) as Partial<MusicMemory>
+  const [view, setView] = useState<'releases' | 'artists'>(remembered.view ?? 'releases')
   const [addArtistOpen, setAddArtistOpen] = useState(false)
 
   const [releases, setReleases] = useState<Release[]>([])
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useState(remembered.page ?? 1)
+  // The first load after a return keeps the remembered page; every later one starts at the first.
+  const keepPage = useRef(remembered.page !== undefined)
   const [isLoading, setIsLoading] = useState(true)
   const [activeRefreshes, setActiveRefreshes] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [spotifyUnavailable, setSpotifyUnavailable] = useState(false)
-  const [search, setSearch] = useState('')
-  const [browseWeeks, setBrowseWeeks] = useState<Record<string, boolean>>({})
-  const [searchWeeks, setSearchWeeks] = useState<Record<string, boolean>>({})
+  const [search, setSearch] = useState(remembered.search ?? '')
+  const [browseWeeks, setBrowseWeeks] = useState<Record<string, boolean>>(remembered.browseWeeks ?? {})
+  const [searchWeeks, setSearchWeeks] = useState<Record<string, boolean>>(remembered.searchWeeks ?? {})
   const requestRef = useRef<AbortController | null>(null)
 
   const [artists, setArtists] = useState<Artist[]>([])
   const [artistsLoaded, setArtistsLoaded] = useState(false)
   const [artistsLoading, setArtistsLoading] = useState(true)
   const [artistsError, setArtistsError] = useState<string | null>(null)
-  const [artistsSearch, setArtistsSearch] = useState('')
+  const [artistsSearch, setArtistsSearch] = useState(remembered.artistsSearch ?? '')
   const artistsRequestRef = useRef<AbortController | null>(null)
   const artistsSearchInputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    memory.set('music', { view, search, artistsSearch, page, browseWeeks, searchWeeks } satisfies MusicMemory)
+  }, [memory, view, search, artistsSearch, page, browseWeeks, searchWeeks])
+  useReturnedScroll(memory, view === 'releases' ? !isLoading : !artistsLoading)
 
   const { showToast } = useToast()
   const isRefreshing = activeRefreshes > 0
@@ -87,7 +108,8 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
       if (request.signal.aborted) return
       setReleases(result.releases)
       setSpotifyUnavailable(result.unavailable)
-      setPage(1)
+      if (keepPage.current) keepPage.current = false
+      else setPage(1)
     } catch (cause) {
       if (request.signal.aborted) return
       setError('Could not load recent releases.')

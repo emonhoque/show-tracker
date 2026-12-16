@@ -4,7 +4,7 @@
 // attended counts, badge shelf (right column on desktop, first section on mobile), upcoming Going/Maybe
 // plans, and year-filtered history. Separate from the private My Profile dashboard.
 
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState, useRef } from 'react'
 import Link from 'next/link'
 import { Pencil } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
@@ -107,7 +107,11 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
   // Read after hydration (the page is rendered on the server), and only for this member's own profile page.
   const stateKey = `member:${profile.id}`
   const [cameBack] = useState(cameBackHere)
+  // Taken once: the development double mount saves the untouched page in between, which must not replace what was read.
+  const taken = useRef(false)
   useEffect(() => {
+    if (taken.current) return
+    taken.current = true
     const saved = listState.take<{ period: 'all' | number; all: boolean; scrollY: number }>(stateKey, cameBack)
     if (!saved) return
     queueMicrotask(() => {
