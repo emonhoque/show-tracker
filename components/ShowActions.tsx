@@ -77,7 +77,10 @@ export function ShowActionsMenu({
           <DropdownMenu.DropdownMenuItem onSelect={() => onRemoveFromSeries(show)}><Unlink />Remove from group</DropdownMenu.DropdownMenuItem>
         )}
         {isAdmin && onDelete && (
-          <DropdownMenu.DropdownMenuItem variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />Delete</DropdownMenu.DropdownMenuItem>
+          <>
+            <DropdownMenu.DropdownMenuSeparator />
+            <DropdownMenu.DropdownMenuItem variant="destructive" onSelect={() => onDelete(show.id)}><Trash2 />Delete</DropdownMenu.DropdownMenuItem>
+          </>
         )}
       </DropdownMenu.DropdownMenuContent>
     </DropdownMenu.DropdownMenu>
