@@ -8,6 +8,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ### Fixed
 - **Accented city names** — A show's city can now contain accented letters, such as Montréal or São Paulo.
+- **Release refresh** — Each artist is read from Spotify at most once every 10 minutes, and two refreshes at the same moment no longer read the same artists twice. Pressing Refresh again sooner says when to try again. A refresh stops early when Spotify is limiting requests or keeps failing.
 
 ### Security
 - **RSVPs are saved only through the app's RSVP function** — A direct write to the database could skip the past-show rule and leave ticket details out of step. Needs database migration `20261216100000_rsvp_writes_through_function.sql`.

@@ -1869,8 +1869,27 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
     from: (table) => {
       if (table === 'artists') {
         return {
-          select: () => ({ eq: async (column, value) => ({ data: artistsError ? null : artists.filter((row) => row[column] === value), error: artistsError }) }),
-          update: (values) => ({ eq: async (column, value) => { writes.push(['artists.update', value]); artists.find((row) => row[column] === value).last_checked = values.last_checked; return { error: null } } }),
+          select: () => ({ eq: async (column, value) => ({ data: artistsError ? null : artists.filter((row) => row[column] === value).map((row) => ({ ...row })), error: artistsError }) }),
+          // The conditional writes of the refresh claim (FT-0151): every filter must hold for the row to change.
+          update: (values) => {
+            const filters = []
+            const run = async () => {
+              const changed = artists.filter((row) => filters.every((matches) => matches(row)))
+              for (const row of changed) { writes.push(['artists.update', row.id]); Object.assign(row, values) }
+              return { data: changed.map((row) => ({ id: row.id })), error: null }
+            }
+            const chain = {
+              eq: (column, value) => { filters.push((row) => row[column] === value); return chain },
+              or: (expression) => {
+                const cutoff = expression.match(/^last_checked\.is\.null,last_checked\.lt\.(.+)$/)[1]
+                filters.push((row) => row.last_checked === null || row.last_checked < cutoff)
+                return chain
+              },
+              select: run,
+              then: (resolve, reject) => run().then(resolve, reject),
+            }
+            return chain
+          },
         }
       }
       assert.equal(table, 'releases')
@@ -1926,6 +1945,8 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
   const post = (body = {}) => refreshAll(new NextRequest('http://localhost/api/releases', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   }))
+  // Every run below is meant to reach Spotify, so each one starts past the cooldown.
+  const dueAgain = () => artists.forEach((row) => { row.last_checked = null })
   try {
     // Authentication: nobody signed in means nothing is read, written or sent to Spotify.
     globalThis.routeTestSession.user = null
@@ -1953,6 +1974,7 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
 
     // Duplicate prevention: the same run again adds no rows and keeps the existing ids.
     const idsBefore = [...releases.values()].map((row) => row.id).sort()
+    dueAgain()
     response = await post()
     body = await response.json()
     assert.equal(releases.size, 3)
@@ -1960,12 +1982,17 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
     assert.equal(body.totalNewReleases, 0, 'only releases stored for the first time count as new; updated rows do not (MAINT-15 part D)')
 
     // Two refreshes at once still cannot create a second row for a release.
-    await Promise.all([post(), post()])
+    dueAgain()
+    requested.length = 0
+    const together = await Promise.all([post(), post()])
+    assert.deepEqual(together.map((r) => r.status).sort(), [200, 429])
+    assert.deepEqual(requested.sort(), ['sp-1', 'sp-2', 'sp-3'], 'one of the two does the work; each artist is read once')
     assert.equal(releases.size, 3)
 
     // An existing release is updated in place from Spotify.
     const r1Id = releases.get('r1').id
     catalog['sp-1'] = [album('r1', 'album', dateOf(10), { name: 'Renamed on Spotify', images: [{ url: 'https://i.scdn.co/image/new' }], total_tracks: 12 })]
+    dueAgain()
     await post()
     assert.deepEqual([releases.get('r1').id, releases.get('r1').name, releases.get('r1').image_url, releases.get('r1').total_tracks], [r1Id, 'Renamed on Spotify', 'https://i.scdn.co/image/new', 12])
     assert.ok(releases.has('r1b'), 'a release Spotify no longer lists in the window is left alone, never deleted')
@@ -1974,18 +2001,20 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
     // artist whose refresh stored it first; later refreshes (in any order) update its metadata, never its artist_id.
     catalog['sp-2'] = [album('shared', 'single', dateOf(2))]
     catalog['sp-3'] = [album('shared', 'single', dateOf(2), { name: 'Shared, renamed' })]
+    dueAgain()
     body = await (await post()).json()
     assert.equal([...releases.values()].filter((row) => row.spotify_id === 'shared').length, 1)
     assert.equal(releases.get('shared').artist_id, 'a2')
     assert.equal(releases.get('shared').name, 'Shared, renamed')
     assert.deepEqual(body.results.map((r) => r.newReleases), [0, 1, 0], 'a collaboration counts as new once, for one artist')
+    dueAgain()
     await post()
     assert.equal(releases.get('shared').artist_id, 'a2', 'refreshing again does not move the release')
 
     // Partial Spotify failure: the failing artist is reported and not stamped, the others are still refreshed.
     catalog['sp-1'] = [album('r1', 'album', dateOf(10))]
     catalog['sp-3'] = [album('r3', 'album', dateOf(5))]
-    artists.forEach((row) => { row.last_checked = null })
+    dueAgain()
     failing.add('sp-2')
     response = await post()
     body = await response.json()
@@ -1998,7 +2027,7 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
 
     // A failed insert is reported per artist; this path still stamps last_checked.
     failing.clear()
-    artists.forEach((row) => { row.last_checked = null })
+    dueAgain()
     insertFailsFor = 'a2'
     catalog['sp-2'] = [album('r2', 'single', dateOf(3))]
     body = await (await post()).json()
@@ -2008,15 +2037,17 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
 
     // Spotify down for everyone: still a 200 with an error per artist and nothing written.
     ;['sp-1', 'sp-2', 'sp-3'].forEach((id) => failing.add(id))
-    artists.forEach((row) => { row.last_checked = null })
-    const writesBefore = writes.length
+    dueAgain()
+    const releaseWrites = () => writes.filter(([kind]) => kind === 'releases.upsert').length
+    const writesBefore = releaseWrites()
     body = await (await post()).json()
     assert.deepEqual(body.results.map((r) => r.status), ['error', 'error', 'error'])
-    assert.equal(writes.length, writesBefore)
+    assert.equal(releaseWrites(), writesBefore)
     assert.deepEqual(artists.map((row) => row.last_checked), [null, null, null, null])
     failing.clear()
 
     // The catalog read failing is a 500, no active artists is a plain message, and a catalog read failure never reaches Spotify.
+    dueAgain()
     artistsError = { message: 'boom' }
     assert.equal((await post()).status, 500)
     artistsError = null
