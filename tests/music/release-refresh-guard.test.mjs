@@ -1,0 +1,227 @@
+// The release refresh guard (FT-0151): a tracked artist is read from Spotify at most once per cooldown, by one request at
+// a time. The route runs against the real migrations in PGlite, reached through the Demo Mode PostgREST translation, so the
+// conditional updates that make the claim are the SQL the database really evaluates. Spotify is a local double.
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, beforeEach, test } from 'node:test'
+import { createClient } from '@supabase/supabase-js'
+import { NextRequest } from 'next/server.js'
+import { stubResolution } from '../helpers/app/tsx-loader.mjs'
+import '../helpers/app/load-app-typescript.mjs'
+
+process.env.SPOTIFY_CLIENT_ID = 'fixture-client'
+process.env.SPOTIFY_CLIENT_SECRET = 'fixture-secret'
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    return stubResolution({ 'server-only': 'export {}' }, specifier) ?? nextResolve(specifier, context)
+  },
+})
+
+const { buildSnapshot } = await import('../../demo/build-snapshot.mjs')
+const { emptyJournal } = await import('../../lib/demo/journal.ts')
+const { claimRefresh, releaseClaim, refreshWaitSeconds, REFRESH_COOLDOWN_SECONDS } = await import('../../lib/release-refresh.ts')
+
+const BASE = 'https://refresh.show-tracker.invalid'
+const HOUR_AGO = () => new Date(Date.now() - 60 * 60 * 1000).toISOString()
+
+let workDir
+let previousDir
+let engine
+let route
+let journal = emptyJournal()
+let client
+
+// Statements run one at a time, each atomic, so requests that overlap interleave between statements as they would live.
+let queue = Promise.resolve()
+const databaseFetch = (input, init = {}) => {
+  const task = queue.then(async () => {
+    const result = await engine.executeRest({
+      method: (init.method ?? 'GET').toUpperCase(),
+      url: new URL(String(input)),
+      headers: new Headers(init.headers),
+      body: init.body ? JSON.parse(init.body) : null,
+      role: 'service_role',
+      claims: null,
+      journal,
+    })
+    journal = result.journal
+    return result.response
+  })
+  queue = task.catch(() => {})
+  return task
+}
+
+// The Spotify double: which artists were asked for, and which answers fail.
+let asked = []
+let failing = new Map()
+const realFetch = globalThis.fetch
+const realError = console.error
+
+before(async () => {
+  workDir = mkdtempSync(join(tmpdir(), 'st-refresh-guard-'))
+  await buildSnapshot({ outDir: join(workDir, 'demo', '.build') })
+  previousDir = process.cwd()
+  process.chdir(workDir)
+  engine = await import('../../lib/demo/engine.ts')
+  // Registered after the snapshot build, whose own hook also replaces the admin client and would take precedence.
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === 'next/server') return nextResolve('next/server.js', context)
+      return stubResolution({
+        '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.refreshGuardSession',
+        '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => globalThis.refreshGuardClient',
+      }, specifier) ?? nextResolve(specifier, context)
+    },
+  })
+  route = await import('../../app/api/releases/route.ts')
+  client = createClient(BASE, 'fixture-secret-key', { global: { fetch: databaseFetch } })
+  globalThis.refreshGuardClient = client
+  globalThis.fetch = async (url) => {
+    const text = String(url)
+    if (text.includes('/api/token')) return Response.json({ access_token: 'fixture-token', expires_in: 3600 })
+    const id = text.match(/\/v1\/artists\/([^/]+)\/albums/)?.[1]
+    assert.ok(id, `only the album endpoint is called: ${text}`)
+    asked.push(id)
+    return failing.has(id) ? new Response('no', { status: failing.get(id) }) : Response.json({ items: [] })
+  }
+  console.error = () => {}
+})
+
+after(async () => {
+  globalThis.fetch = realFetch
+  console.error = realError
+  await engine?.closeDemoDatabase()
+  if (previousDir) process.chdir(previousDir)
+  if (workDir) rmSync(workDir, { recursive: true, force: true })
+})
+
+beforeEach(async () => {
+  journal = emptyJournal()
+  asked = []
+  failing = new Map()
+  globalThis.refreshGuardSession = { user: { id: 'fixture-member' } }
+  // Every tracked artist starts an hour stale.
+  const { error } = await client.from('artists').update({ last_checked: HOUR_AGO() }).eq('is_active', true)
+  assert.equal(error, null)
+})
+
+const tracked = async () => {
+  const { data, error } = await client.from('artists').select('*').eq('is_active', true).order('artist_name')
+  assert.equal(error, null)
+  return data
+}
+const stamps = async () => Object.fromEntries((await tracked()).map((artist) => [artist.id, artist.last_checked]))
+const post = (body = {}) => route.POST(new NextRequest('http://localhost/api/releases', {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+}))
+
+test('two overlapping claims never take the same artist', async () => {
+  const artists = await tracked()
+  assert.ok(artists.length > 5, 'the fixture tracks several artists')
+  const [first, second] = await Promise.all([claimRefresh(client, artists), claimRefresh(client, artists)])
+  assert.equal(first.error, null)
+  assert.equal(second.error, null)
+  assert.equal(first.claimed.length + second.claimed.length, artists.length)
+  assert.deepEqual(first.claimed.filter((artist) => second.claimed.some((other) => other.id === artist.id)), [])
+})
+
+test('a just-added artist is due although its insert default is inside the cooldown', async () => {
+  const added = await client.from('artists').insert({ artist_name: 'Fresh Signal', spotify_id: 'F'.repeat(22), is_active: true }).select('*').single()
+  assert.equal(added.error, null)
+  assert.equal(added.data.last_checked, added.data.created_at, 'both columns take the insert default')
+  assert.equal(refreshWaitSeconds(added.data), 0)
+
+  const artists = await tracked()
+  const [first, second] = await Promise.all([claimRefresh(client, artists), claimRefresh(client, artists)])
+  const taken = [...first.claimed, ...second.claimed].filter((artist) => artist.id === added.data.id)
+  assert.equal(taken.length, 1, 'taken once, by one of the two')
+})
+
+test('releasing a claim restores the earlier check time and never overwrites a newer one', async () => {
+  const [artist] = await tracked()
+  const claim = await claimRefresh(client, [artist])
+  assert.equal(claim.claimed.length, 1)
+  await releaseClaim(client, artist, claim.stamp)
+  assert.equal((await stamps())[artist.id], artist.last_checked)
+
+  const again = await claimRefresh(client, [artist])
+  const newer = new Date(Date.now() + 1000).toISOString()
+  await client.from('artists').update({ last_checked: newer }).eq('id', artist.id)
+  await releaseClaim(client, artist, again.stamp)
+  assert.equal(Date.parse((await stamps())[artist.id]), Date.parse(newer))
+})
+
+test('a second full refresh inside the cooldown answers 429 and asks Spotify nothing', async () => {
+  const count = (await tracked()).length
+  const first = await post()
+  assert.equal(first.status, 200)
+  assert.equal((await first.json()).totalArtists, count)
+  assert.equal(asked.length, count)
+
+  const second = await post()
+  assert.equal(second.status, 429)
+  const retry = Number(second.headers.get('retry-after'))
+  assert.ok(retry > 0 && retry <= REFRESH_COOLDOWN_SECONDS, String(retry))
+  assert.equal((await second.json()).retryAfterSeconds, retry)
+  assert.equal(asked.length, count)
+})
+
+test('full refreshes at the same moment read each artist once', async () => {
+  const count = (await tracked()).length
+  const responses = await Promise.all([post(), post(), post()])
+  assert.deepEqual(responses.map((response) => response.status).sort(), [200, 429, 429])
+  assert.equal(asked.length, count)
+  assert.equal(new Set(asked).size, count)
+})
+
+test('the single-artist refresh follows the same cooldown', async () => {
+  const [artist] = await tracked()
+  assert.equal((await post({ artistId: artist.id })).status, 200)
+  assert.equal((await post({ artistId: artist.id })).status, 429)
+  assert.deepEqual(asked, [artist.spotify_id])
+})
+
+test('a failed artist keeps its earlier check time and can be tried again', async () => {
+  const [artist] = await tracked()
+  const before = (await stamps())[artist.id]
+  failing.set(artist.spotify_id, 500)
+  assert.equal((await post({ artistId: artist.id })).status, 500)
+  assert.equal((await stamps())[artist.id], before)
+  failing.clear()
+  assert.equal((await post({ artistId: artist.id })).status, 200)
+})
+
+test('a Spotify rate limit ends the run and gives the untried artists back', async () => {
+  const artists = await tracked()
+  const before = await stamps()
+  artists.forEach((artist) => failing.set(artist.spotify_id, 429))
+  const body = await (await post()).json()
+  assert.equal(asked.length, 1)
+  assert.equal(body.stoppedEarly, true)
+  assert.equal(body.totalArtists, 1)
+  assert.equal(body.skippedArtists, artists.length - 1)
+  assert.deepEqual(await stamps(), before)
+})
+
+test('repeated failures end the run after five artists', async () => {
+  const artists = await tracked()
+  const before = await stamps()
+  artists.forEach((artist) => failing.set(artist.spotify_id, 500))
+  const body = await (await post()).json()
+  assert.equal(asked.length, 5)
+  assert.equal(body.stoppedEarly, true)
+  assert.deepEqual(body.results.map((result) => result.status), Array(5).fill('error'))
+  assert.deepEqual(await stamps(), before)
+})
+
+test('nobody signed out can claim an artist', async () => {
+  globalThis.refreshGuardSession = { user: null }
+  const before = await stamps()
+  assert.equal((await post()).status, 401)
+  assert.equal(asked.length, 0)
+  assert.deepEqual(await stamps(), before)
+})

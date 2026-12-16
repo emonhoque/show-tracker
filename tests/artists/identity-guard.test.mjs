@@ -451,10 +451,12 @@ test('the application files that write the artists table are exactly the reviewe
     'app/api/artists/[id]/route.ts', // PATCH on the member's session: name and note only; the Spotify fields are refused
     'app/api/artists/[id]/tracking/route.ts', // is_active only
     'app/api/artists/identities/route.ts', // member session, spotify_id null
-    'app/api/releases/route.ts', // last_checked only
     'lib/artist-identity-guard.ts', // the guard
     'lib/artist-spotify.ts', // administrator link and refresh
+    'lib/release-refresh.ts', // the refresh claim (FT-0151): last_checked only
   ])
+  const refresh = sources.find(([name]) => name === 'lib/release-refresh.ts')[1]
+  assert.deepEqual([...refresh.matchAll(/from\('artists'\)\.update\(\{ (\w+)[^}]*\}\)/g)].map((m) => m[1]), ['last_checked', 'last_checked', 'last_checked'])
 })
 
 test('a Spotify identity is created or linked only through the guard, and the administrator link function is called only there', () => {

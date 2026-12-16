@@ -42,3 +42,63 @@ export async function storeArtistReleases(
   }
   return { inserted: insertedIds.size, error: null }
 }
+
+/** A tracked artist is read from Spotify at most once in this window, however many members ask (FT-0151, DR-134). */
+export const REFRESH_COOLDOWN_SECONDS = 10 * 60
+
+export interface RefreshClaimArtist {
+  id: string
+  last_checked: string | null
+  created_at?: string | null
+}
+
+/** Nothing has refreshed this artist yet: the check time still holds the insert default, the same as `created_at`. */
+const neverRefreshed = (artist: RefreshClaimArtist) => artist.last_checked === null || artist.last_checked === artist.created_at
+
+/** Whole seconds until the artist may be refreshed again; 0 when it may be now. */
+export function refreshWaitSeconds(artist: RefreshClaimArtist, now = Date.now()): number {
+  if (neverRefreshed(artist)) return 0
+  return Math.max(0, Math.ceil(REFRESH_COOLDOWN_SECONDS - (now - Date.parse(artist.last_checked as string)) / 1000))
+}
+
+/**
+ * Takes the artists this request may refresh by moving `last_checked` forward, only where it is still older than the
+ * cooldown (or still the value read, for an artist never refreshed). The database applies each condition to the row it
+ * locks, so two requests, on the same server or not, never both take an artist: that is the single-flight guard, and the
+ * stamp it leaves is the cooldown. `releaseClaim` puts the old time back when the refresh of an artist fails.
+ */
+export async function claimRefresh<T extends RefreshClaimArtist>(
+  db: SupabaseClient,
+  artists: readonly T[],
+  now = new Date(),
+): Promise<{ claimed: T[]; stamp: string; error: { message: string } | null }> {
+  const stamp = now.toISOString()
+  const cutoff = new Date(now.getTime() - REFRESH_COOLDOWN_SECONDS * 1000).toISOString()
+  const due = artists.filter((artist) => refreshWaitSeconds(artist, now.getTime()) === 0)
+  if (due.length === 0) return { claimed: [], stamp, error: null }
+
+  // Everything past the cooldown in one statement, so a second request finds nothing left to take.
+  let stale = db.from('artists').update({ last_checked: stamp }).eq('is_active', true)
+    .or(`last_checked.is.null,last_checked.lt.${cutoff}`)
+  if (artists.length === 1) stale = stale.eq('id', artists[0].id)
+  const { data, error } = await stale.select('id')
+  if (error) return { claimed: [], stamp, error }
+  const taken = new Set((data ?? []).map((row: { id: string }) => row.id))
+
+  // A just-added artist is inside the window by its insert default; compare and set, one by one.
+  for (const artist of due) {
+    if (taken.has(artist.id) || artist.last_checked === null || artist.last_checked !== artist.created_at) continue
+    const { data: row, error: claimError } = await db.from('artists').update({ last_checked: stamp })
+      .eq('id', artist.id).eq('last_checked', artist.last_checked).select('id')
+    if (claimError) return { claimed: [], stamp, error: claimError }
+    if (row && row.length > 0) taken.add(artist.id)
+  }
+  return { claimed: due.filter((artist) => taken.has(artist.id)), stamp, error: null }
+}
+
+/** Gives an artist back after a failed refresh: the earlier check time returns, unless something newer has written it. */
+export async function releaseClaim(db: SupabaseClient, artist: RefreshClaimArtist, stamp: string): Promise<void> {
+  const { error } = await db.from('artists').update({ last_checked: artist.last_checked })
+    .eq('id', artist.id).eq('last_checked', stamp)
+  if (error) console.error('Error releasing a release refresh claim:', error.message)
+}

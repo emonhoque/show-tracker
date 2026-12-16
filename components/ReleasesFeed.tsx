@@ -173,6 +173,20 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       })
+      // Spotify is asked at most once per cooldown, so a second press is an answer and not a failure.
+      if (response.status === 429) {
+        if (announce) {
+          const limited = await response.json().catch(() => null) as { retryAfterSeconds?: number } | null
+          const minutes = Math.max(1, Math.ceil((limited?.retryAfterSeconds ?? 60) / 60))
+          showToast({
+            title: 'Already up to date',
+            description: `Releases were refreshed recently. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`,
+            type: 'info',
+            duration: 4000,
+          })
+        }
+        return
+      }
       if (!response.ok) {
         const message = response.status === 503
           ? 'Spotify is not configured'
@@ -181,7 +195,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
       }
       // A 200 can still carry per-artist failures (the route checks artists one by one), so read the
       // summary instead of announcing success for a refresh in which Spotify rejected some or all of them.
-      const summary = await response.json().catch(() => null) as { totalArtists?: number; results?: { status?: string }[] } | null
+      const summary = await response.json().catch(() => null) as { totalArtists?: number; stoppedEarly?: boolean; results?: { status?: string }[] } | null
       const failed = summary?.results?.filter(result => result.status === 'error').length ?? 0
       const checked = summary?.totalArtists ?? 0
       if (announce) {
@@ -190,6 +204,13 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
             title: 'Refresh failed',
             description: 'Spotify could not be checked for any artist. The releases shown are from the last successful refresh.',
             type: 'error',
+            duration: 4000,
+          })
+        } else if (summary?.stoppedEarly) {
+          showToast({
+            title: 'Refresh stopped early',
+            description: 'Spotify stopped answering, so some artists were not checked. Try again shortly.',
+            type: 'info',
             duration: 4000,
           })
         } else if (failed > 0) {

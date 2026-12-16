@@ -5,13 +5,27 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getArtistAlbums, isSpotifyConfigured } from '@/lib/spotify'
 import { uuidParam, parsePagination, parseReleaseWindow } from '@/lib/api-schemas'
 import { withReleaseCredits } from '@/lib/release-credits'
-import { storeArtistReleases } from '@/lib/release-refresh'
+import { claimRefresh, refreshWaitSeconds, releaseClaim, storeArtistReleases, type RefreshClaimArtist } from '@/lib/release-refresh'
 import type { Release } from '@/lib/types'
 import { readJsonObject } from '@/lib/request-input'
 
 // Reading releases uses the member's session (GET). Refreshing them (POST) is a catalog write: releases and
 // artists.last_checked are not member-writable, so after the session check the refresh keeps the secret-key client
-// (retained elevation, E3, DEC-137). Only tracked identities with a Spotify ID are refreshed.
+// (retained elevation, E3, DEC-137). Only tracked identities with a Spotify ID are refreshed, each at most once per
+// cooldown and by one request at a time (FT-0151, lib/release-refresh.ts).
+
+/** This many artists failing in a row ends a full refresh: Spotify is down, and asking for the rest helps nobody. */
+const MAX_CONSECUTIVE_FAILURES = 5
+
+/** Nothing is due: every tracked artist was checked within the cooldown, or another request is checking it now. */
+function refreshedRecently(artists: readonly RefreshClaimArtist[]) {
+  const retryAfterSeconds = Math.max(1, Math.min(...artists.map((artist) => refreshWaitSeconds(artist) || 1)))
+  return NextResponse.json(
+    { error: 'Releases were refreshed recently', retryAfterSeconds },
+    { status: 429, headers: { 'Retry-After': String(retryAfterSeconds) } },
+  )
+}
+
 async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
   try {
     if (!isSpotifyConfigured) {
@@ -36,13 +50,21 @@ async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
       return NextResponse.json({ message: 'No artists found' })
     }
 
+    const claim = await claimRefresh(supabase, artists)
+    if (claim.error) {
+      console.error('Error claiming artists for a release refresh:', claim.error.message)
+      return NextResponse.json({ error: 'Could not load artists' }, { status: 500 })
+    }
+    if (claim.claimed.length === 0) return refreshedRecently(artists)
+
     let totalNewReleases = 0
     const results = []
+    let failuresInARow = 0
+    let stoppedEarly = false
 
-    // Check each artist for new releases
-    for (const artist of artists) {
+    // Check each claimed artist for new releases
+    for (const [index, artist] of claim.claimed.entries()) {
       try {
-        
         // Fetch latest albums from Spotify
         const spotifyReleases = await getArtistAlbums(artist.spotify_id)
 
@@ -82,11 +104,7 @@ async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
           })
         }
 
-        // Update artist's last_checked timestamp
-        await supabase
-          .from('artists')
-          .update({ last_checked: new Date().toISOString() })
-          .eq('id', artist.id)
+        failuresInARow = 0
 
         // Add a small delay to avoid rate limiting
         await new Promise(resolve => setTimeout(resolve, 100))
@@ -98,12 +116,24 @@ async function fetchReleasesForAllArtists(supabase: SupabaseClient) {
           status: 'error',
           error: error instanceof Error ? error.message : 'Unknown error'
         })
+        await releaseClaim(supabase, artist, claim.stamp)
+
+        failuresInARow++
+        const rateLimited = (error as { status?: number }).status === 429
+        const remaining = claim.claimed.slice(index + 1)
+        if (remaining.length > 0 && (rateLimited || failuresInARow >= MAX_CONSECUTIVE_FAILURES)) {
+          await Promise.all(remaining.map((other) => releaseClaim(supabase, other, claim.stamp)))
+          stoppedEarly = true
+          break
+        }
       }
     }
 
     return NextResponse.json({
-      message: `Checked ${artists.length} artists, found ${totalNewReleases} new releases`,
-      totalArtists: artists.length,
+      message: `Checked ${results.length} artists, found ${totalNewReleases} new releases`,
+      totalArtists: results.length,
+      skippedArtists: artists.length - results.length,
+      stoppedEarly,
       totalNewReleases,
       results
     })
@@ -221,40 +251,47 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'This artist is not tracked' }, { status: 409 })
     }
 
-    // Fetch latest albums from Spotify
-    const spotifyReleases = await getArtistAlbums(artist.spotify_id)
-
-    // Filter for recent releases (last 6 months)
-    const sixMonthsAgo = new Date()
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
-
-    const recentReleases = spotifyReleases.filter(release => {
-      const releaseDate = new Date(release.release_date)
-      return releaseDate >= sixMonthsAgo
-    })
-
-    if (recentReleases.length === 0) {
-      return NextResponse.json({ message: 'No recent releases found' })
-    }
-
-    // New releases are recorded under this artist; existing ones (collaborations) keep their row and owner.
-    const stored = await storeArtistReleases(supabase, artistId, recentReleases)
-
-    if (stored.error) {
-      console.error('Error inserting releases:', stored.error)
+    const claim = await claimRefresh(supabase, [artist])
+    if (claim.error) {
+      console.error('Error claiming an artist for a release refresh:', claim.error.message)
       return NextResponse.json({ error: 'Could not save releases' }, { status: 500 })
     }
+    if (claim.claimed.length === 0) return refreshedRecently([artist])
 
-    // Update artist's last_checked timestamp
-    await supabase
-      .from('artists')
-      .update({ last_checked: new Date().toISOString() })
-      .eq('id', artistId)
+    try {
+      // Fetch latest albums from Spotify
+      const spotifyReleases = await getArtistAlbums(artist.spotify_id)
 
-    return NextResponse.json({
-      message: `Found ${recentReleases.length} recent releases, ${stored.inserted} new`,
-      newReleases: stored.inserted,
-    })
+      // Filter for recent releases (last 6 months)
+      const sixMonthsAgo = new Date()
+      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
+
+      const recentReleases = spotifyReleases.filter(release => {
+        const releaseDate = new Date(release.release_date)
+        return releaseDate >= sixMonthsAgo
+      })
+
+      if (recentReleases.length === 0) {
+        return NextResponse.json({ message: 'No recent releases found' })
+      }
+
+      // New releases are recorded under this artist; existing ones (collaborations) keep their row and owner.
+      const stored = await storeArtistReleases(supabase, artistId, recentReleases)
+
+      if (stored.error) {
+        console.error('Error inserting releases:', stored.error)
+        await releaseClaim(supabase, artist, claim.stamp)
+        return NextResponse.json({ error: 'Could not save releases' }, { status: 500 })
+      }
+
+      return NextResponse.json({
+        message: `Found ${recentReleases.length} recent releases, ${stored.inserted} new`,
+        newReleases: stored.inserted,
+      })
+    } catch (error) {
+      await releaseClaim(supabase, artist, claim.stamp)
+      throw error
+    }
   } catch (error) {
     console.error('Error in POST /api/releases:', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

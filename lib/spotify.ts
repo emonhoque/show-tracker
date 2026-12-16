@@ -137,7 +137,8 @@ export async function getArtistAlbums(artistId: string): Promise<SpotifyRelease[
     if (!response.ok) {
       const errorBody = await response.text().catch(() => 'no body')
       console.error(`Spotify getArtistAlbums error for ${artistId}: ${response.status} ${response.statusText}`, errorBody)
-      throw new Error(`Spotify API error: ${response.status} ${response.statusText}`)
+      // The status lets a full refresh stop on a rate limit instead of asking for the next artist.
+      throw Object.assign(new Error(`Spotify API error: ${response.status} ${response.statusText}`), { status: response.status })
     }
 
     const data: { items?: SpotifyRelease[]; next?: string | null; total?: number } = await response.json()
