@@ -225,7 +225,8 @@ export async function historicalAssociationChecks(db, ok) {
     plan = await preview([byAdmin])
     return (plan.status === 'ok' && plan.blocked === null && plan.confirm_with === 'elsie existing' && plan.attach.rsvps === 1 && plan.attach.show_costs === 1 && plan.attach.merch_items === 1 &&
       plan.attach.user_badges === 1 && plan.attach.user_artists === 1 && plan.own_answers_kept === 1 && /^[0-9a-f]{64}$/.test(plan.digest) &&
-      !/4200|999|amount/.test(JSON.stringify(plan)) && (await owner(byAdmin)).user_id === null) || JSON.stringify(plan)
+      // Ids and the digest are random and would match a short number by chance.
+      !/4200|999|amount/.test(JSON.stringify({ ...plan, digest: undefined, identities: plan.identities.map((i) => i.name) })) && (await owner(byAdmin)).user_id === null) || JSON.stringify(plan)
   })
   await step('MIG-063: a wrong confirmation or a stale preview changes nothing', async () => {
     const wrong = await failure(() => associate([byAdmin], 'someone else', plan.digest))
