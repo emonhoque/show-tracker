@@ -15,12 +15,12 @@ const STUBS = `
   create role anon nologin; create role authenticated nologin;
   create role service_role nologin bypassrls; create role supabase_auth_admin nologin;
   create schema extensions; create schema auth;
-  create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, last_sign_in_at timestamptz,
+  create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz, last_sign_in_at timestamptz, banned_until timestamptz, encrypted_password text,
     raw_app_meta_data jsonb default '{}'::jsonb,
     raw_user_meta_data jsonb default '{}'::jsonb, is_anonymous boolean default false);
   create table auth.identities (
     provider text not null, provider_id text not null,
-    user_id uuid not null references auth.users (id), identity_data jsonb not null,
+    user_id uuid not null references auth.users (id) on delete cascade, identity_data jsonb not null,
     primary key (provider, provider_id)
   );
   grant select, insert, update on auth.users, auth.identities to supabase_auth_admin;

@@ -91,6 +91,7 @@ export function describeImpact(preview: MemberRemovalPreview) {
   if (preview.retire_usernames) notes.push(`${plural(preview.retire_usernames, 'username stays', 'usernames stay')} reserved for good. No one else can take it.`)
   if (preview.shared_shows) notes.push(`${plural(preview.shared_shows, 'show', 'shows')} will no longer count this member as going.`)
   if (preview.anonymise_invitations || preview.anonymise_audit_events) notes.push('Their email address and name are removed from the invitation and history records that remain.')
+  notes.push('Any unused invitation for their email address is revoked.')
   // Said once, plainly, because it is the part that surprises: nothing the member spent or bought is kept, claimed history included.
   const permanent = d.show_costs || d.merch_items
     ? 'Their expenses and merchandise are deleted permanently, including any claimed from the historical records. They are not kept under the old name, and they cannot be restored.'
