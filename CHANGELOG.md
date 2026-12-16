@@ -6,6 +6,9 @@ All notable changes to Show Tracker will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **Lighter, quicker pages** — Everyday pages download about 35 KB less code, and the Music page loads a long release list several pages at a time instead of one after another.
+
 ### Fixed
 - **Accented city names** — A show's city can now contain accented letters, such as Montréal or São Paulo.
 - **Release refresh** — Each artist is read from Spotify at most once every 10 minutes, and two refreshes at the same moment no longer read the same artists twice. Pressing Refresh again sooner says when to try again. A refresh stops early when Spotify is limiting requests or keeps failing.
