@@ -3,7 +3,7 @@
 # Every value below is a local placeholder. The suite refuses hosted credentials and non-local network access
 # (tests/helpers/env/test-env-guard.mjs), the build uses a loopback Supabase address the project guard accepts outside
 # Vercel, and the real-Auth job starts a throwaway Docker stack on the runner. Nothing here can reach V1, hosted V2
-# or production. Unlike check-releases.yml this workflow touches no deployment, so it carries no production guard.
+# or production. This workflow touches no deployment, so it carries no production guard.
 #
 # Runs for `main`, the production branch since the V2 launch (DEC-453): on every push to it and on every pull request
 # into it, and on request (Actions, "Run workflow"). `show-tracker-v2` is kept only as the historical V2 development branch.

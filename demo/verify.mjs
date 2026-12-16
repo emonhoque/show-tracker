@@ -131,7 +131,7 @@ const memberAudit = await api(a.page, '/api/audit/admin')
 check(memberAudit.status === 403 || memberAudit.status === 401, 'a member cannot read the audit log', String(memberAudit.status))
 
 // Refused operations.
-const cron = await a.page.evaluate(async () => (await fetch('/api/cron/check-releases', { headers: { Authorization: 'Bearer anything' } })).status)
+const cron = await a.page.evaluate(async () => (await fetch('/api/cron/apple-music-releases', { headers: { Authorization: 'Bearer anything' } })).status)
 check(cron === 401 || cron === 403, 'scheduled jobs are refused', String(cron))
 const proxy = await api(a.page, '/api/image-proxy?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fx')
 check(proxy.status === 403 && proxy.body?.demo === true, 'the image proxy refuses outside images in the demo', JSON.stringify(proxy))

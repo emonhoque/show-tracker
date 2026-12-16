@@ -434,7 +434,7 @@ function robotsAllows(text, agent, path) {
 test('robots.txt keeps crawlers out and lets link-preview fetchers read pages, never the API or one-time links', () => {
   const robots = read('public/robots.txt')
   const pagesToPreview = ['/', '/auth/login', '/auth/login?next=%2Fshows%2Fsample-night', '/shows/sample-night', '/artists/the-sample-act', '/opengraph-image.png']
-  const neverFetched = ['/api/shows', '/api/cron/check-releases', '/auth/confirm?token_hash=x&type=signup', '/auth/callback?code=x']
+  const neverFetched = ['/api/shows', '/api/cron/apple-music-releases', '/auth/confirm?token_hash=x&type=signup', '/auth/callback?code=x']
   for (const crawler of ['Googlebot', 'bingbot', 'GPTBot', 'CCBot', 'Applebot', 'anything-else']) {
     for (const path of [...pagesToPreview, ...neverFetched]) assert.equal(robotsAllows(robots, crawler, path), false, `${crawler} ${path}`)
   }

@@ -1826,71 +1826,6 @@ test('uploads are validated, never overwrite, fail closed for an untrusted token
   }
 })
 
-test('the single-artist refresh stores only the last 30 days, upserts on spotify_id and stamps last_checked (M-02)', async () => {
-  const { refreshArtistReleases } = await import('../../lib/release-refresh.ts')
-  const day = 24 * 60 * 60 * 1000
-  const dateOf = (daysAgo) => new Date(Date.now() - daysAgo * day).toISOString().slice(0, 10)
-  const album = (id, type, date) => ({
-    id, name: 'Album ' + id, album_type: type, release_date: date, total_tracks: 3,
-    external_urls: { spotify: 'https://open.spotify.com/album/' + id }, images: [{ url: 'https://i.scdn.co/image/' + id }], artists: [{ id: 'a' }],
-  })
-  const calls = []
-  let upsertError = null
-  const db = {
-    from: (table) => ({
-      upsert: (rows, options) => { calls.push({ table, rows, options }); return { select: async () => ({ data: upsertError ? null : rows, error: upsertError }) } },
-      update: (values) => ({ eq: async (column, value) => { calls.push({ table, values, column, value }); return { error: null } } }),
-    }),
-  }
-  const artistRow = { id: 'artist-row-id', artist_name: 'Fixture Artist', spotify_id: 'fixture-spotify-id' }
-  const realFetch = globalThis.fetch
-  const quiet = console.error
-  console.error = () => {}
-  let albums = []
-  let status = 200
-  globalThis.fetch = async (url) => {
-    const text = String(url)
-    if (text.includes('/api/token')) return Response.json({ access_token: 'fixture-token', expires_in: 3600 })
-    assert.ok(text.includes('/v1/artists/fixture-spotify-id/albums'), text)
-    return status === 200 ? Response.json({ items: albums }) : new Response('nope', { status })
-  }
-  try {
-    albums = [album('recent-single', 'single', dateOf(2)), album('old-album', 'album', dateOf(90)), album('appears', 'appears_on', dateOf(1))]
-    const refreshed = await refreshArtistReleases(db, artistRow)
-    assert.deepEqual(refreshed, { artist: 'Fixture Artist', status: 'success', newReleases: 1 })
-    assert.equal(calls[0].table, 'releases')
-    // MAINT-15 part D: new releases are inserted without touching a row another artist's refresh stored first.
-    assert.deepEqual(calls[0].options, { onConflict: 'spotify_id', ignoreDuplicates: true })
-    assert.deepEqual(calls[0].rows.map((row) => [row.spotify_id, row.artist_id, row.release_type]), [['recent-single', 'artist-row-id', 'single']])
-    assert.equal(calls[1].table, 'artists')
-    assert.equal(calls[1].column, 'id')
-    assert.equal(calls[1].value, 'artist-row-id')
-    assert.deepEqual(Object.keys(calls[1].values), ['last_checked'])
-    assert.ok(Number.isFinite(Date.parse(calls[1].values.last_checked)))
-
-    calls.length = 0
-    albums = [album('old-album', 'album', dateOf(90))]
-    assert.deepEqual(await refreshArtistReleases(db, artistRow), { artist: 'Fixture Artist', status: 'no_new_releases', newReleases: 0 })
-    assert.deepEqual(calls.map((call) => call.table), ['artists'], 'nothing is written to releases when nothing is recent')
-
-    calls.length = 0
-    albums = [album('recent-single', 'single', dateOf(1))]
-    upsertError = { message: 'upsert failed' }
-    assert.deepEqual(await refreshArtistReleases(db, artistRow), { artist: 'Fixture Artist', status: 'error', error: 'upsert failed' })
-    assert.ok(calls.some((call) => call.table === 'artists'), 'a failed insert still stamps last_checked, as the cron job always did')
-
-    calls.length = 0
-    upsertError = null
-    status = 500
-    const failed = await refreshArtistReleases(db, artistRow)
-    assert.equal(failed.status, 'error')
-    assert.equal(calls.length, 0, 'a Spotify failure writes nothing and does not stamp last_checked')
-  } finally {
-    globalThis.fetch = realFetch
-    console.error = quiet
-  }
-})
-
 test('POST /api/releases with an empty body refreshes every active artist: duplicates, updates, partial failures, last_checked, auth (M-02b)', async () => {
   const { POST: refreshAll } = await import('../../app/api/releases/route.ts')
   const day = 24 * 60 * 60 * 1000
@@ -2044,7 +1979,7 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
     assert.ok(stamped('a1') && stamped('a3'))
     assert.ok(releases.has('r3'))
 
-    // A failed insert is reported per artist; this path still stamps last_checked (same as the cron job).
+    // A failed insert is reported per artist; this path still stamps last_checked.
     failing.clear()
     artists.forEach((row) => { row.last_checked = null })
     insertFailsFor = 'a2'
@@ -2075,20 +2010,6 @@ test('POST /api/releases with an empty body refreshes every active artist: dupli
     globalThis.fetch = realFetch
     console.error = quiet
     delete globalThis.routeTestAdminClient
-  }
-})
-
-test('the cron route refuses a missing or wrong secret before touching the database', async () => {
-  const { GET: cron } = await import('../../app/api/cron/check-releases/route.ts')
-  const quiet = console.error
-  console.error = () => {}
-  try {
-    for (const headers of [{}, { authorization: 'Bearer wrong' }, { authorization: 'fixture-cron-secret' }]) {
-      const response = await cron(new NextRequest('http://localhost/api/cron/check-releases', { headers }))
-      assert.equal(response.status, 401)
-    }
-  } finally {
-    console.error = quiet
   }
 })
 

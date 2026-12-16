@@ -159,7 +159,7 @@ const look = await api(a.page, '/api/profile/preferences', { method: 'PATCH', bo
 check(look.status === 200, 'an appearance choice is saved', JSON.stringify(look).slice(0, 200))
 
 // Refused operations: each is refused before anything changes.
-const cron = await a.page.evaluate(async () => (await fetch('/api/cron/check-releases', { headers: { Authorization: 'Bearer anything' } })).status)
+const cron = await a.page.evaluate(async () => (await fetch('/api/cron/apple-music-releases', { headers: { Authorization: 'Bearer anything' } })).status)
 check(cron === 401 || cron === 403, 'scheduled jobs are refused', String(cron))
 const proxy = await api(a.page, '/api/image-proxy?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fx')
 check(proxy.status === 403 && proxy.body?.demo === true, 'the image proxy refuses outside images', JSON.stringify(proxy).slice(0, 200))

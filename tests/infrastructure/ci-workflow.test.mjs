@@ -65,9 +65,9 @@ test('a failed real-Auth job shows the stack logs, without any line that mention
   assert.ok(code.indexOf('run: npm run test:auth') < code.indexOf('- name: Stack diagnostics'), 'it follows the suite')
 })
 
-test('the release workflow is untouched in kind: it still runs only from main', () => {
-  const release = fs.readFileSync(new URL('../../.github/workflows/check-releases.yml', import.meta.url), 'utf8')
-  assert.match(release, /if: github\.ref == 'refs\/heads\/main'/)
+test('Vercel builds automatically only for main, demo-release and preview branches (DEC-515)', () => {
+  const { git } = JSON.parse(fs.readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'))
+  assert.deepEqual(git.deploymentEnabled, { '**': false, main: true, 'demo-release': true, 'preview/**': true })
 })
 
 // DEC-336: the first CI run failed at Types because `PageProps` is a global type Next generates into the git-ignored

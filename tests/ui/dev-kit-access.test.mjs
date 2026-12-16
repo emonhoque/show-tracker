@@ -39,7 +39,7 @@ test('only the kit prefix is opened up, not sibling dev paths', () => {
 
 test('authentication and cron paths stay public in every environment', () => {
   for (const env of ['development', 'production']) {
-    for (const path of ['/auth', '/auth/callback', '/api/cron/check-releases']) {
+    for (const path of ['/auth', '/auth/callback', '/api/cron/apple-music-releases']) {
       assert.equal(withNodeEnv(env, () => isPublicPath(path)), true, env + ' ' + path)
     }
   }
