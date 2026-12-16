@@ -4,10 +4,11 @@
 // Three classes of migration file are pinned, each in its own place, and none of them is ever edited to make room for another:
 //   the 41 archived historical migrations   migration-integrity.test.mjs   immutable, exactly 41, never extended
 //   the accepted baseline revision files    migration-lineage.test.mjs      one set per revision, pinned at acceptance
-//   incremental migrations                  this file                       one line each, added when the migration is applied
+//   incremental migrations                  this file                       one line each, added before the migration is applied
 //
-// Adding a migration: write a NEW file after the last one; it needs no pin while it is local. In the change that records it as applied to a
-// database, add its line below (node scripts/migration-pin.mjs <file> prints it). Never change an existing line.
+// Adding a migration: write a NEW file after the last one; it needs no pin while it is local. Once it is final and accepted locally, add its
+// line below (node scripts/migration-pin.mjs <file> prints it) in the commit that is applied to hosted development: the apply script refuses
+// an unpinned file. Never change an existing line.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -22,7 +23,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const lineages = loadLineages()
 const LAST = Object.values(lineages.lineages).filter((l) => l.kind === 'baseline').at(-1).versions.at(-1)
 
-// Incremental migrations applied to a database, pinned by file name.
+// Incremental migrations accepted for hosted application, pinned by file name.
 const PINNED_INCREMENTAL = {
   // MIG-061 (B-122, DEC-466): applied to hosted development 2026-12-13 (A1, DEC-467) and V2 Production 2026-12-13 (A5, DEC-469).
   '20261213120000_invitation_email_delivery.sql': 'f92ee6e1a01b5638c45dde94c521218ff89c7aa4f4ac78875928dfd5097d1e88',

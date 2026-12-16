@@ -36,7 +36,6 @@ Thank you for your interest in contributing to Show Tracker! This document provi
    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
    SUPABASE_URL=your_supabase_project_url
    SUPABASE_SECRET_KEY=your_supabase_secret_key
-   TZ=America/New_York
    SPOTIFY_CLIENT_ID=your_spotify_client_id
    SPOTIFY_CLIENT_SECRET=your_spotify_client_secret
    CRON_SECRET=a_long_random_string

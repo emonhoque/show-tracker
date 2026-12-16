@@ -126,10 +126,11 @@ room for another:
 | --- | --- | --- |
 | The 41 archived historical migrations (`chain-001`) | `tests/infrastructure/migration-integrity.test.mjs` | Immutable. Exactly 41 pins; the test reads the archive. Never extended. |
 | An accepted baseline revision (`baseline-r1`: three files) | `tests/infrastructure/migration-lineage.test.mjs` | Pinned when the revision is accepted; a new revision gets its own set. |
-| Incremental migrations (version after the last baseline file) | `tests/infrastructure/incremental-migrations.test.mjs` | One line per file, added in the change that records the migration as applied. |
+| Incremental migrations (version after the last baseline file) | `tests/infrastructure/incremental-migrations.test.mjs` | One line per file, added for the final, locally accepted file in the commit that is applied to hosted development. |
 
-A new incremental migration is a new file after the last one; it needs no pin while it is only local. When it is applied, `node
-scripts/migration-pin.mjs supabase/migrations/<file>.sql` prints its line, which is added to `PINNED_INCREMENTAL` and nothing else is touched. The
+A new incremental migration is a new file after the last one; it needs no pin while it is only local. Once it is final and accepted locally, `node
+scripts/migration-pin.mjs supabase/migrations/<file>.sql` prints its line, which is added to `PINNED_INCREMENTAL` (nothing else is touched) in the
+commit that is then applied to hosted development: the apply script refuses a file that is not already pinned. The
 check then fails if a pinned file is modified, renamed, renumbered or deleted, if a file is inserted with a version before a pinned one, if two
 files share a version or a name is malformed, or if a pin names a baseline or historical file. The test demonstrates this on a synthetic future
 migration in a temporary directory; no synthetic migration is kept in the repository.
