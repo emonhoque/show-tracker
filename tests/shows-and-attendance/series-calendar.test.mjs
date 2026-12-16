@@ -174,6 +174,42 @@ test('event group labels distinguish tour records, Eastern festival days and leg
   assert.equal(series.seriesTypeLabel(null), 'Group')
 })
 
+test('event group wording: festivals speak of days and of what a ticket covers, tours of shows', () => {
+  const now = new Date('2027-06-01T12:00:00Z')
+  const day = (date, extra = {}) => mk(date, `${date}T20:00:00Z`, extra)
+  const going = { myStatus: 'going' }
+  const ticketed = { myStatus: 'going', myTicket: { status: 'secured' } }
+  const line = (type, shows, isPast = false, partial = false) => series.seriesAttendanceLine(type, shows, isPast, partial, now)
+  const two = [day('2027-06-12', going), day('2027-06-13', going)]
+  const three = [...two, day('2027-06-14', going)]
+  assert.equal(line('festival', two), 'You’re going to both days')
+  assert.equal(line('festival', three), 'You’re going to all 3 days')
+  assert.equal(line('festival', [two[0], day('2027-06-13')]), 'You’re going to 1 of 2 days')
+  assert.equal(line('festival', [day('2027-06-12'), day('2027-06-13')]), null)
+  // Two sets on one day are one day, and one day is never "1 of 1".
+  assert.equal(line('festival', [mk('a', '2027-06-12T18:00:00Z', going), mk('b', '2027-06-12T22:00:00Z', going)]), 'You’re going')
+  assert.equal(line('festival', two, false, true), 'You’re going to 2 days', 'a partial set claims nothing about the whole festival')
+  assert.equal(line('festival', [two[0], day('2027-06-13')], false, true), 'You’re going to 1 day')
+  const past = [day('2027-05-12', going), day('2027-05-13', going)]
+  assert.equal(line('festival', past, true), 'You attended both days')
+  assert.equal(line('festival', [past[0], day('2027-05-13')], true), 'You attended 1 of 2 days')
+  assert.equal(line('tour', two), 'You’re going to 2 shows')
+  assert.equal(line('tour', [past[0]], true), 'You attended 1 show')
+
+  const figure = (type, shows) => series.seriesTicketFigure(type, series.summarizeSeries(shows, now))
+  const covered = [day('2027-06-12', ticketed), day('2027-06-13', ticketed)]
+  assert.deepEqual(figure('festival', covered), { label: 'Ticket secured for', value: 'Both days' })
+  assert.deepEqual(figure('festival', [covered[0], two[1]]), { label: 'Ticket secured for', value: '1 of 2 days' })
+  assert.deepEqual(figure('festival', two), { label: 'Ticket secured for', value: '0 of 2 days' })
+  assert.deepEqual(figure('festival', [...covered, day('2027-06-14')]), { label: 'Ticket secured for', value: 'Your 2 days' })
+  assert.deepEqual(figure('festival', [covered[0], day('2027-06-13')]), { label: 'Ticket', value: 'Secured' })
+  assert.deepEqual(figure('festival', [two[0]]), { label: 'Ticket', value: 'Not yet secured' })
+  // A day with two Going sets is covered only when both are.
+  assert.equal(figure('festival', [mk('a', '2027-06-12T18:00:00Z', ticketed), mk('b', '2027-06-12T22:00:00Z', going)]).value, 'Not yet secured')
+  assert.deepEqual(figure('tour', [covered[0], two[1]]), { label: 'Tickets secured', value: '1 of 2' })
+  assert.equal(figure('festival', [day('2027-06-12')]), null)
+})
+
 test('grouping preference: on unless the exact saved value is off; links are canonical UUID paths', () => {
   assert.equal(grouping.parseShowGrouping(null), true)
   assert.equal(grouping.parseShowGrouping('garbage'), true)

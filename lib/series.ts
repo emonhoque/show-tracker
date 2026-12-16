@@ -136,21 +136,77 @@ export interface SeriesSummary {
   attended: number
   /** Upcoming Going dates for which the member has marked their ticket secured. */
   ticketsSecured: number
+  /** The same figures as calendar days, which is how a festival is described. */
+  days: number
+  goingDays: number
+  attendedDays: number
+  /** Upcoming Going days whose Going shows all have a secured ticket. */
+  ticketedDays: number
 }
+
+const dayCount = (shows: readonly Show[]) => new Set(shows.map((show) => showDay(show.date_time))).size
 
 export function summarizeSeries(shows: readonly Show[], now: Date = new Date()): SeriesSummary {
   const upcomingShows = shows.filter((show) => !hasShowStarted(show.date_time, now))
   const times = shows.map((show) => Date.parse(show.date_time))
   const cities = new Set(shows.map((show) => show.city.trim().toLowerCase()))
   const cityName = shows[0]?.city
+  const going = upcomingShows.filter((show) => show.myStatus === 'going')
+  const attended = shows.filter((show) => hasShowStarted(show.date_time, now) && show.myStatus === 'going')
+  const unticketed = going.filter((show) => show.myTicket?.status !== 'secured')
   return {
     count: shows.length,
     upcoming: upcomingShows.length,
     past: shows.length - upcomingShows.length,
     span: shows.length ? formatDateSpan(new Date(Math.min(...times)).toISOString(), new Date(Math.max(...times)).toISOString(), now) : '',
     places: cities.size > 1 ? `${cities.size} cities` : cityName ?? '',
-    goingUpcoming: upcomingShows.filter((show) => show.myStatus === 'going').length,
-    attended: shows.filter((show) => hasShowStarted(show.date_time, now) && show.myStatus === 'going').length,
-    ticketsSecured: upcomingShows.filter((show) => show.myStatus === 'going' && show.myTicket?.status === 'secured').length,
+    goingUpcoming: going.length,
+    attended: attended.length,
+    ticketsSecured: going.length - unticketed.length,
+    days: dayCount(shows),
+    goingDays: dayCount(going),
+    attendedDays: dayCount(attended),
+    ticketedDays: dayCount(going) - dayCount(unticketed),
   }
+}
+
+/** "both days" or "all 3 days"; only for two days or more. */
+const everyDay = (count: number) => (count === 2 ? 'both days' : `all ${count} days`)
+const someDays = (count: number) => `${count} day${count === 1 ? '' : 's'}`
+
+/**
+ * The member's own line on a series card, or null with nothing to say: days for a festival, shows otherwise.
+ * `partial` means the card does not hold every date of the group (search, filters, or dates on the other tab), so a
+ * festival line must not claim "both" or "all".
+ */
+export function seriesAttendanceLine(
+  type: SeriesRef['type'], shows: readonly Show[], isPast: boolean, partial = false, now: Date = new Date(),
+): string | null {
+  const summary = summarizeSeries(shows, now)
+  const festival = type === 'festival'
+  const mine = isPast
+    ? (festival ? summary.attendedDays : summary.attended)
+    : (festival ? summary.goingDays : summary.goingUpcoming)
+  if (mine === 0) return null
+  const lead = isPast ? 'You attended' : 'You’re going to'
+  if (!festival) return `${lead} ${mine} show${mine === 1 ? '' : 's'}`
+  if (partial) return `${lead} ${someDays(mine)}`
+  if (summary.days === 1) return isPast ? 'You attended' : 'You’re going'
+  return mine === summary.days ? `${lead} ${everyDay(mine)}` : `${lead} ${mine} of ${summary.days} days`
+}
+
+/**
+ * The series page's ticket figure for the member's upcoming Going dates, or null when they have none. A ticket status
+ * belongs to a date, and one festival ticket can cover several, so a festival reports the days covered and never a
+ * number of tickets.
+ */
+export function seriesTicketFigure(type: SeriesRef['type'], summary: SeriesSummary): { label: string; value: string } | null {
+  if (summary.goingUpcoming === 0) return null
+  if (type !== 'festival') return { label: 'Tickets secured', value: `${summary.ticketsSecured} of ${summary.goingUpcoming}` }
+  const { goingDays, ticketedDays, days } = summary
+  if (goingDays === 1) return { label: 'Ticket', value: ticketedDays === 1 ? 'Secured' : 'Not yet secured' }
+  const value = ticketedDays < goingDays ? `${ticketedDays} of ${goingDays} days`
+    : goingDays === days ? everyDay(goingDays).replace(/^./, (first) => first.toUpperCase())
+    : `Your ${goingDays} days`
+  return { label: 'Ticket secured for', value }
 }
