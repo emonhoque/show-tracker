@@ -216,6 +216,30 @@ test('ticketAction: secured opens the provider destination, the private override
   assert.equal(tickets.ticketAction({}, mine('secured', { providerOverride: 'axs' })).label, 'Open AXS')
 })
 
+test('ticketAction: secured Ticketmaster and DICE reuse the show\'s own event link so the app can open', () => {
+  const tm = 'https://www.ticketmaster.com/some-show-boston-04-12-2027/event/0100656DD11C15BE?camefrom=x'
+  const dice = 'https://dice.fm/event/w8wqdn-new-years-eve-31st-dec-venue-new-york-city-tickets'
+  const diceShort = 'https://link.dice.fm/Ab12Cd34'
+  assert.deepEqual(tickets.ticketAction({ ticket_url: tm, ticket_provider: 'ticketmaster' }, mine('secured')), { href: tm, label: 'Open Ticketmaster', kind: 'access' })
+  assert.deepEqual(tickets.ticketAction({ ticket_url: dice, ticket_provider: 'dice' }, mine('secured')), { href: dice, label: 'Open DICE', kind: 'access' })
+  assert.equal(tickets.ticketAction({ ticket_url: diceShort, ticket_provider: 'dice' }, mine('secured')).href, diceShort, 'a subdomain of the provider counts')
+  // The member's own provider decides: an override reuses the link only when the link is that provider's.
+  assert.equal(tickets.ticketAction({ ticket_url: tm }, mine('secured', { providerOverride: 'ticketmaster' })).href, tm)
+  assert.equal(tickets.ticketAction({ ticket_url: tm, ticket_provider: 'ticketmaster' }, mine('secured', { providerOverride: 'dice' })).href, 'https://dice.fm/tickets', 'a mismatched link never routes to the wrong app')
+  assert.equal(tickets.ticketAction({ ticket_url: dice, ticket_provider: 'dice' }, mine('secured', { providerOverride: 'ticketmaster' })).href, 'https://www.ticketmaster.com/member')
+  // Unsafe, look-alike, missing or other-provider links fall back to the fixed destination.
+  for (const ticket_url of [null, '', 'javascript:alert(1)', 'https://ticketmaster.com.example.org/event/1', 'https://notticketmaster.com/event/1', 'https://tickets.example.com/e/1', 'not a url', dice]) {
+    assert.equal(tickets.ticketAction({ ticket_url, ticket_provider: 'ticketmaster' }, mine('secured')).href, 'https://www.ticketmaster.com/member', String(ticket_url))
+  }
+  // Providers without device-verified app opening keep their fixed destination, even with their own event link.
+  assert.equal(tickets.ticketAction({ ticket_url: 'https://www.axs.com/events/1699222/x-tickets', ticket_provider: 'axs' }, mine('secured')).href, 'https://www.axs.com/')
+  assert.equal(tickets.ticketAction({ ticket_url: 'https://www.eventbrite.com/e/x-tickets-1', ticket_provider: 'eventbrite' }, mine('secured')).href, 'https://www.eventbrite.com/mytickets/')
+  // Before a ticket is secured nothing changes.
+  assert.deepEqual(tickets.ticketAction({ ticket_url: tm, ticket_provider: 'ticketmaster' }, mine('not_yet')), { href: tm, label: 'Buy tickets', kind: 'purchase' })
+  // A non-provider access method still gives the plain ticket page.
+  assert.deepEqual(tickets.ticketAction({ ticket_url: tm, ticket_provider: 'ticketmaster' }, mine('secured', { accessMethod: 'email' })), { href: tm, label: 'Ticket page', kind: 'access' })
+})
+
 test('ticketAction: secured by email, physical or guest list never claims to open a ticket', () => {
   const show = { ticket_url: 'https://tickets.example.com/e/1', ticket_provider: 'ticketmaster' }
   for (const accessMethod of ['email', 'physical', 'guest_list', 'other']) {

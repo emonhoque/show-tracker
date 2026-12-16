@@ -9,6 +9,11 @@
  * scheme or native-app detection is used. Whether an installed app takes over an https link is the operating
  * system's decision (universal links / Android app links) and is not claimed.
  *
+ * `opensAppFromEventLink` is true only where the owner saw, on a physical phone (2026-12-16), the show's own event link
+ * launch the provider's app. After a ticket is secured the button then reuses that link (see ticketAction), because
+ * swapping it for the fixed destination below is what made the app stop opening. It is never set from an association
+ * file alone: those files say what an app claims, not what a phone does.
+ *
  * `kind` says what the destination really is, which decides the button label:
  *   'ticket-list'   the page that lists a signed-in member's tickets            -> "Open tickets"
  *   'provider-site' the provider's account or home page; the member signs in    -> "Open <provider>"
@@ -22,19 +27,21 @@ export interface TicketProvider {
   /** Registrable domains used to suggest this provider from a ticket URL (subdomains match too). */
   hosts: readonly string[]
   destination: { url: string; kind: TicketDestinationKind }
+  /** The show's own event link, when it belongs to this provider, opens the installed app (device-verified). */
+  opensAppFromEventLink?: boolean
 }
 
 export const TICKET_PROVIDERS: readonly TicketProvider[] = [
   // My Account (sign-in required). Its app-link file lists only the home page and test events, so the account
   // page is not claimed to open the app.
   { key: 'ticketmaster', name: 'Ticketmaster', hosts: ['ticketmaster.com'],
-    destination: { url: 'https://www.ticketmaster.com/member', kind: 'provider-site' } },
+    destination: { url: 'https://www.ticketmaster.com/member', kind: 'provider-site' }, opensAppFromEventLink: true },
   // The AXS site blocks automated requests, so only the home page is used; account links were not verifiable.
   { key: 'axs', name: 'AXS', hosts: ['axs.com'],
     destination: { url: 'https://www.axs.com/', kind: 'provider-site' } },
   // DICE tickets live in its app; /tickets is a real page and is listed in DICE's app-link file.
   { key: 'dice', name: 'DICE', hosts: ['dice.fm'],
-    destination: { url: 'https://dice.fm/tickets', kind: 'provider-site' } },
+    destination: { url: 'https://dice.fm/tickets', kind: 'provider-site' }, opensAppFromEventLink: true },
   // /mytickets/ is the signed-in ticket list (sign-in redirect verified) and is in Eventbrite's app-link file.
   { key: 'eventbrite', name: 'Eventbrite', hosts: ['eventbrite.com'],
     destination: { url: 'https://www.eventbrite.com/mytickets/', kind: 'ticket-list' } },
