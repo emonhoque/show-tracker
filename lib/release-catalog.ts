@@ -58,6 +58,9 @@ export function getReleaseArtistNames(value: unknown): string[] {
 
 export const normalizeReleaseSearch = normalizeSearchText
 
+/** Pages of the catalogue asked for at once after the first one says how many there are. */
+const CATALOG_CONCURRENCY = 4
+
 export async function readReleaseCatalog(
   { days, weeks }: { days: number; weeks: number },
   signal: AbortSignal
@@ -66,18 +69,36 @@ export async function readReleaseCatalog(
   if (weeks > 0) params.set('weeks', String(weeks))
   else params.set('days', String(days))
 
-  const catalog = new Map<string, Release>()
-  let hasNext = true
-  for (let page = 1; hasNext; page++) {
-    params.set('page', String(page))
-    const response = await fetch(`/api/releases?${params}`, { signal })
-    if (response.status === 503) return { releases: [], unavailable: true }
+  /** One page, or null when releases are unavailable. */
+  const readPage = async (page: number) => {
+    const response = await fetch(`/api/releases?${params}&page=${page}`, { signal })
+    if (response.status === 503) return null
     if (!response.ok) throw new Error('Could not load releases')
-
-    const result: { releases: Release[]; pagination: { hasNext: boolean } } = await response.json()
-    for (const release of result.releases) catalog.set(release.id, release)
-    hasNext = result.pagination.hasNext
+    return await response.json() as { releases: Release[]; pagination: { hasNext: boolean; totalPages?: number } }
   }
 
+  const unavailable = { releases: [] as Release[], unavailable: true }
+  const first = await readPage(1)
+  if (!first) return unavailable
+  const pages = [first]
+
+  // The first page states the count, so the rest are fetched together instead of one after another (FT-0298).
+  const totalPages = first.pagination.totalPages ?? 1
+  for (let next = 2; next <= totalPages; next += CATALOG_CONCURRENCY) {
+    const batch = Array.from({ length: Math.min(CATALOG_CONCURRENCY, totalPages - next + 1) }, (_, index) => readPage(next + index))
+    for (const result of await Promise.all(batch)) {
+      if (!result) return unavailable
+      pages.push(result)
+    }
+  }
+  // Releases stored while the pages were being read can add a page: follow it.
+  while (pages[pages.length - 1].pagination.hasNext) {
+    const result = await readPage(pages.length + 1)
+    if (!result) return unavailable
+    pages.push(result)
+  }
+
+  const catalog = new Map<string, Release>()
+  for (const page of pages) for (const release of page.releases) catalog.set(release.id, release)
   return { releases: [...catalog.values()], unavailable: false }
 }
