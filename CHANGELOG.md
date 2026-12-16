@@ -6,10 +6,15 @@ All notable changes to Show Tracker will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Historical records follow a verified email** — In Open registration, records an administrator approved for an invitation now reach the account that verified the invited address, without using up the invitation, also when the address is confirmed some time after signing up. Administrators can preview, add and release a member's historical records from Settings → Registration → Members → Historical records, and each change appears in the Audit log. Needs database migration `20261216180000_historical_association.sql`.
+- **Consolidating two accounts** — A database function moves the app data of one person's duplicate account into the account they keep, after a preview that shows counts only. The database operator runs it: there is no screen for it and no automatic undo, the duplicate account is not deleted, and members cannot link accounts themselves. Needs `20261216200000_account_consolidation.sql`.
+
 ### Changed
 - **Lighter, quicker pages** — Everyday pages download about 35 KB less code, and the Music page loads a long release list several pages at a time instead of one after another.
 
 ### Fixed
+- **Email links survive mail scanners** — Opening a confirmation, password reset or email change link now shows a page with a button, and nothing happens until you press it, so a scanner or link preview no longer uses up the link.
 - **Accented city names** — A show's city can now contain accented letters, such as Montréal or São Paulo.
 - **Back returns you to your place** — Home and the calendar keep their scroll position, and artist, venue, group and Music pages also keep opened rows, the selected tab and searches.
 - **Festivals are described by day** — A festival now says which days you are going to or attended, and its ticket figure shows the days a ticket covers. Ticket records and attendance counts are unchanged.
@@ -29,6 +34,11 @@ All notable changes to Show Tracker will be documented in this file.
 - A new database migration refuses to apply if it would store a function with Windows line endings (`supabase/migration-guard.sql`).
 - Local development can test photo uploads without the hosted file store: `node scripts/blob-standin.mjs -- npm run dev`.
 - Vercel builds automatically only for `main`, `demo-release` and `preview/**` branches (`vercel.json`).
+
+### Upgrade notes
+- Apply `20261216100000`, `20261216180000` and `20261216200000`, in that order, before deploying, then deploy without delay. No new environment variable or configuration is needed, and the email templates do not change.
+- Version 2.0.4 keeps working on the migrated database, both before the deploy and after a rollback, with one exception: its Audit log page fails to open once the log holds a historical records or account consolidation entry. A rollback needs no database change.
+- The new rule for historical records applies as soon as `20261216180000` is applied, before the new build is deployed.
 
 ---
 
