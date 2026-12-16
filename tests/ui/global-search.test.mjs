@@ -17,6 +17,8 @@ globalThis.searchSession = {
   supabase: { rpc: async (name, args) => { calls.push([name, args]); return answer } },
 }
 const stubs = {
+  // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+  '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.searchSession',
   '@/lib/supabase/admin': 'export const createSupabaseAdminClient = () => { throw Error("Unexpected admin client") }',
 }

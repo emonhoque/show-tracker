@@ -8,6 +8,8 @@ const root = new URL('../../../', import.meta.url)
 const reactUrl = JSON.stringify(import.meta.resolve('react'))
 const stubs = {
   'server-only': '',
+  // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+  '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': 'export const getAuthenticatedUser = async () => globalThis.maint15Session',
   'next/navigation': `
     export const redirect = (path) => { throw Object.assign(new Error('redirect'), { redirectTo: path }) }

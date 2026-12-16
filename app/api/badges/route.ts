@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getActiveMember } from '@/lib/active-member.server'
 import { logStatisticsError } from '@/lib/statistics-read'
 import { evaluateAndUnlockBadges, getOwnAchievements } from '@/lib/badges'
 import { reconcileHistoricalAchievements } from '@/lib/achievements/reconcile'
@@ -17,7 +17,7 @@ import { resolveEvidence } from '@/lib/achievements/evidence'
  */
 export async function GET(request: NextRequest) {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
+    const { supabase, user } = await getActiveMember()
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getActiveMember } from '@/lib/active-member.server'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
 import { idChunks as chunks, readAll, readLineups, readShowRsvps, readAttendanceMembers, readOverrides, rsvpsByShow, logStatisticsError } from '@/lib/statistics-read'
 import { showYear, showYearBounds } from '@/lib/show-calendar'
@@ -29,7 +29,7 @@ export type { RecapData } from '@/lib/recap-stats'
  */
 export async function GET(request: NextRequest) {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
+    const { supabase, user } = await getActiveMember()
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }

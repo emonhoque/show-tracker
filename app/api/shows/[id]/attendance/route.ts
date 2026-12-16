@@ -3,6 +3,7 @@ import { uuidParam } from '@/lib/api-schemas'
 import { readAttendanceSheet, saveSelection, selectionSaveSchema } from '@/lib/attendance-selection'
 import { logStatisticsError } from '@/lib/statistics-read'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getActiveMember } from '@/lib/active-member.server'
 
 /*
  * The signed-in member's own artist attendance for one show (MAINT-09). The member is the session; the show id is the
@@ -32,7 +33,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
+    const { supabase, user } = await getActiveMember()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const showId = uuidParam.safeParse((await params).id)
     if (!showId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })

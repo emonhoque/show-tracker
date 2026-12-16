@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
-import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getActiveMember } from '@/lib/active-member.server'
 import { logStatisticsError } from '@/lib/statistics-read'
 import { evaluateAndUnlockBadges } from '@/lib/badges'
 import { claimNotifications } from '@/lib/achievements/notify'
@@ -17,7 +17,7 @@ const WINDOW_MS = 20_000
 const lastRun = new Map<string, number>()
 
 export async function POST(request: NextRequest) {
-  const { supabase, user } = await getAuthenticatedUser()
+  const { supabase, user } = await getActiveMember()
   if (!user) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }

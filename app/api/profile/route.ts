@@ -4,6 +4,7 @@ import { displayNameSchema } from '@/lib/profile'
 import { avatarMimeTypes, maxAvatarBytes } from '@/lib/profile-avatar'
 import { deleteOwnedBlob, ProfilePhotoError, readLimitedBody, uploadProfilePhoto } from '@/lib/profile-photo.server'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
+import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
 const editableProfile = 'display_name, avatar_url'
@@ -100,7 +101,7 @@ export async function PATCH(request: Request) {
  */
 export async function GET() {
   try {
-    const { supabase, user } = await getAuthenticatedUser()
+    const { supabase, user } = await getActiveMember()
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }

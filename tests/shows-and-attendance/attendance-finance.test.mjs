@@ -208,6 +208,8 @@ const signInAs = (id) => { globalThis.routeTestSession = { supabase: client, use
 // ---- Module wiring: stub the session and the privileged client, load components as TSX -----------------------
 
 const stubs = {
+  // The membership probe is covered in tests/administration/active-member.test.mjs; here the session stands for an active member.
+  '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
   '@/lib/supabase/server': `
     export const getAuthenticatedUser = async () => globalThis.routeTestSession
     export const createSupabaseServerClient = async () => globalThis.routeTestSession.supabase
