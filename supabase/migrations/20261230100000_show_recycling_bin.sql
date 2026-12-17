@@ -29,6 +29,9 @@
 --   7. Achievements and attendance: earned awards are permanent and insert-only (DR-203): recycling revokes nothing and
 --      restoring awards nothing by itself. Both bump the badge input epoch (the existing trigger), so the next evaluation counts
 --      the show while it is live and does not while it is recycled. RSVPs and attendance selections are kept exactly as they were.
+--      Known consequence: the evaluation counts live shows only, so while a show is in the bin the date an already held award is
+--      shown as achieved can move or be withdrawn from the display (the award row itself is never touched); restoring the show
+--      restores it, and permanently deleting the show leaves what the evaluation then says, exactly as the earlier hard delete did.
 --   8. Direct deletes from the API roles are refused (private.guard_show_removal): a show leaves only through
 --      recycle_shows, and leaves for good only through purge_recycled_shows.
 --
@@ -94,6 +97,11 @@ begin
   end loop;
 end;
 $$;
+
+-- Planned-set picks have no show_id: they belong to a schedule item, and a schedule item of a recycled show is invisible, so a pick is
+-- visible (and changeable) only while its item is.
+create policy companion_set_picks_hide_recycled_show on public.companion_set_picks as restrictive for all to authenticated
+  using (exists (select 1 from public.show_schedule_items i where i.id = companion_set_picks.item_id)) with check (true);
 
 -- ====================================================================================================================
 -- 3. Guards that hold for every writer
@@ -192,6 +200,11 @@ begin
     end loop;
   elsif new.recycled_at is null and old.recycled_at is not null then
     perform private.make_show_announcement_job(new.id, new.date_time);
+    -- What the recycle withdrew before it was ever visible (a reminder, a review prompt) is removed, so that the notification engine can
+    -- create it again under the same deduplication key; whatever a member had already seen or answered is untouched.
+    delete from public.notifications
+      where topic = 'show:' || new.id::text and cancelled_at is not null and cancelled_at >= old.recycled_at
+        and visible_at > cancelled_at and read_at is null and dismissed_at is null;
   end if;
   return null;
 end;
@@ -1582,5 +1595,19 @@ grant execute on function public.admin_show_recycle_preview(uuid[]), public.recy
 
 -- The restrictive policies call this helper as the signed-in role.
 grant execute on function private.show_is_recycled(uuid) to authenticated;
+
+do $guard$
+declare
+  v_functions text;
+begin
+  select string_agg(p.oid::regprocedure::text, ', ' order by p.oid::regprocedure::text) into v_functions
+    from pg_catalog.pg_proc p
+   where p.xmin = pg_catalog.pg_current_xact_id()::xid
+     and position(pg_catalog.chr(13) in p.prosrc) > 0;
+  if v_functions is not null then
+    raise exception 'carriage returns in function bodies, nothing was applied: %', v_functions;
+  end if;
+end;
+$guard$;
 
 commit;
