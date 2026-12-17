@@ -1,24 +1,29 @@
 'use client'
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { Award, Bell, FileUp, Play, RefreshCw, RotateCcw } from 'lucide-react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { Alert } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ProgressBar } from '@/components/ui/progress'
 import { ErrorState } from '@/components/ui/state-panel'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
 import {
-  INTEGRATION_STATE_LABELS, INTEGRATION_STATE_TONES, daysBetween, stateForBackfill, stateForDiscord, stateForReleaseMatching,
-  stateForSpotify, type IntegrationFacts, type IntegrationState, type JobRun,
+  stateForBackfill, stateForDiscord, stateForReleaseMatching, stateForSpotify, type IntegrationFacts, type JobRun,
 } from '@/lib/admin-integrations'
 import { formatAdminTimestamp } from '@/lib/admin-time'
+import { INTEGRATION_TABS, INTEGRATION_TAB_LABELS, integrationTabFromSearch, integrationTabHref, type IntegrationTab } from '@/lib/admin-integrations-tabs'
+import type { DiscordSettings } from '@/lib/discord-admin'
 import { MATCHING_PACE, STOP_LABEL, estimateBackfill, type MatchingRun } from '@/lib/release-apple-music'
+import { DiscordTab, type DiscordLoad } from './DiscordAdmin'
+import { Card, Facts, ago, environmentLabel, setLabel } from './IntegrationCard'
+import { IntegrationsOverview } from './IntegrationsOverview'
 import './admin-directories.css'
 
 // MAINT-22 (22C): Integrations & Jobs. One card per real integration or job, each with an honest state taken from facts
@@ -32,17 +37,21 @@ const RELEASES_HREF = '/profile/settings/admin/releases?tab=apple-music'
 
 export default function IntegrationsJobs() {
   return (
-    <AdminWorkspaceLayout section="integrations" title="Integrations & Jobs" description="The state of each connected service and background job, from the records Show Tracker keeps. No secret is ever shown here.">
+    <AdminWorkspaceLayout section="integrations" title="Integrations & Jobs" description="Each integration and background job, and the Discord bots’ server, channels and deliveries, from the records Show Tracker keeps. No secret is ever shown here.">
       <Dashboard />
     </AdminWorkspaceLayout>
   )
 }
 
 function Dashboard() {
+  const search = useSearchParams()
+  const tab = integrationTabFromSearch(search.get('tab'))
   const [load, setLoad] = useState<Load>({ phase: 'loading' })
+  const [discord, setDiscord] = useState<DiscordLoad>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const [discordAttempt, setDiscordAttempt] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
-  const reload = useCallback(() => { setRefreshing(true); setAttempt((value) => value + 1) }, [])
+  const reload = useCallback(() => { setRefreshing(true); setAttempt((value) => value + 1); setDiscordAttempt((value) => value + 1) }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -57,66 +66,68 @@ function Dashboard() {
     return () => controller.abort()
   }, [attempt])
 
-  if (load.phase === 'loading') return <AdminRecordsLoading label="Loading integrations" />
-  if (load.phase === 'error') return <ErrorState title="Could not load integrations" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); reload() }} />
-  const { facts } = load
+  // The Discord settings load apart from the rest, so a failure of one never hides the other.
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch('/api/admin/discord', { cache: 'no-store', signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json().catch(() => null)
+        if (!response.ok || !data?.destinations || !data?.bots) throw new Error('load')
+        setDiscord({ phase: 'ready', settings: data as DiscordSettings, at: new Date().toISOString() })
+      })
+      .catch(() => { if (!controller.signal.aborted) setDiscord((current) => (current.phase === 'ready' ? current : { phase: 'error' })) })
+    return () => controller.abort()
+  }, [discordAttempt])
+
+  // The tab is part of the address; replaceState keeps Back for leaving the page, and useSearchParams follows it.
+  const openTab = (next: IntegrationTab) => {
+    if (next !== tab) window.history.replaceState(null, '', integrationTabHref(next, new URLSearchParams(window.location.search)))
+  }
+
+  const facts = load.phase === 'ready' ? load.facts : null
+  const retryFacts = () => { setLoad({ phase: 'loading' }); reload() }
+  const factsFallback = load.phase === 'loading'
+    ? <AdminRecordsLoading label="Loading integrations" />
+    : <ErrorState title="Could not load integrations" description="Check your connection and try again." onRetry={retryFacts} />
+
   return (
     <div className="admin-directory-page">
       <div className="admin-directory-bar">
-        <p className="admin-directory-count" role="status">Checked {formatAdminTimestamp(facts.generated_at)} · {environmentLabel(facts.environment)}</p>
+        <p className="admin-directory-count" role="status">{facts ? `Checked ${formatAdminTimestamp(facts.generated_at)} · ${environmentLabel(facts.environment)}` : 'Integrations & Jobs'}</p>
         <Button variant="outline" onClick={reload} loading={refreshing}><RefreshCw aria-hidden="true" />Check again</Button>
       </div>
-      <ul className="admin-cards">
-        <SpotifyCard facts={facts} />
-        <AppleMusicCard facts={facts} />
-        <ReleaseMatchingCard status={facts.release_matching} cronConfigured={facts.cron_secret_configured} onChanged={reload} />
-        <DiscordCard facts={facts} />
-        <BackfillCard facts={facts} />
-        <ImportCard runs={facts.bulk_import.recent} />
-      </ul>
+      <Tabs value={tab} onValueChange={(value) => openTab(value as IntegrationTab)} className="gap-5">
+        <TabsList aria-label="Integrations & Jobs" className="w-full sm:w-fit">
+          {INTEGRATION_TABS.map((id) => <TabsTrigger key={id} value={id} className="px-2 sm:px-3.5">{INTEGRATION_TAB_LABELS[id]}</TabsTrigger>)}
+        </TabsList>
+        <TabsContent value="overview">
+          {facts ? <IntegrationsOverview facts={facts} discord={discord} onOpen={openTab} /> : factsFallback}
+        </TabsContent>
+        <TabsContent value="music">
+          {facts ? (
+            <ul className="admin-cards">
+              <SpotifyCard facts={facts} />
+              <AppleMusicCard facts={facts} />
+              <ReleaseMatchingCard status={facts.release_matching} cronConfigured={facts.cron_secret_configured} onChanged={reload} />
+            </ul>
+          ) : factsFallback}
+        </TabsContent>
+        <TabsContent value="discord">
+          <DiscordTab load={discord} retired={facts ? <DiscordCard facts={facts} /> : null}
+            onLoaded={(settings) => setDiscord({ phase: 'ready', settings, at: new Date().toISOString() })}
+            onRetry={() => { setDiscord({ phase: 'loading' }); setDiscordAttempt((value) => value + 1) }} />
+        </TabsContent>
+        <TabsContent value="system">
+          {facts ? (
+            <ul className="admin-cards">
+              <BackfillCard facts={facts} />
+              <ImportCard runs={facts.bulk_import.recent} />
+            </ul>
+          ) : factsFallback}
+        </TabsContent>
+      </Tabs>
     </div>
   )
-}
-
-const environmentLabel = (value: string) =>
-  value === 'production' ? 'Production' : value === 'preview' ? 'Preview deployment' : value === 'development' ? 'Development deployment' : 'Local'
-
-function Card({ title, icon, state, lede, children, actions }: {
-  title: string
-  icon: ReactNode
-  state: IntegrationState
-  lede: ReactNode
-  children?: ReactNode
-  actions?: ReactNode
-}) {
-  return (
-    <li className="admin-card">
-      <div className="admin-card-head">
-        <h2 className="admin-card-title">{icon}{title}</h2>
-        <Badge variant={INTEGRATION_STATE_TONES[state]}>{INTEGRATION_STATE_LABELS[state]}</Badge>
-      </div>
-      <p className="admin-card-lede">{lede}</p>
-      {children}
-      {actions && <div className="admin-card-actions">{actions}</div>}
-    </li>
-  )
-}
-
-function Facts({ rows }: { rows: Array<[string, ReactNode]> }) {
-  return (
-    <dl className="admin-facts">
-      {rows.map(([term, value]) => (
-        <div key={term} className="contents"><dt>{term}</dt><dd>{value}</dd></div>
-      ))}
-    </dl>
-  )
-}
-
-const setLabel = (value: boolean) => (value ? 'Set' : 'Not set')
-function ago(value: string | null, now: string): string {
-  if (!value) return 'Never'
-  const days = daysBetween(value, now)
-  return `${formatAdminTimestamp(value)}${days === null ? '' : days === 0 ? ' (today)' : days === 1 ? ' (1 day ago)' : ` (${days} days ago)`}`
 }
 
 function SpotifyCard({ facts }: { facts: IntegrationFacts }) {

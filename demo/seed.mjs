@@ -282,6 +282,31 @@ export function seedSql() {
   RELEASES.forEach(([a, name, type, offset, tracks], i) => sql.push(`insert into public.releases (artist_id, spotify_id, name, release_type, release_date, total_tracks, artists, image_url)
     values (${A(a)}, ${q(sid(`rel${i}${a}`))}, ${q(name)}, ${q(type)}, ${q(referenceDate(offset))}, ${tracks}, ${j([{ name: ARTISTS[a][0], id: sid(a) }])}, ${q(art.cover(a, name))});`))
 
+  // Discord administration (FT-0317): a fictional server, destinations and delivery history, so Integrations & Jobs shows every
+  // state. The ids are made up. The configuration goes through the real administrator functions (audit events included); the
+  // ledger rows are what a bot would have left. Nothing in Demo Mode calls Discord.
+  const DISCORD = { guild: '900000000000000001', shows: '900000000000000011', releases: '900000000000000012', birthdays: '900000000000000013', showsRole: '900000000000000021', presalesRole: '900000000000000022' }
+  as('avery', `select public.admin_set_discord_server(${q(DISCORD.guild)}, ${q(ZONE)});
+    select public.admin_set_discord_destination('shows', ${q(DISCORD.shows)}, ${q(DISCORD.showsRole)});
+    select public.admin_set_discord_destination('presales', null, ${q(DISCORD.presalesRole)});
+    select public.admin_set_discord_destination('releases', ${q(DISCORD.releases)}, null, null, null);
+    select public.admin_set_discord_destination('birthdays', ${q(DISCORD.birthdays)}, null, null, ${q(ZONE)});`)
+  const job = (key, offset, status, attempts, error) => `insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id, status, attempts, claimed_at, sent_at, last_error, message_id)
+    select s.id, ${q(referenceDate(offset))}::date, ${q(zonedInstant(referenceDate(offset - 3), '12:00'))}::timestamptz, s.id::text || '@' || ${q(referenceDate(offset))},
+      ${q(DISCORD.guild)}, ${q(DISCORD.shows)}, ${q(status)}, ${attempts}, ${q(zonedInstant(referenceDate(offset - 3), '12:00'))}::timestamptz,
+      ${status === 'sent' ? `${q(zonedInstant(referenceDate(offset - 3), '12:01'))}::timestamptz` : 'null'}, ${q(error)}, ${status === 'sent' ? q(`91000000000000${String(Math.abs(offset)).padStart(4, '0')}`) : 'null'}
+    from public.shows s where s.id = ${S[key]};`
+  sql.push(job('p01', -22, 'sent', 1, null), job('p02', -15, 'uncertain', 1, 'claim expired; outcome uncertain (fictional)'),
+    job('p03', -43, 'failed', 5, 'Discord rejected the message: missing access (fictional)'))
+  const post = (index, key, status, attempts, claimedOffset, error) => `insert into public.discord_release_posts (guild_id, channel_id, release_spotify_id, status, attempts, claimed_at, sent_at, last_error, message_id, posted_at)
+    values (${q(DISCORD.guild)}, ${q(DISCORD.releases)}, ${q(sid(`rel${index}${key}`))}, ${q(status)}, ${attempts}, ${q(zonedInstant(referenceDate(claimedOffset), '09:00'))}::timestamptz,
+      ${status === 'sent' ? `${q(zonedInstant(referenceDate(claimedOffset), '09:01'))}::timestamptz` : 'null'}, ${q(error)}, ${status === 'sent' ? q(`92000000000000${String(Math.abs(claimedOffset)).padStart(4, '0')}`) : 'null'}, ${q(zonedInstant(referenceDate(claimedOffset), '09:00'))}::timestamptz);`
+  sql.push(post(0, 'aurora', 'sent', 1, -2, null), post(7, 'coral', 'uncertain', 1, -6, 'claim expired; outcome uncertain (fictional)'),
+    post(14, 'hollow', 'failed', 5, -5, 'Discord rejected the message: unknown channel (fictional)'))
+  sql.push(`insert into private.discord_activity (kind, last_claim_at) values ('releases', ${q(zonedInstant(referenceDate(0), '11:58'))}::timestamptz),
+    ('shows', ${q(zonedInstant(referenceDate(0), '11:57'))}::timestamptz), ('presales', ${q(zonedInstant(referenceDate(0), '11:59'))}::timestamptz)
+    on conflict (kind) do update set last_claim_at = excluded.last_claim_at;`)
+
   // Invitations (no email is ever sent in Demo Mode; token hashes are random-looking constants, not usable links).
   sql.push(`insert into public.invitations (email, token_hash, created_by, expires_at, note)
     values ('riley@example.test', repeat('a', 64), ${q(U.avery)}, now() + interval '7 days', 'Fictional invitation (Demo Mode never sends email)'),
