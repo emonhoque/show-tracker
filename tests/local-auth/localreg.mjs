@@ -229,7 +229,9 @@ const ROUTINES = {
     'public.invitation_email_state(integer)', 'public.claim_invitation_email(uuid, timestamp with time zone, integer, integer)',
     'public.finish_invitation_email(bigint, text, text, text)', 'public.regenerate_invitation_link(uuid, text, integer)',
     // MIG-063: applying a new mapping to an address that is already verified.
-    'public.admin_apply_invitation_claims(uuid)'],
+    'public.admin_apply_invitation_claims(uuid)',
+    // FT-0314: presales. The only access to show_presales and to the bot's reminder row; each is SECURITY DEFINER, requires a member and lets only the creator or an administrator change a presale.
+    'public.save_show_presale(uuid, uuid, text, timestamp with time zone, text, text, text, text)', 'public.cancel_show_presale(uuid)', 'public.list_show_presales(uuid)'],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
