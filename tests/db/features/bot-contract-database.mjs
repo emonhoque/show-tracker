@@ -136,9 +136,12 @@ export async function botContractChecks(db, ok) {
     const bad = []
     for (const [sql, params] of [
       ['select public.admin_set_discord_server($1)', ['not-an-id']], ['select public.admin_set_discord_server($1, $2)', [GUILD, 'Mars/Phobos']],
-      [`select public.admin_set_discord_destination('birthdays', $1, null)`, [SHOWS_CHANNEL]], [`select public.admin_set_discord_destination('shows', $1, null)`, ['abc']],
+      [`select public.admin_set_discord_destination('weather', $1, null)`, [SHOWS_CHANNEL]], [`select public.admin_set_discord_destination('shows', $1, null)`, ['abc']],
       [`select public.admin_set_discord_destination('shows', $1, null, current_date)`, [SHOWS_CHANNEL]],
       [`select public.admin_set_discord_destination('releases', $1, null, date '2000-01-01')`, [SHOWS_CHANNEL]],
+      [`select public.admin_set_discord_destination('birthdays', $1, '823456789012345678')`, [SHOWS_CHANNEL]],
+      [`select public.admin_set_discord_destination('birthdays', $1, null, null, 'Mars/Phobos')`, [SHOWS_CHANNEL]],
+      [`select public.admin_set_discord_destination('shows', $1, null, null, 'UTC')`, [SHOWS_CHANNEL]],
     ]) bad.push((await failure(() => member(ADA, () => q(sql, params))))?.code)
     return bad.every((c) => c === '22023') || JSON.stringify(bad)
   })
@@ -167,6 +170,19 @@ export async function botContractChecks(db, ok) {
     return (noFlag?.code === '42501' && noActor?.code === '22023' && other?.code === '42501' && view.destinations.presales.channel_id === PRESALE_CHANNEL &&
       view.server.time_zone === 'America/Chicago' && view.server.guild_id === GUILD && s.presales_channel_id === PRESALE_CHANNEL && s.presales_role_id === '823456789012345678' &&
       s.shows_channel_id === SHOWS_CHANNEL && s.releases_channel_id === RELEASE_CHANNEL && view.bots.shows.last_claim_at !== null) || JSON.stringify({ view, s })
+  })
+
+  await step('3A: birthdays have their own channel and time zone; unset there is no channel, and no zone means the server\'s', async () => {
+    const [unset] = await bot.settings()
+    const set = (channel, zone) => member(ADA, () => q(`select public.admin_set_discord_destination('birthdays', $1, null, null, $2)`, [channel, zone]))
+    await set('623456789012345678', 'Europe/London')
+    const [own] = await bot.settings()
+    const { r: view } = await member(ADA, () => one('select public.admin_discord_settings() r'))
+    await set('623456789012345678', null)
+    const [inherited] = await bot.settings()
+    return (unset.birthdays_channel_id === null && own.birthdays_channel_id === '623456789012345678' && own.birthdays_time_zone === 'Europe/London' &&
+      inherited.birthdays_time_zone === inherited.time_zone && view.destinations.birthdays.time_zone === 'Europe/London' &&
+      Object.keys(view.destinations).length === 4 && Object.keys(view.bots).length === 3) || JSON.stringify({ unset, own, inherited, view })
   })
 
   // ===================================================================================================================
