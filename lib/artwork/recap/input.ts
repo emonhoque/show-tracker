@@ -1,6 +1,7 @@
 // Recap artwork (MAINT-08.4, MAINT-14): the only data a layout receives. Everything is copied from the member's
-// own Recap (lib/recap-stats.ts): no statistic is recalculated. Community figures, rank, badges, spending, ids, show
-// titles and artist photos are not part of the type, so no layout can draw them.
+// own Recap (lib/recap-stats.ts): no statistic is recalculated. Community figures, badges, spending, ids, show titles
+// and artist photos are not part of the type, so no layout can draw them. The one community figure is the member's
+// own place (FT-0313), present only when they asked for it, as three numbers and no one else's identity.
 import { isLifetime, type AnyRecap, type PersonalFigures, type RecapPeriod, type YearCount } from '../../recap-stats'
 import type { ArtworkFlyer } from './flyers'
 
@@ -8,6 +9,9 @@ export interface ArtworkArtist { name: string; count: number }
 export interface ArtworkVenue { name: string; count: number }
 /** A headline figure, already worded. Layouts print it and never build their own. */
 export interface ArtworkStat { value: string; label: string; note: string }
+
+/** The exporting member's own competition rank among the period's attendees. */
+export interface ArtworkRank { position: number; total: number; tied: boolean }
 
 export interface RecapArtworkInput {
   year: RecapPeriod
@@ -26,6 +30,8 @@ export interface RecapArtworkInput {
   lineup: ArtworkArtist[]
   /** Every venue sharing first place, in the Recap's own order. */
   topVenues: ArtworkVenue[]
+  /** The member's own community rank. Present only when the member includes it (FT-0313); off by default. */
+  rank?: ArtworkRank
   /** Flyers of attended shows, oldest first, each address once. */
   flyers: ArtworkFlyer[]
   showsWithFlyer: number
@@ -38,6 +44,8 @@ export interface RecapArtworkInput {
 export interface RecapArtworkOptions {
   displayName: string
   includeName: boolean
+  /** FT-0313: print the member's own community rank. Off unless the member turns it on. */
+  includeRank?: boolean
   now: Date
 }
 
@@ -50,6 +58,11 @@ export const looksLikeEmail = (name: string) => /[^\s@]+@[^\s@]+\.[^\s@]+/.test(
 export function firstName(displayName: string): string | null {
   const name = tidy(displayName)
   return name && !looksLikeEmail(name) ? name.split(' ')[0] : null
+}
+
+/** A rank worth printing: a place among at least two attendees. */
+export function ownRank(me: PersonalFigures): ArtworkRank | null {
+  return me.rank && me.rank.total >= 2 ? { position: me.rank.position, total: me.rank.total, tied: me.rank.tiedWith > 0 } : null
 }
 
 const count = (value: number, one: string, note = ''): ArtworkStat =>
@@ -82,6 +95,8 @@ export function recapArtworkInput(recap: AnyRecap, options: RecapArtworkOptions)
     .map((venue) => ({ name: tidy(venue.name), count: venue.count }))
   const through = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric' }).format(options.now)
   const name = options.includeName ? firstName(options.displayName) : null
+  const placed = options.includeRank ? ownRank(me) : null
+  const rank = placed ? { rank: placed } : {}
 
   if (isLifetime(recap)) {
     const lifetime = recap.personal
@@ -103,6 +118,7 @@ export function recapArtworkInput(recap: AnyRecap, options: RecapArtworkOptions)
       monthly: [],
       lineup,
       topVenues,
+      ...rank,
       flyers,
       showsWithFlyer: flyers.reduce((sum, flyer) => sum + flyer.shows, 0),
       from: lifetime.years[0].year,
@@ -126,6 +142,7 @@ export function recapArtworkInput(recap: AnyRecap, options: RecapArtworkOptions)
     monthly: [...annual.monthlyCounts],
     lineup,
     topVenues,
+    ...rank,
     flyers,
     showsWithFlyer: flyers.reduce((sum, flyer) => sum + flyer.shows, 0),
   }
