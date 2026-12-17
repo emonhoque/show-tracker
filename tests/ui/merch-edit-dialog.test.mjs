@@ -81,6 +81,10 @@ async function mountEdit(t, { puts, failSave = false, onItemUpdated = () => {} }
     }
     await click('Open edit merch')
     await run({ view, doc, click, inputByLabel, dialogs, submit, buttonNamed })
+    // Close what the test left open so Radix's focus-return timer is spent before the jsdom globals go.
+    if (dialogs() > 0) await click('Cancel')
+    if (buttonNamed('Discard')) await click('Discard')
+    await view.settle()
   })
 }
 
@@ -166,5 +170,30 @@ test('Edit Merch validates before it saves, and keeps the dialog open with the e
     assert.match(doc.querySelector('[data-slot="dialog-footer"] [role="alert"]').textContent, /Could not update item/)
     assert.equal(dialogs(), 1)
     assert.equal(inputByLabel('Price').value, '40.00', 'the edit survives a failed save')
+  })
+})
+
+test('Edit Merch previews a picked image beside the saved ones, refuses an unsupported file, and counts a new image as a change', async (t) => {
+  await mountEdit(t, { puts: [] }, async ({ doc, click, view }) => {
+    URL.createObjectURL = () => 'blob:fixture-preview'
+    URL.revokeObjectURL = () => {}
+    const picker = doc.querySelector('[role="dialog"] input[type="file"]')
+    const pick = async (...files) => {
+      Object.defineProperty(picker, 'files', { value: files, configurable: true })
+      await act(async () => picker.dispatchEvent(new view.window.Event('change', { bubbles: true })))
+      await view.settle()
+    }
+    await pick({ name: 'notes.txt', type: 'text/plain', size: 10 })
+    assert.match(doc.querySelector('[data-slot="dialog-footer"] [role="alert"]').textContent, /JPEG|PNG|WebP|supported|type/i)
+    assert.match(doc.body.textContent, /Images \(2\/5\)/, 'a refused file is not added')
+
+    await pick({ name: 'back.png', type: 'image/png', size: 2048 })
+    assert.match(doc.body.textContent, /Images \(3\/5\)/)
+    assert.ok(doc.querySelector('[role="dialog"] img[alt="New 1"]'), 'the new image previews beside the saved ones')
+    await click('Cancel')
+    assert.match(doc.body.textContent, /Your changes to this item have not been saved\./)
+    await click('Keep editing')
+    await click('Remove new image 1')
+    assert.match(doc.body.textContent, /Images \(2\/5\)/)
   })
 })

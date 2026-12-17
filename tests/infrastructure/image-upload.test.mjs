@@ -354,10 +354,13 @@ test('the diagnostics for a failure carry only the status and a code: no URL, bo
 // ---- Callers -------------------------------------------------------------------------------------------------------------
 
 test('every poster and merchandise dialog uses the shared upload; none keeps its own fetch, size limit or JSON parsing of the upload', () => {
-  const dialogs = ['AddShowModal', 'EditShowModal', 'EntityDialogs', 'SeriesDialog', 'AddMerchModal', 'EditMerchModal']
+  // The merchandise dialogs reach the upload through the one form they share (MerchFormFields, DR-374).
+  const dialogs = ['AddShowModal', 'EditShowModal', 'EntityDialogs', 'SeriesDialog', 'MerchFormFields', 'AddMerchModal', 'EditMerchModal']
+  const sharedUpload = new Set(['AddMerchModal', 'EditMerchModal'])
   for (const name of dialogs) {
     const source = readFileSync(new URL(`components/${name}.tsx`, root), 'utf8')
-    assert.match(source, /from '@\/lib\/image-upload-client'/, name)
+    if (sharedUpload.has(name)) assert.match(source, /from '@\/components\/MerchFormFields'/, name)
+    else assert.match(source, /from '@\/lib\/image-upload-client'/, name)
     assert.doesNotMatch(source, /\/api\/upload-(?:poster|merch-image)/, `${name} must not call the upload routes itself`)
     assert.doesNotMatch(source, /10 \* 1024 \* 1024|max 10MB|under 10MB/, `${name} must not carry its own size limit`)
   }
