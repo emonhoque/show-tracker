@@ -29,7 +29,7 @@ const stubs = {
   '@/components/introduction/IntroductionGate': 'export const IntroductionGate = () => null',
   '@/components/introduction/IntroductionStatus': 'export const IntroductionStatusProvider = ({ children }) => children',
   '@/components/install/InstallCapture': 'export const InstallCapture = () => null',
-  '@/lib/auth/account': 'export const getAccountShell = async () => ({ member: null, introduction: null })',
+  '@/lib/auth/account': 'export const getAccountShell = async () => ({ member: null, introduction: null, companion: [], readAt: 0 })',
 }
 const layoutPath = new URL('app/layout.tsx', root).pathname
 registerHooks({

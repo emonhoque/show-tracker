@@ -8,8 +8,10 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarX } from 'lucide-react'
+import Link from 'next/link'
+import { CalendarX, MicVocal, Tent } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
+import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { PWAFeatures } from '@/components/PWAFeatures'
@@ -20,6 +22,7 @@ import { ShowExpenses } from '@/components/ShowExpenses'
 import { ShowPresales } from '@/components/ShowPresales'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
+import { festivalCompanionPath, offersCompanionLink, showCompanionPath } from '@/lib/companion/navigation'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { showUpdates } from '@/lib/show-client'
@@ -108,6 +111,16 @@ export function ShowDetail({ showId }: { showId: string }) {
             router.push(showPath(duplicate))
           }}
         />
+        {offersCompanionLink(show.date_time) && (
+          // Concert Day Mode (FT-0172), or Festival Mode for a festival day (FT-0174): offered until a day after the start.
+          <div className="flex">
+            <Button asChild variant="outline">
+              {show.series?.type === 'festival'
+                ? <Link href={festivalCompanionPath(show.series)}><Tent aria-hidden="true" />Open Festival Mode</Link>
+                : <Link href={showCompanionPath(show)}><MicVocal aria-hidden="true" />Open Concert Day</Link>}
+            </Button>
+          </div>
+        )}
         {!hasShowStarted(show.date_time) && <ShowPresales showId={show.id} />}
         <ShowExpenses showId={show.id} />
       </>

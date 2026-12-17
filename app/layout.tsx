@@ -118,7 +118,7 @@ export default async function RootLayout({
 }>) {
   // The proxy keeps this cookie consistent with the session (lib/supabase/proxy.ts), so the document is
   // rendered with the signed-in member's appearance: no script, no hidden body, no theme change after paint.
-  const [cookieStore, { member, introduction }] = await Promise.all([cookies(), getAccountShell()])
+  const [cookieStore, { member, introduction, companion, readAt }] = await Promise.all([cookies(), getAccountShell()])
   const account = parseAppearanceCookie(cookieStore.get(appearanceCookieName)?.value)
   const { theme_id, appearance_mode } = account?.preferences ?? defaultThemePreferences
   return (
@@ -130,7 +130,7 @@ export default async function RootLayout({
       </head>
       <body className={`${satoshi.variable} font-sans antialiased`}>
         <ThemeProvider initialPreferences={account?.preferences ?? null}>
-          <AppNavigation member={member} copyrightYear={new Date().getFullYear()}>
+          <AppNavigation member={member} companion={companion} renderedAt={readAt} copyrightYear={new Date().getFullYear()}>
             <ToastProvider>
               <IntroductionStatusProvider status={introduction}>
                 {children}
