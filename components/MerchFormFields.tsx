@@ -140,7 +140,7 @@ export function useGoingShows(open: boolean, linked?: MerchShowOption | null): M
     if (!open) return
     const fetchShows = async () => {
       try {
-        const res = await fetch('/api/shows/past?limit=200')
+        const res = await fetch('/api/shows/past?limit=100')
         if (res.ok) {
           const data = await res.json()
           const pastShows = (data.shows || []) as Show[]
