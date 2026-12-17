@@ -48,7 +48,11 @@ export function PosterPicker({ pool, selection, format, allTime, onChange }: Pro
 
   useEffect(() => {
     if (!refocus.current) return
-    list.current?.querySelector<HTMLElement>(`[data-poster="${refocus.current}"]`)?.focus()
+    // A control that has just become disabled (the flyer reached the top or bottom) cannot take focus: use the next enabled
+    // control of the same row, so keyboard focus is never dropped.
+    const target = list.current?.querySelector<HTMLButtonElement>(`[data-poster="${refocus.current}"]`)
+    if (target && !target.disabled) target.focus()
+    else list.current?.querySelector<HTMLButtonElement>(`[data-poster^="${refocus.current.split(':')[0]}:"]:not(:disabled)`)?.focus()
     refocus.current = null
   })
 

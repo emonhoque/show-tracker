@@ -1,7 +1,6 @@
 -- Show Tracker V2 · account completion checklist dismissal (FT-0018)
 --
--- The optional checklist on Home lists a member's genuinely unfinished, optional account items (profile photo, bio, a tracked
--- artist). It never blocks anything, and a member can close it for good. Closing it is stored with the account, not in the
+-- The optional checklist on Home lists a member's genuinely unfinished, optional account items (profile photo and bio). It never blocks anything, and a member can close it for good. Closing it is stored with the account, not in the
 -- browser, so it stays closed on every device.
 --
 -- 1. public.member_preferences.account_checklist_dismissed_at: when the member closed the checklist. Null: still offered.
