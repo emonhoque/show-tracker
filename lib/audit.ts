@@ -19,11 +19,13 @@ export const AUDIT_RECORDS = [
   ['member_history', 'Historical records'],
   // MIG-064: an operator's consolidation of two accounts of one person. Neither account is named.
   ['account_consolidation', 'Account consolidations'],
+  // FT-0317: the one Discord server and where each kind of announcement goes. Ids, a boundary date and a time zone only.
+  ['discord_configuration', 'Discord configuration'],
 ] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
 export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
-  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation'
+  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation' | 'discord_configuration'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -63,7 +65,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation', 'discord_configuration']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
   from: day.optional(),
@@ -122,12 +124,14 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
   invitation: { token_issued_at: 'Signup link issued', expires_at: 'Link expires' },
   member_history: { association: 'Historical records' },
   account_consolidation: { basis: 'Common ownership verified by' },
+  // Identifiers and settings only; no token or secret exists to record (FT-0317).
+  discord_configuration: { guild_id: 'Server id', channel_id: 'Channel id', role_id: 'Mention role id', announce_from: 'Announced from', time_zone: 'Time zone' },
 }
 const NOUN: Record<AuditEntityType, string> = {
   show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge',
   badge_backfill: 'badge backfill', show_import: 'bulk import', release: 'release', release_matching: 'Apple Music matching',
   invitation: 'invitation', member_history: 'historical identity',
-  account_consolidation: 'account consolidation',
+  account_consolidation: 'account consolidation', discord_configuration: 'Discord setting',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
@@ -276,6 +280,9 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
   if (change.entity_type === 'invitation' && 'token_issued_at' in change.changes) {
     const expires = (change.changes.expires_at as { to?: string } | undefined)?.to
     return { title: `Issued a new signup link for the invitation to ${quoted(change.entity_label)}`, detail: expires ? `The previous link stopped working. Expires ${formatAdminTimestamp(expires, expires)}` : 'The previous link stopped working', kind: 'updated' }
+  }
+  if (change.entity_type === 'discord_configuration') {
+    return { title: `${change.operation === 'created' ? 'Set' : 'Changed'} the ${change.entity_label}`, detail: fieldSummary(change), kind: change.operation }
   }
   if (change.entity_type === 'release_matching') {
     const on = (change.changes.enabled as { to?: boolean } | undefined)?.to === true

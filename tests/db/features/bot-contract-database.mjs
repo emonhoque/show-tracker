@@ -699,7 +699,7 @@ export async function botContractChecks(db, ok) {
     const releases = await member(ADA, () => q(`select * from public.admin_discord_deliveries('releases', 'sent')`))
     const bad = await failure(() => member(ADA, () => q(`select * from public.admin_discord_deliveries('birthdays')`)))
     const { r: view } = await member(ADA, () => one('select public.admin_discord_settings() r'))
-    return (new Set(all.map((r) => r.kind)).size === 3 && Object.keys(all[0]).join() === 'kind,title,status,scheduled_for,next_attempt_at,sent_at,attempts,last_error,channel_id,message_id' &&
+    return (new Set(all.map((r) => r.kind)).size === 3 && Object.keys(all[0]).join() === 'kind,title,status,scheduled_for,next_attempt_at,sent_at,attempts,last_error,channel_id,message_id,total' &&
       releases.length > 0 && releases.every((r) => r.kind === 'releases' && r.status === 'sent') && bad?.code === '22023' &&
       view.bots.releases.sent === Number((await one(`select count(*) n from public.discord_release_posts where status = 'sent'`)).n) && view.bots.presales.last_claim_at !== null) || JSON.stringify(view)
   })

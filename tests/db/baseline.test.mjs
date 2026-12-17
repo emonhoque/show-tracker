@@ -43,6 +43,7 @@ import { accountConsolidationChecks } from './features/account-consolidation-dat
 import { showPresaleChecks } from './features/show-presales-database.mjs'
 import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
 import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
+import { discordConfigurationAuditChecks, eventBotOffChecks } from './features/discord-configuration-audit-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -2698,6 +2699,20 @@ await botMigration.exec(STUBS)
 for (const file of files.filter((name) => name < V21)) await botMigration.exec(readFileSync(join(dir, file), 'utf8'))
 await botMigrationChecks(botMigration, ok, async () => { for (const file of files.filter((name) => name >= V21)) await botMigration.exec(readFileSync(join(dir, file), 'utf8')) })
 await botMigration.close()
+
+console.log('Discord configuration in the Audit Log and the paged delivery history (FT-0317)')
+const discordConfiguration = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await discordConfiguration.exec(STUBS)
+for (const file of files) await discordConfiguration.exec(readFileSync(join(dir, file), 'utf8'))
+await discordConfigurationAuditChecks(discordConfiguration, ok)
+await discordConfiguration.close()
+
+console.log('Event Bot off: Presales and Releases work while Shows is unset, and Shows queues only future jobs (FT-0317)')
+const eventBotOff = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await eventBotOff.exec(STUBS)
+for (const file of files) await eventBotOff.exec(readFileSync(join(dir, file), 'utf8'))
+await eventBotOffChecks(eventBotOff, ok)
+await eventBotOff.close()
 
 console.log('Attendance-name sharing preference (FT-0305)')
 const nameSharing = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
