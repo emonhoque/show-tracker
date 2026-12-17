@@ -2100,7 +2100,7 @@ const dcAudit = rows(`select e.actor_id, e.actor_name, c.operation, c.entity_lab
   where c.entity_type = 'discord_configuration' and c.entity_label = 'Discord releases destination' order by c.id desc limit 3`)
 const dcAuditAfter = rows(`select count(*)::int c from private.audit_changes where entity_type = 'discord_configuration'`)[0].c
 const dcAuditRead = await rpc('admin_audit_log', { p_filter: { record: 'discord_configuration' } }, dcAdmin.token)
-rec('LR-131', 'Discord administration through the real Data API: a member and a signed-out caller can neither read nor change the configuration or the delivery history; an administrator reads the settings and the paged history, and a change is audited once, as the administrator',
+rec('LR-132', 'Discord administration through the real Data API: a member and a signed-out caller can neither read nor change the configuration or the delivery history; an administrator reads the settings and the paged history, and a change is audited once, as the administrator',
   dcMemberCalls.length === 8 && !dcMemberCalls.includes('REFUSAL MISSING') && dcReleasesBefore.length === 0 &&
   dcSettings.status === 200 && dcSettings.json?.server?.guild_id === DC.guild && dcSettings.json?.destinations?.shows?.channel_id === DC.moved &&
   dcSetNew.status < 300 && dcSetSame.status < 300 && dcAuditAfter === dcAuditBefore + 1 &&
