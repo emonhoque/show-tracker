@@ -240,7 +240,7 @@ function Directory() {
       )}
       <ConfirmDialog open={Boolean(stopping)} onOpenChange={(open) => { if (!open) setStopping(null) }}
         title={`Stop tracking ${stopping?.artist_name ?? 'this artist'}?`}
-        description="The artist, its shows, stored releases and any Discord follow are kept. New releases stop being checked and leave Music as they age out."
+        description="The artist, its shows and its stored releases are kept. New releases stop being checked and leave Music as they age out."
         confirmLabel="Stop tracking" loadingLabel="Stopping…" loading={busyId === stopping?.id} error={stopError}
         onConfirm={() => void stopTracking()} />
       {choiceDialog}
