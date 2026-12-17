@@ -26,6 +26,7 @@
    whatever the selected option, and the two selects line up between rows. */
 .show-select { max-width: 100%; }
 .show-select-rsvp { flex: 0 1 10.5rem; min-width: 8.5rem; }
+.show-select-ticket { flex: 0 1 13rem; min-width: 10rem; }
 .show-select-sort { flex: 0 1 12.5rem; min-width: 10rem; }
 
 .show-filter-panel { display: contents; }
