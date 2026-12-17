@@ -1,0 +1,71 @@
+import { createHash } from 'node:crypto'
+import { dedupKey, type NotificationRequest } from '@/lib/notifications/request'
+import { produce } from '@/lib/notifications/engine'
+import type { DueEvent, NotificationStore } from '@/lib/notifications/store'
+import { showChangeContent, type ShowSnapshot } from '@/lib/notifications/templates'
+
+/*
+ * Consumer: a show that has not started changed its start, venue or city. The database trigger (private.record_show_change)
+ * wrote an outbox event in the transaction of the edit; this turns the events into notifications for the members who said
+ * they are going or might go.
+ *
+ * What counts as a show change (FT-0227 left it open, there being no status field): the start instant, the venue or the
+ * city of an upcoming show. Not a title, poster, lineup, ticket or note edit, and not any edit to a show that has started.
+ * Cancellation is not detected here: it needs the lifecycle (FT-0293) and is a documented contract (README, "Show
+ * cancelled").
+ *
+ * Several edits close together are one notice: events wait 10 minutes in the outbox, and the earliest previous values of a
+ * show are compared with the show as it is now. If the show is back where it started there is nothing to say. The dedup key
+ * names the resulting state, so reprocessing, or changing the show to the same state again, never notifies twice.
+ */
+
+const URGENT_WITHIN_MS = 6 * 3_600_000
+
+export interface ShowChangeSummary {
+  events: number
+  shows: number
+  /** Shows whose edits cancelled each other out, were deleted, or had already started. */
+  quiet: number
+  notified: number
+}
+
+const same = (a: string, b: string) => new Date(a).getTime() === new Date(b).getTime()
+
+export async function processShowChanges(store: NotificationStore, now: Date = new Date()): Promise<ShowChangeSummary> {
+  const events = (await store.readEvents(50)).filter((event): event is DueEvent & { subject_id: string } => event.kind === 'show.changed' && !!event.subject_id)
+  const summary: ShowChangeSummary = { events: events.length, shows: 0, quiet: 0, notified: 0 }
+  if (!events.length) return summary
+
+  const bySubject = new Map<string, Array<DueEvent & { subject_id: string }>>()
+  for (const event of events) bySubject.set(event.subject_id, [...(bySubject.get(event.subject_id) ?? []), event])
+  const shows = await store.shows([...bySubject.keys()])
+
+  for (const [showId, group] of bySubject) {
+    summary.shows += 1
+    const current = shows.get(showId)
+    if (!current || new Date(current.date_time) <= now) { summary.quiet += 1; continue }
+    const first = group[0].payload as Partial<ShowSnapshot>
+    const before: Partial<ShowSnapshot> = {}
+    if (typeof first.date_time === 'string' && !same(first.date_time, current.date_time)) before.date_time = first.date_time
+    if (typeof first.venue === 'string' && first.venue !== current.venue) before.venue = first.venue
+    if (typeof first.city === 'string' && first.city !== current.city) before.city = first.city
+    if (!Object.keys(before).length) { summary.quiet += 1; continue }
+
+    const editors = new Set(group.map((event) => event.actor_id).filter((id): id is string => !!id))
+    const audience = (await store.showAudience(showId)).filter((member) => !editors.has(member.user_id))
+    // The reminders created for the old time are obsolete; the reminder step creates the new ones from the new time.
+    await store.withdrawScheduled(`show:${showId}`, ['show.reminder'], now)
+    const state = createHash('sha256').update(JSON.stringify([new Date(current.date_time).getTime(), current.venue, current.city])).digest('hex').slice(0, 16)
+    const urgent = new Date(current.date_time).getTime() - now.getTime() < URGENT_WITHIN_MS
+    const requests: NotificationRequest[] = audience.map((member) => {
+      const content = showChangeContent(before, current, member.status)
+      return {
+        userId: member.user_id, category: 'show_changes', kind: 'show.changed', url: `/shows/${showId}`, topic: `show:${showId}`,
+        dedupKey: dedupKey('show-changed', showId, state), urgent, ...content,
+      }
+    })
+    summary.notified += (await produce(store, requests, now)).created
+  }
+  await store.completeEvents(events.map((event) => event.id))
+  return summary
+}
