@@ -304,6 +304,13 @@ test('calendar month route: marks only the caller\'s own RSVP and still serves t
     body = await response.json()
   } finally { console.error = originalError }
   assert.deepEqual(body.shows.map((show) => show.myStatus), [null])
+
+  // An empty month answers with no shows and reads no RSVPs at all.
+  const reads = []
+  handleRequest = (url) => { reads.push(url.pathname); return Response.json([]) }
+  body = await (await monthRoute.GET(new Request('http://x/api/shows/month?month=2026-12'))).json()
+  assert.deepEqual(body.shows, [])
+  assert.equal(reads.some((path) => path.endsWith('/rsvps')), false)
 })
 
 test('Add Show and Edit Show: series_id is validated, optional on edit, cleared only when named, and a missing series is a clean 400', async () => {
