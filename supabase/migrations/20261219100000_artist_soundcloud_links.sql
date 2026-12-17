@@ -145,4 +145,18 @@ as $$
     ('etix.com', '^(/ticket/p/[0-9]+)(?:/[^/]*)?/?$')
 $$;
 
+do $guard$
+declare
+  v_functions text;
+begin
+  select string_agg(p.oid::regprocedure::text, ', ' order by p.oid::regprocedure::text) into v_functions
+    from pg_catalog.pg_proc p
+   where p.xmin = pg_catalog.pg_current_xact_id()::xid
+     and position(pg_catalog.chr(13) in p.prosrc) > 0;
+  if v_functions is not null then
+    raise exception 'carriage returns in function bodies, nothing was applied: %', v_functions;
+  end if;
+end;
+$guard$;
+
 commit;
