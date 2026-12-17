@@ -132,9 +132,8 @@ allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inpu
 for (const t of ['discord_rsvps', 'discord_user_mapping']) allow('rel', 'public.' + t, 'service_role', 'r')
 // WP-02 (MIG-053): the decision record is insert-only for the server (public.create_artist_with_decision); nobody reads it directly.
 allow('rel', 'public.artist_identity_decisions', 'service_role', 'a')
-// FT-0306 (bot contract 4): the job queue is read by the bot service and updated only in its delivery columns; the application's trigger creates the rows.
+// FT-0306 (bot contract 5): the job queue is read by the bot service and changed only through the claim and finish functions.
 allow('rel', 'public.show_announcement_jobs', 'service_role', 'r')
-for (const c of ['status', 'attempts', 'next_attempt_at', 'claimed_at', 'sent_at', 'last_error', 'message_id']) allow('col', `public.show_announcement_jobs.${c}`, 'service_role', 'w')
 // MAINT-12 (MIG-040): the evaluator reads venue city and group type, nothing else of either table.
 for (const c of ['id', 'city']) allow('col', `public.venues.${c}`, 'service_role', 'r')
 for (const c of ['id', 'type']) allow('col', `public.show_series.${c}`, 'service_role', 'r')
@@ -212,7 +211,8 @@ const ROUTINES = {
     // MIG-063: the administrator's historical association and release. Each is SECURITY DEFINER and checks private.is_admin() inside.
     'public.admin_history_association_preview(uuid, uuid[])', 'public.admin_associate_history(uuid, uuid[], text, text)',
     'public.admin_member_history(uuid)', 'public.admin_release_history(uuid, uuid, text)'],
-  service_role: ['public.show_announcement_payload(uuid)', 'private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
+  service_role: ['public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
+    'public.claim_presale_announcements(integer)', 'public.finish_presale_announcement(uuid, text, text, text)', 'public.claim_show_announcement_jobs(integer)', 'public.finish_show_announcement_job(uuid, text, text, text)', 'private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)',
     // MAINT-15 (MIG-042): achieved-date corrections of held awards.
