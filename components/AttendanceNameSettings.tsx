@@ -72,7 +72,7 @@ export function AttendanceNameSettings() {
             { value: 'shared', label: 'Include my name', icon: <UserCheck aria-hidden="true" /> },
             { value: 'private', label: 'Keep my name out', icon: <UserX aria-hidden="true" /> },
           ]}
-          className="w-full sm:w-96"
+          className="w-full max-w-full sm:w-96 max-[400px]:[&>label]:px-2 max-[400px]:[&>label]:whitespace-normal max-[400px]:[&>label]:text-center max-[400px]:[&>label]:leading-tight"
         />
         {error && <FieldError>{error}</FieldError>}
         <ul className="privacy-group-notes">

@@ -39,7 +39,7 @@ const PINNED_INCREMENTAL = {
   // MIG-065 (SEC-041, DEC-584): final and accepted locally 2026-12-16; not yet applied to any hosted database.
   '20261216230000_identity_safeguards.sql': '9df5e6482ee39305f3beaa1d36b73c363529181da0d8316c6a4c3c97aa6a60b5',
   // V2.1 Task 1 (preview/v21-task1): final and accepted locally 2026-12-17; applied to hosted development at step 9 (DEC-615), never to production before the owner's acceptance.
-  // MIG-066 attendance name sharing
+  // attendance name sharing
 '20261217110000_attendance_name_sharing.sql': '9fd4eae1c8e18e4ffc2ac9168223f18eed09dce84b6ea02cae74d2dea607b9f4',
   // name sharing kept on account consolidation
 '20261217120000_consolidation_name_sharing.sql': '79839428000622a01d4941714d78e30aec59ff482af53e1e69892d42f86c9aef',

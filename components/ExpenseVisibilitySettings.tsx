@@ -68,7 +68,7 @@ export function ExpenseVisibilitySettings() {
             { value: 'hidden', label: 'Hidden by default', icon: <EyeOff aria-hidden="true" /> },
             { value: 'shown', label: 'Always shown', icon: <Eye aria-hidden="true" /> },
           ]}
-          className="w-full sm:w-96"
+          className="w-full max-w-full sm:w-96 max-[400px]:[&>label]:px-2 max-[400px]:[&>label]:whitespace-normal max-[400px]:[&>label]:text-center max-[400px]:[&>label]:leading-tight"
         />
         {error && <FieldError>{error}</FieldError>}
         <ul className="privacy-group-notes">
