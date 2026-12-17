@@ -32,6 +32,8 @@ export function parseShowLineup(body: Record<string, unknown>): ParsedLineup {
       ...(typeof value.image_url === 'string' ? { image_url: value.image_url } : {}),
       ...(value.entry_id ? { entry_id: value.entry_id } : {}),
       ...(typeof value.same_act === 'boolean' ? { same_act: value.same_act } : {}),
+      ...(Object.hasOwn(value, 'set_tag') ? { set_tag: typeof value.set_tag === 'string' ? value.set_tag : null } : {}),
+      ...(Object.hasOwn(value, 'b2b_group') ? { b2b_group: typeof value.b2b_group === 'number' ? value.b2b_group : null } : {}),
     }
   })
   const parsed = lineupSchema.safeParse(entries)

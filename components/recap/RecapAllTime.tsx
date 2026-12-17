@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
+import { setsSummary } from '@/lib/performances'
 import type { LifetimeRecap } from '@/lib/recap-stats'
 import { collectionTotals, profileEntries, type Award } from '@/lib/achievements/present'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
@@ -64,6 +65,7 @@ function Hero({ data, copied, onPlay, onCopy, onDownload }: {
             <dd className="recap-hero-stat-note">{me.rank ? `${me.rank.tiedWith > 0 ? 'tied, ' : ''}of ${plural(me.rank.total, 'attendee')}` : ''}</dd>
           </div>
         </dl>
+        {setsSummary(me.sets) && <p className="recap-hero-note" data-testid="recap-sets">{setsSummary(me.sets)}</p>}
         <p className="recap-hero-span">
           First recorded show {fullDay(me.firstShow!.dateTime)} · through {formatInTimeZone(new Date(), SHOW_TIME_ZONE, 'MMMM d, yyyy')}
         </p>

@@ -11,12 +11,12 @@
 --      set_tag    a short label for a specialty or alter-ego set ("Detox", "Sunrise set"). The entry stays under the canonical
 --                 artist (artist_id), so releases, badges and artist pages are never fragmented (B-91); the tag only tells
 --                 the set apart from the artist's other sets at the same show.
---      b2b_group  entries of one show that share the same non-null value are ONE performance (a back-to-back set). The editor
---                 sets it from "plays with the entry above"; a group of one is cleared, so it only ever joins two or more.
+--      b2b_group  entries of one show that share the same non-null value are ONE performance (a back-to-back set). The lineup
+--                 editor sends it on every entry; a group of one is cleared, so it only ever joins two or more.
 --    A performance is the unit counted as a set seen: an entry with no group is a performance of its own, a group is one.
 --    Nothing here makes a show count twice: shows attended, festival days and distinct artists are derived exactly as before
 --    (lib/performances.ts); sets seen is a separate figure.
--- 2. public.set_show_lineup (the one lineup writer, baseline logic) accepts set_tag and b2b_with_previous per entry, writes
+-- 2. public.set_show_lineup (the one lineup writer, baseline logic) accepts set_tag and b2b_group per entry, writes
 --    them with the entry, copies them into the stored show_artists JSON the pages render, and counts a change of either as a
 --    lineup change (the revision increases, so a member's stale attendance sheet is refused instead of applied to different
 --    sets). A caller that sends neither key (Bulk Import, older clients) leaves tags and groups exactly as they are. The
@@ -88,10 +88,7 @@ declare
   v_flags boolean;
   v_tag text;
   v_tag_given boolean;
-  v_join boolean;
-  v_prev_id uuid;
-  v_prev_group smallint;
-  v_group smallint;
+  v_label smallint;
 begin
   if not (select private.is_member()) then
     raise exception using errcode = '42501', message = 'Only members can change a lineup.';
@@ -110,25 +107,29 @@ begin
     raise exception using errcode = 'P0002', message = 'Show not found.';
   end if;
 
-  -- The editor sends b2b_with_previous on every entry (an entry that shares the set of the entry above it); a caller that
-  -- does not send it leaves the groups as they are. A set_tag key sets or clears that entry's tag; without the key it is kept.
-  v_flags := exists (select 1 from jsonb_array_elements(p_lineup) e where jsonb_typeof(e.value) = 'object' and e.value ? 'b2b_with_previous');
+  -- The editor sends b2b_group on every entry (a number shared by the entries of one back-to-back set, null for a set of its own); a
+  -- caller that sends the key on no entry leaves the groups as they are. A set_tag key sets or clears that entry's tag; without the
+  -- key it is kept. Which numbers are used does not matter, only which entries share one, so the change check compares the
+  -- partition: each entry by the first position of its group, a group of one counting as none.
+  v_flags := exists (select 1 from jsonb_array_elements(p_lineup) e where jsonb_typeof(e.value) = 'object' and e.value ? 'b2b_group');
 
   v_changed :=
-    (select coalesce(jsonb_agg(jsonb_build_array(o.billed_name, o.billing, o.artist_id, o.set_tag, o.joined) order by o.slot), '[]'::jsonb)
-       from (select l.slot, l.billed_name, l.billing, l.artist_id, l.set_tag,
-                    coalesce(l.b2b_group is not null and l.b2b_group = lag(l.b2b_group) over (order by l.slot), false) as joined
-               from public.show_lineup l where l.show_id = p_show_id) o)
+    (select coalesce(jsonb_agg(jsonb_build_array(c.billed_name, c.billing, c.artist_id, c.set_tag, c.canon) order by c.rn), '[]'::jsonb)
+       from (select o.rn, o.billed_name, o.billing, o.artist_id, o.set_tag,
+                    case when o.b2b_group is not null and count(*) over (partition by o.b2b_group) > 1 then min(o.rn) over (partition by o.b2b_group) end as canon
+               from (select row_number() over (order by l.slot) as rn, l.billed_name, l.billing, l.artist_id, l.set_tag, l.b2b_group
+                       from public.show_lineup l where l.show_id = p_show_id) o) c)
     is distinct from
-    (select coalesce(jsonb_agg(jsonb_build_array(btrim(coalesce(e.value ->> 'name', '')), e.value ->> 'position',
-              nullif(e.value ->> 'artist_id', '')::uuid,
-              case when e.value ? 'set_tag' then nullif(btrim(coalesce(e.value ->> 'set_tag', '')), '') else old.set_tag end,
-              case when v_flags then coalesce((e.value ->> 'b2b_with_previous')::boolean, false) and e.ord > 1
-                   else coalesce(old.joined, false) end) order by e.ord), '[]'::jsonb)
-       from jsonb_array_elements(p_lineup) with ordinality e(value, ord)
-       left join (select row_number() over (order by l.slot) as rn, l.set_tag,
-                         coalesce(l.b2b_group is not null and l.b2b_group = lag(l.b2b_group) over (order by l.slot), false) as joined
-                    from public.show_lineup l where l.show_id = p_show_id) old on old.rn = e.ord);
+    (select coalesce(jsonb_agg(jsonb_build_array(c.name, c.position, c.artist_id, c.tag, c.canon) order by c.ord), '[]'::jsonb)
+       from (select n.ord, n.name, n.position, n.artist_id, n.tag,
+                    case when n.label is not null and count(*) over (partition by n.label) > 1 then min(n.ord) over (partition by n.label) end as canon
+               from (select e.ord, btrim(coalesce(e.value ->> 'name', '')) as name, e.value ->> 'position' as position,
+                            nullif(e.value ->> 'artist_id', '')::uuid as artist_id,
+                            case when e.value ? 'set_tag' then nullif(btrim(coalesce(e.value ->> 'set_tag', '')), '') else old.set_tag end as tag,
+                            case when v_flags then nullif(e.value ->> 'b2b_group', '')::smallint else old.b2b_group end as label
+                       from jsonb_array_elements(p_lineup) with ordinality e(value, ord)
+                       left join (select row_number() over (order by l.slot) as rn, l.set_tag, l.b2b_group
+                                    from public.show_lineup l where l.show_id = p_show_id) old on old.rn = e.ord) n) c);
 
   if not v_changed then
     -- Nothing to change. A caller that has not seen the current revision must not rewrite anything.
@@ -227,19 +228,10 @@ begin
        where id = v_id;
     end if;
     if v_flags then
-      -- A chain of entries each sharing the set of the one above it is one performance; its group is its first slot.
-      v_join := coalesce((v_entry ->> 'b2b_with_previous')::boolean, false) and v_slot > 0;
-      if v_join then
-        v_group := coalesce(v_prev_group, (v_slot - 1)::smallint);
-        update public.show_lineup set b2b_group = v_group where id = v_prev_id and b2b_group is distinct from v_group;
-        update public.show_lineup set b2b_group = v_group where id = v_id;
-      else
-        v_group := null;
-        update public.show_lineup set b2b_group = null where id = v_id and b2b_group is not null;
-      end if;
-      v_prev_group := v_group;
+      -- The group the editor sent; a group left with one entry is cleared after the loop.
+      v_label := nullif(v_entry ->> 'b2b_group', '')::smallint;
+      update public.show_lineup set b2b_group = v_label where id = v_id and b2b_group is distinct from v_label;
     end if;
-    v_prev_id := v_id;
     v_kept := v_kept || v_id;
     v_result := v_result || jsonb_build_array(v_element || jsonb_build_object('entry_id', v_id));
     v_slot := v_slot + 1;

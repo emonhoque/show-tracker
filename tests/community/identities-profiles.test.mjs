@@ -259,7 +259,8 @@ test('statistics: attendance is a past Going RSVP, each show once, canonical and
     { id: 'b', date_time: '2026-03-01T00:00:00Z', venue_id: null, lineup: [{ artist_id: 'x', billed_name: 'X' }, { artist_id: 'y', billed_name: 'Y' }] },
   ])
   assert.deepEqual(member.years, [2026, 2025])
-  assert.deepEqual(member.allTime, { shows: 2, uniqueArtists: 3, uniqueVenues: 1, showsWithoutVenue: 1 })
+  // Each lineup entry here is a set of its own: four sets over the two shows, none back-to-back, labelled or repeated.
+  assert.deepEqual(member.allTime, { shows: 2, uniqueArtists: 3, uniqueVenues: 1, showsWithoutVenue: 1, sets: 4, b2bSets: 0, specialtySets: 0, repeatSets: 0, festivalDays: 0 })
   assert.equal(member.byYear[2025].shows, 1)
 })
 

@@ -1,3 +1,4 @@
+import { displayPerformances, performanceText } from '@/lib/lineup-display'
 import { entitySegment, type EntityRef } from '@/lib/entities'
 import { formatUserTime } from '@/lib/time'
 import type { Show } from '@/lib/types'
@@ -34,20 +35,13 @@ export function formatShowAsText(show: Show, origin: string): string {
   const artists = show.show_artists ?? []
   if (artists.length > 0) {
     lines.push('')
-    const headliners = artists.filter(artist => artist.position === 'Headliner')
-    if (headliners.length > 0) {
-      lines.push('Headliner:')
-      headliners.forEach(artist => lines.push(`  • ${artist.artist}`))
-    }
-    const supportActs = artists.filter(artist => artist.position === 'Support')
-    if (supportActs.length > 0) {
-      lines.push('Support:')
-      supportActs.forEach(artist => lines.push(`  • ${artist.artist}`))
-    }
-    const localActs = artists.filter(artist => artist.position === 'Local')
-    if (localActs.length > 0) {
-      lines.push('Local Support:')
-      localActs.forEach(artist => lines.push(`  • ${artist.artist}`))
+    // A back-to-back set is one line ("Alpha b2b Beta"); a specialty set keeps its label ("Excision (Detox)").
+    const performances = displayPerformances(artists)
+    for (const [position, title] of [['Headliner', 'Headliner:'], ['Support', 'Support:'], ['Local', 'Local Support:']] as const) {
+      const group = performances.filter(performance => performance.position === position)
+      if (group.length === 0) continue
+      lines.push(title)
+      group.forEach(performance => lines.push(`  • ${performanceText(performance)}`))
     }
   }
 
