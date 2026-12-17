@@ -1,0 +1,92 @@
+import { normalizeSearchText } from '@/lib/search'
+import type { TicketStatus } from '@/lib/tickets'
+import type { Show } from '@/lib/types'
+
+/*
+ * What the Shows list filters by, as plain functions with no React in them. The hooks in lib/hooks/use-shows-*.ts hold the
+ * state; app/shows/page.tsx only composes them.
+ */
+
+/** Past pages of 20 are reloaded in one request on return, up to the route's limit of 100 shows. */
+export const PAST_PAGE = 20
+export const MAX_RESTORED_PAST = 100
+
+export type ShowListTab = 'upcoming' | 'past'
+export type ShowListSort = 'soonest' | 'latest'
+
+/**
+ * The member's own ticket status as a filter (FT-0061, DEC-601): Upcoming shows only. `none` is the Unspecified state,
+ * a show on which the member has recorded no status.
+ */
+export type TicketFilter = 'all' | TicketStatus | 'none'
+export const TICKET_FILTERS: ReadonlyArray<{ value: TicketFilter; label: string }> = [
+  { value: 'all', label: 'All tickets' },
+  { value: 'secured', label: 'Ticket secured' },
+  { value: 'not_yet', label: 'Ticket not yet secured' },
+  { value: 'none', label: 'No ticket status' },
+]
+
+/** A value read back from storage: anything that is not a known filter means no filter. */
+export function parseTicketFilter(value: unknown): TicketFilter {
+  return TICKET_FILTERS.some((filter) => filter.value === value) ? value as TicketFilter : 'all'
+}
+
+export function matchesTicketFilter(show: Pick<Show, 'myTicket'>, filter: TicketFilter): boolean {
+  if (filter === 'all') return true
+  const status = show.myTicket?.status ?? null
+  return filter === 'none' ? status === null : status === filter
+}
+
+export function matchesMyRsvp(show: Pick<Show, 'myStatus'>, filter: string): boolean {
+  return filter === 'all' || (filter === 'none' ? !show.myStatus : show.myStatus === filter)
+}
+
+export function filterBySearch(shows: Show[], query: string): Show[] {
+  const q = normalizeSearchText(query)
+  if (!q) return shows
+  return shows.filter(show =>
+    [show.title, show.city, show.venue].some(field => normalizeSearchText(field).includes(q)) ||
+    show.show_artists?.some(a => normalizeSearchText(a.artist).includes(q)),
+  )
+}
+
+/** The next set of status chips: "all" excludes the others, and clearing the last chip goes back to "all". */
+export function toggleStatusFilter(current: ReadonlySet<string>, filter: string): Set<string> {
+  if (filter === 'all') return new Set(['all'])
+  const next = new Set(current)
+  next.delete('all')
+  if (next.has(filter)) {
+    next.delete(filter)
+    if (next.size === 0) return new Set(['all'])
+  } else {
+    next.add(filter)
+  }
+  return next
+}
+
+/** `null` clears the people chosen. */
+export function togglePersonFilter(current: ReadonlySet<string>, person: string | null): Set<string> {
+  if (person === null) return new Set()
+  const next = new Set(current)
+  if (!next.delete(person)) next.add(person)
+  return next
+}
+
+/** What the list puts back when the member returns to it with Back (FC-048, QA-011). */
+export interface ShowsListState {
+  tab: ShowListTab
+  upcomingSearch: string
+  pastSearch: string
+  myRsvp: string
+  /** Absent in a value saved before the ticket filter existed. */
+  ticket?: TicketFilter
+  upcomingSort: ShowListSort
+  pastSort: ShowListSort
+  status: string[]
+  people: string[]
+  expanded: string[]
+  pastPages: number
+  /** What the cards remember, such as which Compact rows are open. */
+  cards?: Record<string, unknown>
+  scrollY: number
+}
