@@ -44,6 +44,7 @@ import { showPresaleChecks } from './features/show-presales-database.mjs'
 import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
 import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
 import { discordConfigurationAuditChecks, eventBotOffChecks } from './features/discord-configuration-audit-database.mjs'
+import { eventCompanionChecks } from './features/event-companion-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -137,7 +138,7 @@ await db.exec(`
 ok('adding an artist writes no follow row (the auto-follow trigger is retired with the follow list)', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 0)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 37)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 45)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -2720,6 +2721,13 @@ await nameSharing.exec(STUBS)
 for (const file of files) await nameSharing.exec(readFileSync(join(dir, file), 'utf8'))
 await attendanceNameSharingChecks(nameSharing, ok)
 await nameSharing.close()
+
+console.log('Event companion: timetable, day-of information, planned sets and readiness checklist (FT-0171 to FT-0174)')
+const eventCompanion = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await eventCompanion.exec(STUBS)
+for (const file of files) await eventCompanion.exec(readFileSync(join(dir, file), 'utf8'))
+await eventCompanionChecks(eventCompanion, ok)
+await eventCompanion.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
