@@ -40,6 +40,7 @@ import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/memb
 import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { historicalAssociationChecks } from './features/historical-association-database.mjs'
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
+import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -2004,10 +2005,10 @@ await as('anon', null, async () => {
   await expectError('anonymous callers cannot save a preference', 'select public.set_my_expense_visibility(true)', /permission denied/)
 })
 ok('service_role is granted nothing on the preferences', (await q(`select count(*)::int c from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'service_role'`))[0].c === 0)
-ok('authenticated holds exactly SELECT on the table, INSERT on (user_id, show_expenses_by_default) and UPDATE on show_expenses_by_default',
+ok('authenticated holds exactly SELECT on the table, INSERT on (user_id, show_expenses_by_default, share_attendance_names) and UPDATE on (show_expenses_by_default, share_attendance_names)',
   JSON.stringify(await q(`select privilege_type p from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'authenticated' order by 1`)) === '[{"p":"SELECT"}]' &&
   JSON.stringify(await q(`select column_name c, privilege_type p from information_schema.column_privileges where table_name = 'member_preferences' and grantee = 'authenticated' and privilege_type <> 'SELECT' order by 1, 2`)) ===
-    '[{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
+    '[{"c":"share_attendance_names","p":"INSERT"},{"c":"share_attendance_names","p":"UPDATE"},{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
 ok('set_my_expense_visibility is SECURITY INVOKER with an empty search_path, executable by authenticated only',
   JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
     has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.set_my_expense_visibility(boolean)'::regprocedure`)) === '[{"d":false,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
@@ -2672,6 +2673,13 @@ await consolidation.exec(STUBS)
 for (const file of files) await consolidation.exec(readFileSync(join(dir, file), 'utf8'))
 await accountConsolidationChecks(consolidation, ok)
 await consolidation.close()
+
+console.log('Attendance-name sharing preference (FT-0305)')
+const nameSharing = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await nameSharing.exec(STUBS)
+for (const file of files) await nameSharing.exec(readFileSync(join(dir, file), 'utf8'))
+await attendanceNameSharingChecks(nameSharing, ok)
+await nameSharing.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
