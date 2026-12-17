@@ -42,15 +42,16 @@ export interface CompanionHeadline {
 }
 
 /**
- * What the status line says. Before the window it names the day; on the day it counts down to the doors or the start
- * (whichever comes next); once the show has started it names what is on, or what is next, when a timetable says so.
+ * What the status line says, or null before the window opens (the page already names the day and time, so a status line
+ * would only repeat it). On the day it counts down to the doors or the start (whichever comes next); once the show has
+ * started it names what is on, or what is next, when a timetable says so.
  */
-export function companionHeadline(start: string, window: CompanionWindow, schedule: readonly ScheduleItem[], now: Date = new Date()): CompanionHeadline {
+export function companionHeadline(start: string, window: CompanionWindow, schedule: readonly ScheduleItem[], now: Date = new Date()): CompanionHeadline | null {
   const phase = companionPhase(start, window, now)
   const at = now.getTime()
   if (phase === 'ended') return { text: 'This show is over. Thanks for going.', tone: 'ended' }
   const doors = schedule.find((item) => item.kind === 'doors')
-  if (phase === 'upcoming') return { text: `${dayWord(start, now)} at ${clockOf(start)}`, tone: 'neutral' }
+  if (phase === 'upcoming') return null
   if (phase === 'today') {
     const doorsAt = doors ? Date.parse(doors.starts_at) : null
     if (doorsAt !== null && doorsAt > at) return { text: `Doors open ${untilText(doorsAt - at)}`, tone: 'neutral' }

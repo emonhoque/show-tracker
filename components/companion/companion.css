@@ -65,12 +65,17 @@
 }
 .companion-slot:first-child { border-top: 0; padding-top: 2px; }
 .companion-slot-time {
+  display: grid;
+  align-content: start;
   padding-top: 1px;
   font-size: 0.875rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--muted-foreground);
 }
+/* The end sits under the start ("to 4:22 AM"), so a range never wraps mid-time. */
+.companion-slot-until { font-size: 0.75rem; font-weight: 500; }
 .companion-slot-body { display: grid; gap: 2px; min-width: 0; }
 .companion-slot-name {
   display: flex;
@@ -91,7 +96,7 @@
 /* Narrow phones: the time sits above the act so long names keep their width. */
 @media (max-width: 419.98px) {
   .companion-slot { grid-template-columns: minmax(0, 1fr) auto; }
-  .companion-slot-time { grid-column: 1 / -1; padding-top: 0; }
+  .companion-slot-time { grid-column: 1 / -1; display: flex; gap: 6px; align-items: baseline; padding-top: 0; }
 }
 
 .companion-checklist { display: grid; gap: 2px; }

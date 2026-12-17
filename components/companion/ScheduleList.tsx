@@ -3,7 +3,7 @@
 import { Check, DoorOpen, Plus, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { nowAndNext, overlapsOf, spanOf, type ScheduleItem } from '@/lib/companion/schedule'
+import { clockOf, nowAndNext, overlapsOf, type ScheduleItem } from '@/lib/companion/schedule'
 import type { MemberIdentity } from '@/lib/types'
 
 /*
@@ -58,7 +58,10 @@ export function ScheduleList({ items, context = items, now, planning, labelledBy
         const clash = overlaps.get(item.id)
         return (
           <li key={item.id} className="companion-slot" data-state={isNow ? 'now' : isNext ? 'next' : over ? 'past' : undefined} data-kind={item.kind}>
-            <span className="companion-slot-time">{spanOf(item)}</span>
+            <span className="companion-slot-time">
+              <span>{clockOf(item.starts_at)}</span>
+              {item.ends_at && <span className="companion-slot-until">to {clockOf(item.ends_at)}</span>}
+            </span>
             <div className="companion-slot-body">
               <p className="companion-slot-name">
                 {item.kind === 'doors' && <DoorOpen aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}

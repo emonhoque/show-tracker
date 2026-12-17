@@ -105,14 +105,6 @@ export function stageChanges<T extends Pick<ScheduleItem, 'id' | 'kind' | 'stage
 /** "8:30 PM" in the show time zone. */
 export const clockOf = (value: string) => formatInTimeZone(value, SHOW_TIME_ZONE, 'h:mm a')
 
-/** "8:30 – 9:45 PM", or the start alone. */
-export function spanOf(item: Pick<ScheduleItem, 'starts_at' | 'ends_at'>): string {
-  if (!item.ends_at) return clockOf(item.starts_at)
-  const sameHalf = formatInTimeZone(item.starts_at, SHOW_TIME_ZONE, 'a') === formatInTimeZone(item.ends_at, SHOW_TIME_ZONE, 'a')
-  const start = formatInTimeZone(item.starts_at, SHOW_TIME_ZONE, sameHalf ? 'h:mm' : 'h:mm a')
-  return `${start} – ${clockOf(item.ends_at)}`
-}
-
 // ---- Editor ------------------------------------------------------------------------------------------------------------
 
 /** The calendar days an entry may be on, as the editor offers them: the day before the show, its day and the next day. */
