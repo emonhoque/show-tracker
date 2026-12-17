@@ -5,6 +5,7 @@
 // and compact year-grouped past history.
 
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Layers, ListPlus, Pencil, Plus, Route, Tent, Trash2 } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
@@ -14,7 +15,7 @@ import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { HistoryFilter, plural, ShowHistory, useMineFilter } from '@/components/detail/ShowHistory'
 import { EntityLoading, I_WENT } from '@/components/EntityPage'
-import { ActionButton } from '@/components/ui/button'
+import { ActionButton, Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FigureGroup } from '@/components/ui/figure-group'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
@@ -28,6 +29,7 @@ import { ShowCard } from '@/components/ShowCard'
 import { ShowLineup } from '@/components/ShowLineup'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
+import { festivalCompanionPath, offersCompanionLink } from '@/lib/companion/navigation'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
@@ -318,6 +320,13 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
             </>
           )}
         />
+
+        {series.type === 'festival' && mounted && orderedShows.some((show) => offersCompanionLink(show.date_time)) && (
+          // Festival Mode (FT-0174): the day-by-day schedule, plans and checklist, offered until the last day is over.
+          <div className="flex">
+            <Button asChild variant="outline"><Link href={festivalCompanionPath(series)}><Tent aria-hidden="true" />Open Festival Mode</Link></Button>
+          </div>
+        )}
 
         {orderedShows.length === 0 ? (
           <EmptyState icon={Layers} title="No shows yet"

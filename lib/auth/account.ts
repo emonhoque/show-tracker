@@ -4,6 +4,8 @@ import { fetchProfile } from '@/lib/dashboard/queries'
 import { readIntroductionStatus, type IntroductionStatus } from '@/lib/introduction'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { readCompanionNav } from '@/lib/companion/read.server'
+import type { CompanionNavEvent } from '@/lib/companion/navigation'
 
 export interface AccountIdentity {
   displayName: string | null
@@ -14,6 +16,10 @@ export interface AccountShell {
   member: AccountIdentity | null
   /** The one-time introduction (MAINT-16); null without a session. */
   introduction: IntroductionStatus | null
+  /** Companions whose window is open or opens within a day (FT-0172, FT-0174); empty without a session. */
+  companion: CompanionNavEvent[]
+  /** When the shell was read (epoch ms): the server's clock for the first, hydration-safe companion decision. */
+  readAt: number
 }
 
 async function signedInMember(): Promise<{ supabase: SupabaseClient; userId: string } | null> {
@@ -39,19 +45,22 @@ export async function getAccountIdentity(): Promise<AccountIdentity | null> {
 }
 
 /**
- * Everything the application shell needs about the signed-in account, from one verified session: the identity above
- * and the one-time introduction status, read in parallel. Each read fails on its own (identity null, status unknown).
+ * Everything the application shell needs about the signed-in account, from one verified session: the identity above,
+ * the one-time introduction status and the companions for the conditional navigation entry, read in parallel. Each read
+ * fails on its own (identity null, status unknown, no companion).
  */
 export async function getAccountShell(): Promise<AccountShell> {
+  const readAt = Date.now()
   try {
     const session = await signedInMember()
-    if (!session) return { member: null, introduction: null }
-    const [member, introduction] = await Promise.all([
+    if (!session) return { member: null, introduction: null, companion: [], readAt }
+    const [member, introduction, companion] = await Promise.all([
       fetchProfile(session.supabase, session.userId).catch(() => null),
       readIntroductionStatus(session.supabase, session.userId),
+      readCompanionNav(session.supabase, session.userId, new Date(readAt)),
     ])
-    return { member, introduction }
+    return { member, introduction, companion, readAt }
   } catch {
-    return { member: null, introduction: null }
+    return { member: null, introduction: null, companion: [], readAt }
   }
 }

@@ -23,6 +23,8 @@ registerHooks({
       '@/lib/supabase/server': `export const getAuthenticatedUser = async () => globalThis.introSession
         export const createSupabaseServerClient = async () => globalThis.introServerClient`,
       '@/lib/dashboard/queries': 'export const fetchProfile = async (...args) => globalThis.introFetchProfile(...args)',
+      // The companion read (FT-0171) is covered in tests/companion/; here it stands for a read with nothing open.
+      '@/lib/companion/read.server': 'export const readCompanionNav = async () => []',
       'next/navigation': `export const usePathname = () => globalThis.introPath ?? '/'
         export const useRouter = () => ({ push() {}, refresh() {}, replace() {} })
         export const useSearchParams = () => new URLSearchParams()`,
@@ -152,15 +154,21 @@ test('the status: no row or no claim is pending, a claim is consumed, any failur
 test('the shell: one verified session; identity and status fail independently; no session reads nothing', async () => {
   const shellClient = (claims, status) => ({ auth: { getClaims: async () => ({ data: claims ? { claims: { amr: [{ method: 'password', timestamp: 1 }], ...claims } } : null }) }, ...statusClient(status) })
   globalThis.introFetchProfile = async () => ({ displayName: 'Sample Member', avatarUrl: null })
+  // The read time is the server clock the navigation's first companion decision uses; the rest is compared exactly.
+  const getShell = async () => {
+    const { readAt, ...rest } = await getAccountShell()
+    assert.ok(Number.isFinite(readAt) && Math.abs(Date.now() - readAt) < 60_000)
+    return rest
+  }
   globalThis.introServerClient = shellClient(null, { data: null, error: null })
-  assert.deepEqual(await getAccountShell(), { member: null, introduction: null })
+  assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [] })
   globalThis.introServerClient = shellClient({ sub: USER, is_anonymous: true }, { data: null, error: null })
-  assert.deepEqual(await getAccountShell(), { member: null, introduction: null })
+  assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [] })
   globalThis.introServerClient = shellClient({ sub: USER }, { data: null, error: null })
-  assert.deepEqual(await getAccountShell(), { member: { displayName: 'Sample Member', avatarUrl: null }, introduction: 'pending' })
+  assert.deepEqual(await getShell(), { member: { displayName: 'Sample Member', avatarUrl: null }, introduction: 'pending', companion: [] })
   globalThis.introFetchProfile = async () => { throw new Error('profile read failed') }
   globalThis.introServerClient = shellClient({ sub: USER }, { data: { introduction_claimed_at: '2026-12-08T12:00:00Z' }, error: null })
-  assert.deepEqual(await getAccountShell(), { member: null, introduction: 'consumed' })
+  assert.deepEqual(await getShell(), { member: null, introduction: 'consumed', companion: [] })
 })
 
 // ---- The browser claim ----------------------------------------------------------------------------------------------

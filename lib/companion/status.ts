@@ -1,0 +1,65 @@
+import { formatInTimeZone } from 'date-fns-tz'
+import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
+import { companionPhase, type CompanionWindow } from '@/lib/companion/lifecycle'
+import { clockOf, nowAndNext, type ScheduleItem } from '@/lib/companion/schedule'
+
+/*
+ * The words at the top of a companion (FT-0172): when the show is, relative to today, and what is happening now. Pure, so
+ * the same clock gives the same words on the server, in tests and in the browser.
+ */
+
+const MINUTE = 60_000
+
+/** "in 2 h 15 min", "in 45 min", "in under a minute". */
+export function untilText(ms: number): string {
+  if (ms < MINUTE) return 'in under a minute'
+  const minutes = Math.round(ms / MINUTE)
+  if (minutes < 60) return `in ${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (hours >= 24) {
+    const days = Math.round(hours / 24)
+    return `in ${days} ${days === 1 ? 'day' : 'days'}`
+  }
+  return rest ? `in ${hours} h ${rest} min` : `in ${hours} h`
+}
+
+/** "Tonight", "Today", "Tomorrow", "Yesterday" or "Fri, Dec 18", in the show time zone. */
+export function dayWord(start: string, now: Date = new Date()): string {
+  const day = showDay(start)
+  const today = showDay(now)
+  const offset = (Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000
+  if (offset === 0) return Number(formatInTimeZone(start, SHOW_TIME_ZONE, 'H')) >= 17 ? 'Tonight' : 'Today'
+  if (offset === 1) return 'Tomorrow'
+  if (offset === -1) return 'Yesterday'
+  return formatInTimeZone(start, SHOW_TIME_ZONE, 'EEE, MMM d')
+}
+
+export interface CompanionHeadline {
+  /** One short sentence for the status line. */
+  text: string
+  tone: 'neutral' | 'live' | 'ended'
+}
+
+/**
+ * What the status line says. Before the window it names the day; on the day it counts down to the doors or the start
+ * (whichever comes next); once the show has started it names what is on, or what is next, when a timetable says so.
+ */
+export function companionHeadline(start: string, window: CompanionWindow, schedule: readonly ScheduleItem[], now: Date = new Date()): CompanionHeadline {
+  const phase = companionPhase(start, window, now)
+  const at = now.getTime()
+  if (phase === 'ended') return { text: 'This show is over. Thanks for going.', tone: 'ended' }
+  const doors = schedule.find((item) => item.kind === 'doors')
+  if (phase === 'upcoming') return { text: `${dayWord(start, now)} at ${clockOf(start)}`, tone: 'neutral' }
+  if (phase === 'today') {
+    const doorsAt = doors ? Date.parse(doors.starts_at) : null
+    if (doorsAt !== null && doorsAt > at) return { text: `Doors open ${untilText(doorsAt - at)}`, tone: 'neutral' }
+    if (doorsAt !== null) return { text: `Doors are open. The show starts ${untilText(Date.parse(start) - at)}.`, tone: 'live' }
+    return { text: `Starts ${untilText(Date.parse(start) - at)}`, tone: 'neutral' }
+  }
+  const { current, next } = nowAndNext([...schedule], now)
+  const where = (item: ScheduleItem) => (item.stage ? ` (${item.stage})` : '')
+  if (current.length) return { text: `On now: ${current.map((item) => `${item.label}${where(item)}`).join(', ')}`, tone: 'live' }
+  if (next.length) return { text: `Next: ${next.map((item) => `${item.label}${where(item)}`).join(', ')} at ${clockOf(next[0].starts_at)}`, tone: 'live' }
+  return { text: 'The show is on.', tone: 'live' }
+}

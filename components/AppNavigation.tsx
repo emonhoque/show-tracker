@@ -2,28 +2,55 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { CalendarDays, House, Music, User } from 'lucide-react'
+import { CalendarDays, House, MicVocal, Music, Sparkles, Tent, User, type LucideIcon } from 'lucide-react'
 import { AccountMenu } from '@/components/AccountMenu'
+import { isCompanionPath, useCompanionNav, type CompanionEntry } from '@/components/companion/useCompanionNav'
 import { BrandMark } from '@/components/BrandMark'
 import { GlobalSearchButton, GlobalSearchProvider } from '@/components/GlobalSearch'
 import type { AccountIdentity } from '@/lib/auth/account'
+import type { CompanionNavEvent } from '@/lib/companion/navigation'
 import { isLegalPath, isUiKitPath } from '@/lib/supabase/public-paths'
 import { DEMO_REPOSITORY_URL, DEMO_UI } from '@/lib/demo/presentation'
 import { cn } from '@/lib/utils'
 
-const destinations = [
+type Destination = { href: string; label: string; icon: LucideIcon; companion?: boolean }
+
+const destinations: readonly Destination[] = [
   { href: '/', label: 'Home', icon: House },
   { href: '/shows', label: 'Shows', icon: CalendarDays },
   { href: '/music', label: 'Music', icon: Music },
   { href: '/profile', label: 'Profile', icon: User },
-] as const
+]
 
-export function AppNavigation({ member, copyrightYear, children }: {
+const companionIcons: Record<CompanionEntry['kind'], LucideIcon> = { show: MicVocal, festival: Tent, several: Sparkles }
+
+/**
+ * The four permanent destinations, and the conditional companion entry (FT-0172, FT-0174) as a fifth while a show or festival
+ * the member plans to attend is on (DEC-624). It sits before Profile and never adds a second tab.
+ */
+function destinationsWith(entry: CompanionEntry | null): readonly Destination[] {
+  if (!entry) return destinations
+  return [...destinations.slice(0, 3), { href: entry.href, label: entry.label, icon: companionIcons[entry.kind], companion: true }, destinations[3]]
+}
+
+function activeState(pathname: string, destination: Destination) {
+  const onCompanion = isCompanionPath(pathname)
+  if (destination.companion) return { isCurrent: pathname === destination.href, isActive: onCompanion }
+  const isCurrent = pathname === destination.href
+  // A show's or festival's companion page belongs to the companion entry, not to Shows.
+  const isActive = isCurrent || (!onCompanion && destination.href !== '/' && pathname.startsWith(`${destination.href}/`))
+  return { isCurrent, isActive }
+}
+
+export function AppNavigation({ member, companion = [], renderedAt = 0, copyrightYear, children }: {
   member: AccountIdentity | null
+  companion?: CompanionNavEvent[]
+  renderedAt?: number
   copyrightYear: number
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  const entry = useCompanionNav(companion, renderedAt, member !== null)
   if (pathname === '/auth' || pathname.startsWith('/auth/')) return children
   if (isUiKitPath(pathname)) return children
   // The privacy policy and terms of service are public pages with their own frame (app/(legal)/layout.tsx).
@@ -39,7 +66,7 @@ export function AppNavigation({ member, copyrightYear, children }: {
         >
           Skip to content
         </a>
-        <GlobalHeader pathname={pathname} member={member} />
+        <GlobalHeader pathname={pathname} member={member} entry={entry} />
         <div className="min-w-0 flex-1">{children}</div>
         <footer className="shrink-0 border-t border-border px-4 py-3 text-center text-xs/4 text-muted-foreground">
           <p className="font-semibold">Show Tracker</p>
@@ -49,13 +76,13 @@ export function AppNavigation({ member, copyrightYear, children }: {
             <p>EDM Adoption Clinic · {copyrightYear}</p>
           )}
         </footer>
-        <MobileNavigation pathname={pathname} />
+        <MobileNavigation pathname={pathname} entry={entry} />
       </div>
     </GlobalSearchProvider>
   )
 }
 
-function GlobalHeader({ pathname, member }: { pathname: string; member: AccountIdentity | null }) {
+function GlobalHeader({ pathname, member, entry = null }: { pathname: string; member: AccountIdentity | null; entry?: CompanionEntry | null }) {
   return (
     <header
       data-slot="app-navigation"
@@ -80,12 +107,12 @@ function GlobalHeader({ pathname, member }: { pathname: string; member: AccountI
           )}
         </div>
         <nav aria-label="Primary" className="mx-auto hidden items-center gap-1 lg:flex">
-          {destinations.map(({ href, label, icon: Icon }) => {
-            const isCurrent = pathname === href
-            const isActive = isCurrent || (href !== '/' && pathname.startsWith(`${href}/`))
+          {destinationsWith(entry).map((destination) => {
+            const { href, label, icon: Icon } = destination
+            const { isCurrent, isActive } = activeState(pathname, destination)
             return (
               <Link
-                key={href}
+                key={destination.companion ? 'companion' : href}
                 href={href}
                 aria-current={isCurrent ? 'page' : isActive ? 'location' : undefined}
                 className={cn(
@@ -115,19 +142,19 @@ function GlobalHeader({ pathname, member }: { pathname: string; member: AccountI
   )
 }
 
-function MobileNavigation({ pathname }: { pathname: string }) {
+function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?: CompanionEntry | null }) {
   return (
     <nav
       aria-label="Primary"
       data-slot="app-navigation"
       className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-card pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] lg:hidden"
     >
-      {destinations.map(({ href, label, icon: Icon }) => {
-        const isCurrent = pathname === href
-        const isActive = isCurrent || (href !== '/' && pathname.startsWith(`${href}/`))
+      {destinationsWith(entry).map((destination) => {
+        const { href, label, icon: Icon } = destination
+        const { isCurrent, isActive } = activeState(pathname, destination)
         return (
           <Link
-            key={href}
+            key={destination.companion ? 'companion' : href}
             href={href}
             aria-current={isCurrent ? 'page' : isActive ? 'location' : undefined}
             className={cn(
@@ -145,11 +172,11 @@ function MobileNavigation({ pathname }: { pathname: string }) {
 }
 
 /** The primary shell bars: pinned top bar at every width and bottom destinations below 1024px. The UI Kit theme workshop renders it too. */
-export function PrimaryNavigation({ pathname, member }: { pathname: string; member: AccountIdentity | null }) {
+export function PrimaryNavigation({ pathname, member, entry = null }: { pathname: string; member: AccountIdentity | null; entry?: CompanionEntry | null }) {
   return (
     <>
-      <GlobalHeader pathname={pathname} member={member} />
-      <MobileNavigation pathname={pathname} />
+      <GlobalHeader pathname={pathname} member={member} entry={entry} />
+      <MobileNavigation pathname={pathname} entry={entry} />
     </>
   )
 }
