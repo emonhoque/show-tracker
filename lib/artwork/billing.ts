@@ -3,7 +3,7 @@
 import type { ArtworkFormat } from './formats'
 import type { ArtworkInput } from './input'
 import {
-  drawBlock, drawFlow, fitBlock, fitFlow, setType, titleAddsNothing, titleRemainder, writeBrand, type Block, type Flow, type Pen,
+  drawBlock, drawFlow, fitAttendees, fitBlock, fitFlow, setType, titleAddsNothing, titleRemainder, writeBrand, type Block, type Flow, type Pen,
 } from './text'
 
 /** `on` is the text color on the `hi` band. Every text pair is 4.5:1 or better. */
@@ -85,7 +85,10 @@ export function drawBilling(pen: Pen, input: ArtworkInput, format: ArtworkFormat
     y = drawBlock(pen, title, centre, y, way.lo, 'center') + (square ? 14 : 24)
   }
 
-  const room = bandTop - y - (square ? 18 : 32)
+  // The optional line of who is going or went sits last, under the local support, in space set aside before the rest is fitted.
+  const goingFlow = fitAttendees(pen, input.attendees, width, 28)
+  const goingHeight = goingFlow.rows.length ? goingFlow.height + 18 : 0
+  const room = bandTop - y - (square ? 18 : 32) - goingHeight
   const others = support.length + local.length
   const row = 28 * 1.32
   // A short undercard is kept whole: the headliners give up size for it. A long one is counted off instead.
@@ -145,5 +148,6 @@ export function drawBilling(pen: Pen, input: ArtworkInput, format: ArtworkFormat
     y = drawBlock(pen, block, centre, y, i % 2 ? way.hi : way.lo, 'center') + STACK_GAP
   })
   if (supportFlow.height) y = drawFlow(pen, supportFlow, centre, y + 14, { text: way.lo, dot: way.hi }, 'center')
-  if (localFlow.height) drawFlow(pen, localFlow, centre, y + 18, { text: way.hi, dot: way.lo, lead: way.lo }, 'center')
+  if (localFlow.height) y = drawFlow(pen, localFlow, centre, y + 18, { text: way.hi, dot: way.lo, lead: way.lo }, 'center')
+  if (goingFlow.rows.length) drawFlow(pen, goingFlow, centre, y + 18, { text: way.lo, dot: way.hi, lead: way.hi }, 'center')
 }

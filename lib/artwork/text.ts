@@ -275,6 +275,16 @@ export function fitFlow(pen: Pen, names: string[], options: FlowOptions): Flow {
   return result(at([{ text: `+${names.length} ${noun}` }], min), min, names.length)
 }
 
+/**
+ * The optional line naming who is going or went (FT-0305): a label, then the names, then "+N more" when more members share
+ * their name. Set at one fixed size and never left out, so a layout can reserve its exact height before it fits anything else.
+ * An empty flow (no height) when there are no names.
+ */
+export function fitAttendees(pen: Pen, attendees: { label: string; names: string[]; more: number } | null, width: number, size: number): Flow {
+  const names = attendees ? [...attendees.names, ...(attendees.more ? [`+${attendees.more} more`] : [])] : []
+  return fitFlow(pen, names, { width, weight: 400, max: size, min: size, lead: attendees?.label, keepAll: true, maxHeight: Infinity })
+}
+
 /** Draws a flow and returns its bottom edge. `x` is the left edge, or the centre when centred. */
 export function drawFlow(pen: Pen, flow: Flow, x: number, top: number,
   colors: { text: string; dot: string; lead?: string; strong?: string }, align: Align = 'left') {
