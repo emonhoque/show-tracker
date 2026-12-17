@@ -122,8 +122,7 @@ const collectAcl = (setup = '') => JSON.parse(psql(`begin;\n${setup};\n${ACL_SQL
 
 const ALLOW = new Set()
 const allow = (k, o, g, privs, into = ALLOW) => into.add(`${k} ${o} ${g} ${[...privs].sort().join('')}`)
-const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follows', 'discord_release_posts', 'merch_item_images', 'merch_items',
-  'presale_guild_settings', 'presale_reminder_subscribers', 'presale_reminders', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
+const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'merch_item_images', 'merch_items', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
 for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', t === 'user_badges' ? 'r' : 'arwd')
 allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inputs; no writes (MAINT-09.3a)
@@ -132,8 +131,10 @@ allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inpu
 for (const t of ['discord_rsvps', 'discord_user_mapping']) allow('rel', 'public.' + t, 'service_role', 'r')
 // WP-02 (MIG-053): the decision record is insert-only for the server (public.create_artist_with_decision); nobody reads it directly.
 allow('rel', 'public.artist_identity_decisions', 'service_role', 'a')
-// FT-0306 (bot contract 5): the job queue is read by the bot service and changed only through the claim and finish functions.
+// Bot service contract 4: the show job queue and the release history are read by the bot service and changed only through the claim
+// and finish functions. Follows, the old reminder tables and the presale and configuration tables are granted to no API role.
 allow('rel', 'public.show_announcement_jobs', 'service_role', 'r')
+allow('rel', 'public.discord_release_posts', 'service_role', 'r')
 // MAINT-12 (MIG-040): the evaluator reads venue city and group type, nothing else of either table.
 for (const c of ['id', 'city']) allow('col', `public.venues.${c}`, 'service_role', 'r')
 for (const c of ['id', 'type']) allow('col', `public.show_series.${c}`, 'service_role', 'r')
@@ -214,9 +215,20 @@ const ROUTINES = {
     'public.admin_member_removal_preview(uuid)', 'public.admin_remove_member(uuid, text, text)',
     // MIG-063: the administrator's historical association and release. Each is SECURITY DEFINER and checks private.is_admin() inside.
     'public.admin_history_association_preview(uuid, uuid[])', 'public.admin_associate_history(uuid, uuid[], text, text)',
-    'public.admin_member_history(uuid)', 'public.admin_release_history(uuid, uuid, text)'],
+    'public.admin_member_history(uuid)', 'public.admin_release_history(uuid, uuid, text)',
+    // FT-0314: presales. The only access a member has to the presale tables; each is SECURITY DEFINER, requires a member and lets only the creator or an administrator change a presale.
+    'public.save_show_presale(uuid, uuid, text, timestamp with time zone, text, text, text, text)', 'public.cancel_show_presale(uuid)', 'public.list_show_presales(uuid)',
+    // Discord configuration and delivery history. Each is SECURITY DEFINER and refuses anyone but an administrator.
+    'public.admin_discord_settings()', 'public.admin_set_discord_server(text, text)', 'public.admin_set_discord_destination(text, text, text, date)',
+    'public.admin_discord_deliveries(text, text, integer)'],
   service_role: ['public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
-    'public.claim_presale_announcements(integer)', 'public.finish_presale_announcement(uuid, text, text, text)', 'public.claim_show_announcement_jobs(integer)', 'public.finish_show_announcement_job(uuid, text, text, text)', 'private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
+    // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
+    'public.claim_presale_deliveries(integer)', 'public.finish_presale_delivery(uuid, text, text, text)', 'public.bot_list_presales(text, integer)',
+    'public.bot_subscribe_presale(text, text, text)', 'public.bot_unsubscribe_presale(text, text, text)', 'public.bot_list_presale_subscribers(text, text)',
+    'public.bot_cancel_presale_reminder(text, integer, text, boolean)', 'public.claim_show_announcement_jobs(integer)', 'public.finish_show_announcement_job(uuid, text, text, text)',
+    'public.claim_release_announcements(integer)', 'public.finish_release_announcement(uuid, text, text, text)', 'public.bot_get_discord_settings()',
+    'public.bot_set_presale_settings(text, text, boolean, text, text, text)',
+    'public.bot_create_presale(text, text, text, timestamp with time zone, text, text)', 'public.bot_set_presale_code(text, integer, text, boolean, text)', 'private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)',
     // MAINT-15 (MIG-042): achieved-date corrections of held awards.
@@ -236,9 +248,7 @@ const ROUTINES = {
     'public.invitation_email_state(integer)', 'public.claim_invitation_email(uuid, timestamp with time zone, integer, integer)',
     'public.finish_invitation_email(bigint, text, text, text)', 'public.regenerate_invitation_link(uuid, text, integer)',
     // MIG-063: applying a new mapping to an address that is already verified.
-    'public.admin_apply_invitation_claims(uuid)',
-    // FT-0314: presales. The only access to show_presales and to the bot's reminder row; each is SECURITY DEFINER, requires a member and lets only the creator or an administrator change a presale.
-    'public.save_show_presale(uuid, uuid, text, timestamp with time zone, text, text, text, text)', 'public.cancel_show_presale(uuid)', 'public.list_show_presales(uuid)'],
+    'public.admin_apply_invitation_claims(uuid)',],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')

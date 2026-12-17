@@ -40,6 +40,8 @@ import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/memb
 import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { historicalAssociationChecks } from './features/historical-association-database.mjs'
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
+import { showPresaleChecks } from './features/show-presales-database.mjs'
+import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
 import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
@@ -131,7 +133,7 @@ await db.exec(`
   insert into public.secret_badge_definitions (key, spotify_id, name, description)
     values ('secret_one', 'sp-secret', 'Secret', 'Hidden');
 `)
-ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
+ok('adding an artist writes no follow row (the auto-follow trigger is retired with the follow list)', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 0)
 
 console.log('Schema and security invariants')
 ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 37)
@@ -320,9 +322,10 @@ await as('service_role', null, async () => {
   ok('service_role still reads every badge row (B-22)', (await q('select count(*)::int c from user_badges'))[0].c === 4)
   ok('service_role reads secret badges', (await q('select count(*)::int c from secret_badge_definitions'))[0].c === 1)
   await q("insert into artists (artist_name, spotify_id) values ('Guard Test Artist', 'guardtest000000000000x')")
-  const f = await q("select guild_id, channel_id from discord_artist_follows df join artists a on a.id = df.artist_id where a.spotify_id = 'guardtest000000000000x'")
-  ok('artist insert auto-follow has NULL guild/channel (no production IDs)', f.length === 1 && f[0].guild_id === null && f[0].channel_id === null)
+  await expectError('the service role can no longer read the retired follow list', 'select 1 from discord_artist_follows', /permission denied/)
 })
+
+ok('an artist added by the server gets no follow row either', (await q("select count(*)::int c from discord_artist_follows df join artists a on a.id = df.artist_id where a.spotify_id = 'guardtest000000000000x'"))[0].c === 0)
 
 console.log('Profile editing and preferences')
 const beforeRename = await ownedRecords(ALEX)
@@ -2673,6 +2676,28 @@ await consolidation.exec(STUBS)
 for (const file of files) await consolidation.exec(readFileSync(join(dir, file), 'utf8'))
 await accountConsolidationChecks(consolidation, ok)
 await consolidation.close()
+
+console.log('Presales entered in Show Tracker and the bot reminders they keep (FT-0314)')
+const showPresales = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showPresales.exec(STUBS)
+for (const file of files) await showPresales.exec(readFileSync(join(dir, file), 'utf8'))
+await showPresaleChecks(showPresales, ok)
+await showPresales.close()
+
+console.log('Bot service contract version 4: shows, presales, releases and Discord configuration (FT-0314, FT-0306)')
+const botContract = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await botContract.exec(STUBS)
+for (const file of files) await botContract.exec(readFileSync(join(dir, file), 'utf8'))
+await botContractChecks(botContract, ok)
+await botContract.close()
+
+// Contract 4.7 and section 9 on a database that holds what the old bots left: reminders, follows and announced releases.
+const V21 = '20261217140000'
+const botMigration = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await botMigration.exec(STUBS)
+for (const file of files.filter((name) => name < V21)) await botMigration.exec(readFileSync(join(dir, file), 'utf8'))
+await botMigrationChecks(botMigration, ok, async () => { for (const file of files.filter((name) => name >= V21)) await botMigration.exec(readFileSync(join(dir, file), 'utf8')) })
+await botMigration.close()
 
 console.log('Attendance-name sharing preference (FT-0305)')
 const nameSharing = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

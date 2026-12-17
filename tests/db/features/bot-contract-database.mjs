@@ -1,548 +1,791 @@
+import { readFileSync } from 'node:fs'
 import { dbSession } from '../../helpers/database/db-session.mjs'
+import { configureDiscord, discordBot, GUILD, OTHER_GUILD, ROLE, SHOWS_CHANNEL } from '../../helpers/database/bot-service.mjs'
 import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
-// docs/operations/BOT-SERVICE-CONTRACT.md (version 3) sections 4 and 5, executed as the bot service would run them: as service_role,
-// through the functions of 5.5 with named arguments (the shape a Data API RPC call takes) and, for the deployed presale bot, with its
-// direct table statements, against the real migration chain. The regressions of section 8 are marked R1 to R12. Synthetic data only.
-// PGlite is one session: two connections racing a claim (for update skip locked, an edit during a claim) cannot be shown here. R7 runs
-// the two orders one after the other and shows that each sees the other's committed result; the race with real connections belongs to
-// the bot repository's integration run against a throwaway database built from this chain. current_user inside `set role service_role`
-// is service_role, as under PostgREST (checked below). The grants of the real API roles are also checked by `npm run test:auth`.
+// docs/operations/BOT-SERVICE-CONTRACT.md (version 4) section 8, executed against the real migration chain as the bot service and
+// the application run it: as service_role through the named-argument calls of the Data API, as authenticated and as anon. The
+// numbers in the step titles are the contract's verification items; item 5 is in show-presales-database.mjs. PGlite is one
+// session: two connections racing a claim (for update skip locked, the advisory locks) cannot be shown here, so the races are run
+// in both orders one after the other. The real roles are also checked by `npm run test:auth`. Synthetic data only.
 
 const ADA = 'f3060000-0000-4000-8000-0000000000ad' // administrator
 const BEN = 'f3060000-0000-4000-8000-000000000001'
 const CAL = 'f3060000-0000-4000-8000-000000000002'
 const MISSING = 'f3060000-0000-4000-8000-0000000000ff'
-const GUILD = '523456789012345678'
-const CHANNEL = '623456789012345678'
-const SHOW_GUILD = '723456789012345678'
-const SHOW_CHANNEL = '823456789012345678'
-const SHOW_CHANNEL_2 = '923456789012345678'
+const PRESALE_CHANNEL = '423456789012345678'
+const RELEASE_CHANNEL = '523456789012345678'
+const USER = '611111111111111111'
+const CREATOR = '622222222222222222'
 const PEOPLE = [{ id: ADA, email: 'ft306-0@example.test', name: 'Ada Admin' }, { id: BEN, email: 'ft306-1@example.test', name: 'Ben Brown' }, { id: CAL, email: 'ft306-2@example.test', name: 'Cal Cole' }]
 const DAY = 86400000
-const BOT_FUNCTIONS = ['claim_presale_announcements', 'finish_presale_announcement', 'claim_show_announcement_jobs', 'finish_show_announcement_job', 'show_announcement_payload', 'recover_stale_announcement_claims']
+const TABLES = ['public.presales', 'public.presale_deliveries', 'public.presale_subscribers', 'public.show_announcement_jobs', 'public.discord_release_posts',
+  'public.presale_reminders', 'public.presale_reminder_subscribers', 'public.presale_guild_settings', 'public.discord_artist_follows',
+  'private.discord_server', 'private.discord_destinations', 'private.discord_activity']
+const BOT_FUNCTIONS = ['claim_presale_deliveries', 'finish_presale_delivery', 'bot_list_presales', 'bot_subscribe_presale', 'bot_unsubscribe_presale',
+  'bot_list_presale_subscribers', 'bot_cancel_presale_reminder', 'bot_create_presale', 'bot_set_presale_code', 'claim_show_announcement_jobs', 'show_announcement_payload', 'finish_show_announcement_job',
+  'claim_release_announcements', 'finish_release_announcement', 'recover_stale_announcement_claims', 'bot_get_discord_settings', 'bot_set_presale_settings']
+const ADMIN_FUNCTIONS = ['admin_discord_settings', 'admin_set_discord_server', 'admin_set_discord_destination', 'admin_discord_deliveries']
+
+function harness(db, ok) {
+  const session = dbSession(db)
+  const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, e.stack ?? e.message) } }
+  return { ...session, step, bot: discordBot(db) }
+}
 
 export async function botContractChecks(db, ok) {
-  const { q, one, member, as, failure } = dbSession(db)
-  const step = async (title, fn) => { try { const r = await fn(); ok(title, r === true, r === true ? undefined : `step did not return true: ${JSON.stringify(r) ?? String(r)}`) } catch (e) { await db.exec('rollback').catch(() => {}); ok(title, false, e.stack ?? e.message) } }
-  const bot = (fn) => as('service_role', null, fn)
-  const denied = (e) => /permission denied/.test(e?.message ?? '')
+  const { q, one, member, as, failure, step, bot } = harness(db, ok)
   await seedMembers(db, PEOPLE, [ADA])
   const iso = (days, minutes = 0) => new Date(Date.now() + days * DAY + minutes * 60000).toISOString()
-  const hasSummary = (await one(`select to_regclass('public.show_attendance_public_summary') is not null v`)).v
-  const hasOptOut = (await one(`select exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'member_preferences' and column_name = 'share_attendance_names') v`)).v
-  let standIn = false
-  if (!hasSummary) {
-    // The attendance projection comes with the attendance-name migration (FT-0305). Where it is not in the chain, a stand-in with the
-    // contract's shape lets the payload function run; the opt-out half of R8 needs the real column.
-    standIn = true
-    await db.exec(`create view public.show_attendance_public_summary as
-      select r.show_id, count(*)::integer as going_count, coalesce(array_agg(p.display_name order by r.updated_at, r.id), '{}'::text[]) as shared_names
-        from public.rsvps r join public.profiles p on p.id = r.user_id where r.status = 'going' group by r.show_id;
-      revoke all on public.show_attendance_public_summary from public, anon, authenticated, service_role;
-      grant select on public.show_attendance_public_summary to service_role`)
-  }
+  const code = (e) => e?.code ?? e?.message
+  const count = async (sql, params) => Number((await one(`select count(*) n from ${sql}`, params)).n)
+  const today = (await one(`select to_char((now() at time zone 'America/New_York')::date, 'YYYY-MM-DD') d`)).d
+  const nyDay = async (offset) => (await one(`select to_char($1::date + $2::int, 'YYYY-MM-DD') d`, [today, offset])).d
+  const noonNy = async (days) => (await one(`select (((now() at time zone 'America/New_York')::date + $1::int) + time '12:00') at time zone 'America/New_York' as at`, [days])).at.toISOString()
 
-  // The bot's calls, with named arguments.
-  const claimPresales = (limit = 50) => bot(() => q('select * from public.claim_presale_announcements(p_limit => $1)', [limit]))
-  const finishPresale = (id, outcome, message = null, error = null) => bot(() => one('select public.finish_presale_announcement(p_id => $1, p_outcome => $2, p_message_id => $3, p_error => $4) r', [id, outcome, message, error])).then((r) => r.r)
-  const claimJobs = (limit = 50) => bot(() => q('select * from public.claim_show_announcement_jobs(p_limit => $1)', [limit]))
-  const finishJob = (id, outcome, message = null, error = null) => bot(() => one('select public.finish_show_announcement_job(p_id => $1, p_outcome => $2, p_message_id => $3, p_error => $4) r', [id, outcome, message, error])).then((r) => r.r)
-  const recover = () => bot(() => one('select * from public.recover_stale_announcement_claims()'))
-  const payload = (id) => bot(() => q('select * from public.show_announcement_payload(p_job_id => $1)', [id]))
-
-  // ===================================================================================================================
-  // Section 4: presale announcements
-  // ===================================================================================================================
-  await db.query(`insert into public.presale_guild_settings (guild_id, role_id, configured_by, channel_id) values ($1, '923456789012345678', '123456789012345670', $2)`, [GUILD, CHANNEL])
-  const SHOW = (await one(`insert into public.shows (title, date_time, venue, time_local, city) values ('Contract Night', now() + interval '60 days', 'Hall', '20:00', 'City') returning id`)).id
-  const add = (user, over = {}) => member(user, () => one('select public.save_show_presale($1, $2, $3, $4, $5, $6, $7, $8) id', [
-    SHOW, over.presale ?? null, over.type ?? 'fan_club', over.starts ?? iso(20), over.zone ?? 'America/New_York', over.provider ?? 'Provider',
-    over.link === undefined ? null : over.link, over.code === undefined ? null : over.code])).then((r) => r.id)
-  const cancel = (user, id) => member(user, () => q('select public.cancel_show_presale($1)', [id]))
-  const rem = (presale) => one('select r.* from public.presale_reminders r join public.show_presales p on p.id = $1 and p.reminder_id = r.id', [presale])
-  const stateOf = async (presale) => (await rem(presale)).announcement_state
-  /** Claims all pending work and posts everything except `keep`, so a later step starts from an empty queue. */
-  const drain = async (keep = []) => { for (const r of await claimPresales()) if (!keep.includes(r.id)) await finishPresale(r.id, 'announced', '1000000000000000009') }
-
-  await step('the harness runs bot statements with current_user = service_role, as PostgREST does', async () =>
-    (await bot(() => one('select current_user u'))).u === 'service_role')
-
-  const p1 = await add(BEN, { provider: 'Contract One', code: 'CODE1', link: 'https://example.test/one' })
-  const r1 = await rem(p1)
-  await step('4.2/4.4: an app-created row is in the bot\'s shape, managed (announcement_state pending), in the one configured guild and channel, created_by the literal marker', async () =>
-    r1.announcement_state === 'pending' && r1.announcement_claimed_at === null && r1.announcement_message_id === null && r1.status === 'pending' && r1.created_by === 'show-tracker' &&
-    r1.guild_id === GUILD && r1.channel_id === CHANNEL && r1.role_id === '923456789012345678' && r1.presale_code === 'CODE1' && r1.description.length <= 200 && !/[<>@]/.test(r1.description))
-  await step('R11 (4.3, 5.5): claim_presale_announcements returns the contract\'s columns and previous_state, claims the row once, and a second claim finds nothing', async () => {
-    const first = await claimPresales()
-    const second = await claimPresales()
-    const columns = 'id,code,display_id,guild_id,channel_id,description,remind_at,event_at,timezone,role_id,presale_code,announcement_message_id,previous_state'
-    const row = await rem(p1)
-    return first.length === 1 && first[0].id === r1.id && first[0].previous_state === 'pending' && Object.keys(first[0]).join() === columns &&
-      row.announcement_state === 'claiming' && row.announcement_claimed_at !== null && second.length === 0
-  })
-  await step('R7 (4.3): while the announcement is claimed the application refuses to edit or cancel (presale_locked) and changes nothing', async () => {
-    const edit = await failure(() => add(BEN, { presale: p1, provider: 'Changed' }))
-    const stop = await failure(() => cancel(BEN, p1))
-    const r = await rem(p1)
-    return /presale_locked/.test(edit?.message) && /presale_locked/.test(stop?.message) && r.announcement_state === 'claiming' && !/Changed/.test(r.description)
-  })
-  await step('R11: finish codes its errors: 22023 for an unknown outcome, a bad message id or an announced post without one, P0002 for an unknown row, 55000 for a row that is not claiming', async () => {
-    const bad = await failure(() => finishPresale(r1.id, 'posted'))
-    const badId = await failure(() => finishPresale(r1.id, 'announced', 'not-an-id'))
-    const noId = await failure(() => finishPresale(r1.id, 'announced'))
-    const missing = await failure(() => finishPresale(MISSING, 'failed'))
-    const done = await finishPresale(r1.id, 'announced', '1111111111111111111')
-    const again = await failure(() => finishPresale(r1.id, 'failed'))
-    return bad?.code === '22023' && badId?.code === '22023' && noId?.code === '22023' && missing?.code === 'P0002' && done === 'announced' && again?.code === '55000' && (await stateOf(p1)) === 'announced'
-  })
-  await step('4.3: an edit of an announced presale is update_pending and moves the one row, keeping id, display id, message id and subscribers', async () => {
-    await bot(() => q(`insert into public.presale_reminder_subscribers (reminder_id, user_id) values ($1, '1000000000000000001')`, [r1.id]))
-    const newStart = iso(21)
-    await add(BEN, { presale: p1, provider: 'Contract One', starts: newStart, code: 'CODE2', link: null })
-    const r = await rem(p1)
-    return r.id === r1.id && r.announcement_state === 'update_pending' && r.announcement_message_id === '1111111111111111111' && r.presale_code === 'CODE2' &&
-      new Date(r.event_at).toISOString() === newStart && new Date(r.remind_at).getTime() === new Date(newStart).getTime() - 15 * 60000 && r.display_id === r1.display_id &&
-      Number((await one('select count(*) n from public.presale_reminder_subscribers where reminder_id = $1', [r1.id])).n) === 1
-  })
-  await step('R7 (4.3): edit then claim: the claim sees the latest data and says update_pending; the bot applies it', async () => {
-    await add(BEN, { presale: p1, provider: 'Contract One', starts: iso(21), code: 'LATEST', link: null })
-    const [c] = await claimPresales()
-    const done = await finishPresale(r1.id, 'announced')
-    return c.previous_state === 'update_pending' && c.presale_code === 'LATEST' && c.announcement_message_id === '1111111111111111111' && done === 'announced'
-  })
-  await step('4.3: cancelling an announced presale is cancel_pending and cancels the pending reminder; the bot is handed the retraction and no edit is possible after', async () => {
-    await cancel(BEN, p1)
-    const mid = await rem(p1)
-    const [c] = await claimPresales()
-    const done = await finishPresale(r1.id, 'cancelled')
-    const edit = await failure(() => add(BEN, { presale: p1, provider: 'Late' }))
-    return mid.announcement_state === 'cancel_pending' && mid.status === 'cancelled' && c.previous_state === 'cancel_pending' && done === 'cancelled' && /presale_locked/.test(edit?.message)
-  })
-  await step('4.3: cancelling a presale that was never announced leaves nothing for the bot to do', async () => {
-    const id = await add(CAL, { provider: 'Never Posted' })
-    await cancel(CAL, id)
-    const r = await rem(id)
-    return r.announcement_state === 'cancelled' && r.status === 'cancelled' && (await claimPresales()).length === 0
-  })
-  await step('R4 (4.3): a confirmed failure is failed and a timeout or crash is uncertain; neither is claimed again, and a missing message id alone requeues nothing', async () => {
-    const a = await add(CAL, { provider: 'Confirmed Failure', starts: iso(22) })
-    const b = await add(CAL, { provider: 'Uncertain Outcome', starts: iso(23) })
-    await claimPresales()
-    await finishPresale((await rem(a)).id, 'failed', null, 'Discord rejected the post')
-    await finishPresale((await rem(b)).id, 'uncertain', null, 'timeout after the request was sent')
-    const again = await claimPresales()
-    const rb = await rem(b)
-    return again.length === 0 && (await stateOf(a)) === 'failed' && rb.announcement_state === 'uncertain' && rb.announcement_message_id === null
-  })
-  await step('R5 (4.3): editing a failed announcement retries it (pending with no message id, update_pending with one); editing or cancelling an uncertain one saves the data and requeues nothing', async () => {
-    const noMessage = await add(CAL, { provider: 'Failed No Message', starts: iso(24) })
-    const withMessage = await add(CAL, { provider: 'Failed With Message', starts: iso(25) })
-    const uncertain = await add(CAL, { provider: 'Uncertain Edit', starts: iso(26) })
-    const uncertainCancel = await add(CAL, { provider: 'Uncertain Cancel', starts: iso(27) })
-    await claimPresales()
-    await finishPresale((await rem(noMessage)).id, 'failed')
-    await finishPresale((await rem(withMessage)).id, 'announced', '2222222222222222222')
-    await finishPresale((await rem(uncertain)).id, 'uncertain')
-    await finishPresale((await rem(uncertainCancel)).id, 'uncertain')
-    await add(CAL, { presale: withMessage, provider: 'Failed With Message', starts: iso(25), code: 'EDIT0' })
-    await claimPresales()
-    await finishPresale((await rem(withMessage)).id, 'failed', null, 'Discord rejected the edit')
-    await add(CAL, { presale: noMessage, provider: 'Failed No Message', starts: iso(24), code: 'AGAIN1' })
-    await add(CAL, { presale: withMessage, provider: 'Failed With Message', starts: iso(25), code: 'AGAIN2' })
-    await add(CAL, { presale: uncertain, provider: 'Uncertain Edit', starts: iso(26), code: 'KEPT1' })
-    await cancel(CAL, uncertainCancel)
-    const u = await rem(uncertain), uc = await rem(uncertainCancel)
-    const requeued = (await claimPresales()).map((r) => r.id)
-    const nm = await rem(noMessage), wm = await rem(withMessage)
-    for (const id of requeued) await finishPresale(id, 'announced', '1000000000000000009')
-    return requeued.length === 2 && requeued.includes(nm.id) && requeued.includes(wm.id) && u.announcement_state === 'uncertain' && u.presale_code === 'KEPT1' && u.status === 'pending' &&
-      uc.announcement_state === 'uncertain' && uc.status === 'cancelled'
-  })
-  await step('R6 (2): the one stale-claim function: at 9 minutes a presale claim is untouched, at 11 it is uncertain and never claimed again', async () => {
-    const id = await add(BEN, { provider: 'Stale Claim', starts: iso(28) })
-    await claimPresales()
-    const r = await rem(id)
-    await db.query(`update public.presale_reminders set announcement_claimed_at = now() - interval '9 minutes' where id = $1`, [r.id])
-    const early = await recover()
-    const held = await stateOf(id)
-    await db.query(`update public.presale_reminders set announcement_claimed_at = now() - interval '11 minutes' where id = $1`, [r.id])
-    const late = await recover()
-    return early.presale_announcements === 0 && held === 'claiming' && late.presale_announcements === 1 && (await stateOf(id)) === 'uncertain' && (await claimPresales()).length === 0
-  })
-  await step('4.3: the legal moves of announcement_state hold for every writer, and an owner settles an uncertain outcome to announced or failed', async () => {
-    const id = await add(CAL, { provider: 'Guarded', starts: iso(29) })
-    const r = await rem(id)
-    const set = async (state) => {
-      await db.query('alter table public.presale_reminders disable trigger presale_reminders_guard_announcement_state')
-      await db.query('update public.presale_reminders set announcement_state = $2 where id = $1', [r.id, state])
-      await db.query('alter table public.presale_reminders enable trigger presale_reminders_guard_announcement_state')
-    }
-    const bad = []
-    for (const [from, to] of [['pending', 'announced'], ['pending', 'failed'], ['pending', 'uncertain'], ['announced', 'pending'], ['announced', 'claiming'], ['cancelled', 'pending'], ['cancelled', 'claiming'], ['uncertain', 'pending'], ['uncertain', 'claiming'], ['failed', 'claiming']]) {
-      await set(from)
-      const e = await failure(() => bot(() => q('update public.presale_reminders set announcement_state = $2 where id = $1', [r.id, to])))
-      if (e?.code !== '55000') bad.push(`${from}>${to}`)
-    }
-    await set('uncertain')
-    await db.query(`update public.presale_reminders set announcement_state = 'announced', announcement_message_id = '4444444444444444444' where id = $1`, [r.id])
-    return bad.length === 0 && (await stateOf(id)) === 'announced'
-  })
-
-  // -- R9: the presale bot that is deployed today, with its direct table statements ----------------------------------------------
-  const botRow = () => bot(() => one(`insert into public.presale_reminders (code, guild_id, channel_id, created_by, description, remind_at, timezone, role_id, event_at, presale_code)
-      values (substr(replace(gen_random_uuid()::text, '-', ''), 1, 8), $1, $2, '123456789012345671', 'Made by the bot', now() - interval '1 minute', 'America/New_York', '923456789012345678', now() + interval '14 minutes', 'BOTCODE') returning *`, [GUILD, CHANNEL]))
-  const legacyClaim = () => bot(() => q(`update public.presale_reminders set status = 'sending', claimed_at = now(), attempts = attempts + 1
-      where id in (select id from public.presale_reminders where status = 'pending' and remind_at <= now() and (next_attempt_at is null or next_attempt_at <= now()) order by remind_at limit 5 for update skip locked) returning *`))
-  await step('R9: the deployed bot\'s statements run unchanged on its own rows: create, subscribe, claim pending to sending, mark sent or failed, guild settings; none touches the new columns', async () => {
-    const created = await botRow()
-    await bot(() => q('insert into public.presale_reminder_subscribers (reminder_id, user_id) values ($1, $2) on conflict do nothing', [created.id, '1000000000000000002']))
-    const claimed = await legacyClaim()
-    const sent = await bot(() => q(`update public.presale_reminders set status = 'sent', sent_at = now(), claimed_at = null where id = $1 and status = 'sending' returning id`, [created.id]))
-    const other = await botRow()
-    await legacyClaim()
-    const failed = await bot(() => q(`update public.presale_reminders set status = 'failed', last_error = 'delivery uncertain', claimed_at = null where id = $1 and status = 'sending' returning id`, [other.id]))
-    const settings = await bot(() => q(`insert into public.presale_guild_settings (guild_id, role_id, timezone, configured_by) values ('111111111111111111', '222222222222222222', 'UTC', '333333333333333333')
-      on conflict (guild_id) do update set role_id = excluded.role_id, timezone = excluded.timezone, updated_at = now() returning channel_id`))
-    const row = await one('select announcement_state, announcement_claimed_at, display_id from public.presale_reminders where id = $1', [created.id])
-    return created.announcement_state === null && created.display_id >= 1 && claimed.some((c) => c.id === created.id) && sent.length === 1 && failed.length === 1 &&
-      settings[0].channel_id === null && row.announcement_state === null && row.announcement_claimed_at === null && (await claimPresales()).length === 0
-  })
-  await step('R9: the deployed claim delivers the 15-minute reminder of an app-created row, the application then refuses to change it, and its never-posted announcement is dropped, not posted', async () => {
-    const id = await add(BEN, { provider: 'Legacy Delivery', starts: iso(30) })
-    const r = await rem(id)
-    await db.query(`update public.presale_reminders set remind_at = now() - interval '1 minute' where id = $1`, [r.id])
-    const claimed = await legacyClaim()
-    await bot(() => q(`update public.presale_reminders set status = 'sent', sent_at = now(), claimed_at = null where id = $1 and status = 'sending'`, [r.id]))
-    const edit = await failure(() => add(BEN, { presale: id, provider: 'Legacy Delivery', starts: iso(31) }))
-    const work = await claimPresales()
-    return claimed.some((c) => c.id === r.id) && /presale_locked/.test(edit?.message) && work.length === 0 && (await stateOf(id)) === 'cancelled'
-  })
-
-  // -- R12: the protection of application-managed rows ---------------------------------------------------------------------------
-  await step('R12 (4.7): as service_role, no statement changes the code, time, destination, creator or ids of a managed row, deletes it, or creates one that claims to be managed', async () => {
-    const id = await add(CAL, { provider: 'Protected', starts: iso(32), code: 'SAFE1' })
-    const before = await rem(id)
-    const leaked = []
-    for (const [column, value] of [['presale_code', `'STOLEN'`], ['presale_code', 'null'], ['description', `'x'`], ['remind_at', 'now()'], ['event_at', 'now()'], ['timezone', `'UTC'`], ['role_id', `'1'`],
-      ['channel_id', `'1'`], ['guild_id', `'1'`], ['created_by', `'123456789012345671'`], ['code', `'0badc0de'`], ['display_id', '999'], ['created_at', 'now()'], ['id', 'gen_random_uuid()']]) {
-      const e = await failure(() => bot(() => q(`update public.presale_reminders set ${column} = ${value} where id = '${before.id}'`)))
-      if (e?.code !== '42501') leaked.push(column)
-    }
-    const removed = await failure(() => bot(() => q('delete from public.presale_reminders where id = $1', [before.id])))
-    const spoofed = await failure(() => bot(() => q(`insert into public.presale_reminders (code, guild_id, channel_id, created_by, description, remind_at, timezone, event_at)
-      values ('cafe0001', '${GUILD}', '${CHANNEL}', 'show-tracker', 'spoof', now(), 'UTC', now())`)))
-    const spoofState = await failure(() => bot(() => q(`insert into public.presale_reminders (code, guild_id, channel_id, created_by, description, remind_at, timezone, event_at, announcement_state)
-      values ('cafe0002', '${GUILD}', '${CHANNEL}', '123456789012345671', 'spoof', now(), 'UTC', now(), 'pending')`)))
-    const mine = await botRow()
-    const convert = await failure(() => bot(() => q(`update public.presale_reminders set created_by = 'show-tracker' where id = $1`, [mine.id])))
-    const after = await rem(id)
-    return JSON.stringify(after) === JSON.stringify(before) && leaked.length === 0 && removed?.code === '42501' && spoofed?.code === '42501' && spoofState?.code === '42501' && convert?.code === '42501' || { leaked, removed: removed?.code, spoofed: spoofed?.code, spoofState: spoofState?.code, convert: convert?.code }
-  })
-  await step('R12 (4.7): the same statements work on a bot-created row, and a managed row still takes status changes, delivery fields and the existing cancel', async () => {
-    const mine = await botRow()
-    for (const set of [`presale_code = 'NEW'`, `description = 'edited'`, 'remind_at = now()', 'event_at = now()', `timezone = 'UTC'`, `role_id = '1'`, `channel_id = '1'`, `created_by = '123456789012345672'`]) {
-      await bot(() => q(`update public.presale_reminders set ${set} where id = $1`, [mine.id]))
-    }
-    const gone = await bot(() => q('delete from public.presale_reminders where id = $1 returning id', [mine.id]))
-    const id = await add(CAL, { provider: 'Still Deliverable', starts: iso(33), code: 'SAFE2' })
-    const r = await rem(id)
-    await bot(() => q(`update public.presale_reminders set status = 'sending', claimed_at = now(), attempts = attempts + 1 where id = $1`, [r.id]))
-    await bot(() => q(`update public.presale_reminders set status = 'pending', claimed_at = null, next_attempt_at = now(), last_error = 'retry', announcement_message_id = null where id = $1`, [r.id]))
-    await bot(() => q(`update public.presale_reminders set status = 'cancelled', last_error = 'cancelled in Discord' where id = $1`, [r.id]))
-    const state = await member(CAL, () => q('select * from public.list_show_presales($1)', [SHOW])).then((rows) => rows.find((p) => p.id === id).reminder_state)
-    const after = await rem(id)
-    return gone.length === 1 && after.status === 'cancelled' && after.presale_code === 'SAFE2' && state === 'not_sent'
-  })
-  await drain()
-
-  // ===================================================================================================================
-  // Section 5: upcoming-show announcements
-  // ===================================================================================================================
-  const jobs = (show) => q('select * from public.show_announcement_jobs where show_id = $1 order by created_at, event_date', [show])
-  const newShow = async (days, title = 'Announced Night') => (await one(`insert into public.shows (title, date_time, venue, time_local, city) values ($1, $2, 'Venue', '20:00', 'City') returning id`, [title, iso(days)])).id
-  const move = (show, at) => db.query('update public.shows set date_time = $2 where id = $1', [show, at])
-  const due = (show) => db.query(`update public.show_announcement_jobs set scheduled_for = now() - interval '1 minute' where show_id = $1 and status = 'pending'`, [show])
+  const newShow = async (days, title = 'Show') => (await one(`insert into public.shows (title, date_time, venue, time_local, city) values ($1, $2, 'Hall', '20:00', 'City') returning id`, [title, await noonNy(days)])).id
+  const move = async (show, at) => q('update public.shows set date_time = $2 where id = $1', [show, at])
+  const jobs = (show) => q('select * from public.show_announcement_jobs where show_id = $1 order by created_at, scheduled_for', [show])
   const jobStatus = async (id) => (await one('select status from public.show_announcement_jobs where id = $1', [id])).status
-  /** Makes the show's job due and claims it (with anything else due). */
-  const take = async (show) => { await due(show); return (await claimJobs()).find((j) => j.show_id === show) }
-  /** Noon New York on the date `days` ahead, so a change of a few hours keeps the New York date. */
-  const noonNy = async (days) => (await one(`select ((date_trunc('day', (now() + $1 * interval '1 day') at time zone 'America/New_York') + interval '12 hours') at time zone 'America/New_York') t`, [days])).t.toISOString()
+  const due = (show) => q(`update public.show_announcement_jobs set scheduled_for = now() - interval '1 minute' where show_id = $1 and status = 'pending'`, [show])
+  const takeJob = async (show) => { await due(show); return (await bot.claimJobs()).find((j) => j.show_id === show) }
 
-  await step('5.1: with no destination configured no job is made for a new show', async () => (await jobs(await newShow(30, 'Before Destination'))).length === 0)
-  await db.query(`insert into private.show_announcement_destination (guild_id, channel_id) values ($1, $2)`, [SHOW_GUILD, SHOW_CHANNEL])
-  await step('5.2: the owner-run backfill makes the jobs of existing future shows once, only for those still announceable', async () => {
-    const before = Number((await one('select count(*) n from public.show_announcement_jobs')).n)
-    const made = (await one('select private.backfill_show_announcement_jobs() n')).n
-    const again = (await one('select private.backfill_show_announcement_jobs() n')).n
-    return made >= 1 && again === 0 && Number((await one('select count(*) n from public.show_announcement_jobs')).n) === before + made
+  const SHOW = (await one(`insert into public.shows (title, date_time, venue, time_local, city) values ('Contract <Night> @everyone', now() + interval '90 days', 'Hall', '20:00', 'City') returning id`)).id
+  let n = 0
+  const save = (user, fields, presale = null, show = SHOW) => member(user, () => one('select public.save_show_presale($1, $2, $3, $4, $5, $6, $7, $8) id',
+    [show, presale, 'fan_club', fields.starts, 'America/New_York', fields.provider, 'https://example.test/sale', 'SHARED'])).then((r) => r.id)
+  const delivery = (presale, kind) => one('select * from public.presale_deliveries where presale_id = $1 and kind = $2', [presale, kind])
+  const reminder = (presale) => delivery(presale, 'reminder')
+  const announcement = (presale) => delivery(presale, 'announcement')
+  /** Everything else is parked, so a claim returns only what the step makes due. Twice: closing a reminder queues its posted announcement. */
+  const park = async () => {
+    for (let i = 0; i < 2; i++) await db.exec(`update public.presale_deliveries set status = 'cancelled', requeue = false where status in ('pending', 'claiming')`)
+  }
+  const presale = async (starts = iso(20), show = SHOW) => {
+    const fields = { starts, provider: `Provider ${++n}` }
+    return { id: await save(BEN, fields, null, show), fields }
+  }
+  /** A presale whose announcement the bot has posted. */
+  const posted = async (show = SHOW) => {
+    await park()
+    const p = await presale(iso(20), show)
+    const [c] = await bot.claim()
+    await bot.finish(c.delivery_id, 'sent', '700000000000000001')
+    return p
+  }
+  const dueReminder = (id) => q(`update public.presale_deliveries set scheduled_for = now() - interval '1 minute', next_attempt_at = null where presale_id = $1 and kind = 'reminder'`, [id])
+
+  // ===================================================================================================================
+  // 10, 11, 17 and 18 before any configuration
+  // ===================================================================================================================
+  await step('§8.10: anon and authenticated hold no privilege on any bot table and cannot execute any bot function; anon none of the administrator functions', async () => {
+    const tables = await q(`select t, r.rolname from unnest($1::text[]) t cross join pg_roles r where r.rolname in ('anon', 'authenticated') and has_table_privilege(r.oid, t, 'select,insert,update,delete')`, [TABLES])
+    const fns = await q(`select p.proname, r.rolname from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace cross join pg_roles r
+      where ns.nspname = 'public' and ((p.proname = any($1) and r.rolname in ('anon', 'authenticated')) or (p.proname = any($2) and r.rolname in ('anon', 'service_role')))
+        and has_function_privilege(r.oid, p.oid, 'execute')`, [BOT_FUNCTIONS, ADMIN_FUNCTIONS])
+    const helpers = await q(`select p.proname, r.rolname from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace cross join pg_roles r
+      where ns.nspname = 'private' and p.proname like any (array['%discord%', '%presale%', '%announcement%', '%release_credits%', 'require_time_zone', '%show_destination%'])
+        and r.rolname in ('anon', 'authenticated', 'service_role') and has_function_privilege(r.oid, p.oid, 'execute')`)
+    const denied = await failure(() => member(BEN, () => q('select * from public.claim_presale_deliveries()')))
+    return (tables.length === 0 && fns.length === 0 && helpers.length === 0 && denied?.code === '42501') || JSON.stringify({ tables, fns, helpers })
   })
-  await step('5: the delivery time is 12:00 New York three calendar days before the show\'s New York date, through both daylight saving changes', async () => {
-    const t = async (date) => (await one('select private.show_announcement_time($1::date) t', [date])).t.toISOString()
-    const d = async (event) => (await one(`select to_char(private.show_announcement_date($1::timestamptz), 'YYYY-MM-DD') d`, [event])).d
-    return (await t('2027-03-14')) === '2027-03-11T17:00:00.000Z' && // noon EST
-      (await t('2027-03-19')) === '2027-03-16T16:00:00.000Z' && // noon EDT
-      (await t('2027-11-09')) === '2027-11-06T16:00:00.000Z' && // noon EDT, clocks go back on 7 November
-      (await t('2027-11-19')) === '2027-11-16T17:00:00.000Z' && // noon EST
-      (await d('2027-03-20T03:30:00Z')) === '2027-03-19' && (await d('2027-07-01T03:59:00Z')) === '2027-06-30' && (await d('2027-07-01T04:00:00Z')) === '2027-07-01'
+  await step('§8.11: every bot function exists once, is SECURITY DEFINER with an empty search_path, and is executable by service_role', async () => {
+    const fns = await q(`select p.proname, p.prosecdef, p.proconfig, has_function_privilege('service_role', p.oid, 'execute') svc, has_function_privilege('public', p.oid, 'execute') pub
+      from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace where ns.nspname = 'public' and p.proname = any($1)`, [BOT_FUNCTIONS])
+    const current = (await bot.service(() => one('select current_user u'))).u
+    return (current === 'service_role' && fns.length === BOT_FUNCTIONS.length && fns.every((f) => f.prosecdef && f.svc && !f.pub && f.proconfig.includes('search_path=""'))) || JSON.stringify(fns)
   })
-  const S1 = await newShow(30, 'Announced Night')
-  await step('5.1/5.2: a show added three or more days ahead gets one pending job with the destination copied and the key show id @ New York date', async () => {
-    const [j] = await jobs(S1)
-    const s = await one(`select to_char(date_time at time zone 'America/New_York', 'YYYY-MM-DD') txt, private.show_announcement_time((date_time at time zone 'America/New_York')::date) at from public.shows where id = $1`, [S1])
-    return (await jobs(S1)).length === 1 && j.status === 'pending' && j.attempts === 0 && j.guild_id === SHOW_GUILD && j.channel_id === SHOW_CHANNEL && j.idempotency_key === `${S1}@${s.txt}` &&
-      j.scheduled_for.getTime() === s.at.getTime() && j.next_attempt_at === null && j.message_id === null && !('event_at' in j)
+  await step('§8.12: service_role cannot write presales, deliveries, subscribers, jobs, release history, the configuration or the old tables', async () => {
+    const open = await q(`select t from unnest($1::text[]) t where has_table_privilege('service_role', t, 'insert,update,delete')`, [TABLES])
+    const old = await q(`select t from unnest(array['public.presale_reminders', 'public.presale_reminder_subscribers', 'public.presale_guild_settings', 'public.discord_artist_follows']) t where has_table_privilege('service_role', t, 'select')`)
+    const read = (await one(`select has_table_privilege('service_role', 'public.discord_release_posts', 'select') r, has_table_privilege('service_role', 'public.show_announcement_jobs', 'select') j,
+      has_table_privilege('service_role', 'public.discord_annual_posts', 'insert') b`))
+    const e = await failure(() => bot.service(() => q(`insert into public.discord_release_posts (guild_id, channel_id, release_spotify_id) values ('1', '2', 'x')`)))
+    return (open.length === 0 && old.length === 0 && read.r && read.j && read.b && e?.code === '42501') || JSON.stringify({ open, old, read, e: code(e) })
   })
-  await step('R3: a show added under three days ahead, or in the past, gets no job', async () => (await jobs(await newShow(2, 'Too Near'))).length === 0 && (await jobs(await newShow(-5, 'Past'))).length === 0)
-  await step('R3: a reschedule to under three days away cancels the pending job and makes none', async () => {
+
+  const early = await presale()
+  const unannounced = await newShow(40, 'Before Configuration')
+  await step('§8.17: without a server nothing is claimed, no show job is made, and every bot function given a server refuses it', async () => {
+    await q(`insert into public.artists (artist_name, spotify_id) values ('Early Artist', 'spEarlyAAAAAAAAAAAAAAA')`)
+    await q(`insert into public.releases (spotify_id, name, release_type, release_date, artists) values ('relEarly', 'Early', 'single', $1, '[{"id":"spEarlyAAAAAAAAAAAAAAA","name":"Early Artist"}]')`, [today])
+    const claims = [await bot.claim(50), await bot.claimJobs(), await bot.claimReleases(50)]
+    const refused = []
+    for (const call of [() => bot.list(), () => bot.subscribe('abcdef01', USER), () => bot.unsubscribe('abcdef01', USER), () => bot.subscribers('abcdef01'),
+      () => bot.cancelReminder(1, USER, true), () => bot.setSettings(USER, true, { channel: PRESALE_CHANNEL }),
+      () => bot.createPresale(CREATOR, 'No server yet', iso(5)), () => bot.setCode(1, CREATOR, true, 'X1')]) refused.push((await failure(call))?.code)
+    return (claims.every((c) => c.length === 0) && (await jobs(unannounced)).length === 0 && refused.every((c) => c === '42501') && (await bot.settings()).length === 0 &&
+      (await count(`public.presale_deliveries where status = 'pending'`)) === 2) || JSON.stringify({ claims, refused })
+  })
+  await step('3A: each claim records when that bot last asked for work', async () => {
+    const rows = await q('select kind from private.discord_activity where last_claim_at > now() - interval \'1 minute\' order by kind')
+    return rows.map((r) => r.kind).join() === 'presales,releases,shows'
+  })
+
+  await step('§8.18: the administrator functions refuse a member, anon and the service role, and change nothing', async () => {
+    const calls = ['select public.admin_discord_settings()', `select public.admin_set_discord_server('${GUILD}')`,
+      `select public.admin_set_discord_destination('shows', '${SHOWS_CHANNEL}', null)`, 'select * from public.admin_discord_deliveries()']
+    for (const sql of calls) {
+      for (const [who, run] of [['member', () => member(BEN, () => q(sql))], ['anon', () => as('anon', null, () => q(sql))], ['service_role', () => bot.service(() => q(sql))]]) {
+        const e = await failure(run)
+        if (e?.code !== '42501') return `${who} ${sql}: ${code(e)}`
+      }
+    }
+    return (await count('private.discord_server')) === 0 && (await count('private.discord_destinations')) === 0
+  })
+  await step('3A: the server and destinations are validated; announce_from belongs to releases and is not set in the past', async () => {
+    const bad = []
+    for (const [sql, params] of [
+      ['select public.admin_set_discord_server($1)', ['not-an-id']], ['select public.admin_set_discord_server($1, $2)', [GUILD, 'Mars/Phobos']],
+      [`select public.admin_set_discord_destination('birthdays', $1, null)`, [SHOWS_CHANNEL]], [`select public.admin_set_discord_destination('shows', $1, null)`, ['abc']],
+      [`select public.admin_set_discord_destination('shows', $1, null, current_date)`, [SHOWS_CHANNEL]],
+      [`select public.admin_set_discord_destination('releases', $1, null, date '2000-01-01')`, [SHOWS_CHANNEL]],
+    ]) bad.push((await failure(() => member(ADA, () => q(sql, params))))?.code)
+    return bad.every((c) => c === '22023') || JSON.stringify(bad)
+  })
+
+  const far = await newShow(30, 'Far Night'), near = await newShow(2, 'Too Near')
+  await configureDiscord(db, ADA, { releases: RELEASE_CHANNEL })
+  await step('§8.18: setting shows creates the job of each eligible upcoming show once; setting it again adds none', async () => {
+    await member(ADA, () => q(`select public.admin_set_discord_destination('shows', $1, null)`, [SHOWS_CHANNEL]))
+    const eligible = await count(`public.shows where private.show_announcement_time((date_time at time zone 'America/New_York')::date) > now()`)
+    return ((await jobs(far)).length === 1 && (await jobs(unannounced)).length === 1 && (await jobs(near)).length === 0 &&
+      (await count('public.show_announcement_jobs')) === eligible) || JSON.stringify({ eligible })
+  })
+  await step('§8.18: presales with no channel of its own uses the shows channel; the settings the bot reads are the rows the administrator set', async () => {
+    const [s] = await bot.settings()
+    return (s.guild_id === GUILD && s.time_zone === 'America/New_York' && s.shows_channel_id === SHOWS_CHANNEL && s.presales_channel_id === SHOWS_CHANNEL &&
+      s.presales_role_id === ROLE && s.releases_channel_id === RELEASE_CHANNEL && s.shows_role_id === null) || JSON.stringify(s)
+  })
+  await step('§8.18: the bot\'s configuration function changes only presale settings, only with the manage flag, in the rows the application reads', async () => {
+    const noFlag = await failure(() => bot.setSettings(USER, false, { channel: PRESALE_CHANNEL }))
+    const noActor = await failure(() => bot.setSettings('', true, { channel: PRESALE_CHANNEL }))
+    const other = await failure(() => bot.setSettings(USER, true, { guild: OTHER_GUILD, channel: PRESALE_CHANNEL }))
+    await bot.setSettings(USER, true, { channel: PRESALE_CHANNEL, zone: 'America/Chicago' })
+    const { r: view } = await member(ADA, () => one('select public.admin_discord_settings() r'))
+    await bot.setSettings(USER, true, { role: '823456789012345678' })
+    const [s] = await bot.settings()
+    return (noFlag?.code === '42501' && noActor?.code === '22023' && other?.code === '42501' && view.destinations.presales.channel_id === PRESALE_CHANNEL &&
+      view.server.time_zone === 'America/Chicago' && view.server.guild_id === GUILD && s.presales_channel_id === PRESALE_CHANNEL && s.presales_role_id === '823456789012345678' &&
+      s.shows_channel_id === SHOWS_CHANNEL && s.releases_channel_id === RELEASE_CHANNEL && view.bots.shows.last_claim_at !== null) || JSON.stringify({ view, s })
+  })
+
+  // ===================================================================================================================
+  // 1 to 3: show jobs
+  // ===================================================================================================================
+  await step('§8.1: a same-day start-time change creates no second job and no second announcement, before or after it is sent', async () => {
+    const id = await newShow(33, 'Same Day')
+    const [first] = await jobs(id)
+    const later = (hours) => new Date(first.scheduled_for.getTime() + 3 * DAY + hours * 3600000).toISOString()
+    await move(id, later(1))
+    const before = await jobs(id)
+    await takeJob(id)
+    await bot.finishJob(first.id, 'sent', '555555555555555555')
+    await move(id, later(2))
+    const after = await jobs(id)
+    return before.length === 1 && before[0].status === 'pending' && after.length === 1 && after[0].status === 'sent' || JSON.stringify({ before, after })
+  })
+  await step('§8.2: A to B to A recreates A after a cancelled or confirmed-failed job; a sent or uncertain A stays deduplicated', async () => {
+    const run = async (resolve) => {
+      const a = await noonNy(50), b = await noonNy(60)
+      const id = (await one(`insert into public.shows (title, date_time, venue, time_local) values ('Moves Around', $1, 'V', '20:00') returning id`, [a])).id
+      const [first] = await jobs(id)
+      if (resolve) { await takeJob(id); await resolve(first.id) }
+      await move(id, b)
+      await move(id, a)
+      return (await jobs(id)).filter((j) => j.idempotency_key === first.idempotency_key && j.status === 'pending').length
+    }
+    const failed = async (id) => { for (let i = 0; i < 5; i++) { if (i) { await q('update public.show_announcement_jobs set next_attempt_at = null where id = $1', [id]); await bot.claimJobs() } await bot.finishJob(id, 'retry') } }
+    const results = [await run(null), await run(failed), await run((id) => bot.finishJob(id, 'sent', '555555555555555556')), await run((id) => bot.finishJob(id, 'uncertain'))]
+    return results.join() === '1,1,0,0' || results.join()
+  })
+  await step('§8.3: a show under three days ahead gets no job, added or rescheduled there', async () => {
     const id = await newShow(55, 'Moves Close')
     await move(id, iso(1))
     const all = await jobs(id)
-    return all.length === 1 && all[0].status === 'cancelled' && all[0].last_error === 'rescheduled'
+    return (await jobs(near)).length === 0 && all.length === 1 && all[0].status === 'cancelled'
   })
-  await step('5.2: a member writing a show as authenticated creates and moves the job without any extra privilege', async () => {
-    const id = (await member(BEN, () => one(`insert into public.shows (title, date_time, venue, time_local, city) values ('Member Added', $1, 'V', '20:00', 'C') returning id`, [iso(40)]))).id
-    await member(BEN, () => q('update public.shows set date_time = $2 where id = $1', [id, iso(45)]))
-    const all = await jobs(id)
-    return all.length === 2 && all[0].status === 'cancelled' && all[1].status === 'pending'
-  })
-  await step('R1: a same-day start-time change creates no second job and no second announcement, before or after the job is sent', async () => {
-    const base = await noonNy(33)
-    const later = (hours) => new Date(new Date(base).getTime() + hours * 3600000).toISOString()
-    const id = (await one(`insert into public.shows (title, date_time, venue, time_local, city) values ('Same Day', $1, 'V', '20:00', 'C') returning id`, [base])).id
-    const [first] = await jobs(id)
-    await move(id, later(1))
-    const afterPending = await jobs(id)
-    await take(id)
-    await finishJob(first.id, 'sent', '5555555555555555555')
-    await move(id, later(2))
-    const afterSent = await jobs(id)
-    return afterPending.length === 1 && afterPending[0].id === first.id && afterPending[0].status === 'pending' && afterSent.length === 1 && afterSent[0].status === 'sent' && !(await claimJobs()).some((j) => j.show_id === id)
-  })
-  await step('5.2: changing anything but the date leaves the job alone', async () => {
-    const [before] = await jobs(S1)
-    await db.query(`update public.shows set title = 'Renamed Night', venue = 'Other Venue' where id = $1`, [S1])
-    const after = await jobs(S1)
-    return after.length === 1 && after[0].id === before.id && after[0].status === 'pending'
-  })
-  await step('R2: A to B to A: a cancelled or confirmed-failed job for A does not block a new one; a sent or uncertain A stays deduplicated', async () => {
-    const a = await noonNy(50), b = await noonNy(60)
-    const run = async (resolve) => {
-      const id = (await one(`insert into public.shows (title, date_time, venue, time_local, city) values ('Moves Around', $1, 'V', '20:00', 'C') returning id`, [a])).id
-      const [first] = await jobs(id)
-      if (resolve) { await take(id); await resolve(first.id) }
-      await move(id, b)
-      await move(id, a)
-      const all = await jobs(id)
-      return { pendingA: all.filter((j) => j.idempotency_key === first.idempotency_key && j.status === 'pending').length, all, first }
-    }
-    const cancelled = await run(null)
-    const failed = await run(async (id) => { for (let i = 0; i < 5; i++) { if (i) { await db.query('update public.show_announcement_jobs set next_attempt_at = null where id = $1', [id]); await claimJobs() } await finishJob(id, 'retry') } })
-    const sent = await run((id) => finishJob(id, 'sent', '5555555555555555556'))
-    const uncertain = await run((id) => finishJob(id, 'uncertain'))
-    return cancelled.pendingA === 1 && failed.pendingA === 1 && failed.all.some((j) => j.id === failed.first.id && j.status === 'failed') &&
-      sent.pendingA === 0 && sent.all.some((j) => j.id === sent.first.id && j.status === 'sent') && uncertain.pendingA === 0 && uncertain.all.some((j) => j.id === uncertain.first.id && j.status === 'uncertain')
-  })
-  await step('R11 (5.3): claim_show_announcement_jobs returns the contract\'s columns, takes only due pending jobs once; a job not yet due stays pending', async () => {
-    const id = await newShow(31, 'Due Night')
-    await due(id)
-    const first = await claimJobs()
-    const again = await claimJobs()
-    const [notDue] = await jobs(S1)
-    const mine = first.find((j) => j.show_id === id)
-    return mine && Object.keys(mine).join() === 'id,show_id,event_date,scheduled_for,guild_id,channel_id,attempts' && !again.some((j) => j.show_id === id) && notDue.status === 'pending' && !first.some((j) => j.show_id === S1)
-  })
-  await step('5.3: the stale guard cancels instead of claiming: more than 12 hours after its time, or after the show started', async () => {
-    const late = await newShow(34, 'Too Late'), started = await newShow(35, 'Started')
-    await db.query(`update public.show_announcement_jobs set scheduled_for = now() - interval '13 hours' where show_id = $1`, [late])
-    await db.exec('alter table public.shows disable trigger shows_sync_announcement_job')
-    await db.query(`update public.shows set date_time = now() - interval '1 minute' where id = $1`, [started])
-    await db.exec('alter table public.shows enable trigger shows_sync_announcement_job')
-    await db.query(`update public.show_announcement_jobs set scheduled_for = now() - interval '1 minute', event_date = private.show_announcement_date(now() - interval '1 minute') where show_id = $1`, [started])
-    const claimed = await claimJobs()
-    const [a] = await jobs(late), [b] = await jobs(started)
-    return !claimed.some((j) => [late, started].includes(j.show_id)) && a.status === 'cancelled' && a.last_error === 'stale' && b.status === 'cancelled' && b.last_error === 'stale'
+  await step('5: pending jobs follow a change of the shows channel', async () => {
+    await member(ADA, () => q(`select public.admin_set_discord_destination('shows', $1, null)`, ['223456789012345679']))
+    const moved = (await jobs(far))[0].channel_id
+    await member(ADA, () => q(`select public.admin_set_discord_destination('shows', $1, null)`, [SHOWS_CHANNEL]))
+    return moved === '223456789012345679' && (await jobs(far))[0].channel_id === SHOWS_CHANNEL
   })
 
-  // A show with a lineup and attendance, a claimed job and the payload.
-  const SHOWP = (await one(`insert into public.shows (title, date_time, venue, time_local, city, show_artists) values ('@everyone <@123456789012345678> Payload Night', $1, 'Hall <b>', '20:00', 'City',
-    '[{"artist":"Headline Act","position":"Headliner"},{"artist":"@here Support","position":"Support"}]'::jsonb) returning id`, [iso(35)])).id
-  const [jobP] = await jobs(SHOWP)
-  await db.query(`insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'going'), ($1, $3, 'going')`, [SHOWP, BEN, CAL])
-  await step('5.4: the payload is empty unless the job is claiming', async () => (await payload(jobP.id)).length === 0)
-  await take(SHOWP)
-  await step('5.4: for a claiming job the payload gives the current show data, sanitized, with a path from the slug, lineup names and the attendance summary', async () => {
-    const [p] = await payload(jobP.id)
-    const slug = (await one('select slug from public.shows where id = $1', [SHOWP])).slug
-    return p && p.job_id === jobP.id && p.show_id === SHOWP && !/[@<>]/.test(p.title + p.venue + p.lineup_names.join('')) && p.title.includes('Payload Night') && p.city === 'City' &&
-      p.show_path === `/shows/${slug}` && p.lineup_names.length === 2 && p.lineup_names[0] === 'Headline Act' && /^\d{4}-\d{2}-\d{2}$/.test(p.show_date) && /^\d{2}:\d{2}$/.test(p.show_time) &&
-      p.going_count === 2 && p.shared_names.length === 2 && p.shared_names.includes('Ben Brown') && p.poster_url === null
+  // ===================================================================================================================
+  // 4: confirmed failure and uncertainty, every ledger
+  // ===================================================================================================================
+  const fiveRetries = async (claim, finish, reset) => {
+    const statuses = []
+    let waits = []
+    for (let i = 0; i < 5; i++) {
+      const c = await claim()
+      if (!c) return { statuses, stopped: i }
+      statuses.push(await finish(c))
+      waits.push(await reset(c))
+    }
+    return { statuses: statuses.join(), waits: waits.slice(0, 4).join() }
+  }
+  const minutes = async (table, id) => Number((await one(`select round(extract(epoch from (next_attempt_at - now()))) s from ${table} where id = $1`, [id])).s)
+  await step('§8.4: a presale post and a reminder retry on their own backoff and end failed on the fifth confirmed failure', async () => {
+    await park()
+    const p = await presale()
+    const post = await fiveRetries(async () => (await bot.claim())[0], (c) => bot.finish(c.delivery_id, 'retry', null, 'rate limited'), async (c) => {
+      const wait = await minutes('public.presale_deliveries', c.delivery_id)
+      await q('update public.presale_deliveries set next_attempt_at = null where id = $1', [c.delivery_id])
+      return wait
+    })
+    const unposted = await presale()
+    await q(`update public.presale_deliveries set status = 'cancelled' where presale_id = $1 and kind = 'announcement'`, [unposted.id])
+    await dueReminder(unposted.id)
+    const remind = await fiveRetries(async () => (await bot.claim())[0], (c) => bot.finish(c.delivery_id, 'retry'), async (c) => {
+      const wait = await minutes('public.presale_deliveries', c.delivery_id)
+      await q('update public.presale_deliveries set next_attempt_at = null where id = $1', [c.delivery_id])
+      return wait
+    })
+    return (post.statuses === 'pending,pending,pending,pending,failed' && post.waits === '60,300,900,3600' &&
+      remind.statuses === 'pending,pending,pending,pending,failed' && remind.waits === '30,60,120,240' && (await announcement(p.id)).status === 'failed') || JSON.stringify({ post, remind })
   })
-  await step('R8: an RSVP change and an opt-out after scheduling are honoured at delivery: an opted-out member is in going_count and never in shared_names', async () => {
-    await db.query(`update public.rsvps set status = 'not_going' where show_id = $1 and user_id = $2`, [SHOWP, CAL])
-    const [left] = await payload(jobP.id)
-    await db.query(`update public.rsvps set status = 'going' where show_id = $1 and user_id = $2`, [SHOWP, CAL])
-    if (left.going_count !== 1 || left.shared_names.includes('Cal Cole')) return { left }
-    if (!hasOptOut) return true // the opt-out half runs once the attendance-name migration is in the chain
-    await member(CAL, () => q('select public.set_my_attendance_name_sharing(false)'))
-    const [out] = await payload(jobP.id)
-    await member(CAL, () => q('select public.set_my_attendance_name_sharing(true)'))
-    const [back] = await payload(jobP.id)
-    return out.going_count === 2 && out.shared_names.length === 1 && !out.shared_names.includes('Cal Cole') && back.shared_names.includes('Cal Cole')
+  await step('§8.4: a show job and a release retry after 1, 5, 15 and 60 minutes and end failed on the fifth', async () => {
+    const id = await newShow(32, 'Retry One')
+    await due(id)
+    const show = await fiveRetries(async () => (await bot.claimJobs()).find((j) => j.show_id === id), (j) => bot.finishJob(j.id, 'retry'), async (j) => {
+      const wait = await minutes('public.show_announcement_jobs', j.id)
+      await q('update public.show_announcement_jobs set next_attempt_at = null where id = $1', [j.id])
+      return wait
+    })
+    await q(`update public.releases set release_date = $1 where spotify_id = 'relEarly'`, [await nyDay(-30)])
+    await q(`insert into public.releases (spotify_id, name, release_type, release_date, artists) values ('relRetry', 'Retry', 'single', $1, '[{"id":"spEarlyAAAAAAAAAAAAAAA"}]')`, [today])
+    const release = await fiveRetries(async () => (await bot.claimReleases())[0], (r) => bot.finishRelease(r.id, 'retry'), async (r) => {
+      const wait = await minutes('public.discord_release_posts', r.id)
+      await q('update public.discord_release_posts set next_attempt_at = null where id = $1', [r.id])
+      return wait
+    })
+    return (show.statuses === 'pending,pending,pending,pending,failed' && show.waits === '60,300,900,3600' &&
+      release.statuses === show.statuses && release.waits === show.waits) || JSON.stringify({ show, release })
   })
-  await step('R7 (5.2, 5.4): a claim that loses to a date change: the claimed job is left alone by the edit, the delivery-time check finds nothing and the bot cancels it; a deleted show likewise', async () => {
-    await move(SHOWP, iso(37))
-    const moved = await payload(jobP.id)
-    const held = await jobStatus(jobP.id)
-    const cancelled = await finishJob(jobP.id, 'cancelled', null, 'date changed')
-    const id = await newShow(36, 'Deleted While Claimed')
-    const j = await take(id)
-    await db.query('delete from public.shows where id = $1', [id])
-    return moved.length === 0 && held === 'claiming' && cancelled === 'cancelled' && (await payload(j.id)).length === 0 && (await jobs(SHOWP)).some((x) => x.status === 'pending' && x.id !== jobP.id)
+  await step('§8.4: an uncertain post, reminder, show job or release is never claimed again, and an edit of the presale does not requeue it', async () => {
+    await park()
+    const p = await presale()
+    const [post] = await bot.claim()
+    await bot.finish(post.delivery_id, 'uncertain')
+    await dueReminder(p.id)
+    const [rem] = await bot.claim()
+    await bot.finish(rem.delivery_id, 'uncertain')
+    const show = await newShow(31, 'Uncertain One')
+    const job = await takeJob(show)
+    await bot.finishJob(job.id, 'uncertain')
+    await q(`insert into public.releases (spotify_id, name, release_type, release_date, artists) values ('relUnsure', 'Unsure', 'single', $1, '[{"id":"spEarlyAAAAAAAAAAAAAAA"}]')`, [today])
+    const [release] = await bot.claimReleases()
+    await bot.finishRelease(release.id, 'uncertain')
+    const again = [await bot.claim(50), (await bot.claimJobs()).filter((j) => j.id === job.id), await bot.claimReleases(50)]
+    const edit = await failure(() => save(BEN, p.fields, p.id))
+    return (again.every((c) => c.length === 0) && /presale_locked/.test(edit?.message) && (await announcement(p.id)).status === 'uncertain') || JSON.stringify(again)
   })
-  await step('R7 (5.2): an edit then a claim takes only the new date\'s job; a claim then an edit leaves the claimed job and queues one for the new date', async () => {
-    const id = await newShow(38, 'Interleave')
-    const [first] = await jobs(id)
-    await move(id, iso(46))
-    const claimedNew = await take(id)
-    const id2 = await newShow(39, 'Interleave Two')
-    const claimedFirst = await take(id2)
-    await move(id2, iso(47))
-    const after = await jobs(id2)
-    return (await jobStatus(first.id)) === 'cancelled' && claimedNew.id !== first.id && after.find((j) => j.id === claimedFirst.id).status === 'claiming' && after.filter((j) => j.status === 'pending').length === 1
+
+  // ===================================================================================================================
+  // 6: one stale threshold, one function
+  // ===================================================================================================================
+  await step('§8.6: nothing is recovered at 9 minutes; at 11 a post or reminder is uncertain and an edit or retraction is pending, on every ledger', async () => {
+    await bot.recover()
+    const edited = await posted()
+    await save(BEN, { ...edited.fields, starts: iso(21) }, edited.id)
+    const [edit] = await bot.claim()
+    const retracted = await presale()
+    await q(`update public.presale_deliveries set status = 'sent', message_id = '700000000000000002' where presale_id = $1 and kind = 'announcement'`, [retracted.id])
+    await member(BEN, () => q('select public.cancel_show_presale($1)', [retracted.id]))
+    const [retract] = await bot.claim()
+    const fresh = await presale()
+    const [post] = await bot.claim()
+    await dueReminder(fresh.id)
+    const [rem] = await bot.claim()
+    const show = await newShow(29, 'Stale Night')
+    const job = await takeJob(show)
+    await q(`insert into public.releases (spotify_id, name, release_type, release_date, artists) values ('relStale', 'Stale', 'single', $1, '[{"id":"spEarlyAAAAAAAAAAAAAAA"}]')`, [today])
+    const [release] = await bot.claimReleases()
+    const age = async (mins) => {
+      await q(`update public.presale_deliveries set claimed_at = now() - make_interval(mins => $1) where status = 'claiming'`, [mins])
+      await q(`update public.show_announcement_jobs set claimed_at = now() - make_interval(mins => $1) where status = 'claiming'`, [mins])
+      await q(`update public.discord_release_posts set claimed_at = now() - make_interval(mins => $1) where status = 'claiming'`, [mins])
+    }
+    await age(9)
+    const early = await bot.recover()
+    await age(11)
+    const late = await bot.recover()
+    const rows = Object.fromEntries((await q('select id, status, attempts from public.presale_deliveries where id = any($1)', [[edit.delivery_id, retract.delivery_id, post.delivery_id, rem.delivery_id]])).map((r) => [r.id, r]))
+    return (edit.action === 'edit' && retract.action === 'retract' && post.action === 'post' && rem.action === 'remind' &&
+      early.presale_announcements === 0 && early.show_jobs === 0 && early.release_announcements === 0 &&
+      late.presale_announcements === 4 && late.show_jobs === 1 && late.release_announcements === 1 &&
+      rows[edit.delivery_id].status === 'pending' && rows[edit.delivery_id].attempts === 1 && rows[retract.delivery_id].status === 'pending' &&
+      rows[post.delivery_id].status === 'uncertain' && rows[rem.delivery_id].status === 'uncertain' && (await jobStatus(job.id)) === 'uncertain' &&
+      (await one('select status from public.discord_release_posts where id = $1', [release.id])).status === 'uncertain') || JSON.stringify({ early, late, rows })
   })
-  await step('R4 (5.3, 5.5): finish applies the retry rules once: backoff that the next claim respects, failed on the fifth confirmed failure; uncertain is never retried; sent needs a message id', async () => {
-    const a = await newShow(32, 'Sent One'), b = await newShow(32, 'Retry One'), c = await newShow(32, 'Uncertain One')
-    const ja = await take(a), jb = await take(b), jc = await take(c)
-    const noId = await failure(() => finishJob(ja.id, 'sent'))
-    const sent = await finishJob(ja.id, 'sent', '3333333333333333333')
-    const first = await finishJob(jb.id, 'retry', null, 'rate limited')
-    const waiting = await one('select attempts, next_attempt_at > now() later, claimed_at from public.show_announcement_jobs where id = $1', [jb.id])
-    const early = (await claimJobs()).some((j) => j.id === jb.id)
+  await step('§8.6: a stale edit on its fifth attempt ends failed', async () => {
+    const p = await posted()
+    await save(BEN, { ...p.fields, starts: iso(21) }, p.id)
+    await q(`update public.presale_deliveries set attempts = 4 where presale_id = $1 and kind = 'announcement'`, [p.id])
+    const [c] = await bot.claim()
+    await q(`update public.presale_deliveries set claimed_at = now() - interval '11 minutes' where id = $1`, [c.delivery_id])
+    await bot.recover()
+    return (await announcement(p.id)).status === 'failed'
+  })
+
+  // ===================================================================================================================
+  // 7: edit and claim serialize; late and obsolete work is cancelled
+  // ===================================================================================================================
+  await step('§8.7: a claim then an edit is refused; an edit then a claim delivers the latest data, once, with the contract\'s columns', async () => {
+    await park()
+    const p = await presale()
+    await save(BEN, { ...p.fields, provider: 'Latest <b> @here' }, p.id)
+    const first = await bot.claim()
+    const second = await bot.claim()
+    const edit = await failure(() => save(BEN, p.fields, p.id))
+    const c = first[0]
+    const columns = 'delivery_id,presale_id,kind,action,guild_id,channel_id,role_id,message_id,announcement_message_id,code,display_number,title,presale_type,provider,link,shareable_code,starts_at,time_zone,venue,city,show_path,origin,image_url,lineup_names,subscriptions_open,subscriber_ids'
+    return (first.length === 1 && second.length === 0 && /presale_locked/.test(edit?.message) && Object.keys(c).join() === columns && c.action === 'post' && c.provider === 'Latest b here' &&
+      c.title === 'Contract Night everyone' && c.guild_id === GUILD && c.channel_id === PRESALE_CHANNEL && c.role_id === '823456789012345678' && c.venue === 'Hall' && c.city === 'City' &&
+      c.show_path.startsWith('/shows/') && c.origin === 'app' && c.subscriptions_open === true && c.subscriber_ids.length === 0 && c.code === (await reminder(p.id)).code) || JSON.stringify(c)
+  })
+  await step('§8.7: reminders are claimed before announcements, with their subscribers', async () => {
+    await park()
+    const a = await presale(), b = await presale()
+    await dueReminder(b.id)
+    const code_ = (await reminder(b.id)).code
+    await bot.subscribe(code_, USER)
+    const [first] = await bot.claim()
+    const rest = await bot.claim(10)
+    return (first.kind === 'reminder' && first.action === 'remind' && first.presale_id === b.id && first.subscriber_ids.join() === USER &&
+      rest.length === 2 && rest.every((r) => r.kind === 'announcement') && rest.some((r) => r.presale_id === a.id)) || JSON.stringify({ first, rest })
+  })
+  await step('§8.7: a reminder more than 10 minutes late or at the start is cancelled as stale; an announcement nothing can subscribe to is cancelled', async () => {
+    await park()
+    const late = await presale(), started = await presale(), live = await presale()
+    await q(`update public.presale_deliveries set scheduled_for = now() - interval '11 minutes' where presale_id = $1 and kind = 'reminder'`, [late.id])
+    await q(`update public.presales set starts_at = now() - interval '1 second' where id = $1`, [started.id])
+    await q(`update public.presale_deliveries set scheduled_for = now() - interval '9 minutes' where presale_id = $1 and kind = 'reminder'`, [live.id])
+    const claimed = await bot.claim(50)
+    const states = async (p) => `${(await reminder(p.id)).status}/${(await reminder(p.id)).last_error}/${(await announcement(p.id)).status}`
+    return (claimed.map((c) => `${c.presale_id === live.id}:${c.kind}`).join() === 'true:reminder,true:announcement' &&
+      (await states(late)) === 'cancelled/stale/cancelled' && (await states(started)) === 'cancelled/stale/cancelled') || JSON.stringify({ claimed, late: await states(late), started: await states(started) })
+  })
+
+  // ===================================================================================================================
+  // 13: cancel permission, and the subscription functions
+  // ===================================================================================================================
+  await step('§8.13: cancel without the permission changes nothing; another server is refused and an unknown number is P0002; a missing actor is 22023', async () => {
+    await park()
+    const p = await presale()
+    const r = await reminder(p.id)
+    const results = [
+      (await failure(() => bot.cancelReminder(r.display_number, USER, false)))?.code, (await failure(() => bot.cancelReminder(r.display_number, USER, null)))?.code,
+      (await failure(() => bot.cancelReminder(r.display_number, USER, true, OTHER_GUILD)))?.code, (await failure(() => bot.cancelReminder(999999, USER, true)))?.code,
+      (await failure(() => bot.cancelReminder(r.display_number, '', true)))?.code,
+    ]
+    const unchanged = (await reminder(p.id)).status === 'pending' && (await announcement(p.id)).status === 'pending'
+    const done = await bot.cancelReminder(r.display_number, USER, true)
+    const again = await bot.cancelReminder(r.display_number, USER, true)
+    const row = await one('select cancelled_at from public.presales where id = $1', [p.id])
+    return (results.join() === '42501,42501,42501,P0002,22023' && unchanged && done === 'cancelled' && again === 'not_pending' && row.cancelled_at === null &&
+      (await announcement(p.id)).status === 'cancelled') || JSON.stringify({ results, done, again })
+  })
+  await step('4.5: subscribe, unsubscribe, list and subscriber view; a closed presale answers closed, an unknown code P0002', async () => {
+    await park()
+    const p = await presale()
+    const r = await reminder(p.id)
+    const results = [await bot.subscribe(r.code.toUpperCase(), USER), await bot.subscribe(r.code, USER)]
+    const listed = (await bot.list(GUILD, 50)).find((x) => x.display_number === r.display_number)
+    const who = await bot.subscribers(r.code)
+    results.push(await bot.unsubscribe(r.code, USER), await bot.unsubscribe(r.code, USER))
+    const unknown = [(await failure(() => bot.subscribe('00000000', USER)))?.code, (await failure(() => bot.unsubscribe('00000000', USER)))?.code, (await failure(() => bot.subscribers('00000000')))?.code]
+    const badUser = (await failure(() => bot.subscribe(r.code, 'someone')))?.code
+    await q(`update public.presale_deliveries set status = 'sent' where id = $1`, [r.id])
+    results.push(await bot.subscribe(r.code, USER), await bot.unsubscribe(r.code, USER))
+    return (results.join() === 'subscribed,already,unsubscribed,not_subscribed,closed,closed' && unknown.join() === 'P0002,P0002,P0002' && badUser === '22023' &&
+      who.length === 1 && who[0].discord_user_id === USER && listed.subscriber_count === 1 &&
+      Object.keys(listed).join() === 'display_number,code,title,presale_type,provider,link,shareable_code,starts_at,time_zone,remind_at,subscriber_count') || JSON.stringify({ results, unknown, listed })
+  })
+
+  // ===================================================================================================================
+  // 14: every way of closing a reminder queues the posted announcement once, with subscriptions closed
+  // ===================================================================================================================
+  const closers = {
+    'finishing it sent': async (p) => { await dueReminder(p.id); const [c] = await bot.claim(); await bot.finish(c.delivery_id, 'sent') },
+    'finishing it uncertain': async (p) => { await dueReminder(p.id); const [c] = await bot.claim(); await bot.finish(c.delivery_id, 'uncertain') },
+    'finishing it cancelled': async (p) => { await dueReminder(p.id); const [c] = await bot.claim(); await bot.finish(c.delivery_id, 'cancelled') },
+    'its fifth failure': async (p) => { await dueReminder(p.id); await q(`update public.presale_deliveries set attempts = 4 where presale_id = $1 and kind = 'reminder'`, [p.id]); const [c] = await bot.claim(); await bot.finish(c.delivery_id, 'retry') },
+    'a stale claim': async (p) => { await dueReminder(p.id); const [c] = await bot.claim(); await q(`update public.presale_deliveries set claimed_at = now() - interval '11 minutes' where id = $1`, [c.delivery_id]); await bot.recover() },
+    'lateness': async (p) => { await q(`update public.presale_deliveries set scheduled_for = now() - interval '11 minutes' where presale_id = $1 and kind = 'reminder'`, [p.id]) },
+    'the Discord cancel command': async (p) => { await bot.cancelReminder((await reminder(p.id)).display_number, USER, true) },
+  }
+  for (const [name, close] of Object.entries(closers)) {
+    await step(`§8.14: closing a reminder by ${name} queues one edit of the posted announcement, with subscriptions closed, and no second message`, async () => {
+      const p = await posted()
+      await close(p)
+      const claimed = await bot.claim(50)
+      const [c] = claimed
+      if (claimed.length !== 1 || c.action !== 'edit' || c.subscriptions_open !== false || c.message_id !== '700000000000000001') return JSON.stringify(claimed)
+      const done = await bot.finish(c.delivery_id, 'sent')
+      return done === 'sent' && (await bot.claim(50)).length === 0
+    })
+  }
+  await step('§8.14: cancelling the presale, or deleting its show, queues one retraction with subscriptions closed', async () => {
     const results = []
-    for (let i = 0; i < 4; i++) {
-      await db.query(`update public.show_announcement_jobs set next_attempt_at = now() - interval '1 second' where id = $1`, [jb.id])
-      await claimJobs()
-      results.push(await finishJob(jb.id, 'retry'))
+    for (const close of [
+      async (p) => member(BEN, () => q('select public.cancel_show_presale($1)', [p.id])),
+      async (p, show) => member(ADA, () => q('delete from public.shows where id = $1', [show])),
+    ]) {
+      const show = await newShow(70, 'Closing Night')
+      const p = await posted(show)
+      await close(p, show)
+      const claimed = await bot.claim(50)
+      results.push(claimed.map((c) => `${c.action}:${c.subscriptions_open}`).join())
+      const done = await bot.finish(claimed[0].delivery_id, 'sent')
+      results.push(done, (await bot.claim(50)).length)
     }
-    const uncertain = await finishJob(jc.id, 'uncertain', null, 'timeout after the request was sent')
-    const again = await claimJobs()
-    const rows = await q('select id, status, attempts, message_id from public.show_announcement_jobs where id = any($1)', [[ja.id, jb.id, jc.id]])
-    const by = (id) => rows.find((r) => r.id === id)
-    return noId?.code === '22023' && sent === 'sent' && first === 'pending' && waiting.attempts === 1 && waiting.later && waiting.claimed_at === null && !early &&
-      results.join() === 'pending,pending,pending,failed' && by(jb.id).attempts === 5 && uncertain === 'uncertain' && by(jc.id).message_id === null && !again.some((j) => [ja.id, jb.id, jc.id].includes(j.id))
+    return results.join() === 'retract:false,cancelled,0,retract:false,cancelled,0' || results.join()
   })
-  await step('R11: the job functions code their errors: 22023 bad outcome, P0002 unknown job, 55000 a job that is not claiming', async () => {
-    const [j] = await jobs(S1)
-    const bad = await failure(() => finishJob(j.id, 'delivered'))
-    const missing = await failure(() => finishJob(MISSING, 'uncertain'))
-    const notClaimed = await failure(() => finishJob(j.id, 'uncertain'))
-    return bad?.code === '22023' && missing?.code === 'P0002' && notClaimed?.code === '55000' && (await jobStatus(j.id)) === 'pending'
+  await step('§8.14: a reminder that closes while the announcement is claimed queues it once more when the claim finishes sent', async () => {
+    await park()
+    const p = await presale()
+    const [post] = await bot.claim()
+    await dueReminder(p.id)
+    const [rem] = await bot.claim()
+    await bot.finish(rem.delivery_id, 'sent')
+    const finished = await bot.finish(post.delivery_id, 'sent', '700000000000000003')
+    const [edit] = await bot.claim()
+    const done = await bot.finish(edit.delivery_id, 'sent')
+    return (post.action === 'post' && post.subscriptions_open === true && finished === 'pending' && edit.action === 'edit' && edit.subscriptions_open === false &&
+      edit.message_id === '700000000000000003' && done === 'sent' && (await bot.claim(50)).length === 0) || JSON.stringify({ finished, edit, done })
   })
-  await step('R6 (2, 5.3): a claimed job at 9 minutes is untouched and at 11 minutes becomes uncertain through the one function, and is never claimed again', async () => {
-    const id = await newShow(34, 'Stale Job')
-    const j = await take(id)
-    await db.query(`update public.show_announcement_jobs set claimed_at = now() - interval '9 minutes' where id = $1`, [j.id])
-    const early = await recover()
-    const held = await jobStatus(j.id)
-    await db.query(`update public.show_announcement_jobs set claimed_at = now() - interval '11 minutes' where id = $1`, [j.id])
-    await db.query(`update public.show_announcement_jobs set claimed_at = now() where status = 'claiming' and id <> $1`, [j.id])
-    const late = await recover()
-    const again = await claimJobs()
-    return early.show_jobs === 0 && held === 'claiming' && late.show_jobs === 1 && (await jobStatus(j.id)) === 'uncertain' && !again.some((c) => c.id === j.id)
-  })
-  await step('5.3: the transition guard rejects every illegal move for every writer; an owner settles an uncertain job to sent or failed and nothing else', async () => {
-    const mk = async (status) => {
-      const id = await newShow(36, `Guard ${status}`)
-      await db.exec('alter table public.show_announcement_jobs disable trigger show_announcement_jobs_guard')
-      await db.query('update public.show_announcement_jobs set status = $2 where show_id = $1', [id, status])
-      await db.exec('alter table public.show_announcement_jobs enable trigger show_announcement_jobs_guard')
-      return (await jobs(id))[0].id
+  await step('§8.14: a show deleted while its post is claimed retracts the message once it exists; if nothing was posted it ends cancelled', async () => {
+    const results = []
+    for (const outcome of ['sent', 'retry']) {
+      await park()
+      const show = await newShow(71, 'Deleted Mid Post')
+      await presale(iso(20), show)
+      const [post] = await bot.claim()
+      await member(ADA, () => q('delete from public.shows where id = $1', [show]))
+      results.push(await bot.finish(post.delivery_id, outcome, outcome === 'sent' ? '700000000000000004' : null))
+      const next = await bot.claim(50)
+      results.push(next.map((c) => c.action).join() || 'nothing')
     }
-    const accepted = []
-    for (const [from, to] of [['sent', 'pending'], ['sent', 'claiming'], ['sent', 'uncertain'], ['cancelled', 'claiming'], ['cancelled', 'pending'], ['failed', 'pending'], ['failed', 'claiming'], ['pending', 'sent'], ['pending', 'failed'], ['pending', 'uncertain'], ['uncertain', 'pending'], ['uncertain', 'claiming'], ['uncertain', 'cancelled']]) {
-      const id = await mk(from)
-      const e = await failure(() => db.query('update public.show_announcement_jobs set status = $2 where id = $1', [id, to]))
-      if (e?.code !== '55000') accepted.push(`${from}>${to}`)
-    }
-    const u1 = await mk('uncertain'), u2 = await mk('uncertain')
-    await db.query(`update public.show_announcement_jobs set status = 'sent', message_id = '6666666666666666666' where id = $1`, [u1])
-    await db.query(`update public.show_announcement_jobs set status = 'failed' where id = $1`, [u2])
-    return accepted.length === 0 || accepted
+    return results.join() === 'pending,retract,cancelled,nothing' || results.join()
   })
-  await step('5.1: the live key is unique: a second pending, claiming, sent or uncertain job for a show and date is refused; a cancelled or failed one sits beside it', async () => {
-    const id = await newShow(38, 'Unique Key')
-    const [j] = await jobs(id)
-    const dup = (status) => db.query(`insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id, status) values ($1, $2, now(), $3, '1', '1', $4)`, [id, j.event_date, j.idempotency_key, status])
-    const refused = []
-    for (const status of ['pending', 'claiming', 'sent', 'uncertain']) refused.push((await failure(() => dup(status)))?.code)
-    await dup('cancelled')
-    await dup('failed')
-    return refused.join() === '23505,23505,23505,23505' && (await jobs(id)).length === 3
-  })
-  await step('5.2: a deleted show cancels its pending job and keeps a sent or uncertain one as history', async () => {
-    const a = await newShow(39, 'Deleted Pending'), b = await newShow(40, 'Deleted Sent'), c = await newShow(41, 'Deleted Uncertain')
-    await finishJob((await take(b)).id, 'sent', '7777777777777777777')
-    await finishJob((await take(c)).id, 'uncertain')
-    await db.query('delete from public.shows where id = any($1)', [[a, b, c]])
-    return (await jobs(a))[0].status === 'cancelled' && (await jobs(a))[0].last_error === 'show deleted' && (await jobs(b))[0].status === 'sent' && (await jobs(c))[0].status === 'uncertain'
-  })
-  await step('5.2: a failure to maintain a job never blocks a show write (it is a warning)', async () => {
-    await db.exec(`alter table public.show_announcement_jobs add constraint show_announcement_jobs_test_block check (false) not valid`)
-    let id
-    try { id = (await one(`insert into public.shows (title, date_time, venue, time_local, city) values ('Blocked Job', $1, 'V', '20:00', 'C') returning id`, [iso(42)])).id }
-    finally { await db.exec('alter table public.show_announcement_jobs drop constraint show_announcement_jobs_test_block') }
-    return Boolean(id) && (await jobs(id)).length === 0
-  })
-  await step('5.1: a changed destination moves the pending jobs and leaves a finished one where it went; with no destination row nothing is claimed', async () => {
-    const id = await newShow(43, 'Destination Moves'), id2 = await newShow(44, 'Destination Sent')
-    await finishJob((await take(id2)).id, 'sent', '8888888888888888888')
-    await db.query('update private.show_announcement_destination set channel_id = $1', [SHOW_CHANNEL_2])
-    const [moved] = await jobs(id), [kept] = await jobs(id2)
-    await db.query('delete from private.show_announcement_destination')
-    await due(id)
-    const none = await claimJobs()
-    await db.query(`insert into private.show_announcement_destination (guild_id, channel_id) values ($1, $2)`, [SHOW_GUILD, SHOW_CHANNEL])
-    const back = (await claimJobs()).find((j) => j.show_id === id)
-    return moved.channel_id === SHOW_CHANNEL_2 && kept.channel_id === SHOW_CHANNEL && none.length === 0 && back?.channel_id === SHOW_CHANNEL
+  await step('5.5: finish codes its errors: 22023 unknown outcome, bad id or a post without one; P0002 unknown row; 55000 not claimed', async () => {
+    await park()
+    await presale()
+    const [c] = await bot.claim()
+    const results = []
+    for (const call of [() => bot.finish(c.delivery_id, 'announced'), () => bot.finish(c.delivery_id, 'sent', 'x'), () => bot.finish(c.delivery_id, 'sent'), () => bot.finish(MISSING, 'sent')]) results.push((await failure(call))?.code)
+    await bot.finish(c.delivery_id, 'sent', '700000000000000005')
+    results.push((await failure(() => bot.finish(c.delivery_id, 'retry')))?.code)
+    return results.join() === '22023,22023,22023,P0002,55000' || results.join()
   })
 
-  // -- R10 and R11: privileges -----------------------------------------------------------------------------------------------------
-  await step('R11 (5.5): the six bot functions are SECURITY DEFINER with an empty search_path and executable by service_role alone', async () => {
-    const fns = await q(`select p.proname, p.prosecdef, p.proconfig, has_function_privilege('service_role', p.oid, 'execute') svc, has_function_privilege('authenticated', p.oid, 'execute') auth,
-        has_function_privilege('anon', p.oid, 'execute') anon, has_function_privilege('public', p.oid, 'execute') pub
-      from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = any($1)`, [BOT_FUNCTIONS])
-    return fns.length === 6 && fns.every((f) => f.prosecdef && f.proconfig.includes('search_path=""') && f.svc && !f.auth && !f.anon && !f.pub)
+  // ===================================================================================================================
+  // 17: another server's rows
+  // ===================================================================================================================
+  await step('§8.17: a row of another server is never claimed, edited, retracted or finalized, and it stays for a corrected server id', async () => {
+    await park()
+    const p = await posted()
+    await q(`update public.presale_deliveries set guild_id = $2 where presale_id = $1`, [p.id, OTHER_GUILD])
+    const r = await reminder(p.id)
+    const refused = [(await failure(() => bot.subscribe(r.code, USER)))?.code, (await failure(() => bot.cancelReminder(r.display_number, USER, true)))?.code]
+    await dueReminder(p.id)
+    const whileDue = await bot.claim(50)
+    await member(BEN, () => q('select public.cancel_show_presale($1)', [p.id]))
+    const afterCancel = await bot.claim(50)
+    const queued = (await announcement(p.id)).status
+    await member(ADA, () => q('select public.admin_set_discord_server($1)', [OTHER_GUILD]))
+    const corrected = await bot.claim(50)
+    await member(ADA, () => q('select public.admin_set_discord_server($1)', [GUILD]))
+    return (refused.join() === 'P0002,P0002' && whileDue.length === 0 && afterCancel.length === 0 && queued === 'pending' && corrected.length === 1 && corrected[0].action === 'retract') ||
+      JSON.stringify({ refused, whileDue, afterCancel, queued, corrected })
   })
-  await step('5.3: the service role only reads the job table; it cannot insert, update or delete a job, or read the destination', async () => {
-    const [j] = await jobs(S1)
-    const reads = await bot(() => q('select id from public.show_announcement_jobs limit 1'))
-    const leaked = []
-    for (const sql of [
-      `insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id) values ('${S1}', now(), now(), 'x', '1', '1')`,
-      `delete from public.show_announcement_jobs where id = '${j.id}'`, `update public.show_announcement_jobs set status = 'claiming' where id = '${j.id}'`,
-      `update public.show_announcement_jobs set message_id = '1' where id = '${j.id}'`, 'select * from private.show_announcement_destination', 'select private.backfill_show_announcement_jobs()',
-      'select * from public.show_presales',
-    ]) { const e = await failure(() => bot(() => q(sql))); if (!denied(e)) leaked.push(sql) }
-    return reads.length === 1 && leaked.length === 0 || leaked
+  await step('§8.17: the functions given a server refuse another one', async () => {
+    const results = []
+    for (const call of [() => bot.list(OTHER_GUILD), () => bot.subscribe('abcdef01', USER, OTHER_GUILD), () => bot.unsubscribe('abcdef01', USER, OTHER_GUILD),
+      () => bot.subscribers('abcdef01', OTHER_GUILD), () => bot.cancelReminder(1, USER, true, OTHER_GUILD), () => bot.setSettings(USER, true, { guild: OTHER_GUILD }),
+      () => bot.createPresale(CREATOR, 'Elsewhere', iso(5), { guild: OTHER_GUILD }), () => bot.setCode(1, CREATOR, true, 'X1', OTHER_GUILD)]) results.push((await failure(call))?.code)
+    return results.every((c) => c === '42501') || results.join()
   })
-  await step('R10/R11: anon and signed-in members cannot read the jobs, the summary view or the destination, and cannot run any bot function', async () => {
-    const [j] = await jobs(S1)
-    for (const run of [(fn) => as('anon', null, fn), (fn) => member(BEN, fn)]) {
-      for (const sql of ['select * from public.show_announcement_jobs', 'select * from public.show_attendance_public_summary', 'select * from private.show_announcement_destination',
-        `select * from public.show_announcement_payload('${j.id}')`, 'select * from public.recover_stale_announcement_claims()', 'select * from public.claim_presale_announcements()',
-        `select public.finish_presale_announcement('${j.id}', 'failed')`, 'select * from public.claim_show_announcement_jobs()', `select public.finish_show_announcement_job('${j.id}', 'uncertain')`,
-        `update public.show_announcement_jobs set status = 'claiming'`, 'select private.backfill_show_announcement_jobs()', 'select announcement_state from public.presale_reminders',
-        `update public.presale_reminders set announcement_state = 'claiming'`, 'select * from public.show_presales']) {
-        const e = await failure(() => run(() => q(sql)))
-        if (!denied(e)) return `${sql}: ${e?.message}`
-      }
-    }
-    return true
+
+  // ===================================================================================================================
+  // 19: presales created by a Discord command
+  // ===================================================================================================================
+  await step('§8.19: a Discord presale creates no show and uses the same record, ledger and destination; the standard format gets no show fields', async () => {
+    await park()
+    const shows = await count('public.shows')
+    const made = await bot.createPresale(CREATOR, '  @everyone <#1> Tickets\nFriday  ', iso(3), { code: ' FRIENDS ' })
+    const row = await one(`select p.* from public.presales p join public.presale_deliveries d on d.presale_id = p.id and d.kind = 'reminder' where d.code = $1`, [made.code])
+    const [post] = await bot.claim()
+    const listed = (await bot.list(GUILD, 50)).find((x) => x.display_number === made.display_number)
+    await bot.finish(post.delivery_id, 'sent', '700000000000000007')
+    return (Object.keys(made).join() === 'display_number,code,starts_at,time_zone,remind_at' && /^[a-f0-9]{8}$/.test(made.code) && made.time_zone === 'America/Chicago' &&
+      made.starts_at.getTime() - made.remind_at.getTime() === 15 * 60000 && (await count('public.shows')) === shows && row.origin === 'discord' && row.show_id === null &&
+      row.title === 'everyone #1 Tickets Friday' && row.discord_created_by === CREATOR && row.created_by === null && row.shareable_code === 'FRIENDS' &&
+      row.presale_type === null && row.provider === null && row.link === null && post.presale_id === row.id && post.action === 'post' && post.origin === 'discord' &&
+      post.channel_id === PRESALE_CHANNEL && post.title === row.title && post.venue === null && post.city === null && post.show_path === null && post.image_url === null &&
+      post.lineup_names.length === 0 && listed.title === row.title) || JSON.stringify({ made, row, post })
   })
-  await step('5.1: the destination row accepts only a single well-formed row', async () => {
-    const second = await failure(() => db.query(`insert into private.show_announcement_destination (singleton, guild_id, channel_id) values (false, '1', '2')`))
-    const bad = await failure(() => db.query(`update private.show_announcement_destination set channel_id = 'not-an-id'`))
-    return Boolean(second) && Boolean(bad)
+  await step('§8.19: a show presale\'s claim carries the poster and the billed names of its show', async () => {
+    await park()
+    const show = await newShow(80, 'Poster Night')
+    await q(`update public.shows set poster_url = 'https://example.test/poster.jpg', show_artists = '[{"artist":"@here Headliner","position":"Headliner"},{"artist":"Support","position":"Support"}]' where id = $1`, [show])
+    await presale(iso(20), show)
+    const [c] = await bot.claim()
+    return (c.origin === 'app' && c.image_url === 'https://example.test/poster.jpg' && c.lineup_names.join() === 'here Headliner,Support') || JSON.stringify(c)
   })
-  if (standIn) await db.exec('drop view public.show_attendance_public_summary')
+  await step('§8.19: create refuses an empty description, a bad zone and a start not more than 15 minutes ahead, and writes nothing', async () => {
+    const rows = await count('public.presales')
+    const results = []
+    for (const call of [() => bot.createPresale(CREATOR, '<@> ', iso(1)), () => bot.createPresale(CREATOR, 'Zone', iso(1), { zone: 'Mars/Phobos' }),
+      () => bot.createPresale(CREATOR, 'Soon', iso(0, 15)), () => bot.createPresale(CREATOR, 'Past', iso(-1)), () => bot.createPresale('', 'No actor', iso(1))]) results.push((await failure(call))?.code)
+    const allowed = await bot.createPresale(CREATOR, 'Just enough', iso(0, 16), { zone: 'Europe/London' })
+    return (results.join() === '22023,22023,22023,22023,22023' && (await count('public.presales')) === rows + 1 && allowed.time_zone === 'Europe/London') || results.join()
+  })
+  await step('§8.19: set-code edits the posted announcement and posts nothing new; only the creator or the permission may; not after the reminder', async () => {
+    await park()
+    const made = await bot.createPresale(CREATOR, 'Code change', iso(4))
+    const [post] = await bot.claim()
+    await bot.finish(post.delivery_id, 'sent', '700000000000000008')
+    const stranger = await failure(() => bot.setCode(made.display_number, USER, false, 'NEW'))
+    const unknown = await failure(() => bot.setCode(999999, CREATOR, true, 'NEW'))
+    const untouched = (await bot.claim(50)).length
+    const own = await bot.setCode(made.display_number, CREATOR, false, 'NEW')
+    const [edit, ...more] = await bot.claim(50)
+    await bot.finish(edit.delivery_id, 'sent')
+    const same = await bot.setCode(made.display_number, CREATOR, false, 'NEW')
+    const unchanged = (await bot.claim(50)).length
+    const manager = await bot.setCode(made.display_number, USER, true, '')
+    const [removed] = await bot.claim(50)
+    await bot.finish(removed.delivery_id, 'sent')
+    await bot.cancelReminder(made.display_number, CREATOR, false)
+    const after = await bot.setCode(made.display_number, CREATOR, true, 'LATE')
+    return (stranger?.code === '42501' && unknown?.code === 'P0002' && untouched === 0 && own === 'updated' && more.length === 0 && edit.action === 'edit' &&
+      edit.message_id === '700000000000000008' && edit.shareable_code === 'NEW' && same === 'updated' && unchanged === 0 && manager === 'updated' &&
+      removed.action === 'edit' && removed.shareable_code === null && after === 'not_pending') || JSON.stringify({ edit, own, same, manager, after })
+  })
+  await step('§8.19: set-code leaves an unposted announcement pending and an uncertain post alone, and queues one claimed right now', async () => {
+    await park()
+    const unposted = await bot.createPresale(CREATOR, 'Unposted', iso(4))
+    await bot.setCode(unposted.display_number, CREATOR, false, 'ONE')
+    const [post] = await bot.claim()
+    await bot.setCode(unposted.display_number, CREATOR, false, 'TWO')
+    const finished = await bot.finish(post.delivery_id, 'sent', '700000000000000009')
+    const [edit] = await bot.claim()
+    await bot.finish(edit.delivery_id, 'sent')
+    const lost = await bot.createPresale(CREATOR, 'Lost', iso(4))
+    const [first] = await bot.claim()
+    await bot.finish(first.delivery_id, 'uncertain')
+    await bot.setCode(lost.display_number, CREATOR, false, 'THREE')
+    return (post.action === 'post' && post.shareable_code === 'ONE' && finished === 'pending' && edit.action === 'edit' && edit.shareable_code === 'TWO' &&
+      (await bot.claim(50)).length === 0) || JSON.stringify({ post, finished, edit })
+  })
+  await step('§8.19: set-code is refused for a show presale (55000), even with the permission', async () => {
+    await park()
+    const p = await presale()
+    const r = await reminder(p.id)
+    const e = await failure(() => bot.setCode(r.display_number, USER, true, 'NOPE'))
+    const stranger = await failure(() => bot.setCode(r.display_number, USER, false, 'NOPE'))
+    return e?.code === '55000' && stranger?.code === '42501' && (await one('select shareable_code from public.presales where id = $1', [p.id])).shareable_code === 'SHARED'
+  })
+
+  // ===================================================================================================================
+  // 8: attendance at delivery
+  // ===================================================================================================================
+  await step('§8.8: an RSVP change and an opt-out after scheduling are honoured at delivery; opted-out members are counted, never named', async () => {
+    const show = (await one(`insert into public.shows (title, date_time, venue, time_local, city, show_artists) values ('@everyone Payload Night', $1, 'Hall <b>', '20:00', 'City',
+      '[{"artist":"Headline Act","position":"Headliner"},{"artist":"@here Support","position":"Support"}]'::jsonb) returning id`, [await noonNy(28)])).id
+    await q(`insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'going'), ($1, $3, 'going')`, [show, BEN, CAL])
+    const job = await takeJob(show)
+    const [both] = await bot.payload(job.id)
+    await q(`update public.rsvps set status = 'not_going' where show_id = $1 and user_id = $2`, [show, CAL])
+    const [left] = await bot.payload(job.id)
+    await q(`update public.rsvps set status = 'going' where show_id = $1 and user_id = $2`, [show, CAL])
+    await member(CAL, () => q('select public.set_my_attendance_name_sharing(false)'))
+    const [out] = await bot.payload(job.id)
+    await q(`update public.rsvps set status = 'not_going' where show_id = $1`, [show])
+    const [nobody] = await bot.payload(job.id)
+    await member(CAL, () => q('select public.set_my_attendance_name_sharing(true)'))
+    return (both.going_count === 2 && both.shared_names.length === 2 && left.going_count === 1 && !left.shared_names.includes('Cal Cole') &&
+      out.going_count === 2 && out.shared_names.join() === 'Ben Brown' && nobody.going_count === 0 && nobody.shared_names.length === 0 &&
+      !/[@<>]/.test(both.title + both.venue + both.lineup_names.join()) && both.lineup_names.length === 2) || JSON.stringify({ both, left, out, nobody })
+  })
+  await step('5: a job claimed before a date change or a deletion has no payload', async () => {
+    const show = await newShow(27, 'Moves While Claimed')
+    const job = await takeJob(show)
+    await move(show, await noonNy(37))
+    const moved = await bot.payload(job.id)
+    const done = await bot.finishJob(job.id, 'cancelled')
+    return moved.length === 0 && done === 'cancelled' && (await jobs(show)).filter((j) => j.status === 'pending').length === 1
+  })
+
+  // ===================================================================================================================
+  // 15 and 16: releases and follows
+  // ===================================================================================================================
+  await step('§8.15: tracked announces and untracked does not; nothing before the boundary, in history, older than two days or in the future', async () => {
+    await q(`update public.discord_release_posts set status = 'sent' where status in ('pending', 'claiming')`)
+    await q(`insert into public.artists (artist_name, spotify_id) values ('Tracked', 'spTrackedAAAAAAAAAAAAA'), ('Feature', 'spFeatureAAAAAAAAAAAAA')`)
+    await q(`insert into public.artists (artist_name, spotify_id, is_active) values ('Untracked', 'spUntrackedAAAAAAAAAAA', false)`)
+    await q(`update public.releases set release_date = $1`, [await nyDay(-30)])
+    const add = async (id, day, artist, extra = '[]') => q(`insert into public.releases (spotify_id, name, release_type, release_date, artist_id, artists, spotify_url, image_url)
+      values ($1, $2, 'single', $3, (select id from public.artists where spotify_id = $4), $5, 'https://open.spotify.com/album/x', 'http://insecure.example.test/x')`, [id, `@everyone ${id}`, await nyDay(day), artist, extra])
+    await add('relOwn', 0, 'spTrackedAAAAAAAAAAAAA', '[{"id":"spTrackedAAAAAAAAAAAAA","name":"<Tracked>"}]')
+    await add('relFeature', -1, null, '[{"id":"other"},{"id":"spFeatureAAAAAAAAAAAAA","name":"Feature"}]')
+    await add('relUntracked', 0, 'spUntrackedAAAAAAAAAAA')
+    await add('relOld', -3, 'spTrackedAAAAAAAAAAAAA')
+    await add('relFuture', 1, 'spTrackedAAAAAAAAAAAAA')
+    await add('relHistory', 0, 'spTrackedAAAAAAAAAAAAA')
+    await q(`insert into public.discord_release_posts (guild_id, channel_id, release_spotify_id) values ($1, '999999999999999999', 'relHistory')`, [OTHER_GUILD])
+    await q(`update private.discord_destinations set announce_from = $1 where kind = 'releases'`, [await nyDay(0)])
+    const boundary = await bot.claimReleases(50)
+    await q(`update public.discord_release_posts set status = 'sent' where status = 'claiming'`)
+    await q(`update private.discord_destinations set announce_from = $1 where kind = 'releases'`, [await nyDay(-2)])
+    const widened = await bot.claimReleases(50)
+    const again = await bot.claimReleases(50)
+    const columns = 'id,guild_id,channel_id,attempts,release_spotify_id,name,release_type,release_date,spotify_url,apple_music_url,image_url,total_tracks,artists'
+    const [own] = boundary
+    return (boundary.map((r) => r.release_spotify_id).join() === 'relOwn' && widened.map((r) => r.release_spotify_id).join() === 'relFeature' && again.length === 0 &&
+      Object.keys(own).join() === columns && own.name === 'everyone relOwn' && own.artists[0].name === 'Tracked' && own.image_url === null && own.spotify_url.startsWith('https://') &&
+      own.guild_id === GUILD && own.channel_id === RELEASE_CHANNEL) || JSON.stringify({ boundary, widened, again })
+  })
+  await step('§8.15: one row per release, also after the destination moves; a retry that lost its tracked artist is cancelled', async () => {
+    await q(`insert into public.releases (spotify_id, name, release_type, release_date, artists) values ('relMoves', 'Moves', 'ep', $1, '[{"id":"spTrackedAAAAAAAAAAAAA"}]')`, [today])
+    const [first] = await bot.claimReleases()
+    await bot.finishRelease(first.id, 'retry')
+    await q(`update public.discord_release_posts set next_attempt_at = null where id = $1`, [first.id])
+    await member(ADA, () => q(`select public.admin_set_discord_destination('releases', $1, null)`, ['523456789012345679']))
+    const [retry] = await bot.claimReleases()
+    await bot.finishRelease(retry.id, 'retry')
+    await q(`update public.artists set is_active = false where spotify_id = 'spTrackedAAAAAAAAAAAAA'`)
+    await q(`update public.discord_release_posts set next_attempt_at = null where id = $1`, [first.id])
+    const gone = await bot.claimReleases(50)
+    const rows = await q(`select status, channel_id from public.discord_release_posts where release_spotify_id = 'relMoves'`)
+    const errors = [(await failure(() => bot.finishRelease(first.id, 'sent', '700000000000000006')))?.code, (await failure(() => bot.finishRelease(MISSING, 'retry')))?.code, (await failure(() => bot.finishRelease(first.id, 'sent')))?.code]
+    await q(`update public.artists set is_active = true where spotify_id = 'spTrackedAAAAAAAAAAAAA'`)
+    return (retry.id === first.id && retry.channel_id === '523456789012345679' && retry.attempts === 1 && gone.length === 0 && rows.length === 1 && rows[0].status === 'cancelled' &&
+      errors.join() === '55000,P0002,22023' && (await bot.claimReleases(50)).length === 0) || JSON.stringify({ retry, gone, rows, errors })
+  })
+  await step('§8.16: tracking an artist writes no follow row, and an administrator can delete an eligible artist that has an old one', async () => {
+    const before = await count('public.discord_artist_follows')
+    const id = (await one(`insert into public.artists (artist_name, spotify_id) values ('New Tracked', 'spNewTrackedAAAAAAAAAA') returning id`)).id
+    await bot.service(() => q('update public.artists set is_active = true where id = $1', [id]))
+    const after = await count('public.discord_artist_follows')
+    await q(`update public.artists set is_active = false where id = $1`, [id])
+    await q(`insert into public.discord_artist_follows (artist_id) values ($1)`, [id])
+    await member(ADA, () => q('select public.delete_unused_artist($1)', [id]))
+    const gone = await count('public.artists where id = $1', [id])
+    const triggers = await count(`pg_trigger where tgname = 'trigger_auto_follow_artist'`) + await count(`pg_proc where proname = 'auto_follow_new_artist'`)
+    return (after === before && gone === 0 && triggers === 0) || JSON.stringify({ before, after, gone, triggers })
+  })
+  await step('3A: the administrator reads the three ledgers in one shape, filtered by kind and status, with queue counts', async () => {
+    const all = await member(ADA, () => q('select * from public.admin_discord_deliveries(p_limit => 200)'))
+    const releases = await member(ADA, () => q(`select * from public.admin_discord_deliveries('releases', 'sent')`))
+    const bad = await failure(() => member(ADA, () => q(`select * from public.admin_discord_deliveries('birthdays')`)))
+    const { r: view } = await member(ADA, () => one('select public.admin_discord_settings() r'))
+    return (new Set(all.map((r) => r.kind)).size === 3 && Object.keys(all[0]).join() === 'kind,title,status,scheduled_for,next_attempt_at,sent_at,attempts,last_error,channel_id,message_id' &&
+      releases.length > 0 && releases.every((r) => r.kind === 'releases' && r.status === 'sent') && bad?.code === '22023' &&
+      view.bots.releases.sent === Number((await one(`select count(*) n from public.discord_release_posts where status = 'sent'`)).n) && view.bots.presales.last_claim_at !== null) || JSON.stringify(view)
+  })
+}
+
+// Items 9 and 12: the database as it is before V2.1 (every migration below 20261217140000), filled as the old bots left it;
+// `migrate` applies the rest.
+export async function botMigrationChecks(db, ok, migrate) {
+  const { q, one, member, failure, step, bot } = harness(db, ok)
+  await seedMembers(db, PEOPLE, [ADA])
+  const count = async (sql, params) => Number((await one(`select count(*) n from ${sql}`, params)).n)
+  const today = (await one(`select to_char((now() at time zone 'America/New_York')::date, 'YYYY-MM-DD') d`)).d
+
+  await q(`insert into public.presale_guild_settings (guild_id, role_id, timezone, configured_by) values ($1, '923456789012345678', 'America/Denver', 'owner'), ($2, '923456789012345679', 'UTC', 'owner')`, [GUILD, OTHER_GUILD])
+  const old = async (name, { status = 'pending', remind = '5 days', guild = GUILD, message = null } = {}) => (await one(`insert into public.presale_reminders
+      (code, guild_id, channel_id, created_by, description, remind_at, timezone, role_id, status, announcement_message_id, event_at, presale_code)
+    values (substr(md5($1), 1, 8), $2, '800000000000000001', '900000000000000001', $1, now() + $3::interval, 'America/New_York', '923456789012345678', $4, $5,
+      now() + $3::interval + interval '15 minutes', 'OLD CODE') returning *`, [name, guild, remind, status, message]))
+  const announced = await old('Upcoming announced', { message: '810000000000000001' })
+  const quiet = await old('Upcoming quiet')
+  const elsewhere = await old('Upcoming elsewhere', { guild: OTHER_GUILD, message: '810000000000000002' })
+  const dropped = [await old('Past due', { remind: '-1 hour' }), await old('Sent', { status: 'sent', remind: '-2 days' }), await old('Cancelled', { status: 'cancelled' }),
+    await old('Failed', { status: 'failed' }), await old('Sending', { status: 'sending' })]
+  for (const r of [announced, quiet, ...dropped]) await q('insert into public.presale_reminder_subscribers (reminder_id, user_id) values ($1, $2)', [r.id, USER])
+  const artist = (await one(`insert into public.artists (artist_name, spotify_id) values ('Followed', 'spFollowedAAAAAAAAAAAA') returning id`)).id
+  await q(`update public.discord_artist_follows set guild_id = $1, channel_id = '820000000000000001' where artist_id = $2`, [GUILD, artist])
+  await q(`insert into public.releases (spotify_id, name, release_type, release_date, artist_id) values ('relKnown', 'Known', 'single', $1, $2)`, [today, artist])
+  await q(`insert into public.discord_release_posts (guild_id, channel_id, release_spotify_id) values ($1, '820000000000000001', 'relKnown')`, [GUILD])
+  await q(`insert into public.discord_annual_posts (event_key, event_year, guild_id, channel_id) values ('birthday', 2026, $1, '820000000000000001')`, [GUILD])
+  const show = (await one(`insert into public.shows (title, date_time, venue, time_local) values ('Old Show', now() + interval '40 days', 'V', '20:00') returning id`)).id
+  await q(`insert into public.rsvps (show_id, user_id, status) values ($1, $2, 'going')`, [show, BEN])
+
+  const KEPT = `select jsonb_build_object(
+    'releases', (select jsonb_agg(to_jsonb(r) order by r.spotify_id) from public.releases r),
+    'artists', (select jsonb_agg(to_jsonb(a) order by a.id) from public.artists a),
+    'annual', (select jsonb_agg(to_jsonb(x) order by x.id) from public.discord_annual_posts x),
+    'history', (select jsonb_agg(jsonb_build_array(p.id, p.guild_id, p.channel_id, p.release_spotify_id, p.release_id, p.posted_at) order by p.id) from public.discord_release_posts p),
+    'follows', (select jsonb_agg(to_jsonb(f) order by f.id) from public.discord_artist_follows f),
+    'rsvps', (select jsonb_agg(to_jsonb(v) order by v.id) from public.rsvps v),
+    'reminders', (select jsonb_agg(to_jsonb(m) order by m.id) from public.presale_reminders m))::text v`
+  const before = (await one(KEPT)).v
+  await migrate()
+
+  await step('§8.9: each upcoming pending reminder arrives with its subscribers, code, display number, channel and message id', async () => {
+    const rows = await q(`select p.id, p.title, p.origin, p.show_id, p.shareable_code, p.discord_created_by, p.starts_at, r.status rs, r.code, r.display_number, r.guild_id, r.channel_id,
+        r.scheduled_for, a.status ast, a.message_id from public.presales p join public.presale_deliveries r on r.presale_id = p.id and r.kind = 'reminder'
+        join public.presale_deliveries a on a.presale_id = p.id and a.kind = 'announcement' order by r.display_number, r.guild_id`)
+    const by = Object.fromEntries(rows.map((r) => [r.title, r]))
+    const same = (o, r) => r.id === o.id && r.origin === 'discord' && r.show_id === null && r.shareable_code === 'OLD CODE' && r.discord_created_by === '900000000000000001' &&
+      r.rs === 'pending' && r.code === o.code && r.display_number === o.display_id && r.guild_id === o.guild_id && r.channel_id === o.channel_id &&
+      r.scheduled_for.getTime() === o.remind_at.getTime() && r.starts_at.getTime() === o.event_at.getTime()
+    return (rows.length === 3 && same(announced, by['Upcoming announced']) && same(quiet, by['Upcoming quiet']) && same(elsewhere, by['Upcoming elsewhere']) &&
+      by['Upcoming announced'].ast === 'sent' && by['Upcoming announced'].message_id === '810000000000000001' && by['Upcoming quiet'].ast === 'cancelled' &&
+      (await count('public.presale_subscribers')) === 2 && (await count('public.presale_subscribers where presale_id = any($1)', [[announced.id, quiet.id]])) === 2) || JSON.stringify(rows)
+  })
+  await step('§8.9: no past-due, sent, cancelled, failed or sending reminder is imported; history, birthdays, artists, releases, follows, rsvps and the old rows are unchanged', async () =>
+    (await count('public.presales where id = any($1)', [dropped.map((r) => r.id)])) === 0 && (await one(KEPT)).v === before &&
+    (await count(`public.discord_release_posts where status <> 'sent' or claimed_at is not null`)) === 0)
+  await step('§8.9: the configuration and the show ledger start empty; nothing of the old per-server settings is imported', async () => {
+    const empty = (await count('private.discord_server')) + (await count('private.discord_destinations')) + (await count('public.show_announcement_jobs'))
+    await member(ADA, () => q('select public.admin_set_discord_server($1)', [GUILD]))
+    const server = await one('select time_zone from private.discord_server')
+    return (empty === 0 && server.time_zone === 'America/New_York' && (await count('private.discord_destinations')) === 0) || JSON.stringify({ empty, server })
+  })
+  await configureDiscord(db, ADA, { presales: PRESALE_CHANNEL, releases: RELEASE_CHANNEL })
+  await step('§8.9: nothing past due is claimed, no old announcement is replayed, and a release in history is not announced again', async () =>
+    (await bot.claim(50)).length === 0 && (await bot.claimReleases(50)).length === 0)
+  await step('4.7: a code that was not imported raises P0002 on subscribe and unsubscribe', async () => {
+    const e = [(await failure(() => bot.subscribe(dropped[1].code, USER)))?.code, (await failure(() => bot.unsubscribe(dropped[1].code, USER)))?.code]
+    return e.join() === 'P0002,P0002' || e.join()
+  })
+  await step('4.5: the creator of a copied reminder may cancel it without the manage flag; nobody else may', async () => {
+    const other = await failure(() => bot.cancelReminder(quiet.display_id, USER, false))
+    const done = await bot.cancelReminder(quiet.display_id, '900000000000000001', false)
+    return other?.code === '42501' && done === 'cancelled'
+  })
+  await step('4.7: a copied reminder is delivered and then finalizes the old message; another server\'s copied row is never claimed', async () => {
+    await q(`update public.presale_deliveries set scheduled_for = now() - interval '1 minute' where presale_id = any($1) and kind = 'reminder'`, [[announced.id, elsewhere.id]])
+    const [rem] = await bot.claim(50)
+    await bot.finish(rem.delivery_id, 'sent')
+    const [edit] = await bot.claim(50)
+    await bot.finish(edit.delivery_id, 'sent')
+    return (rem.presale_id === announced.id && rem.channel_id === '800000000000000001' && rem.subscriber_ids.join() === USER && edit.action === 'edit' &&
+      edit.message_id === '810000000000000001' && edit.subscriptions_open === false && (await bot.claim(50)).length === 0 &&
+      (await one(`select status from public.presale_deliveries where presale_id = $1 and kind = 'reminder'`, [elsewhere.id])).status === 'pending') || JSON.stringify({ rem, edit })
+  })
+
+  // The new service handles a release, then the owner returns to the old bots.
+  await q(`insert into public.releases (spotify_id, name, release_type, release_date, artist_id) values ('relNew', 'New', 'single', $1, $2)`, [today, artist])
+  const [handled] = await bot.claimReleases()
+  await bot.finishRelease(handled.id, 'sent', '830000000000000001')
+  await db.exec(readFileSync(new URL('../../../supabase/recovery/bot-contract-stage1-recovery.sql', import.meta.url), 'utf8'))
+  await step('§8.12: after recovery the old presale bot is offered no old reminder', async () =>
+    (await count(`public.presale_reminders where status <> 'cancelled'`)) === 0 && (await count('public.presale_reminders')) === 8)
+  await step('§8.12: after recovery every followed channel has a history row for the release the new service handled', async () =>
+    (await count(`public.discord_release_posts where release_spotify_id = 'relNew' and channel_id = '820000000000000001'`)) === 1 &&
+    (await count(`public.discord_release_posts where release_spotify_id = 'relKnown'`)) === 1)
+  await step('§8.12: recovery restores the old privileges and the auto-follow trigger', async () => {
+    const tables = ['presale_reminders', 'presale_reminder_subscribers', 'presale_guild_settings', 'discord_artist_follows', 'discord_release_posts']
+    const rows = await q(`select t from unnest($1::text[]) t where has_table_privilege('service_role', 'public.' || t, 'select') and has_table_privilege('service_role', 'public.' || t, 'insert')
+      and has_table_privilege('service_role', 'public.' || t, 'update') and has_table_privilege('service_role', 'public.' || t, 'delete')`, [tables])
+    const id = (await bot.service(() => one(`insert into public.artists (artist_name, spotify_id) values ('After Recovery', 'spAfterAAAAAAAAAAAAAAA') returning id`))).id
+    return rows.length === tables.length && (await count('public.discord_artist_follows where artist_id = $1', [id])) === 1
+  })
 }
