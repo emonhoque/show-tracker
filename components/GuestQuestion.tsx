@@ -46,18 +46,18 @@ export function GuestQuestion({ onAnswer, onSave }: {
       className="show-ticket-question show-guest-question" data-slot="guest-question">
       <p id={labelId} className="show-ticket-question-label">{counting ? 'How many guests?' : 'Bringing any guests?'}</p>
       {counting ? (
-        <div className="show-ticket-question-actions">
-          <span className="show-guest-stepper" role="group" aria-label="Number of guests">
-            <ActionButton type="button" variant="ghost" iconOnly className="show-guests-step" disabled={saving || count <= 1} aria-label="One fewer guest" onClick={() => setCount(count - 1)}>
+        <div className="show-ticket-question-actions show-guest-counter">
+          <span className="show-guests-stepper" role="group" aria-label="Number of guests">
+            <ActionButton type="button" iconOnly className="show-guests-step" disabled={saving || count <= 1} aria-label="One fewer guest" onClick={() => setCount(count - 1)}>
               <Minus aria-hidden="true" />
             </ActionButton>
             {/* The question above already says "guests": the number alone is shown, and the word is kept for screen readers. */}
             <span className="show-guests-count" role="status" aria-live="polite">{count}<span className="sr-only"> {count === 1 ? 'guest' : 'guests'}</span></span>
-            <ActionButton ref={plus} type="button" variant="ghost" iconOnly className="show-guests-step" disabled={saving || count >= MAX_GUESTS} aria-label="One more guest" onClick={() => setCount(count + 1)}>
+            <ActionButton ref={plus} type="button" iconOnly className="show-guests-step" disabled={saving || count >= MAX_GUESTS} aria-label="One more guest" onClick={() => setCount(count + 1)}>
               <Plus aria-hidden="true" />
             </ActionButton>
           </span>
-          <ActionButton type="button" variant="default" iconOnly className="show-guests-confirm" loading={saving} aria-label={`Save ${guestsText(count)}`} onClick={() => void save()}>
+          <ActionButton type="button" iconOnly className="show-guests-confirm" loading={saving} aria-label={`Save ${guestsText(count)}`} onClick={() => void save()}>
             <Check aria-hidden="true" />
           </ActionButton>
           <ActionButton type="button" variant="ghost" className="show-guest-dismiss" disabled={saving} onClick={() => onAnswer('dismiss')}>Dismiss</ActionButton>
