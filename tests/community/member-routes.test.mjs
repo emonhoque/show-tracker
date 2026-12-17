@@ -583,6 +583,40 @@ test('RSVP saves through one session-owned function call that never carries a me
   assert.equal((await POST(request('POST', { show_id: show, status: 'not_going' }))).status, 500)
 })
 
+// FT-0304: an administrator's delete of one show is a move to the recycling bin through the function, never a table delete.
+test('deleting a show moves it to the recycling bin through recycle_shows, for administrators only', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const calls = []
+  let admin = true
+  let answer = { status: 'recycled', count: 1, ids: [show] }
+  globalThis.routeTestAdminClient = { from: (table) => { assert.equal(table, 'app_admins'); return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: admin ? { user_id: member } : null }) }) }) } } }
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/rpc/recycle_shows', 'the show row is never deleted directly')
+    assert.equal(init.method, 'POST')
+    calls.push(JSON.parse(init.body))
+    if (answer === 'error') return Response.json({ code: 'XX000', message: 'Failed' }, { status: 500 })
+    if (answer === 'denied') return Response.json({ code: '42501', message: 'Only administrators can delete shows.' }, { status: 403 })
+    return Response.json(answer)
+  }
+  const del = (id = show) => showDetail.DELETE(request('DELETE'), { params: Promise.resolve({ id }) })
+  const response = await del()
+  assert.equal(response.status, 200)
+  assert.match((await response.json()).message, /recycling bin/)
+  assert.deepEqual(calls, [{ p_ids: [show], p_note: null }])
+  answer = { status: 'stale', unavailable: [show] }
+  assert.equal((await del()).status, 404, 'a show already in the bin, or gone, is not found')
+  answer = 'denied'
+  assert.equal((await del()).status, 403, 'the database refuses even when the route check passed')
+  answer = 'error'
+  assert.equal((await del()).status, 500)
+  const count = calls.length
+  admin = false
+  assert.equal((await del()).status, 403, 'a member is refused before any call')
+  assert.equal((await del('not-a-uuid')).status, 400)
+  assert.equal(calls.length, count)
+  globalThis.routeTestAdminClient = undefined
+})
+
 test('merchandise update of a missing or RLS-hidden row returns 404', async () => {
   let writes = 0
   handleRequest = (url, init) => {

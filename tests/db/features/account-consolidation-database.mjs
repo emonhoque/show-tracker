@@ -100,6 +100,9 @@ export async function accountConsolidationChecks(db, ok) {
   await review(KEPT, newerKept, 'confirmed'); await review(DUP, newerKept, 'dismissed')
   await review(KEPT, tie, 'dismissed'); await review(DUP, tie, 'dismissed')
   await review(DUP, onlyDup, 'confirmed')
+  // V2.1 Task 7: two of these shows are in the recycling bin when the accounts are consolidated. Their rows still move (the
+  // consolidation re-creates the retired account's selections, entries and guest counts, which the bin's insert guard otherwise refuses).
+  await db.query('update public.shows set recycled_at = now() where id = any($1)', [[onlyDup, newerDup]])
 
   const preview = async (kept = KEPT, dup = DUP, photo = false, bio = false) =>
     (await one('select private.preview_consolidation($1, $2, $3, $4) r', [kept, dup, photo, bio])).r
