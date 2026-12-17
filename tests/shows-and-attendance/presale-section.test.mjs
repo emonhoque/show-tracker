@@ -91,7 +91,7 @@ test('a cancelled presale shows no code, link or controls, and the other reminde
     assert.equal(document.querySelector('a[href^="https://example.test"]'), null)
     assert.equal(buttons(document).some((label) => /Edit|Cancel presale/.test(label)), false)
   })
-  for (const [state, words] of [['sent', /Discord reminder sent/], ['failed', /not confirmed/], ['not_sent', /was not sent/], ['none', /No Discord reminder/], ['delivering', /Sending the Discord reminder/]]) {
+  for (const [state, words] of [['sent', /Discord reminder sent/], ['failed', /Discord reminder failed/], ['uncertain', /Discord reminder not confirmed/], ['not_sent', /was not sent/], ['none', /No Discord reminder/], ['delivering', /Sending the Discord reminder/]]) {
     await mount([presale({ reminder_state: state })], ({ document }) => assert.match(document.body.textContent, words, state))
   }
 })
