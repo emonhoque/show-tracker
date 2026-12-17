@@ -142,6 +142,8 @@ step in `job.ts`, not a second subsystem. What it does:
 * **Account consolidation.** The review rows follow the rule in `operations/ACCOUNT-CONSOLIDATION.md`; notification devices and
   pending deliveries still never move.
 
+**Shows in the recycling bin (V2.1 Task 7, FT-0304).** A recycled show is removed for every producer. The service-role read functions (`notification_show_audience`, `notification_reminder_candidates`, `notification_review_candidates`, `notification_review_shows`, `notification_series_days`) and the store's own show read leave it out, so no reminder, change notice or review request is created for it. Recycling withdraws what was scheduled for it but not yet visible (topic `show:<id>`, the same withdrawal as `withdrawScheduled`); notices a member already received stay in their history. Restoring a show deletes only those withdrawn, never-visible rows, so the next run can create them again under the same deduplication key. **Rule for every new producer:** a function or query that reads shows as the service role must exclude `recycled_at is not null` itself (row-level security does not apply to it); the database test `show-recycling-database.mjs` fails when a new definer function reads shows without it.
+
 Any other consumer integrates through these same interfaces: add a file under `consumers/`, call `produce` with
 requests, add a registry entry and (if it needs a change signal) an outbox trigger. Do not call `web-push`, `showNotification`
 or the Discord senders directly.
