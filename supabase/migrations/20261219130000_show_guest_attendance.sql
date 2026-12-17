@@ -11,7 +11,7 @@
 -- Rules, enforced here and not only in the application:
 --   * 1 to 5 guests; no row means no guests. A row needs the member's own RSVP row (foreign key, ON DELETE CASCADE).
 --   * Only a Going member holds a row. A BEFORE UPDATE trigger on public.rsvps removes the row when the status changes away from
---     Going or the row moves to another show or member (account consolidation), whoever writes it: set_my_rsvp, the member's own
+--     Going or the row moves to another show or member (account consolidation decides and restores its counts itself, 20261219140000), whoever writes it: set_my_rsvp, the member's own
 --     delete (cascade), member removal, consolidation or a manual correction. No stale count survives.
 --   * The count can change from the moment the member is Going until 24 hours after the show starts; it stays readable after that.
 --
