@@ -171,6 +171,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     // FT-0304: a recycled show hides its guest records like every other show record (row-level security and a before-insert check),
     // and the administrator's recycling preview counts them. Counts only; no member or guest is named.
     'supabase/migrations/20261222100000_show_recycling_bin.sql', 'tests/db/features/show-recycling-database.mjs',
+    // V2.1 Task 8 replaces private.consolidate_accounts with the latest definition plus the pronouns statement, so it repeats the guest handling.
+    'supabase/migrations/20261223100000_profile_pronouns.sql',
   ])
   const hits = walk(appRoot)
     .filter((file) => /\.(ts|tsx|mjs|sql)$/.test(file) && !file.includes(`${sep}docs${sep}`))

@@ -139,7 +139,11 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
           title={profile.displayName}
           meta={(
             <>
-              <span>{profile.username ? `Member · @${profile.username}` : 'Member'}</span>
+              <span>
+                {profile.username ? `Member · @${profile.username}` : 'Member'}
+                {/* Plain text in the member's own words (V2.1 Task 8); bdi keeps right-to-left or mixed text from reordering what is around it. */}
+                {profile.pronouns && <>{' · '}<bdi className="member-pronouns">{profile.pronouns}</bdi></>}
+              </span>
               {!isOwner && typeof together === 'number' && (
                 <span data-testid="shows-together">
                   {together === 0 ? 'No shows together yet' : `You’ve been to ${together} ${together === 1 ? 'show' : 'shows'} together`}

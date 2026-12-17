@@ -28,7 +28,7 @@ export default function PrivacyPolicy() {
       <section>
         <h2>Information we collect</h2>
         <p><strong>Account information.</strong> When you create an account we collect your email address, the username
-          and display name you choose, and, if you add them, a profile photo and a short bio. If you sign up with a
+          and display name you choose, and, if you add them, a profile photo, a short bio and your pronouns. If you sign up with a
           password, our authentication provider stores it in hashed form; we never see it. An administrator who invites
           you records the email address the invitation was sent to, and, if the invitation is emailed, when it was handed to
           our email provider and whether that provider accepted it. The invitation email shows the inviting administrator&rsquo;s
@@ -70,7 +70,7 @@ export default function PrivacyPolicy() {
       <section>
         <h2>Who can see your information</h2>
         <p>Show Tracker is shared among signed-in members. Other members can see your display name, username, profile
-          photo and bio, your RSVPs and attended shows, the artists you follow and the badges you have earned. Your email
+          photo, bio and pronouns, your RSVPs and attended shows, the artists you follow and the badges you have earned. Your email
           address, expenses, merchandise collection and private ticket details are not shown to other members.
           Administrators can see member email addresses and manage invitations, accounts and shared records.</p>
         <p>Uploaded photos are stored as files at unlisted web addresses: anyone who has the exact address of an image

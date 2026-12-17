@@ -1912,6 +1912,27 @@ await as('authenticated', ALEX, async () => {
   await expectError('a biography over 280 characters is refused', `update public.profiles set bio = '${'x'.repeat(281)}' where id = '${ALEX}'`, /profiles_bio_length/)
   await expectError('control characters are refused in a biography', `update public.profiles set bio = E'bad\\x07bell' where id = '${ALEX}'`, /profiles_bio_length/)
   ok('a member cannot write another member\'s biography (0 rows)', (await q(`update public.profiles set bio = 'hijack' where id = '${BOB}' returning id`)).length === 0)
+  // V2.1 Task 8: optional pronouns, free text in the member's own words (profiles_pronouns_format, 1 to 50 characters, one line).
+  ok('a member who never added pronouns has none', (await q(`select pronouns from public.profiles where id = '${ALEX}'`))[0].pronouns === null)
+  for (const value of ['he/him', 'They/Them/Theirs', 'she/they', 'ze/zir ✦', 'elle/le (por favor)', 'ça/lui', 'он/его', '彼/彼の', 'he / him,  she', '😀'.repeat(50), 'x'.repeat(50)]) {
+    await db.query('update public.profiles set pronouns = $2 where id = $1', [ALEX, value])
+    ok(`pronouns are kept exactly as typed: ${value.slice(0, 30)}`, (await q(`select pronouns from public.profiles where id = '${ALEX}'`))[0].pronouns === value)
+  }
+  await expectError('pronouns over 50 characters are refused', `update public.profiles set pronouns = '${'x'.repeat(51)}' where id = '${ALEX}'`, /profiles_pronouns_format/)
+  await expectError('51 emoji are refused: the limit counts characters, not bytes', `update public.profiles set pronouns = '${'😀'.repeat(51)}' where id = '${ALEX}'`, /profiles_pronouns_format/)
+  for (const [what, literal] of [['a control character', "E'he\\x07him'"], ['a line break', "E'he/him\\nthey/them'"], ['a carriage return', "E'he\\rhim'"], ['a tab', "E'he\\thim'"],
+    ['a line separator', "E'he\\u2028him'"], ['a paragraph separator', "E'he\\u2029him'"], ['a C1 control', "E'he\\u0085him'"], ['a delete character', "E'he\\x7fhim'"],
+    ['a leading space', "' he/him'"], ['a trailing space', "'he/him '"], ['an empty string (the application sends null)', "''"], ['only spaces', "'   '"]]) {
+    await expectError(`pronouns with ${what} are refused`, `update public.profiles set pronouns = ${literal} where id = '${ALEX}'`, /profiles_pronouns_format/)
+  }
+  ok('the refused values left the last good value in place', (await q(`select pronouns from public.profiles where id = '${ALEX}'`))[0].pronouns === 'x'.repeat(50))
+  await db.exec(`update public.profiles set pronouns = 'they/them' where id = '${ALEX}'`)
+  ok('a member cannot write another member\'s pronouns (0 rows)', (await q(`update public.profiles set pronouns = 'hijack' where id = '${BOB}' returning id`)).length === 0)
+  await db.exec(`update public.profiles set pronouns = null where id = '${ALEX}'`)
+  ok('a member can remove their pronouns entirely', (await q(`select pronouns from public.profiles where id = '${ALEX}'`))[0].pronouns === null)
+})
+await as('anon', null, async () => {
+  await expectError('anonymous callers cannot write pronouns', `update public.profiles set pronouns = 'he/him'`, /permission denied/)
 })
 await db.exec(`insert into public.user_badges (user_id, badge_key, scope_year, metadata) values
   ('${BOB}', 'shows_5', null, '{"private":"x"}'), ('${BOB}', 'weekend_warrior', 2025, null), ('${BOB}', 'merch_whale', null, null),
@@ -2474,11 +2495,13 @@ for (const file of MAINT19) {
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of chainFiles.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(chain, file), 'utf8'))
-// FT-0304: the badge evaluator now leaves out recycled shows (shows.recycled_at). This historical chain predates the column and the
-// check runs today's application code against it, so the fixture gets the one column the code asks for, and gives it back before the
-// incremental files (which add it properly) are applied below.
+// FT-0304 and V2.1 Task 8: the application code these checks run (the badge evaluator, the member-profile read) asks for columns that later incrementals add
+// (shows.recycled_at, profiles.pronouns). This historical chain predates both, so the fixture gets the columns the code asks for and gives them back
+// before the incremental files (which add them properly) are applied below.
 await fresh.exec('alter table public.shows add column recycled_at timestamptz')
+await fresh.exec('alter table public.profiles add column pronouns text')
 await badgePermissionChecks(fresh, readFileSync(join(chain, BADGE_READ), 'utf8'), ok)
+await fresh.exec('alter table public.profiles drop column pronouns')
 await fresh.exec('alter table public.shows drop column recycled_at')
 // The one intentional difference between the historical chain and the consolidated baseline (DEC-379, supabase/README.md):
 // four artists constraints were added NOT VALID by MIG-029 (the table could hold legacy rows) and a database built from empty has none, so the

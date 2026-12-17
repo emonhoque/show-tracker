@@ -10,7 +10,7 @@ import { entriesSeen } from '@/lib/artist-attendance'
 import { showYear } from '@/lib/show-calendar'
 
 // The community member profile (Phase 6A, DEC-137), read through the viewer's own session. Every read names its
-// columns explicitly. The profile is display name, photo, username and biography; shows carry only show-level fields
+// columns explicitly. The profile is display name, photo, username, biography and optional pronouns (V2.1 Task 8); shows carry only show-level fields
 // and the show poster (no ticket, expense or private data, and no embeds that could carry them); badges come from public.member_badges,
 // which returns the member's earned active and superseded registry badges (never a retired or financial key, MIG-040)
 // and unlocked secret badges with their display name, description and artwork (MIG-031, DEC-161), shown as the highest
@@ -18,7 +18,7 @@ import { showYear } from '@/lib/show-calendar'
 // returned. Email, authentication data, expenses, ticket records, question history, financial badges and
 // administrator data are never read here.
 
-export const MEMBER_PROFILE_COLUMNS = 'id, display_name, avatar_url, username, bio'
+export const MEMBER_PROFILE_COLUMNS = 'id, display_name, avatar_url, username, bio, pronouns'
 // The group's type only (a Festival group makes a show a festival day); nothing else of the group is read here.
 const SHOW_COLUMNS = 'id, slug, title, date_time, time_local, venue, city, venue_id, poster_url, series:show_series(type)'
 type ShowRow = Omit<MemberProfileShow, 'year'> & { series?: { type: string | null } | Array<{ type: string | null }> | null }
@@ -40,7 +40,7 @@ export interface MemberProfileShow {
 export type MemberProfileBadge = ProfileEntry
 
 export interface MemberProfileData {
-  profile: { id: string; displayName: string; avatarUrl: string | null; username: string | null; bio: string | null }
+  profile: { id: string; displayName: string; avatarUrl: string | null; username: string | null; bio: string | null; pronouns: string | null }
   stats: ReturnType<typeof memberAttendanceStats>
   upcoming: Array<MemberProfileShow & { status: 'going' | 'maybe' }>
   history: MemberProfileShow[]
@@ -150,7 +150,7 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
     data: {
       profile: {
         id: profile.id, displayName: profile.display_name, avatarUrl: trustedAvatarUrl(profile.avatar_url),
-        username: profile.username ?? null, bio: profile.bio ?? null,
+        username: profile.username ?? null, bio: profile.bio ?? null, pronouns: profile.pronouns ?? null,
       },
       stats: memberAttendanceStats(attendedRows),
       upcoming,
