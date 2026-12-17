@@ -122,6 +122,7 @@ const duplicateShow = await import('../../app/api/shows/[id]/duplicate/route.ts'
 const artist = await import('../../app/api/artists/[id]/route.ts')
 const rsvps = await import('../../app/api/rsvps/[show_id]/route.ts')
 const { saveProfile } = await import('../../app/auth/setup-profile/actions.ts')
+const { claimUsername } = await import('../../app/auth/username/actions.ts')
 const { getGoogleAvatar } = await import('../../lib/auth/google-avatar.ts')
 const { profileSetupDestination } = await import('../../lib/auth/onboarding.ts')
 const { confirmEmailLink } = await import('../../app/auth/confirm/actions.ts')
@@ -1145,6 +1146,29 @@ test('onboarding: pronouns are optional, saved as typed with the profile, never 
     assert.match(await submit({ pronouns: 'x'.repeat(51) }), /50 characters/)
     assert.match(await submit({ pronouns: 'he\nhim' }), /single line/)
     assert.match(await submit({ pronouns: new File(['x'], 'x.txt') }), /must be text/)
+  } finally {
+    Object.assign(session, original)
+  }
+})
+
+test('legacy username onboarding (/auth/username) only claims the username: it never reads or writes pronouns', async () => {
+  const session = globalThis.routeTestSession
+  const original = { ...session }
+  session.user = { id: member, user_metadata: {}, identities: [] }
+  session.supabase = { from: client.from.bind(client), rpc: client.rpc.bind(client), auth: { updateUser: async () => ({ error: null }) } }
+  const calls = []
+  handleRequest = (url, init) => {
+    calls.push(init.method + ' ' + url.pathname)
+    assert.equal(url.pathname, '/rest/v1/rpc/set_my_username', 'the only database call is the username claim')
+    assert.deepEqual(JSON.parse(init.body), { p_username: 'legacy_member' }, 'the claim carries the username and nothing else')
+    return Response.json('legacy_member')
+  }
+  try {
+    const form = new FormData()
+    form.set('username', 'legacy_member')
+    form.set('pronouns', 'must/be-ignored')
+    await assert.rejects(claimUsername('', form), { message: '/' })
+    assert.deepEqual(calls, ['POST /rest/v1/rpc/set_my_username'])
   } finally {
     Object.assign(session, original)
   }
