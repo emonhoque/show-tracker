@@ -168,7 +168,7 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
           {namesState === 'loading' ? 'Loading names…'
             : namesState === 'failed' ? NAMES_FAILED
             : includeNames && !input.attendees ? (past ? 'No member has shared their name for this show.' : 'No member marked Going has shared their name.')
-            : includeNames ? 'First names of up to five members, in the order they responded. Members can keep their name out in Settings.'
+            : includeNames ? 'First names of up to five members, in the order they responded; everyone else is counted (+N more). Members can keep their name out in Settings.'
             : ''}
         </p>
         <div className="show-artwork-stage" aria-busy={!current && !isFailed}>

@@ -76,6 +76,7 @@ export function AttendanceNameSettings() {
         {error && <FieldError>{error}</FieldError>}
         <ul className="privacy-group-notes">
           <li>Names appear on a show image only when a member adds them, and only as first names.</li>
+          <li>If you keep your name out, you are still counted in the total (for example “+3 more”), without your name.</li>
           <li>Your RSVP stays visible to other members inside Show Tracker either way.</li>
           <li>Your preference applies across all your devices.</li>
         </ul>

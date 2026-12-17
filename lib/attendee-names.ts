@@ -1,6 +1,6 @@
 // How the names of the members who are going to (or went to) a show are turned into the few names shown outside the
 // application: the optional line on a show image (FT-0305) and the Discord reminder (FT-0306). Pure text rules, no
-// access to data: consent is decided in the database (`show_attendance_public_summary`, read by `show_attendee_names`), which
+// access to data: consent is decided in the database (`show_attendance_public_summary`, read by `show_attendee_summary`), which
 // never returns an opted-out member. These rules are normative for every consumer, the Discord bot service included, and
 // tests/shows-and-attendance/attendee-names.test.mjs holds a table of test vectors that a consumer copies and must reproduce.
 
@@ -13,9 +13,10 @@ export interface AttendeeNames {
   /** At most `ATTENDEE_NAME_LIMIT` names, in RSVP order, each already short enough to tell its member apart. */
   names: string[]
   /**
-   * The "+N more": members who share their name and are Going but are not named here. Members who opted out are NOT counted
-   * (they are neither named nor part of N), so N is never the Going total minus the names. The Discord bot service must use
-   * this N, from `shared_names` of `show_attendance_public_summary`; `going_count` there is a separate, anonymous figure.
+   * The "+N more": every Going member who is not named here, so N is the Going count minus the names shown. A Going member
+   * who keeps their name out (member_preferences.share_attendance_names) is counted in N, anonymously, and never named
+   * (owner decision, V2.1). The Going count is `going_count` of `show_attendance_public_summary`, the same figure for the
+   * Discord bot service.
    */
   more: number
 }
@@ -33,16 +34,19 @@ export function firstName(displayName: string): string {
 }
 
 /**
- * Display names, in the order given, to at most `limit` short names and a count of the rest.
+ * The names to show and the "+N more", from the display names of the members who share their name (in RSVP order) and the
+ * number of members who are Going in all (`goingCount`, opted-out members included; defaults to the names given).
  * - A first name that is the only one of its spelling among the named members stands alone.
  * - Members whose first names match get more of the rest of the name, only as much as tells them apart:
  *   "Alex M." and "Alex R.", then "Alex Mo." and "Alex Ma." and so on, up to the whole name.
  * - Two members with the same whole name stay two names: nothing can tell them apart, and neither is hidden.
- * Names that are empty after tidying are skipped.
+ * - A name that is empty after tidying is skipped but still counts as one of the Going members in `more`.
+ * - `more` is `goingCount` minus the names shown, never below zero.
  */
-export function selectAttendeeNames(displayNames: readonly string[], limit = ATTENDEE_NAME_LIMIT): AttendeeNames {
-  const people = displayNames.map(tidy).filter(Boolean)
-  const shown = people.slice(0, Math.max(0, limit))
+export function selectAttendeeNames(
+  sharedNames: readonly string[], goingCount: number = sharedNames.length, limit = ATTENDEE_NAME_LIMIT,
+): AttendeeNames {
+  const shown = sharedNames.map(tidy).filter(Boolean).slice(0, Math.max(0, limit))
   const parts = shown.map((name) => {
     const [first, ...rest] = name.split(' ')
     return { first, rest: rest.join(' ') }
@@ -68,5 +72,6 @@ export function selectAttendeeNames(displayNames: readonly string[], limit = ATT
     for (const index of members) labels[index] = label(index, depth)
   }
 
-  return { names: labels.map(clip), more: people.length - shown.length }
+  const total = Number.isSafeInteger(goingCount) ? goingCount : shown.length
+  return { names: labels.map(clip), more: Math.max(0, total - shown.length) }
 }
