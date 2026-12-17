@@ -27,7 +27,11 @@ export const LINEUP_PREVIEW = 12
  * keeps the V1 behaviour (its Spotify page when it has a genuine Spotify artist URL, otherwise plain text), so nothing
  * links to a page that does not exist. Artwork renders only from the trusted hosts.
  */
-export function ShowLineup({ artists }: { artists: ShowArtist[] }) {
+export function ShowLineup({ artists, note }: {
+  artists: ShowArtist[]
+  /** Optional muted text after a name, such as the days a festival act plays (FT-0167). */
+  note?: (artist: ShowArtist) => string | null
+}) {
   const [all, setAll] = useState(false)
   // One or two hidden names are not worth a button.
   const long = artists.length > LINEUP_PREVIEW + 2
@@ -54,6 +58,7 @@ export function ShowLineup({ artists }: { artists: ShowArtist[] }) {
                       <Music aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />
                     )}
                     <span className="min-w-0 [overflow-wrap:anywhere]">{artist.artist}</span>
+                    {note?.(artist) && <span className="shrink-0 text-xs font-normal text-muted-foreground">{note(artist)}</span>}
                   </>
                 )
                 const key = `${artist.artist_id || artist.spotify_id || artist.artist}-${index}`

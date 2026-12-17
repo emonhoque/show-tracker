@@ -1,6 +1,6 @@
 import { hasShowStarted } from '@/lib/attendance'
 import { showDay } from '@/lib/show-calendar'
-import { type SeriesRef, type SeriesType, type Show } from '@/lib/types'
+import { type SeriesRef, type SeriesType, type Show, type ShowArtist } from '@/lib/types'
 
 // Show series (Phase 5C, DEC-108, DEC-130). A series is a manually assigned container for display and navigation;
 // it never changes what a show is or how anything is counted. Pure and client-safe: the Shows list, the series page
@@ -177,4 +177,38 @@ export function seriesTicketFigure(type: SeriesRef['type'], summary: SeriesSumma
     : goingDays === days ? everyDay(goingDays).replace(/^./, (first) => first.toUpperCase())
     : `Your ${goingDays} days`
   return { label: 'Ticket secured for', value }
+}
+
+// ---- Consolidated festival lineup (FT-0167) ------------------------------------------------------------------------
+
+/** One act of a festival's combined lineup and the festival days (`yyyy-MM-dd`, show time zone, ascending) it plays. */
+export type FestivalLineupEntry = ShowArtist & { days: string[] }
+
+const BILLING_RANK = { Headliner: 0, Support: 1, Local: 2 } as const
+
+/**
+ * Every act across a festival's days, each once. Acts are the same only by canonical artist identity (`artist_id`):
+ * an entry linked to one is merged across days and keeps its best billing; an unresolved entry (DR-158) is never
+ * matched by name, so it stays its own entry on its own day. Entries come out in first-appearance order, which the
+ * lineup component then groups by billing. The shows' own lineups are not changed.
+ */
+export function festivalLineup(shows: readonly Pick<Show, 'id' | 'date_time' | 'show_artists'>[]): FestivalLineupEntry[] {
+  const entries = new Map<string, FestivalLineupEntry>()
+  const ordered = [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id))
+  for (const show of ordered) {
+    const day = showDay(show.date_time)
+    ;(show.show_artists ?? []).forEach((artist, index) => {
+      const key = artist.artist_id ? `artist:${artist.artist_id}` : `entry:${show.id}:${index}`
+      const known = entries.get(key)
+      if (!known) {
+        entries.set(key, { ...artist, days: [day] })
+        return
+      }
+      if (!known.days.includes(day)) known.days.push(day)
+      if (BILLING_RANK[artist.position] < BILLING_RANK[known.position]) known.position = artist.position
+      known.image_url ??= artist.image_url
+      known.artist_slug ??= artist.artist_slug
+    })
+  }
+  return [...entries.values()]
 }

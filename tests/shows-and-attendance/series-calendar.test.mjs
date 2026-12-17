@@ -132,6 +132,28 @@ test('series: summaries count individual shows and Eastern spans; artwork falls 
   assert.equal(series.seriesArtwork({ artwork_url: null }, [shows[2]], now), null)
 })
 
+test('festival lineup: one entry per canonical artist across days, best billing kept, unresolved entries never merged by name', () => {
+  const act = (artist, position, extra = {}) => ({ artist, position, spotify_id: '', spotify_url: '', ...extra })
+  const A = '40000000-0000-4000-8000-00000000000a'
+  const B = '40000000-0000-4000-8000-00000000000b'
+  const shows = [
+    // Out of order on purpose: days and first appearance follow the dates, not the array.
+    mk('sat', '2027-07-11T02:00:00Z', { show_artists: [act('Renamed Act', 'Headliner', { artist_id: A }), act('Ghost', 'Local')] }),
+    mk('fri', '2027-07-10T02:00:00Z', { show_artists: [act('Act A', 'Support', { artist_id: A, artist_slug: 'act-a' }), act('Act B', 'Headliner', { artist_id: B }), act('Ghost', 'Local')] }),
+    mk('empty', '2027-07-12T02:00:00Z'),
+  ]
+  const lineup = series.festivalLineup(shows)
+  assert.deepEqual(lineup.map((e) => [e.artist, e.position, e.days]), [
+    ['Act A', 'Headliner', ['2027-07-09', '2027-07-10']],
+    ['Act B', 'Headliner', ['2027-07-09']],
+    ['Ghost', 'Local', ['2027-07-09']],
+    ['Ghost', 'Local', ['2027-07-10']],
+  ], 'the same linked act is one entry with both Eastern days and its best billing; a same-named unresolved entry is not matched')
+  assert.equal(lineup[0].artist_slug, 'act-a')
+  assert.deepEqual(series.festivalLineup([]), [])
+  assert.equal(shows[0].show_artists[0].position, 'Headliner', 'the shows own lineups are left as saved')
+})
+
 test('series: archived means every show has started, by the show-start boundary, derived from dates only', () => {
   const now = new Date('2027-01-05T12:00:00Z')
   const entry = (count, last) => ({ show_count: count, last_date: last })
@@ -256,6 +278,32 @@ test('calendar month route: validates the month and reads exactly the Eastern mo
   assert.deepEqual(read(urls[0]).getAll('date_time').sort(), ['gte.2026-12-01T05:00:00.000Z', 'lt.2027-01-01T05:00:00.000Z'])
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
   assert.equal((await signedOut(() => monthRoute.GET(new Request('http://x/api/shows/month?month=2026-12')))).status, 401)
+})
+
+test('calendar month route: marks only the caller\'s own RSVP and still serves the month when that read fails', async () => {
+  const other = '10000000-0000-4000-8000-000000000008'
+  const urls = []
+  handleRequest = (url) => {
+    urls.push(url)
+    if (url.pathname.endsWith('/rsvps')) return Response.json([{ show_id: SHOW, status: 'going' }], { headers: { 'Content-Range': '0-0/1' } })
+    return Response.json([{ id: SHOW, date_time: '2026-12-31T04:30:00Z' }, { id: other, date_time: '2026-12-20T04:30:00Z' }])
+  }
+  let body = await (await monthRoute.GET(new Request('http://x/api/shows/month?month=2026-12'))).json()
+  const rsvpUrl = urls.find((url) => url.pathname.endsWith('/rsvps'))
+  assert.equal(read(rsvpUrl).get('user_id'), 'eq.' + me, 'identity comes from the session, never the request')
+  assert.equal(read(rsvpUrl).get('show_id'), `in.(${SHOW},${other})`)
+  assert.equal(read(rsvpUrl).get('select'), 'show_id,status', 'no other member, name or ticket data is read')
+  assert.deepEqual(body.shows.map((show) => show.myStatus), ['going', null])
+
+  handleRequest = (url) => url.pathname.endsWith('/rsvps') ? Response.json({ message: 'boom' }, { status: 500 }) : Response.json([{ id: SHOW, date_time: '2026-12-31T04:30:00Z' }])
+  const originalError = console.error
+  console.error = () => {}
+  try {
+    const response = await monthRoute.GET(new Request('http://x/api/shows/month?month=2026-12'))
+    assert.equal(response.status, 200)
+    body = await response.json()
+  } finally { console.error = originalError }
+  assert.deepEqual(body.shows.map((show) => show.myStatus), [null])
 })
 
 test('Add Show and Edit Show: series_id is validated, optional on edit, cleared only when named, and a missing series is a clean 400', async () => {
