@@ -210,7 +210,7 @@ export function EditMerchModal({ open, onOpenChange, item, onItemUpdated }: Edit
             <MerchFormFields
               form={formData}
               onField={updateField}
-              refs={refs}
+              fieldRefs={refs}
               saving={saving}
               busy={busy}
               artistImage={selectedArtistImage}

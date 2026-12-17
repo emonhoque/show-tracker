@@ -265,7 +265,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
               form={formData}
               onChange={handleChange}
               onVenueChange={(next) => setFormData((prev) => ({ ...prev, ...next }))}
-              refs={refs}
+              fieldRefs={refs}
               disabled={saving}
               titlePlaceholder="SABAI & Hoang: Second Chance Tour"
               currentSeries={show?.series ?? null}

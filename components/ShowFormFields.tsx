@@ -113,7 +113,7 @@ interface ShowFormFieldsProps {
   form: ShowFormValues
   onChange: (field: ShowTextField, value: string) => void
   onVenueChange: (next: VenueValue) => void
-  refs: ShowFormRefs
+  fieldRefs: ShowFormRefs
   /** Locks the venue and group pickers while saving. */
   disabled: boolean
   titlePlaceholder: string
@@ -141,9 +141,10 @@ const stopped = (event: DragEvent) => {
 }
 
 export function ShowFormFields({
-  form, onChange, onVenueChange, refs, disabled, titlePlaceholder, currentSeries, onSeriesCreated, detailsNotice,
+  form, onChange, onVenueChange, fieldRefs, disabled, titlePlaceholder, currentSeries, onSeriesCreated, detailsNotice,
   showArtists, onArtistsChange, savedArtists, hideTickets, poster, posterId, onRemovePoster, googlePhotos,
 }: ShowFormFieldsProps) {
+  const { title: titleRef, date: dateRef, time: timeRef, venue: venueRef, city: cityRef, ticketUrl: ticketUrlRef, notes: notesRef } = fieldRefs
   const onSelect = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     if (file) poster.take(file)
@@ -158,7 +159,7 @@ export function ShowFormFields({
       <DialogSection title="Details">
         <Field label="Title" required>
           <Input
-            ref={refs.title}
+            ref={titleRef}
             value={form.title}
             onChange={(e) => onChange('title', e.target.value)}
             placeholder={titlePlaceholder}
@@ -169,7 +170,7 @@ export function ShowFormFields({
         <div className="dialog-grid-2">
           <Field label="Date" required className="min-w-0">
             <Input
-              ref={refs.date}
+              ref={dateRef}
               type="date"
               value={form.date_local}
               onChange={(e) => onChange('date_local', e.target.value)}
@@ -178,7 +179,7 @@ export function ShowFormFields({
           </Field>
 
           <Field label="Time" required className="min-w-0">
-            <NativeSelect ref={refs.time} value={form.time_local} onChange={(e) => onChange('time_local', e.target.value)}>
+            <NativeSelect ref={timeRef} value={form.time_local} onChange={(e) => onChange('time_local', e.target.value)}>
               <option value="">Select time</option>
               {TIME_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </NativeSelect>
@@ -186,8 +187,8 @@ export function ShowFormFields({
         </div>
 
         <VenueField
-          venueRef={refs.venue}
-          cityRef={refs.city}
+          venueRef={venueRef}
+          cityRef={cityRef}
           value={{ venue_id: form.venue_id, venue: form.venue, city: form.city }}
           onChange={onVenueChange}
           disabled={disabled}
@@ -207,7 +208,7 @@ export function ShowFormFields({
         <DialogSection title="Tickets">
           <Field label="Ticket URL">
             <Input
-              ref={refs.ticketUrl}
+              ref={ticketUrlRef}
               type="url"
               value={form.ticket_url}
               onChange={(e) => onChange('ticket_url', e.target.value)}
@@ -248,7 +249,7 @@ export function ShowFormFields({
 
         <Field label="Notes">
           <Textarea
-            ref={refs.notes}
+            ref={notesRef}
             value={form.notes}
             onChange={(e) => onChange('notes', e.target.value)}
             placeholder="Additional information…"
