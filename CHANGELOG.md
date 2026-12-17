@@ -4,6 +4,28 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [Unreleased] - V2.1
+
+### Added
+- **Warning about similar shows** — Adding a show now tells you when a show with the same artist, venue and day already exists, and never blocks you from saving.
+- **Filter upcoming shows by your ticket** — On the Shows page you can show only upcoming shows where your ticket is secured, not yet secured, or has no status.
+- **Names on show images** — Show images can list who is going, by first name. It is off by default; Settings > Privacy lets you opt out of names on shared images and in Discord reminders. The choice is kept when two accounts are merged.
+- **Copy show details** — The share window can copy a show's details as text.
+- **Presales on the show page** — Presale times and links for a show appear on its page, and members can subscribe to a reminder.
+- **Your RSVPs on the calendar** — Each calendar day marks the shows you are Going to or Maybe attending.
+- **One festival lineup** — A multi-day festival page shows one lineup for all days, with the days each act plays.
+- **Sort merchandise** — Sort by newest, oldest, artist or price; price sorting is available while prices are shown, and the choice is remembered on that device.
+- **Integrations & Jobs by area, with Discord administration** — Administrators set the Discord server and where each kind of announcement goes, see the delivery history and when each bot last asked for work, and every change is recorded in the Audit Log.
+- **Announcements from the database** — Show, release and presale announcements are queued and delivered through the database for the Discord bots.
+
+### Changed
+- **Tracking an artist no longer follows it on Discord** — Artists are tracked only in Show Tracker; releases of every tracked artist are announced.
+
+### Security
+- **Invitation token removed from sign-in records** — The invitation token is no longer kept in a member's Auth identity record, for new sign-ups and for existing accounts.
+
+---
+
 ## [2.0.5] - 2026-12-16
 
 Historical records follow a member whether or not registration is open, two accounts belonging to one person can be consolidated by the database operator, and several security, performance and interface problems found in testing are fixed. This release needs four database migrations, applied before the deploy (see Upgrade notes).
