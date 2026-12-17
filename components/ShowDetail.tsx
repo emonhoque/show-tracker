@@ -17,6 +17,7 @@ import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ShowCard } from '@/components/ShowCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { ShowExpenses } from '@/components/ShowExpenses'
+import { ShowPresales } from '@/components/ShowPresales'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
 import { useIsClient } from '@/lib/hooks/browser-state'
@@ -107,6 +108,7 @@ export function ShowDetail({ showId }: { showId: string }) {
             router.push(showPath(duplicate))
           }}
         />
+        {!hasShowStarted(show.date_time) && <ShowPresales showId={show.id} />}
         <ShowExpenses showId={show.id} />
       </>
     )
