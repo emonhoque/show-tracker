@@ -10,6 +10,7 @@ import { buildRecap } from '@/lib/recap-stats'
 import '@/app/profile/recap/recap.css'
 
 const MEMBER = 'kit-member'
+const FRIEND = 'kit-friend'
 const ACTS = ['Vela North', 'Koi Static', 'Pallas', 'Marrow Fields', 'June Atlas', 'Cinder Club', 'Low Orbit', 'Saffron Hour']
 const VENUES = ['Example Hall', 'Harbor Room', 'The Sample Ballroom']
 const SHAPES = [[800, 1000], [800, 1200], [1200, 675], [1000, 1000]]
@@ -18,13 +19,14 @@ function sampleYear() {
   const shows = Array.from({ length: 12 }, (_, i) => ({
     id: `kit-show-${i}`, title: `Sample show ${i + 1}`, venue: VENUES[i % VENUES.length], city: 'Boston', venue_id: null, show_artists: [],
     date_time: new Date(Date.UTC(2025, i, 12, 23)).toISOString(),
-    rsvps: [{ user_id: MEMBER, name: null, status: 'going' }],
+    // A second member for the first eight shows, so the member's own community rank (FT-0313) has a place to print.
+    rsvps: [{ user_id: MEMBER, name: null, status: 'going' }, ...(i < 8 ? [{ user_id: FRIEND, name: null, status: 'going' }] : [])],
   }))
   const recap = buildRecap({
     year: 2025, viewerId: MEMBER, now: new Date('2026-06-01T12:00:00Z'), shows, artists: new Map(), venues: new Map(),
     lineup: shows.flatMap((show, i) => [ACTS[i % 3], ACTS[(i + 3) % ACTS.length]]
       .map((billed_name, slot) => ({ show_id: show.id, slot, billed_name, billing: 'Headliner', artist_id: null }))),
-    members: new Map([[MEMBER, { display_name: 'Sample Member' }]]),
+    members: new Map([[MEMBER, { display_name: 'Sample Member' }], [FRIEND, { display_name: 'Kit Friend' }]]),
   })
   return { ...recap, personal: { ...recap.personal, flyers: shows.map((_, i) => `kit-flyer:${i}`) } }
 }

@@ -7,7 +7,7 @@ import { MONTH_NAMES } from '../../recap-stats'
 import type { NumbersColors } from './colors'
 import type { RecapArtworkInput } from './input'
 import {
-  bottomOf, brand, brandMarkWidth, fit, measure, number, owner, PAD, periodLine, plural, rect, SHORT_MONTHS, soFar, upper, widthOf,
+  bottomOf, brand, brandMarkWidth, fit, measure, number, owner, PAD, periodLine, plural, rankLine, rect, SHORT_MONTHS, soFar, upper, widthOf,
   type Report,
 } from './kit'
 
@@ -112,12 +112,15 @@ function masthead(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way
   const natural = (width / measure(pen, labelText, 900, 100, -0.045)) * 100
   const yearSize = Math.floor(Math.min(natural, size.year))
   const year = fit(pen, labelText, { width: width + 8, weight: 900, max: yearSize, min: yearSize, tracking: -0.045, leading: 0.82 })
-  const height = kicker.height + 18 + year.height + (period ? period.height + 14 : 0)
+  const rankText = rankLine(input)
+  const rank = rankText ? fit(pen, upper(rankText), { width, weight: 700, max: 24, min: 24, tracking: 0.1, lines: 2 }) : null
+  const height = kicker.height + 18 + year.height + (period ? period.height + 14 : 0) + (rank ? rank.height + 10 : 0)
   const bottom = format.safeTop + height + 28
   rect(pen, 0, 0, format.width, bottom, way.accent)
   let y = drawBlock(pen, kicker, PAD, format.safeTop, way.paper)
   y = drawBlock(pen, year, PAD - 6, y + 18, way.paper)
-  if (period) drawBlock(pen, period, PAD, y + 14, way.paper)
+  if (period) y = drawBlock(pen, period, PAD, y + 14, way.paper)
+  if (rank) drawBlock(pen, rank, PAD, y + 10, way.paper)
   return bottom
 }
 

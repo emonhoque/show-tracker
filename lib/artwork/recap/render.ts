@@ -27,7 +27,12 @@ export function recapStyles(year: RecapPeriod) {
   ] as const
 }
 
-export interface RecapAssets { flyers: readonly WallFlyer[]; palette?: Palette }
+export interface RecapAssets {
+  flyers: readonly WallFlyer[]
+  palette?: Palette
+  /** FT-0210: `flyers` is the member's own priority list; the wall takes the first that fit instead of choosing. */
+  chosen?: boolean
+}
 
 /** Why a style cannot be made for this Recap, or '' when it can. */
 export function unavailable(style: RecapStyleId, input: RecapArtworkInput, flyers: number): string {
@@ -50,7 +55,7 @@ export function renderRecap(
   const format = ARTWORK_FORMATS.find((candidate) => candidate.id === formatId)!
   pen.ctx.save()
   try {
-    if (style === 'wall') return drawPosterWall(pen, input, format, assets.flyers, colors.wall)
+    if (style === 'wall') return drawPosterWall(pen, input, format, assets.flyers, colors.wall, assets.chosen)
     if (style === 'lineup') return drawFestivalLineup(pen, input, format, colors.lineup)
     return drawYearNumbers(pen, input, format, colors.numbers)
   } finally {
