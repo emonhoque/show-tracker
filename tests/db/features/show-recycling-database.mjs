@@ -31,6 +31,7 @@ const SHOW_TABLES = {
 
 // Definer functions (and the one view) that read shows or their records and mention no recycled_at: each was reviewed for FT-0304.
 const REVIEWED_WITHOUT_FILTER = {
+  'public.admin_merge_artists': 'administrator merge: repoints lineup entries of every show, recycled ones included, by design (the show keeps its lineup when restored)',
   'private.append_show_import_lineup': 'service import path; writes lineups through the guarded table',
   'private.apply_show_destination': 'show editor save path; edits go through RLS-bound updates that refuse a recycled show',
   'private.audit_lineup_snapshot': 'audit writer',
@@ -351,11 +352,26 @@ export async function showRecyclingChecks(db, ok) {
     const write = await failure(() => member(BEN, () => q("select public.save_attendance_review($1, 'dismissed')", [PAST])))
     await restore(ADA, [UP, PAST])
     const after = await reads()
+    const reborn = Number((await one('select count(*) n from public.notifications where dedup_key = $1', ['ft304-note-1'])).n)
     const back = await member(CAL, () => q('select * from public.attendance_reviews where show_id = $1', [PAST]))
     const same = (x, y) => JSON.stringify(x) === JSON.stringify(y)
     return (same(before, { feed: 1, audience: 2, reminders: 2, reviews: 2, reviewShows: 1 }) && same(during, { feed: 0, audience: 0, reminders: 0, reviews: 0, reviewShows: 0 }) &&
-      note.cancelled_at && answer.length === 0 && kept === 1 && write?.code === 'P0002' && same(after, { feed: 1, audience: 2, reminders: 2, reviews: 1, reviewShows: 1 }) && back.length === 1) ||
-      JSON.stringify({ before, during, cancelled: Boolean(note.cancelled_at), answer: answer.length, kept, write: code(write), after, back: back.length })
+      note.cancelled_at && answer.length === 0 && kept === 1 && write?.code === 'P0002' && same(after, { feed: 1, audience: 2, reminders: 2, reviews: 1, reviewShows: 1 }) && back.length === 1 && reborn === 0) ||
+      JSON.stringify({ before, during, cancelled: Boolean(note.cancelled_at), answer: answer.length, kept, write: code(write), after, back: back.length, reborn })
+  })
+  await step('planned-set picks follow their schedule item: invisible for a show in the bin, back when it is restored', async () => {
+    const S10 = 'f7041000-0000-4000-8000-00000000000a'
+    await db.query("insert into public.shows (id, title, date_time, time_local, venue, city) values ($1, 'Recycle Fixture Ten', now() + interval '35 days', '20:00', 'Hall', 'City')", [S10])
+    const item = (await one("insert into public.show_schedule_items (show_id, kind, label, starts_at) values ($1, 'set', 'Fixture set', now() + interval '35 days') returning id", [S10])).id
+    await db.query('insert into public.companion_set_picks (user_id, item_id) values ($1, $2)', [BEN, item])
+    const seen = () => member(CAL, async () => (await q('select * from public.companion_set_picks where item_id = $1', [item])).length)
+    const before = await seen()
+    await recycle(ADA, [S10])
+    const during = await seen()
+    const admin = await member(ADA, async () => (await q('select * from public.companion_set_picks where item_id = $1', [item])).length)
+    await restore(ADA, [S10])
+    const after = await seen()
+    return (before === 1 && during === 0 && admin === 0 && after === 1) || JSON.stringify({ before, during, admin, after })
   })
   await step('a group is not deleted while a show in the bin belongs to it, and is deleted normally once that show is gone', async () => {
     const group = (await one("insert into public.show_series (name) values ('Recycle Fixture Group') returning id")).id
@@ -385,7 +401,9 @@ export async function showRecyclingChecks(db, ok) {
     const triggers = (await q("select event_object_table t from information_schema.triggers where trigger_name like '%\\_refuse\\_recycled\\_show' group by 1")).map((r) => r.t).sort()
     const hidden = Object.entries(SHOW_TABLES).filter(([, kind]) => kind === 'hidden').map(([t]) => t).sort()
     const guarded = [...hidden, 'presales', 'merch_items'].sort()
-    return (JSON.stringify(policies) === JSON.stringify(hidden) && JSON.stringify(triggers) === JSON.stringify(guarded)) || JSON.stringify({ policies, triggers, hidden, guarded })
+    // companion_set_picks holds no show_id: its policy follows its schedule item (a table of that kind is added here with the reason).
+    const policied = [...hidden, 'companion_set_picks'].sort()
+    return (JSON.stringify(policies) === JSON.stringify(policied) && JSON.stringify(triggers) === JSON.stringify(guarded)) || JSON.stringify({ policies, triggers, policied, guarded })
   })
   await step('INTEGRATION GUARD: every foreign key to shows is accounted for, and a deletion cascades only where the table is classified as kept with the show', async () => {
     const fks = await q("select conrelid::regclass::text t, confdeltype d from pg_constraint where confrelid = 'public.shows'::regclass and contype = 'f' order by 1")
@@ -397,7 +415,7 @@ export async function showRecyclingChecks(db, ok) {
       'show_schedule_items', 'companion_checklist_items', 'show_lineup', 'presales', 'merch_items', 'show_attendance_public_summary']
     const re = `(from|join|update|insert into|delete from) +(public\\.)?(${child.join('|')})\\M`
     const found = (await q(`select n.nspname || '.' || p.proname n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-       where n.nspname in ('public', 'private') and p.prokind = 'f' and p.prosecdef and p.prosrc ~* $1 and p.prosrc !~* 'recycled'
+       where n.nspname in ('public', 'private') and p.prokind = 'f' and p.prosecdef and p.prosrc ~* $1 and p.prosrc !~* '(recycled_at|show_is_recycled)'
        order by 1`, [re])).map((r) => r.n)
     const fresh = found.filter((n) => !(n in REVIEWED_WITHOUT_FILTER))
     const stale = Object.keys(REVIEWED_WITHOUT_FILTER).filter((n) => !found.includes(n))
@@ -405,7 +423,7 @@ export async function showRecyclingChecks(db, ok) {
   })
   await step('INTEGRATION GUARD: views over shows or their records are filtered to live shows', async () => {
     const child = ['shows', 'rsvps', 'rsvp_guests', 'show_costs', 'show_ticket_status', 'show_ticket_private', 'show_attendance_selections', 'show_attendance_entries', 'show_lineup']
-    const views = await q(`select schemaname || '.' || viewname v from pg_views where schemaname in ('public', 'private') and definition ~* $1 and definition !~* 'recycled'`, [`\\m(${child.join('|')})\\M`])
+    const views = await q(`select schemaname || '.' || viewname v from pg_views where schemaname in ('public', 'private') and definition ~* $1 and definition !~* 'recycled_at'`, [`\\m(${child.join('|')})\\M`])
     return views.length === 0 || `views over shows without a recycled filter: ${JSON.stringify(views)}`
   })
 }

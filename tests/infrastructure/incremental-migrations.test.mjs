@@ -71,6 +71,10 @@ const PINNED_INCREMENTAL = {
 '20261220100000_notification_engine.sql': 'b41ee83cf8e2f7f95ae4524c9601f998fd49f037ea2f1b824ef4170602989593',
   // V2.1 Task 6 (FT-0066, FT-0067, FT-0068, FT-0074, FT-0292 performances and the post-show attendance review; MIG-076, DEC-629); renumbered from 20261220100000 after Task 5; hosted development only until the owner's acceptance, never V2 Production.
 '20261221100000_performances_and_attendance_review.sql': '685368af00c0af30a1b6fb195d6fe7c83d58646a92fe0e6efc587ea2098335c4',
+  // V2.1 Task 7 (FT-0304, FT-0310, FT-0138, FT-0242; MIG-077 to MIG-079, DEC-630); renumbered from 20261230100000 to 20261230120000 after Task 6; applied to hosted development only, not to V2 Production.
+'20261222100000_show_recycling_bin.sql': '4b6288a29522e113b52b9d38ffda0476d5ead7dcfe9a710aac0667b1c35e5b2b',
+'20261222110000_admin_artist_merge.sql': '4edb04abf7c15baa26549d2cb041088c7abc3552b51168241f0603cc37e3f51f',
+'20261222120000_audit_actor_exclusion.sql': 'b8b2a2d498e2e51ec5d318458ddd5d8c4f64223519f784a9ef44ebeba0e07669',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
