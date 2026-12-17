@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { NextRequest } from 'next/server.js'
 import { reset, t, root } from '../helpers/app/administration-stubs.mjs'
@@ -356,7 +357,7 @@ test('audit: a configuration change reads as a sentence with before and after, a
 
 // ---- Source scans -----------------------------------------------------------------------------------------------------------
 
-const files = (dir) => readdirSync(join(new URL('../../', import.meta.url).pathname, dir), { withFileTypes: true }).flatMap((entry) =>
+const files = (dir) => readdirSync(join(fileURLToPath(new URL('../../', import.meta.url)), dir), { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? files(join(dir, entry.name)) : [join(dir, entry.name)])
 
 test('scan: the Discord routes use the administrator gate and the session client only, answer through the no-store reply, and name no credential', () => {

@@ -344,7 +344,7 @@ test('trust-ci records a CI run only after checking it, and the recorded run bec
 })
 
 test('the job and step names a CI run is judged by exist in the workflow, so a rename cannot silently turn trust off or on', () => {
-  const workflow = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')
+  const workflow = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8').replace(/\r\n/g, '\n')
   for (const [job, steps] of Object.entries(CI_REQUIRED)) {
     assert.ok(workflow.includes(`name: ${job}\n`), `job ${job}`)
     for (const stepName of steps) assert.ok(workflow.includes(`- name: ${stepName}\n`), `step ${stepName}`)
