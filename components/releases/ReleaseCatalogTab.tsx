@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { format, parseISO } from 'date-fns'
-import { Disc3, ExternalLink, Info, MoreHorizontal, Search, UserRound } from 'lucide-react'
+import { Disc3, ExternalLink, Info, MoreHorizontal, UserRound } from 'lucide-react'
 import { AdminRecordsLoading } from '@/components/AdminWorkspace'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { DirectoryPager } from '@/components/admin/EntitySearchFilter'
