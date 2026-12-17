@@ -84,4 +84,5 @@ export async function handle(request, env, upstreamFetch = fetch) {
   })
 }
 
-export default { fetch: (request, env) => handle(request, env) }
+const gateway = { fetch: (request, env) => handle(request, env) }
+export default gateway

@@ -3,7 +3,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 import { isDemoMode } from '@/lib/supabase/project-guard'
 import { serializeCalendar } from '@/lib/calendar'
 import { calendarBearerToken, calendarTokenHash } from '@/lib/calendar-credential'
-import { calendarFeedOptions, feedShowToEvent, type FeedShow } from '@/lib/calendar-feed'
+import { calendarFeedBaseUrl, calendarFeedOptions, feedShowToEvent, type FeedShow } from '@/lib/calendar-feed'
 
 // The personal Going calendar feed (FT-0053, B-85). Called by the calendar gateway (gateway/calendar-feed), never by a
 // browser: a calendar application cannot sign in, so the member's credential travels in the Authorization header that the
@@ -28,6 +28,10 @@ const headers = {
 export async function GET(request: NextRequest) {
   // Demo Mode connects nothing outside the visitor's own copy (AGENT-RULES, public demo compatibility).
   if (isDemoMode()) return new NextResponse(null, { status: 404, headers })
+
+  // The one switch for the whole feature: without CALENDAR_FEED_BASE_URL (the gateway's address) no subscription is on offer
+  // and the feed answers nobody, even a credential issued earlier.
+  if (!calendarFeedBaseUrl(request.headers.get('host') ?? request.nextUrl.host)) return new NextResponse(null, { status: 404, headers })
 
   const token = calendarBearerToken(request.headers.get('authorization'))
   if (!token) {
