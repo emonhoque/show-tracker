@@ -48,6 +48,8 @@ export const TRIGGER_KEEP = [
   ['show_lineup', 'audit_lineup'], ['show_lineup', 'badge_input_changed'], ['show_lineup', 'show_lineup_carry_attendance'],
   ['shows', 'audit_delete'], ['shows', 'audit_write'], ['shows', 'badge_input_changed'], ['shows', 'zz_entity_slug'],
   ['shows', 'shows_release_presales'], ['shows', 'shows_sync_announcement_job'],
+  // Records a start, venue or city change of an upcoming show into the notification outbox. After UPDATE only, so the importer's inserts never fire it.
+  ['shows', 'shows_record_change'],
   ['venues', 'audit_delete'], ['venues', 'audit_write'], ['venues', 'badge_input_changed'], ['venues', 'zz_entity_slug'],
   ['user_artists', 'badge_input_changed'], ['user_badges', 'badge_input_changed'], ['user_badges', 'refuse_revoked_secret_award'], ['user_badges', 'stamp_secret_first_award'],
   ['legacy_identities', 'badge_input_changed'],
