@@ -7,6 +7,7 @@ import type {
 } from '@/lib/dashboard/types'
 import { firstName } from '@/lib/dashboard/format'
 import type { Release } from '@/lib/types'
+import type { ReviewPrompt } from '@/lib/attendance-review/trigger'
 import { AccountChecklist } from './AccountChecklist'
 import { ActivityStats } from './ActivityStats'
 import { ComingUp } from './ComingUp'
@@ -15,6 +16,7 @@ import { FeaturedSkeleton, ReleasesSkeleton, RowsSkeleton, StatsSkeleton } from 
 import { HomeShortcuts } from './HomeShortcuts'
 import { NewMusic } from './NewMusic'
 import { RecentBadges } from './RecentBadges'
+import { ReviewCard } from './ReviewCard'
 import { SectionError } from './SectionError'
 import { SectionHeader } from './SectionHeader'
 import './home.css'
@@ -29,6 +31,8 @@ interface HomeDashboardProps {
   releases: Promise<Loaded<Release[]>>
   /** FT-0018: the optional account checklist. A failed read shows nothing; absent in older callers. */
   checklist?: Promise<Loaded<ChecklistItem[]>>
+  /** V2.1 Task 6: shows the member could review now (optional post-show review). A failed read shows nothing. */
+  reviews?: Promise<Loaded<ReviewPrompt[]>>
 }
 
 /**
@@ -40,7 +44,7 @@ interface HomeDashboardProps {
  * live in the shared application shell header across every width.
  * Headings render at once and each body streams in behind its own skeleton.
  */
-export function HomeDashboard({ displayName, today, plans, attendance, earnedBadges, releases, checklist }: HomeDashboardProps) {
+export function HomeDashboard({ displayName, today, plans, attendance, earnedBadges, releases, checklist, reviews }: HomeDashboardProps) {
   const greetingName = firstName(displayName)
   return (
     <main id="main-content" tabIndex={-1} className="home-page">
@@ -49,6 +53,7 @@ export function HomeDashboard({ displayName, today, plans, attendance, earnedBad
         <div className="home-intro">
           <h1 className="home-greeting">{greetingName ? `Welcome back, ${greetingName}.` : 'Welcome back.'}</h1>
           <HomeInstallInvitation />
+          {reviews && <Suspense fallback={null}><ReviewBody reviews={reviews} /></Suspense>}
           {checklist && <Suspense fallback={null}><ChecklistBody checklist={checklist} /></Suspense>}
           <HomeShortcuts />
         </div>
@@ -88,6 +93,11 @@ export function HomeDashboard({ displayName, today, plans, attendance, earnedBad
 async function ChecklistBody({ checklist }: { checklist: Promise<Loaded<ChecklistItem[]>> }) {
   const result = await checklist
   return result.ok ? <AccountChecklist items={result.value} /> : null
+}
+
+async function ReviewBody({ reviews }: { reviews: Promise<Loaded<ReviewPrompt[]>> }) {
+  const result = await reviews
+  return result.ok && result.value.length > 0 ? <ReviewCard prompts={result.value} /> : null
 }
 
 async function FeaturedBody({ plans, today }: Pick<HomeDashboardProps, 'plans' | 'today'>) {

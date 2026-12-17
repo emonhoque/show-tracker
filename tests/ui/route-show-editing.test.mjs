@@ -363,12 +363,12 @@ test('Lineup rows: the full name, billing and Remove are on the row; identity an
       assert.equal(row.querySelectorAll('[role="radiogroup"] input').length, 3, 'segmented billing control')
     }
     await openMenu('Linked Headliner')
-    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Edit name', 'Change artist profile', 'Disconnect artist profile', 'Move up', 'Move down'])
-    assert.ok(items()[3].hasAttribute('data-disabled'), 'the first entry cannot move up')
+    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Edit name', 'Change artist profile', 'Disconnect artist profile', 'Set label and back-to-back', 'Move up', 'Move down'])
+    assert.ok(items()[4].hasAttribute('data-disabled'), 'the first entry cannot move up')
     await send(view.window.document, new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await openMenu('Unmatched Local')
-    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Edit name', 'Choose artist profile', 'Move up', 'Move down'])
-    assert.ok(items()[3].hasAttribute('data-disabled'), 'the last entry cannot move down')
+    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Edit name', 'Choose artist profile', 'Set label and back-to-back', 'Move up', 'Move down'])
+    assert.ok(items()[4].hasAttribute('data-disabled'), 'the last entry cannot move down')
   })
 })
 

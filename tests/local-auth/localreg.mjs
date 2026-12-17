@@ -170,7 +170,9 @@ for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r'
   // planned sets are member-readable, the checklist owner-only; each member writes only their own rows.
   show_schedule_items: 'rd', show_companion: 'r', companion_set_picks: 'rd', companion_checklist_items: 'rd',
   // FT-0315: guest counts are member-readable; the member's own count is written only through set_my_guests.
-  rsvp_guests: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
+  rsvp_guests: 'r',
+  // V2.1 Task 6 (FT-0074): the member's own post-show review record; written only through save_attendance_review, never read by statistics.
+  attendance_reviews: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
 const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'ticket_provider']
 const SERIES = ['name', 'description', 'artwork_url', 'type']
@@ -195,6 +197,7 @@ for (const [t, [ins, upd]] of Object.entries({
   show_companion: [['show_id', 'details', 'hidden'], ['details', 'hidden']],
   companion_set_picks: [['user_id', 'item_id'], []],
   companion_checklist_items: [['user_id', 'show_id', 'builtin', 'label', 'done'], ['done']],
+  attendance_reviews: [['user_id', 'show_id', 'status', 'reviewed_at'], ['status', 'reviewed_at']],
 })) {
   for (const c of new Set([...ins, ...upd, ...(READ_COLUMNS[t] ?? [])])) allow('col', `public.${t}.${c}`, 'authenticated', (ins.includes(c) ? 'a' : '') + (upd.includes(c) ? 'w' : '') + (READ_COLUMNS[t]?.includes(c) ? 'r' : ''))
 }
@@ -256,7 +259,9 @@ const ROUTINES = {
     // the administrator-only RLS policies decide every write.
     'public.save_show_schedule(uuid, jsonb, uuid[])', 'public.save_show_companion(uuid, text, boolean)',
     // FT-0315: the member's own guest count. SECURITY DEFINER; takes the member from auth.uid() and requires a Going RSVP of their own.
-    'public.set_my_guests(uuid, integer)'],
+    'public.set_my_guests(uuid, integer)',
+    // V2.1 Task 6 (FT-0074): the member's own post-show review answer. SECURITY INVOKER; the attendance_reviews policies decide the write.
+    'public.save_attendance_review(uuid, text)'],
   service_role: ['public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
     // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
     'public.claim_presale_deliveries(integer)', 'public.finish_presale_delivery(uuid, text, text, text)', 'public.bot_list_presales(text, integer)',

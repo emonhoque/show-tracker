@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { isAttended } from '@/lib/attendance'
 import { artistKey, artistsAtShow, normalizedArtistName } from '@/lib/artist-attendance'
+import { performancesOf } from '@/lib/performances'
 import { badgesRemovedBySelection, evaluateAndUnlockBadges, readBadgeInputEpoch, type BadgeRemoval } from '@/lib/badges'
 import { artistIdentityLabel, LINEUP_MAX } from '@/lib/entities'
 import { logStatisticsError, readAll } from '@/lib/statistics-read'
@@ -29,6 +30,8 @@ export const selectionSaveSchema = selectionSchema.extend({
   /** The badge removals the member was shown and accepted. */
   acknowledged: z.array(z.strictObject({ key: z.string().min(1).max(100), scope_year: z.number().int().nullable() })).max(500),
   confirmation: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  /** Post-show review: also record that the member went through the show ("confirmed"). Never changes attendance itself. */
+  review: z.literal('confirmed').optional(),
 })
 export type SelectionInput = z.infer<typeof selectionSchema>
 
@@ -45,6 +48,28 @@ export interface AttendanceArtist {
   isNew: boolean
 }
 
+/**
+ * One set on stage (V2.1 Task 6). A back-to-back set is one row; an artist's second set is its own row. The selection is
+ * stored per lineup entry, so a row stands for the entries it contains.
+ */
+export interface AttendancePerformance {
+  key: string
+  entryIds: string[]
+  /** Billed names in lineup order. */
+  artists: string[]
+  tag: string | null
+  b2b: boolean
+  billing: string | null
+  /** Tells apart artists whose billed names read the same (as on the artist rows); null when unambiguous. */
+  note: string | null
+  selected: boolean
+  isNew: boolean
+  /** The member planned this set in the Event Companion. A plan only: never read as attendance. */
+  planned: boolean
+  startsAt: string | null
+  stage: string | null
+}
+
 export interface AttendanceSheet {
   /** A past show the member is Going to; only then can the selection change. */
   eligible: boolean
@@ -52,9 +77,43 @@ export interface AttendanceSheet {
   lineupRevision: number
   stateVersion: number
   artists: AttendanceArtist[]
+  performances: AttendancePerformance[]
+  /** The member's post-show review of this show, when they gave one. */
+  review: 'confirmed' | 'dismissed' | null
 }
 
-interface LineupRow { id: string; slot: number; billed_name: string; billing: string | null; artist_id: string | null; added_revision: number }
+interface LineupRow {
+  id: string; slot: number; billed_name: string; billing: string | null; artist_id: string | null; added_revision: number
+  set_tag: string | null; b2b_group: number | null
+}
+interface ScheduledSet { id: string; entry_id: string | null; stage: string | null; starts_at: string }
+
+/**
+ * What the Event Companion and the review record add to the sheet: the entries the member planned to see, when each set was
+ * scheduled, and whether they already reviewed the show. All three are optional context. A failed read leaves the sheet
+ * exactly as it was before this feature, and nothing here is ever counted as attendance.
+ */
+async function readCompanionContext(supabase: SupabaseClient, userId: string, showId: string) {
+  const planned = new Set<string>()
+  const times = new Map<string, ScheduledSet>()
+  let review: 'confirmed' | 'dismissed' | null = null
+  const [items, reviewed] = await Promise.all([
+    supabase.from('show_schedule_items').select('id, entry_id, stage, starts_at').eq('show_id', showId).eq('kind', 'set').not('entry_id', 'is', null),
+    supabase.from('attendance_reviews').select('status').eq('show_id', showId).eq('user_id', userId).maybeSingle(),
+  ])
+  if (!reviewed.error && (reviewed.data?.status === 'confirmed' || reviewed.data?.status === 'dismissed')) review = reviewed.data.status
+  const scheduled = (items.error ? [] : items.data ?? []) as ScheduledSet[]
+  if (scheduled.length) {
+    for (const item of scheduled) if (item.entry_id) times.set(item.entry_id, item)
+    const picks = await supabase.from('companion_set_picks').select('item_id').eq('user_id', userId).in('item_id', scheduled.map((item) => item.id))
+    const byItem = new Map(scheduled.map((item) => [item.id, item.entry_id]))
+    for (const pick of picks.error ? [] : picks.data ?? []) {
+      const entry = byItem.get(pick.item_id)
+      if (entry) planned.add(entry)
+    }
+  }
+  return { planned, times, review }
+}
 
 /** The sheet plus the stored entry ids, which decide whether a submitted selection changes anything. */
 async function readState(supabase: SupabaseClient, userId: string, showId: string, now: Date) {
@@ -73,9 +132,10 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
     readAll<{ entry_id: string }>((from, to) => supabase.from('show_attendance_entries')
       .select('entry_id', { count: 'exact' }).eq('show_id', showId).eq('user_id', userId).order('entry_id').range(from, to), (row) => row.entry_id),
     readAll<LineupRow>((from, to) => supabase.from('show_lineup')
-      .select('id, slot, billed_name, billing, artist_id, added_revision', { count: 'exact' }).eq('show_id', showId).order('slot').range(from, to), (row) => row.id),
+      .select('id, slot, billed_name, billing, artist_id, added_revision, set_tag, b2b_group', { count: 'exact' }).eq('show_id', showId).order('slot').range(from, to), (row) => row.id),
   ])
   if (rsvp.error || selection.error) throw failed(rsvp.error ?? selection.error)
+  const { planned, times, review } = await readCompanionContext(supabase, userId, showId)
 
   const custom = Boolean(selection.data)
   const stored = new Set(selected.map((row) => row.entry_id))
@@ -96,11 +156,36 @@ async function readState(supabase: SupabaseClient, userId: string, showId: strin
     for (const row of data ?? []) identities.set(row.id, row)
   }
 
+  const noteOf = new Map<string, string | null>(artists.map((artist) => [
+    artist.key,
+    shared.includes(artist) ? (artist.artistId && identities.get(artist.artistId) ? artistIdentityLabel(identities.get(artist.artistId)!) : 'Not linked to an artist') : null,
+  ]))
+
   const sheet: AttendanceSheet = {
     eligible: isAttended(show.data.date_time, rsvp.data?.status ?? null, now),
     custom,
     lineupRevision: show.data.lineup_revision,
     stateVersion: Number(state.data?.version ?? 0),
+    review,
+    performances: performancesOf(lineup).map((performance) => {
+      const rows = lineup.filter((row) => performance.entryIds.includes(row.id))
+      const isSelected = !custom || rows.some((row) => stored.has(row.id))
+      const slot = rows.map((row) => times.get(row.id)).find(Boolean)
+      return {
+        key: performance.id,
+        entryIds: performance.entryIds,
+        artists: rows.map((row) => row.billed_name),
+        tag: performance.tag,
+        b2b: performance.b2b,
+        billing: performance.billing,
+        note: rows.map((row) => noteOf.get(artistKey(row) ?? ''))?.find(Boolean) ?? null,
+        selected: isSelected,
+        isNew: custom && !isSelected && rows.every((row) => row.added_revision > selection.data!.reviewed_revision),
+        planned: rows.some((row) => planned.has(row.id)),
+        startsAt: slot?.starts_at ?? null,
+        stage: slot?.stage ?? null,
+      }
+    }),
     artists: artists.map((artist) => {
       const billed = entries.get(artist.key) ?? []
       const isSelected = !custom || billed.some((row) => stored.has(row.id))
@@ -188,10 +273,35 @@ const badgeList = (badges: ReadonlyArray<{ key: string; scope_year: number | nul
   badges.map((badge) => `${badge.key}|${badge.scope_year ?? ''}`).sort().join(',')
 
 /**
+ * Records the member's post-show review of one show ("confirmed" after going through the sets, "dismissed" for Not now). It
+ * is its own record: it never changes attendance, the RSVP or the selection. The database allows it only for a started show
+ * the member is Going to, and never downgrades a confirmed review to dismissed.
+ */
+export async function recordReview(supabase: SupabaseClient, showId: string, status: 'confirmed' | 'dismissed') {
+  const { error } = await supabase.rpc('save_attendance_review', { p_show_id: showId, p_status: status })
+  if (!error) return { ok: true as const }
+  if (error.code === '42501') return { ok: false as const, status: 403, error: 'Only a past show you marked Went can be reviewed.' }
+  if (error.code === 'P0002') return { ok: false as const, status: 404, error: 'Show not found' }
+  logStatisticsError('attendance review', error)
+  return { ok: false as const, status: 500, error: 'Could not save your review' }
+}
+
+/**
  * Saves the selection together with the badge removals the member accepted. When the removals differ from those, nothing
  * is saved and the current list comes back for another confirmation.
  */
 export async function saveSelection(
+  supabase: SupabaseClient, userId: string, showId: string,
+  input: z.infer<typeof selectionSaveSchema>,
+): Promise<{ ok: true; stateVersion: number; review: 'confirmed' | null } | SelectionFailure> {
+  const saved = await saveSelectionOnly(supabase, userId, showId, input)
+  if (!saved.ok || !input.review) return saved.ok ? { ...saved, review: null } : saved
+  // The selection is already saved. A review that cannot be recorded leaves the prompt for later, and the member's choices stand.
+  const reviewed = await recordReview(supabase, showId, 'confirmed')
+  return { ...saved, review: reviewed.ok ? 'confirmed' : null }
+}
+
+async function saveSelectionOnly(
   supabase: SupabaseClient, userId: string, showId: string,
   input: z.infer<typeof selectionSaveSchema>,
 ): Promise<{ ok: true; stateVersion: number } | SelectionFailure> {

@@ -45,21 +45,21 @@ export async function performanceChecks(db, ok) {
       && before.every((element) => !('set_tag' in element) && !('b2b_group' in element))) || JSON.stringify([stored, before])
   })
 
-  await step('a set label and a back-to-back chain are saved, grouped by the first slot of the chain, and copied into show_artists', async () => {
+  await step('a set label and a back-to-back group are saved as sent, and copied into show_artists', async () => {
     const r0 = await revision(PAST)
     const result = await save(PAST, [
-      entry('Opener'),
-      entry('Alpha', { b2b_with_previous: false }),
-      entry('Beta', { b2b_with_previous: true }),
-      entry('Gamma', { b2b_with_previous: true, set_tag: '  Alter ego  ' }),
-      entry('Closer', { position: 'Headliner', b2b_with_previous: false }),
+      entry('Opener', { b2b_group: null }),
+      entry('Alpha', { b2b_group: 7 }),
+      entry('Beta', { b2b_group: 7 }),
+      entry('Gamma', { b2b_group: 7, set_tag: '  Alter ego  ' }),
+      entry('Closer', { position: 'Headliner', b2b_group: null }),
     ], r0)
     const stored = await rows(PAST)
     const groups = stored.map((row) => row.b2b_group)
     const json = (await one('select show_artists j from public.shows where id = $1', [PAST])).j
-    return (JSON.stringify(groups) === JSON.stringify([null, 1, 1, 1, null])
+    return (JSON.stringify(groups) === JSON.stringify([null, 7, 7, 7, null])
       && stored[3].set_tag === 'Alter ego' && stored.filter((row) => row.set_tag).length === 1
-      && result[2].b2b_group === 1 && result[3].set_tag === 'Alter ego' && !('b2b_group' in result[0])
+      && result[2].b2b_group === 7 && result[3].set_tag === 'Alter ego' && !('b2b_group' in result[0])
       && JSON.stringify(json) === JSON.stringify(result) && (await revision(PAST)) === r0 + 1) || JSON.stringify([groups, stored, result])
   })
 
@@ -67,7 +67,7 @@ export async function performanceChecks(db, ok) {
     const r0 = await revision(UPCOMING)
     await save(UPCOMING, [
       entry('Excision', { position: 'Headliner', artist_id: EXCISION }),
-      entry('Excision', { position: 'Headliner', artist_id: EXCISION, set_tag: 'Detox', b2b_with_previous: false }),
+      entry('Excision', { position: 'Headliner', artist_id: EXCISION, set_tag: 'Detox', b2b_group: null }),
     ], r0)
     const stored = await rows(UPCOMING)
     return (stored.length === 2 && stored.every((row) => row.artist_id === EXCISION) && stored[0].set_tag === null && stored[1].set_tag === 'Detox'
@@ -76,60 +76,62 @@ export async function performanceChecks(db, ok) {
 
   await step('changing only a label, or only a grouping, is a lineup change: the revision increases and a stale page is refused', async () => {
     const r0 = await revision(PAST)
-    const same = (await rows(PAST)).map((row) => entry(row.billed_name))
-    // The same names with a label added and the chain broken.
-    const changed = await save(PAST, [
-      entry('Opener', { set_tag: 'Sunrise' }), entry('Alpha', { b2b_with_previous: false }), entry('Beta', { b2b_with_previous: false }),
-      entry('Gamma', { b2b_with_previous: false }), entry('Closer', { position: 'Headliner', b2b_with_previous: false }),
-    ], r0)
+    const [i0, i1, i2, i3, i4] = await ids(PAST)
+    const withIds = (groups, tags = {}) => ['Opener', 'Alpha', 'Beta', 'Gamma', 'Closer'].map((name, index) => entry(name, {
+      entry_id: [i0, i1, i2, i3, i4][index], b2b_group: groups[index], position: index === 4 ? 'Headliner' : 'Support', ...(index in tags ? { set_tag: tags[index] } : {}) }))
+    // Only a label added (Opener), everything else as stored: Gamma's label is kept by the entry, the group is the same set under another number.
+    await save(PAST, withIds([null, 3, 3, 3, null], { 0: 'Sunrise', 3: 'Alter ego' }), r0)
     const afterLabel = await revision(PAST)
-    const stale = await failure(() => save(PAST, same.map((e) => ({ ...e, b2b_with_previous: false })), r0))
+    // The same partition under other numbers is not a change.
+    await save(PAST, withIds([null, 9, 9, 9, null], { 0: 'Sunrise', 3: 'Alter ego' }), afterLabel)
+    const renumbered = await revision(PAST)
+    // Only the grouping: Gamma leaves the set.
+    await save(PAST, withIds([null, 9, 9, null, null], { 0: 'Sunrise', 3: 'Alter ego' }), renumbered)
+    const afterGroup = await revision(PAST)
+    const stale = await failure(() => save(PAST, withIds([null, null, null, null, null], { 0: 'Sunrise', 3: 'Alter ego' }), r0))
     const stored = await rows(PAST)
-    return (afterLabel === r0 + 1 && code(stale) === 'PT409' && stored.every((row) => row.b2b_group === null) && stored[0].set_tag === 'Sunrise'
-      && stored[3].set_tag === null && changed.length === 5) || JSON.stringify([afterLabel, r0, code(stale), stored])
+    return (afterLabel === r0 + 1 && renumbered === afterLabel && afterGroup === renumbered + 1 && code(stale) === 'PT409'
+      && JSON.stringify(stored.map((row) => row.b2b_group)) === JSON.stringify([null, 9, 9, null, null]) && stored[0].set_tag === 'Sunrise')
+      || JSON.stringify([afterLabel, r0, renumbered, afterGroup, code(stale), stored])
   })
 
   await step('saving the same lineup again changes nothing and does not move the revision', async () => {
     const r0 = await revision(PAST)
-    const current = (await rows(PAST)).map((row, index) => entry(row.billed_name, { set_tag: row.set_tag ?? '', b2b_with_previous: false, position: index === 4 ? 'Headliner' : 'Support' }))
+    const current = (await rows(PAST)).map((row, index) => entry(row.billed_name, { entry_id: row.id, set_tag: row.set_tag ?? '', b2b_group: row.b2b_group, position: index === 4 ? 'Headliner' : 'Support' }))
     await save(PAST, current, r0)
     return (await revision(PAST)) === r0 || JSON.stringify([await revision(PAST), r0])
   })
 
-  await step('a caller that sends neither key (Bulk Import, an older client) keeps every label and group', async () => {
-    const r0 = await revision(PAST)
-    const [i0, i1, i2, i3, i4] = await ids(PAST)
-    // The editor: entry ids as stored, Beta shares Alpha's set, no set_tag key so the label Opener already has is kept.
-    await save(PAST, [entry('Opener', { entry_id: i0 }), entry('Alpha', { entry_id: i1 }), entry('Beta', { entry_id: i2, b2b_with_previous: true }),
-      entry('Gamma', { entry_id: i3 }), entry('Closer', { position: 'Headliner', entry_id: i4 })], r0)
-    const withGroup = await rows(PAST)
+  await step('a caller that sends neither key (Bulk Import, an older client) keeps every label and group, even when it reorders', async () => {
+    const before = await rows(PAST)
     const r1 = await revision(PAST)
-    // An older client: neither key on any entry.
-    const legacy = withGroup.map((row, index) => ({ name: row.billed_name, position: index === 4 ? 'Headliner' : 'Support', entry_id: row.id }))
-    await save(PAST, legacy, r1).catch((e) => { throw new Error(`legacy save: ${e.message}`) })
-    const after = await rows(PAST)
-    const rereorder = [...legacy].reverse()
-    await save(PAST, rereorder, r1).catch((e) => { throw new Error(`reorder save: ${e.message}`) })
-    return (JSON.stringify(after.map((row) => [row.b2b_group, row.set_tag])) === JSON.stringify(withGroup.map((row) => [row.b2b_group, row.set_tag]))
-      && (await revision(PAST)) === r1 + 1 && (await rows(PAST)).filter((row) => row.b2b_group !== null).length === 2 && withGroup[1].b2b_group === withGroup[2].b2b_group && withGroup[1].b2b_group !== null && withGroup[0].set_tag === 'Sunrise')
-      || JSON.stringify([withGroup, after, r1, await revision(PAST)])
+    const legacy = before.map((row, index) => ({ name: row.billed_name, position: index === 4 ? 'Headliner' : 'Support', entry_id: row.id }))
+    await save(PAST, legacy, r1)
+    const unchanged = await rows(PAST)
+    const unchangedRevision = await revision(PAST)
+    await save(PAST, [...legacy].reverse(), r1)
+    const reordered = await rows(PAST)
+    const byName = (list) => JSON.stringify(list.map((row) => [row.billed_name, row.b2b_group, row.set_tag]).sort())
+    return (byName(unchanged) === byName(before) && unchangedRevision === r1
+      && byName(reordered) === byName(before) && (await revision(PAST)) === r1 + 1 && reordered[0].billed_name === 'Closer')
+      || JSON.stringify([before, unchanged, reordered, unchangedRevision, await revision(PAST)])
   })
 
-  await step('removing one member of a chain clears the group of one', async () => {
+  await step('removing one member of a back-to-back set clears the group of one', async () => {
+    const current = await rows(PAST)
     const r0 = await revision(PAST)
-    await save(PAST, [entry('Opener'), entry('Alpha'), entry('Gamma'), entry('Closer', { position: 'Headliner' })], r0)
+    const keep = current.filter((row) => row.billed_name !== 'Beta')
+    await save(PAST, keep.map((row) => ({ name: row.billed_name, position: 'Support', entry_id: row.id, b2b_group: row.b2b_group })), r0)
     const stored = await rows(PAST)
-    return stored.every((row) => row.b2b_group === null) || JSON.stringify(stored)
+    return (stored.length === 4 && stored.every((row) => row.b2b_group === null)) || JSON.stringify(stored)
   })
 
-  await step('"plays with the entry above" on the first entry means nothing, and the label is limited to 40 characters (22023)', async () => {
-    const r0 = await revision(PAST)
-    await save(PAST, [entry('Opener', { b2b_with_previous: true }), entry('Alpha'), entry('Gamma'), entry('Closer', { position: 'Headliner' })], r0)
-    const stored = await rows(PAST)
+  await step('the group number is range-checked (23514) and the set label is limited to 40 characters (22023)', async () => {
     const current = await revision(PAST)
     const long = await failure(() => save(PAST, [entry('Opener', { set_tag: 'x'.repeat(41) })], current))
-    const cleared = await save(PAST, [entry('Opener', { set_tag: '   ' }), entry('Alpha'), entry('Gamma'), entry('Closer', { position: 'Headliner' })], await revision(PAST))
-    return (stored.every((row) => row.b2b_group === null) && code(long) === '22023' && cleared.every((element) => !('set_tag' in element))) || JSON.stringify([stored, code(long), cleared])
+    const range = await failure(() => save(PAST, [entry('Opener', { b2b_group: 200 }), entry('Alpha', { b2b_group: 200 })], current))
+    const cleared = await save(PAST, [entry('Opener', { set_tag: '   ' }), entry('Alpha'), entry('Gamma'), entry('Closer', { position: 'Headliner' })], current)
+    return (code(long) === '22023' && code(range) === '23514' && cleared.every((element) => !('set_tag' in element))) || JSON.stringify([code(long), code(range), cleared])
   })
 
   await step('the database refuses a label that is empty, padded or too long, and a group outside the lineup range', async () => {
