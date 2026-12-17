@@ -14,9 +14,17 @@ export const festivalCompanionPath = (group: { id: string; slug?: string | null 
 /** The browser event that makes the navigation ask for the member's companions again. */
 export const COMPANION_REFRESH = 'companion:refresh'
 
-/** Tells the navigation that the member's companions may have changed (an RSVP was saved). */
+/**
+ * Tells the navigation that the member's companions may have changed (an RSVP was saved). The window's own Event type is
+ * used, and nothing it does can fail the save that called it: the navigation also refreshes on focus and on a timer.
+ */
 export function announceCompanionChange() {
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event(COMPANION_REFRESH))
+  if (typeof window === 'undefined') return
+  try {
+    window.dispatchEvent(new window.Event(COMPANION_REFRESH))
+  } catch {
+    // The entry catches up at the next refresh.
+  }
 }
 
 /**

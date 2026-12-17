@@ -1,4 +1,3 @@
-import { announceCompanionChange } from '@/lib/companion/navigation'
 import { afterRsvp, type MyTicket } from '@/lib/tickets'
 import type { RSVPSummary } from '@/lib/types'
 
@@ -46,8 +45,6 @@ export function showUpdates<S extends ShowState>({ patchShow, patchSavedTicket =
         const next = afterRsvp(show, status ?? null)
         return adjust ? adjust(next) : next
       })
-      // An RSVP decides whether the show's companion appears in the navigation (FT-0172).
-      announceCompanionChange()
       await refreshAttendance(showId)
     },
     /** A saved ticket record replaces the member's own copy; nothing here touches the RSVP. */

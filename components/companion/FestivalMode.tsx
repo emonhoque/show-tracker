@@ -336,9 +336,9 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
   )
 }
 
-/** The festival's ticket line: every day the member is Going to or Maybe for has a secured ticket. */
+/** The festival's ticket line: every day the member is Going to has a secured ticket. */
 export function festivalTicketLine(days: readonly Pick<FestivalDay, 'show'>[]) {
-  const planned = days.filter((day) => day.show.myStatus === 'going' || day.show.myStatus === 'maybe')
+  const planned = days.filter((day) => day.show.myStatus === 'going')
   if (planned.length === 0) return null
   const secured = planned.filter((day) => day.show.myTicket?.status === 'secured').length
   if (secured === planned.length) return { done: true, label: planned.length === 1 ? 'Ticket secured' : `Tickets secured for all ${planned.length} days` }

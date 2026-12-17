@@ -1,14 +1,15 @@
 'use client'
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { isWindowOpen } from '@/lib/companion/lifecycle'
 import { COMPANION_REFRESH, type CompanionNavEvent } from '@/lib/companion/navigation'
 
 /*
  * The conditional fifth navigation entry (FT-0172, FT-0174; DEC-624). The shell renders the member's companion windows from
  * the server; this hook decides on the browser's clock whether one is open, and asks the server again when the page regains
- * focus, every ten minutes while it is visible, and when something announces COMPANION_REFRESH (an RSVP change). Several open
- * companions share one entry that leads to the companion hub: the bar never gains more than one tab.
+ * focus, every ten minutes while it is visible, and when something announces COMPANION_REFRESH (a saved RSVP: Going adds
+ * the entry, any other answer removes it; nothing navigates). Several open companions share one entry that leads to the
+ * companion hub: the bar never gains more than one tab.
  */
 
 const MINUTE = 60_000
@@ -61,14 +62,17 @@ export const isCompanionPath = (pathname: string) =>
 
 export function useCompanionNav(initial: readonly CompanionNavEvent[], renderedAt: number, signedIn: boolean): CompanionEntry | null {
   const [events, setEvents] = useState<readonly CompanionNavEvent[]>(initial)
+  // Only the newest read is applied: after quick RSVP changes an older, slower answer never brings back a stale entry.
+  const latest = useRef(0)
   const currentMinute = useSyncExternalStore(subscribeClock, () => minute, () => Math.floor(renderedAt / MINUTE))
 
   const refresh = useCallback(async () => {
+    const request = ++latest.current
     try {
       const response = await fetch('/api/companion', { headers: { 'Cache-Control': 'no-cache' } })
-      if (!response.ok) return
+      if (!response.ok || request !== latest.current) return
       const body = await response.json() as { events?: CompanionNavEvent[] }
-      if (Array.isArray(body.events)) setEvents(body.events)
+      if (request === latest.current && Array.isArray(body.events)) setEvents(body.events)
     } catch {
       // Offline or a failed read: keep what is shown.
     }

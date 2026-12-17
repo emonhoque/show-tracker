@@ -8,6 +8,7 @@
 
 import { useRef, useState } from 'react'
 import { useToast } from '@/components/ui/toast'
+import { announceCompanionChange } from '@/lib/companion/navigation'
 import { formatShowAsText, showUrl } from '@/lib/show-share'
 import { noTicket, type MyTicket } from '@/lib/tickets'
 import type { Show } from '@/lib/types'
@@ -111,7 +112,10 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
         }
       }
 
-      // The RSVP is saved. The ticket question is a separate, optional step that never blocks or undoes it.
+      // The RSVP is saved. It decides whether the show's companion is in the navigation (Going only, DEC-624): every screen's
+      // save passes through here, so the entry appears or disappears at once, without a reload.
+      announceCompanionChange()
+      // The ticket question is a separate, optional step that never blocks or undoes it.
       setQuestionOpen(status === 'going' && !isPast && !ticket.questionResolved)
 
       // Update RSVPs after successful API call
