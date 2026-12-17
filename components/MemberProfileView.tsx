@@ -98,7 +98,7 @@ function MemberBadgeShelf({ badges }: { badges: readonly MemberProfileBadge[] })
 }
 
 export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; isOwner: boolean }) {
-  const { profile, stats, upcoming, history, badges, unavailable } = data
+  const { profile, stats, upcoming, history, badges, together, unavailable } = data
   const [period, setPeriod] = useState<'all' | number>('all')
   const [showAllHistory, setShowAllHistory] = useState(false)
   const historyListId = useId()
@@ -137,7 +137,16 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
         <EntityHeader
           art={<Avatar name={profile.displayName} url={profile.avatarUrl} size={128} />}
           title={profile.displayName}
-          meta={<span>{profile.username ? `Member · @${profile.username}` : 'Member'}</span>}
+          meta={(
+            <>
+              <span>{profile.username ? `Member · @${profile.username}` : 'Member'}</span>
+              {!isOwner && typeof together === 'number' && (
+                <span data-testid="shows-together">
+                  {together === 0 ? 'No shows together yet' : `You’ve been to ${together} ${together === 1 ? 'show' : 'shows'} together`}
+                </span>
+              )}
+            </>
+          )}
           description={profile.bio}
           actions={isOwner ? (
             <div className="detail-action-row">
