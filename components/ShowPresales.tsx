@@ -2,8 +2,8 @@
 
 // The presales members have added to this show, with the state of each Discord reminder (FT-0314). Every member sees the
 // list and any shareable code; the member who added a presale, and administrators, can correct or cancel it while its
-// reminder has not been delivered. Nothing here talks to Discord: the reminder is delivered by the presale bot from the
-// table the database schedules (docs: operations/INTEGRATIONS-AND-SCHEDULED-JOBS.md). In the public demo no presale can be
+// reminder has not been delivered. Nothing here talks to Discord: the presale bot claims the deliveries the database
+// schedules (docs: operations/BOT-SERVICE-CONTRACT.md). In the public demo no presale can be
 // added, because no reminder is ever delivered there.
 
 import { useCallback, useEffect, useState } from 'react'
@@ -19,7 +19,7 @@ import {
 } from '@/lib/presales'
 
 const STATE_TONE: Record<PresaleReminderState, 'info' | 'success' | 'danger' | 'warning' | 'neutral' | 'outline'> = {
-  scheduled: 'info', delivering: 'info', sent: 'success', failed: 'danger', not_sent: 'warning', none: 'outline', cancelled: 'outline',
+  scheduled: 'info', delivering: 'info', sent: 'success', failed: 'danger', uncertain: 'warning', not_sent: 'warning', none: 'outline', cancelled: 'outline',
 }
 
 export function ShowPresales({ showId }: { showId: string }) {

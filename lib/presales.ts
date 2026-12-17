@@ -2,8 +2,8 @@ import { formatInTimeZone, fromZonedTime } from 'date-fns-tz'
 
 /*
  * Presales members add to a show (FT-0314). Pure helpers shared by the routes and the show page; nothing here reads
- * the database or reaches Discord. The reminder itself is a row of the presale bot's table, scheduled by the database
- * functions behind /api/shows/[id]/presales (supabase/migrations/20261217140000_show_presales.sql).
+ * the database or reaches Discord. The announcement and the reminder are rows of the presale delivery ledger, scheduled by
+ * the database functions behind /api/shows/[id]/presales (supabase/migrations/20261217140000_show_presales.sql).
  */
 
 export const PRESALE_TYPES = ['artist', 'fan_club', 'venue', 'card', 'general_sale', 'other'] as const
@@ -25,9 +25,9 @@ export const PRESALE_MIN_LEAD_MINUTES = 20
 export const PRESALE_PROVIDER_MAX = 60
 
 /** What the bot's delivery has reached, as `list_show_presales` reports it. */
-export type PresaleReminderState = 'scheduled' | 'delivering' | 'sent' | 'failed' | 'not_sent' | 'none' | 'cancelled'
+export type PresaleReminderState = 'scheduled' | 'delivering' | 'sent' | 'failed' | 'uncertain' | 'not_sent' | 'none' | 'cancelled'
 
-/** The state of the announcement message in Discord (bot contract 4.3); null when no announcement is managed for the presale. */
+/** The state of the announcement message in Discord (bot contract 4.2); null when there is no message and none is coming. */
 export type PresaleAnnouncementState = 'pending' | 'claiming' | 'announced' | 'update_pending' | 'cancel_pending' | 'cancelled' | 'failed' | 'uncertain'
 
 export const ANNOUNCEMENT_STATE_LABELS: Record<PresaleAnnouncementState, string> = {
@@ -61,7 +61,8 @@ export const REMINDER_STATE_LABELS: Record<PresaleReminderState, string> = {
   scheduled: 'Discord reminder scheduled',
   delivering: 'Sending the Discord reminder',
   sent: 'Discord reminder sent',
-  failed: 'Discord reminder not confirmed',
+  failed: 'Discord reminder failed',
+  uncertain: 'Discord reminder not confirmed',
   not_sent: 'Discord reminder was not sent',
   none: 'No Discord reminder',
   cancelled: 'Cancelled',
