@@ -38,6 +38,23 @@ const PINNED_INCREMENTAL = {
   '20261216200000_account_consolidation.sql': 'bd11d89e3547d622c765dd6a047acf4a6659b82fcd4cb9b1d82b878d9f5d4555',
   // MIG-065 (SEC-041, DEC-584): final and accepted locally 2026-12-16; not yet applied to any hosted database.
   '20261216230000_identity_safeguards.sql': '9df5e6482ee39305f3beaa1d36b73c363529181da0d8316c6a4c3c97aa6a60b5',
+  // V2.1 Task 1 (preview/v21-task1): final and accepted locally 2026-12-17; applied to hosted development at step 9 (DEC-615), never to production before the owner's acceptance.
+  // MIG-066 attendance name sharing
+'20261217110000_attendance_name_sharing.sql': '9fd4eae1c8e18e4ffc2ac9168223f18eed09dce84b6ea02cae74d2dea607b9f4',
+  // name sharing kept on account consolidation
+'20261217120000_consolidation_name_sharing.sql': '79839428000622a01d4941714d78e30aec59ff482af53e1e69892d42f86c9aef',
+  // FT-0314 presale deliveries
+'20261217140000_show_presales.sql': '9e739a68c797be79adc2b0187660d35ca75ddfff60fdee670baad3161162520d',
+  // FT-0306 show announcement jobs
+'20261217140100_show_announcements.sql': 'c697b3fe028d7957d320420f73727dcdca7019899727fddbc3ceef19a772c7c4',
+  // FT-0316 release announcements
+'20261217140200_release_announcements.sql': '3d029dccc21c6fd7b749f94654d9bcf462274b6bc1605a37d323489eefbfe071',
+  // one server and one configuration, administration functions
+'20261217140300_discord_administration.sql': '3e9d56bfaabd3b2a333b8ed0bf84cb14229d7fb96625a9d470257247ab919ea0',
+  // DR-381 invitation token scrub
+'20261217150000_identity_invitation_token_scrub.sql': '781e315679bcdc26cbb6d63c1db9b7faba43e7d50ff8ec38e3840c9796bec3a7',
+  // FT-0317 Discord configuration audit
+'20261217170000_discord_configuration_audit.sql': 'cf9781d7918317f7353559215dfe96709b4a9f909f79c7218001d01824f1c95c',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
