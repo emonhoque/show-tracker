@@ -21,9 +21,22 @@ Calendar app ──GET https://<gateway>/feed/<token>.ics──▶ Worker ──
 
 ## Status
 
-**Not deployed.** Deploying it is a hosted-configuration change that needs the owner's approval (AGENTS.md section 4).
-Until it is deployed and `CALENDAR_FEED_BASE_URL` is set, Settings → Calendar says subscriptions are not switched on and
-issues nothing; the application never falls back to a URL of its own.
+**Integrated and switched off; the gateway is not deployed.** The feature is in the V2.1 branch and its migration is on hosted
+development (MIG-074, `20261219150000_calendar_feed.sql`, 2026-12-17), but `CALENDAR_FEED_BASE_URL` is set nowhere, so Settings →
+Calendar says subscriptions are not switched on and issues nothing, and the feed route answers 404 to everyone. The application
+never falls back to a URL of its own. Deploying the Worker and setting that variable are hosted-configuration changes that need the
+owner's approval (AGENTS.md section 4), and **the telemetry checks below are an activation gate**: the variable is set for real
+members only after they pass (DEC-627).
+
+## Deployment boundaries
+
+- The Worker is deployed by hand with `wrangler`; no pipeline, secret or Vercel setting is involved, and nothing in the application
+  imports this folder. It is not part of the application build or any serverless bundle.
+- `/gateway` is listed in `.vercelignore`, so a Vercel CLI upload does not carry it. A Git-based deployment clones the repository
+  as a whole (ignore files do not apply to it), but the build traces only what the application imports, so the folder is never part
+  of a deployed function. Changes under `gateway/` run the full test plan (no rule names the path).
+- The only application-side switch is `CALENDAR_FEED_BASE_URL` (forbidden in Demo Mode). The only application-side route is
+  `/api/calendar/feed`, the one path the session proxy lets through without a session.
 
 ## Deploying (owner)
 
@@ -34,12 +47,15 @@ issues nothing; the application never falls back to a URL of its own.
    to change for another environment, and it must stay an `https` origin with no path or query.
 3. In Vercel, set **`CALENDAR_FEED_BASE_URL`** to the Worker's address (an `https` origin, no path) for the environment
    that should offer subscriptions. Unset, the feature stays off. The application refuses a value that is its own host.
-4. Apply the migration `20261219150000_calendar_feed.sql` (the table and four functions) through the pull request's
-   normal sequence (hosted development first; a verified backup before `V2 Prod`).
+4. The migration `20261219150000_calendar_feed.sql` (the table, four functions and one added statement in the consolidation
+   function) is on hosted development. `V2 Prod` needs it too, through the normal sequence (pin, a verified backup, precheck,
+   apply, readback with `operations/migrations/mig-081-*.sql`), **before** step 3 is done for production.
 
-## What must be checked after deploying (telemetry, not code)
+## What must be checked after deploying (telemetry, not code): the activation gate
 
-The code cannot show what the platforms record. Before the owner announces the feature, with a synthetic token:
+The code cannot show what the platforms record. After step 3 and before the owner tells any member, with a synthetic token and
+the owner's own account only (every member can turn subscriptions on as soon as the variable is set, so keep this window short
+and unannounced, and unset the variable at once if anything below fails):
 
 - **Cloudflare:** the Worker has Workers Logs, Logpush, Tail and traces **off**; the dashboard shows no request URLs for
   `show-tracker-calendar`; the Worker is on `workers.dev` only (a custom domain adds zone analytics, WAF events and
