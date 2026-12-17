@@ -150,6 +150,23 @@ export async function performanceApplicationChecks(db, ok) {
     const pair = await read(await artistRoute(request(`/api/artists/${artist(2)}`), params(artist(2))))
     assert.deepEqual([pair.body.stats.personal.sets.shows, pair.body.stats.personal.sets.sets], [1, 1], 'the back-to-back set was not selected, so only the festival set counts')
     ok('the artist page counts the member\'s own sets, labels and back-to-back sets of that artist', true)
+    // -- A partly selected back-to-back set -------------------------------------------------------------------------------------
+    // Only one artist of the pair is ticked (a stored selection can say that, though the sheet ticks a joint set as one row): the joint
+    // set was seen once, and both artists were on stage, on every surface alike.
+    const pairOne = one.find((row) => row.billed_name === 'Pair One')
+    const sheetPair = (await getSheet(1)).body
+    const pairChoice = { custom: true, entryIds: [pairOne.id], lineupRevision: sheetPair.lineupRevision, stateVersion: sheetPair.stateVersion }
+    const pairFirst = await put(1, { ...pairChoice, acknowledged: [] })
+    const pairSaved = pairFirst.status === 200 ? pairFirst : await put(1, { ...pairChoice, acknowledged: pairFirst.body.badges.map(({ key, scope_year }) => ({ key, scope_year })), confirmation: pairFirst.body.confirmation })
+    assert.equal(pairSaved.status, 200, JSON.stringify(pairSaved.body))
+    const partly = { shows: 4, uniqueArtists: 4, sets: 5, b2bSets: 1, specialtySets: 0, repeatSets: 0, festivalDays: 2 }
+    assert.deepEqual(await figures(), { home: partly, profile: partly, recap: partly }, 'one joint set, both artists, no Detox, no repeat')
+    for (const [n, shows, sets] of [[2, 2, 2], [3, 2, 2]]) {
+      const partner = await read(await artistRoute(request(`/api/artists/${artist(n)}`), params(artist(n))))
+      assert.deepEqual([partner.body.stats.personal.sets.shows, partner.body.stats.personal.sets.sets, partner.body.stats.personal.sets.b2bSets], [shows, sets, 1], `artist ${n}: the joint set counts for the artist who was not ticked too`)
+    }
+    assert.equal((await getSheet(1)).body.performances.find((row) => row.b2b).selected, true, 'the sheet shows the joint set as seen')
+    ok('a partly selected back-to-back set is one set, both artists were seen, and every surface and artist page agrees', true)
     // Back to the default so the review checks start from the historical state.
     const again = (await getSheet(1)).body
     await put(1, { custom: false, entryIds: [], lineupRevision: again.lineupRevision, stateVersion: again.stateVersion, acknowledged: [] })

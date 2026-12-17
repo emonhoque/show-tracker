@@ -101,13 +101,13 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
 | `show_reminders` | **implemented** | show reminders consumer | on / on |
 | `achievements` | **implemented** | achievements consumer (member session) | on / **off** |
 | `system` | implemented, not a member category | the member's own test | on / on, to the member who asked |
-| `attendance_review` | reserved | none (Task 6 / FT-0074) | not decided here |
+| `attendance_review` | **implemented** | attendance review consumer (`consumers/attendance-review.ts`) | on / **off** |
 | `festival_schedule` | reserved | none (FT-0174) | not decided here |
 | `bucket_list` | reserved | none (FT-0140) | not decided here |
 | presale | not an engine category | the Discord presale bot keeps it | — |
 
 A reserved category is in the registry so a producer can be added without touching the engine, but members see no switch for it and
-`produce` ignores it until its registry entry is flipped to `active`. Nothing below is built in this repository.
+`produce` ignores it until its registry entry is flipped to `active`. `attendance_review` was the first reserved category to get its producer (V2.1 Task 6); the other reserved ones below are not built in this repository.
 
 ## Contracts for consumers to come
 
@@ -116,23 +116,33 @@ the registry entry flipped to `active`.
 
 | Consumer | Category | Needs first | Contract |
 | --- | --- | --- | --- |
-| Post-show attendance review (FT-0074) | `attendance_review` | The show lifecycle (FT-0293: "a show has ended") and the review prompt page | One request per member who was Going, when the show ends (`visibleAt` = end + a few hours, morning default). `url` = the review page. `dedupKey` = `attendance-review:<show>`. `topic` = `show:<id>`. Not urgent. Push off by default. Cancel with `withdrawScheduled` when the member already reviewed |
+| ~~Post-show attendance review (FT-0074)~~ | `attendance_review` | **Built (V2.1 Task 6)**, see the section below | — |
 | Festival stage-change reminders (FT-0174) | `festival_schedule` | Planned sets (Task 2 `companion_set_picks`) plus a change signal on `show_schedule_items` | Add an outbox trigger on `show_schedule_items` like `record_show_change`; the consumer notifies members who picked the set. `urgent` when the set starts within 6 hours. `dedupKey` = `festival-set:<item>:<hash of start, end, stage>`; `topic` = `show:<id>`. Never duplicate the day-of companion screen |
 | Show changes and cancellations (FT-0293) | `show_changes` | The lifecycle status (cancelled / postponed) | Extend `private.record_show_change` to fire on the status column and `processShowChanges` to word it ("… was cancelled"). A cancellation is always `urgent`. The existing dedup key already names the resulting state, so no change to producers is needed |
 | Artist bucket-list alerts (FT-0140) | `bucket_list` | The bucket list table | When a show's lineup is saved with an artist on a member's list, one request per member. `dedupKey` = `bucket:<artist>:<show>`; `url` = the show. Push off by default. Use an outbox trigger on `show_lineup` so it stays out of the editing request |
 | Presale alerts | not in-app | — | The Discord presale bot owns presale reminders. An in-app presale notification would duplicate it; if wanted later it is one more consumer reading the same presale table |
 
-**Task 6 (post-show attendance review, FT-0074).** Its database work is `public.attendance_reviews` and the review prompt; the
-notification side is one consumer in `consumers/attendance-review.ts` plus a step in `job.ts`, not a second subsystem. It needs:
-(1) its migration renumbered after `20261220100000` (this engine's migration took that version) and its next MIG number;
-(2) `private.consolidate_accounts` carried forward from this migration's definition (section 8), not from MIG-074's, adding its own
-block for `attendance_reviews`; (3) the registry entry `attendance_review` flipped to `active` with its defaults chosen (the
-recommendation: in-app on, push off); (4) the consumer to read shows that have started and are Going, skip members with an
-`attendance_reviews` row, set `visibleAt` to the next morning in the member's zone, `dedupKey` = `attendance-review:<show>`, and
-`url` to the review prompt, using the computed show window until FT-0293 exists; (5) its own tests in the style of
-`tests/notifications/` and a real-Auth check after LR-145.
+**Post-show attendance review (FT-0074, V2.1 Task 6, built).** `consumers/attendance-review.ts` is one consumer and the `reviews`
+step in `job.ts`, not a second subsystem. What it does:
 
-Task 6 (and any other V2.1 task) integrates through these same interfaces: add a file under `consumers/`, call `produce` with
+* **Who.** Members whose own RSVP is Going on a show that has started and has no `attendance_reviews` row (read through the
+  service-role function `notification_review_candidates`, a 14-day window, at most 5,000 rows). A festival edition (shows in one
+  Festival group) is one prompt, keyed on its first day; the day rows come from `notification_review_shows` and
+  `notification_series_days`. None of the three functions can be called by members or anon, and none exposes private planned sets.
+* **When.** `lib/attendance-review/trigger.ts` (`reviewPrompts`, `isReviewDue`): the show is over at its end (or start plus 6
+  hours when no end is set, the same window as `lib/companion/lifecycle.ts`); the review is due at the next 10:00 New York time
+  after that, stays open for 7 days, and then stops. FT-0293 (the show lifecycle) is not needed.
+* **What.** Category `attendance_review`, kind `attendance.review`, `url` `/` (the Home review card), `topic` `show:<first show id>`,
+  `dedupKey` `attendance-review:<show id, or the festival's first day>`, `visibleAt` the due time, not urgent. Eligibility is
+  judged when the request is created, so there is nothing to withdraw: a member who answered, or who is no longer Going, is
+  skipped on the next run.
+* **Defaults.** In-app on, push off (a non-urgent engagement prompt). A member can turn push on in Settings; then the ordinary
+  quiet-hours, history and delivery rules apply. The Home review card works whether or not any notification is delivered.
+* **Footprint.** One more step adds a few requests to an idle run (10 in total, measured by `LR-145`; it fails above 14).
+* **Account consolidation.** The review rows follow the rule in `operations/ACCOUNT-CONSOLIDATION.md`; notification devices and
+  pending deliveries still never move.
+
+Any other consumer integrates through these same interfaces: add a file under `consumers/`, call `produce` with
 requests, add a registry entry and (if it needs a change signal) an outbox trigger. Do not call `web-push`, `showNotification`
 or the Discord senders directly.
 
@@ -211,9 +221,9 @@ would retire them).
 
 ### Cost and footprint
 
-* **Idle run** (nothing due): 9 requests to the project's API, about 90 ms of database round trips on the local stack, no
+* **Idle run** (nothing due): 10 requests to the project's API, about 90 ms of database round trips on the local stack, no
   push-service call, one `job_runs` row. Measured by `LR-145` (the test fails above 14 requests or 5 s).
-* **Per day:** about 288 runs; **per 30 days:** about 8,640, which is about 78,000 database API requests when idle, and 8,640
+* **Per day:** about 288 runs; **per 30 days:** about 8,640, which is about 86,000 database API requests when idle, and 8,640
   function invocations. A busy run is bounded: 50 outbox events, 200 notifications planned, deliveries claimed 20 at a time with 5 sent concurrently, and the run
   stops itself after about 40 seconds; a lease prevents overlap.
 * **Indexes** back every query of the run (`notification_events_due`, `notifications_unplanned`, `notification_deliveries_due`,
