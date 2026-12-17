@@ -69,6 +69,64 @@ if (!retire) {
   });
 }
 
+// Web Push (FT-0227). Isolation: these handlers never read or write the cache, never call fetch and never use any browser
+// storage. A push shows exactly the text the server chose (already reduced to a generic line when the member turned off
+// lock-screen details); a tap opens a path inside this application. Nothing about the member's data is stored here.
+// Every push must show a notification (userVisibleOnly): a message this code cannot read still shows a generic one.
+const GENERIC_TITLE = 'Show Tracker';
+const GENERIC_BODY = 'You have a new notification.';
+const FALLBACK_PATH = '/notifications';
+
+function safePath(value) {
+  if (typeof value !== 'string' || value.length > 512 || !/^\/(?![/\\])/.test(value) || /[\u0000-\u001f]/.test(value)) return FALLBACK_PATH;
+  return value;
+}
+
+function readPush(event) {
+  let data = null;
+  try { data = event.data ? event.data.json() : null; } catch { data = null; }
+  if (!data || typeof data !== 'object') data = {};
+  const text = (value, fallback, max) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : fallback);
+  return {
+    title: text(data.title, GENERIC_TITLE, 100),
+    body: text(data.body, GENERIC_BODY, 200),
+    url: safePath(data.url),
+    tag: typeof data.tag === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(data.tag) ? data.tag : undefined
+  };
+}
+
+if (!retire) {
+  self.addEventListener('push', (event) => {
+    const message = readPush(event);
+    event.waitUntil(self.registration.showNotification(message.title, {
+      body: message.body,
+      icon: '/assets/brand/v1/icon-192.png',
+      badge: '/assets/brand/v1/favicon-32x32.png',
+      tag: message.tag,
+      data: { url: message.url }
+    }));
+  });
+
+  self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const target = new URL(safePath(event.notification.data && event.notification.data.url), self.location.origin).href;
+    event.waitUntil((async () => {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of windows) {
+        if (new URL(client.url).origin !== self.location.origin) continue;
+        try {
+          const navigated = 'navigate' in client ? await client.navigate(target) : null;
+          await (navigated || client).focus();
+          return;
+        } catch {
+          // Fall through to opening a new window.
+        }
+      }
+      await self.clients.openWindow(target);
+    })());
+  });
+}
+
 async function publicAsset(request, icon) {
   const publicRequest = new Request(request, { credentials: 'omit' });
   let response;

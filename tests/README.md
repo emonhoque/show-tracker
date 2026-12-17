@@ -106,6 +106,7 @@ database suite when it, or anything it imports, loads PGlite; nothing has to be 
 | `community/` | Members, RSVPs, identities and profiles, the introduction |
 | `import/` | The V1 historical import on a synthetic snapshot |
 | `music/` | Release credits, an artist's recent releases |
+| `notifications/` | The notification engine, show-change and reminder consumers, the job, quiet hours and choices, the Web Push adapter and routes, the service worker's push handlers, the Notification Center and Settings → Notifications |
 | `recap/` | Recap calculations, stories and artwork |
 | `shows-and-attendance/` | Home, attendance, expenses, tickets, series and calendar, the My Shows card, show artwork and export |
 | `ui/` | Pages rendered in jsdom (`route-*`), search, navigation, metadata, install, focus and gestures |

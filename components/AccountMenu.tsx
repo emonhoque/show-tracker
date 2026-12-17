@@ -3,7 +3,7 @@
 import { useActionState, useState } from 'react'
 import { flushSync } from 'react-dom'
 import Link from 'next/link'
-import { LogOut, Palette, Settings, User } from 'lucide-react'
+import { Bell, LogOut, Palette, Settings, User } from 'lucide-react'
 import { signOut } from '@/app/auth/actions'
 import { Avatar } from '@/components/ui/avatar'
 import {
@@ -14,6 +14,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useNotifications } from '@/components/notifications/NotificationsProvider'
+import { forgetThisDevice } from '@/lib/notifications/push-client'
 import { settingsHref } from '@/lib/settings-sections'
 import { requestUnsavedExitDecision } from '@/lib/confirm-unsaved-exit'
 import { cn } from '@/lib/utils'
@@ -32,6 +34,7 @@ export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassNa
   triggerClassName?: string
 }) {
   const [open, setOpen] = useState(false)
+  const { unread } = useNotifications()
   const [signOutError, signOutAction, signingOut] = useActionState(async () => {
     let decision: Promise<boolean> | null = null
     // A form action is a Transition. Commit its confirmation and close the popup before awaiting the decision,
@@ -41,6 +44,8 @@ export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassNa
       if (decision) setOpen(false)
     })
     if (decision && !(await decision)) return ''
+    // FT-0227: the next person on a shared device must never be sent this member's notifications. Best effort and time-boxed.
+    await forgetThisDevice()
     const error = await signOut()
     if (error) setOpen(true)
     return error
@@ -55,12 +60,13 @@ export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassNa
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label="Account menu"
-          className={cn('rounded-full', triggerClassName)}
+          aria-label={unread > 0 ? `Account menu, ${unread} unread notification${unread === 1 ? '' : 's'}` : 'Account menu'}
+          className={cn('relative rounded-full', triggerClassName)}
         >
           {known
             ? <Avatar name={displayName ?? ''} url={avatarUrl} size={avatarSize} className="text-xs" />
             : <span aria-hidden="true" style={{ width: avatarSize, height: avatarSize }} className="grid place-items-center rounded-full bg-primary-fill text-primary-foreground"><User className="size-4" /></span>}
+          {unread > 0 && <span aria-hidden="true" data-slot="unread-dot" className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-background bg-primary-fill" />}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} collisionPadding={8} className="w-64 max-w-[calc(100vw-1rem)]">
@@ -73,6 +79,12 @@ export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassNa
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild className={itemClass}>
           <Link href="/profile"><User aria-hidden="true" />My profile</Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className={itemClass}>
+          <Link href="/notifications">
+            <Bell aria-hidden="true" />Notifications
+            {unread > 0 && <span className="ms-auto rounded-full bg-primary-fill px-2 text-xs font-semibold text-primary-foreground">{unread > 99 ? '99+' : unread}<span className="sr-only"> unread</span></span>}
+          </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className={itemClass}>
           <Link href="/profile/settings"><Settings aria-hidden="true" />Settings</Link>
