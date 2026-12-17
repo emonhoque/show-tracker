@@ -5,7 +5,7 @@ export const settingsPath = '/profile/settings'
 export const settingsSections = [
   { id: 'account', label: 'Account', summary: 'Profile, username, bio, installing the app and sign out' },
   { id: 'appearance', label: 'Appearance', summary: 'Theme and light or dark mode' },
-  { id: 'privacy', label: 'Privacy', summary: 'Expense amount visibility' },
+  { id: 'privacy', label: 'Privacy', summary: 'Expense visibility and name sharing' },
   /** Listed for administrators only. Visibility is not authorization: every destination checks on the server. */
   { id: 'administration', label: 'Administration', summary: 'Shows, artists, releases, venues, groups, members, badges, integrations, data and the audit log', adminOnly: true },
 ] as const
