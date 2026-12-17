@@ -41,7 +41,7 @@ export const TRIGGER_KEEP = [
   ['artists', 'artists_guard_spotify_identity'], ['artists', 'audit_delete'], ['artists', 'audit_write'], ['artists', 'badge_input_changed'], ['artists', 'zz_entity_slug'],
   ['merch_items', 'badge_input_changed'], ['merch_items', 'update_merch_items_updated_at'],
   ['presale_reminders', 'presale_reminders_assign_display_id'],
-  ['rsvps', 'badge_input_changed'],
+  ['rsvps', 'badge_input_changed'], ['rsvps', 'rsvps_clear_guests'],
   ['secret_badge_definitions', 'audit_delete'], ['secret_badge_definitions', 'audit_write'], ['secret_badge_definitions', 'badge_input_changed'],
   ['secret_badge_definitions', 'secret_badge_lifecycle'], ['secret_badge_definitions', 'secret_badge_revocation'],
   ['show_costs', 'stamp_show_cost_created'], ['show_costs', 'update_show_costs_updated_at'], ['show_costs', 'badge_input_changed'],
