@@ -17,6 +17,14 @@ All notable changes to Show Tracker will be documented in this file.
 - **Sort merchandise** — Sort by newest, oldest, artist or price; price sorting is available while prices are shown, and the choice is remembered on that device.
 - **Integrations & Jobs by area, with Discord administration** — Administrators set the Discord server and where each kind of announcement goes, see the delivery history and when each bot last asked for work, and every change is recorded in the Audit Log.
 - **Announcements from the database** — Show, release and presale announcements are queued and delivered through the database for the Discord bots.
+- **Guests** — A member who is Going can say how many guests they are bringing, from one to five. After you choose Going (and answer the ticket question), a short "Bringing any guests?" question offers Yes, No or Dismiss; Yes opens a counter that saves when you press the checkmark. You can change or remove the count from the show page until a day after the show starts. Guests are only a number beside your name: they are not attendance and never count in statistics, badges, leaderboards, Recap or Discord, and clearing Going clears the count. When two accounts are merged, one count per show is kept. Needs `20261219130000_show_guest_attendance.sql` and `20261219140000_consolidation_guests_and_checklist.sql`.
+- **Week view on the calendar** — The Shows calendar can show one week at a time, beside the month, with the same shows and RSVP marks.
+- **SoundCloud links for artists** — Administrators can add a link to an artist's SoundCloud profile (a link only, nothing is fetched from SoundCloud); it appears on the artist page after Spotify and Apple Music. Needs `20261219100000_artist_soundcloud_links.sql`.
+- **Replay the welcome tour** — Settings > Account can show the introduction again at any time.
+- **Finish your profile** — A calm, optional card on Home lists a missing profile photo or bio and can be closed for good. Needs `20261219110000_account_checklist_dismissal.sql`.
+- **Shows you attended together** — Another member's profile says how many shows you both attended.
+- **Choose posters for Recap artwork** — The Poster Wall can leave posters out or put them first, and an optional switch (off by default) prints your own place in the community ranking on the artwork. Nothing is saved, and no other member's rank is ever shown.
+- **Member photos in the administrator directory** — Registration and Members shows each member's profile photo. Needs `20261219120000_admin_member_avatars.sql`.
 
 ### Changed
 - **Tracking an artist no longer follows it on Discord** — Artists are tracked only in Show Tracker; releases of every tracked artist are announced.
