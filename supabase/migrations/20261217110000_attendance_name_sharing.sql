@@ -1,0 +1,110 @@
+-- Show Tracker V2 · attendance-name sharing preference (FT-0305, shared with FT-0306)
+--
+-- A member may keep their name out of anything that names who is going or who went: the optional names on a show image
+-- (FT-0305) and the Discord reminder (FT-0306). Members are included unless they opt out, so the stored default is "share".
+--
+-- 1. public.member_preferences.share_attendance_names: the member's own choice, owner-only like the rest of the table (RLS).
+-- 2. public.set_my_attendance_name_sharing(boolean): the member saves their own choice (SECURITY INVOKER, as
+--    set_my_expense_visibility).
+-- 3. public.show_attendance_public_summary: the ONE place the opt-out is applied. A view with one row per show that has a
+--    Going member: going_count (every active member who is Going, anonymously, opt-outs included) and shared_names (display
+--    names in RSVP order, without members who opted out). Unclaimed historical names (no account) and accounts that are no
+--    longer active are in neither. It is evaluated whenever it is read, so a changed preference applies at once. A show with
+--    nobody Going has no row. It runs with its owner's rights (it is NOT security_invoker) because member_preferences is
+--    owner-only and the Discord bot service reads it as service_role: the only grant is SELECT to service_role, nothing to
+--    anon, authenticated or PUBLIC. A filter on show_id reaches the RSVP index (rsvps_show_id_user_id_key).
+-- 4. public.show_attendee_names(uuid): what members' own sessions call (show images). It reads shared_names of that view, so
+--    the two cannot disagree. SECURITY DEFINER for the same reason; it checks private.is_member() inside, has a fixed
+--    search_path, takes one show id and returns only display names (no identifier, no choice).
+--
+-- Every object is revoked from PUBLIC and the API roles before its minimal grant (DATABASE §2, DEC-081).
+--
+-- Compatibility: the application in production does not read the column or call either function, so it keeps working. The
+-- column has a default and no existing writer names it.
+
+-- One transaction: a failure leaves nothing applied.
+begin;
+
+alter table public.member_preferences
+  add column share_attendance_names boolean not null default true;
+comment on column public.member_preferences.share_attendance_names is
+  'Whether the member''s name may be shown outside the application as going to, or having been at, a show (show images, Discord reminders). True unless the member opts out. Enforced by public.show_attendee_names().';
+
+grant insert (share_attendance_names), update (share_attendance_names)
+  on table public.member_preferences to authenticated;
+
+create function public.set_my_attendance_name_sharing(p_share boolean)
+returns boolean
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+as $$
+declare
+  v_saved boolean;
+begin
+  if p_share is null then
+    raise exception 'Choose whether your name may be shared' using errcode = '22023';
+  end if;
+  if not (select private.is_member()) then
+    raise exception 'Only members can save preferences' using errcode = '42501';
+  end if;
+  insert into public.member_preferences as m (user_id, share_attendance_names)
+  values ((select auth.uid()), p_share)
+  on conflict (user_id) do update set share_attendance_names = excluded.share_attendance_names
+  returning m.share_attendance_names into v_saved;
+  return v_saved;
+end;
+$$;
+comment on function public.set_my_attendance_name_sharing(p_share boolean) is
+  'Saves the caller''s own share_attendance_names preference. SECURITY INVOKER: grants and RLS apply.';
+
+create view public.show_attendance_public_summary with (security_invoker = false) as
+select r.show_id,
+       count(*)::integer as going_count,
+       coalesce(array_agg(p.display_name order by r.updated_at nulls last, r.id)
+                  filter (where coalesce(m.share_attendance_names, true)), '{}'::text[]) as shared_names
+  from public.rsvps r
+  join public.profiles p on p.id = r.user_id
+  left join public.member_preferences m on m.user_id = r.user_id
+ -- Going is the single definition of attendance (DEC-117): for a past show it is who went.
+ where r.status = 'going'
+   and r.user_id is not null
+   and private.account_is_active(r.user_id)
+ group by r.show_id;
+comment on view public.show_attendance_public_summary is
+  'Going members per show, for the Discord bot service: going_count counts every active Going member anonymously; shared_names lists display names in RSVP order without members who opted out (member_preferences.share_attendance_names). Evaluated at read time. Owner-rights view (member_preferences is owner-only): service_role select only.';
+
+create function public.show_attendee_names(p_show_id uuid)
+returns table (display_name text)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (select private.is_member()) then
+    raise exception 'Only members can read who is going' using errcode = '42501';
+  end if;
+  return query
+  select t.name
+    from public.show_attendance_public_summary s
+    cross join lateral unnest(s.shared_names) with ordinality as t(name, position)
+   where s.show_id = p_show_id
+   order by t.position;
+end;
+$$;
+comment on function public.show_attendee_names(p_show_id uuid) is
+  'Display names of the members going to (or who went to) a show, in RSVP order, without anyone who opted out of name sharing: the shared_names of public.show_attendance_public_summary. SECURITY DEFINER: member_preferences is owner-only. Members only; returns names and nothing else.';
+
+revoke all on table public.show_attendance_public_summary from public, anon, authenticated, service_role;
+grant select on table public.show_attendance_public_summary to service_role;
+
+revoke all on function public.set_my_attendance_name_sharing(p_share boolean),
+  public.show_attendee_names(p_show_id uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function public.set_my_attendance_name_sharing(p_share boolean),
+  public.show_attendee_names(p_show_id uuid)
+  to authenticated;
+
+commit;

@@ -140,6 +140,10 @@ for (const c of ['id', 'type']) allow('col', `public.show_series.${c}`, 'service
 // Artist attendance (MAINT-09): readable under row level security, written only by two server functions.
 const ATTENDANCE_TABLES = ['show_attendance_selections', 'show_attendance_entries', 'member_attendance_state']
 for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', 'r')
+// The one deliberate owner-rights view (FT-0305, bot contract section 5): it reads member_preferences, which is owner-only, so the
+// Discord bot service (service_role, select only) gets going counts and consent-filtered names evaluated at read time.
+const OWNER_RIGHTS_VIEWS = ['public.show_attendance_public_summary']
+allow('rel', 'public.show_attendance_public_summary', 'service_role', 'r')
 for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])) })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
 const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'ticket_provider']
@@ -153,7 +157,7 @@ for (const [t, [ins, upd]] of Object.entries({
   artists: [['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url', 'is_active'], ['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url']],
   venues: [['name', 'city', 'address', 'image_url'], ['name', 'city', 'address', 'image_url']],
   member_usernames: [['username', 'user_id', 'claim_number'], []],
-  member_preferences: [['user_id', 'show_expenses_by_default'], ['show_expenses_by_default']],
+  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names'], ['show_expenses_by_default', 'share_attendance_names']],
   show_series: [SERIES, SERIES],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
   merch_items: [['user_id', ...MERCH], MERCH],
@@ -170,7 +174,7 @@ const ROUTINES = {
   authenticated: ['public.get_registration_mode()', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
-    'public.set_my_expense_visibility(boolean)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
+    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.show_attendee_names(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
     'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
     'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()', 'public.claim_badge_notifications()',
     // MAINT-15 (MIG-041, MIG-043): release association reads and slug resolution, under the member's own RLS.
@@ -266,7 +270,7 @@ function aclViolations(snap, allowed = ALLOW) {
   }
   for (const r of snap.rels) {
     if (['r', 'p'].includes(r.kind) && !r.rls) v('rls-disabled', `${r.name} has row level security off`)
-    if (r.kind === 'v' && !r.opts.some((o) => /^security_invoker=(true|on)$/.test(o))) v('view-not-invoker', `${r.name} is a view without security_invoker`)
+    if (r.kind === 'v' && !OWNER_RIGHTS_VIEWS.includes(r.name) && !r.opts.some((o) => /^security_invoker=(true|on)$/.test(o))) v('view-not-invoker', `${r.name} is a view without security_invoker`)
     if (r.kind === 'm' && r.name.startsWith('public.')) v('materialized-view', `${r.name}: no materialized views in API-reachable schemas without approval`)
   }
   for (const f of snap.fns) if (f.definer && !f.cfg.some((c) => c.startsWith('search_path='))) v('definer-search-path', `${f.name} is SECURITY DEFINER without a fixed search_path`)
@@ -991,7 +995,7 @@ rec('LR-68', 'expense preference through the Data API (MIG-032): an existing acc
   prefInitial.status === 200 && prefInitial.json.length === 0 && prefOn.status === 200 && prefOn.json === true &&
   prefAsM.status === 200 && prefAsM.json.every((r) => r.user_id === uM.id) && prefPatchM.status < 300 && prefPatchM.json?.length === 0 &&
   prefForge.status >= 400 && prefMOwn.status === 200 && prefMOwn.json === false && prefAnon.status >= 400 && prefAnonSet.status >= 400 &&
-  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null }]) &&
+  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null, share_attendance_names: true }]) &&
   prefOff.status === 200 && prefOff.json === false && one(`select show_expenses_by_default v from public.member_preferences where user_id = '${siA.id}'`).v === false,
   `initial ${prefInitial.json?.length}, on ${prefOn.json}, as other ${prefAsM.json?.length}, patch ${prefPatchM.json?.length}, forge ${prefForge.status}, anon ${prefAnon.status}/${prefAnonSet.status}`)
 psql('delete from public.member_preferences')
