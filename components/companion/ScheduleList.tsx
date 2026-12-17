@@ -30,18 +30,21 @@ export function plannerText(planners: ReadonlyArray<MemberIdentity>, viewerId: s
   return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
 }
 
-export function ScheduleList({ items, now, planning, labelledBy }: {
+export function ScheduleList({ items, context = items, now, planning, labelledBy }: {
+  /** The entries shown (a filtered view). */
   items: readonly ScheduleItem[]
+  /** The whole day's timetable, for what is on now, what is next and overlaps, so a filter never hides a clash. */
+  context?: readonly ScheduleItem[]
   now: Date
   planning?: SchedulePlanning
   labelledBy?: string
 }) {
-  const { current, next } = nowAndNext([...items], now)
+  const { current, next } = nowAndNext([...context], now)
   const currentIds = new Set(current.map((item) => item.id))
   const nextIds = new Set(next.map((item) => item.id))
-  const planned = planning ? items.filter((item) => planning.mine.has(item.id)) : []
+  const planned = planning ? context.filter((item) => item.kind === 'set' && planning.mine.has(item.id)) : []
   const overlaps = overlapsOf(planned)
-  const labelOf = new Map(items.map((item) => [item.id, item.label]))
+  const labelOf = new Map(context.map((item) => [item.id, item.label]))
   const at = now.getTime()
 
   return (
@@ -50,7 +53,7 @@ export function ScheduleList({ items, now, planning, labelledBy }: {
         const isNow = currentIds.has(item.id)
         const isNext = nextIds.has(item.id)
         const over = item.kind !== 'doors' && !isNow && Date.parse(item.ends_at ?? item.starts_at) <= at
-        const isMine = planning?.mine.has(item.id) ?? false
+        const isMine = item.kind === 'set' && (planning?.mine.has(item.id) ?? false)
         const planners = planning?.planners[item.id] ?? []
         const clash = overlaps.get(item.id)
         return (
@@ -77,12 +80,12 @@ export function ScheduleList({ items, now, planning, labelledBy }: {
               )}
             </div>
             {planning && item.kind === 'set' && (
-              <Button type="button" size="sm" variant={isMine ? 'secondary' : 'outline'}
+              <Button type="button" variant={isMine ? 'secondary' : 'outline'}
                 className="companion-slot-plan" aria-pressed={isMine} disabled={planning.busy.has(item.id)}
-                aria-label={`${isMine ? 'Planned' : 'Plan'}: ${item.label}`}
                 onClick={() => planning.onToggle(item, !isMine)}>
+                {/* One fixed name ("Plan <set>") whose state is aria-pressed: the label never contradicts the state. */}
                 {isMine ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}
-                {isMine ? 'Planned' : 'Plan'}
+                Plan<span className="sr-only"> {item.label}</span>
               </Button>
             )}
           </li>

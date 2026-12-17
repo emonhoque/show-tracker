@@ -146,6 +146,33 @@ export async function eventCompanionChecks(db, ok) {
     return (headliner && headliner.entry_id === null) || JSON.stringify(headliner)
   })
 
+  await step('a planned set turned into another act or another kind is replaced, and its plans go; a renamed set keeps them', async () => {
+    const SECOND = 'f1713000-0000-4000-8000-000000000003'
+    await db.query(`insert into public.show_lineup (id, show_id, slot, billed_name, billing) values ($1, $2, 1, 'Second Act', 'Support')`, [SECOND, SHOW])
+    const row = (r) => ({ id: r.id, kind: r.kind, label: r.label, entry_id: r.entry_id, stage: r.stage, starts_at: new Date(r.starts_at).toISOString(), ends_at: r.ends_at && new Date(r.ends_at).toISOString() })
+    const loaded = await items()
+    await save(ADA, [{ kind: 'set', label: 'Linked', entry_id: ENTRY, starts_at: at(1), ends_at: at(2) }, { kind: 'set', label: 'Plain', starts_at: at(3), ends_at: at(4) },
+      { kind: 'set', label: 'Typo Nmae', entry_id: ENTRY, starts_at: at(5), ends_at: at(6) }], loaded.map((r) => r.id))
+    const fresh = await items()
+    const [linked, plain, typo] = ['Linked', 'Plain', 'Typo Nmae'].map((label) => fresh.find((r) => r.label === label))
+    for (const item of [linked, plain, typo]) {
+      await member(BEN, () => q('insert into public.companion_set_picks (user_id, item_id) values ($1, $2)', [BEN, item.id]))
+      await member(CAL, () => q('insert into public.companion_set_picks (user_id, item_id) values ($1, $2)', [CAL, item.id]))
+    }
+    const n = await save(ADA, [
+      { ...row(linked), entry_id: SECOND, label: 'Second Act' }, // another act
+      { ...row(plain), kind: 'other' }, // no longer a set
+      { ...row(typo), label: 'Typo Name' }, // the same act, renamed
+    ], [linked.id, plain.id, typo.id])
+    const after = await items()
+    const picks = await q('select item_id from public.companion_set_picks')
+    const renamed = after.find((r) => r.id === typo.id)
+    return (n === 3 && after.length === 3 && !after.some((r) => r.id === linked.id || r.id === plain.id) && renamed?.label === 'Typo Name'
+      && picks.length === 2 && picks.every((p) => p.item_id === typo.id)
+      && after.some((r) => r.label === 'Second Act' && r.entry_id === SECOND) && after.some((r) => r.label === 'Plain' && r.kind === 'other'))
+      || JSON.stringify([n, after.map((r) => [r.label, r.kind, r.id === typo.id]), picks])
+  })
+
   // -- Day-of information -----------------------------------------------------------------------------------------------
   await step('an administrator saves day-of information (blank is none); members read it', async () => {
     await member(ADA, () => q('select public.save_show_companion($1, $2, false)', [SHOW, '  Clear bags only.  ']))
@@ -181,6 +208,16 @@ export async function eventCompanionChecks(db, ok) {
       [`insert into public.companion_checklist_items (user_id, show_id, builtin) values ($1, $2, 'tickets')`, [BEN, SHOW], '23514'],
     ]) results.push([code(await failure(() => member(BEN, () => q(sql, params)))), expected])
     return results.every(([got, expected]) => got === expected) || JSON.stringify(results)
+  })
+
+  await step('at most 20 reminders per member and event, enforced in the database; a reminder\'s text cannot be changed afterwards', async () => {
+    for (let i = 0; i < 20; i++) await member(CAL, () => q(`insert into public.companion_checklist_items (user_id, show_id, label) values ($1, $2, $3)`, [CAL, SHOW, `Reminder ${i}`]))
+    const over = await failure(() => member(CAL, () => q(`insert into public.companion_checklist_items (user_id, show_id, label) values ($1, $2, 'One too many')`, [CAL, SHOW])))
+    const builtin = await member(CAL, () => q(`insert into public.companion_checklist_items (user_id, show_id, builtin) values ($1, $2, 'essentials') returning id`, [CAL, SHOW]))
+    const elsewhere = await member(CAL, () => q(`insert into public.companion_checklist_items (user_id, series_id, label) values ($1, $2, 'Festival reminder') returning id`, [CAL, GROUP]))
+    const relabel = await failure(() => member(CAL, () => q(`update public.companion_checklist_items set label = 'Changed' where user_id = $1`, [CAL])))
+    return (code(over) === '22023' && over.hint === 'companion' && builtin.length === 1 && elsewhere.length === 1 && code(relabel) === '42501')
+      || JSON.stringify([code(over), over?.hint, builtin.length, elsewhere.length, code(relabel)])
   })
 
   // -- Isolation from attendance and cleanup ----------------------------------------------------------------------------

@@ -8,7 +8,8 @@ import { CHECKLIST_CUSTOM_MAX, checklistCreateInput, checklistUpdateInput } from
  * from the ticket record and never written here.
  *
  * POST    { target: { show_id } | { series_id }, builtin, done }  tick or untick a built-in item
- *         { target, label }                                       add a reminder of the member's own (at most 20 per event)
+ *         { target, label }                                       add a reminder of the member's own (at most 20 per event:
+ *                                                                 counted here for a plain answer, enforced by the database)
  * PATCH   { id, done }                                            tick or untick an own reminder
  * DELETE  ?id=                                                    remove an own reminder
  */
@@ -79,9 +80,10 @@ export async function DELETE(request: NextRequest) {
     const id = uuidParam.safeParse(request.nextUrl.searchParams.get('id'))
     if (!id.success) return reply({ error: 'Invalid request' }, 400)
     // Built-in items are unticked, never deleted.
-    const { error } = await session.supabase.from('companion_checklist_items').delete()
-      .eq('id', id.data).eq('user_id', session.userId).is('builtin', null)
+    const { data, error } = await session.supabase.from('companion_checklist_items').delete()
+      .eq('id', id.data).eq('user_id', session.userId).is('builtin', null).select('id')
     if (error) return companionFailure(error, 'checklist')
+    if (!data?.length) return reply({ error: 'That reminder no longer exists.' }, 404)
     return reply({ ok: true })
   } catch (error) {
     console.error('API error:', error instanceof Error ? error.message : 'unknown')

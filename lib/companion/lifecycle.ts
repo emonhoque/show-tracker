@@ -23,6 +23,7 @@ export const DEFAULT_SHOW_HOURS = 6
 export const COMPANION_GRACE_HOURS = 2
 
 const HOUR = 3_600_000
+const LATEST_END_HOURS = 36 + 24
 
 export interface TimedEntry {
   kind: 'doors' | 'set' | 'other'
@@ -54,8 +55,10 @@ export function showWindow(start: string, entries: readonly TimedEntry[] = []): 
   const dayOpening = fromZonedTime(`${showDay(start)}T${String(COMPANION_OPENING_HOUR).padStart(2, '0')}:00:00`, SHOW_TIME_ZONE).getTime()
   const opens = dayOpening <= startAt - EARLY_START_HOURS * HOUR ? dayOpening : startAt - COMPANION_MIN_LEAD_HOURS * HOUR
   const published = scheduledEnd(entries)
-  // A timetable that ends before the start (a data slip) never closes the companion before the show begins.
-  const end = Math.max(published ?? startAt + DEFAULT_SHOW_HOURS * HOUR, startAt + HOUR)
+  // A timetable that ends before the start (a data slip) never closes the companion before the show begins, and one left
+  // behind when the show was moved to a later or earlier date never keeps it open for days: the database accepts entries
+  // up to 36 hours after the start, each up to 24 hours long.
+  const end = Math.min(Math.max(published ?? startAt + DEFAULT_SHOW_HOURS * HOUR, startAt + HOUR), startAt + LATEST_END_HOURS * HOUR)
   return { opensAt: new Date(opens).toISOString(), closesAt: new Date(end + COMPANION_GRACE_HOURS * HOUR).toISOString() }
 }
 

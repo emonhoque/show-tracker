@@ -19,7 +19,6 @@ import { ScheduleEditorDialog } from '@/components/companion/ScheduleEditorDialo
 import { ScheduleList } from '@/components/companion/ScheduleList'
 import { useNow } from '@/components/companion/useCompanionNav'
 import { hasShowStarted } from '@/lib/attendance'
-import type { ChecklistRow } from '@/lib/companion/checklist'
 import { festivalCompanionPath } from '@/lib/companion/navigation'
 import type { ShowCompanion } from '@/lib/companion/read.server'
 import { companionHeadline, dayWord } from '@/lib/companion/status'
@@ -143,7 +142,7 @@ export function ConcertDay({ showId }: { showId: string }) {
           <div className="companion-column">
             <section className="show-detail-section" aria-labelledby="companion-plan-title">
               <h2 id="companion-plan-title" className="mb-3 text-base font-bold">{isPast ? 'Were you there?' : 'Your plan'}</h2>
-              <CompanionPlan show={show} onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)} />
+              <CompanionPlan show={show} isPast={isPast} onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)} />
             </section>
 
             <section className="show-detail-section" aria-labelledby="companion-schedule-title">
@@ -184,7 +183,7 @@ export function ConcertDay({ showId }: { showId: string }) {
                 <h2 id="companion-checklist-title" className="mb-3 text-base font-bold">Checklist</h2>
                 <ReadinessChecklist target={{ show_id: show.id }} rows={data.checklist} headingId="companion-checklist-title"
                   tickets={ticketLine(show.myStatus, show.myTicket)}
-                  onChanged={(rows: ChecklistRow[]) => patch((current) => ({ ...current, checklist: rows }))} />
+                  onChanged={(update) => patch((current) => ({ ...current, checklist: update(current.checklist) }))} />
               </section>
             )}
 

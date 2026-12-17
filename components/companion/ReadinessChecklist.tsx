@@ -22,32 +22,32 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
   rows: readonly ChecklistRow[]
   /** The derived ticket line, or null when there is nothing to say. */
   tickets: { done: boolean; label: string } | null
-  /** Called with the rows after a successful change, so the page keeps one copy. */
-  onChanged: (rows: ChecklistRow[]) => void
+  /** Called after a successful change with how to change the page's copy (applied to its latest rows, so quick ticks never undo each other). */
+  onChanged: (update: (rows: ChecklistRow[]) => ChecklistRow[]) => void
   headingId: string
 }) {
   const inputId = useId()
   const [draft, setDraft] = useState('')
-  const [busy, setBusy] = useState<string | null>(null)
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState('')
   const lines = checklistLines(rows, tickets)
   const progress = checklistProgress(lines)
   const customCount = rows.filter((row) => row.builtin === null).length
 
   const send = async (key: string, request: () => Promise<Response>, apply: (current: ChecklistRow[], body: unknown) => ChecklistRow[]) => {
-    setBusy(key)
+    setBusy((current) => new Set(current).add(key))
     setError('')
     try {
       const response = await request()
       const body = await response.json().catch(() => ({})) as { error?: string }
       if (!response.ok) throw new Error(body.error || 'Could not save the checklist.')
-      onChanged(apply([...rows], body))
+      onChanged((current) => apply([...current], body))
       return true
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not save the checklist.')
       return false
     } finally {
-      setBusy(null)
+      setBusy((current) => { const next = new Set(current); next.delete(key); return next })
     }
   }
 
@@ -96,10 +96,10 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
             ) : (
               <div className="flex items-center gap-1">
                 <CheckboxField className="min-w-0 flex-1" label={line.label} checked={line.done}
-                  disabled={busy === line.key}
+                  disabled={busy.has(line.key)}
                   onChange={(event) => void (line.kind === 'builtin' ? tickBuiltin(line.builtin, event.currentTarget.checked) : tickCustom(line.id, event.currentTarget.checked))} />
                 {line.kind === 'custom' && (
-                  <IconButton label={`Remove “${line.label}”`} size="icon-sm" disabled={busy === line.key} onClick={() => void remove(line.id)}>
+                  <IconButton label={`Remove “${line.label}”`} disabled={busy.has(line.key)} onClick={() => void remove(line.id)}>
                     <X aria-hidden="true" />
                   </IconButton>
                 )}
@@ -113,7 +113,7 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
           <label htmlFor={inputId} className="sr-only">Add a reminder</label>
           <Input id={inputId} value={draft} maxLength={CHECKLIST_LABEL_MAX} placeholder="Add a reminder"
             onChange={(event) => setDraft(event.target.value)} className="min-w-0 flex-1" />
-          <Button type="submit" variant="outline" loading={busy === 'add'}><Plus aria-hidden="true" />Add</Button>
+          <Button type="submit" variant="outline" loading={busy.has('add')}><Plus aria-hidden="true" />Add</Button>
         </form>
       ) : (
         <p className="flex items-center gap-2 text-sm text-muted-foreground"><ListChecks aria-hidden="true" className="size-4" />You have the most reminders a checklist can hold.</p>

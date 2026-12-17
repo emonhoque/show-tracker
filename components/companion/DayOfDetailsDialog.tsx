@@ -22,7 +22,7 @@ export function DayOfDetailsDialog(props: {
   tabLabel?: 'Concert' | 'Festival'
   onSaved: () => void
 }) {
-  return props.open ? <DayOfDetailsForm {...props} /> : <Dialog open={false} onOpenChange={props.onOpenChange} />
+  return props.open ? <DayOfDetailsForm {...props} /> : null
 }
 
 function DayOfDetailsForm({ open, onOpenChange, showId, showTitle, details, autoTab, tabLabel = 'Concert', onSaved }: Parameters<typeof DayOfDetailsDialog>[0]) {
@@ -69,7 +69,9 @@ function DayOfDetailsForm({ open, onOpenChange, showId, showTitle, details, auto
               <label className="flex min-h-[var(--control-height)] items-center justify-between gap-4">
                 <span className="grid gap-0.5">
                   <span className="text-sm font-medium">Open in the navigation on the day</span>
-                  <span className="text-sm text-muted-foreground">Members going or maybe going get a {tabLabel} tab while {tabLabel === 'Festival' ? 'the festival' : 'the show'} is on.</span>
+                  <span className="text-sm text-muted-foreground">{tabLabel === 'Festival'
+                    ? 'Members going or maybe going get a Festival tab on this day. Turned off, this day no longer opens it; the other days still do.'
+                    : 'Members going or maybe going get a Concert tab while the show is on.'}</span>
                 </span>
                 <Switch checked={auto} onCheckedChange={setAuto} aria-label="Open in the navigation on the day" />
               </label>

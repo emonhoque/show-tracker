@@ -55,17 +55,20 @@ export function ScheduleEditorDialog(props: {
   onSaved: () => void
 }) {
   // Remounted on every opening, so the form always starts from the stored timetable.
-  return props.open ? <ScheduleEditor {...props} /> : <Dialog open={false} onOpenChange={props.onOpenChange} />
+  return props.open ? <ScheduleEditor {...props} /> : null
 }
 
-function ScheduleEditor({ open, onOpenChange, showId, showTitle, showStart, lineup, items, onSaved }: Parameters<typeof ScheduleEditorDialog>[0]) {
+function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, showStart, lineup, items, onSaved }: Parameters<typeof ScheduleEditorDialog>[0]) {
   const stageListId = useId()
+  // Fixed when the editor opens: a reload or a day change behind the dialog never makes it save to another show or delete
+  // entries it did not load (another administrator's additions are kept by the server).
+  const [showId] = useState(openedShowId)
+  const [knownIds] = useState(() => items.map((item) => item.id))
   const days = editorDays(showStart)
   const showDayValue = days[1]
   const [rows, setRows] = useState<Row[]>(() => sortSchedule(items).map(toRow))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  const knownIds = items.map((item) => item.id)
   const stages = stagesOf(rows.map((row) => ({ kind: row.kind, starts_at: fromEditorTime(row.day, row.start) ?? showStart, stage: row.stage.trim() || null, label: row.label })))
   const unplacedEntries = lineup.filter((entry) => !rows.some((row) => row.entryId === entry.id))
 

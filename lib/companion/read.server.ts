@@ -89,11 +89,14 @@ async function readChecklist(supabase: SupabaseClient, viewerId: string, target:
 export async function readCompanionNav(supabase: SupabaseClient, viewerId: string, now: Date = new Date()): Promise<CompanionNavEvent[]> {
   try {
     const range = candidateStartRange(now)
-    const { data: near, error } = await supabase.from('shows').select('id, slug, title, date_time, series_id')
+    // One read for the common case: the member's own Going and Maybe shows near now. Nothing planned means no tab.
+    const { data: near, error } = await supabase.from('shows').select('id, slug, title, date_time, series_id, rsvps!inner(status)')
+      .eq('rsvps.user_id', viewerId).in('rsvps.status', ['going', 'maybe'])
       .gte('date_time', range.from).lte('date_time', range.to).order('date_time')
     if (error) throw error
-    const nearShows = (near ?? []) as ShowRow[]
+    const nearShows = ((near ?? []) as ShowRow[]).map(({ id, slug, title, date_time, series_id }) => ({ id, slug, title, date_time, series_id }))
     if (nearShows.length === 0) return []
+    const planning = new Set(nearShows.map((show) => show.id))
 
     const seriesIds = [...new Set(nearShows.map((show) => show.series_id).filter((id): id is string => !!id))]
     let festivals: Array<{ id: string; slug: string | null; name: string }> = []
@@ -103,6 +106,7 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
       if (groupError) throw groupError
       festivals = ((groups ?? []) as Array<{ id: string; slug: string | null; name: string; type: string | null }>).filter((group) => group.type === 'festival')
       if (festivals.length) {
+        // Every day of the festival, planned or not: the festival's window runs from its first day to its last.
         const { data: days, error: dayError } = await supabase.from('shows').select('id, slug, title, date_time, series_id')
           .in('series_id', festivals.map((group) => group.id)).order('date_time')
         if (dayError) throw dayError
@@ -114,20 +118,7 @@ export async function readCompanionNav(supabase: SupabaseClient, viewerId: strin
     const allIds = [...new Set([...concerts, ...festivalDays].map((show) => show.id))]
     if (allIds.length === 0) return []
 
-    const [rsvpRows, items, companions] = await Promise.all([
-      (async () => {
-        const rows: Array<{ show_id: string; status: string }> = []
-        for (const ids of idChunks(allIds)) {
-          const { data, error: rsvpError } = await supabase.from('rsvps').select('show_id, status').eq('user_id', viewerId).in('show_id', ids)
-          if (rsvpError) throw rsvpError
-          rows.push(...(data as typeof rows))
-        }
-        return rows
-      })(),
-      readSchedules(supabase, allIds),
-      readCompanionRows(supabase, allIds),
-    ])
-    const planning = new Set(rsvpRows.filter((row) => row.status === 'going' || row.status === 'maybe').map((row) => row.show_id))
+    const [items, companions] = await Promise.all([readSchedules(supabase, allIds), readCompanionRows(supabase, allIds)])
     const windowOf = (show: ShowRow) => showWindow(show.date_time, items.filter((item) => item.show_id === show.id))
     const relevant = (window: CompanionWindow | null) => !!window
       && new Date(window.closesAt).getTime() > now.getTime() && new Date(window.opensAt).getTime() <= now.getTime() + 24 * 3_600_000
@@ -196,7 +187,8 @@ export async function readShowCompanion(supabase: SupabaseClient, viewerId: stri
       readChecklist(supabase, viewerId, { show_id: show.id }),
       show.venue_id ? readVenues(supabase, [show.venue_id]).then((venues) => venues.get(show.venue_id as string) ?? null) : Promise.resolve(null),
     ])
-    const { planners, mine } = await readPicks(supabase, schedule.map((item) => item.id), viewerId)
+    // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
+    const { planners, mine } = await readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId)
     const companion = companions.get(show.id)
     const series = show.series
     return {
@@ -253,7 +245,8 @@ export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: 
       readChecklist(supabase, viewerId, { series_id: seriesId }),
       readVenues(supabase, shows.map((show) => show.venue_id).filter((id): id is string => !!id)),
     ])
-    const { planners, mine } = await readPicks(supabase, schedule.map((item) => item.id), viewerId)
+    // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
+    const { planners, mine } = await readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId)
     const days = shows.map((show) => {
       const items = schedule.filter((item) => item.show_id === show.id)
       return {
