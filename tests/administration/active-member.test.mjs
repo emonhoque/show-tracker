@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { NextRequest } from 'next/server.js'
 import '../helpers/app/load-app-typescript.mjs'
@@ -112,7 +113,7 @@ test('the administrator gate also refuses an inactive account before it looks at
 
 // Every handler that works with the secret-key client after a person's sign-in must use the active-member check. This
 // reads the sources, so a new route cannot add the old pattern unnoticed.
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 const files = (dir) => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? files(join(dir, entry.name)) : entry.name === 'route.ts' ? [join(dir, entry.name)] : [])
 const ELEVATED_LIBRARY = /\b(evaluateAndUnlockBadges|saveSelection|previewSelection|reconcileHistoricalAchievements|getOwnAchievements)\(/
