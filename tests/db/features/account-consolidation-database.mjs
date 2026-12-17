@@ -75,6 +75,9 @@ export async function accountConsolidationChecks(db, ok) {
   const identity = (await one(`insert into public.legacy_identities (legacy_name, user_id, claimed_at) values ('Old Dee', $1, now()) returning id`, [DUP])).id
   await db.query('insert into private.legacy_reconciliations (user_id, legacy_identity_id) values ($1, $2)', [DUP, identity])
   await db.query(`insert into auth.sessions (user_id) values ($1)`, [DUP])
+  // FT-0305: only the duplicate keeps its name out of what is shared outside the application.
+  await db.query('insert into public.member_preferences (user_id, share_attendance_names) values ($1, false) on conflict (user_id) do update set share_attendance_names = false', [DUP])
+  const shares = async (user) => (await one('select share_attendance_names s from public.member_preferences where user_id = $1', [user]))?.s
 
   const preview = async (kept = KEPT, dup = DUP, photo = false, bio = false) =>
     (await one('select private.preview_consolidation($1, $2, $3, $4) r', [kept, dup, photo, bio])).r
@@ -157,6 +160,19 @@ export async function accountConsolidationChecks(db, ok) {
 
   const auditBefore = JSON.stringify(await q('select id, actor_kind, actor_id, actor_name from private.audit_events order by id'))
   let done
+  await step('FT-0305: an opt-out from name sharing on the kept account survives a duplicate that shared', async () => {
+    await db.exec('begin')
+    try {
+      await db.query('update public.member_preferences set share_attendance_names = true where user_id = $1', [DUP])
+      await db.query('insert into public.member_preferences (user_id, share_attendance_names) values ($1, false) on conflict (user_id) do update set share_attendance_names = false', [KEPT])
+      const { digest } = await preview(KEPT, DUP, true)
+      await run({ digest })
+      return (await shares(KEPT)) === false
+    } finally {
+      await db.exec('rollback')
+    }
+  })
+
   await step('MIG-064: consolidating moves everything to the kept account and leaves the duplicate holding nothing', async () => {
     const { digest } = await preview(KEPT, DUP, true)
     done = await run({ digest })
@@ -164,6 +180,8 @@ export async function accountConsolidationChecks(db, ok) {
     return (done.status === 'consolidated' && Object.values(dup).every((n) => n === 0) && kept.rsvps === 5 && kept.costs === 3 && kept.merch === 1
       && kept.badges === 2 && kept.artists === 2 && kept.identities === 1) || JSON.stringify({ done, kept, dup })
   })
+
+  await step('FT-0305: an opt-out from name sharing set only on the duplicate carries to the kept account', async () => (await shares(KEPT)) === false)
 
   const answer = (showId) => one('select status, name from public.rsvps where user_id = $1 and show_id = $2', [KEPT, showId])
   await step('MIG-064: the most recently updated answer wins, the kept account on a tie; a losing historical answer stays as history', async () => {
