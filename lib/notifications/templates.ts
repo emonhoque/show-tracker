@@ -1,0 +1,101 @@
+import { formatInTimeZone } from 'date-fns-tz'
+import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
+import { clip, LIMITS } from '@/lib/notifications/text'
+import type { NotificationCategory } from '@/lib/notifications/categories'
+
+/*
+ * What a notification says. Text is written once, here, when the notification is created, so the Notification Center and
+ * the push show exactly the same words. A notification names a show by its title, date, time and venue (information every
+ * member of the group can already see) and never anything private: no expenses, ticket details, names of other members or
+ * anything a member entered only for themselves. That is what makes it safe on a lock screen; a member can also hide even
+ * the show's name there (notification_settings.lock_screen_details).
+ */
+
+export interface ShowSnapshot {
+  title: string
+  date_time: string
+  venue: string
+  city: string
+}
+
+const when = (instant: string) => formatInTimeZone(instant, SHOW_TIME_ZONE, 'EEE, MMM d, h:mm a')
+const place = (show: Pick<ShowSnapshot, 'venue' | 'city'>) => [show.venue, show.city].filter(Boolean).join(', ')
+
+/** The words for a changed start, venue or city of a show. `before` holds only the fields that were different. */
+export function showChangeContent(before: Partial<ShowSnapshot>, after: ShowSnapshot, answer: 'going' | 'maybe') {
+  const timeChanged = before.date_time !== undefined && new Date(before.date_time).getTime() !== new Date(after.date_time).getTime()
+  const dayChanged = timeChanged && showDay(before.date_time!) !== showDay(after.date_time)
+  const placeChanged = (before.venue !== undefined && before.venue !== after.venue) || (before.city !== undefined && before.city !== after.city)
+  const name = clip(after.title, 80)
+
+  let title: string
+  if (dayChanged && !placeChanged) title = `${name} moved to ${formatInTimeZone(after.date_time, SHOW_TIME_ZONE, 'EEE, MMM d')}`
+  else if (timeChanged && !placeChanged) title = `${name} has a new start time`
+  else if (!timeChanged && placeChanged) title = `${name} has a new venue`
+  else title = `${name} has changed`
+
+  const lines: string[] = []
+  if (timeChanged) lines.push(`Starts ${when(after.date_time)} (was ${when(before.date_time!)}).`)
+  if (placeChanged) {
+    const previous = place({ venue: before.venue ?? after.venue, city: before.city ?? after.city })
+    lines.push(`At ${place(after)} (was ${previous}).`)
+  }
+  return {
+    title: clip(title, LIMITS.title),
+    body: clip(lines.join(' '), LIMITS.body),
+    reason: answer === 'going' ? 'You are going to this show.' : 'You answered Maybe for this show.',
+  }
+}
+
+/** "today", "tomorrow" or the date, as seen from `at`, for the show's Eastern calendar day. */
+function dayWord(showStart: string, at: Date) {
+  const day = showDay(showStart)
+  const today = showDay(at)
+  if (day === today) return 'today'
+  const next = new Date(`${today}T12:00:00Z`)
+  next.setUTCDate(next.getUTCDate() + 1)
+  return day === next.toISOString().slice(0, 10) ? 'tomorrow' : `on ${formatInTimeZone(showStart, SHOW_TIME_ZONE, 'EEE, MMM d')}`
+}
+
+export function showReminderContent(show: ShowSnapshot, visibleAt: Date) {
+  const time = formatInTimeZone(show.date_time, SHOW_TIME_ZONE, 'h:mm a')
+  return {
+    title: clip(`${clip(show.title, 80)} is ${dayWord(show.date_time, visibleAt)} at ${time}`, LIMITS.title),
+    body: clip(place(show) || 'Open the show for details.', LIMITS.body),
+    reason: 'You are going to this show and asked for a reminder.',
+  }
+}
+
+export function achievementContent(item: { name: string; accomplishment: string }) {
+  return {
+    title: clip(`You unlocked ${item.name}`, LIMITS.title),
+    body: item.accomplishment ? clip(item.accomplishment, LIMITS.body) : null,
+    reason: 'You earned this achievement.',
+  }
+}
+
+export const TEST_CONTENT = {
+  kind: 'system.test',
+  title: 'Notifications are working',
+  body: 'This is a test you sent yourself. Change what you receive under Settings, Notifications.',
+  reason: 'You sent yourself a test.',
+  url: '/profile/settings/notifications',
+} as const
+
+const GENERIC: Partial<Record<NotificationCategory, string>> = {
+  show_changes: 'A show you are going to has changed.',
+  show_reminders: 'You have a show coming up.',
+  achievements: 'You unlocked an achievement.',
+  attendance_review: 'Tell us who you saw.',
+  festival_schedule: 'A set you planned is coming up.',
+  bucket_list: 'An artist you want to see was announced.',
+}
+
+/**
+ * The text of a push. With lock-screen details on it is the notification itself; off, it is generic (no show, venue or time)
+ * and the link still opens the right page once the member unlocks and taps. Short enough for any push service.
+ */
+export function pushText(notification: { category: string; title: string; body: string | null }, details: boolean) {
+  if (details) return { title: clip(notification.title, 100), body: notification.body ? clip(notification.body, 160) : '' }
+  return { title: 'Show Tracker', body: GENERIC[notification.category as NotificationCategory] ?? 'You have a new notification.' }
+}

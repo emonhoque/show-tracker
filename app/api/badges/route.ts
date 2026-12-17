@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
         { headers: { 'Cache-Control': 'private, no-store' } })
     }
     const [claim, evidence] = await Promise.all([
-      claimNotifications(supabase, { includeArtwork: false }),
+      claimNotifications(supabase, { includeArtwork: false, userId: user.id }),
       resolveEvidence(supabase, awards, details.current),
     ])
 

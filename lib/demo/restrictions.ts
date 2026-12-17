@@ -8,6 +8,7 @@ export const DEMO_RESTRICTIONS = {
   upload: 'Uploading images is not available in the demo. The demo uses its own fictional artwork.',
   imageProxy: 'Outside images are not loaded in the demo.',
   presaleReminder: 'Presale reminders are not connected in the demo, so no presale can be added here.',
+  notifications: 'Notifications are not connected in the demo. The demo has no notification history and sends nothing to a device.',
 } as const
 
 /** A refusal for this operation in Demo Mode (403, never cached), or null elsewhere. */

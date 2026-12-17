@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const claim = await claimNotifications(supabase)
+  const claim = await claimNotifications(supabase, { userId: user.id })
   const response = NextResponse.json({ items: claim.items })
   response.headers.set('Cache-Control', 'private, no-store')
   return response
