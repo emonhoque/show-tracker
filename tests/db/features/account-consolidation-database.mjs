@@ -79,6 +79,20 @@ export async function accountConsolidationChecks(db, ok) {
   await db.query('insert into public.member_preferences (user_id, share_attendance_names) values ($1, false) on conflict (user_id) do update set share_attendance_names = false', [DUP])
   const shares = async (user) => (await one('select share_attendance_names s from public.member_preferences where user_id = $1', [user]))?.s
 
+  // DR-404 (MIG-068): Event Companion data on both accounts. Both planned the headliner; only the duplicate planned the
+  // opener. Both hold the built-in "transport" item (ticked only on the duplicate) and a reminder with the same words in
+  // different case (ticked only on the duplicate); each has items of its own. On a second show the two accounts together
+  // hold more than the 20 reminders a member may add.
+  const setAt = (showId, label, hours) => one(`insert into public.show_schedule_items (show_id, kind, label, starts_at)
+    select $1, 'set', $2, s.date_time + make_interval(hours => $3) from public.shows s where s.id = $1 returning id`, [showId, label, hours]).then((r) => r.id)
+  const sets = { headliner: await setAt(newerDup, 'Headliner', 2), opener: await setAt(newerDup, 'Opener', 0) }
+  await db.query('insert into public.companion_set_picks (user_id, item_id) values ($1, $3), ($2, $3), ($2, $4)', [KEPT, DUP, sets.headliner, sets.opener])
+  const remind = (user, showId, builtin, label, done) => db.query('insert into public.companion_checklist_items (user_id, show_id, builtin, label, done) values ($1, $2, $3, $4, $5)', [user, showId, builtin, label, done])
+  await remind(KEPT, newerDup, 'transport', null, false); await remind(DUP, newerDup, 'transport', null, true); await remind(DUP, newerDup, 'policies', null, false)
+  await remind(KEPT, newerDup, null, 'Earplugs', false); await remind(DUP, newerDup, null, 'earplugs', true); await remind(DUP, newerDup, null, 'Charger', false)
+  for (let n = 1; n <= 19; n += 1) await remind(KEPT, newerKept, null, `Kept reminder ${n}`, false)
+  for (let n = 1; n <= 3; n += 1) await remind(DUP, newerKept, null, `Duplicate reminder ${n}`, n === 1)
+
   const preview = async (kept = KEPT, dup = DUP, photo = false, bio = false) =>
     (await one('select private.preview_consolidation($1, $2, $3, $4) r', [kept, dup, photo, bio])).r
   const run = (over = {}) => {
@@ -90,7 +104,8 @@ export async function accountConsolidationChecks(db, ok) {
       (select count(*) from public.merch_items where user_id = $1)::int merch, (select count(*) from public.user_badges where user_id = $1)::int badges,
       (select count(*) from public.user_artists where user_id = $1)::int artists, (select count(*) from public.show_ticket_status where user_id = $1)::int tickets,
       (select count(*) from public.show_ticket_private where user_id = $1)::int details, (select count(*) from public.show_attendance_selections where user_id = $1)::int choices,
-      (select count(*) from public.legacy_identities where user_id = $1)::int identities`, [user])
+      (select count(*) from public.legacy_identities where user_id = $1)::int identities,
+      (select count(*) from public.companion_set_picks where user_id = $1)::int picks, (select count(*) from public.companion_checklist_items where user_id = $1)::int checklist`, [user])
   const everything = async () => JSON.stringify([await rows(KEPT), await rows(DUP), await q('select id, user_id, status, name from public.rsvps order by id'),
     await q('select id, username, bio, avatar_url from public.profiles order by id'), (await one('select count(*)::int n from private.account_consolidations')).n])
 
@@ -178,7 +193,7 @@ export async function accountConsolidationChecks(db, ok) {
     done = await run({ digest })
     const kept = await rows(KEPT), dup = await rows(DUP)
     return (done.status === 'consolidated' && Object.values(dup).every((n) => n === 0) && kept.rsvps === 5 && kept.costs === 3 && kept.merch === 1
-      && kept.badges === 2 && kept.artists === 2 && kept.identities === 1) || JSON.stringify({ done, kept, dup })
+      && kept.badges === 2 && kept.artists === 2 && kept.identities === 1 && kept.picks === 2 && kept.checklist === 26) || JSON.stringify({ done, kept, dup })
   })
 
   await step('FT-0305: an opt-out from name sharing set only on the duplicate carries to the kept account', async () => (await shares(KEPT)) === false)
@@ -219,6 +234,19 @@ export async function accountConsolidationChecks(db, ok) {
     return (follow.earlier && badge.earlier && pending.length === 1) || JSON.stringify({ follow, badge, pending })
   })
 
+  await step('DR-404: planned sets and checklists move to the kept account; a set or item both held stays once, ticked if either was; nothing is lost past the reminder limit', async () => {
+    const picks = (await q('select item_id from public.companion_set_picks where user_id = $1 order by item_id', [KEPT])).map((r) => r.item_id)
+    const list = await q(`select coalesce(builtin, label) what, done from public.companion_checklist_items where user_id = $1 and show_id = $2 order by 1`, [KEPT, newerDup])
+    const second = await q('select label, done from public.companion_checklist_items where user_id = $1 and show_id = $2', [KEPT, newerKept])
+    const archived = await q(`select source, reason, count(*)::int n from private.consolidation_archive where source like 'companion%' group by 1, 2 order by 1, 2`)
+    const limit = await failure(() => member(KEPT, () => q(`insert into public.companion_checklist_items (user_id, show_id, label) values ($1, $2, 'One more')`, [KEPT, newerKept])))
+    return (picks.join() === [sets.headliner, sets.opener].sort().join()
+      && list.map((r) => `${r.what}:${r.done}`).join() === 'Charger:false,Earplugs:true,policies:false,transport:true'
+      && second.length === 22 && second.filter((r) => r.done).length === 1 && limit?.code === '22023'
+      && archived.map((r) => `${r.source}/${r.reason}:${r.n}`).join() === 'companion_checklist_items/moved:5,companion_checklist_items/superseded:2,companion_set_picks/moved:1,companion_set_picks/superseded:1')
+      || JSON.stringify({ picks, sets, list, second: second.length, limit: limit?.code, archived })
+  })
+
   await step('MIG-064: the kept profile wins, the photo moves off the duplicate, and the retired username cannot be taken again', async () => {
     const kept = await one('select username, display_name, bio, avatar_url from public.profiles where id = $1', [KEPT])
     const dup = await one('select username, avatar_url from public.profiles where id = $1', [DUP])
@@ -232,7 +260,7 @@ export async function accountConsolidationChecks(db, ok) {
     const lost = await q(`select source, count(*)::int n from private.consolidation_archive where reason = 'superseded' group by source order by source`)
     const record = await one('select canonical_user_id, secondary_sha256, performed_by, ownership_basis from private.account_consolidations')
     return (record.canonical_user_id === KEPT && record.secondary_sha256 === sha(DUP) && record.performed_by === ADMIN && record.ownership_basis === 'signed_in_to_both'
-      && lost.map((r) => `${r.source}:${r.n}`).join() === 'profiles:1,rsvps:4,show_attendance_selections:2,show_ticket_private:2,show_ticket_status:3,user_artists:1,user_badges:1') || JSON.stringify({ lost, record })
+      && lost.map((r) => `${r.source}:${r.n}`).join() === 'companion_checklist_items:2,companion_set_picks:1,profiles:1,rsvps:4,show_attendance_selections:2,show_ticket_private:2,show_ticket_status:3,user_artists:1,user_badges:1') || JSON.stringify({ lost, record })
   })
 
   await step('MIG-064: the consolidation is its own audit event by the administrator, naming neither account; earlier events are untouched', async () => {
