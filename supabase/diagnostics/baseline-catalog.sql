@@ -2,7 +2,7 @@
 --
 --   psql ... -X -q -At -v ON_ERROR_STOP=1 -f supabase/diagnostics/baseline-catalog.sql
 --
--- Prints ONE line of JSON: every object of the `public` and `private` schemas that a baseline revision has to recreate (tables with columns,
+-- Prints ONE line of JSON: every object of the `public` and `private` schemas that a baseline revision has to recreate (tables and views with columns,
 -- constraints, indexes, triggers and privileges, functions, enum types, policies), the application triggers on the Auth tables, and what the
 -- generator cannot represent (`unsupported`, which makes it refuse). It reads catalogs and counts the rows of each table (initialization rows are checked against the previous revision); no application value, no secret, no setting.
 -- search_path is empty so that every deparsed name is schema-qualified, which is how the baseline files are written.
@@ -31,7 +31,8 @@ select json_build_object(
         from pg_index x join pg_class i on i.oid = x.indexrelid where x.indrelid = c.oid and not exists (select 1 from pg_constraint k where k.conindid = i.oid and k.conrelid = c.oid)),
       'triggers', (select coalesce(json_agg(json_build_object('name', t.tgname, 'definition', pg_get_triggerdef(t.oid), 'enabled', t.tgenabled, 'comment', obj_description(t.oid, 'pg_trigger')) order by t.tgname), '[]')
         from pg_trigger t where t.tgrelid = c.oid and not t.tgisinternal),
-      'rules', (select count(*) from pg_rewrite r where r.ev_class = c.oid and r.rulename <> '_RETURN')
+      'rules', (select count(*) from pg_rewrite r where r.ev_class = c.oid and r.rulename <> '_RETURN'),
+      'definition', case when c.relkind = 'v' then pg_get_viewdef(c.oid) end
     ) order by n.nspname, c.relname), '[]')
     from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'private') and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')),
   'authTriggers', (select coalesce(json_agg(json_build_object('table', 'auth.' || c.relname, 'name', t.tgname, 'definition', pg_get_triggerdef(t.oid), 'enabled', t.tgenabled, 'comment', obj_description(t.oid, 'pg_trigger')) order by c.relname, t.tgname), '[]')
