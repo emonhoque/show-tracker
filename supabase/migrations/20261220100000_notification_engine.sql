@@ -527,6 +527,7 @@ comment on table private.notification_events is
   'Transactional outbox of things that may deserve a notification (FT-0226). Written by triggers in the same transaction as the change; read and completed by the scheduled notification job through the service-role functions. Holds only identifiers and the previous values of public show fields.';
 alter table private.notification_events enable row level security;
 revoke all on table private.notification_events from public, anon, authenticated, service_role;
+revoke all on sequence private.notification_events_id_seq from public, anon, authenticated, service_role;
 -- No API role holds a privilege on the outbox (the private relations are granted to no role, tests/local-auth/localreg.mjs LR-50b): the
 -- scheduled job reaches it only through the three service-role functions below, which are SECURITY DEFINER for that reason.
 
@@ -550,7 +551,7 @@ $$;
 revoke all on function private.record_show_change() from public, anon, authenticated, service_role;
 create trigger shows_record_change after update of date_time, venue, city on public.shows
   for each row
-  when (old.date_time > now() and (old.date_time, old.venue, old.city) is distinct from (new.date_time, new.venue, new.city))
+  when (old.date_time > now() and (old.date_time is distinct from new.date_time or old.venue is distinct from new.venue or old.city is distinct from new.city))
   execute function private.record_show_change();
 
 -- The due, unprocessed events (oldest first), as a JSON array.
