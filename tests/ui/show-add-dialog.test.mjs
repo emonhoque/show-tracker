@@ -1,4 +1,4 @@
-// Add Show dialog behaviour: required fields, the create call and what a failed save keeps.
+// Add Show dialog behaviour: required fields, the create call, what a failed save keeps and the similar-show notice.
 // Rendered with the shared jsdom harness (tests/helpers/ui/route-harness.mjs): real component, stubbed fetch, no network.
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -28,6 +28,7 @@ async function mountAdd(t, { creates, failSave = false, extraRoutes = {} }, run)
       return failSave ? json({ error: 'Could not create show' }, 500) : json({ id: 'new-show' }, 201)
     },
     '/api/series': () => json({ series: [] }),
+    '/api/shows/similar': () => json({ shows: [] }),
     ...extraRoutes,
   }, async (view) => {
     const { window } = view
@@ -117,5 +118,53 @@ test('Add Show closes after a saved show', async (t) => {
     await submit()
     assert.equal(creates.length, 1)
     assert.ok(!dialog())
+  })
+})
+
+test('Add Show warns about a similar show, announces it, links it, and still saves the new show', async (t) => {
+  const creates = []
+  const days = []
+  const existing = {
+    id: '10000000-0000-4000-8000-000000000001', slug: 'artist-tour', title: 'Artist: Tour', date_time: `${soon}T16:00:00Z`,
+    time_local: '12:00', venue: 'The Hall', city: 'Boston', venue_id: null, show_artists: [{ artist: 'Headliner', artist_id: null }],
+  }
+  const extraRoutes = { '/api/shows/similar': (_init, url) => { days.push(url.searchParams.get('date')); return json({ shows: [existing] }) } }
+  await mountAdd(t, { creates, extraRoutes }, async ({ view, submit, type, dialog }) => {
+    const status = () => dialog().querySelector('[data-slot="similar-shows-status"][role="status"]').textContent
+    assert.equal(status(), '', 'the status line exists before there is anything to say')
+    await type('Date', soon)
+    await view.settle()
+    assert.deepEqual(days, [soon])
+    assert.equal(status(), '', 'the date alone is not a match')
+    await type('Venue', 'the hall')
+    await view.settle()
+    assert.match(status(), /A similar show is already in Show Tracker\. You can still add yours\./)
+    const notice = dialog().querySelector('[data-slot="alert"]')
+    assert.match(notice.textContent, /Possible match · Same date and same venue/)
+    assert.match(notice.textContent, /The Hall, Boston/)
+    assert.match(notice.textContent, /Headliner/)
+    const link = notice.querySelector('a')
+    assert.equal(link.getAttribute('href'), '/shows/artist-tour')
+    assert.equal(link.getAttribute('target'), '_blank', 'opening it keeps the form')
+
+    await type('Title', 'Artist: Tour')
+    await type('Time', '20:00')
+    await submit()
+    assert.equal(creates.length, 1, 'the notice never blocks the save')
+    assert.ok(!dialog())
+  })
+})
+
+test('Add Show shows no similar-show notice when that read fails, and saves as usual', async (t) => {
+  const creates = []
+  await mountAdd(t, { creates, extraRoutes: { '/api/shows/similar': () => json({ error: 'Could not load shows' }, 500) } }, async ({ view, submit, type, dialog }) => {
+    await type('Title', 'Artist: Tour')
+    await type('Date', soon)
+    await type('Time', '20:00')
+    await type('Venue', 'The Hall')
+    await view.settle()
+    assert.ok(!dialog().querySelector('[data-slot="alert"]'))
+    await submit()
+    assert.equal(creates.length, 1)
   })
 })

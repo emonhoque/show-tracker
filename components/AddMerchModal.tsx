@@ -208,7 +208,7 @@ export function AddMerchModal({
           <MerchFormFields
             form={formData}
             onField={updateField}
-            refs={refs}
+            fieldRefs={refs}
             saving={saving}
             busy={busy}
             artistImage={selectedArtistImage}

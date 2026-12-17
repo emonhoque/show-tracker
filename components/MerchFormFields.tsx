@@ -164,7 +164,7 @@ export interface MerchAddedImage { file: File; preview: string }
 interface MerchFormFieldsProps {
   form: MerchFormValues
   onField: (field: keyof MerchFormValues, value: string | boolean) => void
-  refs: MerchFormRefs
+  fieldRefs: MerchFormRefs
   /** True while saving: locks the artist picker. `busy` (saving or linking an artist) locks the show picker. */
   saving: boolean
   busy: boolean
@@ -193,11 +193,12 @@ const removeButtonClass = "absolute top-1 right-1 rounded-full bg-foreground/70 
 const thumbClass = 'relative h-20 w-20 overflow-hidden rounded-control border border-border'
 
 export function MerchFormFields({
-  form, onField, refs, saving, busy,
+  form, onField, fieldRefs, saving, busy,
   artistImage, onLinkingChange, onSelectArtist, onClearArtist,
   shows, selectedShowId, showFallbackTitle, showDropdownOpen, onShowDropdownOpenChange, onSelectShow, onClearShow,
   existingImages, addedImages, onRemoveExisting, onRemoveAdded, onPickImages, onImageProblem,
 }: MerchFormFieldsProps) {
+  const { name: nameRef, artistSearch: artistSearchRef, showSearch: showSearchRef, price: priceRef, notes: notesRef } = fieldRefs
   const fileInputRef = useRef<HTMLInputElement>(null)
   const existing = existingImages ?? []
   const totalImages = existing.length + addedImages.length
@@ -220,7 +221,7 @@ export function MerchFormFields({
     <DialogBody>
       <DialogSection title="Item">
         <MerchArtistPicker
-          inputRef={refs.artistSearch}
+          inputRef={artistSearchRef}
           artistName={form.artist_name}
           artistImage={artistImage}
           disabled={saving}
@@ -231,7 +232,7 @@ export function MerchFormFields({
 
         <Field label="Item name" required>
           <Input
-            ref={refs.name}
+            ref={nameRef}
             type="text"
             value={form.name}
             onChange={(e) => onField('name', e.target.value)}
@@ -274,7 +275,7 @@ export function MerchFormFields({
 
           <ConcealableField label="Price" concealedLabel="Price hidden">
             <Input
-              ref={refs.price}
+              ref={priceRef}
               type="text"
               inputMode="decimal"
               value={form.purchase_price}
@@ -302,7 +303,7 @@ export function MerchFormFields({
         </Field>
 
         <MerchShowPicker
-          inputRef={refs.showSearch}
+          inputRef={showSearchRef}
           shows={shows}
           selectedShowId={selectedShowId}
           fallbackTitle={showFallbackTitle}
@@ -377,7 +378,7 @@ export function MerchFormFields({
 
         <Field label="Notes">
           <Textarea
-            ref={refs.notes}
+            ref={notesRef}
             value={form.notes}
             onChange={(e) => onField('notes', e.target.value)}
             placeholder="Any other details…"

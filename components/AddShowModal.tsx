@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { SeriesRef, Show, ShowArtist } from '@/lib/types'
 import { ShowFormFields, usePosterPicker, useShowFormRefs, type ShowFormValues, type ShowTextField } from '@/components/ShowFormFields'
+import { SimilarShowsNotice } from '@/components/SimilarShowsNotice'
 import { uploadImage } from '@/lib/image-upload-client'
 
 interface AddShowModalProps {
@@ -178,10 +179,21 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
             form={formData}
             onChange={handleChange}
             onVenueChange={(next) => setFormData((prev) => ({ ...prev, ...next }))}
-            refs={refs}
+            fieldRefs={refs}
             disabled={saving}
             titlePlaceholder="Artist: Tour Name (Recommended)"
             onSeriesCreated={setCreatedSeries}
+            detailsNotice={
+              <SimilarShowsNotice
+                date={formData.date_local}
+                title={formData.title}
+                time={formData.time_local}
+                venue={formData.venue}
+                city={formData.city}
+                venueId={formData.venue_id}
+                showArtists={showArtists}
+              />
+            }
             showArtists={showArtists}
             onArtistsChange={setShowArtists}
             poster={poster}
