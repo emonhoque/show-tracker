@@ -526,7 +526,9 @@
 .show-attendance-guests { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 
 /* "Bringing any guests?" (FT-0315): the ticket question's box, with the stepper and the checkmark on one row. */
-.show-guest-question .show-ticket-question-actions { align-items: center; }
-.show-guest-question .show-guests-count { min-width: 3rem; }
+.show-guest-question .show-ticket-question-actions { align-items: center; gap: 4px; }
+.show-guest-question .show-guests-stepper { gap: 2px; }
+/* A fixed width, so the row does not move between 1 and 5 guests; it fits one line from 375px. */
+.show-guest-question .show-guests-count { min-width: 3.9rem; }
 /* Dismiss shares the counter's line when it fits and fills the leftover space; when it wraps it spans the whole row. */
-.show-guest-dismiss { flex: 1 1 auto; }
+.show-guest-dismiss { flex: 1 1 auto; padding-inline: 8px; }
