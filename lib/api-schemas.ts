@@ -14,6 +14,9 @@ export const spotifyIdParam = z
   .trim()
   .regex(/^[A-Za-z0-9]{10,30}$/, 'Invalid Spotify ID')
 
+/** The body of the guest-count route (FT-0315): the member's own count for one show, 0 to clear. */
+export const guestCountBody = z.strictObject({ guests: z.number().int().min(0).max(5) })
+
 export const searchQueryParam = z.string().trim().min(1).max(100)
 
 /** Accepts only IANA zone names `Intl` actually recognizes, since an

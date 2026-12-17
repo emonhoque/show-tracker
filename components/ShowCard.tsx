@@ -15,6 +15,7 @@ import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
+import { ShowGuests, type GuestControl } from '@/components/ShowGuests'
 import type { MyTicket } from '@/lib/tickets'
 import { seriesPath } from '@/lib/show-share'
 import { venuePath } from '@/lib/entities'
@@ -47,9 +48,11 @@ interface ShowCardProps {
   onRemoveFromSeries?: (show: Show) => void
   /** Called after the member saves Artists Seen for this show. */
   onArtistsSeenSaved?: () => void
+  /** The member's own guest count control (FT-0315), offered on the show page while the member is Going and the count can change. */
+  guests?: GuestControl
 }
 
-export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved }: ShowCardProps) {
+export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, guests }: ShowCardProps) {
   const {
     loading, userStatus, ticket, showQuestion, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLink, handleDuplicate,
@@ -182,6 +185,7 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
                 {!collapsed && !showQuestion && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
               </div>
             )}
+            {guests && !collapsed && userStatus === 'going' && <ShowGuests title={show.title} {...guests} />}
           </ShowRsvp>
         </div>
 

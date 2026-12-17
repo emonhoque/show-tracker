@@ -39,6 +39,8 @@ export function summarizeRsvps(
   profiles: Awaited<ReturnType<typeof fetchRsvpMemberIdentities>>,
   viewerId: string,
   ticketStatuses?: ReadonlyMap<string, TicketStatus>,
+  /** This show's guest counts by member (FT-0315); shown for Going members only. */
+  guestCounts?: ReadonlyMap<string, number>,
 ) {
   const rsvps: RSVPSummary = { going: [], maybe: [], not_going: [] }
   let myStatus: RawRsvpRow['status'] | null = null
@@ -55,6 +57,8 @@ export function summarizeRsvps(
     // Ticket status is community-visible for Going and Maybe only; it belongs to the member, not the RSVP row.
     const ticketStatus = row.user_id && row.status !== 'not_going' ? ticketStatuses?.get(row.user_id) : undefined
     if (ticketStatus) identity.ticketStatus = ticketStatus
+    const guests = row.user_id && row.status === 'going' ? guestCounts?.get(row.user_id) : undefined
+    if (guests) identity.guests = guests
     if (Object.hasOwn(rsvps, row.status)) rsvps[row.status].push(identity)
     if (row.user_id === viewerId) myStatus = row.status
   }

@@ -168,7 +168,9 @@ allow('rel', 'public.show_attendance_public_summary', 'service_role', 'r')
 for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])),
   // FT-0171 (event companion): the timetable and day-of information are member-readable and administrator-written under RLS;
   // planned sets are member-readable, the checklist owner-only; each member writes only their own rows.
-  show_schedule_items: 'rd', show_companion: 'r', companion_set_picks: 'rd', companion_checklist_items: 'rd' })) allow('rel', 'public.' + t, 'authenticated', p)
+  show_schedule_items: 'rd', show_companion: 'r', companion_set_picks: 'rd', companion_checklist_items: 'rd',
+  // FT-0315: guest counts are member-readable; the member's own count is written only through set_my_guests.
+  rsvp_guests: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
 const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'ticket_provider']
 const SERIES = ['name', 'description', 'artwork_url', 'type']
@@ -252,7 +254,9 @@ const ROUTINES = {
     'public.admin_discord_deliveries(text, text, integer, integer)',
     // FT-0171: the administrator's timetable and day-of information saves. Both are SECURITY INVOKER and check private.is_admin() inside;
     // the administrator-only RLS policies decide every write.
-    'public.save_show_schedule(uuid, jsonb, uuid[])', 'public.save_show_companion(uuid, text, boolean)'],
+    'public.save_show_schedule(uuid, jsonb, uuid[])', 'public.save_show_companion(uuid, text, boolean)',
+    // FT-0315: the member's own guest count. SECURITY DEFINER; takes the member from auth.uid() and requires a Going RSVP of their own.
+    'public.set_my_guests(uuid, integer)'],
   service_role: ['public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
     // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
     'public.claim_presale_deliveries(integer)', 'public.finish_presale_delivery(uuid, text, text, text)', 'public.bot_list_presales(text, integer)',
@@ -2164,6 +2168,27 @@ rec('LR-123', 'confirming an address waits at most about two seconds for a lock 
   slowConfirmed && slowTook >= 1500 && slowTook < 6000 && slowDuring === null && slowLater.json?.identities_newly_claimed === 1 && holderOf(h8) === slowSession.id,
   `confirmed ${slowConfirmed} after ${slowTook} ms, held during ${slowDuring}, later ${slowLater.json?.identities_newly_claimed}`)
 setModeRow('invite_only')
+
+// Optional guest attendance (FT-0315), as real members through the Data API: the count is written only by set_my_guests for a Going
+// member, members read each other's counts, no one writes the table directly, and stopping being Going clears the count.
+const GS = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Guest Fixture', now() + interval '6 days', 'V', '20:00') returning id`).split('\n')[0]
+const guestsOf = (user) => Number(psql(`select coalesce(sum(guests), 0) from public.rsvp_guests where show_id = '${GS}' and user_id = '${user}'`))
+const setGuests = (token, count) => rpc('set_my_guests', { p_show_id: GS, p_guests: count }, token)
+const gNotGoing = await setGuests(siA.token, 2)
+await setRsvp(siA.token, GS, 'going')
+const gSet = await setGuests(siA.token, 2)
+const gTooMany = await setGuests(siA.token, 6)
+const gRead = await rest(`/rsvp_guests?show_id=eq.${GS}&select=user_id,guests`, { token: uM.token })
+const gDirect = await rest('/rsvp_guests', { method: 'POST', body: { show_id: GS, user_id: uM.id, guests: 1 }, token: uM.token })
+const gAnon = await setGuests(undefined, 1)
+const gAnonRead = await rest('/rsvp_guests?select=guests', {})
+await setRsvp(siA.token, GS, 'maybe')
+const gCleared = guestsOf(siA.id)
+rec('LR-134', 'guest counts through the Data API: refused unless the caller is Going (55000), saved for a Going member, refused above five, readable by another member, never writable directly, closed to a signed-out caller, and cleared when the member stops being Going',
+  gNotGoing.status >= 400 && gSet.status < 300 && gSet.json === 2 && gTooMany.status >= 400 &&
+  gRead.status < 300 && gRead.json?.length === 1 && gRead.json[0].user_id === siA.id && gRead.json[0].guests === 2 &&
+  gDirect.status >= 400 && gAnon.status >= 400 && gAnonRead.status >= 400 && gCleared === 0,
+  `before going ${gNotGoing.status}, set ${gSet.status}=${gSet.json}, six ${gTooMany.status}, read ${gRead.status}/${gRead.json?.length}, direct ${gDirect.status}, anon ${gAnon.status}/${gAnonRead.status}, after Maybe ${gCleared}`)
 
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)

@@ -20,7 +20,7 @@ import { showPath } from '@/lib/show-share'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ShowCalendar } from '@/components/ShowCalendar'
 import { ReturnScroll } from '@/components/ReturnScroll'
-import { isCalendarDay, parseMonth, showMonthOf } from '@/lib/show-calendar'
+import { isCalendarDay, parseMonth, showDay, showMonthOf, weekAnchor } from '@/lib/show-calendar'
 import { PageMemoryContext } from '@/lib/page-memory'
 import { useToast } from '@/components/ui/toast'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
@@ -96,9 +96,13 @@ export default function ShowsPage() {
   // Calendar view (Phase 5B): the view, the month and the chosen day live in the URL so Back from a show page returns to them.
   const calendarMonth = parseMonth(searchParams.get('month')) ? searchParams.get('month')! : showMonthOf(new Date())
   const dayParam = searchParams.get('day')
-  const calendarDay = isCalendarDay(dayParam) && dayParam.startsWith(calendarMonth) ? dayParam : null
+  // The week view (FT-0054) is `span=week` with the day it is anchored on; the month and day of the month view are unchanged.
+  const calendarSpan = searchParams.get('span') === 'week' ? 'week' : 'month'
+  const calendarDay = isCalendarDay(dayParam) && (calendarSpan === 'week' || dayParam.startsWith(calendarMonth)) ? dayParam : null
   const openCalendar = (month: string, day: string | null) =>
     router.replace(`/shows?view=calendar&month=${month}${day ? `&day=${day}` : ''}`, { scroll: false })
+  const calendarShownMonth = calendarSpan === 'week' ? weekAnchor(calendarMonth, calendarDay, showDay(new Date())).slice(0, 7) : calendarMonth
+  const openWeek = (day: string) => router.replace(`/shows?view=calendar&span=week&day=${day}`, { scroll: false })
   const changeView = (value: string) => {
     if (value === 'calendar') {
       if (!calendarView) router.replace('/shows?view=calendar', { scroll: false })
@@ -185,7 +189,9 @@ export default function ShowsPage() {
           <TabsContent value="calendar">
             {/* The month and day are in the address; only the position needs remembering. */}
             <ReturnScroll pageKey="calendar" />
-            <ShowCalendar month={calendarMonth} day={calendarDay}
+            <ShowCalendar month={calendarShownMonth} day={calendarDay} span={calendarSpan}
+              onSpanChange={(span, anchor) => (span === 'week' ? openWeek(anchor!) : openCalendar(anchor!.slice(0, 7), null))}
+              onWeekChange={openWeek}
               onMonthChange={(month) => openCalendar(month, null)}
               onDayChange={(day) => openCalendar(calendarMonth, day)} />
           </TabsContent>
