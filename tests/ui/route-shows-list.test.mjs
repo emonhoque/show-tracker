@@ -333,3 +333,118 @@ test('Shows: an RSVP updates the card on either tab and re-reads that show\'s at
     assert.equal(reads.at(-1), pastShow.id)
   })
 })
+
+// ---- Filters, paging and returning with Back -------------------------------------------------------------------
+
+const RETURN_KEY = 'show-tracker-list:shows'
+const person = (id, name) => ({ userId: id, displayName: name, avatarUrl: null })
+const field = (view, label) => view.container.querySelector(`[aria-label="${label}"]`)
+const pick = async (view, label, value) => {
+  const select = field(view, label)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(view.window.HTMLSelectElement.prototype, 'value').set.call(select, value)
+    select.dispatchEvent(new view.window.Event('change', { bubbles: true }))
+  })
+  await view.settle()
+}
+const chip = (view, label) => [...view.container.querySelectorAll('.shows-group-panel button')].find((button) => button.textContent.trim() === label)
+const press = async (view, button) => { await act(async () => { button.click() }); await view.settle() }
+const pastPage = (shows, pagination) => json({ shows, pagination: { page: 1, limit: 20, total: 45, totalPages: 3, hasNext: false, hasPrev: false, ...pagination } })
+
+test('Shows: returning with Back puts the tab, search, filters, sorts, open groups and loaded past pages back, and leaving saves the same', async (t) => {
+  const saved = {
+    tab: 'past', upcomingSearch: 'night', pastSearch: 'old', myRsvp: 'going', upcomingSort: 'latest', pastSort: 'soonest',
+    status: ['going', 'maybe'], people: ['10000000-0000-4000-8000-0000000000aa'], expanded: ['past:' + SERIES_A.id], pastPages: 2, cards: {}, scrollY: 0,
+  }
+  t.mock.method(performance, 'getEntriesByType', () => [{ type: 'back_forward' }])
+  const pastRequests = []
+  const routes = {
+    '/api/shows/upcoming': json([]),
+    '/api/shows/past': (_init, url) => { pastRequests.push(url.search); return pastPage([], { total: 45, hasNext: true }) },
+  }
+  const seeded = (state) => async () => {
+    globalThis.sessionStorage.setItem(RETURN_KEY, JSON.stringify(state))
+    return page('app/shows/page.tsx')()
+  }
+  await mount(t, seeded(saved), routes, async (view) => {
+    assert.equal(selectedTab(view), 'Past')
+    assert.equal(view.container.querySelector('input[type="search"]').value, 'old')
+    assert.equal(field(view, 'Filter by your RSVP').value, 'going')
+    assert.equal(field(view, 'Sort shows').value, 'soonest', 'the Past tab shows the past sort')
+    assert.match(pastRequests[0], /page=1&limit=40&sort=soonest/, 'two pages of 20 come back in one request')
+    await act(async () => { view.window.dispatchEvent(new view.window.Event('pagehide')) })
+    assert.deepEqual(JSON.parse(view.window.sessionStorage.getItem(RETURN_KEY)), { ...saved, pastPages: 2 }, 'leaving saves what was restored')
+  })
+  // A new visit, or a reload that is not a return, starts afresh and drops what was saved.
+  t.mock.restoreAll()
+  pastRequests.length = 0
+  await mount(t, seeded(saved), routes, async (view) => {
+    assert.equal(selectedTab(view), 'Upcoming')
+    assert.equal(view.container.querySelector('input[type="search"]').value, '')
+    assert.equal(field(view, 'Filter by your RSVP').value, 'all')
+    assert.match(pastRequests[0], /page=1&limit=20&sort=latest/)
+    assert.equal(view.window.sessionStorage.getItem(RETURN_KEY), null, 'the saved state is used or dropped, never kept')
+  })
+})
+
+test('Shows: the group RSVP filters, your own RSVP filter and Clear work together on the Upcoming list, and the filters are remembered for Back', async (t) => {
+  const withPeople = (id, title, day, rsvps, extra = {}) => listShow(id, title, day, { rsvps: { going: [], maybe: [], not_going: [], ...rsvps }, ...extra })
+  const ann = person('10000000-0000-4000-8000-0000000000a1', 'Ann'), bob = person('10000000-0000-4000-8000-0000000000a2', 'Bob')
+  const upcoming = [
+    withPeople('10000000-0000-4000-8000-000000000e01', 'Ann Night', '10', { going: [ann] }),
+    withPeople('10000000-0000-4000-8000-000000000e02', 'Bob Night', '11', { maybe: [bob] }, { myStatus: 'going' }),
+    withPeople('10000000-0000-4000-8000-000000000e03', 'Quiet Night', '12', {}),
+  ]
+  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none) }, async (view) => {
+    assert.deepEqual(cards(view), ['Ann Night', 'Bob Night', 'Quiet Night'])
+    await press(view, chip(view, 'Going'))
+    assert.deepEqual(cards(view), ['Ann Night'], 'a status filter keeps shows where someone answered it')
+    await press(view, chip(view, 'Maybe'))
+    assert.deepEqual(cards(view), ['Ann Night', 'Bob Night'], 'statuses add up')
+    await press(view, chip(view, 'Bob'))
+    assert.deepEqual(cards(view), ['Bob Night'], 'a chosen person has to have answered with every chosen status')
+    assert.equal(chip(view, 'Bob').getAttribute('aria-pressed'), 'true')
+    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.getAttribute('aria-label') === 'Filters, active group filters'))
+    await press(view, chip(view, 'All statuses'))
+    assert.deepEqual(cards(view), ['Bob Night'], 'with every status, a chosen person only has to be on the show')
+    await press(view, chip(view, 'Clear group filters'))
+    assert.deepEqual(cards(view), ['Ann Night', 'Bob Night', 'Quiet Night'])
+    assert.equal(chip(view, 'Clear group filters'), undefined)
+    await pick(view, 'Filter by your RSVP', 'going')
+    assert.deepEqual(cards(view), ['Bob Night'])
+    assert.match(view.text(), /1 upcoming show\b/)
+    await pick(view, 'Filter by your RSVP', 'none')
+    assert.deepEqual(cards(view), ['Ann Night', 'Quiet Night'])
+    await pick(view, 'Filter by your RSVP', 'maybe')
+    assert.match(view.text(), /No upcoming shows match your search and filters\./)
+    await act(async () => { view.window.dispatchEvent(new view.window.Event('pagehide')) })
+    const remembered = JSON.parse(view.window.sessionStorage.getItem(RETURN_KEY))
+    assert.equal(remembered.myRsvp, 'maybe')
+    assert.deepEqual(remembered.status, ['all'])
+  })
+})
+
+test('Shows: past shows load a page at a time without repeating a show, and the button goes once there is no more', async (t) => {
+  const old = (n) => listShow(`10000000-0000-4000-8000-000000000f0${n}`, `Old ${n}`, `0${n}`, { date_time: `2020-01-0${n}T01:00:00Z` })
+  const requests = []
+  const routes = {
+    '/api/shows/upcoming': json([]),
+    '/api/shows/past': (_init, url) => {
+      requests.push(url.searchParams.get('page'))
+      return url.searchParams.get('page') === '2'
+        ? pastPage([old(2), old(3)], { page: 2, total: 3, totalPages: 2, hasNext: false })
+        : pastPage([old(1), old(2)], { total: 3, totalPages: 2, hasNext: true })
+    },
+  }
+  await mount(t, page('app/shows/page.tsx'), routes, async (view) => {
+    await selectTab(view, 'Past')
+    assert.deepEqual([...cards(view)].sort(), ['Old 1', 'Old 2'])
+    assert.match(view.text(), /2 past shows loaded/)
+    await view.click('Load more shows')
+    assert.deepEqual(requests, ['1', '2'])
+    assert.deepEqual([...cards(view)].sort(), ['Old 1', 'Old 2', 'Old 3'], 'the repeated show is not listed twice')
+    assert.match(view.text(), /3 past shows/)
+    assert.doesNotMatch(view.text(), /loaded/)
+    assert.ok(![...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Load more shows'))
+  })
+})
