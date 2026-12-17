@@ -25,6 +25,7 @@ All notable changes to Show Tracker will be documented in this file.
 - **Shows you attended together** — Another member's profile says how many shows you both attended.
 - **Choose posters for Recap artwork** — The Poster Wall can leave posters out or put them first, and an optional switch (off by default) prints your own place in the community ranking on the artwork. Nothing is saved, and no other member's rank is ever shown.
 - **Member photos in the administrator directory** — Registration and Members shows each member's profile photo. Needs `20261219120000_admin_member_avatars.sql`.
+- **Calendar subscription** — Settings > Calendar can turn on a private link that Apple Calendar, Google Calendar or Outlook subscribe to, so the shows you are Going to appear in your own calendar. Shows you change your answer on, edit or delete follow on the calendar app's own refresh schedule (Google and Microsoft often take hours). The link is shown once and can be replaced or turned off at any time; it carries only show titles, venues, cities and times. It stays off until the owner deploys the calendar gateway and activates it. Needs `20261219150000_calendar_feed.sql`.
 
 ### Changed
 - **Tracking an artist no longer follows it on Discord** — Artists are tracked only in Show Tracker; releases of every tracked artist are announced.
