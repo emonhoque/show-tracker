@@ -16,6 +16,8 @@ const dataRoute = await import('../../app/api/admin/data/route.ts')
 
 const source = (path) => readFileSync(new URL(path, root), 'utf8')
 const MIGRATION = source(chainRel('20261209190000_administration_expansion.sql'))
+// FT-0304 redefines the overview (live shows only, and the recycling bin as one more check). The diagnostics are the checks of both.
+const RECYCLING = source('supabase/migrations/20261230100000_show_recycling_bin.sql')
 
 // ---- Integrations ------------------------------------------------------------------------------------------------------
 
@@ -87,6 +89,11 @@ test('route: read only, built from existing records, configuration as booleans, 
 
 test('diagnostics: every database check is explained, classified and linked to an existing page', () => {
   const ids = [...new Set([...MIGRATION.matchAll(/select '([a-z_]+)'(?: as id)?,/g)].map((m) => m[1]))]
+  // The recycling migration redefines the function and grants it much later: read only the function itself.
+  const start = RECYCLING.indexOf('function public.admin_data_overview()')
+  const redefined = [...new Set([...RECYCLING.slice(start, RECYCLING.indexOf('\n$$;', start)).matchAll(/select '([a-z_]+)'(?: as id)?,/g)].map((m) => m[1]))]
+  assert.deepEqual(redefined.filter((id) => !ids.includes(id)), ['recycled_shows'], 'the redefinition only adds the recycling bin check')
+  ids.push('recycled_shows')
   assert.equal(ids.length, diagnostics.DIAGNOSTIC_IDS.length)
   assert.deepEqual([...ids].sort(), [...diagnostics.DIAGNOSTIC_IDS].sort(), 'the database checks and the explanations are the same set')
   const pages = new Set(sections.administrationSections.map((s) => s.href))

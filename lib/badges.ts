@@ -76,11 +76,14 @@ interface ShowRow {
   rsvps?: Array<{ status: string; name: string | null }>
 }
 
-/** Past shows (stored start before `now`) with the member's Going RSVP. */
+/**
+ * Past shows (stored start before `now`) with the member's Going RSVP. A show in the recycling bin (FT-0304) is removed: this
+ * client bypasses row-level security, so the filter is explicit. Earned awards are never revoked by it (DR-203).
+ */
 async function fetchAttendedShowRows(userId: string, now: Date): Promise<ShowRow[]> {
   return readAll<ShowRow>((from, to) => db().from('shows')
     .select('id, date_time, time_local, venue, city, venue_id, series_id, rsvps!inner(status, name)', { count: 'exact' })
-    .eq('rsvps.user_id', userId).eq('rsvps.status', 'going').lt('date_time', now.toISOString())
+    .eq('rsvps.user_id', userId).eq('rsvps.status', 'going').lt('date_time', now.toISOString()).is('recycled_at', null)
     .order('date_time').order('id').range(from, to), (row) => row.id)
 }
 
@@ -102,7 +105,7 @@ async function fetchGroups(groupIds: readonly string[], now: Date): Promise<Map<
   const shows: Array<{ id: string; series_id: string; date_time: string }> = []
   for (const chunk of idChunks(festivals)) {
     shows.push(...await readAll<{ id: string; series_id: string; date_time: string }>((from, to) => db().from('shows')
-      .select('id, series_id, date_time', { count: 'exact' }).in('series_id', chunk).order('id').range(from, to), (row) => row.id))
+      .select('id, series_id, date_time', { count: 'exact' }).in('series_id', chunk).is('recycled_at', null).order('id').range(from, to), (row) => row.id))
   }
   for (const group of types.values()) {
     const own = shows.filter((show) => show.series_id === group.id)

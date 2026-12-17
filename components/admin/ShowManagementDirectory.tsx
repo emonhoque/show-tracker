@@ -6,6 +6,8 @@ import { CalendarDays, ExternalLink, FileUp, Layers, MapPin, MoreHorizontal, Pen
 import { AddShowModal } from '@/components/AddShowModal'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { DirectoryPager, EntitySearchFilter, type EntityOption } from '@/components/admin/EntitySearchFilter'
+import { RecycleShowsDialog } from '@/components/admin/RecycleShowsDialog'
+import { RecyclingBin } from '@/components/admin/RecyclingBin'
 import { useShowManagement } from '@/components/ShowManagement'
 import { Badge } from '@/components/ui/badge'
 import { Button, IconButton } from '@/components/ui/button'
@@ -81,10 +83,25 @@ function addressFor(filters: Filters) {
   return `${window.location.pathname}${params.size ? `?${params}` : ''}`
 }
 
+type View = 'shows' | 'recycling'
+
+/** FT-0304: the recycling bin is a second view of this page (?view=recycling), so the address can link straight to it. */
+function initialView(): View {
+  if (typeof window === 'undefined') return 'shows'
+  return new URLSearchParams(window.location.search).get('view') === 'recycling' ? 'recycling' : 'shows'
+}
+
 export default function ShowManagementDirectory() {
+  const [view, setView] = useState<View>(initialView)
+  const choose = (next: View) => {
+    setView(next)
+    window.history.replaceState(window.history.state, '', next === 'recycling' ? `${window.location.pathname}?view=recycling` : window.location.pathname)
+  }
   return (
-    <AdminWorkspaceLayout section="show-management" title="Show Management" description="Every show, past and upcoming: find gaps, open, edit or remove a show, and add shows to a group.">
-      <Directory />
+    <AdminWorkspaceLayout section="show-management" title="Show Management" description="Every show, past and upcoming: find gaps, open, edit or remove a show, and add shows to a group. Removed shows wait in the recycling bin.">
+      <SegmentedControl className="shrink-0" label="View" value={view} onValueChange={choose}
+        options={[{ value: 'shows', label: 'Shows' }, { value: 'recycling', label: 'Recycling bin' }]} />
+      {view === 'recycling' ? <RecyclingBin /> : <Directory />}
     </AdminWorkspaceLayout>
   )
 }
@@ -100,6 +117,8 @@ function Directory() {
   const [adding, setAdding] = useState(false)
   const [addSession, setAddSession] = useState(0)
   const [grouping, setGrouping] = useState(false)
+  /** The shows being moved to the recycling bin (FT-0310 bulk, or one from a row's menu), held so the dialog reads a stable list. */
+  const [recycling, setRecycling] = useState<Array<{ id: string; title: string }> | null>(null)
   const [moreFilters, setMoreFilters] = useState(Boolean(filters.venue || filters.artist || filters.group))
   const [groups, setGroups] = useState<EntityOption[] | null>(null)
   const listTop = useRef<HTMLDivElement>(null)
@@ -244,6 +263,7 @@ function Directory() {
           <div className="admin-selection">
             <span>{countLabel(selected.size, 'show')} selected</span>
             <Button variant="outline" onClick={() => setGrouping(true)}><Layers aria-hidden="true" />Add to group</Button>
+            <Button variant="outline" onClick={() => setRecycling(page?.shows.filter((show) => selected.has(show.id)).map((show) => ({ id: show.id, title: show.title })) ?? [])}><Trash2 aria-hidden="true" />Move to recycling bin</Button>
             <Button variant="ghost" onClick={() => setSelected(new Set())}>Clear selection</Button>
           </div>
         )}
@@ -281,6 +301,15 @@ function Directory() {
         }}
       />
       {management.dialogs}
+      {recycling && recycling.length > 0 && (
+        <RecycleShowsDialog shows={recycling} onClose={() => setRecycling(null)}
+          onDone={(count) => {
+            setRecycling(null)
+            setSelected(new Set())
+            showToast({ title: `${countLabel(count, 'show')} moved to the recycling bin`, description: 'Restore them from the Recycling bin view.', type: 'success', duration: 5000 })
+            reload()
+          }} />
+      )}
       <AddToGroup open={grouping} onOpenChange={setGrouping} groups={groups} showIds={[...selected]}
         onDone={(name, added) => {
           showToast({ title: 'Added to group', description: `${countLabel(added, 'show')} now belong to “${name}”.`, type: 'success', duration: 4000 })
@@ -369,7 +398,7 @@ function ShowRow({ show, selected, onToggle, onEdit, onDelete, onFilter }: {
                 </>
               )}
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 aria-hidden="true" />Delete show</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={onDelete}><Trash2 aria-hidden="true" />Move to recycling bin</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </>

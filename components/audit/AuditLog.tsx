@@ -6,6 +6,7 @@ import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWor
 import { AuditEntry, type AuditRecordRef } from '@/components/audit/AuditEntry'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { SearchField } from '@/components/ui/search-field'
@@ -13,7 +14,7 @@ import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useLoad } from '@/lib/hooks/use-load'
 import { readResponse } from '@/lib/read-response'
-import { AUDIT_ACTIONS, AUDIT_RECORDS, auditDays, auditPersonLabel, type AuditPage, type AuditPerson } from '@/lib/audit'
+import { AUDIT_ACTIONS, AUDIT_EXCLUDE_MAX, AUDIT_RECORDS, auditDays, auditPersonLabel, type AuditPage, type AuditPerson } from '@/lib/audit'
 import './audit.css'
 
 const NO_FILTERS = { search: '', record: '', action: '', actor: '', from: '', to: '' }
@@ -37,6 +38,8 @@ function AuditLog() {
   const [record, setRecord] = useState<AuditRecordRef | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [actors, setActors] = useState<AuditPerson[]>([])
+  /** FT-0242: people whose changes are hidden from the list. Display only; the log itself is unchanged. */
+  const [hidden, setHidden] = useState<string[]>([])
   const [loadingMore, setLoadingMore] = useState(false)
   const [moreFailed, setMoreFailed] = useState(false)
   const older = useRef<AbortController | null>(null)
@@ -53,8 +56,9 @@ function AuditLog() {
     for (const [key, value] of Object.entries({ search, record: type, action, actor, from, to, entity })) {
       if (value) params.set(key, value)
     }
+    if (hidden.length > 0) params.set('exclude_actors', hidden.join(','))
     return params
-  }, [search, type, action, actor, from, to, entity])
+  }, [search, type, action, actor, from, to, entity, hidden])
 
   // A change of filter replaces the list; a response for an older filter is abandoned, and so is a request for older changes.
   const read = useCallback(async (signal: AbortSignal) => {
@@ -95,9 +99,13 @@ function AuditLog() {
 
   const set = (name: keyof Filters) => (event: { target: { value: string } }) =>
     setFilters((current) => ({ ...current, [name]: event.target.value }))
-  const narrowed = [type, action, actor, from, to].filter(Boolean).length
+  const narrowed = [type, action, actor, from, to].filter(Boolean).length + (hidden.length > 0 ? 1 : 0)
   const filtered = narrowed > 0 || Boolean(search) || Boolean(record)
-  const clear = () => { setFilters(NO_FILTERS); setSearch(''); setRecord(null) }
+  const clear = () => { setFilters(NO_FILTERS); setSearch(''); setRecord(null); setHidden([]) }
+  const personName = (id: string) => {
+    const person = actors.find((candidate) => candidate.id === id)
+    return person ? auditPersonLabel(person.name, person.username) : 'Unknown person'
+  }
 
   return (
     <div className="grid gap-3">
@@ -128,13 +136,30 @@ function AuditLog() {
           <Field label="Person">
             <NativeSelect value={actor} onChange={set('actor')}>
               <option value="">Anyone</option>
-              {actors.map((person) => <option key={person.id} value={person.id}>{auditPersonLabel(person.name, person.username)}</option>)}
+              {actors.filter((person) => !hidden.includes(person.id)).map((person) => <option key={person.id} value={person.id}>{auditPersonLabel(person.name, person.username)}</option>)}
+            </NativeSelect>
+          </Field>
+          <Field label="Hide changes by" description={hidden.length >= AUDIT_EXCLUDE_MAX ? `Up to ${AUDIT_EXCLUDE_MAX} people.` : undefined}>
+            <NativeSelect value="" disabled={hidden.length >= AUDIT_EXCLUDE_MAX}
+              onChange={(event) => { const id = event.target.value; if (id) setHidden((current) => (current.includes(id) ? current : [...current, id])) }}>
+              <option value="">Choose a person</option>
+              {actors.filter((person) => !hidden.includes(person.id) && person.id !== actor).map((person) => <option key={person.id} value={person.id}>{auditPersonLabel(person.name, person.username)}</option>)}
             </NativeSelect>
           </Field>
           <Field label="From"><Input type="date" value={from} max={to || undefined} onChange={set('from')} /></Field>
           <Field label="To"><Input type="date" value={to} min={from || undefined} onChange={set('to')} /></Field>
         </div>
       </div>
+
+      {hidden.length > 0 && (
+        <ChipGroup label="Hidden people">
+          {hidden.map((id) => (
+            <FilterChip key={id} selected onClick={() => setHidden((current) => current.filter((other) => other !== id))} aria-label={`Show changes by ${personName(id)} again`}>
+              Hiding {personName(id)}<X aria-hidden="true" className="size-3.5" />
+            </FilterChip>
+          ))}
+        </ChipGroup>
+      )}
 
       {record && (
         <div className="flex min-w-0 items-center gap-2">

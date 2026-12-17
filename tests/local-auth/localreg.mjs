@@ -256,7 +256,13 @@ const ROUTINES = {
     // the administrator-only RLS policies decide every write.
     'public.save_show_schedule(uuid, jsonb, uuid[])', 'public.save_show_companion(uuid, text, boolean)',
     // FT-0315: the member's own guest count. SECURITY DEFINER; takes the member from auth.uid() and requires a Going RSVP of their own.
-    'public.set_my_guests(uuid, integer)'],
+    'public.set_my_guests(uuid, integer)',
+    // V2.1 Task 7 (FT-0304, FT-0310): the show recycling bin. Each public function is SECURITY DEFINER and requires an administrator inside;
+    // private.show_is_recycled backs the restrictive row-level policies, so the role evaluating them must be able to run it (members only).
+    'public.recycle_shows(uuid[], text)', 'public.restore_recycled_shows(uuid[])', 'public.purge_recycled_shows(uuid[])',
+    'public.admin_recycled_shows(jsonb)', 'public.admin_show_recycle_preview(uuid[])', 'private.show_is_recycled(uuid)',
+    // V2.1 Task 7 (FT-0138): manual artist consolidation. SECURITY DEFINER; both require an administrator inside.
+    'public.admin_artist_merge_preview(uuid, uuid)', 'public.admin_merge_artists(uuid, uuid, text, jsonb)'],
   service_role: ['public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
     // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
     'public.claim_presale_deliveries(integer)', 'public.finish_presale_delivery(uuid, text, text, text)', 'public.bot_list_presales(text, integer)',
@@ -1483,14 +1489,19 @@ const swapAct = await auditLineup([{ entry_id: wasEntry, name: 'Second Act', pos
 const swapEvents = auditSince(auditAt)
 const nowEntry = auditEntries()[0].id
 auditAt = auditMark()
+// A direct delete is refused for every API role (shows leave through the recycling bin); the administrator's recycle keeps the show and lineup.
 const removed = await rest(`/shows?id=eq.${auditShow}`, { method: 'DELETE', token: T, headers: prefer })
+const refusedEvents = auditSince(auditAt)
+const recycledCall = await rpc('recycle_shows', { p_ids: [auditShow], p_note: null }, T)
 const removedEvents = auditSince(auditAt)
+const keptLineup = auditEntries().length
+const keptShow = psql(`select count(*) from public.shows where id = '${auditShow}' and recycled_at is not null`) === '1'
 rec('LR-80', 'audit: an unchanged lineup leaves nothing, a replacement is tied to the real entries, and an administrator delete keeps the show and lineup',
   same.status === 200 && noopEvents.length === 0 && swapAct.status === 200 && swapEvents.length === 1 && nowEntry !== wasEntry &&
   swapEvents[0].changes[0].replaced?.length === 1 && swapEvents[0].changes[0].replaced[0].from === wasEntry && swapEvents[0].changes[0].replaced[0].to === nowEntry &&
-  removed.status === 200 && removedEvents.length === 1 && removedEvents[0].actor_is_admin === true &&
-  removedEvents[0].changes.map((c) => `${c.type}:${c.op}`).sort().join() === 'lineup:deleted,show:deleted',
-  `noop ${noopEvents.length}, replace ${swapEvents.length}, delete ${removed.status}/${JSON.stringify(removedEvents[0]?.changes?.map((c) => c.type))}`)
+  removed.status === 403 && refusedEvents.length === 0 && recycledCall.status === 200 && keptShow && keptLineup === 1 &&
+  removedEvents.length === 1 && removedEvents[0].actor_is_admin === true && JSON.stringify(removedEvents[0].changes).includes('recycled'),
+  `noop ${noopEvents.length}, replace ${swapEvents.length}, direct delete ${removed.status}, recycle ${recycledCall.status}, kept ${keptShow}/${keptLineup}, ${JSON.stringify(removedEvents[0]?.changes)}`)
 
 const auditReadAdmin = await rpc('admin_audit_log', { p_filter: { record: 'show', search: 'Audit Fixture' } }, T)
 const auditReadPeople = await rpc('admin_audit_actors', {}, T)
@@ -2192,6 +2203,62 @@ rec('LR-134', 'guest counts through the Data API: refused unless the caller is G
   gRead.status < 300 && gRead.json?.length === 1 && gRead.json[0].user_id === siA.id && gRead.json[0].guests === 2 &&
   gDirect.status >= 400 && gAnon.status >= 400 && gAnonRead.status >= 400 && gCleared === 0,
   `before going ${gNotGoing.status}, set ${gSet.status}=${gSet.json}, six ${gTooMany.status}, read ${gRead.status}/${gRead.json?.length}, direct ${gDirect.status}, anon ${gAnon.status}/${gAnonRead.status}, after Maybe ${gCleared}`)
+
+// The recycling bin, the artist merge and the audit actor filter (V2.1 Task 7), as real accounts through the Data API.
+const RB = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Recycle Fixture', now() + interval '8 days', 'V', '20:00') returning id`).split('\n')[0]
+await setRsvp(siA.token, RB, 'going')
+const rbMember = await Promise.all([
+  rpc('recycle_shows', { p_ids: [RB], p_note: null }, uM.token), rpc('restore_recycled_shows', { p_ids: [RB] }, uM.token),
+  rpc('purge_recycled_shows', { p_ids: [RB] }, uM.token), rpc('admin_recycled_shows', { p: {} }, uM.token),
+  rpc('admin_show_recycle_preview', { p_ids: [RB] }, uM.token), rpc('recycle_shows', { p_ids: [RB], p_note: null }, undefined)])
+const rbPurgeLive = await rpc('purge_recycled_shows', { p_ids: [RB] }, T)
+const rbRecycle = await rpc('recycle_shows', { p_ids: [RB], p_note: 'fixture' }, T)
+const rbVisibleMember = await rest(`/shows?id=eq.${RB}&select=id`, { token: uM.token })
+const rbVisibleAdmin = await rest(`/shows?id=eq.${RB}&select=id`, { token: T })
+const rbRsvpHidden = await rest(`/rsvps?show_id=eq.${RB}&select=user_id`, { token: siA.token })
+const rbRsvpWrite = await setRsvp(siA.token, RB, 'maybe')
+const rbKept = Number(psql(`select count(*) from public.rsvps where show_id = '${RB}'`))
+const rbList = await rpc('admin_recycled_shows', { p: { q: 'Recycle Fixture' } }, T)
+const rbAgain = await rpc('recycle_shows', { p_ids: [RB], p_note: null }, T)
+const rbRestore = await rpc('restore_recycled_shows', { p_ids: [RB] }, T)
+const rbBack = await rest(`/shows?id=eq.${RB}&select=id`, { token: uM.token })
+const rbRsvpBack = await rest(`/rsvps?show_id=eq.${RB}&select=user_id`, { token: siA.token })
+await rpc('recycle_shows', { p_ids: [RB], p_note: null }, T)
+const rbPurge = await rpc('purge_recycled_shows', { p_ids: [RB] }, T)
+const rbGone = Number(psql(`select (select count(*) from public.shows where id = '${RB}') + (select count(*) from public.rsvps where show_id = '${RB}')`))
+rec('LR-135', 'recycling bin through the Data API: closed to members and signed-out callers, a live show cannot be purged, a recycled show disappears for members and its member data stays but is hidden and read-only, restore returns it, purge removes it for good',
+  rbMember.every((r) => r.status >= 400) && rbPurgeLive.json?.status === 'stale' && rbRecycle.json?.status === 'recycled' &&
+  rbVisibleMember.json?.length === 0 && rbVisibleAdmin.json?.length === 0 && rbRsvpHidden.json?.length === 0 && rbRsvpWrite.status >= 400 && rbKept === 1 &&
+  rbList.status === 200 && JSON.stringify(rbList.json).includes('Recycle Fixture') && rbAgain.json?.status === 'stale' &&
+  rbRestore.json?.status === 'restored' && rbBack.json?.length === 1 && rbRsvpBack.json?.length === 1 && rbPurge.json?.status === 'purged' && rbGone === 0,
+  `members ${rbMember.map((r) => r.status).join('/')}, purge live ${rbPurgeLive.json?.status}, recycle ${rbRecycle.json?.status}, member sees ${rbVisibleMember.json?.length}, rsvp write ${rbRsvpWrite.status}, restore ${rbRestore.json?.status}, purge ${rbPurge.json?.status}, left ${rbGone}`)
+
+const AM1 = psql(`insert into public.artists (artist_name, is_active) values ('Fixture Merge Source', false) returning id`).split('\n')[0]
+const AM2 = psql(`insert into public.artists (artist_name, is_active) values ('Fixture Merge Target', false) returning id`).split('\n')[0]
+const AMS = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Merge Fixture Show', now() + interval '9 days', 'V', '20:00') returning id`).split('\n')[0]
+psql(`insert into public.show_lineup (show_id, artist_id, billed_name, billing, slot) values ('${AMS}', '${AM1}', 'Fixture Merge Source', 'Headliner', 1)`)
+const amMember = await Promise.all([rpc('admin_artist_merge_preview', { p_source: AM1, p_target: AM2 }, uM.token),
+  rpc('admin_merge_artists', { p_source: AM1, p_target: AM2, p_expected: 'x', p_resolution: {} }, uM.token),
+  rpc('admin_merge_artists', { p_source: AM1, p_target: AM2, p_expected: 'x', p_resolution: {} }, undefined)])
+const amPreview = await rpc('admin_artist_merge_preview', { p_source: AM1, p_target: AM2 }, T)
+const amStale = await rpc('admin_merge_artists', { p_source: AM1, p_target: AM2, p_expected: '0'.repeat(32), p_resolution: {} }, T)
+const amSelf = await rpc('admin_merge_artists', { p_source: AM1, p_target: AM1, p_expected: '0'.repeat(32), p_resolution: {} }, T)
+const amMerge = await rpc('admin_merge_artists', { p_source: AM1, p_target: AM2, p_expected: amPreview.json?.digest, p_resolution: {} }, T)
+const amAfter = one(`select (select count(*) from public.artists where id = '${AM1}') as src, (select count(*) from public.show_lineup where show_id = '${AMS}' and artist_id = '${AM2}') as moved`)
+rec('LR-136', 'artist merge through the Data API: administrators only, a stale digest or the same artist twice is refused and changes nothing, a confirmed merge moves the lineup entry to the surviving artist and removes the source',
+  amMember.every((r) => r.status >= 400) && amPreview.status === 200 && typeof amPreview.json?.digest === 'string' && amStale.json?.status === 'stale' && amSelf.json?.status === 'invalid' &&
+  amMerge.json?.status === 'merged' && Number(amAfter.src) === 0 && Number(amAfter.moved) === 1,
+  `non-admin ${amMember.map((r) => r.status).join('/')}, preview ${amPreview.status}, stale ${amStale.json?.status}, self ${amSelf.json?.status}, merge ${amMerge.json?.status}, source left ${amAfter.src}, moved ${amAfter.moved}`)
+
+const exAdminId = userByEmail(emAdmin).id
+const exAll = await rpc('admin_audit_log', {}, T)
+const exHidden = await rpc('admin_audit_log', { p_filter: { exclude_actors: [exAdminId] } }, T)
+const exBad = await rpc('admin_audit_log', { p_filter: { exclude_actors: ['not-an-id'] } }, T)
+const exMember = await rpc('admin_audit_log', { p_filter: { exclude_actors: [exAdminId] } }, uM.token)
+const exActors = (r) => (r.json?.events ?? []).map((e) => e.actor_id)
+rec('LR-137', 'audit actor filter: excludes the named people only, still administrator-only, a malformed id is refused, and the log is not changed by filtering',
+  exAll.status === 200 && exActors(exAll).includes(exAdminId) && exHidden.status === 200 && !exActors(exHidden).includes(exAdminId) && exBad.status >= 400 && exMember.status >= 400,
+  `all ${exActors(exAll).length}, filtered ${exActors(exHidden).length}, bad ${exBad.status}, member ${exMember.status}`)
 
 // (d) bookkeeping
 rec('LR-43', 'the policy row and its audit never diverge after all of the above', mode().revision === rows('select max(revision)::int m from private.registration_policy_audit')[0].m, `revision ${mode().revision}`)
