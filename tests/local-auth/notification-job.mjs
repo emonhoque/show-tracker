@@ -1,0 +1,93 @@
+// The notification job end to end against the throwaway local stack (FT-0226, FT-0227, FT-0295). Called by localreg.mjs with its helpers; not
+// run on its own. What is real: Postgres with every migration, PostgREST, the service-role key, the application's own store
+// (lib/notifications/supabase-store.server.ts), engine, consumers and job. What is replaced: only the push service, by a recorder, so nothing
+// is sent anywhere. Recipients are synthetic members of this stack. The in-process suites prove the rules; this proves the TypeScript store and
+// the database functions agree about names, types, privileges and the outbox.
+import { registerHooks } from 'node:module'
+import { createClient } from '@supabase/supabase-js'
+import '../helpers/app/load-app-typescript.mjs'
+
+let hooked = false
+
+export async function notificationJob({ rec, psql, rows, API, SEC, rest, member, other, admin }) {
+  if (!hooked) {
+    hooked = true
+    registerHooks({
+      resolve(specifier, context, next) {
+        return specifier === 'server-only' ? { shortCircuit: true, url: 'data:text/javascript,' } : next(specifier, context)
+      },
+    })
+  }
+  const { createSupabaseNotificationStore } = await import('../../lib/notifications/supabase-store.server.ts')
+  const { runNotificationJob } = await import('../../lib/notifications/job.ts')
+  const db = createClient(API, SEC, { auth: { persistSession: false, autoRefreshToken: false } })
+  const store = createSupabaseNotificationStore(db)
+  const sent = []
+  const sender = { async send(target, message) { sent.push({ endpoint: target.endpoint, message }); return { status: 'sent' } } }
+
+  // A show a few days out, answered Going by one member and Maybe by another; the first has one registered device.
+  const show = psql(`insert into public.shows (title, date_time, venue, city, time_local) values ('Job Fixture Fest', now() + interval '5 days', 'Old Hall', 'Brooklyn', '20:00') returning id`).split('\n')[0]
+  psql(`insert into public.rsvps (show_id, user_id, name, status) values ('${show}', '${member.id}', 'Member', 'going'), ('${show}', '${other.id}', 'Other', 'maybe')`)
+  psql(`delete from public.push_subscriptions where user_id in ('${member.id}', '${other.id}')`)
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/lr-job-device'
+  const registered = await rest('/rpc/register_push_subscription', { method: 'POST', body: { p_endpoint: endpoint, p_p256dh: 'B'.repeat(87), p_auth: 'a'.repeat(22), p_label: 'Synthetic phone' }, token: member.token })
+  // LR-142 left this member with show-change pushes off and a generic lock screen. Turn pushes back on, with the details shown.
+  await rest('/rpc/save_my_notification_settings', { method: 'POST', body: { p_categories: [{ category: 'show_changes', in_app: true, push: true }], p_settings: { quiet_enabled: false, quiet_start: '23:00', quiet_end: '07:00', timezone: 'America/Chicago', reminder_lead: 'morning_of', lock_screen_details: true } }, token: member.token })
+  // Quiet hours are off for them (LR-142 and the call above), so a push is due at once whatever the time of day.
+  const quietOff = psql(`select count(*) from public.notification_settings where user_id = '${member.id}' and quiet_enabled = false`) === '1'
+
+  // Editing the venue of an upcoming show writes an outbox event in the same transaction; nothing is due for ten minutes.
+  psql(`update public.shows set venue = 'New Hall' where id = '${show}'`)
+  const events = rows(`select kind, subject_id, payload->>'venue' venue, process_after > now() later from private.notification_events where subject_id = '${show}'`)
+  const early = await runNotificationJob(store, sender, new Date())
+  psql(`update private.notification_events set process_after = now() - interval '1 minute' where subject_id = '${show}'`)
+
+  // A live run holds the lease: an overlapping call answers busy and changes nothing.
+  psql(`insert into public.job_runs (job, lease_until) values ('notifications', now() + interval '5 minutes')`)
+  const busy = await runNotificationJob(store, sender, new Date())
+  psql(`delete from public.job_runs where job = 'notifications' and status = 'running'`)
+
+  const first = await runNotificationJob(store, sender, new Date())
+  // Other earlier fixtures may leave their own notifications due once pushes are on, so judge the pushes about this show only.
+  const pushes = sent.filter((push) => push.message.url === `/shows/${show}`)
+  const created = rows(`select user_id, category, kind, title, url, reason, in_app, urgent, planned_at is not null planned from public.notifications where kind = 'show.changed' and url = '/shows/${show}' order by reason`)
+  const deliveries = rows(`select d.status, d.attempts, d.error_code from public.notification_deliveries d join public.notifications n on n.id = d.notification_id where n.url = '/shows/${show}'`)
+  const run = rows(`select status, summary, error_code from public.job_runs where job = 'notifications' order by started_at desc limit 1`)[0]
+  const eventsLeft = Number(psql(`select count(*) from private.notification_events where subject_id = '${show}' and processed_at is null`))
+
+  const again = await runNotificationJob(store, sender, new Date())
+  const pushesAfter = sent.filter((push) => push.message.url === `/shows/${show}`).length
+  const memberView = await rest(`/notifications?select=title,reason,url,read_at&kind=eq.show.changed&url=eq./shows/${show}`, { token: member.token })
+  const otherView = await rest(`/notifications?select=title,reason&kind=eq.show.changed&url=eq./shows/${show}`, { token: other.token })
+
+  rec('LR-143', 'the notification job against the real database: a venue edit becomes one notification for the member who is Going and one for the member who answered Maybe (reasons stated, link to the show), waits out its settle window, pushes once to the one registered device with the notification\'s own words, records the run with counts only, answers busy during a live run, and a second run adds and sends nothing',
+    registered.status < 300 && quietOff && events.length === 1 && events[0].kind === 'show.changed' && events[0].venue === 'Old Hall' && events[0].later === true &&
+    early.status === 'succeeded' && early.counts.changes_events === 0 && busy.status === 'busy' &&
+    first.status === 'succeeded' && first.counts.changes_notified === 2 && first.counts.plan_deliveries === 1 && first.counts.send_sent === 1 &&
+    created.length === 2 && created.every((n) => n.category === 'show_changes' && n.in_app && n.planned && n.url === `/shows/${show}` && /has a new venue/.test(n.title)) &&
+    created.map((n) => n.reason).join('|') === 'You answered Maybe for this show.|You are going to this show.' &&
+    pushes.length === 1 && pushes[0].endpoint === endpoint && /New Hall/.test(pushes[0].message.body) &&
+    deliveries.length === 1 && deliveries[0].status === 'sent' && deliveries[0].attempts === 1 && deliveries[0].error_code === null &&
+    run?.status === 'succeeded' && Object.values(run.summary).every((v) => typeof v === 'number') && run.error_code === null && eventsLeft === 0 &&
+    again.status === 'succeeded' && again.counts.changes_notified === 0 && again.counts.send_sent === 0 && pushesAfter === 1 &&
+    memberView.json?.length === 1 && /You are going/.test(memberView.json[0].reason) && otherView.json?.length === 1 && /Maybe/.test(otherView.json[0].reason),
+    `register ${registered.status}, quiet off ${quietOff}, events ${JSON.stringify(events)}, early ${early.status}/${early.counts?.changes_events}, busy ${busy.status}, first ${first.status} ${JSON.stringify(first.counts)}, created ${created.length}, pushes ${pushes.length} of ${sent.length} (${sent.map((p) => p.message.url).join(' ')}), deliveries ${JSON.stringify(deliveries)}, run ${run?.status}, left ${eventsLeft}, again ${JSON.stringify(again.counts)}, views ${memberView.json?.length}/${otherView.json?.length}`)
+
+  // A show starting soon gets a reminder for the member who is Going: created in advance, hidden until its time, once.
+  const soon = psql(`insert into public.shows (title, date_time, venue, city, time_local) values ('Reminder Fixture', now() + interval '20 hours', 'Hall', 'City', '20:00') returning id`).split('\n')[0]
+  psql(`insert into public.rsvps (show_id, user_id, name, status, updated_at) values ('${soon}', '${member.id}', 'Member', 'going', now() - interval '2 days'), ('${soon}', '${other.id}', 'Other', 'maybe', now() - interval '2 days')`)
+  const reminders = await runNotificationJob(store, sender, new Date())
+  const repeat = await runNotificationJob(store, sender, new Date())
+  const reminder = rows(`select user_id, category, visible_at, cancelled_at from public.notifications where kind = 'show.reminder' and url = '/shows/${soon}'`)
+  // Moving the show withdraws the reminder that is not yet visible; the next run schedules one for the new start.
+  psql(`update public.shows set date_time = date_time + interval '1 day' where id = '${soon}'`)
+  psql(`update private.notification_events set process_after = now() - interval '1 minute' where subject_id = '${soon}'`)
+  await runNotificationJob(store, sender, new Date())
+  const afterMove = rows(`select visible_at > now() later, cancelled_at is not null cancelled from public.notifications where kind = 'show.reminder' and url = '/shows/${soon}' order by created_at`)
+  rec('LR-144', 'show reminders against the real database: only the member who is Going gets one, created ahead and kept for later (a second run adds none), and moving the show withdraws the one that was kept for later',
+    reminders.status === 'succeeded' && reminders.counts.reminders_created === 1 && repeat.counts.reminders_created === 0 &&
+    reminder.length === 1 && reminder[0].user_id === member.id && reminder[0].category === 'show_reminders' && reminder[0].cancelled_at === null &&
+    afterMove.length >= 1 && afterMove[0].cancelled === true,
+    `first ${reminders.status} ${JSON.stringify(reminders.counts)}, repeat ${repeat.counts?.reminders_created}, reminder ${JSON.stringify(reminder)}, after move ${JSON.stringify(afterMove)}`)
+  void admin
+}
