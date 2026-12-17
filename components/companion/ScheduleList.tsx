@@ -30,16 +30,18 @@ export function plannerText(planners: ReadonlyArray<MemberIdentity>, viewerId: s
   return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
 }
 
-export function ScheduleList({ items, context = items, now, planning, labelledBy }: {
+export function ScheduleList({ items, context = items, now, live = true, planning, labelledBy }: {
   /** The entries shown (a filtered view). */
   items: readonly ScheduleItem[]
   /** The whole day's timetable, for what is on now, what is next and overlaps, so a filter never hides a clash. */
   context?: readonly ScheduleItem[]
   now: Date
+  /** Whether the companion is open: On now and Next only mean something on the day, never for a set weeks away. */
+  live?: boolean
   planning?: SchedulePlanning
   labelledBy?: string
 }) {
-  const { current, next } = nowAndNext([...context], now)
+  const { current, next } = live ? nowAndNext([...context], now) : { current: [], next: [] }
   const currentIds = new Set(current.map((item) => item.id))
   const nextIds = new Set(next.map((item) => item.id))
   const planned = planning ? context.filter((item) => item.kind === 'set' && planning.mine.has(item.id)) : []
