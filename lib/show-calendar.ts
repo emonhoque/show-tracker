@@ -103,3 +103,31 @@ export function groupShowsByDay<T extends { id: string; date_time: string }>(sho
   }
   return byDay
 }
+
+// ---- Week view (FT-0054) ---------------------------------------------------------------------------------
+// The same Sunday-first weeks and show-time-zone dates as the month grid.
+
+/** The day `delta` days from `day` (both `yyyy-MM-dd`). */
+export function shiftDay(day: string, delta: number): string {
+  const [year, month, date] = day.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, date + delta)).toISOString().slice(0, 10)
+}
+
+/** The seven days, Sunday first, of the week that contains `day`. */
+export function weekDays(day: string): string[] {
+  const [year, month, date] = day.split('-').map(Number)
+  const start = -new Date(Date.UTC(year, month - 1, date)).getUTCDay()
+  return Array.from({ length: 7 }, (_, index) => shiftDay(day, start + index))
+}
+
+/** The distinct months a list of days falls in, in order, limited to the months the calendar can show. */
+export function monthsOfDays(days: readonly string[]): string[] {
+  return [...new Set(days.map((day) => day.slice(0, 7)))].filter((month) => parseMonth(month))
+}
+
+/** The day a week view opens on: the chosen day, else today when it is in `month`, else the first of `month`. */
+export function weekAnchor(month: string, day: string | null, today: string): string {
+  if (day && isCalendarDay(day)) return day
+  return today.startsWith(month) ? today : `${month}-01`
+}
+
