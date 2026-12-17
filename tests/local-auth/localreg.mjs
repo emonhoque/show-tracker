@@ -219,7 +219,7 @@ const ROUTINES = {
     // FT-0314: presales. The only access a member has to the presale tables; each is SECURITY DEFINER, requires a member and lets only the creator or an administrator change a presale.
     'public.save_show_presale(uuid, uuid, text, timestamp with time zone, text, text, text, text)', 'public.cancel_show_presale(uuid)', 'public.list_show_presales(uuid)',
     // Discord configuration and delivery history. Each is SECURITY DEFINER and refuses anyone but an administrator.
-    'public.admin_discord_settings()', 'public.admin_set_discord_server(text, text)', 'public.admin_set_discord_destination(text, text, text, date)',
+    'public.admin_discord_settings()', 'public.admin_set_discord_server(text, text)', 'public.admin_set_discord_destination(text, text, text, date, text)',
     'public.admin_discord_deliveries(text, text, integer)'],
   service_role: ['public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
     // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
@@ -2045,6 +2045,29 @@ rec('LR-122', 'a frozen account loses access at once with its unexpired token, a
 rec('LR-124', 'the profile read that guards the secret-key routes answers an active member and nobody else: not a frozen account, not an unfrozen consolidated duplicate',
   probeBefore === 1 && probeFrozen === 0 && retiredSignIn.status === 200 && probeRetired === 0,
   `member ${probeBefore}, frozen ${probeFrozen}, unfrozen duplicate ${probeRetired} (signed in ${retiredSignIn.status})`)
+
+// The Discord configuration through the real Data API (FT-0314). PostgREST loads pg_safeupdate, which refuses an UPDATE without
+// a WHERE clause that the in-process database accepts, so every function that writes the configuration is called here.
+const dcAdmin = await histMember('d')
+psql(`insert into public.app_admins (user_id) values ('${dcAdmin.id}')`)
+const DC = { guild: '100000000000000001', channel: '100000000000000002', moved: '100000000000000003', actor: '100000000000000004' }
+const asBot = (fn, body) => rest('/rpc/' + fn, { method: 'POST', body, key: SEC })
+const dcDest = (kind, channel, extra = {}) => rpc('admin_set_discord_destination', { p_kind: kind, p_channel_id: channel, p_role_id: null, ...extra }, dcAdmin.token)
+const dcCalls = [
+  await rpc('admin_set_discord_server', { p_guild_id: DC.guild }, dcAdmin.token),
+  await rpc('admin_set_discord_server', { p_guild_id: DC.guild, p_time_zone: 'America/New_York' }, dcAdmin.token),
+  await dcDest('shows', DC.channel),
+  await dcDest('shows', DC.moved),
+  await dcDest('birthdays', DC.channel, { p_time_zone: 'Europe/London' }),
+  await asBot('bot_set_presale_settings', { p_guild_id: DC.guild, p_actor_user_id: DC.actor, p_actor_can_manage: true, p_time_zone: 'America/Chicago' }),
+  await asBot('recover_stale_announcement_claims', {}),
+]
+const dcRead = await asBot('bot_get_discord_settings', {})
+const dcRow = dcRead.json?.[0] ?? {}
+rec('LR-130', 'the Discord configuration is written through the real Data API by an administrator and by the bot (a non-null time zone included), and the bot reads the birthday destination and time zone',
+  dcCalls.every((r) => r.status < 300) && dcRow.time_zone === 'America/Chicago' && dcRow.birthdays_channel_id === DC.channel && dcRow.birthdays_time_zone === 'Europe/London',
+  `statuses ${dcCalls.map((r) => r.status).join(',')}; ${dcCalls.filter((r) => r.status >= 300).map(message).join(' | ')}; read ${dcRead.status}`)
+psql(`delete from public.app_admins where user_id = '${dcAdmin.id}'`)
 
 // A second connection holds the row every claim has to update. Auth's confirmation must not wait for it beyond the bound.
 setModeRow('open')

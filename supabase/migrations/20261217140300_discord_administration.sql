@@ -35,7 +35,7 @@ $$;
 -- Administrator functions (contract 3A)
 -- ====================================================================================================================
 -- {server: {guild_id, time_zone, updated_at} | null,
---  destinations: {shows|presales|releases: {channel_id, role_id, announce_from, resolved_channel_id, updated_at}},
+--  destinations: {shows|presales|releases|birthdays: {channel_id, role_id, announce_from, time_zone, resolved_channel_id, updated_at}},
 --  bots: {shows|presales|releases: {last_claim_at, pending, claiming, sent, failed, uncertain, cancelled}}}
 create function public.admin_discord_settings()
 returns jsonb
@@ -50,7 +50,7 @@ begin
   if not (select private.is_admin()) then
     raise exception 'Only administrators can manage Discord' using errcode = '42501';
   end if;
-  with kinds (kind) as (values ('shows'), ('presales'), ('releases')),
+  with kinds (kind) as (values ('shows'), ('presales'), ('releases'), ('birthdays')),
   ledger (kind, status) as (
     select 'shows', j.status from public.show_announcement_jobs j
     union all select 'presales', d.status from public.presale_deliveries d
@@ -60,7 +60,7 @@ begin
       'server', (select jsonb_build_object('guild_id', s.guild_id, 'time_zone', s.time_zone, 'updated_at', s.updated_at)
                    from private.discord_server s),
       'destinations', jsonb_object_agg(k.kind, jsonb_build_object(
-        'channel_id', d.channel_id, 'role_id', d.role_id, 'announce_from', d.announce_from,
+        'channel_id', d.channel_id, 'role_id', d.role_id, 'announce_from', d.announce_from, 'time_zone', d.time_zone,
         'resolved_channel_id', (select t.channel_id from private.discord_destination(k.kind) t),
         'updated_at', d.updated_at)),
       'bots', jsonb_object_agg(k.kind, jsonb_build_object(
@@ -70,7 +70,8 @@ begin
         'sent', (select count(*) from ledger x where x.kind = k.kind and x.status = 'sent'),
         'failed', (select count(*) from ledger x where x.kind = k.kind and x.status = 'failed'),
         'uncertain', (select count(*) from ledger x where x.kind = k.kind and x.status = 'uncertain'),
-        'cancelled', (select count(*) from ledger x where x.kind = k.kind and x.status = 'cancelled'))))
+        'cancelled', (select count(*) from ledger x where x.kind = k.kind and x.status = 'cancelled')))
+        filter (where k.kind <> 'birthdays'))
     into v_result
     from kinds k
     left join private.discord_destinations d on d.kind = k.kind
@@ -109,9 +110,10 @@ end;
 $$;
 
 -- Sets one destination; a null channel or role clears it. announce_from (releases only) is today in New York when releases are
--- first given a channel, unless a later date is given; it is kept from then on.
+-- first given a channel, unless a later date is given; it is kept from then on. p_time_zone is for birthdays only, which take
+-- no role; null means the server's time zone.
 create function public.admin_set_discord_destination(
-  p_kind text, p_channel_id text, p_role_id text, p_announce_from date default null)
+  p_kind text, p_channel_id text, p_role_id text, p_announce_from date default null, p_time_zone text default null)
 returns void
 language plpgsql
 volatile
@@ -122,15 +124,21 @@ declare
   v_user uuid := auth.uid();
   v_today date := (now() at time zone 'America/New_York')::date;
   v_from date;
+  v_zone text := nullif(btrim(coalesce(p_time_zone, '')), '');
 begin
   if not (select private.is_admin()) then
     raise exception 'Only administrators can manage Discord' using errcode = '42501';
   end if;
-  if p_kind is null or p_kind not in ('shows', 'presales', 'releases')
+  if p_kind is null or p_kind not in ('shows', 'presales', 'releases', 'birthdays')
+     or (p_kind = 'birthdays' and p_role_id is not null)
+     or (p_kind <> 'birthdays' and v_zone is not null)
      or (p_channel_id is not null and p_channel_id !~ '^[0-9]{15,25}$')
      or (p_role_id is not null and p_role_id !~ '^[0-9]{15,25}$')
      or (p_announce_from is not null and p_kind <> 'releases') then
     raise exception 'Invalid destination' using errcode = '22023';
+  end if;
+  if v_zone is not null then
+    perform private.require_time_zone(v_zone);
   end if;
   select d.announce_from into v_from from private.discord_destinations d where d.kind = p_kind;
   if p_announce_from is not null and p_announce_from < v_today and p_announce_from is distinct from v_from then
@@ -139,11 +147,11 @@ begin
   if p_kind = 'releases' then
     v_from := coalesce(p_announce_from, v_from, case when p_channel_id is not null then v_today end);
   end if;
-  insert into private.discord_destinations (kind, channel_id, role_id, announce_from, updated_by)
-    values (p_kind, p_channel_id, p_role_id, v_from, v_user)
+  insert into private.discord_destinations (kind, channel_id, role_id, announce_from, time_zone, updated_by)
+    values (p_kind, p_channel_id, p_role_id, v_from, v_zone, v_user)
     on conflict (kind) do update
       set channel_id = excluded.channel_id, role_id = excluded.role_id, announce_from = excluded.announce_from,
-          updated_by = v_user, updated_at = now();
+          time_zone = excluded.time_zone, updated_by = v_user, updated_at = now();
 end;
 $$;
 
@@ -200,17 +208,20 @@ $$;
 create function public.bot_get_discord_settings()
 returns table (
   guild_id text, time_zone text, shows_channel_id text, shows_role_id text, presales_channel_id text, presales_role_id text,
-  releases_channel_id text, releases_role_id text)
+  releases_channel_id text, releases_role_id text, birthdays_channel_id text, birthdays_time_zone text)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select s.guild_id, s.time_zone, a.channel_id, a.role_id, b.channel_id, b.role_id, c.channel_id, c.role_id
+  select s.guild_id, s.time_zone, a.channel_id, a.role_id, b.channel_id, b.role_id, c.channel_id, c.role_id,
+         e.channel_id, coalesce(f.time_zone, s.time_zone)
     from private.discord_server s
     left join private.discord_destination('shows') a on true
     left join private.discord_destination('presales') b on true
-    left join private.discord_destination('releases') c on true;
+    left join private.discord_destination('releases') c on true
+    left join private.discord_destination('birthdays') e on true
+    left join private.discord_destinations f on f.kind = 'birthdays';
 $$;
 
 -- The retained Discord configuration commands: presale channel, mention role and time zone. A null leaves a value unchanged.
@@ -239,7 +250,7 @@ begin
   end if;
   if v_zone is not null then
     perform private.require_time_zone(v_zone);
-    update private.discord_server set time_zone = v_zone, updated_by = null, updated_at = now();
+    update private.discord_server set time_zone = v_zone, updated_by = null, updated_at = now() where singleton is true;
   end if;
   if p_channel_id is not null or p_role_id is not null then
     insert into private.discord_destinations as d (kind, channel_id, role_id)
@@ -307,10 +318,10 @@ $$;
 revoke all on function private.require_time_zone(text)
   from public, anon, authenticated, service_role;
 revoke all on function public.admin_discord_settings(), public.admin_set_discord_server(text, text),
-  public.admin_set_discord_destination(text, text, text, date), public.admin_discord_deliveries(text, text, integer)
+  public.admin_set_discord_destination(text, text, text, date, text), public.admin_discord_deliveries(text, text, integer)
   from public, anon, authenticated, service_role;
 grant execute on function public.admin_discord_settings(), public.admin_set_discord_server(text, text),
-  public.admin_set_discord_destination(text, text, text, date), public.admin_discord_deliveries(text, text, integer)
+  public.admin_set_discord_destination(text, text, text, date, text), public.admin_discord_deliveries(text, text, integer)
   to authenticated;
 revoke all on function public.bot_get_discord_settings(),
   public.bot_set_presale_settings(text, text, boolean, text, text, text), public.recover_stale_announcement_claims()

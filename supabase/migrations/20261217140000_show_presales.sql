@@ -39,16 +39,18 @@ comment on table private.discord_server is
   'The one authorized Discord server (FT-0314, DEC-607). No row: nothing is claimed and every bot function refuses.';
 
 create table private.discord_destinations (
-  kind          text primary key check (kind in ('shows', 'presales', 'releases')),
+  kind          text primary key check (kind in ('shows', 'presales', 'releases', 'birthdays')),
   channel_id    text check (channel_id ~ '^[0-9]{15,25}$'),
   role_id       text check (role_id ~ '^[0-9]{15,25}$'),
   announce_from date,
+  time_zone     text check (char_length(time_zone) between 1 and 64),
   updated_by    uuid references auth.users (id) on delete set null,
   updated_at    timestamptz not null default now(),
-  constraint discord_destinations_announce_from_check check (kind = 'releases' or announce_from is null)
+  constraint discord_destinations_announce_from_check check (kind = 'releases' or announce_from is null),
+  constraint discord_destinations_birthdays_check check (case when kind = 'birthdays' then role_id is null else time_zone is null end)
 );
 comment on table private.discord_destinations is
-  'Where each kind of announcement goes (DEC-607). presales with no channel of its own uses the shows channel. No role: no mention.';
+  'Where each kind of announcement goes (DEC-607). presales with no channel of its own uses the shows channel. No role: no mention. birthdays has a time zone of its own (null: the server''s) and no role.';
 
 -- When each bot last asked for work: it shows that its delivery loop ran, not that Discord is reachable.
 create table private.discord_activity (
