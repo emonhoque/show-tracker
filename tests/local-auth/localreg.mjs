@@ -1996,7 +1996,7 @@ approve(inviteeInvitation, h6)
 const arrived = await provision(invitee, { token: inviteeTok })
 const stored = one(`select (select count(*)::int from auth.users where raw_user_meta_data ? 'invite_token') users, (select count(*)::int from auth.identities where identity_data ? 'invite_token') identities`)
 rec('LR-119', 'open registration with the invitation link: the history attaches at confirmation and the invitation stays unused',
-  holderOf(h6) === arrived.signIn?.id && invitation(invitee).used_at === null && stored.users === 0,
+  holderOf(h6) === arrived.signIn?.id && invitation(invitee).used_at === null && stored.users === 0 && stored.identities === 0,
   `held ${holderOf(h6) === arrived.signIn?.id}; token stored on ${stored.users} account(s), in ${stored.identities} identity record(s)`)
 setModeRow('invite_only')
 
