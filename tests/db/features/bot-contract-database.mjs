@@ -103,7 +103,7 @@ export async function botContractChecks(db, ok) {
     return (open.length === 0 && old.length === 0 && read.r && read.j && read.b && e?.code === '42501') || JSON.stringify({ open, old, read, e: code(e) })
   })
 
-  const early = await presale()
+  await presale()
   const unannounced = await newShow(40, 'Before Configuration')
   await step('§8.17: without a server nothing is claimed, no show job is made, and every bot function given a server refuses it', async () => {
     await q(`insert into public.artists (artist_name, spotify_id) values ('Early Artist', 'spEarlyAAAAAAAAAAAAAAA')`)
