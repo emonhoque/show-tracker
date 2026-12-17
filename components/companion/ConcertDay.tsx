@@ -21,6 +21,7 @@ import { useNow } from '@/components/companion/useCompanionNav'
 import { hasShowStarted } from '@/lib/attendance'
 import { festivalCompanionPath } from '@/lib/companion/navigation'
 import type { ShowCompanion } from '@/lib/companion/read.server'
+import { isWindowOpen } from '@/lib/companion/lifecycle'
 import { companionHeadline, dayWord } from '@/lib/companion/status'
 import { clockOf } from '@/lib/companion/schedule'
 import { useIsClient } from '@/lib/hooks/browser-state'
@@ -151,7 +152,7 @@ export function ConcertDay({ showId }: { showId: string }) {
                 {isAdmin && <Button type="button" variant="outline" size="sm" onClick={() => setEditing('schedule')}><Pencil aria-hidden="true" />{data.schedule.length ? 'Edit times' : 'Add times'}</Button>}
               </div>
               {data.schedule.length > 0 ? (
-                <ScheduleList items={data.schedule} now={now} labelledBy="companion-schedule-title" />
+                <ScheduleList items={data.schedule} now={now} live={isWindowOpen(data.window, now)} labelledBy="companion-schedule-title" />
               ) : (
                 <p className="flex items-start gap-2 text-sm text-muted-foreground">
                   <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />

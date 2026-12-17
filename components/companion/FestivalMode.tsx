@@ -246,7 +246,7 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
                     ))}
                   </ChipGroup>
                   {visible.length > 0 ? (
-                    <ScheduleList items={visible} context={day.schedule} now={now} labelledBy="festival-schedule-title"
+                    <ScheduleList items={visible} context={day.schedule} now={now} live={isWindowOpen(day.window, now)} labelledBy="festival-schedule-title"
                       planning={{ viewerId: data.viewerId, mine, planners: data.planners, busy, onToggle: (item, planned) => void togglePlan(item, planned) }} />
                   ) : (
                     <p className="text-sm text-muted-foreground">
