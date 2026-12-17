@@ -515,3 +515,12 @@
   .show-row:not([data-collapsed]) .show-title { font-size: 1rem; }
   .show-title, .series-card-title { hyphens: auto; }
 }
+
+/* Guest attendance (FT-0315): one quiet line under the RSVP buttons, only for a Going member, and "+2" beside a name. */
+.show-guests { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font-size: 0.8125rem; color: var(--muted-foreground); }
+.show-guests-add { margin-inline-start: -8px; padding-inline: 8px; color: var(--muted-foreground); font-weight: 600; }
+.show-guests-label { font-weight: 600; }
+.show-guests-stepper { display: inline-flex; align-items: center; gap: 4px; }
+.show-guests-count { min-width: 4.5rem; text-align: center; font-weight: 700; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.member-guests { flex: none; font-size: 0.75rem; font-weight: 700; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.show-attendance-guests { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }

@@ -4,6 +4,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { fetchRsvpMemberIdentities, summarizeRsvps } from '@/lib/rsvp-display'
 import { ticketStatusByMember } from '@/lib/tickets'
 import { readShowRsvps } from '@/lib/statistics-read'
+import { readShowGuests } from '@/lib/show-guests.server'
 
 export async function GET(
   _request: NextRequest,
@@ -20,12 +21,13 @@ export async function GET(
     const show_id = parsedId.data
 
     // Community-visible status only (the shared relation holds nothing private).
-    const [rows, { data: statuses }] = await Promise.all([
+    const [rows, { data: statuses }, guests] = await Promise.all([
       readShowRsvps(supabase, [show_id]),
       supabase.from('show_ticket_status').select('user_id, status').eq('show_id', show_id),
+      readShowGuests(supabase, [show_id]),
     ])
     const profiles = await fetchRsvpMemberIdentities(supabase, rows)
-    const { rsvps } = summarizeRsvps(rows, profiles, user.id, ticketStatusByMember(statuses))
+    const { rsvps } = summarizeRsvps(rows, profiles, user.id, ticketStatusByMember(statuses), guests.get(show_id))
     return NextResponse.json(rsvps, { headers: { 'Cache-Control': 'private, no-store' } })
   } catch (error) {
     console.error('API error:', error)
