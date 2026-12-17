@@ -1,11 +1,13 @@
 // Real-Auth verification of the registration policy against a THROWAWAY LOCAL Supabase stack built from
 // supabase/migrations (the real GoTrue, PostgREST and Postgres, with a local inbox). Synthetic credentials only:
 // every address uses example.test and every password is generated per run. Keys are read from `supabase status` at
-// run time and never printed or written. Refuses to run against anything but 127.0.0.1:54421. It says nothing about
+// run time and never printed or written. Refuses to run against anything but its own slot's API address (127.0.0.1:54421 in slot 0). It says nothing about
 // the hosted V2 project, and Google and Discord cannot run on a local stack.
 //
 // Usage: npm run test:auth            starts the stack, runs the checks, removes the stack (needs Docker + Supabase CLI)
 //        npm run test:auth -- --keep  leaves the stack running (stop it: supabase stop --no-backup --workdir .local/auth-stack)
+//        ST_AUTH_SLOT=<n> npm run test:auth   runs in slot n (0 to 99) so several runs can be active at once: slot n has its own project id
+//                                             (st-local-reg-test-<n>), ports 54420 + 10n to 54429 + 10n and folder .local/auth-stack-<n>
 import { spawnSync, spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -13,14 +15,23 @@ import { fileURLToPath } from 'node:url'
 import { installDir } from '../helpers/database/migration-source.mjs'
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)).split('\\').join('/').replace(/\/$/, '')
-const DIR = REPO + '/.local/auth-stack' // git-ignored working directory
-const API = 'http://127.0.0.1:54421'
-const MAIL = 'http://127.0.0.1:54424'
-const DB = 'supabase_db_st-local-reg-test'
+// A slot is a complete, separate stack: project id (so container, network and volume names), port block, working folder and results file all
+// derive from it, so two runs in different slots share nothing and each one's cleanup touches only its own stack. Slot 0 is the default and
+// keeps the original names (CI uses it).
+const SLOT_TEXT = process.env.ST_AUTH_SLOT ?? '0'
+if (!/^\d{1,2}$/.test(SLOT_TEXT)) throw new Error(`ST_AUTH_SLOT must be a whole number from 0 to 99, got "${SLOT_TEXT}"`)
+const SLOT = Number(SLOT_TEXT)
+const PROJECT_ID = SLOT === 0 ? 'st-local-reg-test' : `st-local-reg-test-${SLOT}`
+const PORT_BASE = 54420 + 10 * SLOT
+const DIR_NAME = SLOT === 0 ? 'auth-stack' : `auth-stack-${SLOT}`
+const DIR = REPO + '/.local/' + DIR_NAME // git-ignored working directory
+const API = `http://127.0.0.1:${PORT_BASE + 1}`
+const MAIL = `http://127.0.0.1:${PORT_BASE + 4}`
+const DB = `supabase_db_${PROJECT_ID}`
 
 // --- Throwaway stack ----------------------------------------------------------
-// Everything lives under the git-ignored .local/ directory. The project id is fixed (st-local-reg-test) and the
-// ports (54420-54429, see config.toml) avoid the CLI defaults, so an existing local Supabase project is untouched.
+// Everything lives under the git-ignored .local/ directory. The project id (st-local-reg-test, plus -<slot>) and the
+// ports (54420-54429 plus 10 per slot, see config.toml) avoid the CLI defaults, so an existing local Supabase project is untouched.
 // CLI output goes to a log, not the terminal: `supabase start` prints the stack's (throwaway) keys.
 const KEEP = process.argv.includes('--keep')
 fs.mkdirSync(DIR + '/supabase/migrations', { recursive: true })
@@ -45,7 +56,16 @@ const stopStack = () => { if (fs.existsSync(DIR + '/supabase/config.toml')) cli(
 stopStack() // always start from a fresh database built from the repository migrations
 fs.rmSync(DIR + '/supabase/migrations', { recursive: true, force: true })
 fs.mkdirSync(DIR + '/supabase/migrations', { recursive: true })
-fs.copyFileSync(REPO + '/tests/local-auth/config.toml', DIR + '/supabase/config.toml')
+// config.toml is written for slot 0; every other slot gets the same file with its own project id and port block.
+let configText = fs.readFileSync(REPO + '/tests/local-auth/config.toml', 'utf8')
+if (SLOT !== 0) {
+  let ports = 0
+  configText = configText.replace(/^project_id = ".*"/m, `project_id = "${PROJECT_ID}"`)
+    .replace(/^(\s*\w*port\s*=\s*)(5442\d)(\s*)$/gm, (_all, before, port, after) => { ports++; return before + (Number(port) + 10 * SLOT) + after })
+  if (ports !== 7 || !configText.includes(`project_id = "${PROJECT_ID}"`)) throw new Error(`could not derive slot ${SLOT} from tests/local-auth/config.toml (${ports} ports changed, expected 7)`)
+}
+fs.writeFileSync(DIR + '/supabase/config.toml', configText)
+console.log(`Slot ${SLOT}: project ${PROJECT_ID}, ports ${PORT_BASE} to ${PORT_BASE + 9}, folder .local/${DIR_NAME}`)
 // The database is built from the install source: supabase/migrations by default (as `supabase db reset` would), or the consolidated baseline /
 // the historical chain with ST_MIGRATION_SOURCE=baseline | chain (tests/helpers/database/migration-source.mjs).
 const SOURCE = installDir()
@@ -54,7 +74,7 @@ for (const f of sourceFiles) fs.copyFileSync(SOURCE + '/' + f, DIR + '/supabase/
 if (!KEEP) process.on('exit', stopStack)
 console.log('Starting the local stack (the first start pulls Docker images)...')
 // Only what the registration tests use: studio, imgproxy, edge-runtime, logflare, vector and postgres-meta are excluded.
-if (cli(['start', '-x', 'studio,imgproxy,edge-runtime,logflare,vector,postgres-meta']) !== 0) throw new Error('supabase start failed, see .local/auth-stack/start.log')
+if (cli(['start', '-x', 'studio,imgproxy,edge-runtime,logflare,vector,postgres-meta']) !== 0) throw new Error(`supabase start failed, see .local/${DIR_NAME}/start.log`)
 
 const status = spawnSync('supabase', ['status', '-o', 'env', '--workdir', DIR], { encoding: 'utf8', env: childEnv })
 const env = Object.fromEntries(status.stdout.split(/\r?\n/).map((l) => l.match(/^([A-Z_]+)="?(.*?)"?$/)).filter(Boolean).map((m) => [m[1], m[2]]))
@@ -366,7 +386,7 @@ await clearMail()
 const repoMigrations = sourceFiles.length
 const applied = one('select count(*)::int c from supabase_migrations.schema_migrations').c
 rec('LR-00', 'throwaway stack is isolated and clean: local project only, hook bound, policy Invite only revision 0, and its database was built from the repository migrations',
-  userCount() === 0 && mode().mode === 'invite_only' && rows(`select 1 from pg_proc where proname = 'hook_before_user_created'`).length === 1 && applied === repoMigrations, `api 127.0.0.1:54421, ${applied} of ${repoMigrations} migrations`)
+  userCount() === 0 && mode().mode === 'invite_only' && rows(`select 1 from pg_proc where proname = 'hook_before_user_created'`).length === 1 && applied === repoMigrations, `api ${API.replace('http://', '')}, ${applied} of ${repoMigrations} migrations`)
 const avatarConstraints = rows(`select conname, convalidated from pg_constraint where conrelid = 'public.profiles'::regclass and conname like 'profiles_avatar_url%'`)
 rec('LR-00b', 'the fresh database has the trusted-avatar constraint (the only avatar constraint, validated) and a setter that raises PT409',
   avatarConstraints.length === 1 && avatarConstraints[0].conname === 'profiles_avatar_url_trusted' && avatarConstraints[0].convalidated === true &&

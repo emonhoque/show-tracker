@@ -137,8 +137,9 @@ private project records; a later move, split, merge or removal of a test is adde
 - **Synthetic data only.** Fixtures use `example.test` addresses, fake project references and generated passwords.
 - **Nothing to clean up.** The database suites run in memory (PGlite). The real-Auth suite builds its own Docker
   project (`st-local-reg-test`, ports 54420 to 54429, files under the git-ignored `.local/auth-stack/`) and removes it
-  on exit, including after a failure; it also removes any leftover of itself before it starts.
-- **Real-Auth targeting.** `tests/local-auth/localreg.mjs` refuses any address except `127.0.0.1:54421`, never reads
+  on exit, including after a failure; it also removes any leftover of itself before it starts. `ST_AUTH_SLOT=<n>` gives a run its own
+  project id, port block and folder, so independent runs can be active at the same time (`tests/local-auth/README.md`).
+- **Real-Auth targeting.** `tests/local-auth/localreg.mjs` refuses any address except its slot's API address (`127.0.0.1:54421` in slot 0), never reads
   `.env.local`, and does not pass Supabase, database, Vercel or Blob variables to the CLI or Docker. It records the CLI
   version it ran with and refuses a major version other than 3.
 - **One connection, one writer.** `tests/helpers/database/pglite-api.mjs` runs each simulated API request in its own PGlite
