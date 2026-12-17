@@ -16,43 +16,47 @@ registerHooks({ resolve: (specifier, context, next) => stubResolution(stubs, spe
 
 const root = new URL('../../', import.meta.url)
 const load = (path) => import(new URL(path, root).href)
-const { selectAttendeeNames, firstName, ATTENDEE_NAME_LIMIT } = await load('lib/attendee-names.ts')
+const { selectAttendeeNames, unnamedCountLabel, firstName, ATTENDEE_NAME_LIMIT } = await load('lib/attendee-names.ts')
 const { readAttendeeNames } = await load('lib/attendee-names.server.ts')
 const names = (...list) => selectAttendeeNames(list)
 
 // Test vectors: `input` is the display names of the members who share their name, in RSVP order (members who opted out are never in
 // it); `going` is the number of members who are Going in all, opted-out members included (default: the names given); `limit` is
-// five unless a row says otherwise. `names` and `more` are the result, and `more` is `going` minus the names shown. Another
+// five unless a row says otherwise. `names` and `more` are the result, `more` is `going` minus the names shown, and `rest` is the
+// text after the names (`unnamedCountLabel`; null: nothing). Another
 // implementation of these rules (the Discord bot service) copies this table and must reproduce every row.
 const VECTORS = [
-  { input: [], names: [], more: 0 },
-  { input: [], going: 3, names: [], more: 3 },
-  { input: ['Avery Stone'], names: ['Avery'], more: 0 },
-  { input: ['Avery Stone', 'Bea Lindqvist', 'Cal Okafor'], names: ['Avery', 'Bea', 'Cal'], more: 0 },
-  { input: ['Avery Stone', 'Bea Lindqvist', 'Cal Okafor'], going: 6, names: ['Avery', 'Bea', 'Cal'], more: 3 },
-  { input: ['A One', 'B Two', 'C Three', 'D Four', 'E Five'], names: ['A', 'B', 'C', 'D', 'E'], more: 0 },
-  { input: ['A One', 'B Two', 'C Three', 'D Four', 'E Five'], going: 6, names: ['A', 'B', 'C', 'D', 'E'], more: 1 },
-  { input: ['A One', 'B Two', 'C Three', 'D Four', 'E Five', 'F Six', 'G Seven'], names: ['A', 'B', 'C', 'D', 'E'], more: 2 },
-  { input: ['A One', 'B Two', 'C Three', 'D Four', 'E Five', 'F Six', 'G Seven'], going: 9, names: ['A', 'B', 'C', 'D', 'E'], more: 4 },
-  { input: ['A', 'B', 'C'], limit: 2, names: ['A', 'B'], more: 1 },
-  { input: ['Avery Stone', 'Bea Lindqvist'], going: 1, names: ['Avery', 'Bea'], more: 0 },
-  { input: ['Zed Last', 'Amy First'], names: ['Zed', 'Amy'], more: 0 },
-  { input: ['  Marlow   Vance ', 'Cher', '   ', ''], going: 4, names: ['Marlow', 'Cher'], more: 2 },
-  { input: ['Alex Morgan', 'Bea Lindqvist', 'Alex Reyes'], names: ['Alex M.', 'Bea', 'Alex R.'], more: 0 },
-  { input: ['Alex Morgan', 'Alex Miller'], names: ['Alex Mo.', 'Alex Mi.'], more: 0 },
-  { input: ['Alex', 'Alex Morgan'], names: ['Alex', 'Alex M.'], more: 0 },
-  { input: ['alex Morgan', 'ALEX Reyes'], names: ['alex M.', 'ALEX R.'], more: 0 },
-  { input: ['Alex Morgan', 'Alex Morgan Lee'], names: ['Alex Morgan', 'Alex Morgan L.'], more: 0 },
-  { input: ['Zoë Ng', 'Zoë Nguyen'], names: ['Zoë Ng', 'Zoë Ngu.'], more: 0 },
-  { input: ['Alex Morgan', 'Bea', 'Cal', 'Dee', 'Eli', 'Alex Reyes'], names: ['Alex', 'Bea', 'Cal', 'Dee', 'Eli'], more: 1 },
-  { input: ['Alex Morgan', 'Alex Morgan', 'Bea Lin'], names: ['Alex Morgan', 'Alex Morgan', 'Bea'], more: 0 },
-  { input: ['José Álvarez', 'Zoë Ng', '李 小龍', 'Дарья Иванова'], names: ['José', 'Zoë', '李', 'Дарья'], more: 0 },
-  { input: ['Maximiliano-Featherstonehaugh-Montgomery Smith'], names: ['Maximiliano-Featherstonehau…'], more: 0 },
+  { input: [], names: [], more: 0, rest: null },
+  { input: [], going: 3, names: [], more: 3, rest: '3 members' },
+  { input: [], going: 1, names: [], more: 1, rest: '1 member' },
+  { input: ['Avery Stone'], names: ['Avery'], more: 0, rest: null },
+  { input: ['Avery Stone', 'Bea Lindqvist', 'Cal Okafor'], names: ['Avery', 'Bea', 'Cal'], more: 0, rest: null },
+  { input: ['Avery Stone', 'Bea Lindqvist', 'Cal Okafor'], going: 6, names: ['Avery', 'Bea', 'Cal'], more: 3, rest: '+3 more' },
+  { input: ['A One', 'B Two', 'C Three', 'D Four', 'E Five'], names: ['A', 'B', 'C', 'D', 'E'], more: 0, rest: null },
+  { input: ['A One', 'B Two', 'C Three', 'D Four', 'E Five'], going: 6, names: ['A', 'B', 'C', 'D', 'E'], more: 1, rest: '+1 more' },
+  { input: ['A One', 'B Two', 'C Three', 'D Four', 'E Five', 'F Six', 'G Seven'], names: ['A', 'B', 'C', 'D', 'E'], more: 2, rest: '+2 more' },
+  { input: ['A One', 'B Two', 'C Three', 'D Four', 'E Five', 'F Six', 'G Seven'], going: 9, names: ['A', 'B', 'C', 'D', 'E'], more: 4, rest: '+4 more' },
+  { input: ['A', 'B', 'C'], limit: 2, names: ['A', 'B'], more: 1, rest: '+1 more' },
+  { input: ['Avery Stone', 'Bea Lindqvist'], going: 1, names: ['Avery', 'Bea'], more: 0, rest: null },
+  { input: ['Zed Last', 'Amy First'], names: ['Zed', 'Amy'], more: 0, rest: null },
+  { input: ['  Marlow   Vance ', 'Cher', '   ', ''], going: 4, names: ['Marlow', 'Cher'], more: 2, rest: '+2 more' },
+  { input: ['Alex Morgan', 'Bea Lindqvist', 'Alex Reyes'], names: ['Alex M.', 'Bea', 'Alex R.'], more: 0, rest: null },
+  { input: ['Alex Morgan', 'Alex Miller'], names: ['Alex Mo.', 'Alex Mi.'], more: 0, rest: null },
+  { input: ['Alex', 'Alex Morgan'], names: ['Alex', 'Alex M.'], more: 0, rest: null },
+  { input: ['alex Morgan', 'ALEX Reyes'], names: ['alex M.', 'ALEX R.'], more: 0, rest: null },
+  { input: ['Alex Morgan', 'Alex Morgan Lee'], names: ['Alex Morgan', 'Alex Morgan L.'], more: 0, rest: null },
+  { input: ['Zoë Ng', 'Zoë Nguyen'], names: ['Zoë Ng', 'Zoë Ngu.'], more: 0, rest: null },
+  { input: ['Alex Morgan', 'Bea', 'Cal', 'Dee', 'Eli', 'Alex Reyes'], names: ['Alex', 'Bea', 'Cal', 'Dee', 'Eli'], more: 1, rest: '+1 more' },
+  { input: ['Alex Morgan', 'Alex Morgan', 'Bea Lin'], names: ['Alex Morgan', 'Alex Morgan', 'Bea'], more: 0, rest: null },
+  { input: ['José Álvarez', 'Zoë Ng', '李 小龍', 'Дарья Иванова'], names: ['José', 'Zoë', '李', 'Дарья'], more: 0, rest: null },
+  { input: ['Maximiliano-Featherstonehaugh-Montgomery Smith'], names: ['Maximiliano-Featherstonehau…'], more: 0, rest: null },
 ]
 
 test('test vectors: the rules every consumer must reproduce', () => {
-  for (const { input, going, limit, names: expected, more } of VECTORS) {
-    assert.deepEqual(selectAttendeeNames(input, going, limit), { names: expected, more }, JSON.stringify({ input, going, limit }))
+  for (const { input, going, limit, names: expected, more, rest } of VECTORS) {
+    const selection = selectAttendeeNames(input, going, limit)
+    assert.deepEqual(selection, { names: expected, more }, JSON.stringify({ input, going, limit }))
+    assert.equal(unnamedCountLabel(selection), rest, JSON.stringify({ input, going, limit }))
   }
 })
 

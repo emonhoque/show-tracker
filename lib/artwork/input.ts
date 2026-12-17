@@ -27,7 +27,7 @@ export interface ArtworkInput {
   headliners: string[]
   support: string[]
   local: string[]
-  /** Null unless the member chose to name who is going or went, and at least one member shares their name. */
+  /** Null unless the member chose to name who is going or went, and at least one member is Going (or went). */
   attendees: ArtworkAttendees | null
 }
 
@@ -53,8 +53,9 @@ function dateParts(iso: string): ArtworkInput['date'] {
 function attendeesOf(show: ArtworkSource, attendees: AttendeeNames | null | undefined): ArtworkAttendees | null {
   if (!attendees) return null
   const names = attendees.names.map(tidy).filter(Boolean).slice(0, ATTENDEE_NAME_LIMIT)
-  if (!names.length) return null
   const more = Number.isSafeInteger(attendees.more) && attendees.more > 0 ? attendees.more : 0
+  // Nobody named but members Going (all keep their name out): the line still counts them.
+  if (!names.length && !more) return null
   return { label: hasShowStarted(show.date_time) ? 'Went' : 'Going', names, more }
 }
 

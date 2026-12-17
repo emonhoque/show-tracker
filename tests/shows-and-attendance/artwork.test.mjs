@@ -185,6 +185,16 @@ test('a very long title is the one thing that may be shortened, and says so', ()
   }
 })
 
+test('show image names (FT-0305): members who keep their name out are counted, never named; with nobody to count there is no line', () => {
+  for (const flyer of [undefined, null]) {
+    const all = draw(byId('typical'), 'portrait', flyer, { names: [], more: 4 })
+    assert.ok(all.words.includes('4 members') && all.words.some((text) => /^(Going|Went)$/.test(text)), all.words.join('|'))
+    assert.ok(!all.words.some((text) => /^\+\d+ more$/.test(text)))
+    assert.ok(draw(byId('typical'), 'portrait', flyer, { names: [], more: 1 }).words.includes('1 member'))
+    assert.deepEqual(draw(byId('typical'), 'portrait', flyer, { names: [], more: 0 }).log, draw(byId('typical'), 'portrait', flyer).log, 'nobody Going: the plain picture')
+  }
+})
+
 test('the same show always renders the same way', () => {
   for (const format of ARTWORK_FORMATS) {
     for (const flyer of [undefined, null]) {
@@ -571,13 +581,22 @@ test('Show image names (FT-0305) and Copy details (FT-0207) in the share window'
   assert.equal(calls.at(-1)[0].attendees, null)
   await click(button('Cancel'))
 
-  // Nobody shares: the switch stays on, the picture stays plain, and the note says why.
+  // Everyone Going keeps their name out: the picture counts them and names nobody, and the note says so.
+  reply = { ok: true, body: { names: [], more: 3 } }
+  await mount({ ...upcoming, id: 'show-4' })
+  await click(button('Download show image'))
+  await click(toggle())
+  assert.deepEqual(calls.at(-1)[0].attendees, { label: 'Going', names: [], more: 3 })
+  assert.match(note(), /Nobody marked Going shares their name, so the image shows the count only/)
+  await click(button('Cancel'))
+
+  // Nobody is Going: the switch stays on, the picture stays plain, and the note says why.
   reply = { ok: true, body: { names: [], more: 0 } }
   await mount({ ...upcoming, id: 'show-3' })
   await click(button('Download show image'))
   await click(toggle())
   assert.equal(toggle().getAttribute('aria-checked'), 'true')
-  assert.match(note(), /No member marked Going has shared their name/)
+  assert.match(note(), /No member is marked Going yet/)
   assert.equal(calls.at(-1)[0].attendees, null)
 
   // Copy details: the clipboard gets the text without names; a refused clipboard falls back, and a refused fallback says so.

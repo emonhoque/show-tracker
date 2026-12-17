@@ -167,7 +167,8 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
         <p id={`${switchId}-note`} role="status" className="show-artwork-hint">
           {namesState === 'loading' ? 'Loading names…'
             : namesState === 'failed' ? NAMES_FAILED
-            : includeNames && !input.attendees ? (past ? 'No member has shared their name for this show.' : 'No member marked Going has shared their name.')
+            : includeNames && !input.attendees ? (past ? 'No member is recorded as having gone.' : 'No member is marked Going yet.')
+            : includeNames && !input.attendees?.names.length ? (past ? 'Nobody who went shares their name, so the image shows the count only.' : 'Nobody marked Going shares their name, so the image shows the count only.')
             : includeNames ? 'First names of up to five members, in the order they responded; everyone else is counted (+N more). Members can keep their name out in Settings.'
             : ''}
         </p>

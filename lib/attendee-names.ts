@@ -75,3 +75,13 @@ export function selectAttendeeNames(
   const total = Number.isSafeInteger(goingCount) ? goingCount : shown.length
   return { names: labels.map(clip), more: Math.max(0, total - shown.length) }
 }
+
+/**
+ * The closing words after the names: "+3 more", or, when no Going member is named (all of them keep their name out),
+ * the count on its own: "3 members", "1 member". Null when there is nobody left to count.
+ */
+export function unnamedCountLabel({ names, more }: AttendeeNames): string | null {
+  if (more <= 0) return null
+  if (names.length) return `+${more} more`
+  return `${more} ${more === 1 ? 'member' : 'members'}`
+}
