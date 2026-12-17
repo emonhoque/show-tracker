@@ -32,9 +32,8 @@ import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
 import { seriesArtwork, seriesCountLabel, seriesTicketFigure, seriesTypeLabel, summarizeSeries } from '@/lib/series'
 import { showDay } from '@/lib/show-calendar'
-import { fetchShowRsvps } from '@/lib/show-client'
+import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
-import { afterRsvp, type MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, SeriesRef, Show } from '@/lib/types'
 
 type LoadedShow = Show & { rsvps: RSVPSummary }
@@ -145,10 +144,10 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
     setState(current => current.phase === 'ready'
       ? { ...current, shows: current.shows.map(show => show.id === showId ? change(show) : show) }
       : current)
-  const refreshAttendance = async (showId: string) => {
-    const rsvps = await fetchShowRsvps(showId)
-    if (rsvps) patchShow(showId, show => ({ ...show, rsvps }))
-  }
+  const updates = showUpdates<LoadedShow>({
+    patchShow,
+    storeAttendance: (showId, rsvps) => patchShow(showId, show => ({ ...show, rsvps })),
+  })
 
   const removeFromSeries = async () => {
     if (!removing) return
@@ -227,8 +226,8 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
         onDelete={() => management.requestDelete(show)}
         onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
         onRemoveFromSeries={() => { setRemoveError(''); setRemoving(show) }}
-        onRSVPUpdate={async (status) => { patchShow(show.id, current => afterRsvp(current, status ?? null)); await refreshAttendance(show.id) }}
-        onTicketUpdate={async (myTicket: MyTicket) => { patchShow(show.id, current => ({ ...current, myTicket })); await refreshAttendance(show.id) }}
+        onRSVPUpdate={(status) => updates.updateRsvp(show.id, status)}
+        onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
         onDuplicate={(duplicate) => {
           showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
           router.push(showPath(duplicate))

@@ -300,3 +300,36 @@ test('Calendar: days belong to their Eastern day, the picked day lists each perf
     })
   } finally { delete globalThis.routeStatesSearch }
 })
+
+// ---- RSVP and ticket changes on the list: every list takes an RSVP, a saved ticket reaches the upcoming card -----------
+
+test('Shows: an RSVP updates the card on either tab and re-reads that show\'s attendance; a saved ticket updates the upcoming card', async (t) => {
+  const pastShow = listShow('10000000-0000-4000-8000-000000000d01', 'Old Night', '15', { date_time: '2020-01-15T01:00:00Z' })
+  const reads = []
+  const saved = { status: 'secured', providerOverride: null, accessMethod: null, questionResolved: true }
+  const routes = {
+    '/api/shows/upcoming': json([upcomingFixture[1]]),
+    '/api/shows/past': json({ shows: [pastShow], pagination: { page: 1, limit: 20, total: 1, totalPages: 1, hasNext: false, hasPrev: false } }),
+    '/api/rsvp': () => json({ ok: true }),
+    [`/api/shows/${upcomingFixture[1].id}/ticket`]: () => json({ ticket: saved }),
+  }
+  for (const show of [upcomingFixture[1], pastShow]) routes[`/api/rsvps/${show.id}`] = () => { reads.push(show.id); return json({ going: [], maybe: [], not_going: [] }) }
+  const pressed = (view, status) => view.container.querySelector(`[data-status="${status}"]`)?.getAttribute('aria-pressed')
+  await mount(t, page('app/shows/page.tsx'), routes, async (view) => {
+    await act(async () => { view.container.querySelector('[data-status="going"]').click() })
+    await view.settle()
+    assert.equal(pressed(view, 'going'), 'true')
+    assert.deepEqual(reads, [upcomingFixture[1].id], 'only the changed show is read again')
+    assert.match(view.text(), /Have you secured your ticket\?/)
+    await view.click('Yes')
+    assert.match(view.text(), /secured/i, 'the saved ticket reaches the upcoming card')
+    assert.doesNotMatch(view.text(), /Have you secured your ticket\?/)
+    assert.deepEqual(reads, [upcomingFixture[1].id, upcomingFixture[1].id])
+
+    await selectTab(view, 'Past')
+    await act(async () => { view.container.querySelector('[data-status="going"]').click() })
+    await view.settle()
+    assert.equal(pressed(view, 'going'), 'true', 'a past show takes the RSVP too (I went)')
+    assert.equal(reads.at(-1), pastShow.id)
+  })
+})

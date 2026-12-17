@@ -15,8 +15,7 @@ import { useShowManagement } from '@/components/ShowManagement'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { matchesAttendance, memberIdentityKey } from '@/lib/rsvp-attendance'
 import type { MemberIdentity, Show, RSVPSummary } from '@/lib/types'
-import { afterRsvp, type MyTicket } from '@/lib/tickets'
-import { fetchShowRsvps } from '@/lib/show-client'
+import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { ShowCalendar } from '@/components/ShowCalendar'
@@ -402,26 +401,17 @@ export default function ShowsPage() {
     restoreScrollY.current = null
   }, [activeListReady])
 
-  const updateRSVPs = async (showId: string, status: Show['myStatus']) => {
-    // Selecting Not Going resets the shared ticket status and reopens the ticket question on the server, in the RSVP's own transaction (DEC-126, DEC-129).
-    const updateStatus = (shows: Show[]) => shows.map(show => show.id === showId ? afterRsvp(show, status ?? null) : show)
-    setUpcomingShows(updateStatus)
-    setPastShows(updateStatus)
-    setPastSeriesExtras(updateStatus)
-    await refreshAttendance(showId)
-  }
-
-  // A saved ticket record replaces the member's own copy on the card, and the group list is re-read so the
-  // community indicator beside their name matches. Nothing here touches the RSVP.
-  const updateTicket = async (showId: string, myTicket: MyTicket) => {
-    setUpcomingShows(shows => shows.map(show => show.id === showId ? { ...show, myTicket } : show))
-    await refreshAttendance(showId)
-  }
-
-  const refreshAttendance = async (showId: string) => {
-    const data = await fetchShowRsvps(showId)
-    if (data) setRsvpsData(prev => ({ ...prev, [showId]: data }))
-  }
+  // An RSVP is applied to every list the show may be in (selecting Not Going resets the shared ticket status and reopens
+  // the question on the server, DEC-126, DEC-129); a saved ticket only to upcoming shows, which are the ones with a ticket.
+  const patchIn = (...setters: Array<(change: (shows: Show[]) => Show[]) => void>) =>
+    (showId: string, change: (show: Show) => Show) => {
+      for (const set of setters) set(shows => shows.map(show => show.id === showId ? change(show) : show))
+    }
+  const updates = showUpdates<Show>({
+    patchShow: patchIn(setUpcomingShows, setPastShows, setPastSeriesExtras),
+    patchSavedTicket: patchIn(setUpcomingShows),
+    storeAttendance: (showId, rsvps) => setRsvpsData(prev => ({ ...prev, [showId]: rsvps })),
+  })
 
   const handleDuplicateShow = async (duplicatedShow: Show) => {
     // Add the duplicated show to the upcoming shows list
@@ -501,8 +491,8 @@ export default function ShowsPage() {
       isAdmin={profile?.is_admin ?? false}
       onEdit={management.editShow}
       onDelete={(showId) => management.requestDelete({ id: showId, title: show.title })}
-      onRSVPUpdate={(status) => updateRSVPs(show.id, status)}
-      onTicketUpdate={(ticket) => updateTicket(show.id, ticket)}
+      onRSVPUpdate={(status) => updates.updateRsvp(show.id, status)}
+      onTicketUpdate={(ticket) => updates.updateTicket(show.id, ticket)}
       onDuplicate={handleDuplicateShow}
       onAddMerch={viewingPast ? management.addMerch : undefined}
       compact={isCompact}

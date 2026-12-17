@@ -21,9 +21,8 @@ import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
-import { fetchShowRsvps } from '@/lib/show-client'
+import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
-import { afterRsvp, type MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
 
 type LoadedShow = Show & { rsvps: RSVPSummary }
@@ -65,10 +64,10 @@ export function ShowDetail({ showId }: { showId: string }) {
   const patchShow = (change: (show: LoadedShow) => LoadedShow) =>
     setState(current => current.phase === 'ready' ? { phase: 'ready', show: change(current.show) } : current)
 
-  const refreshAttendance = async () => {
-    const rsvps = await fetchShowRsvps(showId)
-    if (rsvps) patchShow(show => ({ ...show, rsvps }))
-  }
+  const updates = showUpdates<LoadedShow>({
+    patchShow: (_showId, change) => patchShow(change),
+    storeAttendance: (_showId, rsvps) => patchShow(show => ({ ...show, rsvps })),
+  })
 
   if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
@@ -101,8 +100,8 @@ export function ShowDetail({ showId }: { showId: string }) {
           onEdit={management.editShow}
           onDelete={() => management.requestDelete(show)}
           onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
-          onRSVPUpdate={async (status) => { patchShow(current => afterRsvp(current, status ?? null)); await refreshAttendance() }}
-          onTicketUpdate={async (myTicket: MyTicket) => { patchShow(current => ({ ...current, myTicket })); await refreshAttendance() }}
+          onRSVPUpdate={(status) => updates.updateRsvp(show.id, status)}
+          onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
           onDuplicate={(duplicate) => {
             showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
             router.push(showPath(duplicate))
