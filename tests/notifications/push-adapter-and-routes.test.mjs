@@ -103,6 +103,21 @@ test('each answer of a push service is classified: gone, retry with its wait, ou
   assert.deepEqual(await answer(Object.assign(new Error('ECONNRESET'), { code: 'ECONNRESET' })), { status: 'retry', code: 'network' })
 })
 
+test('a redirect from a push service is never followed: the library does not, and the adapter treats it as a permanent refusal', async () => {
+  const sender = push.createWebPushSender({ publicKey: PUBLIC_KEY, privateKey: PRIVATE_KEY, subject: 'mailto:operator@example.test' })
+  for (const statusCode of [301, 302, 307, 308]) {
+    reset(); tap.pushAnswer = { statusCode, headers: { location: 'https://169.254.169.254/latest/meta-data' } }
+    assert.deepEqual(await sender.send(target, message), { status: 'failed', code: `http_${statusCode}` })
+    assert.equal(tap.push.length, 1, 'one request only: the Location header is never requested')
+  }
+  // The real library: no redirect handling and no proxy or agent option is passed by the adapter.
+  const { readFileSync } = await import('node:fs')
+  const library = readFileSync(new URL('../../node_modules/web-push/src/web-push-lib.js', import.meta.url), 'utf8')
+  assert.doesNotMatch(library, /redirect|[\s.]location\b/i)
+  const options = tap.push[0][2]
+  assert.equal('agent' in options || 'proxy' in options, false)
+})
+
 test('the adapter never calls an address outside the known push services, even if the database held one', async () => {
   reset()
   const sender = push.createWebPushSender({ publicKey: PUBLIC_KEY, privateKey: PRIVATE_KEY, subject: 'mailto:operator@example.test' })

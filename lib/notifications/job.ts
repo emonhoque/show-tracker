@@ -44,7 +44,7 @@ export async function runNotificationJob(store: NotificationStore, sender: PushS
     }
   }
 
-  await step('changes', async () => { const r = await processShowChanges(store, now); return { events: r.events, shows: r.shows, notified: r.notified } })
+  await step('changes', async () => { const r = await processShowChanges(store, now); return { events: r.events, shows: r.shows, notified: r.notified, stale: r.stale } })
   await step('reminders', async () => { const r = await generateShowReminders(store, now); return { candidates: r.candidates, created: r.created } })
   await step('plan', async () => { const r = await planDeliveries(store, now, 200, sender !== null); return { notifications: r.notifications, deliveries: r.deliveries, held: r.held } })
   if (sender) await step('send', async () => { const r = await sendDue(store, sender, { deadline }); return { claimed: r.claimed, sent: r.sent, retried: r.retried, gone: r.gone, failed: r.failed } })
