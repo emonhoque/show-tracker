@@ -22,10 +22,11 @@ import { ShowExpenses } from '@/components/ShowExpenses'
 import { ShowPresales } from '@/components/ShowPresales'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
+import { canEditGuests } from '@/lib/show-guests'
 import { festivalCompanionPath, offersCompanionLink, showCompanionPath } from '@/lib/companion/navigation'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
-import { showUpdates } from '@/lib/show-client'
+import { saveMyGuests, showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
 import type { RSVPSummary, Show } from '@/lib/types'
 
@@ -106,6 +107,14 @@ export function ShowDetail({ showId }: { showId: string }) {
           onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
           onRSVPUpdate={(status) => updates.updateRsvp(show.id, status)}
           onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
+          guests={canEditGuests(show.date_time) ? {
+            count: show.myGuests ?? 0,
+            onChange: async (count) => {
+              const saved = await saveMyGuests(show.id, count)
+              patchShow(current => ({ ...current, myGuests: saved }))
+              await updates.refreshAttendance(show.id)
+            },
+          } : undefined}
           onDuplicate={(duplicate) => {
             showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
             router.push(showPath(duplicate))

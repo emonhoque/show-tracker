@@ -3,6 +3,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { TicketIndicator } from '@/components/TicketIndicator'
 import type { MemberIdentity as Member } from '@/lib/types'
 import { memberPath } from '@/lib/entities'
+import { guestMark, guestsText } from '@/lib/show-guests'
 
 /**
  * A member's avatar and name. With `link`, a member account opens its community profile (Phase 6A); unclaimed
@@ -23,6 +24,10 @@ export function MemberIdentity({ member, size = 'detailed', showTicket = false, 
         ? <Link href={memberPath({ userId: member.userId, username: member.username })} className="member-identity-link min-w-0 [overflow-wrap:anywhere]">{member.displayName}</Link>
         : <span className="min-w-0 [overflow-wrap:anywhere]">{member.displayName}</span>}
       {showTicket && member.ticketStatus && <TicketIndicator status={member.ticketStatus} />}
+      {member.guests ? (
+        // A guest count (FT-0315): a number only, never a person.
+        <span className="member-guests"><span aria-hidden="true">{guestMark(member.guests)}</span><span className="sr-only">, bringing {guestsText(member.guests)}</span></span>
+      ) : null}
     </span>
   )
 }

@@ -1,6 +1,7 @@
 import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { summarizeRsvps } from '@/lib/rsvp-display'
+import { readShowGuests } from '@/lib/show-guests.server'
 import { SERIES_EMBED } from '@/lib/series'
 import {
   idChunks, logStatisticsError, readAll, readAttendanceMembers, readAttendanceReviewShows, readShowRsvps, rsvpsByShow,
@@ -34,15 +35,17 @@ export async function shapeShows(supabase: SupabaseClient, rows: Row[], viewerId
   const now = new Date()
   const eligible = rows.filter((show) => isAttended(show.date_time,
     byShow.get(show.id)?.find((rsvp) => rsvp.user_id === viewerId)?.status ?? null, now))
-  const [profiles, reviewShows, slugs] = await Promise.all([
+  const [profiles, reviewShows, slugs, guests] = await Promise.all([
     readAttendanceMembers(supabase, rsvps),
     readAttendanceReviewShows(supabase, eligible.map((show) => show.id)),
     readLinkSlugs(supabase, rows),
+    readShowGuests(supabase, rows.map((show) => show.id)),
   ])
   return rows.map(({ show_ticket_status, show_ticket_private, ...show }) => ({
     ...show,
     ...withLinkSlugs(show, slugs),
-    ...summarizeRsvps(byShow.get(show.id) ?? [], profiles, viewerId, ticketStatusByMember(show_ticket_status)),
+    ...summarizeRsvps(byShow.get(show.id) ?? [], profiles, viewerId, ticketStatusByMember(show_ticket_status), guests.get(show.id)),
+    ...(guests.get(show.id)?.get(viewerId) ? { myGuests: guests.get(show.id)!.get(viewerId) } : {}),
     myTicket: myTicketFrom(show_ticket_status, show_ticket_private, viewerId),
     ...(reviewShows.has(show.id) ? { artistsSeenReview: true } : {}),
   })) as unknown as ShowWithMemberData[]

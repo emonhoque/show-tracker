@@ -307,6 +307,10 @@ export function seedSql() {
     as(u, list.map(([key, artist]) => `insert into public.companion_set_picks (user_id, item_id) values (${q(U[u])}, ${pick(key, artist)});`).join('\n'))
   }
 
+  // Guest attendance (FT-0315): a few Going members bring guests, through the member's own function like the app. Counts only.
+  const GUESTS = { jordan: [['u01', 1]], maya: [['u09', 2]], omar: [['u09', 1]], priya: [['u10', 3]] }
+  for (const [u, list] of Object.entries(GUESTS)) as(u, list.map(([key, count]) => `select public.set_my_guests(${S[key]}, ${count});`).join('\n'))
+
   // Followed artists (release radar) for most members.
   const follows = { avery: Object.keys(ARTISTS), jordan: ['aurora', 'night', 'kestrel', 'lumen', 'ferry', 'coral', 'neon', 'glass'], priya: ['mira', 'hollow', 'saltwater', 'juniper'], sam: ['static', 'quiet', 'paper'] }
   for (const [u, list] of Object.entries(follows)) for (const a of list) {
