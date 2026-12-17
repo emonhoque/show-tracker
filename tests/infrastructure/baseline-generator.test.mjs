@@ -1,0 +1,180 @@
+// The baseline generator (DR-150 stage 1; scripts/lib/baseline-generator.mjs, supabase/diagnostics/baseline-catalog.sql). The proof is the round
+// trip: the database that holds the current revision plus its incrementals is read into a catalog, the three files of a next revision are
+// generated from it, and those files install a database whose catalog is the same one. PGlite stands in for PostgreSQL here; the files that
+// are committed at a checkpoint are generated from a PostgreSQL 17 target (supabase/README.md), and the same round trip is repeated there.
+// Nothing is written to supabase/ or kept: the files exist in memory and in a temporary database only.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { GeneratorError, authoredChecksOf, extensionsOf, initializationOf, renderBaseline, revisionVersions } from '../../scripts/lib/baseline-generator.mjs'
+import { baselinesOf, loadLineages, newestBaseline, verifyArchive } from '../../scripts/lib/migration-lineage.mjs'
+import { ACTIVE_DIR } from '../helpers/database/migration-source.mjs'
+import { buildV2Target, emptyPlatform } from '../helpers/database/v2-target.mjs'
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
+const CATALOG_SQL = readFileSync(join(ROOT, 'supabase/diagnostics/baseline-catalog.sql'), 'utf8')
+const lineages = loadLineages()
+const [previousLineage, previous] = newestBaseline(lineages)
+const schemaText = readFileSync(join(ACTIVE_DIR, previous.files[0]), 'utf8')
+const initialization = initializationOf(schemaText)
+const authoredChecks = authoredChecksOf(readdirSync(ACTIVE_DIR).filter((f) => f.endsWith('.sql')).sort().map((f) => readFileSync(join(ACTIVE_DIR, f), 'utf8')))
+const OPTIONS = { revision: 'r9', version: '20270301100000', previousRevision: 'r1', previousLineage, initialization, extensions: extensionsOf(schemaText), authoredChecks }
+
+// The catalog query empties search_path for its session (as psql would for one run); the test session gets its own back.
+const catalogOf = async (db) => { const [, result] = await db.exec(CATALOG_SQL); await db.exec('reset search_path'); return result.rows[0].catalog }
+const generate = (catalog, options = OPTIONS) => renderBaseline(catalog, options)
+
+// One round trip, shared by the tests below.
+const source = await buildV2Target()
+const sourceCatalog = await catalogOf(source)
+const generated = generate(sourceCatalog)
+const installed = await emptyPlatform('hosted')
+for (const f of generated.files) await installed.exec(f.text)
+const installedCatalog = await catalogOf(installed)
+
+/** What a database holds that a baseline can express, with the differences that are intentional or irrelevant removed. */
+const INVENTORY = `
+  select 'constraint' k, conrelid::regclass::text || '.' || conname || ':' || replace(pg_get_constraintdef(oid), ' NOT VALID', '') x from pg_constraint where contype not in ('n', 't') and connamespace in ('public'::regnamespace, 'private'::regnamespace)
+  union all select 'index', schemaname || '.' || indexname || ':' || indexdef from pg_indexes where schemaname in ('public', 'private')
+  union all select 'function', p.oid::regprocedure::text || ':' || p.prosecdef::text || ':' || p.provolatile::text || ':' || coalesce(p.proconfig::text, '') || ':' || md5(pg_get_functiondef(p.oid)) || ':' || coalesce(obj_description(p.oid, 'pg_proc'), '')
+    from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+  union all select 'function_acl', p.oid::regprocedure::text || ':' || coalesce((select string_agg(coalesce(a.grantee::regrole::text, 'public') || a.privilege_type, ',' order by a.grantee, a.privilege_type) from aclexplode(p.proacl) a), 'DEFAULT')
+    from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+  union all select 'relation', relnamespace::regnamespace::text || '.' || relname || ':' || relkind::text || ':' || relrowsecurity::text || ':' || relforcerowsecurity::text || ':' || coalesce(reloptions::text, '') || ':' || coalesce(obj_description(oid, 'pg_class'), '')
+    from pg_class where relnamespace in ('public'::regnamespace, 'private'::regnamespace) and relkind in ('r', 'v', 'm', 'S', 'p')
+  union all select 'relation_acl', c.relnamespace::regnamespace::text || '.' || c.relname || ':' || coalesce((select string_agg(coalesce(a.grantee::regrole::text, 'public') || a.privilege_type, ',' order by a.grantee, a.privilege_type) from aclexplode(c.relacl) a where a.grantee <> c.relowner), '')
+    from pg_class c where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind in ('r', 'S')
+  union all select 'column', c.relname || '.' || a.attname || ':' || format_type(a.atttypid, a.atttypmod) || ':' || a.attnotnull::text || ':' || coalesce(pg_get_expr(d.adbin, d.adrelid), '') || ':' || a.attidentity::text || ':' || coalesce(col_description(c.oid, a.attnum), '')
+    from pg_attribute a join pg_class c on c.oid = a.attrelid left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+    where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
+  union all select 'column_acl', c.relname || '.' || a.attname || ':' || (select string_agg(coalesce(x.grantee::regrole::text, 'public') || x.privilege_type, ',' order by x.grantee, x.privilege_type) from aclexplode(a.attacl) x where x.grantee <> c.relowner)
+    from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and a.attnum > 0 and not a.attisdropped and a.attacl is not null
+  union all select 'policy', schemaname || '.' || tablename || '.' || policyname || ':' || cmd || ':' || roles::text || ':' || coalesce(qual, '') || ':' || coalesce(with_check, '') from pg_policies where schemaname in ('public', 'private')
+  union all select 'trigger', tgrelid::regclass::text || '.' || tgname || ':' || pg_get_triggerdef(oid) || ':' || tgenabled::text from pg_trigger where not tgisinternal
+  union all select 'type', n.nspname || '.' || t.typname || ':' || (select string_agg(e.enumlabel, ',' order by e.enumsortorder) from pg_enum e where e.enumtypid = t.oid) from pg_type t join pg_namespace n on n.oid = t.typnamespace where t.typtype = 'e' and n.nspname in ('public', 'private')
+  union all select 'sequence', sequencename || ':' || increment_by::text || ':' || start_value::text from pg_sequences where schemaname in ('public', 'private')
+  union all select 'schema_acl', 'private:' || (select string_agg(coalesce(a.grantee::regrole::text, 'public') || a.privilege_type, ',' order by a.grantee, a.privilege_type) from aclexplode(n.nspacl) a where a.grantee <> n.nspowner) from pg_namespace n where n.nspname = 'private'
+  union all select 'seed', 'registration_policy:' || mode || ':' || revision::text from private.registration_policy
+  union all select 'seed', 'badge_input_epoch:' || singleton::text || ':' || epoch::text from private.badge_input_epoch
+  union all select 'seed', 'apple_music_release_matching:' || id::text || ':' || enabled::text from private.apple_music_release_matching`
+const inventory = async (db) => new Set((await db.query(INVENTORY)).rows.map((r) => `${r.k}|${r.x}`))
+
+test('the generated revision installs a database with the same application schema, privileges, policies, functions and initialization rows', async () => {
+  const a = await inventory(source), b = await inventory(installed)
+  assert.deepEqual([...a].filter((x) => !b.has(x)), [], 'in the source only')
+  assert.deepEqual([...b].filter((x) => !a.has(x)), [], 'in the generated installation only')
+  assert.ok(a.size > 1000, `the inventory is not trivially small (${a.size})`)
+})
+
+test('the catalog of the generated installation is the catalog it was generated from (a fixed point), so a revision can be folded again', () => {
+  const shape = (c) => JSON.parse(JSON.stringify(c, (key, value) => (key === 'validated' || key === 'unsupported' ? undefined : value)))
+  assert.deepEqual(shape(installedCatalog), shape(sourceCatalog))
+  const again = generate(installedCatalog)
+  assert.deepEqual(again.files.map((f) => f.text), generated.files.map((f) => f.text), 'generating from the installation reproduces the files byte for byte')
+})
+
+test('three files, named by revision and version, each one transaction with LF endings, in the form revision r1 has', () => {
+  assert.deepEqual(generated.files.map((f) => f.name), ['20270301100000_baseline_r9_schema.sql', '20270301100100_baseline_r9_logic.sql', '20270301100200_baseline_r9_security.sql'])
+  for (const f of generated.files) {
+    assert.ok(!f.text.includes('\r'), f.name)
+    assert.match(f.text, /^begin;$/m, f.name)
+    assert.match(f.text.trimEnd(), /\ncommit;$/, f.name)
+    assert.ok(!/create or replace/i.test(f.text.replace(/^--.*$/gm, '')), `${f.name} creates, never replaces`)
+  }
+  assert.match(generated.files[0].text, /This database already holds the Show Tracker schema/, 'file 1 refuses a database that is not empty')
+  assert.match(generated.files[1].text, /The baseline functions are already installed/, 'file 2 refuses a repeat')
+  assert.deepEqual(generated.files[0].text.split('\n').filter((l) => /^insert into /i.test(l)), initialization, 'exactly the previous revision\'s initialization rows')
+  assert.deepEqual(revisionVersions('20271231235900'), ['20271231235900', '20280101000000', '20280101000100'], 'one and two minutes later, across a year end')
+})
+
+test('every function body in the files is the database\'s own text, byte for byte', () => {
+  const logic = generated.files[1].text + generated.files[0].text
+  for (const f of sourceCatalog.functions) {
+    const body = f.definition.slice(f.definition.indexOf('$function$'))
+    assert.ok(logic.includes(body.trimEnd()), `${f.schema}.${f.name}`)
+  }
+})
+
+test('a second installation attempt is refused by each file and leaves the database as it was', async () => {
+  for (const f of generated.files.slice(0, 2)) { await assert.rejects(installed.exec(f.text), /already holds|already installed/); await installed.exec('rollback') }
+  assert.equal((await inventory(installed)).size, (await inventory(source)).size)
+})
+
+test('the files install one at a time on a database with the hosted default privileges, and stop where a file is refused', async () => {
+  const partial = await emptyPlatform('global')
+  await partial.exec(generated.files[0].text)
+  const acl = (await partial.query(`select count(*)::int c from information_schema.role_table_grants where grantee in ('anon', 'authenticated', 'service_role', 'PUBLIC') and table_schema in ('public', 'private')`)).rows[0].c
+  assert.equal(acl, 0, 'after file 1 no API role holds any privilege on any table')
+  await partial.exec(generated.files[1].text); await partial.exec(generated.files[2].text)
+  assert.deepEqual([...await inventory(partial)].filter((x) => x.startsWith('relation_acl|') || x.startsWith('function_acl|')).sort(), [...await inventory(source)].filter((x) => x.startsWith('relation_acl|') || x.startsWith('function_acl|')).sort(), 'the hostile defaults leave no extra privilege behind')
+})
+
+test('what the generator cannot write is refused with every reason, never left out', () => {
+  const edit = (change) => { const c = structuredClone(sourceCatalog); change(c); return c }
+  const refusal = (catalog, options = OPTIONS) => { try { generate(catalog, options) } catch (e) { assert.ok(e instanceof GeneratorError); return e.reasons.join('\n') } return '' }
+  assert.match(refusal(edit((c) => { c.unsupported.push('type public.d') })), /unsupported object: type public\.d/)
+  assert.match(refusal(edit((c) => { c.relations[0].kind = 'v' })), /relation of kind v/)
+  assert.match(refusal(edit((c) => { c.functions[0].acl = null })), /default privileges/)
+  assert.match(refusal(edit((c) => { c.functions[0].acl.push({ grantee: 'anon', privilege: 'EXECUTE', grantor: 'postgres', grantable: true }) })), /grant option/)
+  assert.match(refusal(edit((c) => { c.relations.find((r) => r.kind === 'r').columns[0].generated = 's' })), /generated column/)
+  assert.match(refusal(edit((c) => { c.relations.find((r) => r.name === 'registration_policy').rows = 2 })), /registration_policy holds 2 rows/)
+  assert.match(refusal(edit((c) => { c.relations.push({ ...c.relations.find((r) => r.kind === 'S'), name: 'stray_seq' }) })), /sequence that no identity column owns/)
+  assert.match(refusal(sourceCatalog, { ...OPTIONS, initialization: [...initialization, 'insert into public.profiles (id) values (1);'] }), /initialization statement writes public\.profiles|profiles holds 0 rows/)
+  assert.match(refusal(sourceCatalog, { ...OPTIONS, revision: 'two' }), /not r<number>/)
+  assert.match(refusal(sourceCatalog, { ...OPTIONS, version: '2027' }), /not 14 digits/)
+})
+
+test('the repository declares exactly the revision this test generates its successor from', () => {
+  assert.equal(baselinesOf(lineages).at(-1)[0], previousLineage)
+  assert.equal(initialization.length, 3)
+})
+
+// The command, run on a catalog file and on the repository's own migrations; it writes only into the new directory it is given.
+const hasFiles = (path) => { try { return readdirSync(path).length > 0 } catch { return false } }
+const run = (...args) => spawnSync(process.execPath, [join(ROOT, 'scripts/generate-baseline.mjs'), ...args], { encoding: 'utf8' })
+
+test('generate: writes the files of the next revision into a new directory, and refuses a used directory, a hosted target and no source', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'st-generate-'))
+  try {
+    const catalog = join(dir, 'catalog.json')
+    writeFileSync(catalog, JSON.stringify(sourceCatalog))
+    const out = join(dir, 'revision')
+    const done = run('generate', '--from', ACTIVE_DIR, '--version', '20270301100000', '--catalog', catalog, '--out', out)
+    assert.equal(done.status, 0, done.stderr)
+    const expected = generate(sourceCatalog, { ...OPTIONS, revision: 'r2' })
+    assert.deepEqual(readdirSync(out), expected.files.map((f) => f.name))
+    for (const f of expected.files) assert.equal(readFileSync(join(out, f.name), 'utf8'), f.text)
+    assert.deepEqual(JSON.parse(done.stdout).files.map((f) => f.name), expected.files.map((f) => f.name))
+    assert.equal(run('generate', '--from', ACTIVE_DIR, '--version', '20270301100000', '--catalog', catalog, '--out', out).status, 1, 'a directory that already holds files is refused')
+    assert.equal(run('generate', '--from', ACTIVE_DIR, '--version', '20270301100000', '--target', 'docker:supabase_db_production', '--out', join(dir, 'x')).status, 2, 'a container that is not a local scratch one is refused')
+    assert.equal(run('generate', '--from', ACTIVE_DIR, '--version', '20270301100000', '--target', 'postgresql://example.invalid/postgres', '--out', join(dir, 'y')).status, 2, 'a connection string is refused')
+    assert.equal(run('generate', '--from', ACTIVE_DIR, '--version', '20270301100000', '--out', join(dir, 'z')).status, 2, 'neither a catalog nor a target')
+    const stale = join(dir, 'stale.json')
+    writeFileSync(stale, JSON.stringify({ ...sourceCatalog, unsupported: ['type public.d'] }))
+    const refused = run('generate', '--from', ACTIVE_DIR, '--version', '20270301100000', '--catalog', stale, '--out', join(dir, 'w'))
+    assert.equal(refused.status, 1)
+    assert.match(refused.stderr, /unsupported object: type public\.d/)
+    assert.equal(hasFiles(join(dir, 'w')), false, 'a refused generation leaves no output behind')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+test('archive: the superseded revision and every incremental after it are copied unchanged with records that verify', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'st-archive-'))
+  try {
+    const out = join(dir, previousLineage)
+    const done = run('archive', '--lineage', previousLineage, '--from', ACTIVE_DIR, '--out', out)
+    assert.equal(done.status, 0, done.stderr)
+    const { folded } = JSON.parse(done.stdout)
+    const incrementals = readdirSync(ACTIVE_DIR).filter((f) => f.slice(0, 14) > previous.versions.at(-1))
+    assert.deepEqual(folded.files, incrementals)
+    assert.deepEqual(folded.versions, incrementals.map((f) => f.slice(0, 14)))
+    assert.deepEqual(verifyArchive(out, previousLineage, [...previous.files, ...folded.files]), [])
+    for (const f of [...previous.files, ...folded.files]) assert.equal(readFileSync(join(out, f), 'utf8'), readFileSync(join(ACTIVE_DIR, f), 'utf8'), `${f} is copied unchanged`)
+    assert.match(readFileSync(join(out, 'TRACEABILITY.md'), 'utf8'), /folded incremental/)
+    assert.equal(run('archive', '--lineage', previousLineage, '--from', ACTIVE_DIR, '--out', out).status, 1, 'an archive directory is never overwritten')
+    assert.equal(run('archive', '--lineage', 'chain-001', '--from', ACTIVE_DIR, '--out', join(dir, 'c')).status, 2, 'only a baseline lineage is archived this way')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
