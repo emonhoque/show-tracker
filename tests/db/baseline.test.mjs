@@ -40,6 +40,7 @@ import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/memb
 import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { historicalAssociationChecks } from './features/historical-association-database.mjs'
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
+import { identityInvitationTokenChecks, identityInvitationTokenUpgradeChecks } from './features/identity-invitation-token-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -2672,6 +2673,19 @@ await consolidation.exec(STUBS)
 for (const file of files) await consolidation.exec(readFileSync(join(dir, file), 'utf8'))
 await accountConsolidationChecks(consolidation, ok)
 await consolidation.close()
+
+console.log('No invitation token in Auth identity records (MIG-066)')
+const IDENTITY_TOKEN = '20261217100000_identity_invitation_token_scrub.sql'
+const tokenFresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await tokenFresh.exec(STUBS)
+for (const file of files) await tokenFresh.exec(readFileSync(join(dir, file), 'utf8'))
+await identityInvitationTokenChecks(tokenFresh, ok)
+await tokenFresh.close()
+const tokenUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await tokenUpgrade.exec(STUBS)
+for (const file of files.filter((name) => name < IDENTITY_TOKEN)) await tokenUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
+await identityInvitationTokenUpgradeChecks(tokenUpgrade, ok, () => tokenUpgrade.exec(readFileSync(join(dir, IDENTITY_TOKEN), 'utf8')))
+await tokenUpgrade.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
