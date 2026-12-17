@@ -525,13 +525,9 @@
 .member-guests { flex: none; font-size: 0.75rem; font-weight: 700; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .show-attendance-guests { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 
-/* "Bringing any guests?" (FT-0315): the ticket question's box, with the stepper and the checkmark on one row. */
-.show-guest-question .show-ticket-question-actions { align-items: center; gap: 4px; }
-/* One connected control (minus, count, plus), with the filled checkmark apart from it as the one action that saves. */
-.show-guest-stepper { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--background); }
-.show-guest-stepper .show-guests-step { border-radius: var(--radius-control); }
-/* The number alone (the question says "guests"), in a fixed width so the row never moves; the row fits one line from 320px. */
+/* "Bringing any guests?" (FT-0315) is the ticket question's own box and buttons. Its counter is the member's stepper, the number alone (the
+   question says "guests"), in a fixed width so the row never moves; Dismiss shares the line when it fits and otherwise spans the row. */
+.show-guest-counter { align-items: center; }
+.show-guest-counter .show-guests-stepper { gap: 6px; }
 .show-guest-question .show-guests-count { min-width: 2.5rem; font-size: 1rem; }
-.show-guest-question .show-guests-confirm { margin-inline-start: 4px; }
-/* Dismiss shares the counter's line when it fits and fills the leftover space; when it wraps it spans the whole row. */
-.show-guest-dismiss { flex: 1 1 auto; padding-inline: 8px; }
+.show-guest-dismiss { flex: 1 1 auto; }
