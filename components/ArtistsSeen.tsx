@@ -145,6 +145,8 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
   const [removals, setRemovals] = useState<BadgeReview | null>(null)
   const [discarding, setDiscarding] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  /** What "Try again" repeats: the action that just failed, never another one. */
+  const retry = useRef<() => void>(() => {})
   const busy = useRef(false)
   const saveButton = useRef<HTMLButtonElement>(null)
 
@@ -223,6 +225,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
   /** `acknowledged` null: ask first what would be removed. */
   const save = async (acknowledged: BadgeReview | null) => {
     if (!sheet || !draft || busy.current) return
+    retry.current = () => void save(null)
     busy.current = true
     setSaving(true)
     setProblem(null)
@@ -243,12 +246,18 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
         confirmation: accepted.confirmation,
         ...(review ? { review: 'confirmed' } : {}),
       })
-      if (!response.ok) return handleRefusal(response.status, await response.json().catch(() => ({})))
+      const saved = await response.json().catch(() => ({})) as Partial<BadgeReview> & { error?: string; reason?: string; review?: string }
+      if (!response.ok) return handleRefusal(response.status, saved)
       setRemovals(null)
       onReview({ revision: sheet.lineupRevision, needed: false })
-      showToast({ title: review ? 'Thanks, your attendance is saved' : 'Attendance saved', type: 'success', duration: 3000 })
+      // The sets are saved either way. If the review itself could not be recorded the prompt stays, and the member is told so.
+      const recorded = !review || saved.review === 'confirmed'
+      showToast({
+        title: !review ? 'Attendance saved' : recorded ? 'Thanks, your attendance is saved' : 'Saved, but the review could not be marked done',
+        type: recorded ? 'success' : 'info', duration: 3000,
+      })
       onSaved?.()
-      review?.onDone('confirmed')
+      if (review && recorded) review.onDone('confirmed')
       onClose()
     } catch {
       handleRefusal(0, {})
@@ -261,6 +270,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
   /** "Not now": only stops the prompt. The selection and the RSVP stay as they are. */
   const dismiss = async () => {
     if (!review || busy.current) return
+    retry.current = () => void dismiss()
     busy.current = true
     setSaving(true)
     try {
@@ -281,6 +291,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
   /** "I wasn't there": the member's own Going RSVP is removed, the same as from the show page. */
   const notThere = async () => {
     if (!review || busy.current) return
+    retry.current = () => void notThere()
     busy.current = true
     setSaving(true)
     try {
@@ -422,7 +433,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, re
             {problem?.kind === 'failed' && (
               <Alert tone="danger">
                 <p>{problem.message}</p>
-                <Button type="button" variant="outline" size="sm" className="mt-2" disabled={!dirty || saving} onClick={() => void save(null)}>Try again</Button>
+                <Button type="button" variant="outline" size="sm" className="mt-2" disabled={saving || (!review && !dirty)} onClick={() => retry.current()}>Try again</Button>
               </Alert>
             )}
             {review ? (

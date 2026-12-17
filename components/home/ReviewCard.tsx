@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ClipboardCheck } from 'lucide-react'
 import { ShowReviewDialog, type AttendanceRequest } from '@/components/ArtistsSeen'
 import { Button } from '@/components/ui/button'
@@ -23,6 +23,16 @@ export function ReviewCard({ prompts, request = overNetwork }: { prompts: Review
   const [reviewing, setReviewing] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const refocus = useRef(false)
+
+  // After a review finished in the dialog, focus goes back to the page once the dialog has closed: while it is open it traps focus,
+  // and the button that opened it is gone with the show.
+  useEffect(() => {
+    if (reviewing !== null || !refocus.current) return
+    refocus.current = false
+    const timer = setTimeout(() => document.getElementById('main-content')?.focus({ preventScroll: true }), 50)
+    return () => clearTimeout(timer)
+  }, [reviewing])
 
   const prompt = prompts.map((candidate) => ({ ...candidate, shows: candidate.shows.filter((show) => !done.has(show.id)) })).find((candidate) => candidate.shows.length > 0)
   if (!prompt) return null
@@ -33,8 +43,9 @@ export function ReviewCard({ prompts, request = overNetwork }: { prompts: Review
       for (const id of ids) next.add(id)
       return next
     })
-    // The card may disappear under the pointer or focus: hand focus back to the page.
-    document.getElementById('main-content')?.focus({ preventScroll: true })
+    // The card may disappear under the pointer or focus: hand focus back to the page (after the dialog, if one is open).
+    if (reviewing !== null) refocus.current = true
+    else document.getElementById('main-content')?.focus({ preventScroll: true })
   }
 
   const hideAll = async () => {
@@ -70,7 +81,7 @@ export function ReviewCard({ prompts, request = overNetwork }: { prompts: Review
               <span className="review-card-name">{show.title || 'Your show'}</span>
               <span className="review-card-date">{formatFullDate(showDay(show.date_time))}</span>
             </span>
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setReviewing(show.id)}>Review</Button>
+            <Button type="button" variant="outline" size="sm" disabled={busy} aria-label={`Review ${show.title || 'your show'}, ${formatFullDate(showDay(show.date_time))}`} onClick={() => setReviewing(show.id)}>Review</Button>
           </li>
         ))}
       </ul>

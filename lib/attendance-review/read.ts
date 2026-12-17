@@ -58,7 +58,7 @@ export async function fetchReviewPrompts(db: SupabaseClient, userId: string, now
   if (festivals.length) {
     const all = await db.from('shows').select('id, title, date_time, series:show_series(id, type)').in('series_id', festivals)
       .gte('date_time', new Date(now.getTime() - (REVIEW_CARD_DAYS + 12) * DAY).toISOString())
-      .lt('date_time', new Date(now.getTime() + 10 * DAY).toISOString()).limit(200)
+      .lt('date_time', new Date(now.getTime() + 30 * DAY).toISOString()).limit(200)
     if (all.error) throw new Error(all.error.message)
     dayRows = (all.data ?? []) as unknown as Row[]
   }

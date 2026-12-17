@@ -110,7 +110,8 @@ export function reviewPrompts(
       if (new Date(window.closesAt) > now) continue
       const open = mine.filter((day) => !reviewed.has(day.id))
       if (open.length === 0) continue
-      prompts.push({ ...promptOf(userId, open, [window], true), dedupeKey: `attendance-review:${userId}:${mine[0].id}` })
+      // Keyed on the edition's first day, so the key does not change when the member's Going days or reviews do.
+      prompts.push({ ...promptOf(userId, open, [window], true), dedupeKey: `attendance-review:${userId}:${edition[0].id}` })
     }
   }
   return prompts.sort((a, b) => a.window.closesAt.localeCompare(b.window.closesAt))
