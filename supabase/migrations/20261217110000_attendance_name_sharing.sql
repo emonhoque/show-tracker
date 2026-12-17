@@ -12,10 +12,12 @@
 --    longer active are in neither. It is evaluated whenever it is read, so a changed preference applies at once. A show with
 --    nobody Going has no row. It runs with its owner's rights (it is NOT security_invoker) because member_preferences is
 --    owner-only and the Discord bot service reads it as service_role: the only grant is SELECT to service_role, nothing to
---    anon, authenticated or PUBLIC. A filter on show_id reaches the RSVP index (rsvps_show_id_user_id_key).
--- 4. public.show_attendee_names(uuid): what members' own sessions call (show images). It reads shared_names of that view, so
---    the two cannot disagree. SECURITY DEFINER for the same reason; it checks private.is_member() inside, has a fixed
---    search_path, takes one show id and returns only display names (no identifier, no choice).
+--    anon, authenticated or PUBLIC. A filter on show_id reaches the show's RSVP rows (idx_rsvps_show_status).
+-- 4. public.show_attendee_summary(uuid): what members' own sessions call (show images): the same two figures for one show,
+--    always one row (0 and an empty list when nobody is Going). It reads the view, so the two cannot disagree. SECURITY
+--    DEFINER for the same reason; it checks private.is_member() inside, has a fixed search_path and takes one show id. It
+--    returns the bare count and the shared display names: no identifier and no choice, so a caller learns how many Going
+--    members keep their name out (going_count minus the names), never which.
 --
 -- Every object is revoked from PUBLIC and the API roles before its minimal grant (DATABASE §2, DEC-081).
 --
@@ -70,13 +72,17 @@ select r.show_id,
  -- Going is the single definition of attendance (DEC-117): for a past show it is who went.
  where r.status = 'going'
    and r.user_id is not null
-   and private.account_is_active(r.user_id)
+   -- The activity test of private.account_is_active(), written out: a function called by a view is checked against whoever
+   -- reads the view, and the bot's role must not be given that function. Keep the two in step (tested).
+   and not exists (select 1 from auth.users u where u.id = r.user_id and u.banned_until > statement_timestamp())
+   and not exists (select 1 from private.account_consolidations c
+                    where c.secondary_sha256 = encode(sha256(convert_to(r.user_id::text, 'UTF8')), 'hex'))
  group by r.show_id;
 comment on view public.show_attendance_public_summary is
   'Going members per show, for the Discord bot service: going_count counts every active Going member anonymously; shared_names lists display names in RSVP order without members who opted out (member_preferences.share_attendance_names). Evaluated at read time. Owner-rights view (member_preferences is owner-only): service_role select only.';
 
-create function public.show_attendee_names(p_show_id uuid)
-returns table (display_name text)
+create function public.show_attendee_summary(p_show_id uuid)
+returns table (going_count integer, shared_names text[])
 language plpgsql
 stable
 security definer
@@ -87,24 +93,22 @@ begin
     raise exception 'Only members can read who is going' using errcode = '42501';
   end if;
   return query
-  select t.name
+  select coalesce(max(s.going_count), 0), coalesce(max(s.shared_names), '{}'::text[])
     from public.show_attendance_public_summary s
-    cross join lateral unnest(s.shared_names) with ordinality as t(name, position)
-   where s.show_id = p_show_id
-   order by t.position;
+   where s.show_id = p_show_id;
 end;
 $$;
-comment on function public.show_attendee_names(p_show_id uuid) is
-  'Display names of the members going to (or who went to) a show, in RSVP order, without anyone who opted out of name sharing: the shared_names of public.show_attendance_public_summary. SECURITY DEFINER: member_preferences is owner-only. Members only; returns names and nothing else.';
+comment on function public.show_attendee_summary(p_show_id uuid) is
+  'For one show: how many active members are Going (opt-outs counted anonymously) and the display names of those who share their name, in RSVP order: the row of public.show_attendance_public_summary, or 0 and an empty list. SECURITY DEFINER: member_preferences is owner-only. Members only.';
 
 revoke all on table public.show_attendance_public_summary from public, anon, authenticated, service_role;
 grant select on table public.show_attendance_public_summary to service_role;
 
 revoke all on function public.set_my_attendance_name_sharing(p_share boolean),
-  public.show_attendee_names(p_show_id uuid)
+  public.show_attendee_summary(p_show_id uuid)
   from public, anon, authenticated, service_role;
 grant execute on function public.set_my_attendance_name_sharing(p_share boolean),
-  public.show_attendee_names(p_show_id uuid)
+  public.show_attendee_summary(p_show_id uuid)
   to authenticated;
 
 commit;

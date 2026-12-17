@@ -20,18 +20,24 @@ const { selectAttendeeNames, firstName, ATTENDEE_NAME_LIMIT } = await load('lib/
 const { readAttendeeNames } = await load('lib/attendee-names.server.ts')
 const names = (...list) => selectAttendeeNames(list)
 
-// Test vectors: `input` is the display names of the members who share their name, in RSVP order (opted-out members are never in
-// it); `names` and `more` are the result. Another implementation of these rules (the Discord bot service) copies this table and must
-// reproduce every row. `limit` is five unless a row says otherwise.
+// Test vectors: `input` is the display names of the members who share their name, in RSVP order (members who opted out are never in
+// it); `going` is the number of members who are Going in all, opted-out members included (default: the names given); `limit` is
+// five unless a row says otherwise. `names` and `more` are the result, and `more` is `going` minus the names shown. Another
+// implementation of these rules (the Discord bot service) copies this table and must reproduce every row.
 const VECTORS = [
   { input: [], names: [], more: 0 },
+  { input: [], going: 3, names: [], more: 3 },
   { input: ['Avery Stone'], names: ['Avery'], more: 0 },
   { input: ['Avery Stone', 'Bea Lindqvist', 'Cal Okafor'], names: ['Avery', 'Bea', 'Cal'], more: 0 },
+  { input: ['Avery Stone', 'Bea Lindqvist', 'Cal Okafor'], going: 6, names: ['Avery', 'Bea', 'Cal'], more: 3 },
   { input: ['A One', 'B Two', 'C Three', 'D Four', 'E Five'], names: ['A', 'B', 'C', 'D', 'E'], more: 0 },
+  { input: ['A One', 'B Two', 'C Three', 'D Four', 'E Five'], going: 6, names: ['A', 'B', 'C', 'D', 'E'], more: 1 },
   { input: ['A One', 'B Two', 'C Three', 'D Four', 'E Five', 'F Six', 'G Seven'], names: ['A', 'B', 'C', 'D', 'E'], more: 2 },
+  { input: ['A One', 'B Two', 'C Three', 'D Four', 'E Five', 'F Six', 'G Seven'], going: 9, names: ['A', 'B', 'C', 'D', 'E'], more: 4 },
   { input: ['A', 'B', 'C'], limit: 2, names: ['A', 'B'], more: 1 },
+  { input: ['Avery Stone', 'Bea Lindqvist'], going: 1, names: ['Avery', 'Bea'], more: 0 },
   { input: ['Zed Last', 'Amy First'], names: ['Zed', 'Amy'], more: 0 },
-  { input: ['  Marlow   Vance ', 'Cher', '   ', ''], names: ['Marlow', 'Cher'], more: 0 },
+  { input: ['  Marlow   Vance ', 'Cher', '   ', ''], going: 4, names: ['Marlow', 'Cher'], more: 2 },
   { input: ['Alex Morgan', 'Bea Lindqvist', 'Alex Reyes'], names: ['Alex M.', 'Bea', 'Alex R.'], more: 0 },
   { input: ['Alex Morgan', 'Alex Miller'], names: ['Alex Mo.', 'Alex Mi.'], more: 0 },
   { input: ['Alex', 'Alex Morgan'], names: ['Alex', 'Alex M.'], more: 0 },
@@ -45,8 +51,8 @@ const VECTORS = [
 ]
 
 test('test vectors: the rules every consumer must reproduce', () => {
-  for (const { input, limit, names: expected, more } of VECTORS) {
-    assert.deepEqual(selectAttendeeNames(input, limit), { names: expected, more }, JSON.stringify(input))
+  for (const { input, going, limit, names: expected, more } of VECTORS) {
+    assert.deepEqual(selectAttendeeNames(input, going, limit), { names: expected, more }, JSON.stringify({ input, going, limit }))
   }
 })
 
@@ -55,8 +61,17 @@ test('first names, up to five, in the order given, then a count of the rest', ()
   assert.deepEqual(names('Avery Stone', 'Bea Lindqvist', 'Cal Okafor'), { names: ['Avery', 'Bea', 'Cal'], more: 0 })
   assert.deepEqual(names('A One', 'B Two', 'C Three', 'D Four', 'E Five'), { names: ['A', 'B', 'C', 'D', 'E'], more: 0 }, 'exactly five: no count')
   assert.deepEqual(names('A One', 'B Two', 'C Three', 'D Four', 'E Five', 'F Six', 'G Seven'), { names: ['A', 'B', 'C', 'D', 'E'], more: 2 })
-  assert.deepEqual(selectAttendeeNames([], 5), { names: [], more: 0 })
-  assert.deepEqual(selectAttendeeNames(['A', 'B', 'C'], 2), { names: ['A', 'B'], more: 1 }, 'the limit is a parameter, five by default')
+  assert.deepEqual(selectAttendeeNames([], 0, 5), { names: [], more: 0 })
+  assert.deepEqual(selectAttendeeNames(['A', 'B', 'C'], 3, 2), { names: ['A', 'B'], more: 1 }, 'the limit is a parameter, five by default')
+})
+
+test('members who opted out are counted in "+N more" and never named', () => {
+  // Three share their name, two more are Going and opted out: the two are anonymous members in the count.
+  assert.deepEqual(selectAttendeeNames(['Avery Stone', 'Bea Lindqvist', 'Cal Okafor'], 5), { names: ['Avery', 'Bea', 'Cal'], more: 2 })
+  assert.deepEqual(selectAttendeeNames([], 4), { names: [], more: 4 }, 'everyone opted out: a count, no names')
+  assert.deepEqual(selectAttendeeNames(['A One', 'B Two', 'C Three', 'D Four', 'E Five', 'F Six'], 8), { names: ['A', 'B', 'C', 'D', 'E'], more: 3 }, 'one unnamed sharer and two opt-outs')
+  assert.equal(selectAttendeeNames(['A One'], -3).more, 0, 'never negative')
+  assert.equal(selectAttendeeNames(['A One'], Number.NaN).more, 0, 'an unusable count falls back to the names')
 })
 
 test('the order is kept: nobody is moved by their name, and a hidden member is counted after the named', () => {
@@ -67,7 +82,7 @@ test('a single display name is one first name; spacing, control characters and e
   assert.equal(firstName('  Marlow   Vance '), 'Marlow')
   assert.equal(firstName('Cher'), 'Cher')
   assert.equal(firstName('   '), '')
-  assert.deepEqual(names('  Dee\u0000   Park ', '', '   ', 'Eli​ Ford'), { names: ['Dee', 'Eli'], more: 0 }, 'empty names are skipped, and not counted')
+  assert.deepEqual(names('  Dee\u0000   Park ', '', '   ', 'Eli​ Ford'), { names: ['Dee', 'Eli'], more: 2 }, 'empty names are skipped but still count as members who are Going')
 })
 
 test('first names that match get only as much of the rest of the name as tells them apart', () => {
@@ -102,15 +117,17 @@ const rpcReturning = (result) => {
 }
 
 test('the server module asks the database for one show and shortens what comes back', async () => {
-  const { calls, supabase } = rpcReturning({ data: [{ display_name: 'Avery Stone' }, { display_name: 'Avery Reyes' }, { display_name: 'Bea Lin' }], error: null })
-  assert.deepEqual(await readAttendeeNames(supabase, 'show-1'), { names: ['Avery S.', 'Avery R.', 'Bea'], more: 0 })
-  assert.deepEqual(calls, [['show_attendee_names', { p_show_id: 'show-1' }]], 'one call, one show, no member identifier')
+  const { calls, supabase } = rpcReturning({ data: [{ going_count: 5, shared_names: ['Avery Stone', 'Avery Reyes', 'Bea Lin'] }], error: null })
+  assert.deepEqual(await readAttendeeNames(supabase, 'show-1'), { names: ['Avery S.', 'Avery R.', 'Bea'], more: 2 }, 'two Going members are not named')
+  assert.deepEqual(calls, [['show_attendee_summary', { p_show_id: 'show-1' }]], 'one call, one show, no member identifier')
 })
 
 test('the server module returns null when the read fails or answers something else', async () => {
   assert.equal(await readAttendeeNames(rpcReturning({ data: null, error: { message: 'boom' } }).supabase, 's'), null)
   assert.equal(await readAttendeeNames(rpcReturning({ data: { not: 'a list' }, error: null }).supabase, 's'), null)
-  assert.deepEqual(await readAttendeeNames(rpcReturning({ data: [{ display_name: null }, {}, { display_name: 7 }], error: null }).supabase, 's'), { names: [], more: 0 })
+  assert.equal(await readAttendeeNames(rpcReturning({ data: [], error: null }).supabase, 's'), null)
+  assert.equal(await readAttendeeNames(rpcReturning({ data: [{ going_count: 'x', shared_names: [] }], error: null }).supabase, 's'), null)
+  assert.deepEqual(await readAttendeeNames(rpcReturning({ data: [{ going_count: 3, shared_names: [null, 7] }], error: null }).supabase, 's'), { names: [], more: 3 })
 })
 
 // -- The route ------------------------------------------------------------------------------------------------------------
@@ -131,13 +148,13 @@ test('route: a signed-out visitor and a malformed show id are refused before any
 
 test('route: only names and a count leave it, uncached, whatever the database sends back', async () => {
   const secret = 'PRIVATE-SENTINEL'
-  const rpc = rpcReturning({ data: [{ display_name: 'Avery Stone', user_id: secret, share_attendance_names: false, email: secret }, { display_name: 'Bea Lin' }], error: null })
+  const rpc = rpcReturning({ data: [{ going_count: 4, shared_names: ['Avery Stone', 'Bea Lin'], user_id: secret, share_attendance_names: false, email: secret }], error: null })
   as({ supabase: rpc.supabase, user: { id: MEMBER } })
   const response = await askNames()
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
   const body = await response.json()
-  assert.deepEqual(body, { names: ['Avery', 'Bea'], more: 0 })
+  assert.deepEqual(body, { names: ['Avery', 'Bea'], more: 2 })
   assert.doesNotMatch(JSON.stringify(body), new RegExp(secret))
 })
 

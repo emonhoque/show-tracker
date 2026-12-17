@@ -26,7 +26,8 @@ export async function attendanceNameSharingChecks(db, ok) {
     await rsvp(DEV, showId, 'maybe', 20); await rsvp(EVE, showId, 'going', 10)
   }
   await db.query("insert into public.rsvps (show_id, name, status, updated_at) values ($1, 'Legacy Leo', 'going', now() - interval '60 minutes')", [upcoming])
-  const names = (user, showId) => member(user, async () => (await q('select display_name from public.show_attendee_names($1)', [showId])).map((row) => row.display_name))
+  const summaryFor = (user, showId) => member(user, async () => (await q('select going_count, shared_names from public.show_attendee_summary($1)', [showId]))[0])
+  const names = async (user, showId) => (await summaryFor(user, showId)).shared_names
 
   await step('members are included by default: no preference row means the name may be shared', async () => {
     const rows = await names(ASK, upcoming)
@@ -86,18 +87,18 @@ export async function attendanceNameSharingChecks(db, ok) {
     return (/row-level security|duplicate key/.test(other?.message ?? '') && /Choose whether/.test(nothing?.message ?? '')) || JSON.stringify([other?.message, nothing?.message])
   })
   await step('a signed-in account without a profile is refused by both functions; anonymous callers have no execute right', async () => {
-    const read = await failure(() => member(OUTSIDER, () => q('select * from public.show_attendee_names($1)', [upcoming])))
+    const read = await failure(() => member(OUTSIDER, () => q('select * from public.show_attendee_summary($1)', [upcoming])))
     const write = await failure(() => member(OUTSIDER, () => q('select public.set_my_attendance_name_sharing(true)')))
-    const anonRead = await failure(() => as('anon', null, () => q('select * from public.show_attendee_names($1)', [upcoming])))
+    const anonRead = await failure(() => as('anon', null, () => q('select * from public.show_attendee_summary($1)', [upcoming])))
     const anonWrite = await failure(() => as('anon', null, () => q('select public.set_my_attendance_name_sharing(true)')))
     return (/Only members/.test(read?.message ?? '') && /Only members/.test(write?.message ?? '') && /permission denied/.test(anonRead?.message ?? '') && /permission denied/.test(anonWrite?.message ?? ''))
       || JSON.stringify([read?.message, write?.message, anonRead?.message, anonWrite?.message])
   })
-  await step('the read function returns display names and nothing else, and is not open to the service role', async () => {
-    const columns = (await q("select a.attname from pg_proc p join pg_namespace n on n.oid = p.pronamespace, unnest(p.proargnames, p.proargmodes) with ordinality as a(attname, mode, i) where n.nspname = 'public' and p.proname = 'show_attendee_names' and a.mode = 't'")).map((row) => row.attname)
-    const service = await failure(() => as('service_role', null, () => q('select * from public.show_attendee_names($1)', [upcoming])))
-    const definer = await one("select prosecdef d, proconfig c from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and proname = 'show_attendee_names'")
-    return (JSON.stringify(columns) === '["display_name"]' && /permission denied/.test(service?.message ?? '') && definer.d === true && definer.c.includes('search_path=""')) || JSON.stringify([columns, service?.message, definer])
+  await step('the member function returns the count and the shared names and nothing else, and is not open to the service role', async () => {
+    const columns = (await q("select a.attname from pg_proc p join pg_namespace n on n.oid = p.pronamespace, unnest(p.proargnames, p.proargmodes) with ordinality as a(attname, mode, i) where n.nspname = 'public' and p.proname = 'show_attendee_summary' and a.mode = 't'")).map((row) => row.attname)
+    const service = await failure(() => as('service_role', null, () => q('select * from public.show_attendee_summary($1)', [upcoming])))
+    const definer = await one("select prosecdef d, proconfig c from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and proname = 'show_attendee_summary'")
+    return (JSON.stringify(columns) === '["going_count","shared_names"]' && /permission denied/.test(service?.message ?? '') && definer.d === true && definer.c.includes('search_path=""')) || JSON.stringify([columns, service?.message, definer])
   })
 
   // -- The projection the Discord bot service reads (bot contract section 5) --------------------------------------------------
@@ -129,10 +130,11 @@ export async function attendanceNameSharingChecks(db, ok) {
     await db.query('update auth.users set banned_until = null where id = $1', [EVE])
     return (row.going_count === 3 && !row.shared_names.includes('Eve Frozen')) || JSON.stringify(row)
   })
-  await step('member images and the bot read the same names: show_attendee_names is the shared_names of the view', async () => {
+  await step('member images and the bot read the same figures: show_attendee_summary is the row of the view', async () => {
     for (const showId of [upcoming, past]) {
-      const viewNames = (await forShow(showId)).shared_names
-      if (JSON.stringify(await names(ASK, showId)) !== JSON.stringify(viewNames)) return JSON.stringify([showId, await names(ASK, showId), viewNames])
+      const view = await forShow(showId)
+      const mine = await summaryFor(ASK, showId)
+      if (JSON.stringify(mine) !== JSON.stringify(view)) return JSON.stringify([showId, mine, view])
     }
     return true
   })
@@ -153,7 +155,30 @@ export async function attendanceNameSharingChecks(db, ok) {
     await db.exec('set enable_seqscan = off')
     try {
       const plan = (await summary('explain select * from public.show_attendance_public_summary where show_id = $1::uuid', [upcoming])).map((row) => row['QUERY PLAN']).join('\n')
-      return /(Index Cond|Filter): \((r\.)?show_id = /.test(plan) || plan
+      return /Index Cond: \(+(r\.)?show_id = /.test(plan) || plan
     } finally { await db.exec('reset enable_seqscan') }
+  })
+
+  await step('the member function counts opted-out members anonymously and always answers one row', async () => {
+    // Ava opted out: Cora, Ava, Ben, Eve are Going.
+    const mine = await summaryFor(ASK, upcoming)
+    const nobody = await summaryFor(ASK, empty)
+    const unknown = await summaryFor(ASK, id(0xdead))
+    return (mine.going_count === 4 && mine.shared_names.length === 3 && !mine.shared_names.includes('Ava Stone') &&
+      nobody.going_count === 0 && nobody.shared_names.length === 0 && unknown.going_count === 0) || JSON.stringify([mine, nobody, unknown])
+  })
+  await step('when everyone opts out the count stays and no name appears', async () => {
+    for (const user of [CORA, BEN, EVE]) await member(user, () => q('select public.set_my_attendance_name_sharing(false)'))
+    const row = await forShow(upcoming)
+    const mine = await summaryFor(ASK, upcoming)
+    for (const user of [CORA, BEN, EVE]) await member(user, () => q('select public.set_my_attendance_name_sharing(true)'))
+    return (row.going_count === 4 && row.shared_names.length === 0 && mine.going_count === 4 && mine.shared_names.length === 0) || JSON.stringify([row, mine])
+  })
+  await step('the written-out activity test of the view agrees with private.account_is_active for every Going account', async () => {
+    await db.query("update auth.users set banned_until = now() + interval '30 days' where id = $1", [BEN])
+    const active = (await q("select r.user_id from public.rsvps r where r.show_id = $1 and r.status = 'going' and r.user_id is not null and private.account_is_active(r.user_id)", [upcoming])).length
+    const counted = (await forShow(upcoming)).going_count
+    await db.query('update auth.users set banned_until = null where id = $1', [BEN])
+    return (active === counted && counted === 3) || JSON.stringify([active, counted])
   })
 }
