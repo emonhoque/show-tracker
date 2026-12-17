@@ -527,3 +527,6 @@
 
 /* "Bringing any guests?" (FT-0315): the ticket question's box, with the stepper and the checkmark on one row. */
 .show-guest-question .show-ticket-question-actions { align-items: center; }
+.show-guest-question .show-guests-count { min-width: 3.5rem; }
+/* Dismiss shares the counter's line when it fits and fills the leftover space; when it wraps it spans the whole row. */
+.show-guest-dismiss { flex: 1 1 5rem; }
