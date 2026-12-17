@@ -189,7 +189,8 @@ async function verification() {
       console.error(`record ${name ?? ''}: the command must end in ${name === 'auth' ? '`npm run test:auth`' : name === 'demo' ? '`npm run demo:check` (with `-- --full` for the full check)' : 'a known check'}, so that what is recorded is what ran.${name === 'auth' && linked ? ' (show-tracker-test-auth tests the main checkout, so it is not accepted from a linked worktree.)' : ''}`)
       return 2
     }
-    const result = await run(`${step} (${words.join(' ')})`, words)
+    // On Windows the npm executable is npm.cmd; the recorded words stay `npm run ...` so the record names what ran.
+    const result = await run(`${step} (${words.join(' ')})`, words[0] === 'npm' ? [npm, ...words.slice(1)] : words)
     const after = V.workTree(root)
     const record = { kind: 'record', at: new Date().toISOString(), commit: here.commit, tree: here.tree, dirty: here.dirty, env: environment, mode: 'partial', steps: [{ step, ok: result.status === 0, seconds: Math.round(result.seconds) }] }
     if (after.tree !== here.tree) { record.invalid = 'the tree changed while the check ran'; console.log(`Not counted: ${record.invalid}.`) }
