@@ -48,6 +48,10 @@ export const TRIGGER_KEEP = [
   ['show_lineup', 'audit_lineup'], ['show_lineup', 'badge_input_changed'], ['show_lineup', 'show_lineup_carry_attendance'],
   ['shows', 'audit_delete'], ['shows', 'audit_write'], ['shows', 'badge_input_changed'], ['shows', 'zz_entity_slug'],
   ['shows', 'shows_release_presales'], ['shows', 'shows_sync_announcement_job'],
+  // Show recycling bin (MIG-077). The importer only inserts live shows and writes children of shows in the same transaction, so the
+  // refuse-recycled-show checks pass (recycled_at is null); the removal guard and the recycle/restore sync never fire on an insert.
+  ['shows', 'shows_guard_removal'], ['shows', 'shows_sync_recycling'],
+  ['rsvps', 'rsvps_refuse_recycled_show'], ['show_costs', 'show_costs_refuse_recycled_show'], ['show_lineup', 'show_lineup_refuse_recycled_show'], ['merch_items', 'merch_items_refuse_recycled_show'],
   // Records a start, venue or city change of an upcoming show into the notification outbox. After UPDATE only, so the importer's inserts never fire it.
   ['shows', 'shows_record_change'],
   ['venues', 'audit_delete'], ['venues', 'audit_write'], ['venues', 'badge_input_changed'], ['venues', 'zz_entity_slug'],
