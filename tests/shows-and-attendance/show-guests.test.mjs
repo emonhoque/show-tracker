@@ -162,9 +162,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     'supabase/migrations/20261219130000_show_guest_attendance.sql',
     // Account consolidation moves a duplicate's counts to the kept account's answer, and says so in the archive.
     'supabase/migrations/20261219140000_consolidation_guests_and_checklist.sql', 'tests/db/features/account-consolidation-database.mjs',
-    // FT-0304: a recycled show hides its guest records like every other show record (row-level security and a before-insert check),
-    // and the administrator's recycling preview counts them. Counts only; no member or guest is named.
-    'supabase/migrations/20261230100000_show_recycling_bin.sql', 'tests/db/features/show-recycling-database.mjs',
+    // V2.1 Task 8 replaces private.consolidate_accounts with that definition plus the pronouns statement, so it repeats the guest handling.
+    'supabase/migrations/20261221100000_profile_pronouns.sql',
   ])
   const hits = walk(appRoot)
     .filter((file) => /\.(ts|tsx|mjs|sql)$/.test(file) && !file.includes(`${sep}docs${sep}`))

@@ -383,4 +383,54 @@ export async function accountConsolidationChecks(db, ok) {
     return (archived.map((r) => `${r.reason}:${r.n}`).join() === 'moved:3,superseded:4' && dropped.map((r) => r.g).join() === '2,4,4,5'
       && guestRun.superseded_rows.rsvp_guests === 4 && guestRowsBefore === 9 && kept + 4 === guestRowsBefore) || JSON.stringify({ archived, dropped, guestRun: guestRun.superseded_rows, guestRowsBefore, kept })
   })
+  // V2.1 Task 8: pronouns. The kept account's own always stand; a value only the duplicate has moves across; two values are never
+  // combined. Each case is its own rolled-back consolidation of a third pair, and the duplicate's whole profile row (pronouns included)
+  // is archived either way.
+  const KEPT3 = id(6), DUP3 = id(7)
+  await register(KEPT3, 'Pat Kept')
+  await register(DUP3, 'Pia Duplicate')
+  await member(KEPT3, () => one('select public.set_my_username($1)', ['pronoun_kept']))
+  await member(DUP3, () => one('select public.set_my_username($1)', ['pronoun_dup']))
+  await db.query("update auth.users set banned_until = now() + interval '30 days' where id = $1", [DUP3])
+  const run3 = (over = {}) => run({ kept: KEPT3, dup: DUP3, confirm: 'keep pronoun_kept retire pronoun_dup', photo: false, ...over })
+  const pronounCase = async (kept, dup, over = {}) => {
+    await db.exec('begin')
+    try {
+      await db.query('update public.profiles set pronouns = $2 where id = $1', [KEPT3, kept])
+      await db.query('update public.profiles set pronouns = $2 where id = $1', [DUP3, dup])
+      if (over.bio) await db.query("update public.profiles set bio = 'Duplicate biography' where id = $1", [DUP3])
+      const result = await run3({ digest: (await preview(KEPT3, DUP3, false, Boolean(over.bio))).digest, ...over })
+      const keptNow = (await one('select pronouns from public.profiles where id = $1', [KEPT3])).pronouns
+      const archived = await q(`select row_data ->> 'pronouns' p from private.consolidation_archive where consolidation_id = $1 and source = 'profiles' and reason = 'superseded'`, [result.consolidation_id])
+      return { status: result.status, kept: keptNow, archived: archived.map((r) => r.p) }
+    } finally {
+      await db.exec('rollback')
+    }
+  }
+
+  await step('V2.1 Task 8: pronouns on neither account stay empty', async () => {
+    const r = await pronounCase(null, null)
+    return (r.status === 'consolidated' && r.kept === null && r.archived.length === 1 && r.archived[0] === null) || JSON.stringify(r)
+  })
+  await step('V2.1 Task 8: pronouns only the duplicate has move to the kept account, as typed', async () => {
+    const r = await pronounCase(null, 'She/They ✦')
+    return (r.status === 'consolidated' && r.kept === 'She/They ✦' && r.archived.join() === 'She/They ✦') || JSON.stringify(r)
+  })
+  await step('V2.1 Task 8: pronouns only the kept account has stay', async () => {
+    const r = await pronounCase('they/them/theirs', null)
+    return (r.status === 'consolidated' && r.kept === 'they/them/theirs' && r.archived.length === 1 && r.archived[0] === null) || JSON.stringify(r)
+  })
+  await step('V2.1 Task 8: matching pronouns stay as one value', async () => {
+    const r = await pronounCase('he/him', 'he/him')
+    return (r.status === 'consolidated' && r.kept === 'he/him' && r.archived.join() === 'he/him') || JSON.stringify(r)
+  })
+  await step("V2.1 Task 8: conflicting pronouns keep the kept account's own and are never combined; the duplicate's are archived", async () => {
+    const r = await pronounCase('they/them', 'she/her')
+    return (r.status === 'consolidated' && r.kept === 'they/them' && r.archived.join() === 'she/her') || JSON.stringify(r)
+  })
+  await step("V2.1 Task 8: taking over the duplicate's bio does not change pronouns, and a value only the duplicate has still moves", async () => {
+    const both = await pronounCase('they/them', 'she/her', { bio: true })
+    const only = await pronounCase(null, 'she/her', { bio: false })
+    return (both.status === 'consolidated' && both.kept === 'they/them' && only.kept === 'she/her') || JSON.stringify({ both, only })
+  })
 }

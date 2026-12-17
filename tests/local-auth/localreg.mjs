@@ -184,7 +184,7 @@ const READ_COLUMNS = {
 }
 // Column grants (authenticated): [insert columns, update columns]
 for (const [t, [ins, upd]] of Object.entries({
-  profiles: [[], ['display_name', 'avatar_url', 'theme_id', 'appearance_mode', 'username', 'bio']],
+  profiles: [[], ['display_name', 'avatar_url', 'theme_id', 'appearance_mode', 'username', 'bio', 'pronouns']],
   shows: [[...SHOW, 'series_id', 'venue_id'], [...SHOW, 'series_id', 'venue_id']],
   artists: [['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url', 'is_active'], ['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url']],
   venues: [['name', 'city', 'address', 'image_url'], ['name', 'city', 'address', 'image_url']],
@@ -859,6 +859,20 @@ const bioLong = await rest(`/profiles?id=eq.${siA.id}`, { method: 'PATCH', body:
 const bioControl = await rest(`/profiles?id=eq.${siA.id}`, { method: 'PATCH', body: { bio: 'bell ' + String.fromCharCode(7) }, token: siA.token })
 const bioOther = await rest(`/profiles?id=eq.${siA.id}`, { method: 'PATCH', body: { bio: 'hijack' }, token: uM.token, headers: { Prefer: 'return=representation' } })
 const profAsM = await rest(`/profiles?select=*&id=eq.${siA.id}`, { token: uM.token })
+// V2.1 Task 8: pronouns are the owner's own optional one-line text (1 to 50 characters), readable with the profile and writable by nobody else.
+const pronOk = await rest(`/profiles?id=eq.${siA.id}`, { method: 'PATCH', body: { pronouns: 'She/They ✦' }, token: siA.token, headers: { Prefer: 'return=representation' } })
+const pronBad = []
+for (const bad of ['x'.repeat(51), 'he\nhim', 'he\u2028him', ' he/him', '']) pronBad.push((await rest(`/profiles?id=eq.${siA.id}`, { method: 'PATCH', body: { pronouns: bad }, token: siA.token })).status)
+const pronOther = await rest(`/profiles?id=eq.${siA.id}`, { method: 'PATCH', body: { pronouns: 'hijack' }, token: uM.token, headers: { Prefer: 'return=representation' } })
+const pronAnon = await rest(`/profiles?id=eq.${siA.id}`, { method: 'PATCH', body: { pronouns: 'anon' } })
+const pronSeen = await rest(`/profiles?select=pronouns&id=eq.${siA.id}`, { token: uM.token })
+const pronCleared = await rest(`/profiles?id=eq.${siA.id}`, { method: 'PATCH', body: { pronouns: null }, token: siA.token, headers: { Prefer: 'return=representation' } })
+rec('LR-62b', 'pronouns through the Data API: the owner sets, reads back and removes their own; over 50 characters, a line break, a line separator, outer spaces and an empty string are refused; another member and an anonymous caller cannot change them, and a member reads them with the profile',
+  pronOk.status === 200 && pronOk.json?.[0]?.pronouns === 'She/They ✦' && pronBad.every((status) => status >= 400) &&
+  pronOther.status < 300 && pronOther.json?.length === 0 && pronAnon.status >= 400 &&
+  pronSeen.status === 200 && pronSeen.json?.[0]?.pronouns === 'She/They ✦' &&
+  pronCleared.status === 200 && pronCleared.json?.[0]?.pronouns === null && one(`select pronouns from public.profiles where id = '${siA.id}'`).pronouns === null,
+  `set ${pronOk.status}, refused ${pronBad.join('/')}, other ${pronOther.json?.length}, anon ${pronAnon.status}, seen ${pronSeen.json?.[0]?.pronouns}, cleared ${pronCleared.status}`)
 psql(`insert into public.user_badges (user_id, badge_key, metadata, scope_year) values
   ('${siA.id}', 'first_show', null, null), ('${siA.id}', 'shows_5', null, 2026), ('${siA.id}', 'secret_fixture', '{"artist_name":"Fixture A"}', null),
   ('${siA.id}', 'merch_spend_fixture', '{"amount":1}', null)`)
