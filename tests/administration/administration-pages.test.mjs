@@ -18,12 +18,13 @@ test('Group Management filters sit in the shared admin filter toolbar', () => {
 
 test('the badge catalog is full width with creation in a dialog, filters, counts and a quiet lock', () => {
   const ui = read('app/profile/badges/admin/BadgesAdmin.tsx')
+  const dialogs = read('app/profile/badges/admin/BadgeDialogs.tsx')
   for (const text of ['Create badge', 'Name, description or key', 'Lifetime', 'Yearly', 'Active', 'Archived', 'Revoked', 'Not earned yet']) {
     assert.ok(ui.includes(text), text)
   }
-  assert.match(ui, /function CreateBadgeDialog/)
+  assert.match(dialogs, /function CreateBadgeDialog/)
   assert.match(ui, /className="sr-only"/, 'the lock is explained to assistive technology')
-  assert.doesNotMatch(ui, /#[0-9a-f]{3,8}\b/i, 'no hard-coded colours')
+  for (const source of [ui, dialogs]) assert.doesNotMatch(source, /#[0-9a-f]{3,8}\b/i, 'no hard-coded colours')
 })
 
 test('invitations are a full-width history with an Invite member dialog; members are a compact read-only directory', () => {
