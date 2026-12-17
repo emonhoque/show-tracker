@@ -725,6 +725,30 @@ test('Merch sorts by newest, oldest, artist and price, and offers a price order 
   await mount(t, page('app/profile/merch/page.tsx'), { '/api/merch': json({ items: [items[2]] }) }, async (view) => {
     assert.equal(priceOption(view, 'price-high'), undefined)
   })
+
+  // The choice is device-local and comes back on the next visit (FT-0114); a bad value means newest added.
+  const sortKey = 'show-tracker-merch-sort'
+  await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+    assert.equal(sortSelect(view).value, 'artist', 'the saved sort is in place on the first render')
+    assert.deepEqual(names(view), order('artist'))
+    await choose(view, 'oldest')
+    assert.equal(globalThis.localStorage.getItem(sortKey), 'oldest', 'only the sort name is stored')
+    assert.equal(globalThis.localStorage.length, 1)
+  }, { [sortKey]: 'artist' })
+  for (const bad of ['', 'ARTIST', 'price', '{"sort":"artist"}']) {
+    await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+      assert.equal(sortSelect(view).value, 'newest')
+      assert.deepEqual(names(view), order('newest'))
+    }, { [sortKey]: bad })
+  }
+  // A saved price order never shows an amount ranking while prices are concealed; it applies after Reveal.
+  await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+    assert.deepEqual(names(view), order('newest'))
+    assert.equal(sortSelect(view).value, 'newest')
+    await view.click('Reveal merch prices')
+    assert.deepEqual(names(view), order('price-high'))
+    assert.equal(sortSelect(view).value, 'price-high')
+  }, { [sortKey]: 'price-high' })
 })
 
 test('Music Artists tab reads count, confirms Stop tracking, moves focus cleanly, and keeps Releases alert-free when /api/artists fails', async (t) => {

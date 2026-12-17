@@ -21,7 +21,8 @@ import { FinancialPrivacyProvider, PrivacyToggle, useFinancialPrivacy } from '@/
 import { Plus } from 'lucide-react'
 import { MerchItem, MerchStats } from '@/lib/types'
 import { useIsClient } from '@/lib/hooks/browser-state'
-import { getCategoryLabel, isPriceSort, sortMerch, type MerchSort } from '@/lib/merch'
+import { getCategoryLabel, isPriceSort, sortMerch } from '@/lib/merch'
+import { useMerchSort } from '@/lib/hooks/use-merch-sort'
 import { matchesSearch } from '@/lib/search'
 
 interface Profile {
@@ -55,9 +56,9 @@ function MerchContent() {
   const [customOnly, setCustomOnly] = useState(false)
   const [showLinkedOnly, setShowLinkedOnly] = useState(false)
 
-  // Sort (FT-0114): kept for the visit only. A price order is applied only while prices are revealed (DEC-012);
-  // hiding them returns the list to the newest-added order without forgetting the choice.
-  const [sort, setSort] = useState<MerchSort>('newest')
+  // Sort (FT-0114): a device-local choice, restored on the next visit. A price order is applied only while prices are
+  // revealed (DEC-012), and they are concealed on every visit, so a saved price order shows newest added until Reveal.
+  const [sort, setSort] = useMerchSort()
   const { revealed: pricesRevealed } = useFinancialPrivacy()
   const activeSort = isPriceSort(sort) && !pricesRevealed ? 'newest' : sort
 
