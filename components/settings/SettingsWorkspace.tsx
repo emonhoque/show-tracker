@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
+import { AttendanceNameSettings } from '@/components/AttendanceNameSettings'
 import { CommunityProfileSettings } from '@/components/CommunityProfileSettings'
 import type { EditableProfile } from '@/components/EditProfileDialog'
 import { ExpenseVisibilitySettings } from '@/components/ExpenseVisibilitySettings'
@@ -86,8 +87,8 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
         )
       case 'privacy':
         return (
-          <SettingsPanel section={id} title="Privacy" description="What you see of your own spending, and how Show Tracker handles your information.">
-            {needsProfile(() => <ExpenseVisibilitySettings />)}
+          <SettingsPanel section={id} title="Privacy" description="What you see of your own spending, whether your name can appear on shared shows, and how Show Tracker handles your information.">
+            {needsProfile(() => <><ExpenseVisibilitySettings /><AttendanceNameSettings /></>)}
             <LegalSettingsLinks />
           </SettingsPanel>
         )
