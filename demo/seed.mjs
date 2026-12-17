@@ -253,7 +253,9 @@ export function seedSql() {
       ticket_url: upcoming ? ['https://www.ticketmaster.com/', 'https://www.axs.com/', 'https://dice.fm/', 'https://www.eventbrite.com/'][Number(key.slice(1)) % 4] : null,
       notes: notes ?? null,
     }
-    const lineupSql = `jsonb_build_array(${lineup.map(([a, billing]) => `jsonb_build_object('name', ${q(ARTISTS[a][0])}, 'position', ${q(billing)}, 'artist_id', ${A(a)})`).join(', ')})`
+    // V2.1 Task 6: the one show named for a back-to-back set is one joint performance (the two headliners share a group).
+    const b2b = key === 'p03' ? ", 'b2b_group', 1" : ''
+    const lineupSql = `jsonb_build_array(${lineup.map(([a, billing]) => `jsonb_build_object('name', ${q(ARTISTS[a][0])}, 'position', ${q(billing)}, 'artist_id', ${A(a)}${b2b})`).join(', ')})`
     as('avery', `select public.save_show(null, ${j(show)} || jsonb_build_object('venue_id', ${V(v)}${group ? `, 'series_id', ${G(group)}` : ''}), ${lineupSql});`)
   }
   as('avery', `select public.add_venue_alias(${V('echo')}, 'The Warehouse');`)
