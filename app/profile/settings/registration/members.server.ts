@@ -2,6 +2,7 @@ import 'server-only'
 
 import { z } from 'zod'
 import type { createSupabaseServerClient } from '@/lib/supabase/server'
+import { trustedAvatarUrl } from '@/lib/avatar-url'
 
 export const memberPageSize = 25
 
@@ -10,6 +11,9 @@ const memberPage = z.object({
     id: z.uuid(),
     display_name: z.string(),
     username: z.string().nullable(),
+    // FT-0031. Members can set their own avatar_url, so it passes the same trust check as every other member photo. A database that
+    // predates MIG 20261219120000 returns none: initials show.
+    avatar_url: z.string().nullish().transform((value) => trustedAvatarUrl(value)),
     is_self: z.boolean(),
     joined_at: z.iso.datetime({ offset: true }),
     last_sign_in_at: z.iso.datetime({ offset: true }).nullable(),

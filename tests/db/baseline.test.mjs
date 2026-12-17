@@ -46,6 +46,10 @@ import { botContractChecks, botMigrationChecks } from './features/bot-contract-d
 import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
 import { discordConfigurationAuditChecks, eventBotOffChecks } from './features/discord-configuration-audit-database.mjs'
 import { eventCompanionChecks } from './features/event-companion-database.mjs'
+import { artistSoundcloudChecks } from './features/artist-soundcloud-database.mjs'
+import { memberDirectoryChecks } from './features/member-directory-database.mjs'
+import { accountChecklistChecks } from './features/account-checklist-database.mjs'
+import { showGuestChecks } from './features/show-guests-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -139,7 +143,7 @@ await db.exec(`
 ok('adding an artist writes no follow row (the auto-follow trigger is retired with the follow list)', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 0)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 45)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 46)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -1069,10 +1073,10 @@ ok('authenticated holds no insert or update on rsvps, and the own-row write poli
     has_table_privilege('authenticated', 'public.rsvps', 'select') s, has_table_privilege('authenticated', 'public.rsvps', 'delete') d`))
     .every((r) => !r.i && !r.u && r.s && r.d) &&
   JSON.stringify((await q(`select policyname from pg_policies where schemaname = 'public' and tablename = 'rsvps' order by 1`)).map((r) => r.policyname)) === '["rsvps_delete_own","rsvps_select_members"]')
-ok('set_my_rsvp keeps a fixed search_path, and no trigger other than the badge-input one stands on rsvps',
+ok('set_my_rsvp keeps a fixed search_path, and no trigger other than the badge-input one and the guest-count cleanup (FT-0315) stands on rsvps',
   JSON.stringify(await q(`select prosecdef, proconfig from pg_proc where oid = 'public.set_my_rsvp(uuid,text)'::regprocedure`)) === JSON.stringify([{ prosecdef: true, proconfig: ['search_path=""'] }]) &&
   (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.rsvps'::regclass
-    and not tgisinternal and tgfoid <> 'private.bump_badge_input_epoch()'::regprocedure`))[0].c === 0)
+    and not tgisinternal and tgfoid not in ('private.bump_badge_input_epoch()'::regprocedure, 'private.clear_rsvp_guests()'::regprocedure)`))[0].c === 0)
 
 // -- Show and account deletion; show duplication shape
 await as('authenticated', ALEX, async () => { await save(T2, 'secured') })
@@ -2011,10 +2015,10 @@ await as('anon', null, async () => {
   await expectError('anonymous callers cannot save a preference', 'select public.set_my_expense_visibility(true)', /permission denied/)
 })
 ok('service_role is granted nothing on the preferences', (await q(`select count(*)::int c from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'service_role'`))[0].c === 0)
-ok('authenticated holds exactly SELECT on the table, INSERT on (user_id, show_expenses_by_default, share_attendance_names) and UPDATE on (show_expenses_by_default, share_attendance_names)',
+ok('authenticated holds exactly SELECT on the table, INSERT on (user_id, show_expenses_by_default, share_attendance_names, account_checklist_dismissed_at) and UPDATE on (show_expenses_by_default, share_attendance_names, account_checklist_dismissed_at)',
   JSON.stringify(await q(`select privilege_type p from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'authenticated' order by 1`)) === '[{"p":"SELECT"}]' &&
   JSON.stringify(await q(`select column_name c, privilege_type p from information_schema.column_privileges where table_name = 'member_preferences' and grantee = 'authenticated' and privilege_type <> 'SELECT' order by 1, 2`)) ===
-    '[{"c":"share_attendance_names","p":"INSERT"},{"c":"share_attendance_names","p":"UPDATE"},{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
+    '[{"c":"account_checklist_dismissed_at","p":"INSERT"},{"c":"account_checklist_dismissed_at","p":"UPDATE"},{"c":"share_attendance_names","p":"INSERT"},{"c":"share_attendance_names","p":"UPDATE"},{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
 ok('set_my_expense_visibility is SECURITY INVOKER with an empty search_path, executable by authenticated only',
   JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
     has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.set_my_expense_visibility(boolean)'::regprocedure`)) === '[{"d":false,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
@@ -2742,6 +2746,34 @@ await eventCompanion.exec(STUBS)
 for (const file of files) await eventCompanion.exec(readFileSync(join(dir, file), 'utf8'))
 await eventCompanionChecks(eventCompanion, ok)
 await eventCompanion.close()
+
+console.log('Manual SoundCloud artist profile links (FT-0124)')
+const artistSoundcloud = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await artistSoundcloud.exec(STUBS)
+for (const file of files) await artistSoundcloud.exec(readFileSync(join(dir, file), 'utf8'))
+await artistSoundcloudChecks(artistSoundcloud, ok)
+await artistSoundcloud.close()
+
+console.log('Member directory: profile photos in the administrator list (FT-0031)')
+const memberDirectory = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await memberDirectory.exec(STUBS)
+for (const file of files) await memberDirectory.exec(readFileSync(join(dir, file), 'utf8'))
+await memberDirectoryChecks(memberDirectory, ok)
+await memberDirectory.close()
+
+console.log('Account checklist dismissal (FT-0018)')
+const accountChecklist = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await accountChecklist.exec(STUBS)
+for (const file of files) await accountChecklist.exec(readFileSync(join(dir, file), 'utf8'))
+await accountChecklistChecks(accountChecklist, ok)
+await accountChecklist.close()
+
+console.log('Guest attendance: an optional count for a Going member (FT-0315)')
+const showGuests = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showGuests.exec(STUBS)
+for (const file of files) await showGuests.exec(readFileSync(join(dir, file), 'utf8'))
+await showGuestChecks(showGuests, ok)
+await showGuests.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

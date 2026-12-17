@@ -3,7 +3,7 @@
 /** A flyer address, how many attended shows use it, and (for All time) its show's year. */
 export interface ArtworkFlyer { url: string; shows: number; year?: number }
 export interface GatherOptions { pool?: number; concurrency?: number; attempts?: number; proceed?: () => boolean }
-export interface Gathered<T> { flyers: Array<T & { shows: number; year?: number }>; failed: number; requested: number; stopped: boolean }
+export interface Gathered<T> { flyers: Array<T & { shows: number; year?: number; url: string }>; failed: number; requested: number; stopped: boolean }
 
 /** The most flyers a wall shows in each format, and the most one export ever loads. */
 export const WALL_CAP = { square: 9, portrait: 16, story: 20 } as const
@@ -56,8 +56,8 @@ export async function gatherFlyers<T extends { signature: string }>(
     : spread(sources.map((_, i) => i), pool)
   const chosen = new Set(first)
   const queue = [...first, ...sources.map((_, i) => i).filter((i) => !chosen.has(i))].slice(0, attempts)
-  const loaded: Array<{ index: number; flyer: T & { shows: number; year?: number } }> = []
-  const signatures = new Map<string, T & { shows: number; year?: number }>()
+  const loaded: Array<{ index: number; flyer: T & { shows: number; year?: number; url: string } }> = []
+  const signatures = new Map<string, T & { shows: number; year?: number; url: string }>()
   let next = 0
   let failed = 0
   let requested = 0
@@ -73,7 +73,7 @@ export async function gatherFlyers<T extends { signature: string }>(
       const source = sources[batch[i]]
       const same = signatures.get(result.signature)
       if (same) { same.shows += source.shows; return }
-      const flyer = { ...result, shows: source.shows, ...(source.year !== undefined ? { year: source.year } : {}) }
+      const flyer = { ...result, shows: source.shows, url: source.url, ...(source.year !== undefined ? { year: source.year } : {}) }
       signatures.set(flyer.signature, flyer)
       loaded.push({ index: batch[i], flyer })
     })

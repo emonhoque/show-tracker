@@ -15,6 +15,16 @@ export async function fetchShowRsvps(showId: string): Promise<RSVPSummary | null
   }
 }
 
+/** Saves the member's own guest count for a show (FT-0315); 0 clears it. Returns the stored count, or throws a readable Error. */
+export async function saveMyGuests(showId: string, guests: number): Promise<number> {
+  const response = await fetch(`/api/shows/${showId}/guests`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ guests }),
+  })
+  const data = await response.json().catch(() => ({})) as { guests?: number; error?: string }
+  if (!response.ok || typeof data.guests !== 'number') throw new Error(data.error || 'Could not save guests')
+  return data.guests
+}
+
 type ShowState = { myStatus?: 'going' | 'maybe' | 'not_going' | null; myTicket?: MyTicket }
 
 /** Where a screen that lists shows keeps them; each screen supplies its own storage. */

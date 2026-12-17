@@ -66,6 +66,8 @@ export interface Show {
   myStatus?: 'going' | 'maybe' | 'not_going' | null
   /** The session member's own private ticket record (Phase 4A); set by /api/shows/upcoming only. */
   myTicket?: MyTicket
+  /** The member's own guest count for this show (FT-0315); absent or 0 for none. */
+  myGuests?: number
 }
 
 export interface RSVP {
@@ -84,6 +86,8 @@ export interface MemberIdentity {
   username?: string | null
   /** Community-visible ticket status (Phase 4A); absent means unspecified. Set for Going and Maybe only. */
   ticketStatus?: TicketStatus
+  /** Guests this Going member is bringing (FT-0315): a count only, set when it is 1 or more. Never attendance. */
+  guests?: number
 }
 
 export type RSVPSummary = Record<RSVP['status'], MemberIdentity[]>
@@ -96,6 +100,7 @@ export interface Artist {
   /** MAINT-20: the optional Apple Music profile, independent of Spotify. */
   apple_music_artist_id?: string | null
   apple_music_url?: string | null
+  soundcloud_url?: string | null
   image_url?: string | null
   genres?: string[] | null
   popularity?: number | null

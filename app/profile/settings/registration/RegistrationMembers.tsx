@@ -24,7 +24,7 @@ import '@/app/profile/invitations/admin/invitations-admin.css'
 
 // MAINT-19D: a compact member directory. The same fields as before (name, role, joined, last sign-in, sign-in methods,
 // email verification), read through the existing administrator-only RPC. Each other member has two actions: their
-// historical records and removal. The RPC returns no avatar, so members show the shared initials avatar. Search and the role filter read every page first.
+// historical records and removal. Each member shows their profile photo (FT-0031), or initials. Search and the role filter read every page first.
 
 const providerLabels = { email: 'Email', google: 'Google', discord: 'Discord' }
 type Role = 'admin' | 'member'
@@ -133,7 +133,7 @@ export function RegistrationMembers({ list, page, pageSize }: {
                 {members.map((member) => (
                   <li key={member.id} className="member-row" data-member-id={member.id}>
                     <div className="member-row-identity">
-                      <Avatar name={member.display_name} url={null} size={36} className="text-xs" />
+                      <Avatar name={member.display_name} url={member.avatar_url} size={36} className="text-xs" />
                       <div className="min-w-0">
                         <h4 className="member-row-name">{member.display_name}</h4>
                         <p className="member-row-role">

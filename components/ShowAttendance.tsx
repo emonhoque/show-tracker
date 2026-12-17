@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { MemberIdentity } from '@/components/MemberIdentity'
 import { memberIdentityKey, rsvpLabel, rsvpStatusOptions } from '@/lib/rsvp-attendance'
+import { guestsText, totalGuests } from '@/lib/show-guests'
 import type { RSVPSummary } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -40,11 +41,14 @@ export function ShowAttendance({ rsvps, isPast, variant }: {
       ) : groups.map(({ value, color }) => {
         const members = rsvps[value]
         const labelId = `${id}-${value}`
+        // Guests (FT-0315) are not members: their total sits beside the count, never inside it.
+        const guests = value === 'going' ? totalGuests(members) : 0
         return (
           <div key={value} className="show-attendance-group">
             <span id={labelId} className={cn('show-attendance-label', color)}>
               {rsvpLabel(value, isPast)} ({members.length})
             </span>
+            {guests > 0 && <span className="show-attendance-guests">+{guestsText(guests)}</span>}
             <ul role="list" aria-labelledby={labelId} className="show-attendance-members">
               {members.map((member, index) => (
                 <li key={`${memberIdentityKey(member)}:${index}`}>

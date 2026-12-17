@@ -359,6 +359,19 @@ test('MemberProfileView shows visible badge count, omits 0 on unavailable read, 
     assert.match(view.text(), /Attended in 2025/)
     assert.match(view.text(), /History · 2025/)
   })
+  // FT-0034: a quiet line about shows attended together, for another member only, and only with a count.
+  const together = async (count, isOwner = false) => {
+    let text = ''
+    await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data: { ...data, together: count }, isOwner }) }), {}, async (view) => {
+      text = view.container.querySelector('[data-testid="shows-together"]')?.textContent ?? ''
+    })
+    return text
+  }
+  assert.equal(await together(1), 'You’ve been to 1 show together')
+  assert.equal(await together(12), 'You’ve been to 12 shows together')
+  assert.equal(await together(0), 'No shows together yet')
+  assert.equal(await together(null), '', 'no count, no line')
+  assert.equal(await together(3, true), '', 'never on the member\'s own profile')
   const failedBadges = { ...data, badges: [], unavailable: ['badges'] }
   await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data: failedBadges, isOwner: false }) }), {}, async (view) => {
     assert.doesNotMatch(view.text(), /0 earned/, 'never show 0 for an unavailable badge read')

@@ -5,6 +5,8 @@
 // navigation, a Today shortcut, desktop title chips (from 1024px), and a whole-month / day agenda
 // beside the grid on desktop and below it on smaller screens. A cell also carries the member's own RSVP
 // (a check for Going, a question mark for Maybe), read with the month; the agenda lists shows only.
+// FT-0054: a Week view of the same shows (seven day columns, stacked days on a phone), with previous, next
+// and Today; the week reads the one or two months it covers from the same route.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -14,7 +16,11 @@ import { Spinner } from '@/components/ui/spinner'
 import { ErrorState } from '@/components/ui/state-panel'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
 import { hasShowStarted } from '@/lib/attendance'
-import { groupShowsByDay, monthGrid, shiftMonth, showDay, showMonthOf } from '@/lib/show-calendar'
+import { ShowCalendarWeek, weekLabel } from '@/components/ShowCalendarWeek'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import {
+  groupShowsByDay, isCalendarDay, monthGrid, monthsOfDays, shiftDay, shiftMonth, showDay, showMonthOf, weekAnchor, weekDays,
+} from '@/lib/show-calendar'
 import { showPath } from '@/lib/show-share'
 import { formatShowClock } from '@/lib/time'
 import type { Show } from '@/lib/types'
@@ -27,6 +33,8 @@ const weekdays = [
 
 // Calendar dates carry no time zone: format them as UTC so the browser's zone can never move them.
 const utcDate = (day: string) => new Date(`${day.length === 7 ? day + '-01' : day}T00:00:00Z`)
+export const calendarSpans = [{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }] as const
+export type CalendarSpan = (typeof calendarSpans)[number]['value']
 const monthLabel = (month: string) => utcDate(month).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const dayLabel = (day: string) => utcDate(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
 const fullDateLabel = (day: string) => utcDate(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
@@ -41,11 +49,22 @@ interface Props {
   day: string | null
   onMonthChange: (month: string) => void
   onDayChange: (day: string | null) => void
+  /** Month grid (default) or one week. In the week view `day` is the day the week is anchored on. */
+  span?: CalendarSpan
+  /** The day to carry over: the week's anchor, or the day (else today, else the first) of the month being left. */
+  onSpanChange?: (span: CalendarSpan, anchor: string) => void
+  onWeekChange?: (day: string) => void
 }
 
-export function ShowCalendar({ month, day, onMonthChange, onDayChange }: Props) {
-  const [loaded, setLoaded] = useState<{ month: string; shows: Show[] } | null>(null)
-  const [failedMonth, setFailedMonth] = useState<string | null>(null)
+export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'month', onSpanChange, onWeekChange }: Props) {
+  const today = showDay(new Date())
+  const weekView = span === 'week' && Boolean(onWeekChange)
+  const anchor = weekAnchor(month, day, today)
+  const days = weekDays(anchor)
+  // What this view reads: the month, or the one or two months the week covers.
+  const key = weekView ? monthsOfDays(days).join(',') : month
+  const [loaded, setLoaded] = useState<{ key: string; shows: Show[] } | null>(null)
+  const [failedKey, setFailedKey] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const panelRef = useRef<HTMLElement>(null)
   const gridRef = useRef<HTMLTableElement>(null)
@@ -57,43 +76,50 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange }: Props) 
     queueMicrotask(async () => {
       if (request.signal.aborted) return
       try {
-        const response = await fetch(`/api/shows/month?month=${month}`, { headers: { 'Cache-Control': 'no-cache' }, signal: request.signal })
-        if (!response.ok) throw new Error('Could not load the month')
-        const data = await response.json() as { shows?: Show[] }
+        const lists = await Promise.all(key.split(',').filter(Boolean).map(async (part) => {
+          const response = await fetch(`/api/shows/month?month=${part}`, { headers: { 'Cache-Control': 'no-cache' }, signal: request.signal })
+          if (!response.ok) throw new Error('Could not load the month')
+          const data = await response.json() as { shows?: Show[] }
+          return Array.isArray(data.shows) ? data.shows : []
+        }))
         if (request.signal.aborted) return
-        setLoaded({ month, shows: Array.isArray(data.shows) ? data.shows : [] })
-        setFailedMonth(null)
+        setLoaded({ key, shows: lists.flat() })
+        setFailedKey(null)
       } catch (error) {
         if (request.signal.aborted) return
         console.error('Error loading calendar month:', error)
-        setFailedMonth(month)
+        setFailedKey(key)
       }
     })
     return () => request.abort()
-  }, [month, attempt])
+  }, [key, attempt])
 
-  const shows = loaded?.month === month ? loaded.shows : null
-  const failed = failedMonth === month && shows === null
+  const shows = loaded?.key === key ? loaded.shows : null
+  const failed = failedKey === key && shows === null
   const byDay = useMemo(() => groupShowsByDay(shows ?? []), [shows])
   const weeks = useMemo(() => monthGrid(month), [month])
-  const today = showDay(new Date())
   const currentMonth = showMonthOf(new Date())
   const monthText = monthLabel(month)
   const orderedShows = useMemo(
     () => (shows ? [...shows].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time) || a.id.localeCompare(b.id)) : []),
     [shows],
   )
-  const dayShows = day ? byDay.get(day) ?? [] : []
+  const dayShows = day && !weekView ? byDay.get(day) ?? [] : []
   const listed = day ? dayShows : orderedShows
+  const shownWeek = weekDays(today).includes(anchor)
+  const weekText = weekLabel(days)
+  // A week is offered only while all seven of its days are days the calendar can show.
+  const canStep = (delta: number) => { const week = weekDays(shiftDay(anchor, delta * 7)); return isCalendarDay(week[0]) && isCalendarDay(week[6]) }
+  const stepWeek = (delta: number) => { if (canStep(delta)) onWeekChange?.(shiftDay(anchor, delta * 7)) }
 
   // Bring the agenda into view after choosing a day below 1024px, respecting reduced motion.
   useEffect(() => {
-    if (!day || !shows) return
+    if (!day || !shows || weekView) return
     const desktop = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches
     if (desktop) return
     const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
     panelRef.current?.scrollIntoView?.({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
-  }, [day, shows])
+  }, [day, shows, weekView])
 
   // Return focus to the day button when clearing selection via "Whole month".
   useEffect(() => {
@@ -105,8 +131,31 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange }: Props) 
   }, [day])
 
   return (
-    <div className="cal-layout" data-failed={failed ? '' : undefined}>
+    <div className="cal-layout" data-failed={failed ? '' : undefined} data-span={weekView ? 'week' : undefined}>
       <div className="cal">
+        {onSpanChange && (
+          <SegmentedControl
+            className="cal-span"
+            label="Calendar view"
+            options={calendarSpans}
+            value={weekView ? 'week' : 'month'}
+            onValueChange={(value) => onSpanChange(value, anchor)}
+          />
+        )}
+        {weekView ? (
+          <div className="cal-head">
+            <ActionButton type="button" iconOnly aria-label="Previous week" disabled={!canStep(-1)} onClick={() => stepWeek(-1)}>
+              <ChevronLeft aria-hidden="true" />
+            </ActionButton>
+            <h2 className="cal-title" aria-live="polite">{weekText}</h2>
+            <ActionButton type="button" iconOnly aria-label="Next week" disabled={!canStep(1)} onClick={() => stepWeek(1)}>
+              <ChevronRight aria-hidden="true" />
+            </ActionButton>
+            <ActionButton type="button" className="cal-today" disabled={shownWeek} onClick={() => onWeekChange?.(today)}>
+              Today
+            </ActionButton>
+          </div>
+        ) : (
         <div className="cal-head">
           <ActionButton type="button" iconOnly aria-label="Previous month" onClick={() => onMonthChange(shiftMonth(month, -1))}>
             <ChevronLeft aria-hidden="true" />
@@ -119,12 +168,15 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange }: Props) 
             Today
           </ActionButton>
         </div>
+        )}
 
         {failed ? (
-          <ErrorState title="Could not load this month" onRetry={() => {
-            setFailedMonth(null)
+          <ErrorState title={weekView ? 'Could not load this week' : 'Could not load this month'} onRetry={() => {
+            setFailedKey(null)
             setAttempt(count => count + 1)
           }} />
+        ) : weekView ? (
+          <ShowCalendarWeek days={days} byDay={byDay} loading={shows === null} today={today} />
         ) : (
           <>
             <p role="status" className="cal-summary sr-only">
@@ -221,7 +273,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange }: Props) 
         )}
       </div>
 
-      {!failed && (
+      {!failed && !weekView && (
         <section id="cal-panel" ref={panelRef} className="cal-rail" aria-labelledby="cal-panel-title">
           <div className="cal-rail-head">
             <h3 id="cal-panel-title">{day ? dayLabel(day) : monthText}</h3>

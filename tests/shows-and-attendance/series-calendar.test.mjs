@@ -252,8 +252,8 @@ test('show page route: signed-out, malformed and missing ids, and the member dat
   assert.equal((await showRoute.GET(new Request('http://x'), ctx({ id: SHOW }))).status, 404)
   let select
   handleRequest = (url) => {
-    // The RSVP read and its duplicate check (run alongside it since P9-27) are not show queries.
-    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
+    // The RSVP read, its duplicate check (run alongside it since P9-27) and the guest counts (FT-0315) are not show queries.
+    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     select = read(url).get('select')
     assert.equal(read(url).get('id'), 'eq.' + SHOW)
     assert.equal(read(url).get('show_ticket_private.user_id'), 'eq.' + me, 'the private ticket embed is limited to the caller')
@@ -492,8 +492,8 @@ test('series page route: a missing series is 404; shows come back in date order 
   handleRequest = (url) => {
     seen.push(url)
     if (url.pathname.endsWith('/show_series')) return Response.json([{ id: SERIES, name: 'Tour', description: null, artwork_url: null }])
-    // The RSVP read and its duplicate check (run alongside it since P9-27) are not show queries.
-    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
+    // The RSVP read, its duplicate check (run alongside it since P9-27) and the guest counts (FT-0315) are not show queries.
+    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     // MAINT-15 part B: every show of the group, in complete pages verified against the exact count.
     return Response.json([{ id: SHOW, title: 'T', date_time: '2030-01-01T00:00:00Z', rsvps: [], show_ticket_status: [], show_ticket_private: [], series: null }],
       { headers: { 'Content-Range': '0-0/1' } })
@@ -571,8 +571,8 @@ test('past shows route: the grouped view adds series dates apart from the page, 
   const pageRow = (id, series_id) => ({ id, date_time: '2020-01-01T01:00:00Z', series_id, rsvps: [] })
   const queries = []
   handleRequest = (url) => {
-    // The RSVP read and its duplicate check (run alongside it since P9-27) are not show queries.
-    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
+    // The RSVP read, its duplicate check (run alongside it since P9-27) and the guest counts (FT-0315) are not show queries.
+    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     queries.push(url)
     if (read(url).get('series_id')?.startsWith('in.')) return Response.json([pageRow('extra1', SERIES), pageRow('extra2', SERIES)])
     return Response.json([pageRow('p1', SERIES), pageRow('p2', null)], { headers: { 'content-range': '0-1/45' } })
@@ -593,8 +593,8 @@ test('past shows route: the grouped view adds series dates apart from the page, 
   assert.ok(read(extraQuery).getAll('date_time').some((value) => value.startsWith('lt.')), 'only past dates')
   // Over the cap: no partial series card, the client is told to fall back.
   handleRequest = (url) => {
-    // The RSVP read and its duplicate check (run alongside it since P9-27) are not show queries.
-    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
+    // The RSVP read, its duplicate check (run alongside it since P9-27) and the guest counts (FT-0315) are not show queries.
+    if (url.pathname.endsWith('/rsvps') || url.pathname.endsWith('/rsvp_guests') || url.pathname.endsWith('/rpc/claimed_duplicate_rsvps')) return Response.json([], { headers: { 'Content-Range': '*/0' } })
     return read(url).get('series_id')?.startsWith('in.')
       ? Response.json(Array.from({ length: 301 }, (_, i) => pageRow('e' + i, SERIES)))
       : Response.json([pageRow('p1', SERIES)], { headers: { 'content-range': '0-0/1' } })

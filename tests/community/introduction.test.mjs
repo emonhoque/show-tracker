@@ -383,6 +383,63 @@ test('the dialog: Skip at the first and a middle step, and Escape, close it once
   }
 })
 
+test('replay (FT-0308): offered only after the introduction was consumed; a viewing without the appearance or install step, never a claim or a request', async (t) => {
+  const { ReplayIntroduction } = await import('../../components/introduction/ReplayIntroduction.tsx')
+  const { IntroductionStatusProvider } = await import('../../components/introduction/IntroductionStatus.tsx')
+  const requests = stubFetch(t, () => json(200, { status: 'claimed' }))
+  const withStatus = (status) => createElement(IntroductionStatusProvider, { status }, createElement(ReplayIntroduction))
+
+  client.resetIntroductionClientForTests()
+  await withDom(async ({ render, button }) => {
+    for (const status of ['pending', 'unknown', null]) {
+      await render(withStatus(status))
+      assert.equal(button('Replay the tour'), undefined, `no replay while the status is ${status}`)
+    }
+  })
+
+  await withDom(async ({ doc, render, click, button, dialog, window }) => {
+    const storage = []
+    for (const name of ['localStorage', 'sessionStorage']) {
+      for (const method of ['setItem', 'removeItem', 'clear']) {
+        const original = window[name]?.[method]
+        if (original) window[name][method] = (...args) => { storage.push(`${name}.${method}`); return original.apply(window[name], args) }
+      }
+    }
+    await render(withStatus('consumed'))
+    const opener = button('Replay the tour')
+    assert.ok(opener, 'a member who has been through the introduction can replay it')
+    opener.focus()
+
+    await click('Replay the tour')
+    const title = () => doc.getElementById(dialog().getAttribute('aria-labelledby'))?.textContent
+    assert.equal(title(), 'Welcome to Show Tracker 2.0', 'the first step is the welcome, not the appearance choice')
+    assert.match(dialog().textContent, /Step 1 of 6/)
+    assert.equal(dialog().querySelector('fieldset'), null, 'no appearance picker: the member\'s look is untouched')
+    for (let i = 0; i < 5; i++) await click('Continue')
+    assert.match(dialog().textContent, /Step 6 of 6/)
+    assert.equal(title(), 'Your live music journey', 'the last step is Recap: no install step')
+    await click('Skip introduction')
+    assert.equal(dialog(), null, 'closing just closes it')
+    assert.equal(doc.activeElement, opener, 'focus returns to the control that opened it')
+
+    await click('Replay the tour')
+    assert.match(dialog().textContent, /Step 1 of 6/, 'every viewing starts again at the first step')
+    await click('Skip introduction')
+
+    assert.deepEqual(requests, [], 'a replay makes no request at all: nothing is claimed, saved or reset')
+    assert.deepEqual(storage, [], 'a replay writes nothing to browser storage')
+  })
+
+  // Shown to the member's own session once they closed the introduction in this page lifetime, before a reload reads the status again.
+  client.resetIntroductionClientForTests()
+  client.finishIntroduction()
+  await withDom(async ({ render, button }) => {
+    await render(withStatus('pending'))
+    assert.ok(button('Replay the tour'))
+  })
+  client.resetIntroductionClientForTests()
+})
+
 test('the gate: claims only on application pages, presents only a "claimed" answer, once, even under Strict Mode', async (t) => {
   const { IntroductionGate } = await import('../../components/introduction/IntroductionGate.tsx')
   let answer = 'claimed'
@@ -502,14 +559,16 @@ test('required setup starts with appearance; the second step keeps what was type
 
 const introductionSources = ['lib/introduction.ts', 'lib/introduction-client.ts', 'app/api/profile/introduction/route.ts',
   'components/introduction/IntroductionGate.tsx', 'components/introduction/WelcomeIntroduction.tsx',
-  'app/auth/OnboardingFlow.tsx']
+  'components/introduction/ReplayIntroduction.tsx', 'app/auth/OnboardingFlow.tsx']
 
-test('no client-side storage, cookie, analytics or replay path: the account-level claim is the only state', () => {
+test('no client-side storage, cookie or analytics: the account-level claim is the only state', () => {
   for (const path of introductionSources) {
     const text = source(path)
     assert.doesNotMatch(text, /localStorage|sessionStorage|document\.cookie|cookies\(\)|analytics|track\(|gtag|sendBeacon/i, path)
   }
-  assert.doesNotMatch(source('components/introduction/WelcomeIntroduction.tsx'), /replay|restart|show again|reset/i)
+  // FT-0308: a replay is only a viewing. The dialog itself knows nothing of claims; the replay control never claims, saves or resets.
+  assert.doesNotMatch(source('components/introduction/WelcomeIntroduction.tsx'), /introduction-client|claimIntroduction|fetch\(/)
+  assert.doesNotMatch(source('components/introduction/ReplayIntroduction.tsx'), /claimIntroduction|finishIntroduction|fetch\(|\/api\/|useRouter/)
   assert.match(source('app/layout.tsx'), /introduction === 'pending' && <IntroductionGate \/>/, 'only a never-offered account mounts the gate')
 })
 
