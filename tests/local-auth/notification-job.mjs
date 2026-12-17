@@ -89,5 +89,33 @@ export async function notificationJob({ rec, psql, rows, API, SEC, rest, member,
     reminder.length === 1 && reminder[0].user_id === member.id && reminder[0].category === 'show_reminders' && reminder[0].cancelled_at === null &&
     afterMove.length >= 1 && afterMove[0].cancelled === true,
     `first ${reminders.status} ${JSON.stringify(reminders.counts)}, repeat ${repeat.counts?.reminders_created}, reminder ${JSON.stringify(reminder)}, after move ${JSON.stringify(afterMove)}`)
+
+  // ---- LR-145: what an idle run costs, and what concurrency cannot break ----------------------------------------------------------
+  const { produce } = await import('../../lib/notifications/engine.ts')
+  // Settle anything the fixtures above left due, then count the requests of a run that has nothing to do.
+  await runNotificationJob(store, sender, new Date())
+  await runNotificationJob(store, sender, new Date())
+  let requests = 0
+  const counting = createClient(API, SEC, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: (...args) => { requests += 1; return fetch(...args) } } })
+  const t0 = Date.now()
+  const idle = await runNotificationJob(createSupabaseNotificationStore(counting), sender, new Date())
+  const idleMs = Date.now() - t0
+  const idleQuiet = Object.entries(idle.counts ?? {}).filter(([name]) => !name.startsWith('retention') && name !== 'reminders_candidates').every(([, value]) => value === 0 || typeof value !== 'number')
+
+  // Two overlapping runs: the lease lets one work and turns the other away.
+  const [one, two] = await Promise.all([runNotificationJob(store, sender, new Date()), runNotificationJob(createSupabaseNotificationStore(db), sender, new Date())])
+  const statuses = [one.status, two.status].sort().join('+')
+
+  // The same notification produced by two workers at once is stored once, and the second is counted as a duplicate.
+  const key = `lr145-${Date.now()}`
+  const asked = { userId: member.id, category: 'show_changes', kind: 'show.changed', title: 'Concurrent fixture', body: 'Same event.', url: '/shows', reason: 'Fixture.', dedupKey: key }
+  const made = await Promise.all([produce(store, [asked], new Date()), produce(createSupabaseNotificationStore(db), [asked], new Date()), produce(store, [asked], new Date())])
+  const stored = Number(psql(`select count(*) from public.notifications where user_id = '${member.id}' and dedup_key = '${key}'`))
+  const createdTotal = made.reduce((sum, m) => sum + m.created, 0)
+
+  rec('LR-145', 'the notification job costs a handful of requests and no work when nothing is due, overlapping runs never both work, and the same notification produced by concurrent workers is stored once',
+    idle.status === 'succeeded' && requests >= 4 && requests <= 14 && idleQuiet && idleMs < 5000 &&
+    statuses === 'busy+succeeded' && stored === 1 && createdTotal === 1,
+    `idle ${idle.status} ${requests} requests in ${idleMs} ms counts ${JSON.stringify(idle.counts)}, overlapping ${statuses}, stored ${stored}, created ${createdTotal}`)
   void admin
 }
