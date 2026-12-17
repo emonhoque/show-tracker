@@ -214,10 +214,7 @@ begin
            to_char(s.date_time at time zone 'America/New_York', 'HH24:MI'),
            private.discord_text(s.title), private.discord_text(s.venue), coalesce(private.discord_text(s.city), ''),
            s.poster_url, '/shows/' || s.slug,
-           coalesce((select array_agg(left(private.discord_text(e.value ->> 'artist'), 200) order by e.ord)
-                       from jsonb_array_elements(case when jsonb_typeof(s.show_artists) = 'array' then s.show_artists else '[]'::jsonb end)
-                              with ordinality e(value, ord)
-                      where jsonb_typeof(e.value) = 'object' and coalesce(btrim(e.value ->> 'artist'), '') <> ''), '{}'::text[]),
+           private.show_lineup_names(s.show_artists),
            coalesce(a.going_count, 0)::integer, coalesce(a.shared_names, '{}'::text[])
       from public.show_announcement_jobs j
       join public.shows s on s.id = j.show_id and private.show_announcement_date(s.date_time) = j.event_date

@@ -35,6 +35,11 @@ export function discordBot(db) {
     subscribers: (code, guild = GUILD) => rows('select * from public.bot_list_presale_subscribers(p_guild_id => $1, p_code => $2)', [guild, code]),
     cancelReminder: (number, actor, canManage, guild = GUILD) =>
       value('select public.bot_cancel_presale_reminder(p_guild_id => $1, p_display_number => $2, p_actor_user_id => $3, p_actor_can_manage => $4) r', [guild, number, actor, canManage]),
+    createPresale: (actor, description, startsAt, { zone = null, code = null, guild = GUILD } = {}) =>
+      rows('select * from public.bot_create_presale(p_guild_id => $1, p_actor_user_id => $2, p_description => $3, p_starts_at => $4, p_time_zone => $5, p_presale_code => $6)',
+        [guild, actor, description, startsAt, zone, code]).then((r) => r[0]),
+    setCode: (number, actor, canManage, code, guild = GUILD) =>
+      value('select public.bot_set_presale_code(p_guild_id => $1, p_display_number => $2, p_actor_user_id => $3, p_actor_can_manage => $4, p_presale_code => $5) r', [guild, number, actor, canManage, code]),
     claimJobs: (limit = 50) => rows('select * from public.claim_show_announcement_jobs(p_limit => $1)', [limit]),
     finishJob: (id, outcome, message = null, error = null) =>
       value('select public.finish_show_announcement_job(p_id => $1, p_outcome => $2, p_message_id => $3, p_error => $4) r', [id, outcome, message, error]),

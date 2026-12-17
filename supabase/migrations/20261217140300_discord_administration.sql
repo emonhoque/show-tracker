@@ -7,27 +7,11 @@
 --
 -- Contract: docs/operations/BOT-SERVICE-CONTRACT.md version 4, sections 2 and 3A. Nothing here calls Discord.
 --
--- Why SECURITY DEFINER: the configuration tables are private and the ledgers deny-all. An admin_ function requires
--- private.is_admin() and is executable by authenticated only; a bot function is executable by service_role only. Every one
+-- Why SECURITY DEFINER: the configuration tables are private and the ledgers deny-all. An admin_ function checks
+-- private.is_admin() itself and is executable by authenticated only; a bot function is executable by service_role only. Every one
 -- has a fixed empty search_path.
 
 begin;
-
-create function private.require_discord_admin()
-returns uuid
-language plpgsql
-stable
-set search_path = ''
-as $$
-declare
-  v_user uuid := auth.uid();
-begin
-  if v_user is null or not (select private.is_admin()) then
-    raise exception 'Only administrators can manage Discord' using errcode = '42501';
-  end if;
-  return v_user;
-end;
-$$;
 
 create function private.require_time_zone(p_time_zone text)
 returns void
@@ -63,7 +47,9 @@ as $$
 declare
   v_result jsonb;
 begin
-  perform private.require_discord_admin();
+  if not (select private.is_admin()) then
+    raise exception 'Only administrators can manage Discord' using errcode = '42501';
+  end if;
   with kinds (kind) as (values ('shows'), ('presales'), ('releases')),
   ledger (kind, status) as (
     select 'shows', j.status from public.show_announcement_jobs j
@@ -103,9 +89,12 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_user uuid := private.require_discord_admin();
+  v_user uuid := auth.uid();
   v_zone text := nullif(btrim(coalesce(p_time_zone, '')), '');
 begin
+  if not (select private.is_admin()) then
+    raise exception 'Only administrators can manage Discord' using errcode = '42501';
+  end if;
   if p_guild_id is null or p_guild_id !~ '^[0-9]{15,25}$' then
     raise exception 'Invalid server' using errcode = '22023';
   end if;
@@ -130,10 +119,13 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_user uuid := private.require_discord_admin();
+  v_user uuid := auth.uid();
   v_today date := (now() at time zone 'America/New_York')::date;
   v_from date;
 begin
+  if not (select private.is_admin()) then
+    raise exception 'Only administrators can manage Discord' using errcode = '42501';
+  end if;
   if p_kind is null or p_kind not in ('shows', 'presales', 'releases')
      or (p_channel_id is not null and p_channel_id !~ '^[0-9]{15,25}$')
      or (p_role_id is not null and p_role_id !~ '^[0-9]{15,25}$')
@@ -167,7 +159,9 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  perform private.require_discord_admin();
+  if not (select private.is_admin()) then
+    raise exception 'Only administrators can manage Discord' using errcode = '42501';
+  end if;
   if (p_kind is not null and p_kind not in ('shows', 'presales', 'releases'))
      or (p_status is not null and p_status not in ('pending', 'claiming', 'sent', 'failed', 'uncertain', 'cancelled')) then
     raise exception 'Invalid filter' using errcode = '22023';
@@ -310,7 +304,7 @@ begin
 end;
 $$;
 
-revoke all on function private.require_discord_admin(), private.require_time_zone(text)
+revoke all on function private.require_time_zone(text)
   from public, anon, authenticated, service_role;
 revoke all on function public.admin_discord_settings(), public.admin_set_discord_server(text, text),
   public.admin_set_discord_destination(text, text, text, date), public.admin_discord_deliveries(text, text, integer)
