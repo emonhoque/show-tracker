@@ -616,6 +616,7 @@ test('Settings: Calendar turns the subscription on, shows the link once with the
     const field = () => view.container.querySelector('#calendar-subscription-link')
     assert.equal(field().value, calendarUrl(1))
     assert.equal(field().readOnly, true)
+    assert.equal(view.window.document.activeElement, field(), 'focus moves to the link so it can be copied at once')
     assert.match(view.text(), /shown only now and cannot be shown again/)
     assert.match(view.text(), /No calendar app has checked your link yet\./)
     const links = Object.fromEntries([...view.container.querySelectorAll('.calendar-actions a')].map((a) => [a.textContent, a]))
@@ -664,8 +665,13 @@ test('Settings: Calendar on a later visit cannot show the link again, and shows 
 
 test('Settings: Calendar says so when no gateway is configured, when it cannot load, when a change fails, and in the demo', async (t) => {
   await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, { ...settingsRoutes(memberProfile), '/api/calendar/subscription': json({ available: false, active: false, created_at: null, last_fetched_at: null }) }, async (view) => {
-    assert.match(view.text(), /not switched on for this Show Tracker yet/)
-    assert.ok(![...view.container.querySelectorAll('button')].some((b) => /Turn on/.test(b.textContent)), 'nothing to turn on')
+    assert.match(view.text(), /not switched on for this Show Tracker right now\. You can still add a single show/)
+    assert.ok(![...view.container.querySelectorAll('button')].some((b) => /Turn on|Turn off|Replace/.test(b.textContent)), 'nothing to turn on, nothing to remove')
+  })
+  await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, { ...settingsRoutes(memberProfile), '/api/calendar/subscription': json({ available: false, active: true, created_at: '2026-12-01T10:00:00Z', last_fetched_at: null }) }, async (view) => {
+    assert.match(view.text(), /so your earlier link is not working/)
+    assert.ok([...view.container.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Turn off'), 'a member can still remove an earlier link')
+    assert.ok(![...view.container.querySelectorAll('button')].some((b) => /Turn on|Replace/.test(b.textContent)))
   })
   await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, { ...settingsRoutes(memberProfile), '/api/calendar/subscription': failure() }, async (view) => {
     assert.match(view.text(), /could not be loaded/)
