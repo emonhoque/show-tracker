@@ -4,6 +4,7 @@ import { getSupabasePublicEnv } from './env'
 import { assertV2SupabaseEnv, isDemoMode } from './project-guard'
 import { isGuestOnlyRequest, isPublicPath, isUiKitPath } from './public-paths'
 import { sessionCookieOptions } from './session-cookie'
+import { calendarFeedPath } from '@/lib/calendar-subscription'
 import { fetchAppearancePreferences } from '@/lib/auth/appearance'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { appearanceCookie, appearanceCookieName, parseAppearanceCookie } from '@/lib/theme-registry'
@@ -21,6 +22,11 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   // Refuse every request if the deployment is configured for V1.
   assertV2SupabaseEnv('public')
   const { pathname, search } = request.nextUrl
+
+  // The personal calendar feed (FT-0053) is called by the calendar gateway, which cannot hold a session. This one exact
+  // path skips the session; the route then requires the member's calendar credential in the Authorization header and
+  // reads nothing else. Every other calendar route needs a session.
+  if (pathname === calendarFeedPath) return NextResponse.next({ request })
 
   // Synthetic previews have no session dependency and are absent in production.
   if (isUiKitPath(pathname)) {

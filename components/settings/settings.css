@@ -468,3 +468,19 @@
   border-top: 1px solid var(--border); list-style: disc; color: var(--muted-foreground); font-size: 0.875rem;
 }
 .privacy-group-notes li::marker { color: var(--muted-foreground); }
+
+/* FT-0053: Settings → Calendar. */
+.calendar-checked { display: flex; align-items: flex-start; gap: 8px; max-width: 65ch; margin: 0; font-size: 0.875rem; color: var(--muted-foreground); }
+.calendar-checked svg { flex: none; width: 1.1rem; height: 1.1rem; margin-top: 1px; }
+.calendar-checked[data-checked="yes"] { color: var(--foreground); }
+.calendar-link { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.calendar-link-row { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.calendar-link-row > input { flex: 1 1 14rem; }
+.calendar-warning { max-width: 65ch; margin: 0; font-size: 0.8125rem; color: var(--muted-foreground); }
+.calendar-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.calendar-help { max-width: 65ch; border-top: 1px solid var(--border); padding-top: 12px; font-size: 0.875rem; }
+.calendar-help > summary { cursor: pointer; font-weight: 500; color: var(--foreground); }
+.calendar-help-body { display: grid; gap: 6px; padding-top: 8px; color: var(--muted-foreground); }
+.calendar-help-body h4 { margin: 8px 0 0; font-size: 0.875rem; font-weight: 600; color: var(--foreground); }
+.calendar-help-body p, .calendar-help-body ul { margin: 0; }
+.calendar-help-body ul { display: grid; gap: 4px; padding-left: 1.1rem; list-style: disc; }

@@ -45,7 +45,7 @@ import { botContractChecks, botMigrationChecks } from './features/bot-contract-d
 import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
 import { discordConfigurationAuditChecks, eventBotOffChecks } from './features/discord-configuration-audit-database.mjs'
 import { eventCompanionChecks } from './features/event-companion-database.mjs'
-import { showGuestChecks } from './features/show-guests-database.mjs'
+import { calendarFeedChecks, calendarFeedPrototypeCleanupChecks } from './features/calendar-feed-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -2730,12 +2730,19 @@ for (const file of files) await eventCompanion.exec(readFileSync(join(dir, file)
 await eventCompanionChecks(eventCompanion, ok)
 await eventCompanion.close()
 
-console.log('Guest attendance: an optional count for a Going member (FT-0315)')
-const showGuests = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await showGuests.exec(STUBS)
-for (const file of files) await showGuests.exec(readFileSync(join(dir, file), 'utf8'))
-await showGuestChecks(showGuests, ok)
-await showGuests.close()
+console.log('Personal Going calendar feed: credential, owner controls and the feed function (FT-0053)')
+const calendarFeed = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await calendarFeed.exec(STUBS)
+for (const file of files) await calendarFeed.exec(readFileSync(join(dir, file), 'utf8'))
+await calendarFeedChecks(calendarFeed, ok)
+await calendarFeed.close()
+
+console.log('Calendar feed migration over the unregistered MIG-037 prototype objects (DR-256)')
+const calendarFeedPrototype = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await calendarFeedPrototype.exec(STUBS)
+for (const file of files) await calendarFeedPrototype.exec(readFileSync(join(dir, file), 'utf8'))
+await calendarFeedPrototypeCleanupChecks(calendarFeedPrototype, readFileSync(join(dir, files.find((name) => name.endsWith('_calendar_feed.sql'))), 'utf8'), ok)
+await calendarFeedPrototype.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

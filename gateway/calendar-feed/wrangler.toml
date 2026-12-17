@@ -1,0 +1,20 @@
+# Cloudflare Worker for the Show Tracker calendar gateway (FT-0053). README.md explains every line; nothing here is a secret.
+name = "show-tracker-calendar"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+# The free *.workers.dev address: no domain, no zone, so no zone analytics, WAF event log or Logpush ever sees a subscription URL.
+workers_dev = true
+preview_urls = false
+
+# Only the origin to call; the path is fixed in worker.mjs. Change it for another environment, never to a path or query.
+[vars]
+UPSTREAM_ORIGIN = "https://edmadoptionclinic.org"
+
+# Workers Logs (invocation logs) hold the full request URL, so they stay off. Do not enable them, Logpush or Tail on this Worker.
+[observability]
+enabled = false
+
+[observability.logs]
+enabled = false
+invocation_logs = false

@@ -12,6 +12,7 @@ import { getSupabaseServerEnv, isDemoMode } from './project-guard'
  *   - badge evaluation and backfill
  *   - administrator operations (after an admin check)
  *   - aggregate-only community analytics (never return other users' rows)
+ *   - the calendar feed route's one service-only function, which validates a stored credential digest (FT-0053)
  *
  * Never use it to act on behalf of a user, and never derive the target user
  * from request input without first verifying the session.
