@@ -355,7 +355,7 @@ test('the diagnostics for a failure carry only the status and a code: no URL, bo
 
 test('every poster and merchandise dialog uses the shared upload; none keeps its own fetch, size limit or JSON parsing of the upload', () => {
   // The merchandise dialogs reach the upload through the one form they share (MerchFormFields, DR-374).
-  const dialogs = ['AddShowModal', 'EditShowModal', 'EntityDialogs', 'SeriesDialog', 'MerchFormFields', 'AddMerchModal', 'EditMerchModal']
+  const dialogs = ['AddShowModal', 'EditShowModal', 'EntityDialogs', 'SeriesDialog', 'ShowFormFields', 'MerchFormFields', 'AddMerchModal', 'EditMerchModal']
   const sharedUpload = new Set(['AddMerchModal', 'EditMerchModal'])
   for (const name of dialogs) {
     const source = readFileSync(new URL(`components/${name}.tsx`, root), 'utf8')
