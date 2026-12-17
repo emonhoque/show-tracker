@@ -192,6 +192,34 @@ test('the sets sheet and the post-show review', async (t) => {
       await view.unmount()
     })
 
+    await t.test('Try again repeats the action that failed, never saves staged choices', async () => {
+      let fail = true
+      const { request, sent } = router({ review: () => (fail ? { status: 500 } : { dismissed: true }) })
+      const done = []
+      const view = await mount(createElement(ShowReviewDialog, { showId: 'show-1', request, onClose: () => done.push('closed'), onDone: (o) => done.push(o) }))
+      await settle()
+      await click(button('Headliners only')) // staged, not saved
+      await click(button('Not now'))
+      assert.match(text(), /Couldn’t save that/)
+      fail = false
+      await click(button('Try again'))
+      assert.equal(sent.filter((s) => s.method === 'PUT').length, 0, 'the staged choice was never saved')
+      assert.equal(sent.filter((s) => s.url.endsWith('/review')).length, 2)
+      assert.deepEqual(done, ['dismissed', 'closed'])
+      await view.unmount()
+    })
+
+    await t.test('a review that could not be recorded keeps the prompt and says so', async () => {
+      const { request } = router({ save: () => ({ stateVersion: 6 }) }) // no `review` in the answer
+      const done = []
+      const view = await mount(createElement(ShowReviewDialog, { showId: 'show-1', request, onClose: () => done.push('closed'), onDone: (o) => done.push(o) }))
+      await settle()
+      await click(button('Confirm'))
+      assert.deepEqual(done, ['closed'], 'not reported as reviewed')
+      assert.match(toasts.at(-1).title, /could not be marked done/)
+      await view.unmount()
+    })
+
     await t.test('a show that is no longer eligible cannot be confirmed', async () => {
       const { request } = router({ sheet: () => sheetOf({ eligible: false }) })
       const view = await mount(createElement(ShowReviewDialog, { showId: 'show-1', request, onClose: () => {}, onDone: () => {} }))

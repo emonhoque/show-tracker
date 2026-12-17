@@ -82,7 +82,7 @@ export function ShowLineup({ artists, note }: {
           <div key={position} className="grid grid-cols-[5rem_minmax(0,1fr)] items-start gap-2">
             <dt className="pt-2.5 text-[0.6875rem] font-label leading-body tracking-label text-muted-foreground uppercase">{label}</dt>
             <dd className="flex flex-wrap gap-1.5">
-              {group.map((performance) => performance.entries.length === 1 ? chip(performance.entries[0], 0, performance.tag ? performance.tag : null) : (
+              {group.map((performance, at) => performance.entries.length === 1 ? chip(performance.entries[0], at, performance.tag ? performance.tag : null) : (
                 // One joint set: its artists side by side, joined by "b2b", with the set label once after the last.
                 <span key={performance.key} role="group" aria-label={performanceText(performance)} data-b2b="true"
                   className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-chip border border-border p-0.5">
