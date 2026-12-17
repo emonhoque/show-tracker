@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 import Link from 'next/link'
 import { ExternalLink, MoreHorizontal, Music, Pencil, Play, RefreshCw, Square, UserRound } from 'lucide-react'
@@ -29,6 +29,8 @@ import {
   countText, duplicateHints, filterArtists, sortArtists, type DirectoryArtist, type DirectoryFilter, type DirectorySort,
 } from '@/lib/artist-directory'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
+import { useLoad } from '@/lib/hooks/use-load'
+import { readResponse } from '@/lib/read-response'
 import { artistPath, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
 import './artist-management.css'
 import '@/components/settings/admin-directory.css'
@@ -49,13 +51,18 @@ export default function ArtistManagement() {
   )
 }
 
-type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; artists: DirectoryArtist[]; counts: boolean }
+type DirectoryData = { artists: DirectoryArtist[]; counts: boolean }
+
+async function readDirectory(signal?: AbortSignal): Promise<DirectoryData> {
+  const data = await readResponse<{ artists?: DirectoryArtist[]; counts?: boolean } | null>(await fetch('/api/artists/directory', { cache: 'no-store', signal }), 'load')
+  if (!data?.artists) throw new Error('load')
+  return { artists: data.artists, counts: data.counts !== false }
+}
 
 function Directory() {
   const { showToast } = useToast()
   const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
-  const [load, setLoad] = useState<Load>({ phase: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+  const { load, reload, setData } = useLoad(readDirectory)
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState<ReadonlySet<DirectoryFilter>>(new Set())
   const [sort, setSort] = useState<DirectorySort>('name')
@@ -71,28 +78,14 @@ function Directory() {
   const [stopError, setStopError] = useState('')
   const [actionError, setActionError] = useState('')
 
-  useEffect(() => {
-    const controller = new AbortController()
-    fetch('/api/artists/directory', { cache: 'no-store', signal: controller.signal })
-      .then(async (response) => {
-        const data = await response.json().catch(() => null)
-        if (!response.ok || !data?.artists) throw new Error('load')
-        setLoad({ phase: 'ready', artists: data.artists, counts: data.counts !== false })
-      })
-      .catch(() => { if (!controller.signal.aborted) setLoad({ phase: 'error' }) })
-    return () => controller.abort()
-  }, [attempt])
-
-  const artists = useMemo(() => (load.phase === 'ready' ? load.artists : []), [load])
+  const artists = useMemo(() => (load.phase === 'ready' ? load.data.artists : []), [load])
   const hints = useMemo(() => duplicateHints(artists), [artists])
   const duplicateIds = useMemo(() => new Set(hints.keys()), [hints])
   const shown = useMemo(() => sortArtists(filterArtists(artists, { search, filters }, hints), sort), [artists, search, filters, hints, sort])
 
   const patch = useCallback((id: string, change: Partial<DirectoryArtist>) => {
-    setLoad((current) => current.phase === 'ready'
-      ? { ...current, artists: current.artists.map((artist) => (artist.id === id ? { ...artist, ...change } : artist)) }
-      : current)
-  }, [])
+    setData((current) => ({ ...current, artists: current.artists.map((artist) => (artist.id === id ? { ...artist, ...change } : artist)) }))
+  }, [setData])
   const merge = (updated: ArtistIdentity) => patch(updated.id, {
     artist_name: updated.artist_name, disambiguation: updated.disambiguation, spotify_id: updated.spotify_id,
     spotify_url: updated.spotify_url, apple_music_artist_id: updated.apple_music_artist_id, apple_music_url: updated.apple_music_url,
@@ -116,8 +109,7 @@ function Directory() {
     try {
       const response = await postWithChoice('/api/artists', { spotifyId: artist.spotify_id })
       if (!response) return
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || 'Could not start tracking.')
+      await readResponse(response, 'Could not start tracking.')
       patch(artist.id, { is_active: true })
       showToast({ title: 'Tracking started', description: `New releases by “${artist.artist_name}” will appear on Music.`, type: 'success', duration: 4000 })
     } catch (error) {
@@ -132,9 +124,7 @@ function Directory() {
     setBusyId(stopping.id)
     setStopError('')
     try {
-      const response = await fetch(`/api/artists/${stopping.id}/tracking`, { method: 'DELETE' })
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(data.error || 'Could not stop tracking.')
+      await readResponse(await fetch(`/api/artists/${stopping.id}/tracking`, { method: 'DELETE' }), 'Could not stop tracking.')
       patch(stopping.id, { is_active: false })
       showToast({ title: 'Tracking stopped', description: `“${stopping.artist_name}” keeps its shows and stored releases.`, type: 'success', duration: 4000 })
       setStopping(null)
@@ -150,10 +140,8 @@ function Directory() {
     setOpening(true)
     setActionError('')
     try {
-      const response = await fetch('/api/artists/directory', { cache: 'no-store' })
-      const data = await response.json().catch(() => null)
-      if (!response.ok || !data?.artists) throw new Error('load')
-      setLoad({ phase: 'ready', artists: data.artists, counts: data.counts !== false })
+      const fresh = await readDirectory()
+      setData(() => fresh)
       setMatching(true)
     } catch {
       setActionError('Could not refresh the artists before matching. Check your connection and try again.')
@@ -164,7 +152,7 @@ function Directory() {
 
   if (load.phase === 'loading') return <AdminRecordsLoading label="Loading artists" />
   if (load.phase === 'error') {
-    return <ErrorState title="Could not load artists" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); setAttempt(attempt + 1) }} />
+    return <ErrorState title="Could not load artists" description="Check your connection and try again." onRetry={reload} />
   }
 
   const filtered = Boolean(search.trim()) || filters.size > 0
@@ -182,10 +170,10 @@ function Directory() {
   return (
     <div className="artist-directory">
       <div className="admin-directory-actions">
-        <AddArtistModal open={addOpen} onOpenChange={setAddOpen} onArtistAdded={() => setAttempt((value) => value + 1)} />
+        <AddArtistModal open={addOpen} onOpenChange={setAddOpen} onArtistAdded={reload} />
       </div>
       <IdentityDecisions />
-      {!load.counts && <Alert tone="warning">Show and release counts could not be read right now, so they are not shown.</Alert>}
+      {!load.data.counts && <Alert tone="warning">Show and release counts could not be read right now, so they are not shown.</Alert>}
       <div className="artist-directory-controls">
         <SearchField label="Search artists" placeholder="Artist name or note" value={search} maxLength={100}
           onValueChange={(value) => { setSearch(value); setVisible(PAGE_SIZE) }} />
@@ -252,7 +240,7 @@ function Directory() {
       )}
       <ConfirmDialog open={Boolean(stopping)} onOpenChange={(open) => { if (!open) setStopping(null) }}
         title={`Stop tracking ${stopping?.artist_name ?? 'this artist'}?`}
-        description="The artist, its shows, stored releases and any Discord follow are kept. New releases stop being checked and leave Music as they age out."
+        description="The artist, its shows and its stored releases are kept. New releases stop being checked and leave Music as they age out."
         confirmLabel="Stop tracking" loadingLabel="Stopping…" loading={busyId === stopping?.id} error={stopError}
         onConfirm={() => void stopTracking()} />
       {choiceDialog}

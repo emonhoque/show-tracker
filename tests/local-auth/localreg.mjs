@@ -122,8 +122,7 @@ const collectAcl = (setup = '') => JSON.parse(psql(`begin;\n${setup};\n${ACL_SQL
 
 const ALLOW = new Set()
 const allow = (k, o, g, privs, into = ALLOW) => into.add(`${k} ${o} ${g} ${[...privs].sort().join('')}`)
-const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'discord_artist_follows', 'discord_release_posts', 'merch_item_images', 'merch_items',
-  'presale_guild_settings', 'presale_reminder_subscribers', 'presale_reminders', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
+const SERVICE_TABLES = ['artists', 'discord_annual_posts', 'merch_item_images', 'merch_items', 'releases', 'rsvps', 'secret_badge_definitions', 'show_costs', 'shows', 'user_artists', 'user_badges',
   'profiles', 'app_admins', 'invitations', 'legacy_identities', 'invitation_legacy_identities']
 for (const t of SERVICE_TABLES) allow('rel', 'public.' + t, 'service_role', t === 'user_badges' ? 'r' : 'arwd')
 allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inputs; no writes (MAINT-09.3a)
@@ -132,12 +131,20 @@ allow('rel', 'public.show_lineup', 'service_role', 'r') // normalized badge inpu
 for (const t of ['discord_rsvps', 'discord_user_mapping']) allow('rel', 'public.' + t, 'service_role', 'r')
 // WP-02 (MIG-053): the decision record is insert-only for the server (public.create_artist_with_decision); nobody reads it directly.
 allow('rel', 'public.artist_identity_decisions', 'service_role', 'a')
+// Bot service contract 4: the show job queue and the release history are read by the bot service and changed only through the claim
+// and finish functions. Follows, the old reminder tables and the presale and configuration tables are granted to no API role.
+allow('rel', 'public.show_announcement_jobs', 'service_role', 'r')
+allow('rel', 'public.discord_release_posts', 'service_role', 'r')
 // MAINT-12 (MIG-040): the evaluator reads venue city and group type, nothing else of either table.
 for (const c of ['id', 'city']) allow('col', `public.venues.${c}`, 'service_role', 'r')
 for (const c of ['id', 'type']) allow('col', `public.show_series.${c}`, 'service_role', 'r')
 // Artist attendance (MAINT-09): readable under row level security, written only by two server functions.
 const ATTENDANCE_TABLES = ['show_attendance_selections', 'show_attendance_entries', 'member_attendance_state']
 for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', 'r')
+// The one deliberate owner-rights view (FT-0305, bot contract section 6): it reads member_preferences, which is owner-only, so the
+// Discord bot service (service_role, select only) gets going counts and consent-filtered names evaluated at read time.
+const OWNER_RIGHTS_VIEWS = ['public.show_attendance_public_summary']
+allow('rel', 'public.show_attendance_public_summary', 'service_role', 'r')
 for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])) })) allow('rel', 'public.' + t, 'authenticated', p)
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
 const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'ticket_provider']
@@ -151,7 +158,7 @@ for (const [t, [ins, upd]] of Object.entries({
   artists: [['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url', 'is_active'], ['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url']],
   venues: [['name', 'city', 'address', 'image_url'], ['name', 'city', 'address', 'image_url']],
   member_usernames: [['username', 'user_id', 'claim_number'], []],
-  member_preferences: [['user_id', 'show_expenses_by_default'], ['show_expenses_by_default']],
+  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names'], ['show_expenses_by_default', 'share_attendance_names']],
   show_series: [SERIES, SERIES],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
   merch_items: [['user_id', ...MERCH], MERCH],
@@ -168,7 +175,7 @@ const ROUTINES = {
   authenticated: ['public.get_registration_mode()', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
-    'public.set_my_expense_visibility(boolean)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
+    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
     'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
     'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()', 'public.claim_badge_notifications()',
     // MAINT-15 (MIG-041, MIG-043): release association reads and slug resolution, under the member's own RLS.
@@ -208,8 +215,20 @@ const ROUTINES = {
     'public.admin_member_removal_preview(uuid)', 'public.admin_remove_member(uuid, text, text)',
     // MIG-063: the administrator's historical association and release. Each is SECURITY DEFINER and checks private.is_admin() inside.
     'public.admin_history_association_preview(uuid, uuid[])', 'public.admin_associate_history(uuid, uuid[], text, text)',
-    'public.admin_member_history(uuid)', 'public.admin_release_history(uuid, uuid, text)'],
-  service_role: ['private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
+    'public.admin_member_history(uuid)', 'public.admin_release_history(uuid, uuid, text)',
+    // FT-0314: presales. The only access a member has to the presale tables; each is SECURITY DEFINER, requires a member and lets only the creator or an administrator change a presale.
+    'public.save_show_presale(uuid, uuid, text, timestamp with time zone, text, text, text, text)', 'public.cancel_show_presale(uuid)', 'public.list_show_presales(uuid)',
+    // Discord configuration and delivery history. Each is SECURITY DEFINER and refuses anyone but an administrator.
+    'public.admin_discord_settings()', 'public.admin_set_discord_server(text, text)', 'public.admin_set_discord_destination(text, text, text, date, text)',
+    'public.admin_discord_deliveries(text, text, integer)'],
+  service_role: ['public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
+    // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
+    'public.claim_presale_deliveries(integer)', 'public.finish_presale_delivery(uuid, text, text, text)', 'public.bot_list_presales(text, integer)',
+    'public.bot_subscribe_presale(text, text, text)', 'public.bot_unsubscribe_presale(text, text, text)', 'public.bot_list_presale_subscribers(text, text)',
+    'public.bot_cancel_presale_reminder(text, integer, text, boolean)', 'public.claim_show_announcement_jobs(integer)', 'public.finish_show_announcement_job(uuid, text, text, text)',
+    'public.claim_release_announcements(integer)', 'public.finish_release_announcement(uuid, text, text, text)', 'public.bot_get_discord_settings()',
+    'public.bot_set_presale_settings(text, text, boolean, text, text, text)',
+    'public.bot_create_presale(text, text, text, timestamp with time zone, text, text)', 'public.bot_set_presale_code(text, integer, text, boolean, text)', 'private.is_member()', 'private.is_admin()', 'public.admin_apply_legacy_claims(uuid)', 'public.admin_seed_legacy_identities()',
     'public.save_attendance_selection(uuid, uuid, boolean, uuid[], integer, bigint, text, timestamp with time zone, jsonb)',
     'public.award_badges(uuid, text, jsonb)', 'public.read_badge_input_epoch()', 'public.record_badge_backfill(jsonb)',
     // MAINT-15 (MIG-042): achieved-date corrections of held awards.
@@ -229,7 +248,7 @@ const ROUTINES = {
     'public.invitation_email_state(integer)', 'public.claim_invitation_email(uuid, timestamp with time zone, integer, integer)',
     'public.finish_invitation_email(bigint, text, text, text)', 'public.regenerate_invitation_link(uuid, text, integer)',
     // MIG-063: applying a new mapping to an address that is already verified.
-    'public.admin_apply_invitation_claims(uuid)'],
+    'public.admin_apply_invitation_claims(uuid)',],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
@@ -261,7 +280,7 @@ function aclViolations(snap, allowed = ALLOW) {
   }
   for (const r of snap.rels) {
     if (['r', 'p'].includes(r.kind) && !r.rls) v('rls-disabled', `${r.name} has row level security off`)
-    if (r.kind === 'v' && !r.opts.some((o) => /^security_invoker=(true|on)$/.test(o))) v('view-not-invoker', `${r.name} is a view without security_invoker`)
+    if (r.kind === 'v' && !OWNER_RIGHTS_VIEWS.includes(r.name) && !r.opts.some((o) => /^security_invoker=(true|on)$/.test(o))) v('view-not-invoker', `${r.name} is a view without security_invoker`)
     if (r.kind === 'm' && r.name.startsWith('public.')) v('materialized-view', `${r.name}: no materialized views in API-reachable schemas without approval`)
   }
   for (const f of snap.fns) if (f.definer && !f.cfg.some((c) => c.startsWith('search_path='))) v('definer-search-path', `${f.name} is SECURITY DEFINER without a fixed search_path`)
@@ -367,7 +386,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
+    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -986,7 +1005,7 @@ rec('LR-68', 'expense preference through the Data API (MIG-032): an existing acc
   prefInitial.status === 200 && prefInitial.json.length === 0 && prefOn.status === 200 && prefOn.json === true &&
   prefAsM.status === 200 && prefAsM.json.every((r) => r.user_id === uM.id) && prefPatchM.status < 300 && prefPatchM.json?.length === 0 &&
   prefForge.status >= 400 && prefMOwn.status === 200 && prefMOwn.json === false && prefAnon.status >= 400 && prefAnonSet.status >= 400 &&
-  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null }]) &&
+  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null, share_attendance_names: true }]) &&
   prefOff.status === 200 && prefOff.json === false && one(`select show_expenses_by_default v from public.member_preferences where user_id = '${siA.id}'`).v === false,
   `initial ${prefInitial.json?.length}, on ${prefOn.json}, as other ${prefAsM.json?.length}, patch ${prefPatchM.json?.length}, forge ${prefForge.status}, anon ${prefAnon.status}/${prefAnonSet.status}`)
 psql('delete from public.member_preferences')
@@ -2026,6 +2045,29 @@ rec('LR-122', 'a frozen account loses access at once with its unexpired token, a
 rec('LR-124', 'the profile read that guards the secret-key routes answers an active member and nobody else: not a frozen account, not an unfrozen consolidated duplicate',
   probeBefore === 1 && probeFrozen === 0 && retiredSignIn.status === 200 && probeRetired === 0,
   `member ${probeBefore}, frozen ${probeFrozen}, unfrozen duplicate ${probeRetired} (signed in ${retiredSignIn.status})`)
+
+// The Discord configuration through the real Data API (FT-0314). PostgREST loads pg_safeupdate, which refuses an UPDATE without
+// a WHERE clause that the in-process database accepts, so every function that writes the configuration is called here.
+const dcAdmin = await histMember('d')
+psql(`insert into public.app_admins (user_id) values ('${dcAdmin.id}')`)
+const DC = { guild: '100000000000000001', channel: '100000000000000002', moved: '100000000000000003', actor: '100000000000000004' }
+const asBot = (fn, body) => rest('/rpc/' + fn, { method: 'POST', body, key: SEC })
+const dcDest = (kind, channel, extra = {}) => rpc('admin_set_discord_destination', { p_kind: kind, p_channel_id: channel, p_role_id: null, ...extra }, dcAdmin.token)
+const dcCalls = [
+  await rpc('admin_set_discord_server', { p_guild_id: DC.guild }, dcAdmin.token),
+  await rpc('admin_set_discord_server', { p_guild_id: DC.guild, p_time_zone: 'America/New_York' }, dcAdmin.token),
+  await dcDest('shows', DC.channel),
+  await dcDest('shows', DC.moved),
+  await dcDest('birthdays', DC.channel, { p_time_zone: 'Europe/London' }),
+  await asBot('bot_set_presale_settings', { p_guild_id: DC.guild, p_actor_user_id: DC.actor, p_actor_can_manage: true, p_time_zone: 'America/Chicago' }),
+  await asBot('recover_stale_announcement_claims', {}),
+]
+const dcRead = await asBot('bot_get_discord_settings', {})
+const dcRow = dcRead.json?.[0] ?? {}
+rec('LR-130', 'the Discord configuration is written through the real Data API by an administrator and by the bot (a non-null time zone included), and the bot reads the birthday destination and time zone',
+  dcCalls.every((r) => r.status < 300) && dcRow.time_zone === 'America/Chicago' && dcRow.birthdays_channel_id === DC.channel && dcRow.birthdays_time_zone === 'Europe/London',
+  `statuses ${dcCalls.map((r) => r.status).join(',')}; ${dcCalls.filter((r) => r.status >= 300).map(message).join(' | ')}; read ${dcRead.status}`)
+psql(`delete from public.app_admins where user_id = '${dcAdmin.id}'`)
 
 // A second connection holds the row every claim has to update. Auth's confirmation must not wait for it beyond the bound.
 setModeRow('open')

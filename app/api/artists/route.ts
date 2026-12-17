@@ -11,9 +11,8 @@ import {
 
 // The Music page's tracked artists (DEC-137): identity and tracking are separate. Every artist identity is readable by
 // members; this route lists and starts tracking. Tracking writes `is_active`, which members cannot set on an existing
-// identity, and on a new tracked identity the database's auto-follow trigger inserts the Discord follow placeholder,
-// which members cannot read or write. So starting to track keeps the secret-key client after the session check
-// (retained elevation, E3). Listing uses the member's session.
+// identity. So starting to track keeps the secret-key client after the session check (retained elevation, E3). Listing
+// uses the member's session.
 //
 // WP-02 (B-91): creating a NEW identity from a Spotify profile goes through the identity guard. A same-name artist with
 // no Spotify profile makes the server answer 409 `choice_required` and create nothing; the person chooses "different

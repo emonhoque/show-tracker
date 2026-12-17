@@ -7,7 +7,7 @@ import { root, json, mount, failure, page, alertText, adminPage, memberProfile, 
 
 const settingsPage = async () => { if (window.location.pathname === '/') window.history.replaceState(null, '', '/profile/settings'); return page('components/settings/SettingsWorkspace.tsx')() }
 
-const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/profile/expense-visibility': json({ show_expenses_by_default: false }) })
+const settingsRoutes = (who) => ({ '/api/profile': json(who), '/api/profile/expense-visibility': json({ show_expenses_by_default: false }), '/api/profile/attendance-name-sharing': json({ share_attendance_names: true }) })
 
 const registrationTabsPath = 'app/profile/settings/registration/RegistrationMembersTabs.tsx'
 
@@ -49,6 +49,36 @@ test('Settings: each category has a canonical path and the base route remains th
     await go(view, '/privacy')
     assert.deepEqual(visibleHeadings(view), ['Privacy'])
     assert.match(view.text(), /Expense visibility.*Your expense amounts are hidden by default.*When amounts are hidden by default, Reveal and Hide on a page are temporary and do not change this setting.*Your preference applies across all your devices.*Other members cannot see your expenses/)
+  })
+})
+
+test('Settings: Privacy keeps the member\'s name out of shared shows when they choose, and says when it could not save', async (t) => {
+  const saves = []
+  let refuse = false
+  const routes = {
+    ...settingsRoutes(memberProfile),
+    '/api/profile/attendance-name-sharing': (init) => {
+      if (!init?.method) return json({ share_attendance_names: true })
+      saves.push(JSON.parse(init.body))
+      return refuse ? json({ error: 'no' }, 503) : json({ share_attendance_names: JSON.parse(init.body).share_attendance_names })
+    },
+  }
+  await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/privacy'); return settingsPage() }, routes, async (view) => {
+    assert.match(view.text(), /Your name on shared shows.*Your first name can appear on a show image or in a Discord reminder when you are Going to a show, or after you went\./)
+    assert.match(view.text(), /Your RSVP stays visible to other members inside Show Tracker either way\./)
+    const choose = async (label) => {
+      const radio = [...view.container.querySelectorAll('input[type="radio"]')].find((input) => input.closest('label')?.textContent.includes(label))
+      assert.ok(radio, label)
+      await act(async () => { radio.click() })
+      await view.settle()
+    }
+    await choose('Keep my name out')
+    assert.deepEqual(saves, [{ share_attendance_names: false }])
+    assert.match(view.text(), /Your name is kept off show images and Discord reminders, even when you are Going\./)
+    refuse = true
+    await choose('Include my name')
+    assert.match(view.text(), /Your preference could not be saved\. Try again\./)
+    assert.match(view.text(), /Your name is kept off show images/, 'the shown choice goes back to what is saved')
   })
 })
 
