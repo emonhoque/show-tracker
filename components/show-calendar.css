@@ -80,6 +80,26 @@ button.cal-day[aria-pressed="true"] { background: var(--accent); box-shadow: ins
 .cal-dot[data-status="past"] { border: 2px solid var(--muted-foreground); background: transparent; }
 .cal-more { font-size: 0.6875rem; line-height: 1; color: var(--muted-foreground); }
 
+/* The member's own RSVP (FT-0307): a filled disc with a check is Going, an outlined disc with "?" is Maybe, so colour is never the only signal.
+   It sits in the cell's top corner, clear of the date, and is 12px so a 40px cell at 320px still holds a two-digit date. */
+.cal-rsvp {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  font-size: 0.5625rem;
+  font-weight: 800;
+  line-height: 1;
+}
+.cal-rsvp svg { width: 8px; height: 8px; stroke-width: 4; }
+.cal-rsvp[data-status="going"] { background: var(--palette-success); color: var(--background); }
+.cal-rsvp[data-status="maybe"] { border: 2px solid var(--palette-warning); color: var(--foreground); }
+button.cal-day > .cal-rsvp { position: absolute; top: 3px; inset-inline-end: 1px; }
+
 .cal-titles { display: none; }
 
 @media (min-width: 1024px) {
@@ -111,7 +131,7 @@ button.cal-day[aria-pressed="true"] { background: var(--accent); box-shadow: ins
   .cal-chip-more { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 600; }
 }
 
-.cal-legend { display: flex; gap: 14px; font-size: 0.75rem; color: var(--muted-foreground); }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.75rem; color: var(--muted-foreground); }
 .cal-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 
 .cal-rail {

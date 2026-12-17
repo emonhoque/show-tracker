@@ -3,11 +3,12 @@
 // The Calendar view of the Shows page (Phase 5B, MAINT-13C): monthly grid of every performance
 // (each show on its own day, never grouped), marked upcoming or past, with today highlighted, month
 // navigation, a Today shortcut, desktop title chips (from 1024px), and a whole-month / day agenda
-// beside the grid on desktop and below it on smaller screens.
+// beside the grid on desktop and below it on smaller screens. A cell also carries the member's own RSVP
+// (a check for Going, a question mark for Maybe), read with the month; the agenda lists shows only.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorState } from '@/components/ui/state-panel'
@@ -152,6 +153,14 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange }: Props) 
                       const upcoming = list.filter(show => !hasShowStarted(show.date_time)).length
                       const past = list.length - upcoming
                       const status = [upcoming && `${upcoming} upcoming`, past && `${past} past`].filter(Boolean).join(', ')
+                      // The member's own RSVP (FT-0307): Going outranks Maybe for the one mark a cell can hold; Not going shows nothing.
+                      const going = list.filter(show => show.myStatus === 'going')
+                      const maybe = list.filter(show => show.myStatus === 'maybe')
+                      const mark = going.length ? 'going' : maybe.length ? 'maybe' : null
+                      const rsvp = [
+                        going.length && `${going.length} ${going.every(show => hasShowStarted(show.date_time)) ? 'went' : 'going'}`,
+                        maybe.length && `${maybe.length} maybe`,
+                      ].filter(Boolean).join(', ')
                       const descId = `${baseId}-day-${cell}`
                       return (
                         <td key={column} className="cal-cell" data-today={isToday ? '' : undefined}>
@@ -162,11 +171,16 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange }: Props) 
                             aria-pressed={day === cell}
                             aria-controls="cal-panel"
                             aria-current={isToday ? 'date' : undefined}
-                            aria-label={`${shortDayLabel(cell)}, ${plural(list.length, 'show')} (${status})${isToday ? ', today' : ''}`}
+                            aria-label={`${shortDayLabel(cell)}, ${plural(list.length, 'show')} (${status})${rsvp ? `, your RSVP: ${rsvp}` : ''}${isToday ? ', today' : ''}`}
                             aria-describedby={descId}
                             onClick={() => onDayChange(day === cell ? null : cell)}
                           >
                             <span aria-hidden="true">{number}</span>
+                            {mark && (
+                              <span className="cal-rsvp" data-status={mark} aria-hidden="true">
+                                {mark === 'going' ? <Check /> : '?'}
+                              </span>
+                            )}
                             <span className="cal-dots" aria-hidden="true">
                               {list.slice(0, 3).map(show => (
                                 <span key={show.id} className="cal-dot" data-status={hasShowStarted(show.date_time) ? 'past' : 'upcoming'} />
@@ -200,6 +214,8 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange }: Props) 
             <p className="cal-legend" aria-hidden="true">
               <span><span className="cal-dot" data-status="upcoming" /> Upcoming</span>
               <span><span className="cal-dot" data-status="past" /> Past</span>
+              <span><span className="cal-rsvp" data-status="going"><Check /></span> You&rsquo;re going</span>
+              <span><span className="cal-rsvp" data-status="maybe">?</span> Maybe</span>
             </p>
           </>
         )}
