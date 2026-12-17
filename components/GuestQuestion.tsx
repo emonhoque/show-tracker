@@ -51,7 +51,8 @@ export function GuestQuestion({ onAnswer, onSave }: {
             <ActionButton type="button" variant="ghost" iconOnly className="show-guests-step" disabled={saving || count <= 1} aria-label="One fewer guest" onClick={() => setCount(count - 1)}>
               <Minus aria-hidden="true" />
             </ActionButton>
-            <span className="show-guests-count" role="status" aria-live="polite">{guestsText(count)}</span>
+            {/* The question above already says "guests": the number alone is shown, and the word is kept for screen readers. */}
+            <span className="show-guests-count" role="status" aria-live="polite">{count}<span className="sr-only"> {count === 1 ? 'guest' : 'guests'}</span></span>
             <ActionButton ref={plus} type="button" variant="ghost" iconOnly className="show-guests-step" disabled={saving || count >= MAX_GUESTS} aria-label="One more guest" onClick={() => setCount(count + 1)}>
               <Plus aria-hidden="true" />
             </ActionButton>
