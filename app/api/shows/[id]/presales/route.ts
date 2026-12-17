@@ -9,8 +9,8 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 /*
  * A show's presales (FT-0314). Identity is the session and every write is one database function that checks
  * membership itself and lets only a presale's creator or an administrator change it, so there is no service-role
- * client here and no member id from the request. The server never contacts Discord: the reminder is a row of the
- * presale bot's table that the database function schedules, and the bot (a separate service) delivers it.
+ * client here and no member id from the request. The server never contacts Discord: the database function schedules
+ * the announcement and the reminder, and the bot (a separate service) claims and delivers them.
  *
  * GET   the show's presales with the state of each reminder
  * POST  { type, startsLocal, timeZone, provider, link?, code?, codeIsShareable? }  add a presale
