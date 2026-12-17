@@ -390,7 +390,7 @@ test('replay (FT-0308): offered only after the introduction was consumed; a view
   const withStatus = (status) => createElement(IntroductionStatusProvider, { status }, createElement(ReplayIntroduction))
 
   client.resetIntroductionClientForTests()
-  await withDom(async ({ render, button, dialog }) => {
+  await withDom(async ({ render, button }) => {
     for (const status of ['pending', 'unknown', null]) {
       await render(withStatus(status))
       assert.equal(button('Replay the tour'), undefined, `no replay while the status is ${status}`)
