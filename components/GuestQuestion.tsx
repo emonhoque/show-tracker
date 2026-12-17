@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Check, Minus, Plus } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { MAX_GUESTS, guestsText } from '@/lib/show-guests'
@@ -24,6 +24,10 @@ export function GuestQuestion({ onAnswer, onSave }: {
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const labelId = useId()
+  const plus = useRef<HTMLButtonElement>(null)
+
+  // Yes replaces its own button with the counter: keyboard focus moves to the plus button instead of being lost.
+  useEffect(() => { if (counting) plus.current?.focus() }, [counting])
 
   async function save() {
     if (saving) return
@@ -48,7 +52,7 @@ export function GuestQuestion({ onAnswer, onSave }: {
               <Minus aria-hidden="true" />
             </ActionButton>
             <span className="show-guests-count" role="status" aria-live="polite">{guestsText(count)}</span>
-            <ActionButton type="button" iconOnly className="show-guests-step" disabled={saving || count >= MAX_GUESTS} aria-label="One more guest" onClick={() => setCount(count + 1)}>
+            <ActionButton ref={plus} type="button" iconOnly className="show-guests-step" disabled={saving || count >= MAX_GUESTS} aria-label="One more guest" onClick={() => setCount(count + 1)}>
               <Plus aria-hidden="true" />
             </ActionButton>
           </span>
