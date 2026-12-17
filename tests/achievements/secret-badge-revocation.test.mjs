@@ -193,7 +193,7 @@ test('a revoked badge cannot be restored through the catalog route, and the cata
   const ui = read('app/profile/badges/admin/BadgesAdmin.tsx')
   assert.match(ui, /Revoke from all members…/)
   assert.match(ui, /Reactivate badge…/, 'a revoked badge offers Reactivate, not Restore')
-  assert.match(ui, /\/api\/badges\/admin\/revocation/)
+  assert.match(read('app/profile/badges/admin/BadgeDialogs.tsx'), /\/api\/badges\/admin\/revocation/)
 })
 
 // ---- MIG-049: reactivation of a revoked badge (acceptance correction) -----------------------------------------------------
@@ -270,15 +270,16 @@ test('catalog route: creating a badge for an artist whose badge was revoked name
 })
 
 test('reactivation UI: a distinct Reactivate badge action with confirmation and reason, offered when creating for a revoked artist', () => {
-  const ui = read('app/profile/badges/admin/BadgesAdmin.tsx')
+  const ui = read('app/profile/badges/admin/BadgeDialogs.tsx')
   assert.match(ui, /function ReactivateBadgeDialog/)
   assert.match(ui, /\/api\/badges\/admin\/reactivation/)
   assert.match(ui, /This is not Restore/)
   assert.match(ui, /not restored/, 'the dialog says awards are not restored')
   assert.match(ui, /including members whose awards were revoked/)
   assert.match(ui, /Reason \(kept in the audit log\)/)
-  assert.match(ui, /Reactivate badge…/, 'a revoked row offers it in the overflow menu')
   assert.match(ui, /was revoked\. Reactivate it/, 'the Create dialog points a revoked artist to Reactivate')
-  assert.match(ui, /status === 'revoked' && <DropdownMenuItem onSelect=\{onReactivate\}/)
+  const catalog = read('app/profile/badges/admin/BadgesAdmin.tsx')
+  assert.match(catalog, /Reactivate badge…/, 'a revoked row offers it in the overflow menu')
+  assert.match(catalog, /status === 'revoked' && <DropdownMenuItem onSelect=\{onReactivate\}/)
   assert.doesNotMatch(ui, /cannot be undone here|Restore is not available\.<\/li>/, 'the Revoke dialog no longer claims it is final')
 })

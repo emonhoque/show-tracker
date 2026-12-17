@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act } from 'react'
-import { json, mount, adminPage, adminProfile, alertText, type } from '../helpers/ui/route-harness.mjs'
+import { json, mount, adminPage, adminProfile, type } from '../helpers/ui/route-harness.mjs'
 
 const PAGE = 'app/profile/badges/admin/BadgesAdmin.tsx'
 const definition = (id, name, extra = {}) => ({
@@ -256,5 +256,29 @@ test('Reactivate badge dialog: needs a reason, posts it, and reports a refusal o
     await submit(view, root.querySelector('form'))
     assert.equal(doc(view).querySelector('[role="dialog"]'), null)
     assert.ok(toasts().some((toast) => toast.title === 'Badge reactivated'))
+  }, {}, 1440)
+})
+
+test('Revoke badge dialog: a stale answer without new numbers reads the counts again', async (t) => {
+  let reads = 0
+  const routes = {
+    ...base,
+    '/api/badges/admin': json({ definitions: [earned] }),
+    '/api/badges/admin/revocation': (init) => {
+      if (init?.method === 'POST') return json({ stale: true }, 409)
+      reads += 1
+      return json({ awards: 4 + reads, members: 3 })
+    },
+  }
+  await mount(t, adminPage(PAGE), routes, async (view) => {
+    await press(view, await menuItem(view, 'Harbour Award', 'Revoke from all members…'))
+    const root = dialog(view)
+    assert.match(root.textContent, /Award records removed5/)
+    await fillIn(view, root, 'Reason', 'Wrong artist')
+    await fillIn(view, root, 'Harbour Award', 'Harbour Award')
+    await submit(view, root.querySelector('form'))
+    assert.equal(reads, 2, 'the counts were read again')
+    assert.match(root.textContent, /The number of awards changed since you opened this/)
+    assert.match(root.textContent, /Award records removed6/)
   }, {}, 1440)
 })
