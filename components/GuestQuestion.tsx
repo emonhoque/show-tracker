@@ -59,7 +59,7 @@ export function GuestQuestion({ onAnswer, onSave }: {
           <ActionButton type="button" iconOnly className="show-guests-confirm" loading={saving} aria-label={`Save ${guestsText(count)}`} onClick={() => void save()}>
             <Check aria-hidden="true" />
           </ActionButton>
-          <ActionButton type="button" variant="ghost" disabled={saving} onClick={() => onAnswer('dismiss')}>Dismiss</ActionButton>
+          <ActionButton type="button" variant="ghost" className="show-guest-dismiss" disabled={saving} onClick={() => onAnswer('dismiss')}>Dismiss</ActionButton>
         </div>
       ) : (
         <div className="show-ticket-question-actions">
