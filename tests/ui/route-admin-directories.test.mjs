@@ -116,7 +116,7 @@ test('Artist Management: a failed re-read before bulk matching keeps the list an
 test('Group Management: a created group is read in again without replacing the list with a loader', async (t) => {
   let groups = [group('g1', 'Winter Tour')]
   let gate = null
-  const routes = { ...base, '/api/series/directory': () => (gate ? gate.then(() => json({ groups })) : json({ groups })), '/api/series': (init) => { groups = [...groups, group('g2', 'Spring Run')]; return json({ series: { id: 'g2', name: 'Spring Run', type: 'tour' } }) } }
+  const routes = { ...base, '/api/series/directory': () => (gate ? gate.then(() => json({ groups })) : json({ groups })), '/api/series': () => { groups = [...groups, group('g2', 'Spring Run')]; return json({ series: { id: 'g2', name: 'Spring Run', type: 'tour' } }) } }
   await mount(t, adminPage(GROUPS), routes, async (view) => {
     assert.match(view.text(), /Winter Tour/)
     assert.doesNotMatch(view.text(), /Spring Run/)
