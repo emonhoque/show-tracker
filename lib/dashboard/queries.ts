@@ -6,7 +6,7 @@ import { SHOW_TIME_ZONE, showDay, showYear } from '@/lib/show-calendar'
 import { myTicketFrom, TICKET_EMBEDS, type TicketPrivateRow, type TicketStatusRow } from '@/lib/tickets'
 import type { Release } from '@/lib/types'
 import { withReleaseCredits } from '@/lib/release-credits'
-import { artistAttendanceTotals, entriesSeen } from '@/lib/artist-attendance'
+import { attendanceCounts } from '@/lib/performances'
 import { readAll, readLineups, lineupsByShow, readOverrides, readProjectedBadges } from '@/lib/statistics-read'
 import { validTicketUrl } from './format'
 import { RECENT_BADGE_LIMIT, selectUpcomingShows } from './selection'
@@ -136,12 +136,16 @@ export async function fetchPlans(db: Db, userId: string, now: Date): Promise<Das
 interface AttendedRow {
   id: string
   date_time: string
+  /** The show's group, when it has one: a Festival group makes it a festival day. */
+  series?: { type: string | null } | Array<{ type: string | null }> | null
 }
+
+const isFestivalDay = (row: AttendedRow) => (Array.isArray(row.series) ? row.series[0] : row.series)?.type === 'festival'
 
 /** Past shows the member RSVP'd Going to, and the distinct artists across them, for this year and all time. */
 export async function fetchAttendance(db: Db, userId: string, now: Date): Promise<AttendanceStats> {
   const rows = await readAll<AttendedRow>((from, to) => db.from('shows')
-    .select('id, date_time, rsvps!inner(status)', { count: 'exact' })
+    .select('id, date_time, series:show_series(type), rsvps!inner(status)', { count: 'exact' })
     .eq('rsvps.user_id', userId)
     .eq('rsvps.status', 'going')
     .lt('date_time', now.toISOString())
@@ -153,12 +157,19 @@ export async function fetchAttendance(db: Db, userId: string, now: Date): Promis
   const lineup = lineupsByShow(entries)
 
   const year = showYear(now)
-  const tally = (shows: AttendedRow[]) => ({
-    pastShows: shows.length,
-    uniqueArtists: artistAttendanceTotals(shows.map((show) => ({
-      lineup: entriesSeen(lineup.get(show.id) ?? [], overrides.get(show.id)?.get(userId)),
-    }))).uniqueArtists,
-  })
+  // The one counting engine (lib/performances.ts): shows are shows, artists are distinct identities, sets are performances.
+  const tally = (shows: AttendedRow[]) => {
+    const counts = attendanceCounts(shows.map((show) => ({
+      id: show.id,
+      festival: isFestivalDay(show),
+      lineup: lineup.get(show.id) ?? [],
+      selected: overrides.get(show.id)?.get(userId),
+    })))
+    return {
+      pastShows: counts.showsAttended, uniqueArtists: counts.uniqueArtists, sets: counts.sets, b2bSets: counts.b2bSets,
+      specialtySets: counts.specialtySets, repeatSets: counts.repeatSets, festivalDays: counts.festivalDays,
+    }
+  }
   return {
     year,
     thisYear: tally(rows.filter((row) => showYear(row.date_time) === year)),

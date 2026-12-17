@@ -52,6 +52,8 @@ import { memberDirectoryChecks } from './features/member-directory-database.mjs'
 import { accountChecklistChecks } from './features/account-checklist-database.mjs'
 import { showGuestChecks } from './features/show-guests-database.mjs'
 import { calendarFeedChecks, calendarFeedPrototypeCleanupChecks } from './features/calendar-feed-database.mjs'
+import { performanceChecks } from './features/performances-database.mjs'
+import { performanceApplicationChecks } from './features/performances-application.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -145,7 +147,7 @@ await db.exec(`
 ok('adding an artist writes no follow row (the auto-follow trigger is retired with the follow list)', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 0)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 52)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 53)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -2797,6 +2799,14 @@ await calendarFeedPrototype.exec(STUBS)
 for (const file of files) await calendarFeedPrototype.exec(readFileSync(join(dir, file), 'utf8'))
 await calendarFeedPrototypeCleanupChecks(calendarFeedPrototype, readFileSync(join(dir, files.find((name) => name.endsWith('_calendar_feed.sql'))), 'utf8'), ok)
 await calendarFeedPrototype.close()
+
+console.log('Performances: back-to-back sets, multiple sets, set labels and the post-show review record (V2.1 Task 6)')
+const performances = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await performances.exec(STUBS)
+for (const file of files) await performances.exec(readFileSync(join(dir, file), 'utf8'))
+await performanceChecks(performances, ok)
+await performanceApplicationChecks(performances, ok)
+await performances.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

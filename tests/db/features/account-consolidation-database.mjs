@@ -93,6 +93,14 @@ export async function accountConsolidationChecks(db, ok) {
   for (let n = 1; n <= 19; n += 1) await remind(KEPT, newerKept, null, `Kept reminder ${n}`, false)
   for (let n = 1; n <= 3; n += 1) await remind(DUP, newerKept, null, `Duplicate reminder ${n}`, n === 1)
 
+  // V2.1 Task 6 (MIG-076): post-show review answers on both accounts. Both answered one show each way (confirmed beats
+  // dismissed), both dismissed another, and one show was reviewed on the duplicate only.
+  const review = (user, showId, status) => db.query('insert into public.attendance_reviews (user_id, show_id, status) values ($1, $2, $3)', [user, showId, status])
+  await review(KEPT, newerDup, 'dismissed'); await review(DUP, newerDup, 'confirmed')
+  await review(KEPT, newerKept, 'confirmed'); await review(DUP, newerKept, 'dismissed')
+  await review(KEPT, tie, 'dismissed'); await review(DUP, tie, 'dismissed')
+  await review(DUP, onlyDup, 'confirmed')
+
   const preview = async (kept = KEPT, dup = DUP, photo = false, bio = false) =>
     (await one('select private.preview_consolidation($1, $2, $3, $4) r', [kept, dup, photo, bio])).r
   const run = (over = {}) => {
@@ -247,6 +255,16 @@ export async function accountConsolidationChecks(db, ok) {
       || JSON.stringify({ picks, sets, list, second: second.length, limit: limit?.code, archived })
   })
 
+  await step('MIG-076: review answers follow the person: a show either account answered stays answered once, the stronger answer wins, none is lost, and no attendance, answer or statistic is touched', async () => {
+    const mine = await q('select show_id, status from public.attendance_reviews where user_id = $1 order by show_id', [KEPT])
+    const byShow = Object.fromEntries(mine.map((r) => [r.show_id, r.status]))
+    const left = (await one('select count(*)::int n from public.attendance_reviews where user_id = $1', [DUP])).n
+    const archived = await q(`select reason, count(*)::int n from private.consolidation_archive where source = 'attendance_reviews' group by 1 order by 1`)
+    const kept = await q('select count(*)::int n from public.rsvps where user_id = $1', [KEPT])
+    return (mine.length === 4 && byShow[newerDup] === 'confirmed' && byShow[newerKept] === 'confirmed' && byShow[tie] === 'dismissed' && byShow[onlyDup] === 'confirmed' && left === 0
+      && archived.map((r) => `${r.reason}:${r.n}`).join() === 'moved:2,superseded:3' && kept[0].n >= 1) || JSON.stringify({ byShow, left, archived })
+  })
+
   await step('MIG-064: the kept profile wins, the photo moves off the duplicate, and the retired username cannot be taken again', async () => {
     const kept = await one('select username, display_name, bio, avatar_url from public.profiles where id = $1', [KEPT])
     const dup = await one('select username, avatar_url from public.profiles where id = $1', [DUP])
@@ -260,7 +278,7 @@ export async function accountConsolidationChecks(db, ok) {
     const lost = await q(`select source, count(*)::int n from private.consolidation_archive where reason = 'superseded' group by source order by source`)
     const record = await one('select canonical_user_id, secondary_sha256, performed_by, ownership_basis from private.account_consolidations')
     return (record.canonical_user_id === KEPT && record.secondary_sha256 === sha(DUP) && record.performed_by === ADMIN && record.ownership_basis === 'signed_in_to_both'
-      && lost.map((r) => `${r.source}:${r.n}`).join() === 'companion_checklist_items:2,companion_set_picks:1,profiles:1,rsvps:4,show_attendance_selections:2,show_ticket_private:2,show_ticket_status:3,user_artists:1,user_badges:1') || JSON.stringify({ lost, record })
+      && lost.map((r) => `${r.source}:${r.n}`).join() === 'attendance_reviews:3,companion_checklist_items:2,companion_set_picks:1,profiles:1,rsvps:4,show_attendance_selections:2,show_ticket_private:2,show_ticket_status:3,user_artists:1,user_badges:1') || JSON.stringify({ lost, record })
   })
 
   await step('MIG-064: the consolidation is its own audit event by the administrator, naming neither account; earlier events are untouched', async () => {

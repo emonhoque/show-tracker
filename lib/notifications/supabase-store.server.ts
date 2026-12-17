@@ -2,7 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { effectiveChoices, effectiveSettings } from '@/lib/notifications/preferences'
 import type {
-  ClaimedDelivery, DeliveryOutcome, DueEvent, MemberChoices, NewDelivery, NewNotification, NotificationStore, ReminderCandidate, StoredNotification,
+  ClaimedDelivery, DeliveryOutcome, DueEvent, MemberChoices, NewDelivery, NewNotification, NotificationStore, ReminderCandidate, ReviewCandidate, ReviewShowRow, StoredNotification,
 } from '@/lib/notifications/store'
 import type { ShowSnapshot } from '@/lib/notifications/templates'
 
@@ -143,6 +143,28 @@ export function createSupabaseNotificationStore(db: SupabaseClient): Notificatio
         show: { id: row.show_id, title: row.title, date_time: row.date_time, venue: row.venue, city: row.city },
         user_id: row.user_id, rsvp_updated_at: row.rsvp_updated_at,
       }))
+    },
+
+    async reviewCandidates(from, to) {
+      return (check('review candidates', await db.rpc('notification_review_candidates', { p_from: from.toISOString(), p_to: to.toISOString() })) ?? []) as ReviewCandidate[]
+    },
+
+    async reviewShows(from, to) {
+      type Row = Omit<ReviewShowRow, 'festival_id'> & { series_id: string | null }
+      const window = (check('review shows', await db.rpc('notification_review_shows', { p_from: from.toISOString(), p_to: to.toISOString() })) ?? []) as Row[]
+      // Which of the groups are festivals: the job reads only a group's id and type. Then every day of those festivals.
+      const groups = [...new Set(window.flatMap((row) => row.series_id ?? []))]
+      const labelled = (rows: Row[], festival: ReadonlySet<string>): ReviewShowRow[] => rows.map(({ series_id, ...row }) => ({ ...row, festival_id: series_id && festival.has(series_id) ? series_id : null }))
+      if (groups.length === 0) return labelled(window, new Set())
+      const types = check('review groups', await db.from('show_series').select('id, type').in('id', groups.slice(0, 50))) ?? []
+      const festivals = types.filter((row) => row.type === 'festival').map((row) => row.id as string)
+      const days = festivals.length
+        ? ((check('review festival days', await db.rpc('notification_series_days', { p_series: festivals, p_from: from.toISOString(), p_to: to.toISOString() })) ?? []) as Row[])
+        : []
+      const festival = new Set(festivals)
+      const merged = new Map<string, Row>()
+      for (const row of [...window, ...days]) merged.set(row.show_id, row)
+      return labelled([...merged.values()], festival)
     },
 
     async startRun(job, leaseSeconds) {

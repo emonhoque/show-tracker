@@ -14,6 +14,10 @@ export interface ShowArtist {
   same_act?: boolean
   /** The linked identity's readable address (MAINT-15), added by the show reads; absent when not linked. */
   artist_slug?: string | null
+  /** A specialty or alter-ego set label such as Detox (V2.1 Task 6, FT-0068); absent for a regular set. */
+  set_tag?: string | null
+  /** Entries of one show sharing this number are one back-to-back performance (FT-0066); absent otherwise. */
+  b2b_group?: number | null
 }
 
 export const SERIES_TYPES = ['tour', 'festival', 'other'] as const

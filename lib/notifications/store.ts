@@ -70,6 +70,23 @@ export interface ReminderCandidate {
   rsvp_updated_at: string | null
 }
 
+/** A show a member was Going to, still without an answer to its post-show review (FT-0074). */
+export interface ReviewCandidate {
+  show_id: string
+  user_id: string
+}
+
+/** A show behind a review candidate, or another day of its festival: when it started, its timetable, and its festival. */
+export interface ReviewShowRow {
+  show_id: string
+  title: string
+  date_time: string
+  venue: string
+  city: string
+  festival_id: string | null
+  schedule: Array<{ kind: string; starts_at: string | null; ends_at: string | null }>
+}
+
 export interface NotificationStore {
   /** Choices and settings of each member (defaults filled in). Members not active are absent. */
   members(userIds: readonly string[]): Promise<Map<string, MemberChoices>>
@@ -95,6 +112,10 @@ export interface NotificationStore {
   /** Active members who answered Going or Maybe. */
   showAudience(showId: string): Promise<Array<{ user_id: string; status: 'going' | 'maybe' }>>
   reminderCandidates(from: Date, to: Date): Promise<ReminderCandidate[]>
+  /** Active members Going to a show that started in the window, with no answer to its post-show review yet. */
+  reviewCandidates(from: Date, to: Date): Promise<ReviewCandidate[]>
+  /** The shows behind those candidates, with their timetables and festivals, plus the other days of those festivals. */
+  reviewShows(from: Date, to: Date): Promise<ReviewShowRow[]>
   startRun(job: string, leaseSeconds: number): Promise<string | null>
   finishRun(id: string, status: 'succeeded' | 'failed' | 'skipped', summary: Record<string, number | string>, errorCode?: string): Promise<void>
   maintenance(): Promise<Record<string, number>>

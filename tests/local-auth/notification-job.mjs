@@ -100,7 +100,8 @@ export async function notificationJob({ rec, psql, rows, API, SEC, rest, member,
   const t0 = Date.now()
   const idle = await runNotificationJob(createSupabaseNotificationStore(counting), sender, new Date())
   const idleMs = Date.now() - t0
-  const idleQuiet = Object.entries(idle.counts ?? {}).filter(([name]) => !name.startsWith('retention') && name !== 'reminders_candidates').every(([, value]) => value === 0 || typeof value !== 'number')
+  // A review prompt another fixture of this stack already created is found again and not created again (reviews_created stays 0).
+  const idleQuiet = Object.entries(idle.counts ?? {}).filter(([name]) => !name.startsWith('retention') && !['reminders_candidates', 'reviews_candidates', 'reviews_prompts'].includes(name)).every(([, value]) => value === 0 || typeof value !== 'number')
 
   // Two overlapping runs: the lease lets one work and turns the other away.
   const [one, two] = await Promise.all([runNotificationJob(store, sender, new Date()), runNotificationJob(createSupabaseNotificationStore(db), sender, new Date())])
@@ -117,5 +118,38 @@ export async function notificationJob({ rec, psql, rows, API, SEC, rest, member,
     idle.status === 'succeeded' && requests >= 4 && requests <= 14 && idleQuiet && idleMs < 5000 &&
     statuses === 'busy+succeeded' && stored === 1 && createdTotal === 1,
     `idle ${idle.status} ${requests} requests in ${idleMs} ms counts ${JSON.stringify(idle.counts)}, overlapping ${statuses}, stored ${stored}, created ${createdTotal}`)
+
+  // ---- LR-146: the post-show attendance review as a producer of the engine (V2.1 Task 6, FT-0074, DR-416) ----------------------------
+  // A show that started two days ago, with its companion closed: Going for the member and for a second member who has answered the
+  // review; a two-day festival over for a day, Going on both days for the member. Nothing here sends anything: push is off by default.
+  const past = psql(`insert into public.shows (title, date_time, venue, city, time_local) values ('Review Fixture Night', now() - interval '2 days', 'Hall', 'City', '20:00') returning id`).split('\n')[0]
+  psql(`insert into public.rsvps (show_id, user_id, name, status) values ('${past}', '${member.id}', 'Member', 'going'), ('${past}', '${other.id}', 'Other', 'going')`)
+  const answered = await rest('/rpc/save_attendance_review', { method: 'POST', body: { p_show_id: past, p_status: 'dismissed' }, token: other.token })
+  const series = psql(`insert into public.show_series (name, type) values ('Review Fixture Festival', 'festival') returning id`).split('\n')[0]
+  psql(`insert into public.shows (title, date_time, venue, city, time_local, series_id) values
+    ('Review Fest Day 1', now() - interval '3 days', 'Park', 'City', '14:00', '${series}'),
+    ('Review Fest Day 2', now() - interval '2 days', 'Park', 'City', '14:00', '${series}')`)
+  psql(`insert into public.rsvps (show_id, user_id, name, status) select id, '${member.id}', 'Member', 'going' from public.shows where series_id = '${series}'`)
+  const firstDay = psql(`select id from public.shows where series_id = '${series}' order by date_time limit 1`).split('\n')[0]
+  const sentBefore = sent.length
+  const review = await runNotificationJob(store, sender, new Date())
+  const reviewAgain = await runNotificationJob(store, sender, new Date())
+  const mine = rows(`select category, kind, url, reason, in_app, urgent, dedup_key, topic from public.notifications where user_id = '${member.id}' and kind = 'attendance.review' order by dedup_key`)
+  const others = Number(psql(`select count(*) from public.notifications where user_id = '${other.id}' and kind = 'attendance.review' and dedup_key = 'attendance-review:${past}'`))
+  const answeredShow = rows(`select status from public.attendance_reviews where user_id = '${other.id}' and show_id = '${past}'`)
+  const goingStill = rows(`select status from public.rsvps where show_id = '${past}' and user_id = '${member.id}'`)
+  const visible = await rest(`/notifications?select=title,url&kind=eq.attendance.review`, { token: member.token })
+  const direct = await db.from('attendance_reviews').select('show_id').limit(1)
+  const schedules = await db.from('show_schedule_items').select('id').limit(1)
+  const pushedForReview = sent.slice(sentBefore).filter((push) => /Which sets/.test(push.message.body ?? '') || /Which sets/.test(push.message.title ?? '')).length
+  rec('LR-146', 'the post-show attendance review through the notification job on the real database: one in-app notification for a member who was Going to a show that is over, none for the member who already answered, one for a whole festival edition keyed on its first day, nothing twice, no push by default, no RSVP or review answer changed, and the job reads the review table and timetables only through its three functions',
+    answered.status < 300 && review.status === 'succeeded' && review.counts.reviews_created >= 2 && reviewAgain.counts.reviews_created === 0 &&
+    mine.some((n) => n.dedup_key === `attendance-review:${past}`) && mine.some((n) => n.dedup_key === `attendance-review:${firstDay}`) &&
+    mine.every((n) => n.category === 'attendance_review' && n.url === '/' && n.in_app === true && n.urgent === false && n.topic?.startsWith('show:') && /You were going/.test(n.reason)) &&
+    mine.filter((n) => n.dedup_key === `attendance-review:${past}`).length === 1 && mine.filter((n) => n.dedup_key === `attendance-review:${firstDay}`).length === 1 &&
+    others === 0 && answeredShow.length === 1 && answeredShow[0].status === 'dismissed' && goingStill.length === 1 && goingStill[0].status === 'going' &&
+    visible.json?.length >= 2 && pushedForReview === 0 &&
+    direct.error !== null && schedules.error !== null,
+    `answered ${answered.status}, run ${review.status} ${JSON.stringify(review.counts)}, again ${reviewAgain.counts?.reviews_created}, mine ${JSON.stringify(mine)}, others ${others}, answered ${JSON.stringify(answeredShow)}, going ${JSON.stringify(goingStill)}, visible ${visible.json?.length}, pushes ${pushedForReview}, direct ${direct.error?.code}/${schedules.error?.code}`)
   void admin
 }

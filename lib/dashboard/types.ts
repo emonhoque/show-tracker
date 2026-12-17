@@ -41,6 +41,13 @@ export interface ShowStats {
   pastShows: number
   /** Distinct artist names (case-insensitive) across those shows, as the badge rules count them. */
   uniqueArtists: number
+  /** Performances seen (V2.1 Task 6): a back-to-back set is one, an artist's second set at a show is another. Shows stay shows. */
+  sets: number
+  b2bSets: number
+  specialtySets: number
+  repeatSets: number
+  /** Attended shows that belong to a Festival group; each date counts once. */
+  festivalDays: number
 }
 
 export interface AttendanceStats {

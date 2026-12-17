@@ -166,6 +166,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     'supabase/migrations/20261219150000_calendar_feed.sql',
     // The notification engine migration (FT-0226) carries it again with a block that retires the duplicate's notification data.
     'supabase/migrations/20261220100000_notification_engine.sql',
+    // The post-show review migration (FT-0074) carries it once more with a block for the duplicate's review answers.
+    'supabase/migrations/20261221100000_performances_and_attendance_review.sql',
   ])
   const hits = walk(appRoot)
     .filter((file) => /\.(ts|tsx|mjs|sql)$/.test(file) && !file.includes(`${sep}docs${sep}`))

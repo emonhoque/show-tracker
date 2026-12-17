@@ -69,6 +69,8 @@ const PINNED_INCREMENTAL = {
 '20261219150000_calendar_feed.sql': 'c92dc6b9bf782dd865ee435ccb19da84b4ee7422747b9054fcf65e3209aa7c3e',
   // V2.1 Task 5 (FT-0226, FT-0227, FT-0295 notification engine; MIG-075, DEC-628); applied to hosted development only, not to V2 Production.
 '20261220100000_notification_engine.sql': 'b41ee83cf8e2f7f95ae4524c9601f998fd49f037ea2f1b824ef4170602989593',
+  // V2.1 Task 6 (FT-0066, FT-0067, FT-0068, FT-0074, FT-0292 performances and the post-show attendance review; MIG-076, DEC-629); renumbered from 20261220100000 after Task 5; hosted development only until the owner's acceptance, never V2 Production.
+'20261221100000_performances_and_attendance_review.sql': '685368af00c0af30a1b6fb195d6fe7c83d58646a92fe0e6efc587ea2098335c4',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

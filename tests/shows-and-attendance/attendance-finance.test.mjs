@@ -1221,8 +1221,11 @@ test('paged reads exceed response caps for years of attendance and 200-artist li
   const started = performance.now()
   await withNow(NOW, async () => {
     const h = await home()
-    assert.deepEqual(h.allTime, { pastShows: 3205, uniqueArtists: 200 })
-    assert.deepEqual(h.thisYear, { pastShows: 3200, uniqueArtists: 200 })
+    assert.deepEqual([h.allTime.pastShows, h.allTime.uniqueArtists], [3205, 200])
+    assert.deepEqual([h.thisYear.pastShows, h.thisYear.uniqueArtists], [3200, 200])
+    // V2.1 Task 6: one set per lineup entry when no lineup has a back-to-back group or a label.
+    assert.deepEqual([h.allTime.b2bSets, h.allTime.specialtySets, h.allTime.repeatSets], [0, 0, 0])
+    assert.ok(h.allTime.sets >= h.allTime.pastShows)
     const data = await recap(2026)
     assert.equal(data.personal.totalShows, 3200)
     assert.equal(data.personal.artists.unique.total, 200)

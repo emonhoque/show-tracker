@@ -92,8 +92,9 @@ test('a member who chose nothing gets the registry defaults; their own rows win;
   const own = prefs.effectiveChoices([{ category: 'show_changes', in_app: true, push: false }, { category: 'nonsense', in_app: false, push: false }])
   assert.deepEqual(own.show_changes, { inApp: true, push: false })
   assert.equal('nonsense' in own, false)
-  assert.deepEqual(categories.MEMBER_CATEGORIES.map((c) => c.id), ['show_changes', 'show_reminders', 'achievements'])
-  for (const reserved of ['attendance_review', 'festival_schedule', 'bucket_list']) assert.equal(categories.categoryDefinition(reserved).status, 'reserved')
+  assert.deepEqual(defaults.attendance_review, { inApp: true, push: false }, 'the post-show review is in-app only unless the member chooses push')
+  assert.deepEqual(categories.MEMBER_CATEGORIES.map((c) => c.id), ['show_changes', 'show_reminders', 'achievements', 'attendance_review'])
+  for (const reserved of ['festival_schedule', 'bucket_list']) assert.equal(categories.categoryDefinition(reserved).status, 'reserved')
 })
 
 test('settings fall back to the defaults field by field when a stored value is malformed', () => {

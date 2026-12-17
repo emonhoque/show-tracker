@@ -181,7 +181,12 @@ export function EntityFigures({
     { label: 'Attended', value: personal.attended },
     ...(personal.firstAttended ? [{ label: 'First', value: formatBostonDate(personal.firstAttended), text: true }] : []),
     ...(personal.lastAttended && personal.attended > 1 ? [{ label: 'Most recent', value: formatBostonDate(personal.lastAttended), text: true }] : []),
+    // An artist page: how many sets, which can exceed the shows when an artist played twice or in a back-to-back set.
+    ...(personal.sets && personal.sets.sets > 0 ? [{ label: 'Sets seen', value: personal.sets.sets }] : []),
   ]
+  const setNote = personal.sets && personal.sets.sets > 0
+    ? [personal.sets.b2bSets > 0 ? `${personal.sets.b2bSets} back-to-back` : '', ...personal.sets.tags.map(({ tag, count }) => `${tag}${count > 1 ? ` ×${count}` : ''}`)].filter(Boolean).join(' · ')
+    : ''
   const plans = [
     personal.upcomingGoing && `Going to ${personal.upcomingGoing}`,
     personal.upcomingMaybe && `Maybe ${personal.upcomingMaybe}`,
@@ -192,7 +197,7 @@ export function EntityFigures({
       <FigureGroup
         title="You"
         figures={personalFigures}
-        note={`Upcoming: ${plans || 'no plans yet'}`}
+        note={`${setNote ? `${setNote}. ` : ''}Upcoming: ${plans || 'no plans yet'}`}
       />
       <FigureGroup
         title="Community"

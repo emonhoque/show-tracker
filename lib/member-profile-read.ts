@@ -19,7 +19,9 @@ import { showYear } from '@/lib/show-calendar'
 // administrator data are never read here.
 
 export const MEMBER_PROFILE_COLUMNS = 'id, display_name, avatar_url, username, bio'
-const SHOW_COLUMNS = 'id, slug, title, date_time, time_local, venue, city, venue_id, poster_url'
+// The group's type only (a Festival group makes a show a festival day); nothing else of the group is read here.
+const SHOW_COLUMNS = 'id, slug, title, date_time, time_local, venue, city, venue_id, poster_url, series:show_series(type)'
+type ShowRow = Omit<MemberProfileShow, 'year'> & { series?: { type: string | null } | Array<{ type: string | null }> | null }
 
 export interface MemberProfileShow {
   id: string
@@ -90,14 +92,14 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
         .from('rsvps').select('show_id, status', { count: 'exact' }).eq('user_id', memberId).in('status', ['going', 'maybe'])
         .order('show_id').range(from, to), (row) => row.show_id)
       const statusByShow = new Map((rsvps ?? []).map((row) => [row.show_id as string, row.status as 'going' | 'maybe']))
-      const shows: Array<Omit<MemberProfileShow, 'year'>> = []
+      const shows: ShowRow[] = []
       for (const ids of chunks([...statusByShow.keys()])) {
-        const data = await readAll<Omit<MemberProfileShow, 'year'>>((from, to) => supabase.from('shows')
+        const data = await readAll<ShowRow>((from, to) => supabase.from('shows')
           .select(SHOW_COLUMNS, { count: 'exact' }).in('id', ids).order('id').range(from, to), (row) => row.id)
         if (data.length !== ids.length) throw new Error('Incomplete member history')
         shows.push(...data)
       }
-      const withYear = (show: Omit<MemberProfileShow, 'year'>): MemberProfileShow => ({
+      const withYear = (show: ShowRow): MemberProfileShow => ({
         id: show.id, slug: show.slug ?? null, title: show.title, date_time: show.date_time, venue: show.venue, city: show.city,
         venue_id: show.venue_id ?? null, poster_url: show.poster_url ?? null, year: showYear(show.date_time),
       })
@@ -115,6 +117,9 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
       attendedRows = attended.map((show) => ({
         id: show.id, date_time: show.date_time, venue_id: show.venue_id ?? null, venue: show.venue, city: show.city,
         lineup: entriesSeen(lineupByShow.get(show.id) ?? [], overrides.get(show.id)?.get(memberId)),
+        allEntries: lineupByShow.get(show.id) ?? [],
+        selected: overrides.get(show.id)?.get(memberId),
+        festival: (Array.isArray(show.series) ? show.series[0] : show.series)?.type === 'festival',
       }))
     } catch (error) {
       logStatisticsError('member attendance', error)

@@ -10,7 +10,8 @@ import { getActiveMember } from '@/lib/active-member.server'
  * only key a client supplies, and the body schema refuses unknown fields, so no request can name another member.
  *
  * GET  the lineup with what the member saw
- * PUT  { custom, entryIds, lineupRevision, stateVersion, acknowledged }  save; 409 { reason } when something moved
+ * PUT  { custom, entryIds, lineupRevision, stateVersion, acknowledged, review? }  save; 409 { reason } when something moved.
+ *      review: 'confirmed' also records the post-show review (V2.1 Task 6).
  */
 
 const noStore = { headers: { 'Cache-Control': 'private, no-store' } }
@@ -44,7 +45,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (!result.ok) {
       return NextResponse.json({ error: result.error, reason: result.reason, badges: result.badges, confirmation: result.confirmation }, { status: result.status, ...noStore })
     }
-    return NextResponse.json({ stateVersion: result.stateVersion }, noStore)
+    // `review` is present only when the request asked for one, so a plain save answers exactly as it always has.
+    return NextResponse.json(result.review ? { stateVersion: result.stateVersion, review: result.review } : { stateVersion: result.stateVersion }, noStore)
   } catch (error) {
     logStatisticsError('attendance save', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

@@ -38,6 +38,10 @@ export const lineupEntrySchema = z.object({
   /** The stored entry being edited; absent for a new one. */
   entry_id: z.string().uuid().optional(),
   same_act: z.boolean().optional(),
+  /** A specialty or alter-ego set label (V2.1 Task 6); blank clears it, absent keeps what is stored. */
+  set_tag: z.string().trim().max(40, 'A set label is at most 40 characters.').nullable().optional(),
+  /** Entries sharing this number are one back-to-back set; null is a set of its own. Absent on every entry keeps the stored groups. */
+  b2b_group: z.number().int().min(0).max(199).nullable().optional(),
 })
 export const lineupSchema = z.array(lineupEntrySchema).max(LINEUP_MAX, `A lineup can list at most ${LINEUP_MAX} artists.`)
 export type LineupEntry = z.infer<typeof lineupEntrySchema>

@@ -38,9 +38,9 @@ export const NOTIFICATION_CATEGORIES = [
   {
     id: 'attendance_review',
     label: 'After the show',
-    description: 'A prompt to confirm who you saw after a show you went to.',
+    description: 'A prompt, the morning after a show you went to, to say which sets you saw. The same prompt waits on the Home page either way.',
     defaults: { inApp: true, push: false },
-    status: 'reserved',
+    status: 'active',
   },
   {
     id: 'festival_schedule',

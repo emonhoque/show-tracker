@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { HomeDashboard } from '@/components/home/HomeDashboard'
+import { fetchReviewPrompts } from '@/lib/attendance-review/read'
 import { HomeFragmentRedirect } from '@/components/home/HomeFragmentRedirect'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import {
@@ -33,6 +34,7 @@ export default async function HomePage() {
     }))
   const releases = settle('releases', fetchRecentReleases(supabase, now))
   const checklist = settle('checklist', readAccountChecklist(supabase, user.id))
+  const reviews = settle('reviews', fetchReviewPrompts(supabase, user.id, now))
 
   const member = await profile
   return (
@@ -46,6 +48,7 @@ export default async function HomePage() {
         earnedBadges={earnedBadges}
         releases={releases}
         checklist={checklist}
+        reviews={reviews}
       />
       <PWAFeatures />
       <HomeAchievementCheck />

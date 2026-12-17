@@ -173,7 +173,9 @@ for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r'
   rsvp_guests: 'r',
   // FT-0226, FT-0227: a member reads, marks and deletes their own notifications and chooses their own preferences and settings;
   // administrators read the job ledger. Push devices and the delivery history are granted by column below.
-  notifications: 'rd', notification_preferences: 'rd', notification_settings: 'rd', job_runs: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
+  notifications: 'rd', notification_preferences: 'rd', notification_settings: 'rd', job_runs: 'r',
+  // V2.1 Task 6 (FT-0074): the member's own post-show review record; written only through save_attendance_review, never read by statistics.
+  attendance_reviews: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
 // FT-0226, FT-0227, FT-0295: the notification job (service role) reads choices, writes the history and the delivery ledger and runs
 // the job ledger. The show-change outbox (a private table) is granted to no role; the job reaches it through three SECURITY DEFINER functions.
 allow('rel', 'public.push_subscriptions', 'authenticated', 'd') // a member removes their own device; every readable column is granted individually below
@@ -217,6 +219,7 @@ for (const [t, [ins, upd]] of Object.entries({
   show_companion: [['show_id', 'details', 'hidden'], ['details', 'hidden']],
   companion_set_picks: [['user_id', 'item_id'], []],
   companion_checklist_items: [['user_id', 'show_id', 'builtin', 'label', 'done'], ['done']],
+  attendance_reviews: [['user_id', 'show_id', 'status', 'reviewed_at'], ['status', 'reviewed_at']],
 })) {
   for (const c of new Set([...ins, ...upd, ...(READ_COLUMNS[t] ?? [])])) allow('col', `public.${t}.${c}`, 'authenticated', (ins.includes(c) ? 'a' : '') + (upd.includes(c) ? 'w' : '') + (READ_COLUMNS[t]?.includes(c) ? 'r' : ''))
 }
@@ -283,7 +286,9 @@ const ROUTINES = {
     'public.get_my_calendar_feed()', 'public.rotate_my_calendar_feed(text)', 'public.revoke_my_calendar_feed()',
     // FT-0227: the member's own device registration (SECURITY DEFINER, takes the member from auth.uid()), their saved choices (SECURITY INVOKER,
     // own-row policies decide) and the administrator-only delivery summary (SECURITY INVOKER, administrator-only policies decide).
-    'public.register_push_subscription(text, text, text, text)', 'public.save_my_notification_settings(jsonb, jsonb)', 'public.admin_notification_summary()'],
+    'public.register_push_subscription(text, text, text, text)', 'public.save_my_notification_settings(jsonb, jsonb)', 'public.admin_notification_summary()',
+    // V2.1 Task 6 (FT-0074): the member's own post-show review answer. SECURITY INVOKER; the attendance_reviews policies decide the write.
+    'public.save_attendance_review(uuid, text)'],
   service_role: [
     // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
     'public.calendar_feed_events(text)',
@@ -320,7 +325,10 @@ const ROUTINES = {
     'public.start_job_run(text, integer)', 'public.finish_job_run(uuid, text, jsonb, text)', 'public.claim_notification_deliveries(integer, integer)',
     'public.complete_notification_delivery(uuid, text, text, integer)', 'public.read_due_notification_events(integer)', 'public.complete_notification_events(bigint[])',
     'public.run_notification_maintenance()', 'public.notification_active_members(uuid[])', 'public.notification_show_audience(uuid)',
-    'public.notification_reminder_candidates(timestamp with time zone, timestamp with time zone)',],
+    'public.notification_reminder_candidates(timestamp with time zone, timestamp with time zone)',
+    // V2.1 Task 6 (FT-0074, DR-416): the attendance-review step reads active Going members of started shows with no review answer, their shows and festival days.
+    'public.notification_review_candidates(timestamp with time zone, timestamp with time zone)', 'public.notification_review_shows(timestamp with time zone, timestamp with time zone)',
+    'public.notification_series_days(uuid[], timestamp with time zone, timestamp with time zone)',],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')

@@ -167,6 +167,7 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
                 { label: 'Shows', value: selected.shows },
                 { label: 'Artists', value: selected.uniqueArtists },
                 { label: 'Venues', value: selected.uniqueVenues },
+                ...(selected.sets > 0 ? [{ label: 'Sets', value: selected.sets }] : []),
               ]}
             />
           )}

@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
 
     const shows = await readAll<RecapShowRow>((from, to) => {
       const query = supabase.from('shows')
-        .select('id, title, date_time, venue, city, venue_id, show_artists, poster_url', { count: 'exact' })
+        .select('id, title, date_time, venue, city, venue_id, show_artists, poster_url, series:show_series(type)', { count: 'exact' })
       const bounded = bounds ? query.gte('date_time', bounds.start.toISOString()) : query
       return bounded.lt('date_time', windowEnd.toISOString()).order('date_time').order('id').range(from, to)
     }, (row) => row.id)
@@ -63,7 +63,12 @@ export async function GET(request: NextRequest) {
     const showIds = shows.map((show) => show.id)
     const rsvps = await readShowRsvps(supabase, showIds)
     const byShow = rsvpsByShow(rsvps)
-    for (const show of shows) show.rsvps = byShow.get(show.id) ?? []
+    for (const show of shows) {
+      show.rsvps = byShow.get(show.id) ?? []
+      // A Festival group makes a show a festival day (V2.1 Task 6); the group itself is not returned.
+      const series = Array.isArray(show.series) ? show.series[0] : show.series
+      show.festival = series?.type === 'festival'
+    }
     const attendedShows = shows.filter((show) => showAttendees(show, now).length > 0)
     const [lineup, overrides, venueRows, members] = await Promise.all([
       readLineups(supabase, attendedShows.map((show) => show.id)),
