@@ -43,15 +43,18 @@ export interface SimilarShow {
   reasons: string[]
 }
 
+/** Entries that name nobody (a blank lineup row still being typed) never count as a shared artist. */
+const named = <T extends { name: string }>(artists: ReadonlyArray<T>) => artists.filter((entry) => entry.name.trim() !== '')
+
 export function findSimilarShows(draft: SimilarShowDraft, rows: readonly SimilarShowRow[]): SimilarShow[] {
-  const key = duplicateKeyOf({ ...draft, venue_id: draft.venue_id })
+  const key = duplicateKeyOf({ ...draft, artists: named(draft.artists) })
   const found: SimilarShow[] = []
   for (const row of rows) {
     const date = showDay(row.date_time)
     if (date !== draft.date) continue
     const match = compareShows(key, duplicateKeyOf({
       date, title: row.title, time: row.time_local, venue_id: row.venue_id, venue: row.venue, city: row.city,
-      artists: row.show_artists.map((entry) => ({ name: entry.artist, artist_id: entry.artist_id ?? null })),
+      artists: named(row.show_artists.map((entry) => ({ name: entry.artist, artist_id: entry.artist_id ?? null }))),
     }))
     if (!match) continue
     found.push({

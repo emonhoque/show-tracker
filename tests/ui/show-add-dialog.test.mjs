@@ -168,3 +168,28 @@ test('Add Show shows no similar-show notice when that read fails, and saves as u
     assert.equal(creates.length, 1)
   })
 })
+
+test('Add Show drops the similar-show notice when the date moves to a day without a match, and reads each day once', async (t) => {
+  const creates = []
+  const days = []
+  const other = new Date(Date.parse(`${soon}T12:00:00Z`) + 24 * 3600 * 1000).toISOString().slice(0, 10)
+  const existing = {
+    id: '10000000-0000-4000-8000-000000000002', slug: null, title: 'Same Night', date_time: `${soon}T16:00:00Z`,
+    time_local: '12:00', venue: 'The Hall', city: 'Boston', venue_id: null, show_artists: [],
+  }
+  const extraRoutes = { '/api/shows/similar': (_init, url) => { const day = url.searchParams.get('date'); days.push(day); return json({ shows: day === soon ? [existing] : [] }) } }
+  await mountAdd(t, { creates, extraRoutes }, async ({ view, type, dialog }) => {
+    await type('Title', 'Same Night')
+    await type('Date', soon)
+    await view.settle()
+    assert.ok(dialog().querySelector('[data-slot="alert"]'))
+    await type('Title', 'Same Night too')
+    await view.settle()
+    assert.deepEqual(days, [soon], 'typing in another field does not read again')
+    await type('Date', other)
+    await view.settle()
+    assert.deepEqual(days, [soon, other])
+    assert.ok(!dialog().querySelector('[data-slot="alert"]'))
+    assert.equal(dialog().querySelector('[data-slot="similar-shows-status"]').textContent, '')
+  })
+})
