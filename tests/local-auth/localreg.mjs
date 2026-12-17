@@ -181,7 +181,7 @@ for (const [t, [ins, upd]] of Object.entries({
   artists: [['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url', 'is_active'], ['artist_name', 'disambiguation', 'spotify_id', 'spotify_url', 'image_url']],
   venues: [['name', 'city', 'address', 'image_url'], ['name', 'city', 'address', 'image_url']],
   member_usernames: [['username', 'user_id', 'claim_number'], []],
-  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names'], ['show_expenses_by_default', 'share_attendance_names']],
+  member_preferences: [['user_id', 'show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at'], ['show_expenses_by_default', 'share_attendance_names', 'account_checklist_dismissed_at']],
   show_series: [SERIES, SERIES],
   show_costs: [['show_id', 'user_id', 'category', 'amount_minor', 'currency', 'note'], ['category', 'amount_minor', 'currency', 'note']],
   merch_items: [['user_id', ...MERCH], MERCH],
@@ -202,7 +202,7 @@ const ROUTINES = {
   authenticated: ['public.get_registration_mode()', 'private.is_member()', 'private.is_admin()', 'public.claim_my_legacy_identities()', 'private.get_registration_settings()', 'private.set_registration_mode(text, integer)',
     'private.list_registration_members(integer)', 'public.get_registration_settings()', 'public.set_registration_mode(text, integer)', 'public.list_registration_members(integer)', 'public.save_my_ticket(uuid, text, text, text)', 'public.set_my_rsvp(uuid, text)',
     'public.set_show_lineup(uuid, jsonb, integer)', 'public.save_show(uuid, jsonb, jsonb, integer)', 'public.delete_unused_artist(uuid)', 'public.set_my_username(text)', 'public.member_badges(uuid)', 'private.is_reserved_username(text)',
-    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
+    'public.set_my_expense_visibility(boolean)', 'public.set_my_attendance_name_sharing(boolean)', 'public.dismiss_my_account_checklist()', 'public.show_attendee_summary(uuid)', 'public.attendance_overrides(uuid[])', 'public.claimed_duplicate_rsvps(uuid[])',
     'public.attendance_review_shows(uuid[])', 'public.global_search(text)', 'private.search_key(text)', 'private.search_rank(text, text, text)',
     'public.admin_audit_log(jsonb)', 'public.admin_audit_actors()', 'public.claim_badge_notifications()',
     // MAINT-15 (MIG-041, MIG-043): release association reads and slug resolution, under the member's own RLS.
@@ -1035,7 +1035,7 @@ rec('LR-68', 'expense preference through the Data API (MIG-032): an existing acc
   prefInitial.status === 200 && prefInitial.json.length === 0 && prefOn.status === 200 && prefOn.json === true &&
   prefAsM.status === 200 && prefAsM.json.every((r) => r.user_id === uM.id) && prefPatchM.status < 300 && prefPatchM.json?.length === 0 &&
   prefForge.status >= 400 && prefMOwn.status === 200 && prefMOwn.json === false && prefAnon.status >= 400 && prefAnonSet.status >= 400 &&
-  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null, share_attendance_names: true }]) &&
+  prefAfter.status === 200 && JSON.stringify(prefAfter.json) === JSON.stringify([{ user_id: siA.id, show_expenses_by_default: true, badges_acknowledged_through: null, introduction_claimed_at: null, share_attendance_names: true, account_checklist_dismissed_at: null }]) &&
   prefOff.status === 200 && prefOff.json === false && one(`select show_expenses_by_default v from public.member_preferences where user_id = '${siA.id}'`).v === false,
   `initial ${prefInitial.json?.length}, on ${prefOn.json}, as other ${prefAsM.json?.length}, patch ${prefPatchM.json?.length}, forge ${prefForge.status}, anon ${prefAnon.status}/${prefAnonSet.status}`)
 psql('delete from public.member_preferences')
