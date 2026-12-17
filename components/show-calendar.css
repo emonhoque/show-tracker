@@ -157,3 +157,29 @@ button.cal-day > .cal-rsvp { position: absolute; top: 3px; inset-inline-end: 1px
 .cal-row-title a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cal-row-title a:focus-visible { border-radius: 4px; }
 .cal-row-venue { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+
+/* Week view (FT-0054): seven day columns from 900px, one day below another on a phone. */
+.cal-layout[data-span="week"]:not([data-failed]) { grid-template-columns: minmax(0, 1fr); }
+.cal-span { justify-self: start; }
+.cal-week { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 14px; background: var(--card); overflow: hidden; }
+.cal-week-day { position: relative; display: grid; align-content: start; gap: 6px; min-width: 0; padding: 10px 12px; }
+.cal-week-day + .cal-week-day { border-top: 1px solid var(--border); }
+.cal-week-day[data-today]::after { content: ''; position: absolute; inset: 3px; border: 2px solid var(--primary); border-radius: 10px; pointer-events: none; }
+.cal-week-heading { display: flex; align-items: baseline; gap: 6px; font-size: 0.8125rem; }
+.cal-week-weekday { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.2px; text-transform: uppercase; }
+.cal-week-heading strong { font-size: 1.125rem; font-weight: 850; font-variant-numeric: tabular-nums; }
+.cal-week-none { color: var(--muted-foreground); font-size: 0.8125rem; }
+.cal-week-day[data-empty] { padding-block: 8px; }
+.cal-week-shows { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.cal-week-show { display: grid; gap: 2px; min-width: 0; }
+.cal-week-show[data-past] .cal-row-title a { color: var(--muted-foreground); }
+.cal-week-rsvp { display: inline-flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--muted-foreground); }
+
+@media (min-width: 900px) {
+  .cal-week { grid-template-columns: repeat(7, minmax(0, 1fr)); min-height: 14rem; }
+  .cal-week-day { padding: 10px 8px; }
+  .cal-week-day + .cal-week-day { border-top: 0; border-inline-start: 1px solid var(--border); }
+  .cal-week-heading { flex-direction: column; align-items: flex-start; gap: 0; }
+  .cal-week-none { display: none; }
+  .cal-week-day[data-empty] { padding-block: 10px; }
+}
