@@ -5,7 +5,8 @@ import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import { PrimaryNavigation } from '@/components/AppNavigation'
 import { IntroductionSpecimen } from './IntroductionSpecimen'
 import { GlobalSearchProvider } from '@/components/GlobalSearch'
-import { PrivacyToggle, FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
+import { PrivacyToggle, FinancialPrivacyProvider, useFinancialPrivacy } from '@/components/FinancialPrivacy'
+import { isPriceSort, type MerchSort } from '@/lib/merch'
 import { MerchFilters } from '@/components/MerchFilters'
 import { MusicToolbar } from '@/components/MusicToolbar'
 import { ProfileTabs } from '@/components/ProfileTabs'
@@ -189,6 +190,16 @@ function ProfileNavFrame() {
 }
 
 function MerchToolbarFrame() {
+  return (
+    <FinancialPrivacyProvider>
+      <MerchToolbarFrameContent />
+    </FinancialPrivacyProvider>
+  )
+}
+
+function MerchToolbarFrameContent() {
+  const { revealed } = useFinancialPrivacy()
+  const [sort, setSort] = useState<MerchSort>('newest')
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [artist, setArtist] = useState('')
@@ -204,39 +215,41 @@ function MerchToolbarFrame() {
     && (!showLinkedOnly || item.show))
   return (
     <main className="profile-page">
-      <FinancialPrivacyProvider>
-        <MerchFilters
-          search={search}
-          selectedCategory={category}
-          selectedArtist={artist}
-          signedOnly={signedOnly}
-          customOnly={customOnly}
-          showLinkedOnly={showLinkedOnly}
-          availableCategories={['shirt', 'vinyl']}
-          categoryCounts={{ shirt: 1, vinyl: 1 }}
-          availableArtists={syntheticMerch.map((item) => item.artist_name)}
-          hasSigned
-          hasCustom
-          hasShowLinked
-          filteredCount={filtered.length}
-          totalCount={syntheticMerch.length}
-          onSearchChange={setSearch}
-          onCategoryChange={setCategory}
-          onArtistChange={setArtist}
-          onSignedToggle={setSignedOnly}
-          onCustomToggle={setCustomOnly}
-          onShowLinkedToggle={setShowLinkedOnly}
-          onClearAll={() => {
-            setSearch('')
-            setCategory('')
-            setArtist('')
-            setSignedOnly(false)
-            setCustomOnly(false)
-            setShowLinkedOnly(false)
-          }}
-          actions={<><PrivacyToggle subject="merch prices" /><ActionButton variant="default"><Plus />Add Item</ActionButton></>}
-        />
-      </FinancialPrivacyProvider>
+      <MerchFilters
+        search={search}
+        selectedCategory={category}
+        selectedArtist={artist}
+        signedOnly={signedOnly}
+        customOnly={customOnly}
+        showLinkedOnly={showLinkedOnly}
+        availableCategories={['shirt', 'vinyl']}
+        categoryCounts={{ shirt: 1, vinyl: 1 }}
+        availableArtists={syntheticMerch.map((item) => item.artist_name)}
+        hasSigned
+        hasCustom
+        hasShowLinked
+        filteredCount={filtered.length}
+        totalCount={syntheticMerch.length}
+        sort={isPriceSort(sort) && !revealed ? 'newest' : sort}
+        hasPrices
+        pricesRevealed={revealed}
+        onSortChange={setSort}
+        onSearchChange={setSearch}
+        onCategoryChange={setCategory}
+        onArtistChange={setArtist}
+        onSignedToggle={setSignedOnly}
+        onCustomToggle={setCustomOnly}
+        onShowLinkedToggle={setShowLinkedOnly}
+        onClearAll={() => {
+          setSearch('')
+          setCategory('')
+          setArtist('')
+          setSignedOnly(false)
+          setCustomOnly(false)
+          setShowLinkedOnly(false)
+        }}
+        actions={<><PrivacyToggle subject="merch prices" /><ActionButton variant="default"><Plus />Add Item</ActionButton></>}
+      />
     </main>
   )
 }
@@ -411,10 +424,10 @@ function ShowCalendarFrame() {
       const url = new URL(String(input), window.location.href)
       if (url.pathname !== '/api/shows/month') return original(input, init)
       const requested = url.searchParams.get('month') ?? month
-      const at = (dayOfMonth: string, hour: string, id: string): Show => ({
-        ...syntheticShow, id: `kit-${id}-${requested}`, title: `Sample Night ${id}`, date_time: `${requested}-${dayOfMonth}T${hour}:00:00Z`,
+      const at = (dayOfMonth: string, hour: string, id: string, myStatus: Show['myStatus'] = null): Show => ({
+        ...syntheticShow, id: `kit-${id}-${requested}`, title: `Sample Night ${id}`, date_time: `${requested}-${dayOfMonth}T${hour}:00:00Z`, myStatus,
       })
-      return Response.json({ month: requested, shows: [at('05', '23', 'A'), at('05', '23', 'B'), at('12', '23', 'C'), at('21', '01', 'D'), at('28', '23', 'E')] })
+      return Response.json({ month: requested, shows: [at('05', '23', 'A', 'going'), at('05', '23', 'B'), at('12', '23', 'C', 'maybe'), at('21', '01', 'D', 'not_going'), at('28', '23', 'E')] })
     }
     queueMicrotask(() => setReady(true))
     return () => { window.fetch = original }

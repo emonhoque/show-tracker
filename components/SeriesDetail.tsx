@@ -25,16 +25,19 @@ import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { SeriesAddShowsDialog } from '@/components/SeriesAddShowsDialog'
 import { SeriesDialog } from '@/components/SeriesDialog'
 import { ShowCard } from '@/components/ShowCard'
+import { ShowLineup } from '@/components/ShowLineup'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
-import { seriesArtwork, seriesCountLabel, seriesTicketFigure, seriesTypeLabel, summarizeSeries } from '@/lib/series'
+import { festivalLineup, seriesArtwork, seriesCountLabel, seriesTicketFigure, seriesTypeLabel, summarizeSeries } from '@/lib/series'
 import { showDay } from '@/lib/show-calendar'
 import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
-import type { RSVPSummary, SeriesRef, Show } from '@/lib/types'
+import { afterRsvp, type MyTicket } from '@/lib/tickets'
+import type { FestivalLineupEntry } from '@/lib/series'
+import type { RSVPSummary, SeriesRef, Show, ShowArtist } from '@/lib/types'
 
 type LoadedShow = Show & { rsvps: RSVPSummary }
 type State =
@@ -53,6 +56,33 @@ function formatFestivalDay(dayIso: string, currentYear: string): string {
     timeZone: 'UTC',
     ...(dayIso.startsWith(currentYear) ? {} : { year: 'numeric' }),
   })
+}
+
+const shortFestivalDay = (day: string) => `${new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })} ${Number(day.slice(8))}`
+
+/**
+ * The festival's whole lineup once, across all its days (FT-0167), above the day-by-day shows that keep each day's own
+ * lineup. An act is one entry by canonical artist identity and says which days it plays; an act with no artist page
+ * (DR-158) is listed on its own day and marked, never matched by name.
+ */
+function FestivalLineup({ shows }: { shows: LoadedShow[] }) {
+  const entries = festivalLineup(shows)
+  const days = new Set(shows.map(show => showDay(show.date_time))).size
+  if (days < 2 || entries.length === 0) return null
+  // The lineup hands back the entries given to it, so each still carries its days.
+  const note = (artist: ShowArtist) => {
+    const { days: played, artist_id } = artist as FestivalLineupEntry
+    return [played.map(shortFestivalDay).join(', '), artist_id ? '' : 'not linked'].filter(Boolean).join(' · ')
+  }
+  return (
+    <section aria-labelledby="series-lineup" className="detail-section">
+      <div className="detail-section-head">
+        <h2 id="series-lineup">Festival lineup</h2>
+        <span className="detail-count">{plural(entries.length, 'act')} across {plural(days, 'day')}</span>
+      </div>
+      <ShowLineup artists={entries} note={note} />
+    </section>
+  )
 }
 
 /**
@@ -294,8 +324,11 @@ export function SeriesDetail({ seriesId }: { seriesId: string }) {
           <EmptyState icon={Layers} title="No shows yet"
             description="Add a new show, or add shows that already exist." />
         ) : series.type === 'festival' ? (
-          <FestivalDays shows={orderedShows} currentYear={currentYear}
-            renderShow={show => card(show, hasShowStarted(show.date_time) || (mounted && isCompact), 'h3')} />
+          <>
+            <FestivalLineup shows={orderedShows} />
+            <FestivalDays shows={orderedShows} currentYear={currentYear}
+              renderShow={show => card(show, hasShowStarted(show.date_time) || (mounted && isCompact), 'h3')} />
+          </>
         ) : (
           <>
             {upcoming.length > 0 && (

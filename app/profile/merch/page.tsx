@@ -17,11 +17,11 @@ import { DeleteMerchDialog } from '@/components/DeleteMerchDialog'
 import { useToast } from '@/components/ui/toast'
 import { ActionButton } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { FinancialPrivacyProvider, PrivacyToggle } from '@/components/FinancialPrivacy'
+import { FinancialPrivacyProvider, PrivacyToggle, useFinancialPrivacy } from '@/components/FinancialPrivacy'
 import { Plus } from 'lucide-react'
 import { MerchItem, MerchStats } from '@/lib/types'
 import { useIsClient } from '@/lib/hooks/browser-state'
-import { getCategoryLabel } from '@/lib/merch'
+import { getCategoryLabel, isPriceSort, sortMerch, type MerchSort } from '@/lib/merch'
 import { matchesSearch } from '@/lib/search'
 
 interface Profile {
@@ -54,6 +54,12 @@ function MerchContent() {
   const [signedOnly, setSignedOnly] = useState(false)
   const [customOnly, setCustomOnly] = useState(false)
   const [showLinkedOnly, setShowLinkedOnly] = useState(false)
+
+  // Sort (FT-0114): kept for the visit only. A price order is applied only while prices are revealed (DEC-012);
+  // hiding them returns the list to the newest-added order without forgetting the choice.
+  const [sort, setSort] = useState<MerchSort>('newest')
+  const { revealed: pricesRevealed } = useFinancialPrivacy()
+  const activeSort = isPriceSort(sort) && !pricesRevealed ? 'newest' : sort
 
   // Modals
   const [showAddModal, setShowAddModal] = useState(false)
@@ -101,8 +107,8 @@ function MerchContent() {
     if (signedOnly) filtered = filtered.filter(i => i.is_signed)
     if (customOnly) filtered = filtered.filter(i => i.is_custom)
     if (showLinkedOnly) filtered = filtered.filter(i => i.show_id)
-    return filtered
-  }, [allItems, search, selectedCategory, selectedArtist, signedOnly, customOnly, showLinkedOnly])
+    return sortMerch(filtered, activeSort)
+  }, [allItems, search, selectedCategory, selectedArtist, signedOnly, customOnly, showLinkedOnly, activeSort])
 
   const availableArtists = useMemo(
     () => [...new Set(allItems.map(i => i.artist_name))].sort(),
@@ -207,6 +213,7 @@ function MerchContent() {
   const hasCollection = allItems.length > 0
   // Reveal / Hide only when some price is recorded (FC-048, QA-017); the total covers items beyond the loaded page.
   const hasPrices = (stats?.totalSpent ?? 0) > 0 || allItems.some(i => (i.purchase_price_minor ?? 0) > 0)
+  const hasPricedItems = allItems.some(i => (i.purchase_price_minor ?? 0) > 0)
 
   return (
     <>
@@ -230,6 +237,10 @@ function MerchContent() {
             hasShowLinked={allItems.some(i => i.show_id)}
             filteredCount={items.length}
             totalCount={allItems.length}
+            sort={activeSort}
+            hasPrices={hasPricedItems}
+            pricesRevealed={pricesRevealed}
+            onSortChange={setSort}
             onCategoryChange={setSelectedCategory}
             onArtistChange={setSelectedArtist}
             onSignedToggle={setSignedOnly}

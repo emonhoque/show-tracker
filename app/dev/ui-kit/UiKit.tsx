@@ -746,6 +746,10 @@ export function UiKit() {
               hasShowLinked
               filteredCount={2}
               totalCount={12}
+              sort="newest"
+              hasPrices
+              pricesRevealed={false}
+              onSortChange={() => {}}
               onSearchChange={setMerchSearch}
               onCategoryChange={setMerchCategory}
               onArtistChange={() => {}}
