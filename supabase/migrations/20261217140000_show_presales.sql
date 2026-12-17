@@ -2,7 +2,8 @@
 --
 -- Before: a presale exists only as a row of public.presale_reminders, written by the presale bot's Discord commands. The
 -- application has no presale record, no link to a show, and members cannot add, correct or cancel one.
--- After: public.presales is the one record of a presale, public.presale_deliveries the ledger of its announcement and its
+-- After: public.presales is the one record of a presale (entered in Show Tracker for a show, or created in Discord without one),
+-- public.presale_deliveries the ledger of its announcement and its
 -- reminder, public.presale_subscribers the Discord members to ping. Members use save_show_presale, cancel_show_presale and
 -- list_show_presales; the bot service uses the claim, finish and bot_* functions and writes no presale table. The upcoming
 -- reminders and their subscribers are copied, and every privilege on the old tables is revoked (tables and data stay).
@@ -238,6 +239,19 @@ begin
     raise exception 'Could not schedule the reminder' using errcode = '55000';
   end if;
 end;
+$$;
+
+-- The billed names of a show in order, as they may go into a Discord message. Used by both announcement kinds.
+create function private.show_lineup_names(p_show_artists jsonb)
+returns text[]
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce((select array_agg(left(private.discord_text(e.value ->> 'artist'), 200) order by e.ord)
+                     from jsonb_array_elements(case when jsonb_typeof(p_show_artists) = 'array' then p_show_artists else '[]'::jsonb end)
+                            with ordinality e(value, ord)
+                    where jsonb_typeof(e.value) = 'object' and coalesce(btrim(e.value ->> 'artist'), '') <> ''), '{}'::text[]);
 $$;
 
 -- Cancels a live presale (contract 4.2): a pending reminder is cancelled; an announcement that has a message is queued to be
@@ -526,7 +540,7 @@ returns table (
   delivery_id uuid, presale_id uuid, kind text, action text, guild_id text, channel_id text, role_id text, message_id text,
   announcement_message_id text, code text, display_number integer, title text, presale_type text, provider text, link text,
   shareable_code text, starts_at timestamptz, time_zone text, venue text, city text, show_path text,
-  subscriptions_open boolean, subscriber_ids text[])
+  origin text, image_url text, lineup_names text[], subscriptions_open boolean, subscriber_ids text[])
 language plpgsql
 volatile
 security definer
@@ -582,6 +596,9 @@ begin
            private.discord_text(coalesce(s.title, p.title)), p.presale_type, private.discord_text(p.provider), p.link,
            private.discord_text(p.shareable_code), p.starts_at, p.time_zone,
            private.discord_text(s.venue), private.discord_text(s.city), '/shows/' || s.slug,
+           -- The show fields are null or empty for a presale without a show, so the bot picks the standard or enriched format.
+           p.origin, case when s.poster_url ~ '^https://[^\s<>]+$' then s.poster_url end,
+           private.show_lineup_names(s.show_artists),
            coalesce(p.cancelled_at is null and p.starts_at > now() and r.status in ('pending', 'claiming'), false),
            case when d.kind = 'reminder'
              then coalesce((select array_agg(u.discord_user_id order by u.subscribed_at, u.discord_user_id)
@@ -659,12 +676,13 @@ begin
         claimed_at = case when v_status = 'pending' then null else d.claimed_at end,
         sent_at = case when p_outcome = 'sent' then now() else d.sent_at end,
         message_id = v_message,
-        -- A post that will be tried again goes to the server and channel configured then.
-        guild_id = case when v_status = 'pending' and v_message is null
-                            and exists (select 1 from public.presales p where p.id = d.presale_id and p.origin = 'app')
+        -- A post that will be tried again goes to the server and channel configured then. A Discord reminder keeps the channel it
+        -- has: a copied one must go where its subscribers asked for it.
+        guild_id = case when v_status = 'pending' and v_message is null and (d.kind = 'announcement'
+                            or exists (select 1 from public.presales p where p.id = d.presale_id and p.origin = 'app'))
                           then null else d.guild_id end,
-        channel_id = case when v_status = 'pending' and v_message is null
-                            and exists (select 1 from public.presales p where p.id = d.presale_id and p.origin = 'app')
+        channel_id = case when v_status = 'pending' and v_message is null and (d.kind = 'announcement'
+                            or exists (select 1 from public.presales p where p.id = d.presale_id and p.origin = 'app'))
                           then null else d.channel_id end,
         requeue = false,
         last_error = case when p_outcome = 'sent' then null else left(p_error, 500) end
@@ -706,6 +724,96 @@ as $$
   select p_reminder.status in ('pending', 'claiming')
     and exists (select 1 from public.presales p
                   where p.id = p_reminder.presale_id and p.cancelled_at is null and p.starts_at > now());
+$$;
+
+-- A presale created by a Discord command (contract 4.6): the same record, ledger and destination as one entered in Show
+-- Tracker, without a show. No show is created. The bot applies its command permission before calling.
+create function public.bot_create_presale(
+  p_guild_id text, p_actor_user_id text, p_description text, p_starts_at timestamptz, p_time_zone text default null,
+  p_presale_code text default null)
+returns table (display_number integer, code text, starts_at timestamptz, time_zone text, remind_at timestamptz)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_description text := private.discord_text(p_description);
+  v_zone text := nullif(btrim(coalesce(p_time_zone, '')), '');
+  v_id uuid;
+begin
+  perform private.require_discord_server(p_guild_id);
+  if coalesce(btrim(p_actor_user_id), '') = '' or coalesce(v_description, '') = '' or p_starts_at is null
+     or p_starts_at <= now() + interval '15 minutes' then
+    raise exception 'Invalid presale' using errcode = '22023';
+  end if;
+  if v_zone is null then
+    select s.time_zone into v_zone from private.discord_server s;
+  end if;
+  begin
+    perform now() at time zone v_zone;
+  exception when others then
+    raise exception 'Invalid time zone' using errcode = '22023';
+  end;
+  insert into public.presales (title, starts_at, time_zone, shareable_code, origin, discord_created_by)
+    values (v_description, p_starts_at, v_zone, nullif(btrim(coalesce(p_presale_code, '')), ''), 'discord', p_actor_user_id)
+    returning id into v_id;
+  perform private.schedule_presale_deliveries(v_id, p_starts_at);
+  return query
+    select d.display_number, d.code, p.starts_at, p.time_zone, d.scheduled_for
+      from public.presales p join public.presale_deliveries d on d.presale_id = p.id and d.kind = 'reminder'
+      where p.id = v_id;
+end;
+$$;
+
+-- Sets the code of a Discord presale while its reminder is still pending (contract 4.6); an empty code removes it. A posted
+-- announcement is queued for an edit; nothing new is posted.
+create function public.bot_set_presale_code(
+  p_guild_id text, p_display_number integer, p_actor_user_id text, p_actor_can_manage boolean, p_presale_code text)
+returns text
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_code text := nullif(btrim(coalesce(p_presale_code, '')), '');
+  v_reminder public.presale_deliveries;
+  v_row public.presales;
+begin
+  perform private.require_discord_server(p_guild_id);
+  if p_display_number is null or coalesce(btrim(p_actor_user_id), '') = '' then
+    raise exception 'Invalid request' using errcode = '22023';
+  end if;
+  -- Reminder first, then announcement: every path locks in this order.
+  select * into v_reminder from public.presale_deliveries d
+    where d.kind = 'reminder' and (d.guild_id is null or d.guild_id = p_guild_id) and d.display_number = p_display_number
+    for update;
+  if not found then
+    raise exception 'Reminder not found' using errcode = 'P0002';
+  end if;
+  select * into v_row from public.presales p where p.id = v_reminder.presale_id for update;
+  if p_actor_can_manage is not true and v_row.discord_created_by is distinct from p_actor_user_id then
+    raise exception 'Not allowed to change this presale' using errcode = '42501';
+  end if;
+  if v_row.origin <> 'discord' then
+    raise exception 'This presale is edited in Show Tracker' using errcode = '55000';
+  end if;
+  if v_reminder.status <> 'pending' or v_row.cancelled_at is not null then
+    return 'not_pending';
+  end if;
+  if v_code is distinct from v_row.shareable_code then
+    update public.presales set shareable_code = v_code where id = v_row.id;
+    -- One claimed right now is queued once more when the claim finishes.
+    update public.presale_deliveries set requeue = true
+      where presale_id = v_row.id and kind = 'announcement' and status = 'claiming';
+    update public.presale_deliveries
+      set status = 'pending', attempts = 0, next_attempt_at = null, claimed_at = null, last_error = null
+      where presale_id = v_row.id and kind = 'announcement' and message_id is not null and status in ('sent', 'failed', 'uncertain');
+  end if;
+  return 'updated';
+end;
 $$;
 
 create function public.bot_list_presales(p_guild_id text, p_limit integer default 10)
@@ -797,7 +905,7 @@ end;
 $$;
 
 -- Cancels a pending reminder and an announcement never posted; the presale's details are not changed. Refused (42501) unless
--- the bot's own Discord permission check passed, or the actor created a migrated Discord reminder (contract 4.5).
+-- the bot's own Discord permission check passed, or the actor created the presale in Discord (contract 4.5).
 create function public.bot_cancel_presale_reminder(
   p_guild_id text, p_display_number integer, p_actor_user_id text, p_actor_can_manage boolean)
 returns text
@@ -837,7 +945,7 @@ $$;
 
 revoke all on function private.discord_destination(text), private.require_discord_server(text),
   private.record_discord_claim(text), private.discord_text(text),
-  private.schedule_presale_deliveries(uuid, timestamptz), private.cancel_presale(uuid),
+  private.schedule_presale_deliveries(uuid, timestamptz), private.cancel_presale(uuid), private.show_lineup_names(jsonb),
   private.finalize_presale_announcement(), private.release_presales_of_deleted_show(), private.move_consolidated_presales(),
   private.presale_reminder_by_code(text, text), private.presale_takes_subscriptions(public.presale_deliveries)
   from public, anon, authenticated, service_role;
@@ -849,12 +957,16 @@ grant execute on function public.save_show_presale(uuid, uuid, text, timestamptz
 revoke all on function public.claim_presale_deliveries(integer), public.finish_presale_delivery(uuid, text, text, text),
   public.bot_list_presales(text, integer), public.bot_subscribe_presale(text, text, text),
   public.bot_unsubscribe_presale(text, text, text), public.bot_list_presale_subscribers(text, text),
-  public.bot_cancel_presale_reminder(text, integer, text, boolean)
+  public.bot_cancel_presale_reminder(text, integer, text, boolean),
+  public.bot_create_presale(text, text, text, timestamptz, text, text),
+  public.bot_set_presale_code(text, integer, text, boolean, text)
   from public, anon, authenticated, service_role;
 grant execute on function public.claim_presale_deliveries(integer), public.finish_presale_delivery(uuid, text, text, text),
   public.bot_list_presales(text, integer), public.bot_subscribe_presale(text, text, text),
   public.bot_unsubscribe_presale(text, text, text), public.bot_list_presale_subscribers(text, text),
-  public.bot_cancel_presale_reminder(text, integer, text, boolean)
+  public.bot_cancel_presale_reminder(text, integer, text, boolean),
+  public.bot_create_presale(text, text, text, timestamptz, text, text),
+  public.bot_set_presale_code(text, integer, text, boolean, text)
   to service_role;
 
 -- ====================================================================================================================
