@@ -235,7 +235,7 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
                 <h2 id="festival-schedule-title" className="text-base font-bold">{dayWord(show.date_time, now)} · {show.title}</h2>
                 {isAdmin && <Button type="button" variant="outline" size="sm" loading={openingEditor} onClick={() => void openScheduleEditor(day)}><Pencil aria-hidden="true" />{day.schedule.length ? 'Edit times' : 'Add times'}</Button>}
               </div>
-              <p className="companion-status mb-3" data-tone={headline.tone} aria-live="polite">{headline.text}</p>
+              {headline && <p className="companion-status mb-3" data-tone={headline.tone} aria-live="polite">{headline.text}</p>}
               {day.schedule.length > 0 ? (
                 <>
                   <ChipGroup label="Show sets" scroll className="mb-3">

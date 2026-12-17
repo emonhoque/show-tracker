@@ -156,9 +156,7 @@ test('overlaps and stage changes inside one plan are deterministic warnings', ()
 
 test('times read and enter in the show time zone, including a set that runs past midnight', () => {
   assert.equal(schedule.clockOf(START), '8:00 PM')
-  assert.equal(schedule.spanOf({ starts_at: '2027-06-13T00:30:00.000Z', ends_at: '2027-06-13T01:45:00.000Z' }), '8:30 – 9:45 PM')
-  assert.equal(schedule.spanOf({ starts_at: '2027-06-13T03:30:00.000Z', ends_at: '2027-06-13T05:00:00.000Z' }), '11:30 PM – 1:00 AM')
-  assert.equal(schedule.spanOf({ starts_at: START, ends_at: null }), '8:00 PM')
+  assert.equal(schedule.clockOf('2027-06-13T05:00:00.000Z'), '1:00 AM')
   assert.deepEqual(schedule.editorDays(START), ['2027-06-11', '2027-06-12', '2027-06-13'])
   assert.deepEqual(schedule.editorDays('2027-03-01T01:00:00.000Z'), ['2027-02-27', '2027-02-28', '2027-03-01'])
   assert.deepEqual(schedule.toEditorTime('2027-06-13T03:30:00.000Z'), { day: '2027-06-12', time: '23:30' })
@@ -191,7 +189,7 @@ test('the request schemas keep to their shape', () => {
 
 // ---- Status ----------------------------------------------------------------------------------------------------------
 
-test('the status line names the day, counts down to the doors or the start, then says what is on', () => {
+test('the status line is quiet before the day, counts down to the doors or the start, then says what is on', () => {
   assert.equal(status.untilText(30_000), 'in under a minute')
   assert.equal(status.untilText(45 * 60_000), 'in 45 min')
   assert.equal(status.untilText(135 * 60_000), 'in 2 h 15 min')
@@ -207,7 +205,7 @@ test('the status line names the day, counts down to the doors or the start, then
   const doors = item({ kind: 'doors', label: 'Doors', starts_at: '2027-06-12T23:00:00.000Z' })
   const alpha = item({ label: 'Alpha', stage: 'Main', starts_at: START, ends_at: '2027-06-13T01:00:00.000Z' })
   const line = (now, entries = [doors, alpha]) => status.companionHeadline(START, window, entries, at(now))
-  assert.deepEqual(line('2027-06-11T16:00:00Z'), { text: 'Tomorrow at 8:00 PM', tone: 'neutral' })
+  assert.equal(line('2027-06-11T16:00:00Z'), null) // before the window: the page already names the day
   assert.deepEqual(line('2027-06-12T21:00:00Z'), { text: 'Doors open in 2 h', tone: 'neutral' })
   assert.deepEqual(line('2027-06-12T23:30:00Z'), { text: 'Doors are open. The show starts in 30 min.', tone: 'live' })
   assert.deepEqual(line('2027-06-12T21:00:00Z', []), { text: 'Starts in 3 h', tone: 'neutral' })

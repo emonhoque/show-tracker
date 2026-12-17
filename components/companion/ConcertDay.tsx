@@ -126,7 +126,7 @@ export function ConcertDay({ showId }: { showId: string }) {
             <p className="text-sm font-semibold">
               {dayWord(show.date_time, now)} · {doors ? `Doors ${clockOf(doors.starts_at)} · ` : ''}Show {clockOf(show.date_time)}
             </p>
-            <p className="companion-status" data-tone={headline.tone} aria-live="polite">{headline.text}</p>
+            {headline && <p className="companion-status" data-tone={headline.tone} aria-live="polite">{headline.text}</p>}
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
               <Link href={showPath(show)} className="underline underline-offset-4 hover:text-foreground">Show page</Link>
               {data.festival && (
