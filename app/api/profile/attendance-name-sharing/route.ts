@@ -5,7 +5,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 // The member's own "share my name" preference for what is shown outside the application: show images and Discord reminders
 // (FT-0305, FT-0306). Stored in public.member_preferences, which is owner-only (RLS); the save function always writes the
 // caller's own row. A missing row means the default: included. Other members' choices are never readable here; they are
-// applied inside the database by show_attendee_names().
+// applied inside the database by show_attendance_public_summary.
 
 const patchSchema = z.strictObject({ share_attendance_names: z.boolean() })
 const noStore = { 'Cache-Control': 'private, no-store' }

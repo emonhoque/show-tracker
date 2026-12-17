@@ -138,7 +138,7 @@ for (const c of ['id', 'type']) allow('col', `public.show_series.${c}`, 'service
 // Artist attendance (MAINT-09): readable under row level security, written only by two server functions.
 const ATTENDANCE_TABLES = ['show_attendance_selections', 'show_attendance_entries', 'member_attendance_state']
 for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', 'r')
-// The one deliberate owner-rights view (FT-0305, bot contract section 5): it reads member_preferences, which is owner-only, so the
+// The one deliberate owner-rights view (FT-0305, bot contract section 6): it reads member_preferences, which is owner-only, so the
 // Discord bot service (service_role, select only) gets going counts and consent-filtered names evaluated at read time.
 const OWNER_RIGHTS_VIEWS = ['public.show_attendance_public_summary']
 allow('rel', 'public.show_attendance_public_summary', 'service_role', 'r')
