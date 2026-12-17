@@ -128,7 +128,7 @@ function IntroductionInstall({ environment }: { environment: InstallEnvironment 
   )
 }
 
-export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, initialStep = 0, install = null, onInstallStepShown }: {
+export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, initialStep = 0, install = null, onInstallStepShown, replay = false }: {
   open: boolean
   /** Called once for Get started, Skip or Escape. */
   onClose: () => void
@@ -140,6 +140,8 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
   install?: InstallEnvironment | null
   /** Called once, the first time the install step is shown (the gate records the offer). */
   onInstallStepShown?: () => void
+  /** A viewing again from Settings (FT-0308): focus returns to the control that opened it, not the page's main content. */
+  replay?: boolean
 }) {
   const steps = introductionSteps(chooseAppearance, install !== null)
   const last = steps.length - 1
@@ -186,6 +188,7 @@ export function WelcomeIntroduction({ open, onClose, chooseAppearance = false, i
         // Nothing had focus when the introduction opened by itself, so return focus to the page's main content rather
         // than leaving it on the document body.
         onCloseAutoFocus={(event) => {
+          if (replay) return
           const main = document.getElementById('main-content')
           if (!main) return
           event.preventDefault()

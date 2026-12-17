@@ -6,6 +6,7 @@ import { LogOut, RotateCcw } from 'lucide-react'
 import { signOut } from '@/app/auth/actions'
 import { EditProfileDialog, type EditableProfile } from '@/components/EditProfileDialog'
 import { InstallSettings } from '@/components/install/InstallSettings'
+import { ReplayIntroduction } from '@/components/introduction/ReplayIntroduction'
 import { ProfileAvatarPreview } from '@/components/ProfileAvatar'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -13,7 +14,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DEMO_UI } from '@/lib/demo/presentation'
 
 /**
- * Account: identity, role, installing the app on this device (FC-054) and the sign-out action. Sign-out sits below a divider so it reads as an account action,
+ * Account: identity, role, replaying the welcome tour (FT-0308), installing the app on this device (FC-054) and the sign-out action. Sign-out sits below a divider so it reads as an account action,
  * not as one of the preferences.
  */
 export function AccountSettings({ profile, onSaved, children, unsaved = false, onKeepEditing }: {
@@ -49,6 +50,7 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
       <p role="status" className={status ? 'text-sm text-muted-foreground' : 'sr-only'}>{status}</p>
 
       {children}
+      <ReplayIntroduction />
       <InstallSettings />
       <form ref={signOutForm} action={signOutAction} className="settings-signout" aria-labelledby="settings-session-heading" onSubmit={(event) => {
         if (unsaved && !approvedSignOut.current) { event.preventDefault(); setConfirmSignOut(true) }

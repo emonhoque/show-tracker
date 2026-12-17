@@ -7,6 +7,7 @@ import {
   countBadges, dashboardAwards, fetchAttendance, fetchBadgeWatermark, fetchEarnedBadges, fetchPlans, fetchProfile,
   fetchRecentReleases, fetchSecretBadgeRows, recentBadgesFrom, settle, showDay,
 } from '@/lib/dashboard/queries'
+import { readAccountChecklist } from '@/lib/account-checklist'
 import { HomeAchievementCheck } from '@/components/achievements/HomeAchievementCheck'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { enrichEarnedSecretArtwork } from '@/lib/badges'
@@ -31,6 +32,7 @@ export default async function HomePage() {
       return { counts: countBadges(awards, now), recent: recentBadgesFrom(awards, watermark) }
     }))
   const releases = settle('releases', fetchRecentReleases(supabase, now))
+  const checklist = settle('checklist', readAccountChecklist(supabase, user.id))
 
   const member = await profile
   return (
@@ -43,6 +45,7 @@ export default async function HomePage() {
         attendance={attendance}
         earnedBadges={earnedBadges}
         releases={releases}
+        checklist={checklist}
       />
       <PWAFeatures />
       <HomeAchievementCheck />
