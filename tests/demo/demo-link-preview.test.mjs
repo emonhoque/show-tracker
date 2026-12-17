@@ -26,6 +26,7 @@ const stubs = {
   '@/components/ThemeProvider': 'export const ThemeProvider = ({ children }) => children',
   '@/components/ui/toast': 'export const ToastProvider = ({ children }) => children',
   '@/components/achievements/UnlockToast': 'export const UnlockToast = () => null',
+  '@/components/notifications/NotificationsProvider': 'export const NotificationsProvider = ({ children }) => children; export const NotificationToasts = () => null',
   '@/components/introduction/IntroductionGate': 'export const IntroductionGate = () => null',
   '@/components/introduction/IntroductionStatus': 'export const IntroductionStatusProvider = ({ children }) => children',
   '@/components/install/InstallCapture': 'export const InstallCapture = () => null',

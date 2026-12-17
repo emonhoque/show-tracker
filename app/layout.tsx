@@ -7,6 +7,7 @@ import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistratio
 import { NavigationHistory } from "@/lib/navigation-history";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/ui/toast";
+import { NotificationsProvider, NotificationToasts } from "@/components/notifications/NotificationsProvider";
 import { UnlockToast } from "@/components/achievements/UnlockToast";
 import { IntroductionGate } from "@/components/introduction/IntroductionGate";
 import { IntroductionStatusProvider } from "@/components/introduction/IntroductionStatus";
@@ -130,16 +131,20 @@ export default async function RootLayout({
       </head>
       <body className={`${satoshi.variable} font-sans antialiased`}>
         <ThemeProvider initialPreferences={account?.preferences ?? null}>
+          {/* FT-0227: the unread count for the account menu. Off for a signed-out visitor and in Demo Mode (no notifications there). */}
+          <NotificationsProvider enabled={Boolean(member) && !demo}>
           <AppNavigation member={member} companion={companion} renderedAt={readAt} copyrightYear={new Date().getFullYear()}>
             <ToastProvider>
               <IntroductionStatusProvider status={introduction}>
                 {children}
               </IntroductionStatusProvider>
               {member && <UnlockToast />}
+              {member && !demo && <NotificationToasts />}
               {/* MAINT-16: only an account never offered the one-time introduction mounts its gate. */}
               {introduction === 'pending' && <IntroductionGate />}
             </ToastProvider>
           </AppNavigation>
+          </NotificationsProvider>
         </ThemeProvider>
         <ServiceWorkerRegistration />
         <InstallCapture />

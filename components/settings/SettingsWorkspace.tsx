@@ -19,6 +19,7 @@ import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
+import { NotificationSettings } from '@/components/notifications/NotificationSettings'
 import { memberPath } from '@/lib/entities'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
@@ -85,6 +86,12 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
               <AppearancePicker />
             </Card>
           </section>
+        )
+      case 'notifications':
+        return (
+          <SettingsPanel section={id} title="Notifications" description="Choose what Show Tracker tells you about, where, and when. Nothing is sent to a device until you turn it on there.">
+            {needsProfile(() => <NotificationSettings />)}
+          </SettingsPanel>
         )
       case 'privacy':
         return (
