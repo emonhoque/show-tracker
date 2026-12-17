@@ -118,6 +118,12 @@ export function candidateStartRange(now: Date = new Date()): { from: string; to:
  * weekends a week apart is two editions; DEC-624.)
  */
 export const EDITION_GAP_DAYS = 3
+/**
+ * How far from now the navigation looks for a member's Going day of a festival: Going on any day of the current edition
+ * qualifies the whole edition (DEC-624), so a Going day later in a long edition must still be found. An edition longer than
+ * two weeks either side of now is not expected; its farther days alone would not open the tab.
+ */
+export const FESTIVAL_REACH_DAYS = 14
 
 const dayNumber = (instant: string) => Date.parse(`${showDay(instant)}T00:00:00Z`) / 86_400_000
 

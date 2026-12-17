@@ -6,7 +6,7 @@ import { idChunks } from '@/lib/statistics-read'
 import { readShow, shapeShows, SHOW_WITH_MEMBER_DATA, type ShowWithMemberData } from '@/lib/show-read'
 import type { MemberIdentity, SeriesRef } from '@/lib/types'
 import type { ChecklistRow } from '@/lib/companion/checklist'
-import { candidateStartRange, combinedWindow, currentEdition, festivalEditions, showWindow, type CompanionWindow } from '@/lib/companion/lifecycle'
+import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, showWindow, type CompanionWindow } from '@/lib/companion/lifecycle'
 import { sortSchedule, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
 import { festivalCompanionPath, showCompanionPath, type CompanionNavEvent } from '@/lib/companion/navigation'
 
@@ -81,23 +81,30 @@ async function readChecklist(supabase: SupabaseClient, viewerId: string, target:
 // ---- The shell -----------------------------------------------------------------------------------------------------------
 
 /**
- * The companions the member may see in the navigation now or within the next day: a show they are Going to or Maybe for, or
- * a festival with such a day, whose window is open or opens soon, and that no administrator has taken out of the tab.
+ * The companions the member may see in the navigation now or within the next day: a show they are Going to, or a festival
+ * edition with at least one day they are Going to, whose window is open or opens soon, and that no administrator has taken
+ * out of the tab. Maybe, Not going and no answer never qualify (DEC-624). The reads run with the member's session, so this
+ * is also the server-side rule behind /api/companion and the companion hub.
  * A festival day is part of its festival, never a separate concert. Any failure yields no tab, never an error.
  */
 export async function readCompanionNav(supabase: SupabaseClient, viewerId: string, now: Date = new Date()): Promise<CompanionNavEvent[]> {
   try {
     const range = candidateStartRange(now)
-    // One read for the common case: the member's own Going and Maybe shows near now. Nothing planned means no tab.
-    const { data: near, error } = await supabase.from('shows').select('id, slug, title, date_time, series_id, rsvps!inner(status)')
-      .eq('rsvps.user_id', viewerId).in('rsvps.status', ['going', 'maybe'])
-      .gte('date_time', range.from).lte('date_time', range.to).order('date_time')
+    // One read: the member's own Going shows near now, widened by FESTIVAL_REACH_DAYS so that a festival edition whose only
+    // Going day is later (or earlier) in the edition still qualifies. Nothing Going means no tab.
+    const reach = FESTIVAL_REACH_DAYS * 24 * 3_600_000
+    const { data: going, error } = await supabase.from('shows').select('id, slug, title, date_time, series_id, rsvps!inner(status)')
+      .eq('rsvps.user_id', viewerId).eq('rsvps.status', 'going')
+      .gte('date_time', new Date(Date.parse(range.from) - reach).toISOString())
+      .lte('date_time', new Date(Date.parse(range.to) + reach).toISOString()).order('date_time')
     if (error) throw error
-    const nearShows = ((near ?? []) as ShowRow[]).map(({ id, slug, title, date_time, series_id }) => ({ id, slug, title, date_time, series_id }))
-    if (nearShows.length === 0) return []
-    const planning = new Set(nearShows.map((show) => show.id))
+    const goingShows = ((going ?? []) as ShowRow[]).map(({ id, slug, title, date_time, series_id }) => ({ id, slug, title, date_time, series_id }))
+    if (goingShows.length === 0) return []
+    const planning = new Set(goingShows.map((show) => show.id))
+    const [nearFrom, nearTo] = [Date.parse(range.from), Date.parse(range.to)]
+    const nearShows = goingShows.filter((show) => { const at = Date.parse(show.date_time); return at >= nearFrom && at <= nearTo })
 
-    const seriesIds = [...new Set(nearShows.map((show) => show.series_id).filter((id): id is string => !!id))]
+    const seriesIds = [...new Set(goingShows.map((show) => show.series_id).filter((id): id is string => !!id))]
     let festivals: Array<{ id: string; slug: string | null; name: string }> = []
     let festivalDays: ShowRow[] = []
     if (seriesIds.length) {

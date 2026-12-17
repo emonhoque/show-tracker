@@ -33,7 +33,7 @@ type State = { phase: 'loading' } | { phase: 'ready'; data: ShowCompanion } | { 
 
 /** Whether the member's ticket is settled, for the checklist's derived ticket line (null: nothing to say). */
 export function ticketLine(status: string | null | undefined, ticket: { status: string | null } | undefined) {
-  if (status !== 'going' && status !== 'maybe') return null
+  if (status !== 'going') return null
   return ticket?.status === 'secured'
     ? { done: true, label: 'Ticket secured' }
     : { done: false, label: ticket?.status === 'not_yet' ? 'Ticket not yet secured' : 'Ticket status not set' }
