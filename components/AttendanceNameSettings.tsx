@@ -59,13 +59,14 @@ export function AttendanceNameSettings() {
         <legend className="privacy-group-title">Your name on shared shows</legend>
         <p className="privacy-group-lead" role="status">
           {state === 'loading' ? 'Loading your preference…'
-            : state === 'unavailable' ? 'Your preference could not be loaded. Your name stays out of shared show images until it can be.'
+            : state === 'unavailable' ? 'Your preference could not be loaded. Whatever you saved before still applies.'
             : saved === 'private' ? 'Your name is kept off show images and Discord reminders, even when you are Going.'
             : 'Your first name can appear on a show image or in a Discord reminder when you are Going to a show, or after you went.'}
         </p>
         <SegmentedControl
           label="Your name outside Show Tracker"
-          value={saved ?? 'private'}
+          // Neither choice is selected until the saved one is known.
+          value={(saved ?? '') as Choice}
           onValueChange={(choice) => void change(choice)}
           options={[
             { value: 'shared', label: 'Include my name', icon: <UserCheck aria-hidden="true" /> },
