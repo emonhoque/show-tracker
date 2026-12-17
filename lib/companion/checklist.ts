@@ -50,7 +50,8 @@ export function checklistLines(rows: readonly ChecklistRow[], tickets: { done: b
 
 export const checklistProgress = (lines: readonly ChecklistLine[]) => ({ done: lines.filter((line) => line.done).length, total: lines.length })
 
-const target = z.union([z.strictObject({ show_id: z.uuid() }), z.strictObject({ series_id: z.uuid() })])
+// A show, or for a festival the first day of the edition (lib/companion/lifecycle.ts currentEdition).
+const target = z.strictObject({ show_id: z.uuid() })
 
 /** POST: tick or untick a built-in item, or add a reminder of the member's own. */
 export const checklistCreateInput = z.union([

@@ -303,7 +303,7 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
 
             <section className="show-detail-section" aria-labelledby="festival-checklist-title">
               <h2 id="festival-checklist-title" className="mb-3 text-base font-bold">Festival checklist</h2>
-              <ReadinessChecklist target={{ series_id: data.festival.id }} rows={data.checklist} headingId="festival-checklist-title"
+              <ReadinessChecklist target={{ show_id: data.days[0].show.id }} rows={data.checklist} headingId="festival-checklist-title"
                 tickets={festivalTicketLine(data.days)}
                 onChanged={(update) => patch((current) => ({ ...current, checklist: update(current.checklist) }))} />
             </section>

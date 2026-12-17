@@ -192,7 +192,7 @@ for (const [t, [ins, upd]] of Object.entries({
   show_schedule_items: [['show_id', 'kind', 'label', 'entry_id', 'stage', 'starts_at', 'ends_at'], ['kind', 'label', 'entry_id', 'stage', 'starts_at', 'ends_at']],
   show_companion: [['show_id', 'details', 'hidden'], ['details', 'hidden']],
   companion_set_picks: [['user_id', 'item_id'], []],
-  companion_checklist_items: [['user_id', 'show_id', 'series_id', 'builtin', 'label', 'done'], ['done']],
+  companion_checklist_items: [['user_id', 'show_id', 'builtin', 'label', 'done'], ['done']],
 })) {
   for (const c of new Set([...ins, ...upd, ...(READ_COLUMNS[t] ?? [])])) allow('col', `public.${t}.${c}`, 'authenticated', (ins.includes(c) ? 'a' : '') + (upd.includes(c) ? 'w' : '') + (READ_COLUMNS[t]?.includes(c) ? 'r' : ''))
 }

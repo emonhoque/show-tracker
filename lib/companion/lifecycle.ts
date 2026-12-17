@@ -108,3 +108,37 @@ export function candidateStartRange(now: Date = new Date()): { from: string; to:
     to: new Date(now.getTime() + (18 + 24) * HOUR).toISOString(),
   }
 }
+
+// ---- Festival editions -----------------------------------------------------------------------------------------------
+
+/**
+ * A festival group holds every year's days (MAINT-10): this year's Saturday and Sunday and last year's. An edition is a run
+ * of days with at most EDITION_GAP_DAYS calendar days between one day and the next, so Festival Mode, its window, its
+ * ticket line and its checklist are about one edition, never about the group's whole history. (A festival over two
+ * weekends a week apart is two editions; DEC-624.)
+ */
+export const EDITION_GAP_DAYS = 3
+
+const dayNumber = (instant: string) => Date.parse(`${showDay(instant)}T00:00:00Z`) / 86_400_000
+
+/** The editions of a festival, each in time order, the editions in time order. */
+export function festivalEditions<T extends { date_time: string }>(days: readonly T[]): T[][] {
+  const sorted = [...days].sort((a, b) => time(a.date_time) - time(b.date_time))
+  const editions: T[][] = []
+  for (const day of sorted) {
+    const current = editions.at(-1)
+    if (current && dayNumber(day.date_time) - dayNumber(current[current.length - 1].date_time) <= EDITION_GAP_DAYS) current.push(day)
+    else editions.push([day])
+  }
+  return editions
+}
+
+/**
+ * The edition a festival's companion is about now: the first whose last day could still have its companion open (its
+ * start is less than 60 hours ago), else the most recent one. Empty for a festival without days.
+ */
+export function currentEdition<T extends { date_time: string }>(days: readonly T[], now: Date = new Date()): T[] {
+  const editions = festivalEditions(days)
+  return editions.find((edition) => time(edition[edition.length - 1].date_time) + LATEST_END_HOURS * HOUR > now.getTime()) ?? editions.at(-1) ?? []
+}
+
