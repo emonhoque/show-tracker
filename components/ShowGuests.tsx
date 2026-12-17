@@ -3,7 +3,7 @@
 // The member's own guest count on a show they are Going to (FT-0315): one quiet line near the ticket status, "Bringing guests"
 // with a minus and a plus, that saves each press. A count only: no names, no guest accounts, and never attendance.
 
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { Minus, Plus, UserPlus } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
 import { useToast } from '@/components/ui/toast'
@@ -19,7 +19,6 @@ export interface GuestControl {
 export function ShowGuests({ title, count, onChange }: GuestControl & { title: string }) {
   const [busy, setBusy] = useState(false)
   const { showToast } = useToast()
-  const statusId = useId()
 
   const change = async (next: number) => {
     if (busy || next < 0 || next > MAX_GUESTS) return
@@ -49,7 +48,7 @@ export function ShowGuests({ title, count, onChange }: GuestControl & { title: s
         <ActionButton type="button" iconOnly className="show-guests-step" disabled={busy} aria-label="One fewer guest" onClick={() => void change(count - 1)}>
           <Minus aria-hidden="true" />
         </ActionButton>
-        <span id={statusId} className="show-guests-count" role="status" aria-live="polite">{guestsText(count)}</span>
+        <span className="show-guests-count" role="status" aria-live="polite">{guestsText(count)}</span>
         <ActionButton type="button" iconOnly className="show-guests-step" disabled={busy || count >= MAX_GUESTS} aria-label="One more guest" onClick={() => void change(count + 1)}>
           <Plus aria-hidden="true" />
         </ActionButton>

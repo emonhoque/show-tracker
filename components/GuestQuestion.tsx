@@ -25,6 +25,7 @@ export function GuestQuestion({ onAnswer, onSave }: {
   const [failed, setFailed] = useState(false)
   const labelId = useId()
   const plus = useRef<HTMLButtonElement>(null)
+  const confirm = useRef<HTMLButtonElement>(null)
 
   // Yes replaces its own button with the counter: keyboard focus moves to the plus button instead of being lost.
   useEffect(() => { if (counting) plus.current?.focus() }, [counting])
@@ -38,6 +39,8 @@ export function GuestQuestion({ onAnswer, onSave }: {
     } catch {
       setFailed(true)
       setSaving(false)
+      // The checkmark was disabled while saving, which drops keyboard focus: give it back so the retry is one key away.
+      requestAnimationFrame(() => confirm.current?.focus())
     }
   }
 
@@ -57,7 +60,7 @@ export function GuestQuestion({ onAnswer, onSave }: {
               <Plus aria-hidden="true" />
             </ActionButton>
           </span>
-          <ActionButton type="button" iconOnly className="show-guests-confirm" loading={saving} aria-label={`Save ${guestsText(count)}`} onClick={() => void save()}>
+          <ActionButton ref={confirm} type="button" iconOnly className="show-guests-confirm" loading={saving} aria-label={`Save ${guestsText(count)}`} onClick={() => void save()}>
             <Check aria-hidden="true" />
           </ActionButton>
           <ActionButton type="button" variant="ghost" className="show-guest-dismiss" disabled={saving} onClick={() => onAnswer('dismiss')}>Dismiss</ActionButton>
