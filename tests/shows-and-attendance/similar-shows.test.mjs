@@ -116,3 +116,37 @@ test('similar shows list the likeliest repeat first, and link to the show page b
   assert.equal(found[1].path, '/shows/late-show-2026-12-11')
   assert.deepEqual(found[0].lineup, ['Headliner'])
 })
+
+test('names are compared as Bulk Import compares them: Unicode form, spacing and ASCII case only; accents and punctuation are not folded', () => {
+  // Only the title can match here: another venue, no shared artist.
+  const apart = { venue: 'Elsewhere', venue_id: null, artists: [] }
+  const titles = (mine, theirs) => findSimilarShows(draft({ ...apart, title: mine }), [row('a', { title: theirs, venue_id: null, venue: 'Hall', show_artists: [] })]).length
+  assert.equal(titles('Café Night', 'Café Night'), 1, 'a decomposed accent equals the composed one')
+  assert.equal(titles('Tiesto Live', 'Tiësto Live'), 0, 'an accent is not folded away')
+  assert.equal(titles('ÉCLAIR', 'éclair'), 0, 'case folding is ASCII only, as in the database rule')
+  assert.equal(titles('Tour: Night', 'Tour Night'), 0, 'punctuation is not dropped')
+  assert.equal(titles('  Tour   Night ', 'tour night'), 1, 'edge and repeated spaces are ignored')
+  // The same venue still makes either of those a possible match, so a spelling difference is not missed outright.
+  assert.deepEqual(findSimilarShows(draft({ title: 'Tiesto Live' }), [row('a', { title: 'Tiësto Live' })]).map((match) => match.kind), ['possible'])
+})
+
+test('blank names never match: a blank title, venue or lineup row is not "the same" as another blank one', () => {
+  const blank = row('a', { title: '', venue: '', city: '', venue_id: null, show_artists: [{ artist: '' }, { artist: '   ' }] })
+  assert.deepEqual(findSimilarShows(draft({ title: '', venue: '', city: '', venue_id: null, artists: [{ name: '', artist_id: null }, { name: ' ', artist_id: null }] }), [blank]), [])
+  assert.deepEqual(findSimilarShows(draft({ title: '', venue: '', venue_id: null, artists: [{ name: '', artist_id: null }] }), [row('b', { title: 'Tour Night', venue_id: null, venue: 'Other', show_artists: [{ artist: '' }] })]), [])
+})
+
+test('a past show on the chosen day counts like an upcoming one, and a different venue in another city is not the same venue', () => {
+  const old = row('old', { date_time: '2019-05-05T01:00:00Z' })
+  assert.deepEqual(findSimilarShows(draft({ date: '2019-05-04' }), [old]).map((match) => [match.id, match.kind]), [['old', 'confirmed']])
+  assert.equal(findSimilarShows(draft({ venue_id: null, title: 'Other', artists: [] }), [row('far', { venue_id: null, city: 'Chicago', show_artists: [] })]).length, 0, 'same venue name, another city')
+})
+
+test('the similar-shows read has no "now" bound, so a past day is read too, and it is capped', async () => {
+  const urls = []
+  handleRequest = (url) => { urls.push(url); return Response.json([]) }
+  const response = await route.GET(new Request('http://x/api/shows/similar?date=2019-05-04'))
+  assert.equal(response.status, 200)
+  assert.deepEqual(read(urls[0]).getAll('date_time').sort(), ['gte.2019-05-04T04:00:00.000Z', 'lt.2019-05-05T04:00:00.000Z'])
+  assert.equal(read(urls[0]).get('limit'), '100')
+})
