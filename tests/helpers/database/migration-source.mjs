@@ -15,7 +15,7 @@ export const ACTIVE_DIR = join(ROOT, 'supabase/migrations')
 export const BASELINE_STAGING_DIR = join(ROOT, 'supabase/baseline')
 export const CHAIN_ARCHIVE_DIR = join(ROOT, 'supabase/migration-archive/chain-001')
 export const FIRST_CHAIN_FILE = '20261205000000_v2_baseline.sql'
-export const BASELINE_FILE = /^\d{14}_baseline_r1_(schema|logic|security)\.sql$/
+export const BASELINE_FILE = /^\d{14}_baseline_r\d+_(schema|logic|security)\.sql$/
 
 /** The directory that holds the 41 historical files: the active directory before the cutover, the archive after it. */
 export const chainDir = () => (existsSync(join(ACTIVE_DIR, FIRST_CHAIN_FILE)) ? ACTIVE_DIR : CHAIN_ARCHIVE_DIR)

@@ -40,6 +40,7 @@ import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/memb
 import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { historicalAssociationChecks } from './features/historical-association-database.mjs'
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
+import { identityInvitationTokenChecks, identityInvitationTokenUpgradeChecks } from './features/identity-invitation-token-database.mjs'
 import { showPresaleChecks } from './features/show-presales-database.mjs'
 import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
 import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
@@ -108,7 +109,7 @@ if (files[0] === '20261205000000_v2_baseline.sql') {
 } else {
   // The consolidated baseline (revision r1): its three files, in order, then only timestamped incremental files.
   ok('the consolidated baseline is installed first (three files: structure, logic, security), followed only by timestamped incremental files',
-    BASELINE_FILE.test(files[0]) && files.slice(0, 3).map((f) => f.replace(/^\d+_baseline_r1_/, '')).join() === 'schema.sql,logic.sql,security.sql' && files.slice(3).every(f => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > files[2]), files.join())
+    BASELINE_FILE.test(files[0]) && files.slice(0, 3).map((f) => f.replace(/^\d+_baseline_r\d+_/, '')).join() === 'schema.sql,logic.sql,security.sql' && files.slice(3).every(f => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > files[2]), files.join())
 }
 for (const file of files) {
   try { await db.exec(readFileSync(join(dir, file), 'utf8')); ok(`apply ${file} to ${file === files[0] ? 'an empty' : 'the'} database`, true) }
@@ -2676,6 +2677,19 @@ await consolidation.exec(STUBS)
 for (const file of files) await consolidation.exec(readFileSync(join(dir, file), 'utf8'))
 await accountConsolidationChecks(consolidation, ok)
 await consolidation.close()
+
+console.log('No invitation token in Auth identity records (MIG-066)')
+const IDENTITY_TOKEN = '20261217150000_identity_invitation_token_scrub.sql'
+const tokenFresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await tokenFresh.exec(STUBS)
+for (const file of files) await tokenFresh.exec(readFileSync(join(dir, file), 'utf8'))
+await identityInvitationTokenChecks(tokenFresh, ok)
+await tokenFresh.close()
+const tokenUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await tokenUpgrade.exec(STUBS)
+for (const file of files.filter((name) => name < IDENTITY_TOKEN)) await tokenUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
+await identityInvitationTokenUpgradeChecks(tokenUpgrade, ok, () => tokenUpgrade.exec(readFileSync(join(dir, IDENTITY_TOKEN), 'utf8')))
+await tokenUpgrade.close()
 
 console.log('Presales entered in Show Tracker and the bot reminders they keep (FT-0314)')
 const showPresales = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })

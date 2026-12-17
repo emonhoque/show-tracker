@@ -1996,8 +1996,17 @@ approve(inviteeInvitation, h6)
 const arrived = await provision(invitee, { token: inviteeTok })
 const stored = one(`select (select count(*)::int from auth.users where raw_user_meta_data ? 'invite_token') users, (select count(*)::int from auth.identities where identity_data ? 'invite_token') identities`)
 rec('LR-119', 'open registration with the invitation link: the history attaches at confirmation and the invitation stays unused',
-  holderOf(h6) === arrived.signIn?.id && invitation(invitee).used_at === null && stored.users === 0,
+  holderOf(h6) === arrived.signIn?.id && invitation(invitee).used_at === null && stored.users === 0 && stored.identities === 0,
   `held ${holderOf(h6) === arrived.signIn?.id}; token stored on ${stored.users} account(s), in ${stored.identities} identity record(s)`)
+// MIG-066 (SEC-042, DR-381): the stripping is a database trigger, so a later write of the token into an identity record is stripped too.
+const identityRow = one(`select id, identity_data from auth.identities where user_id = '${arrived.signIn?.id}'`)
+psql(`update auth.identities set identity_data = identity_data || '{"invite_token":"synthetic-late-token","marker":"kept"}'::jsonb where id = '${identityRow.id}'`)
+const afterLateWrite = one(`select identity_data, (select count(*)::int from auth.identities where identity_data::text like '%synthetic-late-token%') leaked,
+  (select count(*)::int from pg_trigger where tgrelid = 'auth.identities'::regclass and tgname = 'strip_invite_token_on_identity' and not tgisinternal) triggers from auth.identities where id = '${identityRow.id}'`)
+const reSignIn = await signIn(invitee, arrived.pass)
+rec('LR-131', 'a write of the invitation token into an Auth identity record is stripped by the database, other keys are kept, and the account still signs in',
+  afterLateWrite.triggers === 1 && afterLateWrite.leaked === 0 && !('invite_token' in afterLateWrite.identity_data) && afterLateWrite.identity_data.marker === 'kept' && reSignIn.status === 200,
+  `trigger ${afterLateWrite.triggers}; leaked in ${afterLateWrite.leaked} record(s); marker ${afterLateWrite.identity_data?.marker}; sign-in ${reSignIn.status}`)
 setModeRow('invite_only')
 
 const mover = await histMember('m'), wanted = `hist-wanted-${rand(3)}@example.test`, h7 = histIdentity('seven')
