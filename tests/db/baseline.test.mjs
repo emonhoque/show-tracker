@@ -2676,7 +2676,7 @@ await accountConsolidationChecks(consolidation, ok)
 await consolidation.close()
 
 console.log('No invitation token in Auth identity records (MIG-066)')
-const IDENTITY_TOKEN = '20261217100000_identity_invitation_token_scrub.sql'
+const IDENTITY_TOKEN = '20261217150000_identity_invitation_token_scrub.sql'
 const tokenFresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await tokenFresh.exec(STUBS)
 for (const file of files) await tokenFresh.exec(readFileSync(join(dir, file), 'utf8'))
