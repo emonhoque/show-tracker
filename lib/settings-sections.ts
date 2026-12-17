@@ -6,6 +6,7 @@ export const settingsSections = [
   { id: 'account', label: 'Account', summary: 'Profile, username, bio, installing the app and sign out' },
   { id: 'appearance', label: 'Appearance', summary: 'Theme and light or dark mode' },
   { id: 'privacy', label: 'Privacy', summary: 'Expense visibility and name sharing' },
+  { id: 'calendar', label: 'Calendar', summary: 'Keep your Going shows in your own calendar app' },
   /** Listed for administrators only. Visibility is not authorization: every destination checks on the server. */
   { id: 'administration', label: 'Administration', summary: 'Shows, artists, releases, venues, groups, members, badges, integrations, data and the audit log', adminOnly: true },
 ] as const

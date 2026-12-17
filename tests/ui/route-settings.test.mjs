@@ -36,7 +36,7 @@ async function go(view, query) {
 
 test('Settings: each category has a canonical path and the base route remains the responsive directory', async (t) => {
   await mount(t, settingsPage, settingsRoutes(memberProfile), async (view) => {
-    assert.deepEqual(categoryLinks(view), ['account', 'appearance', 'privacy'])
+    assert.deepEqual(categoryLinks(view), ['account', 'appearance', 'privacy', 'calendar'])
     assert.equal(view.container.querySelector('.settings').dataset.view, 'directory')
     assert.deepEqual(visibleHeadings(view), ['Account'])
     for (const [id, title] of [['appearance', 'Appearance'], ['privacy', 'Privacy'], ['account', 'Account']]) {
@@ -219,7 +219,7 @@ test('Settings: Administration is one mobile directory row or one desktop disclo
         assert.equal(view.container.querySelectorAll('.settings-admin-toggle').length, who.is_admin && !mobile ? 1 : 0, `${width}px disclosure`)
         assert.equal(view.container.querySelectorAll(category('administration')).length, who.is_admin && mobile ? 1 : 0, `${width}px directory row`)
         assert.equal(view.container.querySelectorAll('#settings-admin-navigation').length, who.is_admin && !mobile ? 1 : 0)
-        assert.equal(view.container.querySelectorAll('.settings-nav > nav > ul > li').length, who.is_admin ? 4 : 3)
+        assert.equal(view.container.querySelectorAll('.settings-nav > nav > ul > li').length, who.is_admin ? 5 : 4)
         assert.equal(view.container.querySelector('.settings'), shell, 'resize retains the workspace')
         if (who.is_admin && mobile) {
           assert.ok(view.has(`${category('administration')} .settings-row-desc`))
@@ -473,7 +473,7 @@ test('Account: global sign-out decisions are confirmed explicitly and pending re
 
 test('Settings routes: canonical paths round-trip and legacy registration and invitation links reach the right tab', async () => {
   const { settingsHref, settingsSectionFromPath, settingsRedirectHref, registrationTabFromSearch, registrationTabHref } = await import(new URL('lib/settings-sections.ts', root).href)
-  const mapping = [[null, '/profile/settings'], ['account', '/profile/settings/account'], ['appearance', '/profile/settings/appearance'], ['privacy', '/profile/settings/privacy'], ['administration', '/profile/settings/admin'], ['registration', '/profile/settings/admin/registration'], ['secret-badges', '/profile/settings/admin/badges'], ['bulk-import', '/profile/settings/admin/bulk-importer'], ['artist-management', '/profile/settings/admin/artists'], ['release-management', '/profile/settings/admin/releases'], ['group-management', '/profile/settings/admin/groups'], ['audit-log', '/profile/settings/admin/audit'], ['show-management', '/profile/settings/admin/shows'], ['venue-management', '/profile/settings/admin/venues'], ['integrations', '/profile/settings/admin/integrations'], ['data-management', '/profile/settings/admin/data']]
+  const mapping = [[null, '/profile/settings'], ['account', '/profile/settings/account'], ['appearance', '/profile/settings/appearance'], ['privacy', '/profile/settings/privacy'], ['calendar', '/profile/settings/calendar'], ['administration', '/profile/settings/admin'], ['registration', '/profile/settings/admin/registration'], ['secret-badges', '/profile/settings/admin/badges'], ['bulk-import', '/profile/settings/admin/bulk-importer'], ['artist-management', '/profile/settings/admin/artists'], ['release-management', '/profile/settings/admin/releases'], ['group-management', '/profile/settings/admin/groups'], ['audit-log', '/profile/settings/admin/audit'], ['show-management', '/profile/settings/admin/shows'], ['venue-management', '/profile/settings/admin/venues'], ['integrations', '/profile/settings/admin/integrations'], ['data-management', '/profile/settings/admin/data']]
   for (const [id, path] of mapping) {
     assert.equal(settingsHref(id), path)
     assert.equal(settingsSectionFromPath(path), id)
@@ -582,5 +582,109 @@ test('B-122: invitations are emailed by default, show their latest email and all
     assert.match(dialog().textContent, /New link ready/)
     assert.match(dialog().textContent, /No email sent/)
     assert.match(dialog().querySelector('input[readonly]').value, /\/auth\/signup\?token=renewed$/)
+  })
+})
+
+// FT-0053: Settings → Calendar. The link is a credential: shown once, never kept, replaced and revoked with a confirmation.
+const calendarUrl = (n) => `https://gateway.example.test/feed/${String(n).repeat(43)}.ics`
+
+test('Settings: Calendar turns the subscription on, shows the link once with the three apps, and says no calendar app has checked yet', async (t) => {
+  const calls = []
+  let active = false
+  const routes = {
+    ...settingsRoutes(memberProfile),
+    '/api/calendar/subscription': (init) => {
+      const method = init?.method ?? 'GET'
+      calls.push(method)
+      if (method === 'POST') { active = true; return json({ available: true, active: true, created_at: '2026-12-17T10:00:00Z', last_fetched_at: null, url: calendarUrl(calls.filter((m) => m === 'POST').length) }) }
+      if (method === 'DELETE') { active = false; return json({ available: true, active: false, created_at: null, last_fetched_at: null }) }
+      return json({ available: true, active, created_at: null, last_fetched_at: null })
+    },
+  }
+  await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, routes, async (view) => {
+    // The dialog is drawn outside the page container.
+    const inDialog = async (label) => {
+      const button = [...view.window.document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === label)
+      assert.ok(button, `no "${label}" in the dialog`)
+      await act(async () => { button.dispatchEvent(new view.window.MouseEvent('click', { bubbles: true })) })
+      await view.settle()
+    }
+    assert.deepEqual(visibleHeadings(view), ['Calendar'])
+    assert.match(view.text(), /Subscribe once and your calendar app keeps the shows you mark Going up to date by itself/)
+    assert.ok(!view.has('#calendar-subscription-link'), 'no link before it is turned on')
+    await view.click('Turn on calendar subscription')
+    const field = () => view.container.querySelector('#calendar-subscription-link')
+    assert.equal(field().value, calendarUrl(1))
+    assert.equal(field().readOnly, true)
+    assert.equal(view.window.document.activeElement, field(), 'focus moves to the link so it can be copied at once')
+    assert.match(view.text(), /shown only now and cannot be shown again/)
+    assert.match(view.text(), /No calendar app has checked your link yet\./)
+    const links = Object.fromEntries([...view.container.querySelectorAll('.calendar-actions a')].map((a) => [a.textContent, a]))
+    assert.equal(links['Open in Apple Calendar'].getAttribute('href'), calendarUrl(1).replace('https:', 'webcal:'))
+    assert.equal(new URL(links['Add to Google Calendar'].href).searchParams.get('cid'), calendarUrl(1).replace('https:', 'webcal:'))
+    assert.equal(new URL(links['Add to Outlook'].href).searchParams.get('url'), calendarUrl(1))
+    for (const name of ['Add to Google Calendar', 'Add to Outlook']) {
+      assert.match(links[name].rel, /noopener/); assert.match(links[name].rel, /noreferrer/); assert.equal(links[name].target, '_blank')
+    }
+    // The honest expectations are present: the calendar app, not Show Tracker, decides when it refreshes.
+    assert.match(view.text(), /Show Tracker cannot make it refresh, so a change you make here is not instant there/)
+    assert.match(view.text(), /Google decides when to refresh and the interval cannot be changed/)
+    assert.doesNotMatch(view.text(), /instantly|immediately sync|real.time/i)
+
+    // Replacing asks first, then shows the new link; the browser holds the link only in the page.
+    await view.click('Replace link')
+    assert.match(view.window.document.body.textContent, /Replace your calendar link\?.*stop updating until you subscribe with the new one/)
+    assert.deepEqual(calls, ['GET', 'POST'], 'nothing is replaced before the confirmation')
+    await inDialog('Cancel')
+    assert.deepEqual(calls, ['GET', 'POST'])
+    await view.click('Replace link')
+    await inDialog('Replace link')
+    assert.deepEqual(calls, ['GET', 'POST', 'POST'])
+    assert.equal(field().value, calendarUrl(2))
+    assert.deepEqual(Object.keys(view.window.localStorage), [], 'the link is never written to browser storage')
+    assert.deepEqual(Object.keys(view.window.sessionStorage), [])
+
+    await view.click('Turn off')
+    await inDialog('Turn off')
+    assert.deepEqual(calls, ['GET', 'POST', 'POST', 'DELETE'])
+    assert.ok(!field(), 'the link is gone from the page once it is off')
+    assert.ok([...view.container.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Turn on calendar subscription'))
+  })
+})
+
+test('Settings: Calendar on a later visit cannot show the link again, and shows when a calendar app last checked', async (t) => {
+  const routes = { ...settingsRoutes(memberProfile), '/api/calendar/subscription': json({ available: true, active: true, created_at: '2026-12-01T10:00:00Z', last_fetched_at: '2026-12-16T15:30:00Z' }) }
+  await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, routes, async (view) => {
+    assert.ok(!view.has('#calendar-subscription-link'))
+    assert.match(view.text(), /Your calendar subscription is on/)
+    assert.match(view.text(), /A calendar app last checked your link on /)
+    assert.match(view.text(), /the link is not kept anywhere you can read it/)
+    assert.ok(view.has('.calendar-checked[data-checked="yes"]'))
+  })
+})
+
+test('Settings: Calendar says so when no gateway is configured, when it cannot load, when a change fails, and in the demo', async (t) => {
+  await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, { ...settingsRoutes(memberProfile), '/api/calendar/subscription': json({ available: false, active: false, created_at: null, last_fetched_at: null }) }, async (view) => {
+    assert.match(view.text(), /not switched on for this Show Tracker right now\. You can still add a single show/)
+    assert.ok(![...view.container.querySelectorAll('button')].some((b) => /Turn on|Turn off|Replace/.test(b.textContent)), 'nothing to turn on, nothing to remove')
+  })
+  await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, { ...settingsRoutes(memberProfile), '/api/calendar/subscription': json({ available: false, active: true, created_at: '2026-12-01T10:00:00Z', last_fetched_at: null }) }, async (view) => {
+    assert.match(view.text(), /so your earlier link is not working/)
+    assert.ok([...view.container.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Turn off'), 'a member can still remove an earlier link')
+    assert.ok(![...view.container.querySelectorAll('button')].some((b) => /Turn on|Replace/.test(b.textContent)))
+  })
+  await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, { ...settingsRoutes(memberProfile), '/api/calendar/subscription': failure() }, async (view) => {
+    assert.match(view.text(), /could not be loaded/)
+  })
+  await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, { ...settingsRoutes(memberProfile), '/api/calendar/subscription': json({ error: 'Calendar subscriptions are not connected in the demo, because a calendar application cannot reach a visitor\'s private copy.', demo: true }, 403) }, async (view) => {
+    assert.match(view.text(), /not connected in the demo/)
+  })
+  let failNext = false
+  const routes = { ...settingsRoutes(memberProfile), '/api/calendar/subscription': (init) => (init?.method === 'POST' && failNext) ? json({ error: 'Your calendar subscription could not be updated. Try again.' }, 503) : json({ available: true, active: false, created_at: null, last_fetched_at: null }) }
+  await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, routes, async (view) => {
+    failNext = true
+    await view.click('Turn on calendar subscription')
+    assert.match(alertText(view), /could not be updated/)
+    assert.ok(!view.has('#calendar-subscription-link'))
   })
 })

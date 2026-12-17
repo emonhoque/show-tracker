@@ -11,6 +11,7 @@ import { ExpenseVisibilitySettings } from '@/components/ExpenseVisibilitySetting
 import { ProfileShell } from '@/components/ProfileShell'
 import { AccountSettings } from '@/components/settings/AccountSettings'
 import { AdminLinks } from '@/components/settings/AdminLinks'
+import { CalendarSettings } from '@/components/settings/CalendarSettings'
 import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
 import { useSettingsFocus, useSettingsSection, useUnsavedGuard } from '@/components/settings/navigation'
 import { SettingsLayout, SettingsPanel } from '@/components/settings/SettingsLayout'
@@ -90,6 +91,12 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
           <SettingsPanel section={id} title="Privacy" description="What you see of your own spending, whether your name can appear on shared shows, and how Show Tracker handles your information.">
             {needsProfile(() => <><ExpenseVisibilitySettings /><AttendanceNameSettings /></>)}
             <LegalSettingsLinks />
+          </SettingsPanel>
+        )
+      case 'calendar':
+        return (
+          <SettingsPanel section={id} title="Calendar" description="Subscribe in Apple Calendar, Google Calendar or Outlook, and your Going shows stay in your calendar without adding them one by one.">
+            {needsProfile(() => <CalendarSettings />)}
           </SettingsPanel>
         )
       case 'administration':

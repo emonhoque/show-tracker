@@ -256,8 +256,13 @@ const ROUTINES = {
     // the administrator-only RLS policies decide every write.
     'public.save_show_schedule(uuid, jsonb, uuid[])', 'public.save_show_companion(uuid, text, boolean)',
     // FT-0315: the member's own guest count. SECURITY DEFINER; takes the member from auth.uid() and requires a Going RSVP of their own.
-    'public.set_my_guests(uuid, integer)'],
-  service_role: ['public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
+    'public.set_my_guests(uuid, integer)',
+    // FT-0053: a member's own calendar feed credential. Each is SECURITY DEFINER (the credential table has no API privilege), requires a member and acts on auth.uid() only.
+    'public.get_my_calendar_feed()', 'public.rotate_my_calendar_feed(text)', 'public.revoke_my_calendar_feed()'],
+  service_role: [
+    // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
+    'public.calendar_feed_events(text)',
+    'public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
     // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
     'public.claim_presale_deliveries(integer)', 'public.finish_presale_delivery(uuid, text, text, text)', 'public.bot_list_presales(text, integer)',
     'public.bot_subscribe_presale(text, text, text)', 'public.bot_unsubscribe_presale(text, text, text)', 'public.bot_list_presale_subscribers(text, text)',
@@ -422,7 +427,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
+    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -2146,6 +2151,72 @@ rec('LR-132', 'Discord administration through the real Data API: a member and a 
   dcAuditRead.status === 200 && dcAuditRead.json?.events?.[0]?.changes?.[0]?.entity_type === 'discord_configuration',
   `${dcMemberCalls.join('; ')}; settings ${dcSettings.status}; set ${dcSetNew.status}/${dcSetSame.status}; audit ${dcAuditBefore} -> ${dcAuditAfter}; history ${dcHistory.status}, bad filter ${dcHistoryBad.status}; audit read ${dcAuditRead.status}`)
 psql(`delete from public.app_admins where user_id = '${dcAdmin.id}'`)
+
+// FT-0053: the personal calendar feed through the real Data API, real GoTrue sessions and real concurrency.
+const cfAda = await histMember('ca'), cfBen = await histMember('cb')
+const cfDigest = () => sha(rand(32))
+const cfShows = psql(`insert into public.shows (title, date_time, venue, city, time_local, notes) values
+  ('CF Soon', now() + interval '5 days', 'CF Hall', 'Boston', '20:00', 'cf-private-note'), ('CF Later', now() + interval '20 days', 'CF Hall', 'Boston', '17:30', 'cf-private-note'),
+  ('CF Maybe', now() + interval '6 days', 'CF Hall', 'Boston', '20:00', 'cf-private-note'), ('CF Ben', now() + interval '7 days', 'CF Hall', 'Boston', '20:00', 'cf-private-note') returning id`).split('\n').slice(0, 4)
+psql(`insert into public.rsvps (show_id, user_id, status) values ('${cfShows[0]}', '${cfAda.id}', 'going'), ('${cfShows[1]}', '${cfAda.id}', 'going'), ('${cfShows[2]}', '${cfAda.id}', 'maybe'), ('${cfShows[3]}', '${cfBen.id}', 'going')`)
+const cfA1 = cfDigest(), cfB1 = cfDigest()
+const cfIssueA = await rpc('rotate_my_calendar_feed', { p_token_hash: cfA1 }, cfAda.token)
+const cfIssueB = await rpc('rotate_my_calendar_feed', { p_token_hash: cfB1 }, cfBen.token)
+const cfStatusA = await rpc('get_my_calendar_feed', {}, cfAda.token)
+const cfFeedA = await serverRpc('calendar_feed_events', { p_token_hash: cfA1 })
+const cfFeedB = await serverRpc('calendar_feed_events', { p_token_hash: cfB1 })
+const cfUnknown = await serverRpc('calendar_feed_events', { p_token_hash: cfDigest() })
+const cfExposed = [
+  await rpc('calendar_feed_events', { p_token_hash: cfA1 }, cfBen.token), await rpc('calendar_feed_events', { p_token_hash: cfA1 }),
+  await rpc('rotate_my_calendar_feed', { p_token_hash: cfDigest() }), await rpc('get_my_calendar_feed', {}), await rpc('revoke_my_calendar_feed', {}),
+  await serverRpc('rotate_my_calendar_feed', { p_token_hash: cfDigest() }), await serverRpc('get_my_calendar_feed', {}),
+  await rest('/calendar_feed_credentials?select=*', { token: cfAda.token, headers: { 'Accept-Profile': 'private' } }),
+  await rest('/calendar_feed_credentials?select=*', { key: SEC, headers: { 'Accept-Profile': 'private' } }),
+]
+rec('LR-135', 'calendar feed: a member issues and reads only their own credential; the feed function answers the server alone, with each member\'s own Going shows in the restricted shape and null for an unknown digest; the credential table is unreachable for every API role',
+  cfIssueA.status === 200 && cfIssueB.status === 200 && cfStatusA.json?.active === true && cfStatusA.json?.last_fetched_at === null &&
+  JSON.stringify(cfFeedA.json?.map((e) => e.title)) === JSON.stringify(['CF Soon', 'CF Later']) && JSON.stringify(cfFeedB.json?.map((e) => e.title)) === JSON.stringify(['CF Ben']) &&
+  cfFeedA.json.every((e) => JSON.stringify(Object.keys(e).sort()) === JSON.stringify(['city', 'date_time', 'id', 'time_local', 'title', 'venue'])) && !cfFeedA.text.includes('cf-private-note') &&
+  cfUnknown.status === 200 && cfUnknown.json === null && cfExposed.every((r) => r.status >= 400),
+  `issue ${cfIssueA.status}/${cfIssueB.status}, feed A ${JSON.stringify(cfFeedA.json?.map((e) => e.title))}, B ${JSON.stringify(cfFeedB.json?.map((e) => e.title))}, unknown ${cfUnknown.json}, refusals ${cfExposed.map((r) => r.status).join(',')}`)
+
+// RSVP changes, an edit and a deletion appear on the next call; a stored digest is not a feed for another member.
+psql(`update public.rsvps set status = 'going' where show_id = '${cfShows[2]}' and user_id = '${cfAda.id}'; update public.rsvps set status = 'not_going' where show_id = '${cfShows[0]}' and user_id = '${cfAda.id}'; update public.shows set title = 'CF Later (moved)' where id = '${cfShows[1]}'`)
+const cfChanged = await serverRpc('calendar_feed_events', { p_token_hash: cfA1 })
+psql(`delete from public.shows where id = '${cfShows[2]}'`)
+const cfDeleted = await serverRpc('calendar_feed_events', { p_token_hash: cfA1 })
+rec('LR-136', 'calendar feed: an RSVP change, a show edit and a deleted show are in the next feed answer',
+  JSON.stringify(cfChanged.json?.map((e) => e.title)) === JSON.stringify(['CF Maybe', 'CF Later (moved)']) && JSON.stringify(cfDeleted.json?.map((e) => e.title)) === JSON.stringify(['CF Later (moved)']),
+  `${JSON.stringify(cfChanged.json?.map((e) => e.title))} then ${JSON.stringify(cfDeleted.json?.map((e) => e.title))}`)
+
+// Real concurrency: many simultaneous feed reads, and many simultaneous replacements by the same member.
+const cfReads = await Promise.all(Array.from({ length: 30 }, () => serverRpc('calendar_feed_events', { p_token_hash: cfA1 })))
+const cfCandidates = Array.from({ length: 12 }, () => cfDigest())
+const cfRaces = await Promise.all([...cfCandidates.map((d) => rpc('rotate_my_calendar_feed', { p_token_hash: d }, cfAda.token)), ...Array.from({ length: 12 }, () => serverRpc('calendar_feed_events', { p_token_hash: cfA1 }))])
+const cfStored = rows(`select token_hash from private.calendar_feed_credentials where user_id = '${cfAda.id}'`)
+const cfValid = []
+for (const d of cfCandidates) if ((await serverRpc('calendar_feed_events', { p_token_hash: d })).json !== null) cfValid.push(d)
+const cfBenStill = await serverRpc('calendar_feed_events', { p_token_hash: cfB1 })
+rec('LR-137', 'calendar feed: 30 simultaneous reads agree; 12 simultaneous replacements by one member leave exactly one valid credential (the stored one), never an error, and another member\'s credential is untouched',
+  cfReads.every((r) => r.status === 200 && JSON.stringify(r.json) === JSON.stringify(cfReads[0].json)) &&
+  cfRaces.slice(0, 12).every((r) => r.status === 200) && cfRaces.slice(12).every((r) => r.status === 200) &&
+  cfStored.length === 1 && cfValid.length === 1 && cfValid[0] === cfStored[0].token_hash && cfBenStill.json?.length === 1,
+  `reads ${cfReads.map((r) => r.status).filter((x) => x !== 200).length} bad, valid after race ${cfValid.length}, stored ${cfStored.length}`)
+
+// Revocation, a frozen account and removal of the member.
+const cfRevoked = await rpc('revoke_my_calendar_feed', {}, cfAda.token)
+const cfAfterRevoke = await serverRpc('calendar_feed_events', { p_token_hash: cfValid[0] })
+psql(`update auth.users set banned_until = now() + interval '1 day' where id = '${cfBen.id}'`)
+const cfFrozen = await serverRpc('calendar_feed_events', { p_token_hash: cfB1 })
+psql(`update auth.users set banned_until = null where id = '${cfBen.id}'`)
+const cfThawed = await serverRpc('calendar_feed_events', { p_token_hash: cfB1 })
+psql(`delete from public.profiles where id = '${cfBen.id}'`)
+const cfRemoved = await serverRpc('calendar_feed_events', { p_token_hash: cfB1 })
+rec('LR-138', 'calendar feed: revoking ends the feed at once; a frozen account gets nothing until it is restored; a removed member\'s credential is gone',
+  cfRevoked.status === 200 && cfRevoked.json?.active === false && cfAfterRevoke.json === null && cfFrozen.json === null && cfThawed.json?.length === 1 &&
+  cfRemoved.json === null && rows(`select 1 from private.calendar_feed_credentials where user_id = '${cfBen.id}'`).length === 0,
+  `revoked ${cfAfterRevoke.json}, frozen ${cfFrozen.json}, thawed ${cfThawed.json?.length}, removed ${cfRemoved.json}`)
+psql(`delete from public.shows where title like 'CF %'`)
 
 // A second connection holds the row every claim has to update. Auth's confirmation must not wait for it beyond the bound.
 setModeRow('open')

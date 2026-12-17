@@ -460,6 +460,9 @@ test('E3: secret-key use is confined to the documented files', () => {
     // B-122 (MIG-061): invitation emails and new links. The email state, claim, result and regeneration functions are service-role
     // only and require an administrator as the audited actor; both callers run after the administrator check.
     'lib/invitation-email.server.ts', 'app/api/invitations/admin/[id]/link/route.ts',
+    // FT-0053: the calendar feed has no session. It is read with a bearer credential, which only the service-role function
+    // `calendar_feed_events` can resolve (the stored value is a digest); the route is gated by that credential and the kill switch.
+    'app/api/calendar/feed/route.ts',
   ])
   const walk = (dir, prefix) => readdirSync(dir).flatMap((name) => {
     const path = new URL(name, dir)
