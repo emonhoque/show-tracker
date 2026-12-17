@@ -75,6 +75,8 @@ const PINNED_INCREMENTAL = {
 '20261222100000_show_recycling_bin.sql': '4b6288a29522e113b52b9d38ffda0476d5ead7dcfe9a710aac0667b1c35e5b2b',
 '20261222110000_admin_artist_merge.sql': '4edb04abf7c15baa26549d2cb041088c7abc3552b51168241f0603cc37e3f51f',
 '20261222120000_audit_actor_exclusion.sql': 'b8b2a2d498e2e51ec5d318458ddd5d8c4f64223519f784a9ef44ebeba0e07669',
+  // V2.1 Task 8 (optional member pronouns; MIG-080, DEC-631); renumbered from 20261221100000 after Task 7 and rebuilt on the 20261222100000 consolidation definition; hosted development only, not to V2 Production.
+'20261223100000_profile_pronouns.sql': '01f2b909bab7695335315f2b489d5ca1df97f6b2349d4692c24e1c180c418714',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
