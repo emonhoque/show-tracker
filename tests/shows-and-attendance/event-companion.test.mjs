@@ -83,6 +83,8 @@ test('an early-morning start opens twelve hours before; a published timetable se
   ]
   assert.equal(lifecycle.showWindow(START, entries).closesAt, '2027-06-13T08:00:00.000Z')
   assert.equal(lifecycle.scheduledEnd([{ kind: 'doors', starts_at: START }]), null)
+  // A timetable left days after the start (the show was moved earlier) never keeps the companion open past start + 60 h.
+  assert.equal(lifecycle.showWindow(START, [{ kind: 'set', starts_at: '2027-06-20T00:00:00.000Z', ends_at: '2027-06-20T02:00:00.000Z' }]).closesAt, '2027-06-15T14:00:00.000Z')
   // A timetable that ends before the start never closes the companion before the show has begun.
   assert.equal(lifecycle.showWindow(START, [{ kind: 'set', starts_at: '2027-06-12T20:00:00.000Z', ends_at: '2027-06-12T21:00:00.000Z' }]).closesAt, '2027-06-13T03:00:00.000Z')
 })
@@ -150,6 +152,10 @@ test('times read and enter in the show time zone, including a set that runs past
   for (const [day, clock] of [['2027-06-12', '24:00'], ['2027-6-12', '20:00'], ['2027-06-12', '8:00'], ['', '']]) assert.equal(schedule.fromEditorTime(day, clock), null)
   assert.equal(schedule.endAfter('2027-06-13T03:30:00.000Z', '2027-06-12', '01:00'), '2027-06-13T05:00:00.000Z')
   assert.equal(schedule.endAfter(START, '2027-06-12', '21:00'), '2027-06-13T01:00:00.000Z')
+  // The nights the clocks change: an 11 PM to 3 AM set still ends at 3 AM on the wall clock (5 hours in autumn, 3 in spring).
+  assert.equal(schedule.endAfter('2026-11-01T03:00:00.000Z', '2026-10-31', '03:00'), '2026-11-01T08:00:00.000Z')
+  assert.equal(schedule.endAfter('2027-03-14T04:00:00.000Z', '2027-03-13', '03:00'), '2027-03-14T07:00:00.000Z')
+  assert.deepEqual(schedule.toEditorTime('2026-11-01T08:00:00.000Z'), { day: '2026-11-01', time: '03:00' })
 })
 
 test('the request schemas keep to their shape', () => {
@@ -309,8 +315,11 @@ test('database refusals become plain answers: members 403, a stale edit 409 with
     return [response.status, (await response.json()).error]
   }
   assert.deepEqual(await refused({ code: '42501', message: 'permission denied for table show_schedule_items' }), [403, 'Only administrators can change this.'])
-  assert.deepEqual(await refused({ code: 'PT409', message: 'An entry was removed by someone else. Reload and try again.' }), [409, 'An entry was removed by someone else. Reload and try again.'])
-  assert.deepEqual(await refused({ code: '22023', message: 'An entry must be within a day of the show.' }), [400, 'An entry must be within a day of the show.'])
+  assert.deepEqual(await refused({ code: 'PT409', hint: 'companion', message: 'An entry was removed by someone else. Reload and try again.' }), [409, 'An entry was removed by someone else. Reload and try again.'])
+  assert.deepEqual(await refused({ code: '22023', hint: 'companion', message: 'An entry must be within a day of the show.' }), [400, 'An entry must be within a day of the show.'])
+  // A built-in PostgreSQL message with the same code is never shown.
+  assert.deepEqual(await refused({ code: '22023', message: 'invalid parameter value for "internal_setting"' }), [400, 'Invalid details'])
+  assert.deepEqual(await refused({ code: 'PT409', message: 'raw detail' }), [409, 'This changed since you opened it. Reload and try again.'])
   assert.deepEqual(await refused({ code: 'P0002', message: 'x' }), [404, 'Show not found'])
   assert.deepEqual(await refused({ code: '23514', message: 'new row violates check constraint "secret"' }), [400, 'Invalid details'])
   assert.deepEqual(await refused({ code: 'XX000', message: 'internal detail' }), [500, 'Could not save the schedule'])
@@ -362,9 +371,11 @@ test('the checklist: a built-in tick updates or inserts the member\'s own row, r
 
   reset({ answer: () => ({ data: [], error: null }) })
   assert.equal((await checklistRoute.PATCH(request('PATCH', { id: ITEM, done: true }))).status, 404)
-  reset()
+  reset({ answer: () => ({ data: [{ id: ITEM }], error: null }) })
   assert.equal((await checklistRoute.DELETE(request('DELETE', undefined, `/api/companion/checklist?id=${ITEM}`))).status, 200)
-  assert.deepEqual(calls()[0].ops, [['delete'], ['eq', 'id', ITEM], ['eq', 'user_id', USER], ['is', 'builtin', null]])
+  assert.deepEqual(calls()[0].ops, [['delete'], ['eq', 'id', ITEM], ['eq', 'user_id', USER], ['is', 'builtin', null], ['select', 'id']])
+  reset({ answer: () => ({ data: [], error: null }) })
+  assert.equal((await checklistRoute.DELETE(request('DELETE', undefined, `/api/companion/checklist?id=${ITEM}`))).status, 404)
   reset()
   assert.equal((await checklistRoute.DELETE(request('DELETE', undefined, '/api/companion/checklist?id=x'))).status, 400)
 })

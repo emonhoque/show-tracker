@@ -6,7 +6,6 @@ import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
 import { Button } from '@/components/ui/button'
-import { hasShowStarted } from '@/lib/attendance'
 import { useIsMobileDevice } from '@/lib/hooks/browser-state'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
 import { appleMapsUrl, mapsSearchUrl } from '@/lib/maps'
@@ -18,12 +17,13 @@ import type { Show } from '@/lib/types'
  * ticket line and ticket editor as the show card (lib/hooks/use-show-interactions.ts), plus the ticket button. Once the show
  * has started the RSVP control is the existing "I went" toggle: confirming attendance is the RSVP, nothing new (DEC-117).
  */
-export function CompanionPlan({ show, onRsvp, onTicket }: {
+export function CompanionPlan({ show, isPast, onRsvp, onTicket }: {
   show: Show
+  /** Whether the show has started, on the page's own minute clock, so the heading and the control always agree. */
+  isPast: boolean
   onRsvp: (status: NonNullable<Show['myStatus']> | null) => void | Promise<void>
   onTicket: (ticket: MyTicket) => void | Promise<void>
 }) {
-  const isPast = hasShowStarted(show.date_time)
   const mobile = useIsMobileDevice()
   const {
     loading, userStatus, ticket, showQuestion, communityRef, handleRSVP, answerTicketQuestion,

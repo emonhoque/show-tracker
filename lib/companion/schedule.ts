@@ -141,7 +141,10 @@ export function fromEditorTime(day: string, clock: string): string | null {
 export function endAfter(startIso: string, day: string, clock: string): string | null {
   const end = fromEditorTime(day, clock)
   if (!end) return null
-  return time(end) > time(startIso) ? end : new Date(time(end) + 86_400_000).toISOString()
+  if (time(end) > time(startIso)) return end
+  // The same clock on the next calendar day, not 24 hours later: a night when the clocks change is 23 or 25 hours long.
+  const [year, month, date] = day.split('-').map(Number)
+  return fromEditorTime(new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10), clock)
 }
 
 const trimmed = (max: number) => z.string().trim().min(1).max(max)

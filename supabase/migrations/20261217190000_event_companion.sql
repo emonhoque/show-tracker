@@ -172,7 +172,7 @@ create trigger update_companion_checklist_items_updated_at before update on publ
 alter table public.companion_checklist_items enable row level security;
 revoke all on table public.companion_checklist_items from public, anon, authenticated, service_role;
 grant select, delete on table public.companion_checklist_items to authenticated;
-grant insert (user_id, show_id, series_id, builtin, label, done), update (label, done)
+grant insert (user_id, show_id, series_id, builtin, label, done), update (done)
   on table public.companion_checklist_items to authenticated;
 
 create policy companion_checklist_items_select_own on public.companion_checklist_items
@@ -185,6 +185,29 @@ create policy companion_checklist_items_update_own on public.companion_checklist
   with check (user_id = (select auth.uid()) and (select private.is_member()));
 create policy companion_checklist_items_delete_own on public.companion_checklist_items
   for delete to authenticated using (user_id = (select auth.uid()) and (select private.is_member()));
+
+-- At most 20 reminders of a member's own per show or festival. Concurrent inserts for one member and event wait on one
+-- transaction lock, so two requests at once cannot both pass the count. Runs as the inserting member (RLS: own rows only).
+create function private.limit_companion_checklist() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.builtin is not null then
+    return new;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('companion_checklist:' || new.user_id::text || ':' || coalesce(new.show_id, new.series_id)::text, 0));
+  if (select count(*) from public.companion_checklist_items c
+       where c.user_id = new.user_id and c.builtin is null
+         and c.show_id is not distinct from new.show_id and c.series_id is not distinct from new.series_id) >= 20 then
+    raise exception using errcode = '22023', hint = 'companion', message = 'You can add up to 20 reminders.';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function private.limit_companion_checklist() from public, anon, authenticated, service_role;
+create trigger limit_companion_checklist before insert on public.companion_checklist_items
+  for each row execute function private.limit_companion_checklist();
 
 -- 5. Administrator writes ------------------------------------------------------------------------------------------------
 
@@ -210,15 +233,19 @@ declare
   v_starts timestamp with time zone;
   v_ends timestamp with time zone;
   v_kept uuid[] := '{}';
+  v_seen uuid[] := '{}';
+  v_old_kind text;
+  v_old_entry uuid;
+  v_new_id uuid;
 begin
   if not (select private.is_member()) or not (select private.is_admin()) then
     raise exception using errcode = '42501', message = 'Only administrators can change a schedule.';
   end if;
   if p_items is null or jsonb_typeof(p_items) <> 'array' then
-    raise exception using errcode = '22023', message = 'The schedule must be a list.';
+    raise exception using errcode = '22023', hint = 'companion', message = 'The schedule must be a list.';
   end if;
   if jsonb_array_length(p_items) > 300 then
-    raise exception using errcode = '22023', message = 'A schedule can list at most 300 entries.';
+    raise exception using errcode = '22023', hint = 'companion', message = 'A schedule can list at most 300 entries.';
   end if;
 
   -- Proves the show exists and serializes concurrent saves of one schedule.
@@ -229,57 +256,71 @@ begin
 
   for v_item in select e.value from jsonb_array_elements(p_items) with ordinality as e(value, ord) order by e.ord loop
     if jsonb_typeof(v_item) <> 'object' then
-      raise exception using errcode = '22023', message = 'Each schedule entry must be an object.';
+      raise exception using errcode = '22023', hint = 'companion', message = 'Each schedule entry must be an object.';
     end if;
     v_kind := v_item ->> 'kind';
     if v_kind is null or v_kind not in ('doors', 'set', 'other') then
-      raise exception using errcode = '22023', message = 'Each entry needs a type: doors, set or other.';
+      raise exception using errcode = '22023', hint = 'companion', message = 'Each entry needs a type: doors, set or other.';
     end if;
     v_label := btrim(coalesce(v_item ->> 'label', ''));
     if char_length(v_label) not between 1 and 200 then
-      raise exception using errcode = '22023', message = 'Each entry needs a name of 1 to 200 characters.';
+      raise exception using errcode = '22023', hint = 'companion', message = 'Each entry needs a name of 1 to 200 characters.';
     end if;
     v_stage := nullif(btrim(coalesce(v_item ->> 'stage', '')), '');
     if v_stage is not null and char_length(v_stage) > 80 then
-      raise exception using errcode = '22023', message = 'A stage name can be at most 80 characters.';
+      raise exception using errcode = '22023', hint = 'companion', message = 'A stage name can be at most 80 characters.';
     end if;
     v_entry := nullif(v_item ->> 'entry_id', '')::uuid;
     if v_entry is not null and v_kind <> 'set' then
-      raise exception using errcode = '22023', message = 'Only a set can name a lineup artist.';
+      raise exception using errcode = '22023', hint = 'companion', message = 'Only a set can name a lineup artist.';
     end if;
     if v_entry is not null and not exists (select 1 from public.show_lineup l where l.show_id = p_show_id and l.id = v_entry) then
-      raise exception using errcode = 'PT409', message = 'The lineup changed since you opened the schedule. Reload and try again.';
+      raise exception using errcode = 'PT409', hint = 'companion', message = 'The lineup changed since you opened the schedule. Reload and try again.';
     end if;
     v_starts := (v_item ->> 'starts_at')::timestamp with time zone;
     v_ends := nullif(v_item ->> 'ends_at', '')::timestamp with time zone;
     if v_starts is null then
-      raise exception using errcode = '22023', message = 'Each entry needs a start time.';
+      raise exception using errcode = '22023', hint = 'companion', message = 'Each entry needs a start time.';
     end if;
     if v_starts < v_start - interval '24 hours' or v_starts > v_start + interval '36 hours' then
-      raise exception using errcode = '22023', message = 'Schedule times must be within a day of the show.';
+      raise exception using errcode = '22023', hint = 'companion', message = 'Schedule times must be within a day of the show.';
     end if;
     if v_ends is not null and (v_ends <= v_starts or v_ends - v_starts > interval '24 hours') then
-      raise exception using errcode = '22023', message = 'An end time must be after its start and within 24 hours of it.';
+      raise exception using errcode = '22023', hint = 'companion', message = 'An end time must be after its start and within 24 hours of it.';
     end if;
 
     v_id := nullif(v_item ->> 'id', '')::uuid;
     if v_id is not null then
-      if v_id = any (v_kept) then
-        raise exception using errcode = '22023', message = 'A schedule entry was sent twice.';
+      if v_id = any (v_seen) then
+        raise exception using errcode = '22023', hint = 'companion', message = 'A schedule entry was sent twice.';
       end if;
-      update public.show_schedule_items i
-         set kind = v_kind, label = v_label, entry_id = v_entry, stage = v_stage, starts_at = v_starts, ends_at = v_ends
-       where i.id = v_id and i.show_id = p_show_id
-         and (i.kind, i.label, i.entry_id, i.stage, i.starts_at, i.ends_at)
-             is distinct from (v_kind, v_label, v_entry, v_stage, v_starts, v_ends);
-      if not found and not exists (select 1 from public.show_schedule_items i where i.id = v_id and i.show_id = p_show_id) then
-        raise exception using errcode = 'PT409', message = 'The schedule changed since you opened it. Reload and try again.';
+      select i.kind, i.entry_id into v_old_kind, v_old_entry
+        from public.show_schedule_items i where i.id = v_id and i.show_id = p_show_id for update;
+      if not found then
+        raise exception using errcode = 'PT409', hint = 'companion', message = 'The schedule changed since you opened it. Reload and try again.';
+      end if;
+      if v_old_kind = 'set' and (v_kind <> 'set' or (v_old_entry is not null and v_old_entry is distinct from v_entry)) then
+        -- A different act, or no longer a set: members planned the old one, so it is replaced and their plans go with it
+        -- (the cascade), instead of silently pointing at something they did not choose.
+        delete from public.show_schedule_items i where i.id = v_id;
+        insert into public.show_schedule_items (show_id, kind, label, entry_id, stage, starts_at, ends_at)
+        values (p_show_id, v_kind, v_label, v_entry, v_stage, v_starts, v_ends)
+        returning id into v_new_id;
+        v_seen := v_seen || v_id;
+        v_id := v_new_id;
+      else
+        update public.show_schedule_items i
+           set kind = v_kind, label = v_label, entry_id = v_entry, stage = v_stage, starts_at = v_starts, ends_at = v_ends
+         where i.id = v_id
+           and (i.kind, i.label, i.entry_id, i.stage, i.starts_at, i.ends_at)
+               is distinct from (v_kind, v_label, v_entry, v_stage, v_starts, v_ends);
       end if;
     else
       insert into public.show_schedule_items (show_id, kind, label, entry_id, stage, starts_at, ends_at)
       values (p_show_id, v_kind, v_label, v_entry, v_stage, v_starts, v_ends)
       returning id into v_id;
     end if;
+    v_seen := v_seen || v_id;
     v_kept := v_kept || v_id;
   end loop;
 
@@ -307,10 +348,10 @@ begin
     raise exception using errcode = '42501', message = 'Only administrators can change day-of information.';
   end if;
   if p_hidden is null then
-    raise exception using errcode = '22023', message = 'Choose whether the companion is hidden.';
+    raise exception using errcode = '22023', hint = 'companion', message = 'Choose whether the companion is hidden.';
   end if;
   if v_details is not null and char_length(v_details) > 2000 then
-    raise exception using errcode = '22023', message = 'Day-of information can be at most 2,000 characters.';
+    raise exception using errcode = '22023', hint = 'companion', message = 'Day-of information can be at most 2,000 characters.';
   end if;
   if not exists (select 1 from public.shows s where s.id = p_show_id) then
     raise exception using errcode = 'P0002', message = 'Show not found.';

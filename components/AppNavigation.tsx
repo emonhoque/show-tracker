@@ -33,11 +33,11 @@ function destinationsWith(entry: CompanionEntry | null): readonly Destination[] 
   return [...destinations.slice(0, 3), { href: entry.href, label: entry.label, icon: companionIcons[entry.kind], companion: true }, destinations[3]]
 }
 
-function activeState(pathname: string, destination: Destination) {
-  const onCompanion = isCompanionPath(pathname)
+function activeState(pathname: string, destination: Destination, hasEntry: boolean) {
+  const onCompanion = hasEntry && isCompanionPath(pathname)
   if (destination.companion) return { isCurrent: pathname === destination.href, isActive: onCompanion }
   const isCurrent = pathname === destination.href
-  // A show's or festival's companion page belongs to the companion entry, not to Shows.
+  // While the companion entry is shown, a companion page belongs to it, not to Shows; without it, Shows keeps /shows/<x>/day.
   const isActive = isCurrent || (!onCompanion && destination.href !== '/' && pathname.startsWith(`${destination.href}/`))
   return { isCurrent, isActive }
 }
@@ -109,7 +109,7 @@ function GlobalHeader({ pathname, member, entry = null }: { pathname: string; me
         <nav aria-label="Primary" className="mx-auto hidden items-center gap-1 lg:flex">
           {destinationsWith(entry).map((destination) => {
             const { href, label, icon: Icon } = destination
-            const { isCurrent, isActive } = activeState(pathname, destination)
+            const { isCurrent, isActive } = activeState(pathname, destination, entry !== null)
             return (
               <Link
                 key={destination.companion ? 'companion' : href}
@@ -151,7 +151,7 @@ function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?
     >
       {destinationsWith(entry).map((destination) => {
         const { href, label, icon: Icon } = destination
-        const { isCurrent, isActive } = activeState(pathname, destination)
+        const { isCurrent, isActive } = activeState(pathname, destination, entry !== null)
         return (
           <Link
             key={destination.companion ? 'companion' : href}
