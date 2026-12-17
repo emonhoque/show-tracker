@@ -59,6 +59,12 @@ const PINNED_INCREMENTAL = {
 '20261217190000_event_companion.sql': 'dbec8d6e968370757b3b7f3464804019361432f32999c61a76031a11b4958f92',
   // V2.1 Task 2 closure (DEC-624, DR-404): account consolidation moves Event Companion data (MIG-068); hosted development only.
 '20261217200000_consolidation_event_companion.sql': '68c85d320a828210c09e607192ca2385e46b73089c49515ff966a3392fa82882',
+  // V2.1 Task 3 (FT-0124, FT-0018, FT-0031, FT-0315 and the consolidation extension; MIG-069 to MIG-073); applied to hosted development only, not to V2 Production.
+'20261219100000_artist_soundcloud_links.sql': 'a056d267702c9b8c03e5faf0cdc7dd087555104e7d04b4f80fda4eb2d84c002d',
+'20261219110000_account_checklist_dismissal.sql': '3361ae2daf8afb6fd51412e12db83dcb597d6106e6c9cf7cebda6fb7e58c6873',
+'20261219120000_admin_member_avatars.sql': '307afecb13bc442b9186eaee60a551fdcd15704e9afaafeda0938506b925097d',
+'20261219130000_show_guest_attendance.sql': 'd8bdef3410c2a1df9c520c5ccd05630dddbf4723dcb4fe578ea231408297f24b',
+'20261219140000_consolidation_guests_and_checklist.sql': '3cc70f124b92892bd9a18961a3e35393dafc99d3c28f0efd7af0c9956dd1b814',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
