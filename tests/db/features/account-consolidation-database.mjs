@@ -338,6 +338,20 @@ export async function accountConsolidationChecks(db, ok) {
     return outcome.join() === '2026-03-02,2026-03-01,' || JSON.stringify(outcome)
   })
 
+  await step('FT-0053: consolidating revokes the retired duplicate\'s calendar link and leaves the kept account\'s link as it was', async () => {
+    const digests = async () => Object.fromEntries((await q('select user_id, token_hash from private.calendar_feed_credentials where user_id in ($1, $2)', [KEPT2, DUP2])).map((r) => [r.user_id, r.token_hash]))
+    await db.exec('begin')
+    try {
+      await db.query('insert into private.calendar_feed_credentials (user_id, token_hash) values ($1, $3), ($2, $4)', [KEPT2, DUP2, 'a'.repeat(64), 'b'.repeat(64)])
+      const before = await digests()
+      await run2({ digest: (await preview(KEPT2, DUP2)).digest })
+      const after = await digests()
+      return (Object.keys(before).length === 2 && Object.keys(after).length === 1 && after[KEPT2] === 'a'.repeat(64) && after[DUP2] === undefined) || JSON.stringify({ before: Object.keys(before).length, after })
+    } finally {
+      await db.exec('rollback')
+    }
+  })
+
   let guestRun
   const guestRowsBefore = (await one('select count(*)::int n from public.rsvp_guests where user_id in ($1, $2)', [KEPT2, DUP2])).n
   await step('FT-0315: consolidating keeps one count per show, following the answer that stands, and never adds two counts together', async () => {
