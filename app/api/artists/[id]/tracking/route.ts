@@ -3,9 +3,9 @@ import { uuidParam } from '@/lib/api-schemas'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
-// Stop tracking an artist (the Music page's former "Remove", DEC-137). The identity, its lineups, its stored releases
-// and any Discord follow are all kept; only `is_active` is cleared, so the release refresh skips the artist and its
-// releases leave the Music page as they age out of the window. `is_active` is a catalog column members cannot write,
+// Stop tracking an artist (the Music page's former "Remove", DEC-137). The identity, its lineups and its stored releases
+// are all kept; only `is_active` is cleared, so the release refresh skips the artist, its releases are no longer
+// announced and they leave the Music page as they age out of the window. `is_active` is a catalog column members cannot write,
 // so after the session check this keeps the secret-key client for that single column (retained elevation, E3).
 export async function DELETE(
   _request: NextRequest,
