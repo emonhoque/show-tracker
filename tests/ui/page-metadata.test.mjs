@@ -121,6 +121,7 @@ const expected = {
   'app/profile/settings/page.tsx': { layout: 'app/profile/settings/layout.tsx', title: 'Settings' },
   'app/profile/settings/account/page.tsx': 'Account',
   'app/profile/settings/appearance/page.tsx': 'Appearance',
+  'app/profile/settings/calendar/page.tsx': 'Calendar',
   'app/profile/settings/privacy/page.tsx': 'Privacy',
   'app/profile/settings/admin/page.tsx': 'Administration',
   'app/profile/settings/admin/shows/page.tsx': 'Show Management',
