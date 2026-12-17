@@ -43,13 +43,37 @@ export interface MemberProfileData {
   upcoming: Array<MemberProfileShow & { status: 'going' | 'maybe' }>
   history: MemberProfileShow[]
   badges: MemberProfileBadge[]
+  /**
+   * FT-0034: the shows both the viewer and this member attended. Null on the viewer's own profile, when the viewer is
+   * unknown, or when the count could not be read (the page then shows nothing rather than a wrong zero).
+   */
+  together: number | null
   /** A read that failed; the page says the section is unavailable instead of showing zero. */
   unavailable: Array<'shows' | 'badges'>
 }
 
 export type MemberProfileResult = { status: 'ok'; data: MemberProfileData } | { status: 'missing' } | { status: 'error' }
 
-export async function readMemberProfile(supabase: SupabaseClient, memberId: string, now: Date = new Date()): Promise<MemberProfileResult> {
+// FT-0034. Only what the viewer can already see: this member's attended shows (their profile history, readable by every member)
+// against the viewer's own Going RSVPs on those shows (their own rows). Attended means past and Going on both sides (lib/attendance.ts);
+// nothing private, financial or per-person beyond the single number is read or returned.
+async function countShowsTogether(supabase: SupabaseClient, viewerId: string, attendedIds: readonly string[]): Promise<number | null> {
+  try {
+    let together = 0
+    for (const ids of chunks([...attendedIds])) {
+      const rows = await readAll<{ show_id: string }>((from, to) => supabase.from('rsvps')
+        .select('show_id', { count: 'exact' }).eq('user_id', viewerId).eq('status', 'going').in('show_id', ids)
+        .order('show_id').range(from, to), (row) => row.show_id)
+      together += rows.length
+    }
+    return together
+  } catch (error) {
+    logStatisticsError('shows together', error)
+    return null
+  }
+}
+
+export async function readMemberProfile(supabase: SupabaseClient, memberId: string, now: Date = new Date(), viewerId?: string): Promise<MemberProfileResult> {
   const { data: profile, error } = await supabase.from('profiles').select(MEMBER_PROFILE_COLUMNS).eq('id', memberId).maybeSingle()
   if (error) { logStatisticsError('member profile', error); return { status: 'error' } }
   if (!profile) return { status: 'missing' }
@@ -112,6 +136,9 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
     }
   }
   await Promise.all([readAttendance(), readBadges()])
+  const together = viewerId && viewerId !== memberId && !unavailable.includes('shows')
+    ? await countShowsTogether(supabase, viewerId, history.map((show) => show.id))
+    : null
 
   return {
     status: 'ok',
@@ -124,6 +151,7 @@ export async function readMemberProfile(supabase: SupabaseClient, memberId: stri
       upcoming,
       history,
       badges,
+      together,
       // Fixed order (attendance first), whichever concurrent read failed first.
       unavailable: (['shows', 'badges'] as const).filter((section) => unavailable.includes(section)),
     },
