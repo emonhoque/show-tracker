@@ -47,7 +47,7 @@ member (verified member ids, never client input):
 | `dedupKey` | Identical every time the same event is reported, so reporting twice creates one notification. Unique per member. ≤ 200; use `dedupKey(...parts)` |
 | `topic?` | The subject (`show:<uuid>`), so obsolete notifications about it can be withdrawn together (`store.withdrawScheduled`) |
 | `visibleAt?` | Default now. A future time schedules it: it exists but is invisible to the member and to push until then |
-| `urgent?` | Time-critical: its push ignores quiet hours and is held by the push service for an hour at most |
+| `urgent?` | Time-critical. It changes **one thing**: its push is not held for quiet hours and the push service keeps it for an hour at most instead of six. It never overrides push consent (a device must be registered), the member's choice for the category (push off means no push, urgent or not), or in-app visibility (history is never held for quiet hours, urgent or not) |
 
 ```ts
 import { produce } from '@/lib/notifications/engine'
@@ -85,17 +85,33 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
   own transaction when the start, venue or city of a show that has not started changes. The job waits 10 minutes (so quick
   successive edits become one notice), compares the earliest previous values with the show as it is now (an edit that was undone
   says nothing), and tells members who answered Going or Maybe, except the editors. A show starting within 6 hours is `urgent`.
-  It withdraws the scheduled reminders for that show; the reminder step recreates them from the new start.
+  It withdraws the scheduled reminders for that show; the reminder step recreates them from the new start. An event older than
+  three days is handled without a notice, so a scheduler that was off for a while announces nothing stale on its first run.
 * **Show reminders** (`consumers/show-reminders.ts`). For members who are Going to a show within 72 hours, creates the reminder
   once the due time (evening before 6 PM, or morning of 9 AM / two hours before, in the member's zone, or none) is within
   36 hours; it is invisible until due. A member who said Going after the due time is not reminded of what they just decided.
 * **Achievements** (`consumers/achievements.ts`). Keeps a record in the Notification Center when the unlock toast fires
   (`claim_badge_notifications` still delivers the toast once; unchanged).
 
+## What is implemented, what is reserved
+
+| Category | Status | Producer | In-app / push by default |
+| --- | --- | --- | --- |
+| `show_changes` | **implemented** | show changes consumer | on / on |
+| `show_reminders` | **implemented** | show reminders consumer | on / on |
+| `achievements` | **implemented** | achievements consumer (member session) | on / **off** |
+| `system` | implemented, not a member category | the member's own test | on / on, to the member who asked |
+| `attendance_review` | reserved | none (Task 6 / FT-0074) | not decided here |
+| `festival_schedule` | reserved | none (FT-0174) | not decided here |
+| `bucket_list` | reserved | none (FT-0140) | not decided here |
+| presale | not an engine category | the Discord presale bot keeps it | — |
+
+A reserved category is in the registry so a producer can be added without touching the engine, but members see no switch for it and
+`produce` ignores it until its registry entry is flipped to `active`. Nothing below is built in this repository.
+
 ## Contracts for consumers to come
 
-These categories are registered as `reserved`: a producer may use them, members do not see a switch until a producer exists, and
-none is built here. Each consumer is one file in `consumers/` that returns `NotificationRequest`s from the job's store, plus
+These categories are registered as `reserved`: members do not see a switch until a producer exists, and none is built here. Each consumer is one file in `consumers/` that returns `NotificationRequest`s from the job's store, plus
 the registry entry flipped to `active`.
 
 | Consumer | Category | Needs first | Contract |
@@ -105,6 +121,16 @@ the registry entry flipped to `active`.
 | Show changes and cancellations (FT-0293) | `show_changes` | The lifecycle status (cancelled / postponed) | Extend `private.record_show_change` to fire on the status column and `processShowChanges` to word it ("… was cancelled"). A cancellation is always `urgent`. The existing dedup key already names the resulting state, so no change to producers is needed |
 | Artist bucket-list alerts (FT-0140) | `bucket_list` | The bucket list table | When a show's lineup is saved with an artist on a member's list, one request per member. `dedupKey` = `bucket:<artist>:<show>`; `url` = the show. Push off by default. Use an outbox trigger on `show_lineup` so it stays out of the editing request |
 | Presale alerts | not in-app | — | The Discord presale bot owns presale reminders. An in-app presale notification would duplicate it; if wanted later it is one more consumer reading the same presale table |
+
+**Task 6 (post-show attendance review, FT-0074).** Its database work is `public.attendance_reviews` and the review prompt; the
+notification side is one consumer in `consumers/attendance-review.ts` plus a step in `job.ts`, not a second subsystem. It needs:
+(1) its migration renumbered after `20261220100000` (this engine's migration took that version) and its next MIG number;
+(2) `private.consolidate_accounts` carried forward from this migration's definition (section 8), not from MIG-074's, adding its own
+block for `attendance_reviews`; (3) the registry entry `attendance_review` flipped to `active` with its defaults chosen (the
+recommendation: in-app on, push off); (4) the consumer to read shows that have started and are Going, skip members with an
+`attendance_reviews` row, set `visibleAt` to the next morning in the member's zone, `dedupKey` = `attendance-review:<show>`, and
+`url` to the review prompt, using the computed show window until FT-0293 exists; (5) its own tests in the style of
+`tests/notifications/` and a real-Auth check after LR-145.
 
 Task 6 (and any other V2.1 task) integrates through these same interfaces: add a file under `consumers/`, call `produce` with
 requests, add a registry entry and (if it needs a change signal) an outbox trigger. Do not call `web-push`, `showNotification`
@@ -125,6 +151,17 @@ or the Discord senders directly.
   `PushSender` interface; a future adapter implements the same shape for a new `channel` value (the table and the ledger name the
   channel already).
 
+### Account lifecycle
+
+| Event | What happens to notification data |
+| --- | --- |
+| **Sign out** | The browser removes its own device first (`forgetThisDevice`, then `signOut`). A shared browser can never push to the previous member. A device the browser could not remove stays until the push service answers gone or five failures drop it, and registering the same endpoint under another account moves it |
+| **Change of choices** | The planner reads the member's choice when it plans. The sender checks again when it claims: a push that was held for quiet hours is cancelled if the member has since turned push off for its category, or read or dismissed the notification |
+| **Freezing** (banned account) | `private.account_is_active` excludes the account from every audience query, so nothing new is created, and `claim_notification_deliveries` cancels whatever was already planned. Thawing resumes from then, not from the past |
+| **Consolidation** | The retired duplicate's devices, its choices and its waiting reminders are deleted or withdrawn in the same transaction. Nothing is moved: a device registered by the duplicate may be someone else's, and what waited was written for that account. The kept account's choices, devices and history stand untouched. The duplicate's already-received history stays with the retired account, is not merged and is never read |
+| **Removal** | The profile delete cascades to every notification table at once (history, choices, settings, devices, deliveries); the job ledger and the outbox hold no member |
+| **A device that fails** | 404/410 delete it; 401/403 are our credentials and never the device's; five failures drop it |
+
 ### iOS and installed web apps
 
 Push on iPhone and iPad works only in the web app added to the Home Screen (iOS/iPadOS 16.4 or later), never in a Safari tab, and
@@ -142,12 +179,48 @@ and `tests/infrastructure/service-worker.test.mjs` pin both.
 
 ## Operating it
 
-* **Scheduler** (not activated here): a Supabase `pg_cron` + `pg_net` job every 5 minutes calling
-  `POST /api/cron/notifications` with `Authorization: Bearer <CRON_SECRET>`. Vercel Hobby cron is daily, so it cannot do this.
-  Without a scheduler nothing is delivered, and nothing is lost: notifications are created on the next run.
-* **Push keys** (not set here): `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` per environment (`env.example`). With
-  none set, push is off, Settings says so, and the Notification Center works. Never set in Demo Mode.
-* **Cost:** zero recurring — `web-push` is a library; push services are free; one small cron request per five minutes.
-* **Retention:** history 90 days, delivery ledger and job runs 30 days, handled outbox events 7 days.
+### What each switch stops (the exact boundaries)
+
+| Switch | Stops | Does **not** stop |
+| --- | --- | --- |
+| **No scheduler** (the default: nothing is installed) | Show-change and reminder notifications are not created, nothing is planned or sent, retention does not run | Achievement entries in the member's own history (written synchronously under their session); the outbox trigger recording show edits (a few small rows); reading, marking and dismissing history; saving choices; and, **if VAPID is set**, a member's own "send me a test" push (it sends synchronously) |
+| **No VAPID keys** (the default: none set) | Registering a device, the test push, planning and sending push. The job still creates and plans in-app notifications and marks them planned, so turning push on later never replays old ones | Everything in-app |
+| **Demo Mode** | Everything: the routes answer empty or refuse, the cron route is closed, `VAPID_*` are forbidden variables | — |
+| **A member's choice** | Their in-app and push for one category | Other members |
+
+There is no global in-app kill switch by design: the only synchronous in-app producer is the member's own achievement record,
+which can be turned off per member and never pushes unless that member also chose push for achievements and a scheduler and VAPID
+keys exist.
+
+### Activation (separate authorization; not part of V2.1 Task 5)
+
+1. Hosted development first: set `VAPID_*` for **Preview** (own keys; a device is bound to the public key it subscribed with).
+2. Create the scheduled call, hosted development first: `pg_cron` + `pg_net`, every 5 minutes, `POST /api/cron/notifications` with
+   `Authorization: Bearer <CRON_SECRET>` (the secret read from the project's vault, never typed into SQL history).
+3. Check with synthetic members: the job's `job_runs` row, one test push to an owner device, quiet hours, a show change.
+4. Owner device checks: iPhone installed Home Screen app, desktop Chrome and Firefox, Android.
+5. Production: backup, apply the migration (it is applied to hosted development only), set production `VAPID_*`, create the
+   production scheduler. Each step needs its own authorization.
+
+### Rollback
+
+Stop the scheduler (`cron.unschedule`), unset the `VAPID_*` variables, redeploy. Members keep history and choices; nothing is lost.
+To remove devices: `delete from public.push_subscriptions` (owner, SQL). To stop recording show edits:
+`alter table public.shows disable trigger shows_record_change`. The tables stay (a roll-forward migration, not a down migration,
+would retire them).
+
+### Cost and footprint
+
+* **Idle run** (nothing due): 9 requests to the project's API, about 90 ms of database round trips on the local stack, no
+  push-service call, one `job_runs` row. Measured by `LR-145` (the test fails above 14 requests or 5 s).
+* **Per day:** about 288 runs; **per 30 days:** about 8,640, which is about 78,000 database API requests when idle, and 8,640
+  function invocations. A busy run is bounded: 50 outbox events, 200 notifications planned, deliveries claimed 20 at a time with 5 sent concurrently, and the run
+  stops itself after about 40 seconds; a lease prevents overlap.
+* **Indexes** back every query of the run (`notification_events_due`, `notifications_unplanned`, `notification_deliveries_due`,
+  `job_runs_one_running`, `notifications_created` for retention). Retention runs four times a day, not every run.
+* **Recurring cost:** zero. `web-push` is a library, push services are free, the scheduler is the V2 project's own `pg_cron`.
+  The owner's Vercel Hobby usage should be looked at in the dashboard before activation: this document cannot see it.
+* **Retention:** history 90 days, delivery ledger and job runs 30 days, handled outbox events 7 days, unhandled 30.
 * **Job ledger** (`public.job_runs`, FT-0295): one live run per job (a lease), counts-only summary, administrator-readable
-  through `admin_notification_summary()`. Any future scheduled job uses `start_job_run` / `finish_job_run` the same way.
+  through `admin_notification_summary()` (no screen uses it yet). Any future scheduled job uses `start_job_run` / `finish_job_run`
+  the same way; the Apple Music cron has not been moved onto it.
