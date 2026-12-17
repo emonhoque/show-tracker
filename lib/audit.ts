@@ -102,6 +102,8 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
     artist_name: 'Name', disambiguation: 'Disambiguation', spotify_id: 'Spotify ID', spotify_url: 'Spotify link',
     // MAINT-20 (MIG-050): the Apple Music profile, an administrator-only link.
     apple_music_artist_id: 'Apple Music ID', apple_music_url: 'Apple Music link',
+    // FT-0124: the SoundCloud profile, an administrator-only link.
+    soundcloud_url: 'SoundCloud link',
     image_url: 'Image', is_active: 'Release tracking',
   },
   // MAINT-22 (MIG-052): alternative names, and the summary a merge records on the venue that stays.
@@ -135,7 +137,7 @@ const NOUN: Record<AuditEntityType, string> = {
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
-const LINK_FIELDS = new Set(['ticket_url', 'spotify_url', 'apple_music_url', 'google_photos_url'])
+const LINK_FIELDS = new Set(['ticket_url', 'spotify_url', 'apple_music_url', 'soundcloud_url', 'google_photos_url'])
 
 const quoted = (label: string) => `“${label}”`
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
