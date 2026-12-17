@@ -45,7 +45,7 @@ import { botContractChecks, botMigrationChecks } from './features/bot-contract-d
 import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
 import { discordConfigurationAuditChecks, eventBotOffChecks } from './features/discord-configuration-audit-database.mjs'
 import { eventCompanionChecks } from './features/event-companion-database.mjs'
-import { artistSoundcloudChecks } from './features/artist-soundcloud-database.mjs'
+import { memberDirectoryChecks } from './features/member-directory-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -2730,12 +2730,12 @@ for (const file of files) await eventCompanion.exec(readFileSync(join(dir, file)
 await eventCompanionChecks(eventCompanion, ok)
 await eventCompanion.close()
 
-console.log('Manual SoundCloud artist profile links (FT-0124)')
-const artistSoundcloud = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await artistSoundcloud.exec(STUBS)
-for (const file of files) await artistSoundcloud.exec(readFileSync(join(dir, file), 'utf8'))
-await artistSoundcloudChecks(artistSoundcloud, ok)
-await artistSoundcloud.close()
+console.log('Member directory: profile photos in the administrator list (FT-0031)')
+const memberDirectory = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await memberDirectory.exec(STUBS)
+for (const file of files) await memberDirectory.exec(readFileSync(join(dir, file), 'utf8'))
+await memberDirectoryChecks(memberDirectory, ok)
+await memberDirectory.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
