@@ -134,7 +134,9 @@ test('views are created after what they read, closed until the security file, an
   const at = (needle) => { const i = logic.indexOf(needle); assert.ok(i >= 0, needle); return i }
   assert.ok(at('create view public.synthetic_shows with (security_invoker = true)') < at('create view public.synthetic_shows_again with (security_invoker = false)'))
   assert.ok(at('create view public.synthetic_shows_again') < at('create function public.a_synthetic_reader()'))
-  assert.match(logic, /revoke all on table public\.synthetic_shows,\n {2}public\.synthetic_shows_again\n {2}from public, anon, authenticated, service_role;/)
+  // One statement closes every view; the schema may hold other views too (the attendance summary view is one), so the list is matched, not the whole statement.
+  assert.match(logic, /revoke all on table (?:public\.\w+,\n {2})*public\.synthetic_shows,\n {2}public\.synthetic_shows_again\n {2}from public, anon, authenticated, service_role;/)
+  assert.match(logic, /create view public\.show_attendance_public_summary with \(security_invoker = false\) as/, 'the owner-rights attendance view of the chain is written as it is')
   assert.match(security, /grant select \(title\)\n {2}on table public\.synthetic_shows_again to service_role;/)
 })
 
