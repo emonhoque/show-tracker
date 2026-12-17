@@ -928,10 +928,10 @@ test('source: the ticket editor and both provider fields use the in-page MenuSel
 })
 
 test('source: Add Show and Edit Show offer the optional provider, and the card keeps one Tickets action', () => {
-  for (const path of ['components/AddShowModal.tsx', 'components/EditShowModal.tsx']) {
-    assert.match(read(path), /TicketProviderField/)
-    assert.match(read(path), /ticket_provider/)
-  }
+  // Both dialogs take the ticket fields from the one show form they share (DR-377).
+  for (const path of ['components/AddShowModal.tsx', 'components/EditShowModal.tsx']) assert.match(read(path), /<ShowFormFields/)
+  assert.match(read('components/ShowFormFields.tsx'), /TicketProviderField/)
+  assert.match(read('components/ShowFormFields.tsx'), /ticket_provider/)
   const featured = read('components/home/FeaturedShow.tsx')
   assert.match(featured, /ticketAction/)
   const actions = read('components/ShowActions.tsx')

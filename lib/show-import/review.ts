@@ -535,7 +535,7 @@ export function planGroup(ctx: Pick<ReviewContext, 'manifest' | 'resolved' | 'en
 
 interface DuplicateKey { date: string; title: string; time: string; venueId: string | null; venue: string; city: string; artists: Set<string> }
 
-function duplicateKeyOf(show: { date: string; title: string; time: string; venue_id: string | null; venue: string; city: string; artists: ReadonlyArray<{ name: string; artist_id: string | null }> }): DuplicateKey {
+export function duplicateKeyOf(show: { date: string; title: string; time: string; venue_id: string | null; venue: string; city: string; artists: ReadonlyArray<{ name: string; artist_id: string | null }> }): DuplicateKey {
   return {
     date: show.date,
     title: nameKey(show.title),

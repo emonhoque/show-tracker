@@ -20,9 +20,8 @@ import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
-import { fetchShowRsvps } from '@/lib/show-client'
+import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
-import { afterRsvp, type MyTicket } from '@/lib/tickets'
 import { formatBostonDate } from '@/lib/time'
 import type { CommunityStats, PersonalStats } from '@/lib/entity-stats'
 import type { RSVPSummary, Show } from '@/lib/types'
@@ -102,11 +101,7 @@ export function useEntityPage<T extends { shows?: LoadedShow[] }>(url: string) {
     setState((current) => (current.phase === 'ready' ? { phase: 'ready', data: change(current.data) } : current))
   const patchShow = (showId: string, change: (show: LoadedShow) => LoadedShow) =>
     setData((data) => ({ ...data, shows: data.shows?.map((show) => (show.id === showId ? change(show) : show)) }))
-  const refreshAttendance = async (showId: string) => {
-    const rsvps = await fetchShowRsvps(showId)
-    if (rsvps) patchShow(showId, (show) => ({ ...show, rsvps }))
-  }
-  return { state, memory, reload, refresh, retry, setData, patchShow, refreshAttendance }
+  return { state, memory, reload, refresh, retry, setData, patchShow }
 }
 
 /** The page frame: Back to Shows, the content, and the shared show dialogs. */
@@ -218,7 +213,6 @@ export function EntityShowSections({
   shows,
   isAdmin,
   patchShow,
-  refreshAttendance,
   onChanged,
   emptyText,
   between,
@@ -229,7 +223,6 @@ export function EntityShowSections({
   shows: LoadedShow[]
   isAdmin: boolean
   patchShow: (showId: string, change: (show: LoadedShow) => LoadedShow) => void
-  refreshAttendance: (showId: string) => Promise<void>
   onChanged: () => void
   emptyText: string
   between?: ReactNode
@@ -246,6 +239,10 @@ export function EntityShowSections({
   const mounted = useIsClient()
   const [isCompact] = useShowDensity()
   const management = useShowManagement({ onChanged })
+  const updates = showUpdates<LoadedShow>({
+    patchShow,
+    storeAttendance: (showId, rsvps) => patchShow(showId, (show) => ({ ...show, rsvps })),
+  })
   const upcomingId = useId()
   const upcoming = shows.filter((show) => !hasShowStarted(show.date_time))
   const past = shows.filter((show) => hasShowStarted(show.date_time))
@@ -268,12 +265,11 @@ export function EntityShowSections({
       onRSVPUpdate={async (status) => {
         // Seen by me needs a Going RSVP: any other answer clears it at once. Going sets it only when Artists Seen includes
         // this artist, which the server decides, so a past show's flags are read again (not awaited: the RSVP is done).
-        patchShow(show.id, (current) => ({ ...afterRsvp(current, status ?? null), ...(status === 'going' ? {} : { seenByMe: false }) }))
         if (hasShowStarted(show.date_time)) onPersonalChange?.()
-        await refreshAttendance(show.id)
+        await updates.updateRsvp(show.id, status, (current) => (status === 'going' ? current : { ...current, seenByMe: false }))
       }}
       onArtistsSeenSaved={onPersonalChange}
-      onTicketUpdate={async (myTicket: MyTicket) => { patchShow(show.id, (current) => ({ ...current, myTicket })); await refreshAttendance(show.id) }}
+      onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
       onDuplicate={(duplicate) => {
         showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
         router.push(showPath(duplicate))

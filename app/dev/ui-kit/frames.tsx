@@ -20,6 +20,7 @@ import { ShowPoster } from '@/components/ShowPoster'
 import { formatDaysUntilShow, formatShowClock, formatUserTime } from '@/lib/time'
 import { ShowRsvp, type RsvpStatus } from '@/components/ShowRsvp'
 import { ShowsToolbar, type ShowSort } from '@/components/ShowsToolbar'
+import type { TicketFilter } from '@/lib/show-list-filters'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { ActionButton, Button } from '@/components/ui/button'
@@ -100,6 +101,7 @@ function ShowsToolbarFrame() {
   const [tab, setTab] = useState<'upcoming' | 'past'>('upcoming')
   const [query, setQuery] = useState('')
   const [rsvp, setRsvp] = useState('all')
+  const [ticket, setTicket] = useState<TicketFilter>('all')
   const [sort, setSort] = useState<ShowSort>('soonest')
   const [open, setOpen] = useState(false)
   const [compact, setCompact] = useState(false)
@@ -131,11 +133,13 @@ function ShowsToolbarFrame() {
           onSearchChange={setQuery}
           myRsvpFilter={rsvp}
           onMyRsvpFilterChange={setRsvp}
+          ticketFilter={ticket}
+          onTicketFilterChange={setTicket}
           sort={sort}
           onSortChange={setSort}
           filtersOpen={open}
           onFiltersOpenChange={setOpen}
-          filtersActive={rsvp !== 'all' || hasGroup}
+          filtersActive={rsvp !== 'all' || (tab === 'upcoming' && (ticket !== 'all' || hasGroup))}
           hasGroupFilters={hasGroup}
           isCompact={compact}
           onCompactChange={setCompact}

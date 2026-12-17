@@ -1,0 +1,134 @@
+'use client'
+
+// The presales members have added to this show, with the state of each Discord reminder (FT-0314). Every member sees the
+// list and any shareable code; the member who added a presale, and administrators, can correct or cancel it while its
+// reminder has not been delivered. Nothing here talks to Discord: the presale bot claims the deliveries the database
+// schedules (docs: operations/BOT-SERVICE-CONTRACT.md). In the public demo no presale can be
+// added, because no reminder is ever delivered there.
+
+import { useCallback, useEffect, useState } from 'react'
+import { ExternalLink, Pencil, Plus, X } from 'lucide-react'
+import { PresaleDialog } from '@/components/PresaleDialog'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { DEMO_UI } from '@/lib/demo/presentation'
+import {
+  ANNOUNCEMENT_STATE_LABELS, PRESALE_REMINDER_LEAD_MINUTES, PRESALE_TYPE_LABELS, REMINDER_STATE_LABELS, formatPresaleStart,
+  type PresaleReminderState, type ShowPresale,
+} from '@/lib/presales'
+
+const STATE_TONE: Record<PresaleReminderState, 'info' | 'success' | 'danger' | 'warning' | 'neutral' | 'outline'> = {
+  scheduled: 'info', delivering: 'info', sent: 'success', failed: 'danger', uncertain: 'warning', not_sent: 'warning', none: 'outline', cancelled: 'outline',
+}
+
+export function ShowPresales({ showId }: { showId: string }) {
+  const [presales, setPresales] = useState<ShowPresale[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [editing, setEditing] = useState<ShowPresale | 'new' | null>(null)
+  const [cancelling, setCancelling] = useState<ShowPresale | null>(null)
+  const [cancelBusy, setCancelBusy] = useState(false)
+  const [cancelError, setCancelError] = useState('')
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await fetch(`/api/shows/${showId}/presales`, { headers: { 'Cache-Control': 'no-cache' }, signal })
+      if (!response.ok) throw new Error('Could not load presales')
+      const data = await response.json()
+      if (signal?.aborted) return
+      setPresales(Array.isArray(data.presales) ? data.presales : [])
+      setFailed(false)
+    } catch (error) {
+      if (signal?.aborted) return
+      console.error('Error loading presales:', error)
+      setFailed(true)
+    }
+  }, [showId])
+
+  useEffect(() => {
+    const request = new AbortController()
+    queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
+    return () => request.abort()
+  }, [load, attempt])
+
+  const reload = () => setAttempt((count) => count + 1)
+
+  const confirmCancel = async () => {
+    if (!cancelling) return
+    setCancelBusy(true)
+    setCancelError('')
+    try {
+      const response = await fetch(`/api/shows/${showId}/presales/${cancelling.id}`, { method: 'DELETE' })
+      const body = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(body.error || 'Could not cancel the presale')
+      setCancelling(null)
+      reload()
+    } catch (caught) {
+      setCancelError(caught instanceof Error ? caught.message : 'Something went wrong. Try again.')
+    } finally {
+      setCancelBusy(false)
+    }
+  }
+
+  return (
+    <section className="show-detail-section" aria-labelledby="show-presales-title">
+      <div className="show-detail-section-head">
+        <h2 id="show-presales-title" className="text-base font-bold">Presales</h2>
+        {!DEMO_UI && <Button type="button" variant="outline" onClick={() => setEditing('new')}><Plus aria-hidden="true" />Add presale</Button>}
+      </div>
+      <p className="mb-2 text-sm text-muted-foreground">
+        {DEMO_UI
+          ? 'Presale reminders are not connected in the demo, so no presale can be added here.'
+          : `Add a presale and the group is reminded in Discord ${PRESALE_REMINDER_LEAD_MINUTES} minutes before it starts.`}
+      </p>
+      {failed && (
+        <div role="alert" className="flex items-center gap-3">
+          <p className="text-sm text-muted-foreground">Could not load the presales.</p>
+          <Button type="button" variant="outline" size="sm" onClick={reload}>Try again</Button>
+        </div>
+      )}
+      {presales && presales.length === 0 && <p className="text-sm text-muted-foreground">No presales yet.</p>}
+      {presales && presales.length > 0 && (
+        <ul className="grid gap-2">
+          {presales.map((presale) => {
+            const cancelled = presale.reminder_state === 'cancelled'
+            return (
+              <li key={presale.id} className="grid gap-2 rounded-control border border-border p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={cancelled ? 'font-semibold line-through' : 'font-semibold'}>{PRESALE_TYPE_LABELS[presale.presale_type]} presale</span>
+                  <span className="text-sm text-muted-foreground">{presale.provider}</span>
+                  <Badge variant={STATE_TONE[presale.reminder_state]} className="ms-auto">{REMINDER_STATE_LABELS[presale.reminder_state]}</Badge>
+                </div>
+                <p className="text-sm">{formatPresaleStart(presale.starts_at, presale.time_zone)}</p>
+                {presale.announcement_state && !cancelled && (
+                  <p className="text-sm text-muted-foreground">{ANNOUNCEMENT_STATE_LABELS[presale.announcement_state]}</p>
+                )}
+                {presale.shareable_code && !cancelled && (
+                  <p className="text-sm">Code <code className="rounded-chip bg-surface-raised px-1.5 py-0.5 font-mono font-semibold">{presale.shareable_code}</code></p>
+                )}
+                {presale.link && !cancelled && (
+                  <a className="inline-flex w-fit items-center gap-1 text-sm underline underline-offset-2" href={presale.link} target="_blank" rel="noopener noreferrer">
+                    Open the sale page<ExternalLink aria-hidden="true" className="size-3.5" /><span className="sr-only"> (opens in a new tab)</span>
+                  </a>
+                )}
+                {presale.can_manage && !cancelled && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={() => setEditing(presale)}><Pencil aria-hidden="true" />Edit</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => { setCancelError(''); setCancelling(presale) }}><X aria-hidden="true" />Cancel presale</Button>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <PresaleDialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null) }} showId={showId}
+        presale={editing === 'new' ? null : editing} onSaved={reload} />
+      <ConfirmDialog open={cancelling !== null} onOpenChange={(open) => { if (!open) setCancelling(null) }}
+        title="Cancel this presale?"
+        description="Its Discord reminder is cancelled too. Members who subscribed keep their subscription, but nothing more is sent for this presale."
+        confirmLabel="Cancel presale" loadingLabel="Cancelling…" loading={cancelBusy} error={cancelError} onConfirm={() => void confirmCancel()} />
+    </section>
+  )
+}

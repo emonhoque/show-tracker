@@ -11,7 +11,8 @@ import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { appleFailureMessage } from '@/lib/apple-music'
 import { isAppleMusicReleaseUrl, parseAppleMusicReleaseUrl } from '@/lib/apple-music-release'
-import { STATUS_LABEL, releaseTypeLabel, type ReleaseCandidateView, type ReleaseDirectoryRow } from '@/lib/release-apple-music'
+import { readResponse } from '@/lib/read-response'
+import { STATUS_LABEL, releaseTypeLabel, type ReleaseCandidateView, type ReleaseCounts, type ReleaseDirectoryRow } from '@/lib/release-apple-music'
 import '@/components/apple-music-picker.css'
 import './release-management.css'
 
@@ -20,6 +21,17 @@ import './release-management.css'
 // matching and shows every candidate with the reason it would or would not be linked automatically; the administrator
 // decides. A pasted link is parsed here for feedback only; the server verifies its number with Apple before storing it.
 // Spotify fields, artwork and the release itself are never changed.
+
+/**
+ * One release's Apple Music state as the server reports it: its row, and the counts when it sends them. The one read behind
+ * opening this dialog from a release and behind refreshing a row after a change.
+ */
+export async function readReleaseAppleMusic(id: string): Promise<{ release: ReleaseDirectoryRow; counts?: ReleaseCounts }> {
+  const fallback = 'Could not load Apple Music status for this release.'
+  const data = await readResponse<{ release?: ReleaseDirectoryRow; counts?: ReleaseCounts } | null>(await fetch(`/api/releases/${id}/apple-music`, { cache: 'no-store' }), fallback)
+  if (!data?.release) throw new Error(fallback)
+  return { release: data.release, counts: data.counts }
+}
 
 type Search =
   | { status: 'idle' }

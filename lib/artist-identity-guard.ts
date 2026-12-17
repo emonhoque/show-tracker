@@ -205,17 +205,11 @@ const snapshot = (candidates: IdentityCandidate[]) =>
   candidates.map(({ id, artist_name, disambiguation, tier, lineup_count }) => ({ id, name: artist_name, disambiguation, tier, lineup_count }))
 
 /**
- * Start tracking an existing identity: set it tracked, and add the Discord follow placeholder the insert trigger would have
- * added unless the identity already has one (kept when tracking stopped). Retained elevation (DEC-137): members cannot
- * write is_active or read the follow table.
+ * Start tracking an existing identity. Retained elevation (DEC-137): members cannot write is_active. Tracking writes no
+ * Discord follow: releases of every tracked artist are announced (FT-0316).
  */
 export async function startTracking(catalog: SupabaseClient, artistId: string): Promise<{ artist: Record<string, unknown> | null; error: unknown }> {
   const { data: tracked, error } = await catalog.from('artists').update({ is_active: true }).eq('id', artistId).select().single()
   if (error || !tracked) return { artist: null, error }
-  const { count } = await catalog.from('discord_artist_follows').select('id', { count: 'exact', head: true }).eq('artist_id', tracked.id)
-  if (!count) {
-    const { error: followError } = await catalog.from('discord_artist_follows').insert({ artist_id: tracked.id, notify_types: ['album', 'single'], is_paused: false })
-    if (followError) console.error('Error adding the Discord follow placeholder:', followError)
-  }
   return { artist: tracked as Record<string, unknown>, error: null }
 }

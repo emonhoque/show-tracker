@@ -139,7 +139,6 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           shows={shows}
           isAdmin={profile?.is_admin ?? false}
           patchShow={page.patchShow}
-          refreshAttendance={page.refreshAttendance}
           onChanged={page.reload}
           emptyText="No shows list this artist yet."
           billingFor={(show) => artistShowBilling(show, artist.id)}
