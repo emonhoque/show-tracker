@@ -1461,6 +1461,7 @@ test('member search loads every authorized page and can match a later name witho
   const entry = {
     id: '30000000-0000-4000-8000-000000000001',
     username: 'directory_fixture',
+    avatar_url: null,
     is_self: false,
     display_name: 'Directory fixture',
     joined_at: '2026-01-01T00:00:00+00:00',
@@ -1492,6 +1493,24 @@ test('member search loads every authorized page and can match a later name witho
   assert.deepEqual(result.members?.filter((row) => matchesSearch([row.display_name], 'ADA love')), [
     { ...entry, display_name: 'Áda Lovelace' },
   ])
+})
+
+test('FT-0031: the member directory keeps a trusted profile photo, drops any other address, and accepts a database without the field', async () => {
+  const session = globalThis.routeTestSession
+  session.user = { id: member }
+  session.supabase = client
+  const base = {
+    id: '30000000-0000-4000-8000-000000000002', username: null, is_self: false, display_name: 'Photo fixture', joined_at: '2026-01-01T00:00:00+00:00',
+    last_sign_in_at: null, email_verified: true, is_admin: false, providers: ['email'],
+  }
+  const trusted = 'https://lh3.googleusercontent.com/a/photo-fixture'
+  handleRequest = () => Response.json({ has_more: false, members: [
+    { ...base, avatar_url: trusted },
+    { ...base, id: '30000000-0000-4000-8000-000000000003', avatar_url: 'https://attacker.example.test/x.png' },
+    { ...base, id: '30000000-0000-4000-8000-000000000004' },
+  ] })
+  const result = await loadMembersForSearch()
+  assert.deepEqual(result.members?.map((row) => row.avatar_url), [trusted, null, null])
 })
 
 test('member search checks the session and returns no rows if directory access fails', async () => {
