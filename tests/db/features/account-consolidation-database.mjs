@@ -294,4 +294,75 @@ export async function accountConsolidationChecks(db, ok) {
     const left = await one('select (select count(*) from private.account_consolidations)::int records, (select count(*) from private.consolidation_archive)::int copies')
     return (intact && left.records === 0 && left.copies === 0) || JSON.stringify({ intact, left })
   })
+
+  // V2.1 Task 3 (FT-0315, FT-0018): guest counts and the checklist dismissal on a second pair of accounts. A guest count belongs to a
+  // Going answer and is never attendance: it follows the answer that stands, two counts are never added, and every count not
+  // kept is archived. One Going answer per show stays one Going answer: no guest account, identity or RSVP row is ever created.
+  const KEPT2 = id(4), DUP2 = id(5)
+  await register(KEPT2, 'Gus Kept')
+  await register(DUP2, 'Gail Duplicate')
+  await member(KEPT2, () => one('select public.set_my_username($1)', ['guest_kept']))
+  await member(DUP2, () => one('select public.set_my_username($1)', ['guest_dup']))
+  await db.query("update auth.users set banned_until = now() + interval '30 days' where id = $1", [DUP2])
+  const [bothDupNewer, bothKeptNewer, carry, onlyDup2, dupSaysNo, keptOnly, dupMaybe] =
+    [await show('Both going, duplicate newer', 20), await show('Both going, kept newer', 21), await show('Kept has none', 22), await show('Only duplicate', 23),
+     await show('Duplicate says no', 24), await show('Only kept', 25), await show('Duplicate maybe', 26)]
+  const going = (user, showId, status, age, guests) => rsvp(user, showId, status, age).then(() => guests
+    ? db.query('insert into public.rsvp_guests (show_id, user_id, guests) values ($1, $2, $3)', [showId, user, guests]) : null)
+  await going(KEPT2, bothDupNewer, 'going', 5, 4); await going(DUP2, bothDupNewer, 'going', 1, 2)
+  await going(KEPT2, bothKeptNewer, 'going', 1, 1); await going(DUP2, bothKeptNewer, 'going', 5, 5)
+  await going(KEPT2, carry, 'going', 1, null); await going(DUP2, carry, 'going', 5, 3)
+  await going(DUP2, onlyDup2, 'going', 2, 2)
+  await going(KEPT2, dupSaysNo, 'going', 9, 4); await going(DUP2, dupSaysNo, 'not_going', 1, null)
+  await going(KEPT2, keptOnly, 'going', 3, 1)
+  await going(KEPT2, dupMaybe, 'going', 9, 2); await going(DUP2, dupMaybe, 'maybe', 1, null)
+  const guestsOf = async (user) => Object.fromEntries((await q('select show_id, guests from public.rsvp_guests where user_id = $1', [user])).map((r) => [r.show_id, r.guests]))
+  const run2 = (over = {}) => run({ kept: KEPT2, dup: DUP2, confirm: 'keep guest_kept retire guest_dup', photo: false, ...over })
+
+  await step('FT-0018: a checklist hidden on either account stays hidden on the kept account; the kept account keeps its own time', async () => {
+    const prefs = async () => (await one('select account_checklist_dismissed_at at from public.member_preferences where user_id = $1', [KEPT2]))?.at
+    const stamp = (user, when) => db.query(
+      `insert into public.member_preferences (user_id, account_checklist_dismissed_at) values ($1, $2) on conflict (user_id) do update set account_checklist_dismissed_at = excluded.account_checklist_dismissed_at`, [user, when])
+    const outcome = []
+    for (const [kept, dup] of [[null, '2026-03-02T10:00:00Z'], ['2026-03-01T10:00:00Z', '2026-03-02T10:00:00Z'], [null, null]]) {
+      await db.exec('begin')
+      try {
+        await stamp(KEPT2, kept); await stamp(DUP2, dup)
+        await run2({ digest: (await preview(KEPT2, DUP2)).digest })
+        const got = await prefs()
+        outcome.push(got ? new Date(got).toISOString().slice(0, 10) : null)
+      } finally {
+        await db.exec('rollback')
+      }
+    }
+    return outcome.join() === '2026-03-02,2026-03-01,' || JSON.stringify(outcome)
+  })
+
+  let guestRun
+  const guestRowsBefore = (await one('select count(*)::int n from public.rsvp_guests where user_id in ($1, $2)', [KEPT2, DUP2])).n
+  await step('FT-0315: consolidating keeps one count per show, following the answer that stands, and never adds two counts together', async () => {
+    guestRun = await run2({ digest: (await preview(KEPT2, DUP2)).digest })
+    const got = await guestsOf(KEPT2)
+    const expected = { [bothDupNewer]: 2, [bothKeptNewer]: 1, [carry]: 3, [onlyDup2]: 2, [keptOnly]: 1 }
+    const rsvps = (await one('select count(*)::int n from public.rsvps where user_id = $1', [KEPT2])).n
+    const left = (await one('select count(*)::int n from public.rsvp_guests where user_id = $1', [DUP2])).n
+    return (guestRun.status === 'consolidated' && JSON.stringify(got, Object.keys(got).sort()) === JSON.stringify(expected, Object.keys(expected).sort()) && rsvps === 7 && left === 0)
+      || JSON.stringify({ guestRun, got, expected, rsvps, left })
+  })
+
+  await step('FT-0315: a count survives only on a Going answer, and is never counted as attendance or added to the answers', async () => {
+    const stale = await q(`select g.show_id from public.rsvp_guests g left join public.rsvps r on r.show_id = g.show_id and r.user_id = g.user_id where r.status is distinct from 'going'`)
+    const none = await guestsOf(KEPT2)
+    const answers = (await q('select status from public.rsvps where user_id = $1 and show_id in ($2, $3)', [KEPT2, dupSaysNo, dupMaybe])).map((r) => r.status).sort()
+    const summary = await q('select count(*)::int n from public.rsvps where user_id = $1 and status = $2', [KEPT2, 'going'])
+    return (stale.length === 0 && none[dupSaysNo] === undefined && none[dupMaybe] === undefined && answers.join() === 'maybe,not_going' && summary[0].n === 5) || JSON.stringify({ stale, none, answers, summary })
+  })
+
+  await step('FT-0315: every count that is not kept is archived whole, the ones carried over are recorded, and the rows add up', async () => {
+    const archived = await q(`select reason, count(*)::int n from private.consolidation_archive where source = 'rsvp_guests' group by reason order by reason`)
+    const dropped = await q(`select row_data ->> 'guests' g from private.consolidation_archive where source = 'rsvp_guests' and reason = 'superseded' order by 1`)
+    const kept = Object.keys(await guestsOf(KEPT2)).length
+    return (archived.map((r) => `${r.reason}:${r.n}`).join() === 'moved:3,superseded:4' && dropped.map((r) => r.g).join() === '2,4,4,5'
+      && guestRun.superseded_rows.rsvp_guests === 4 && guestRowsBefore === 9 && kept + 4 === guestRowsBefore) || JSON.stringify({ archived, dropped, guestRun: guestRun.superseded_rows, guestRowsBefore, kept })
+  })
 }
