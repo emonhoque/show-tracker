@@ -228,10 +228,11 @@ export async function artistIdentityGuardChecks(db, ok) {
     from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prokind in ('f', 'p') and p.prorettype <> 'trigger'::regtype
       and p.prosrc ~* '(insert\\s+into|update)\\s+(public\\.)?artists\\y' and p.prosrc ~* 'spotify_id' order by p.proname`)
   ok('exactly the known functions write artists.spotify_id, and each is administrator-gated inside or service-role only',
-    JSON.stringify(writers.map((w) => w.proname)) === JSON.stringify(['create_artist_with_decision', 'link_artist_spotify', 'run_show_import']) &&
+    JSON.stringify(writers.map((w) => w.proname)) === JSON.stringify(['admin_merge_artists', 'create_artist_with_decision', 'link_artist_spotify', 'run_show_import']) &&
     writers.every((w) => (w.admin_gated && !w.n) || (w.s && !w.a && !w.n)), JSON.stringify(writers))
-  ok('the two administrator writers refuse a member inside the function, whatever the table grants say',
-    writers.filter((w) => w.admin_gated).map((w) => w.proname).join() === 'link_artist_spotify,run_show_import')
+  // admin_merge_artists (FT-0138) only moves a profile one artist already held to the artist that stays, after a preview and an explicit choice.
+  ok('the administrator writers refuse a member inside the function, whatever the table grants say',
+    writers.filter((w) => w.admin_gated).map((w) => w.proname).join() === 'admin_merge_artists,link_artist_spotify,run_show_import')
 
   // A candidate that was linked by someone else since the list was built is never overwritten by a link made against "unlinked".
   const staleTarget = (await one(`insert into artists(artist_name, is_active) values ('Stale Link Target', false) returning id`)).id

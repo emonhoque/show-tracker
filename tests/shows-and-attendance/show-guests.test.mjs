@@ -162,10 +162,9 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     'supabase/migrations/20261219130000_show_guest_attendance.sql',
     // Account consolidation moves a duplicate's counts to the kept account's answer, and says so in the archive.
     'supabase/migrations/20261219140000_consolidation_guests_and_checklist.sql', 'tests/db/features/account-consolidation-database.mjs',
-    // The calendar feed migration (FT-0053) carries the same consolidation function with one more statement (the duplicate's calendar link).
-    'supabase/migrations/20261219150000_calendar_feed.sql',
-    // The notification engine migration (FT-0226) carries it again with a block that retires the duplicate's notification data.
-    'supabase/migrations/20261220100000_notification_engine.sql',
+    // FT-0304: a recycled show hides its guest records like every other show record (row-level security and a before-insert check),
+    // and the administrator's recycling preview counts them. Counts only; no member or guest is named.
+    'supabase/migrations/20261230100000_show_recycling_bin.sql', 'tests/db/features/show-recycling-database.mjs',
   ])
   const hits = walk(appRoot)
     .filter((file) => /\.(ts|tsx|mjs|sql)$/.test(file) && !file.includes(`${sep}docs${sep}`))

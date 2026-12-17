@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { dbSession } from '../../helpers/database/db-session.mjs'
+import { removeShowsPermanently } from '../../helpers/database/show-removal.mjs'
 import { configureDiscord, discordBot } from '../../helpers/database/bot-service.mjs'
 import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
 // FT-0314: what members do with presales (BOT-SERVICE-CONTRACT.md version 4, sections 4.1, 4.2 and 4.7, regression 5 of section
@@ -225,7 +226,7 @@ export async function showPresaleChecks(db, ok) {
     const gone = await save(BEN, { provider: 'Already cancelled' }, null, show)
     await cancel(BEN, gone)
     await db.query(`update public.presale_deliveries set status = 'sent', message_id = $2 where presale_id = $1 and kind = 'announcement'`, [posted, MESSAGE])
-    await member(ADA, () => q('delete from public.shows where id = $1', [show]))
+    await removeShowsPermanently(db, ADA, show)
     const rows = await q('select id, show_id, title, cancelled_at from public.presales where id = any($1)', [[posted, pending, gone]])
     const a = await announcement(posted), b = await announcement(pending)
     return rows.length === 3 && rows.every((row) => row.show_id === null && row.title === 'Going Away' && row.cancelled_at !== null) &&

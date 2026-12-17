@@ -3,13 +3,14 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 import Link from 'next/link'
-import { ExternalLink, MoreHorizontal, Music, Pencil, Play, RefreshCw, Square, UserRound } from 'lucide-react'
+import { ExternalLink, GitMerge, MoreHorizontal, Music, Pencil, Play, RefreshCw, Square, UserRound } from 'lucide-react'
 import { AddArtistModal } from '@/components/AddArtistModal'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { AppleMusicMatcher } from '@/components/artists/AppleMusicMatcher'
 import { ArtistAppleMusicDialog } from '@/components/ArtistAppleMusicDialog'
 import { ArtistSoundCloudDialog } from '@/components/ArtistSoundCloudDialog'
+import { ArtistMergeDialog } from '@/components/artists/ArtistMergeDialog'
 import { SoundCloudIcon } from '@/components/SoundCloudIcon'
 import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
@@ -56,6 +57,14 @@ export default function ArtistManagement() {
 
 type DirectoryData = { artists: DirectoryArtist[]; counts: boolean }
 
+/** FT-0239: Data Management links here with the queue it counted, e.g. ?filter=unlinked&filter=in-lineup. Unknown values are ignored. */
+function initialFilters(): ReadonlySet<DirectoryFilter> {
+  if (typeof window === 'undefined') return new Set()
+  const wanted = new URLSearchParams(window.location.search).getAll('filter')
+  return new Set(DIRECTORY_FILTERS.filter((filter) => wanted.includes(filter)))
+}
+const initialSearch = () => (typeof window === 'undefined' ? '' : (new URLSearchParams(window.location.search).get('q') ?? '').slice(0, 100))
+
 async function readDirectory(signal?: AbortSignal): Promise<DirectoryData> {
   const data = await readResponse<{ artists?: DirectoryArtist[]; counts?: boolean } | null>(await fetch('/api/artists/directory', { cache: 'no-store', signal }), 'load')
   if (!data?.artists) throw new Error('load')
@@ -66,8 +75,8 @@ function Directory() {
   const { showToast } = useToast()
   const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
   const { load, reload, setData } = useLoad(readDirectory)
-  const [search, setSearch] = useState('')
-  const [filters, setFilters] = useState<ReadonlySet<DirectoryFilter>>(new Set())
+  const [search, setSearch] = useState(() => initialSearch())
+  const [filters, setFilters] = useState<ReadonlySet<DirectoryFilter>>(initialFilters)
   const [sort, setSort] = useState<DirectorySort>('name')
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [linking, setLinking] = useState<DirectoryArtist | null>(null)
@@ -78,6 +87,7 @@ function Directory() {
   const [opening, setOpening] = useState(false)
   const [editing, setEditing] = useState<DirectoryArtist | null>(null)
   const [stopping, setStopping] = useState<DirectoryArtist | null>(null)
+  const [mergingArtist, setMergingArtist] = useState<DirectoryArtist | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [stopError, setStopError] = useState('')
   const [actionError, setActionError] = useState('')
@@ -209,7 +219,7 @@ function Directory() {
           <IdentityList className="admin-directory">
             {page.map((artist) => (
               <ArtistRow key={artist.id} artist={artist} others={hints.get(artist.id) ?? []} busy={busyId === artist.id}
-                onLink={() => setLinking(artist)} onApple={() => setAppleLinking(artist)} onSoundCloud={() => setSoundcloudLinking(artist)} onEdit={() => setEditing(artist)}
+                onLink={() => setLinking(artist)} onApple={() => setAppleLinking(artist)} onSoundCloud={() => setSoundcloudLinking(artist)} onEdit={() => setEditing(artist)} onMerge={() => setMergingArtist(artist)}
                 onStart={() => void startTracking(artist)} onStop={() => { setStopError(''); setStopping(artist) }} />
             ))}
           </IdentityList>
@@ -249,6 +259,17 @@ function Directory() {
             showToast({ title: 'Artist saved', description: `“${saved.artist_name}” was updated.`, type: 'success', duration: 3000 })
           }} />
       )}
+      {mergingArtist && (
+        <ArtistMergeDialog
+          artist={{ id: mergingArtist.id, name: mergingArtist.artist_name, disambiguation: mergingArtist.disambiguation }}
+          suggestions={(hints.get(mergingArtist.id) ?? []).map((other) => ({ id: other.id, name: other.artist_name, disambiguation: other.disambiguation }))}
+          onClose={() => setMergingArtist(null)}
+          onMerged={(kept, summary) => {
+            setMergingArtist(null)
+            showToast({ title: `Merged into “${kept}”`, description: summary, type: 'success', duration: 6000 })
+            reload()
+          }} />
+      )}
       <ConfirmDialog open={Boolean(stopping)} onOpenChange={(open) => { if (!open) setStopping(null) }}
         title={`Stop tracking ${stopping?.artist_name ?? 'this artist'}?`}
         description="The artist, its shows and its stored releases are kept. New releases stop being checked and leave Music as they age out."
@@ -259,7 +280,7 @@ function Directory() {
   )
 }
 
-function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit, onStart, onStop }: {
+function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit, onMerge, onStart, onStop }: {
   artist: DirectoryArtist
   others: DirectoryArtist[]
   busy: boolean
@@ -267,6 +288,7 @@ function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit
   onApple: () => void
   onSoundCloud: () => void
   onEdit: () => void
+  onMerge: () => void
   onStart: () => void
   onStop: () => void
 }) {
@@ -296,7 +318,7 @@ function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit
               {others.slice(0, 3).map((other, index) => (
                 <span key={other.id}>{index > 0 && ', '}<Link href={artistPath({ id: other.id, slug: other.slug })}>{other.disambiguation ? `${other.artist_name} (${other.disambiguation})` : other.artist_name}</Link></span>
               ))}
-              {others.length > 3 && ` and ${others.length - 3} more`}. Check before linking; nothing is merged here.
+              {others.length > 3 && ` and ${others.length - 3} more`}. Check before linking; nothing is merged unless you choose Merge.
             </span>
           )}
         </>
@@ -330,6 +352,7 @@ function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit
                 <DropdownMenuItem asChild><a href={artist.soundcloud_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in SoundCloud</a></DropdownMenuItem>
               )}
               <DropdownMenuItem onSelect={onSoundCloud}><SoundCloudIcon />{artist.soundcloud_url ? 'Change or remove SoundCloud link' : 'Add SoundCloud link'}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onMerge}><GitMerge aria-hidden="true" />Merge with another artist…</DropdownMenuItem>
               {tracking
                 ? <DropdownMenuItem variant="destructive" onSelect={onStop}><Square aria-hidden="true" />Stop tracking</DropdownMenuItem>
                 : <DropdownMenuItem disabled={!linked} onSelect={onStart}><Play aria-hidden="true" />{linked ? 'Start tracking' : 'Start tracking (link to Spotify first)'}</DropdownMenuItem>}

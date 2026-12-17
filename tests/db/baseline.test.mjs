@@ -50,8 +50,10 @@ import { artistSoundcloudChecks } from './features/artist-soundcloud-database.mj
 import { memberDirectoryChecks } from './features/member-directory-database.mjs'
 import { accountChecklistChecks } from './features/account-checklist-database.mjs'
 import { showGuestChecks } from './features/show-guests-database.mjs'
-import { performanceChecks } from './features/performances-database.mjs'
-import { performanceApplicationChecks } from './features/performances-application.mjs'
+import { showRecyclingChecks } from './features/show-recycling-database.mjs'
+import { artistMergeChecks } from './features/artist-merge-database.mjs'
+import { auditExclusionChecks } from './features/audit-exclusion-database.mjs'
+import { removeShowsPermanently } from '../helpers/database/show-removal.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -304,7 +306,7 @@ await as('authenticated', ALEX, async () => {
   await db.exec(`insert into shows (title, date_time, venue, time_local) values ('New', now(), 'V', '19:00')`)
   ok('member can create show', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 1)
   await db.exec(`delete from shows where title = 'New'`)
-  ok('non-admin delete affects 0 rows', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 1)
+  ok('non-admin delete affects 0 rows (row-level security filters it before the recycling-bin guard)', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 1)
   await db.exec(`update profiles set display_name = 'Alex V2' where id = '${BOB}'`)
   ok('cannot edit another profile', (await q(`select display_name from profiles where id='${BOB}'`))[0].display_name === 'Bob B')
   ok('claim RPC callable by member', (await q('select public.claim_my_legacy_identities() r'))[0].r.status === 'ok')
@@ -313,8 +315,12 @@ await as('authenticated', ALEX, async () => {
 })
 console.log('RLS / grants: admin, profile-less account, service role')
 await as('authenticated', ADMIN, async () => {
-  await db.exec(`delete from shows where title = 'New'`)
-  ok('admin can delete show', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 0)
+  await expectError('an administrator cannot delete a show directly either (FT-0304)', `delete from shows where title = 'New'`, /recycling bin/)
+  const newShow = (await q(`select id from shows where title='New'`))[0].id
+  ok('an administrator recycles, then permanently deletes, a show',
+    (await q('select public.recycle_shows(array[$1::uuid]) r', [newShow]))[0].r.status === 'recycled'
+    && (await q('select public.purge_recycled_shows(array[$1::uuid]) r', [newShow]))[0].r.status === 'purged'
+    && (await q(`select count(*)::int c from shows where title='New'`))[0].c === 0)
 })
 await as('authenticated', BOB, async () => {
   ok('each member reads only their own badge rows, secret metadata included (B-22)',
@@ -1074,11 +1080,11 @@ ok('authenticated holds no insert or update on rsvps, and the own-row write poli
   (await q(`select has_any_column_privilege('authenticated', 'public.rsvps', 'insert') i, has_any_column_privilege('authenticated', 'public.rsvps', 'update') u,
     has_table_privilege('authenticated', 'public.rsvps', 'select') s, has_table_privilege('authenticated', 'public.rsvps', 'delete') d`))
     .every((r) => !r.i && !r.u && r.s && r.d) &&
-  JSON.stringify((await q(`select policyname from pg_policies where schemaname = 'public' and tablename = 'rsvps' order by 1`)).map((r) => r.policyname)) === '["rsvps_delete_own","rsvps_select_members"]')
-ok('set_my_rsvp keeps a fixed search_path, and no trigger other than the badge-input one and the guest-count cleanup (FT-0315) stands on rsvps',
+  JSON.stringify((await q(`select policyname from pg_policies where schemaname = 'public' and tablename = 'rsvps' order by 1`)).map((r) => r.policyname)) === '["rsvps_delete_own","rsvps_hide_recycled_show","rsvps_select_members"]')
+ok('set_my_rsvp keeps a fixed search_path, and no trigger other than the badge-input one, the guest-count cleanup (FT-0315) and the recycled-show refusal (FT-0304) stands on rsvps',
   JSON.stringify(await q(`select prosecdef, proconfig from pg_proc where oid = 'public.set_my_rsvp(uuid,text)'::regprocedure`)) === JSON.stringify([{ prosecdef: true, proconfig: ['search_path=""'] }]) &&
   (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.rsvps'::regclass
-    and not tgisinternal and tgfoid not in ('private.bump_badge_input_epoch()'::regprocedure, 'private.clear_rsvp_guests()'::regprocedure)`))[0].c === 0)
+    and not tgisinternal and tgfoid not in ('private.bump_badge_input_epoch()'::regprocedure, 'private.clear_rsvp_guests()'::regprocedure, 'private.refuse_recycled_show_reference()'::regprocedure)`))[0].c === 0)
 
 // -- Show and account deletion; show duplication shape
 await as('authenticated', ALEX, async () => { await save(T2, 'secured') })
@@ -1086,7 +1092,7 @@ await as('authenticated', BOB, async () => { await save(T2, 'not_yet', 'dice') }
 await as('authenticated', ALEX, async () => {
   ok('a member cannot delete a show', (await db.query(`delete from public.shows where id = $1`, [T2])).affectedRows === 0)
 })
-await as('authenticated', ADMIN, async () => { await db.query('delete from public.shows where id = $1', [T2]) })
+await removeShowsPermanently(db, ADMIN, T2)
 ok('deleting a show removes every member\'s status and private rows for that show only',
   (await tcount('show_ticket_status', `show_id = '${T2}'`)) === 0 && (await tcount('show_ticket_private', `show_id = '${T2}'`)) === 0 && (await tcount('show_ticket_status', `show_id = '${T1}'`)) === 1)
 ok('account removal is deliberate: both ticket tables restrict deleting an auth user, as rsvps and show_costs do, and cascade only from the show',
@@ -1131,7 +1137,7 @@ ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-0
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
   JSON.stringify(await q(`select grantee, privilege_type p, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC') order by 1, 2, 3`)) ===
     JSON.stringify([{ grantee: 'service_role', p: 'SELECT', c: 'id' }, { grantee: 'service_role', p: 'SELECT', c: 'type' }]) &&
-  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug')`))[0].c === 0 &&
+  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug', 'show_series_guard_recycled')`))[0].c === 0 &&
   (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_')) and not (pronamespace = 'public'::regnamespace and proname = 'admin_data_overview')`))[0].c === 0)
 const seriesWritePrivileges = await q(`select privilege_type, array_agg(column_name order by column_name) columns
   from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series'
@@ -2464,7 +2470,12 @@ for (const file of MAINT19) {
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of chainFiles.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(chain, file), 'utf8'))
+// FT-0304: the badge evaluator now leaves out recycled shows (shows.recycled_at). This historical chain predates the column and the
+// check runs today's application code against it, so the fixture gets the one column the code asks for, and gives it back before the
+// incremental files (which add it properly) are applied below.
+await fresh.exec('alter table public.shows add column recycled_at timestamptz')
 await badgePermissionChecks(fresh, readFileSync(join(chain, BADGE_READ), 'utf8'), ok)
+await fresh.exec('alter table public.shows drop column recycled_at')
 // The one intentional difference between the historical chain and the consolidated baseline (DEC-379, supabase/README.md):
 // four artists constraints were added NOT VALID by MIG-029 (the table could hold legacy rows) and a database built from empty has none, so the
 // baseline creates them validated. Every other catalog fact must be identical, so the comparison for the main database in baseline mode ignores
@@ -2764,6 +2775,27 @@ for (const file of files) await performances.exec(readFileSync(join(dir, file), 
 await performanceChecks(performances, ok)
 await performanceApplicationChecks(performances, ok)
 await performances.close()
+
+console.log('Show recycling bin and bulk removal (FT-0304, FT-0310)')
+const showRecycling = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showRecycling.exec(STUBS)
+for (const file of files) await showRecycling.exec(readFileSync(join(dir, file), 'utf8'))
+await showRecyclingChecks(showRecycling, ok)
+await showRecycling.close()
+
+console.log('Manual artist consolidation (FT-0138)')
+const artistMerge = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await artistMerge.exec(STUBS)
+for (const file of files) await artistMerge.exec(readFileSync(join(dir, file), 'utf8'))
+await artistMergeChecks(artistMerge, ok)
+await artistMerge.close()
+
+console.log('Audit-log actor exclusion (FT-0242)')
+const auditExclusion = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await auditExclusion.exec(STUBS)
+for (const file of files) await auditExclusion.exec(readFileSync(join(dir, file), 'utf8'))
+await auditExclusionChecks(auditExclusion, ok)
+await auditExclusion.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

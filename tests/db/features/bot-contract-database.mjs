@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { dbSession } from '../../helpers/database/db-session.mjs'
+import { removeShowsPermanently } from '../../helpers/database/show-removal.mjs'
 import { configureDiscord, discordBot, GUILD, OTHER_GUILD, ROLE, SHOWS_CHANNEL } from '../../helpers/database/bot-service.mjs'
 import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
 // docs/operations/BOT-SERVICE-CONTRACT.md (version 4) section 8, executed against the real migration chain as the bot service and
@@ -447,7 +448,7 @@ export async function botContractChecks(db, ok) {
     const results = []
     for (const close of [
       async (p) => member(BEN, () => q('select public.cancel_show_presale($1)', [p.id])),
-      async (p, show) => member(ADA, () => q('delete from public.shows where id = $1', [show])),
+      async (p, show) => removeShowsPermanently(db, ADA, show),
     ]) {
       const show = await newShow(70, 'Closing Night')
       const p = await posted(show)
@@ -479,7 +480,7 @@ export async function botContractChecks(db, ok) {
       const show = await newShow(71, 'Deleted Mid Post')
       await presale(iso(20), show)
       const [post] = await bot.claim()
-      await member(ADA, () => q('delete from public.shows where id = $1', [show]))
+      await removeShowsPermanently(db, ADA, show)
       results.push(await bot.finish(post.delivery_id, outcome, outcome === 'sent' ? '700000000000000004' : null))
       const next = await bot.claim(50)
       results.push(next.map((c) => c.action).join() || 'nothing')

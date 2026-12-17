@@ -66,11 +66,11 @@ export async function DELETE(
     if (!parsedId.success) return NextResponse.json({ error: 'Invalid show ID' }, { status: 400 })
     const id = parsedId.data
 
-    // Admin-only (DEC-014): deleting a show cascades to every member's RSVPs
-    // and private expense records. app_admins has no authenticated grant, so
-    // this check runs against the admin client, after the session above —
-    // the delete itself still goes through the user-scoped client so RLS
-    // (shows_delete_admins) independently confirms admin status.
+    // Admin-only (DEC-014). FT-0304: a show is never destroyed here. It moves to the recycling bin, where its RSVPs, expenses,
+    // tickets, attendance and every other record stay intact and the show is hidden from members everywhere. An administrator
+    // restores it, or deletes it for good from the bin with a typed confirmation. app_admins has no authenticated grant, so
+    // this check runs against the admin client, after the session above; public.recycle_shows then checks admin status again
+    // on the administrator's own session.
     const admin = createSupabaseAdminClient()
     const { data: adminRow } = await admin
       .from('app_admins')
@@ -85,21 +85,22 @@ export async function DELETE(
       )
     }
 
-    // Delete the show (RSVPs will be deleted automatically due to CASCADE)
-    const { error } = await supabase
-      .from('shows')
-      .delete()
-      .eq('id', id)
+    const { data, error } = await supabase.rpc('recycle_shows', { p_ids: [id], p_note: null })
 
     if (error) {
-      console.error('Database error:', error)
+      if (error.code === '42501') return NextResponse.json({ error: 'Only administrators can delete shows' }, { status: 403 })
+      console.error('Database error:', error.code ?? 'unexpected')
       return NextResponse.json(
         { error: 'Could not delete show' },
         { status: 500 }
       )
     }
+    // 'stale': the show is already gone or already in the bin.
+    if ((data as { status?: string } | null)?.status === 'stale') {
+      return NextResponse.json({ error: 'Show not found' }, { status: 404 })
+    }
 
-    return NextResponse.json({ message: 'Show deleted' })
+    return NextResponse.json({ message: 'Show moved to the recycling bin' })
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json(
