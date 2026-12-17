@@ -55,6 +55,8 @@ const PINNED_INCREMENTAL = {
 '20261217150000_identity_invitation_token_scrub.sql': '781e315679bcdc26cbb6d63c1db9b7faba43e7d50ff8ec38e3840c9796bec3a7',
   // FT-0317 Discord configuration audit
 '20261217170000_discord_configuration_audit.sql': 'cf9781d7918317f7353559215dfe96709b4a9f909f79c7218001d01824f1c95c',
+  // V2.1 Task 2 (DEC-624): FT-0171 to FT-0174 event companion (MIG-066); applied to hosted development only, never to production before the owner's acceptance.
+'20261217190000_event_companion.sql': 'dbec8d6e968370757b3b7f3464804019361432f32999c61a76031a11b4958f92',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
