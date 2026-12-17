@@ -33,7 +33,7 @@ const { ShowPresales } = await import('../../components/ShowPresales.tsx')
 
 const presale = (over = {}) => ({
   id: '3140d000-0000-4000-8000-0000000000b1', show_id: SHOW, presale_type: 'fan_club', starts_at: '2027-02-12T15:00:00.000Z', time_zone: 'America/New_York',
-  provider: 'Ticketmaster', link: 'https://example.test/sale', shareable_code: 'FAN2027', cancelled_at: null, can_manage: false, reminder_state: 'scheduled', reminder_at: '2027-02-12T14:45:00.000Z', ...over,
+  provider: 'Ticketmaster', link: 'https://example.test/sale', shareable_code: 'FAN2027', cancelled_at: null, can_manage: false, reminder_state: 'scheduled', reminder_at: '2027-02-12T14:45:00.000Z', announcement_state: 'announced', ...over,
 })
 
 async function mount(presales, run) {
@@ -67,6 +67,7 @@ test('every member sees the presale, its time with the zone named, its shareable
     assert.match(text, /Fri, Feb 12, 2027, 10:00 AM EST/)
     assert.match(text, /FAN2027/)
     assert.match(text, /Discord reminder scheduled/)
+    assert.match(text, /Announced in Discord/)
     const link = document.querySelector('a[href="https://example.test/sale"]')
     assert.equal(link.getAttribute('rel'), 'noopener noreferrer')
     assert.equal(link.getAttribute('target'), '_blank')

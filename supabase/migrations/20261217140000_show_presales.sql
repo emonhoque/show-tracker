@@ -14,10 +14,14 @@
 -- ever changes a row while it is still 'pending' (the bot claims a row with a conditional update from 'pending' to
 -- 'sending', so a row it has claimed is never touched here).
 --
+-- Contract: docs/operations/BOT-SERVICE-CONTRACT.md section 3. Additive columns on the bot's tables (all nullable, no
+-- existing column, constraint, status or grant changes; service_role's table-level grant already covers them):
+--   public.presale_guild_settings.channel_id       the default announcement channel (the one guild row that has one)
+--   public.presale_reminders.announcement_state    NULL = not managed by the application (the bot's own flow, unchanged);
+--                                                  pending, claiming, announced, update_pending, cancel_pending, cancelled, failed
+--   public.presale_reminders.announcement_claimed_at
 -- New objects
 --   public.show_presales                  the presale as members entered it. Deny-all: nobody reads or writes it directly.
---   private.presale_destination           where the bot should deliver (guild and channel). One row, set by the owner. With
---                                         no row, a presale is kept but no reminder is scheduled. Never exposed.
 --   public.save_show_presale / cancel_show_presale / list_show_presales   the only access, for signed-in members.
 --   private.* helpers and one delete trigger.
 --
@@ -62,17 +66,21 @@ create index show_presales_show_idx on public.show_presales (show_id, starts_at)
 alter table public.show_presales enable row level security;
 revoke all on table public.show_presales from public, anon, authenticated, service_role;
 
--- Where the presale bot delivers. Configured by the owner (SQL, after the production target is verified); never by a member.
-create table private.presale_destination (
-  singleton     boolean primary key default true check (singleton),
-  guild_id      text not null check (guild_id ~ '^[0-9]{15,25}$'),
-  channel_id    text not null check (channel_id ~ '^[0-9]{15,25}$'),
-  configured_at timestamptz not null default now()
-);
-comment on table private.presale_destination is
-  'The Discord guild and channel for reminders created from Show Tracker (FT-0314). No row: no reminder is scheduled. The role to mention comes from the bot''s own presale_guild_settings row for the same guild.';
-alter table private.presale_destination enable row level security;
-revoke all on table private.presale_destination from public, anon, authenticated, service_role;
+-- Additive columns on the bot's tables (contract 3.2).
+alter table public.presale_guild_settings add column channel_id text;
+alter table public.presale_guild_settings add constraint presale_guild_settings_channel_id_check
+  check (channel_id is null or channel_id ~ '^[0-9]{15,25}$');
+comment on column public.presale_guild_settings.channel_id is
+  'The default announcement channel for presales created in Show Tracker (FT-0314). Set by the bot''s configuration command. A presale is scheduled only when exactly one guild row has a channel.';
+
+alter table public.presale_reminders add column announcement_state text;
+alter table public.presale_reminders add column announcement_claimed_at timestamptz;
+alter table public.presale_reminders add constraint presale_reminders_announcement_state_check
+  check (announcement_state is null or announcement_state in ('pending', 'claiming', 'announced', 'update_pending', 'cancel_pending', 'cancelled', 'failed'));
+comment on column public.presale_reminders.announcement_state is
+  'NULL: the row is not managed by Show Tracker and the bot''s own flow applies unchanged. Otherwise the state of the announcement message (contract 3.4); the application moves it on add, edit and cancel, the bot on claim and delivery.';
+create index presale_reminders_announcement_idx on public.presale_reminders (announcement_state, created_at)
+  where announcement_state in ('pending', 'update_pending', 'cancel_pending', 'claiming');
 
 -- Text that goes into a Discord message: no mention or channel syntax, one line.
 create function private.presale_discord_text(p_text text)
@@ -117,8 +125,25 @@ begin
 end;
 $$;
 
--- A presale that is removed (or whose show is deleted) must not be announced: its pending reminder is cancelled the way
--- the bot cancels one itself (status 'cancelled'). A reminder already claimed or sent is left as it is.
+-- The announcement state after a cancellation (contract 3.4): an announcement that was never posted is simply cancelled; one
+-- that was (or that failed after getting a message) is retracted by the bot (cancel_pending). NULL stays NULL.
+create function private.presale_announcement_after_cancel(p_state text, p_message_id text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case p_state
+    when 'pending' then 'cancelled'
+    when 'announced' then 'cancel_pending'
+    when 'update_pending' then 'cancel_pending'
+    when 'failed' then case when p_message_id is null then 'cancelled' else 'cancel_pending' end
+    else p_state end;
+$$;
+
+-- A presale that is removed (or whose show is deleted) must not be announced or reminded: its pending reminder is cancelled
+-- the way the bot cancels one itself, and its announcement is cancelled or retracted. A reminder already claimed or sent is
+-- left as it is, and so is an announcement the bot is posting right now (it finishes; the row then has no presale).
 create function private.cancel_presale_reminder_on_delete()
 returns trigger
 language plpgsql
@@ -128,8 +153,11 @@ as $$
 begin
   if old.reminder_id is not null then
     update public.presale_reminders
-      set status = 'cancelled', claimed_at = null, last_error = 'Removed from Show Tracker'
-      where id = old.reminder_id and status = 'pending';
+      set status = case when status = 'pending' then 'cancelled' else status end,
+          claimed_at = case when status = 'pending' then null else claimed_at end,
+          last_error = case when status = 'pending' then 'Removed from Show Tracker' else last_error end,
+          announcement_state = private.presale_announcement_after_cancel(announcement_state, announcement_message_id)
+      where id = old.reminder_id and (status = 'pending' or announcement_state is not null);
   end if;
   return old;
 end;
@@ -139,7 +167,8 @@ create trigger show_presales_cancel_reminder before delete on public.show_presal
 
 -- Adds or corrects a presale. p_presale_id null adds one; otherwise the presale is corrected (its creator or an
 -- administrator). Returns the presale id. The reminder is the one row kept in presale_reminders for this presale: a
--- schedule change moves that row (subscriptions stay), it never adds a second.
+-- schedule change moves that row (subscriptions stay), it never adds a second. The announcement state follows the contract's
+-- state machine: an edit of an announced presale is update_pending, of a pending one stays pending.
 create function public.save_show_presale(
   p_show_id uuid, p_presale_id uuid, p_type text, p_starts_at timestamptz, p_time_zone text,
   p_provider text, p_link text, p_code text)
@@ -158,7 +187,8 @@ declare
   v_code text := nullif(btrim(coalesce(p_code, '')), '');
   v_row public.show_presales;
   v_rem public.presale_reminders;
-  v_dest private.presale_destination;
+  v_guild text;
+  v_channel text;
   v_role text;
   v_desc text;
   v_short text;
@@ -188,7 +218,12 @@ begin
     raise exception 'Invalid time zone' using errcode = '22023';
   end;
 
-  select * into v_dest from private.presale_destination;
+  -- Where the reminder goes: the one guild row that has a channel. None, or several, means no reminder is scheduled.
+  select count(*) into v_n from public.presale_guild_settings g where g.channel_id is not null;
+  if v_n = 1 then
+    select g.guild_id, g.channel_id, g.role_id into v_guild, v_channel, v_role
+      from public.presale_guild_settings g where g.channel_id is not null;
+  end if;
   v_desc := private.presale_reminder_description(v_title, p_type, v_provider, v_link);
 
   if p_presale_id is null then
@@ -208,13 +243,14 @@ begin
       raise exception 'Forbidden' using errcode = '42501';
     end if;
     -- A cancelled or started presale is history. A reminder that is no longer pending (claimed, sent, failed or cancelled
-    -- by the bot) is final: the bot never resends one, so correcting the presale would not change what was delivered.
+    -- by the bot) is final: the bot never resends one, so correcting the presale would not change what was delivered. An
+    -- announcement being posted or removed cannot be edited either.
     if v_row.cancelled_at is not null or v_row.starts_at <= now() then
       raise exception 'presale_locked' using errcode = '55000';
     end if;
     if v_row.reminder_id is not null then
       select * into v_rem from public.presale_reminders where id = v_row.reminder_id for update;
-      if found and v_rem.status <> 'pending' then
+      if found and (v_rem.status <> 'pending' or v_rem.announcement_state in ('claiming', 'cancel_pending', 'cancelled')) then
         raise exception 'presale_locked' using errcode = '55000';
       end if;
     end if;
@@ -237,21 +273,25 @@ begin
           presale_code = v_code,
           attempts = case when v_changed then 0 else attempts end,
           next_attempt_at = case when v_changed then null else next_attempt_at end,
-          last_error = case when v_changed then null else last_error end
-      where id = v_rem.id and status = 'pending';
+          last_error = case when v_changed then null else last_error end,
+          announcement_state = case announcement_state
+            when 'announced' then 'update_pending'
+            when 'failed' then case when announcement_message_id is null then 'pending' else 'update_pending' end
+            else announcement_state end
+      where id = v_rem.id and status = 'pending'
+        and (announcement_state is null or announcement_state not in ('claiming', 'cancel_pending', 'cancelled'));
     get diagnostics v_n = row_count;
     if v_n = 0 then
       raise exception 'presale_locked' using errcode = '55000';
     end if;
-  elsif v_dest.singleton is not null and p_starts_at >= now() + interval '20 minutes' then
-    select g.role_id into v_role from public.presale_guild_settings g where g.guild_id = v_dest.guild_id;
+  elsif v_guild is not null and p_starts_at >= now() + interval '20 minutes' then
     loop
       v_tries := v_tries + 1;
       v_short := substr(replace(gen_random_uuid()::text, '-', ''), 1, 8);
       insert into public.presale_reminders
-        (code, guild_id, channel_id, created_by, description, remind_at, timezone, role_id, event_at, presale_code)
-        values (v_short, v_dest.guild_id, v_dest.channel_id, 'show-tracker', v_desc,
-                p_starts_at - interval '15 minutes', v_zone, v_role, p_starts_at, v_code)
+        (code, guild_id, channel_id, created_by, description, remind_at, timezone, role_id, event_at, presale_code, announcement_state)
+        values (v_short, v_guild, v_channel, 'show-tracker', v_desc,
+                p_starts_at - interval '15 minutes', v_zone, v_role, p_starts_at, v_code, 'pending')
         on conflict (code) do nothing
         returning id into v_new;
       exit when v_new is not null or v_tries >= 5;
@@ -266,7 +306,8 @@ begin
 end;
 $$;
 
--- Cancels a presale. A reminder that is still pending is cancelled with it; one that is being delivered cannot be stopped.
+-- Cancels a presale. A reminder that is still pending is cancelled with it, and its announcement is cancelled or retracted;
+-- a reminder being delivered, or an announcement being posted, cannot be stopped.
 create function public.cancel_show_presale(p_presale_id uuid)
 returns void
 language plpgsql
@@ -298,13 +339,16 @@ begin
   end if;
   if v_row.reminder_id is not null then
     select * into v_rem from public.presale_reminders where id = v_row.reminder_id for update;
-    if found and v_rem.status = 'sending' then
-      raise exception 'presale_locked' using errcode = '55000';
-    end if;
-    if found and v_rem.status = 'pending' then
+    if found then
+      if v_rem.status = 'sending' or v_rem.announcement_state = 'claiming' then
+        raise exception 'presale_locked' using errcode = '55000';
+      end if;
       update public.presale_reminders
-        set status = 'cancelled', claimed_at = null, last_error = 'Cancelled in Show Tracker'
-        where id = v_rem.id and status = 'pending';
+        set status = case when status = 'pending' then 'cancelled' else status end,
+            claimed_at = case when status = 'pending' then null else claimed_at end,
+            last_error = case when status = 'pending' then 'Cancelled in Show Tracker' else last_error end,
+            announcement_state = private.presale_announcement_after_cancel(announcement_state, announcement_message_id)
+        where id = v_rem.id and status <> 'sending' and announcement_state is distinct from 'claiming';
       get diagnostics v_n = row_count;
       if v_n = 0 then
         raise exception 'presale_locked' using errcode = '55000';
@@ -317,11 +361,13 @@ $$;
 
 -- A show's presales with the state of their reminders. reminder_state: scheduled, delivering, sent, failed (delivery
 -- uncertain, never resent), not_sent (the bot cancelled it, for example because it was late), none (no reminder was
--- scheduled) or cancelled. Every member sees the same list; can_manage is true for the creator and for administrators.
+-- scheduled) or cancelled. announcement_state is the row's own state (null when there is no managed row). Every member sees
+-- the same list; can_manage is true for the creator and for administrators.
 create function public.list_show_presales(p_show_id uuid)
 returns table (
   id uuid, show_id uuid, presale_type text, starts_at timestamptz, time_zone text, provider text, link text,
-  shareable_code text, cancelled_at timestamptz, can_manage boolean, reminder_state text, reminder_at timestamptz)
+  shareable_code text, cancelled_at timestamptz, can_manage boolean, reminder_state text, reminder_at timestamptz,
+  announcement_state text)
 language plpgsql
 stable
 security definer
@@ -344,7 +390,8 @@ begin
                 when r.status = 'sent' then 'sent'
                 when r.status = 'failed' then 'failed'
                 else 'not_sent' end,
-           r.remind_at
+           r.remind_at,
+           r.announcement_state
       from public.show_presales p
       left join public.presale_reminders r on r.id = p.reminder_id
       where p.show_id = p_show_id
@@ -353,7 +400,8 @@ end;
 $$;
 
 revoke all on function private.presale_discord_text(text), private.presale_type_label(text),
-  private.presale_reminder_description(text, text, text, text), private.cancel_presale_reminder_on_delete()
+  private.presale_reminder_description(text, text, text, text), private.presale_announcement_after_cancel(text, text),
+  private.cancel_presale_reminder_on_delete()
   from public, anon, authenticated, service_role;
 revoke all on function public.save_show_presale(uuid, uuid, text, timestamptz, text, text, text, text),
   public.cancel_show_presale(uuid), public.list_show_presales(uuid)
