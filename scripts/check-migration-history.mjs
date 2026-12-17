@@ -9,7 +9,11 @@
 // With `-` the input must be a complete, well-formed probe answer (state line, version lines, closing line with their count); anything else,
 // including no input at all (a failed connection or query), is refused with the reason: the history is never assumed empty.
 //
-// `--migrations <dir>` reads the incremental migrations from another directory (a rehearsal of a migration that is not yet in supabase/migrations).
+// `--migrations <dir>` reads the incremental migrations from another directory (a rehearsal of a migration that is not yet in supabase/migrations);
+// `--lineages <file>` reads the lineage declaration from another file (a rehearsal of a baseline revision that is not yet declared).
+//
+// The planner knows every declared baseline revision: a database of an older revision is planned the incrementals that later revisions folded
+// (they are archived, and listed here by file name) followed by those still in supabase/migrations.
 //
 // Without a state the history is only classified: exit 0 when it is a known lineage followed by the repository's incremental migrations,
 // in order, none missing (it may be behind: `pending` lists what it lacks). With a state (`empty` or `populated`) the output is a plan: `apply` lists the migration files to apply, in order. Exit 1: refused
@@ -17,16 +21,16 @@
 // an unknown lineage). Output carries versions and file names only.
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { classifyHistory, loadLineages, parseProbeOutput, planApplication } from './lib/migration-lineage.mjs'
+import { classifyHistory, fileLocations, loadLineages, newestBaseline, parseProbeOutput, planApplication, validateLineages } from './lib/migration-lineage.mjs'
 
-const lineages = loadLineages()
-const last = Object.values(lineages.lineages).filter((l) => l.kind === 'baseline').at(-1).versions.at(-1)
 const args = process.argv.slice(2)
 const opt = (name) => { const i = args.indexOf(name); return i < 0 ? undefined : args.splice(i, 2)[1] }
+const lineages = loadLineages(opt('--lineages'))
+const last = newestBaseline(lineages)[1].versions.at(-1)
 const dir = opt('--migrations') ?? fileURLToPath(new URL('../supabase/migrations/', import.meta.url))
 const incrementalFiles = readdirSync(dir).filter((f) => /^\d{14}_.*\.sql$/.test(f) && f.slice(0, 14) > last).sort()
 const incremental = incrementalFiles.map((f) => f.slice(0, 14))
-const fileOf = Object.fromEntries([...Object.values(lineages.lineages).flatMap((l) => l.files ?? []), ...incrementalFiles].map((f) => [f.slice(0, 14), f]))
+const fileOf = Object.fromEntries([...fileLocations(lineages, incrementalFiles).keys()].map((f) => [f.slice(0, 14), f]))
 
 // Probe mode (`-`): the whole input is the output of supabase/diagnostics/migration-state.sql, parsed strictly (a failed, cut-off, malformed or
 // self-contradicting probe is refused). Manual mode: `--state` and the versions as arguments. The two are never combined.
@@ -47,6 +51,8 @@ if (refusal !== undefined) { /* refused below */ } else if (args.includes('-')) 
 }
 
 let result
+const unsound = validateLineages(lineages)
+if (unsound.length) refusal = `the lineage declaration is unsound: ${unsound.join('; ')}`
 if (refusal !== undefined) {
   result = { ok: false, reason: refusal }
 } else if (state !== undefined) {

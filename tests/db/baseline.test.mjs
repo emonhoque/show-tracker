@@ -106,7 +106,7 @@ if (files[0] === '20261205000000_v2_baseline.sql') {
 } else {
   // The consolidated baseline (revision r1): its three files, in order, then only timestamped incremental files.
   ok('the consolidated baseline is installed first (three files: structure, logic, security), followed only by timestamped incremental files',
-    BASELINE_FILE.test(files[0]) && files.slice(0, 3).map((f) => f.replace(/^\d+_baseline_r1_/, '')).join() === 'schema.sql,logic.sql,security.sql' && files.slice(3).every(f => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > files[2]), files.join())
+    BASELINE_FILE.test(files[0]) && files.slice(0, 3).map((f) => f.replace(/^\d+_baseline_r\d+_/, '')).join() === 'schema.sql,logic.sql,security.sql' && files.slice(3).every(f => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > files[2]), files.join())
 }
 for (const file of files) {
   try { await db.exec(readFileSync(join(dir, file), 'utf8')); ok(`apply ${file} to ${file === files[0] ? 'an empty' : 'the'} database`, true) }

@@ -16,12 +16,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { loadLineages, pinOf, readIncrementalFiles, verifyIncrementalPins } from '../../scripts/lib/migration-lineage.mjs'
+import { baselinesOf, loadLineages, newestBaseline, pinOf, readFoldedFiles, readIncrementalFiles, verifyIncrementalPins } from '../../scripts/lib/migration-lineage.mjs'
 import { ACTIVE_DIR } from '../helpers/database/migration-source.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const lineages = loadLineages()
-const LAST = Object.values(lineages.lineages).filter((l) => l.kind === 'baseline').at(-1).versions.at(-1)
+// Incrementals are after the FIRST baseline revision (LAST); a later revision that folds some archives them (readFoldedFiles) and they stay pinned.
+const LAST = baselinesOf(lineages)[0][1].versions.at(-1)
+const NEWEST_LAST = newestBaseline(lineages)[1].versions.at(-1)
+const incrementalFiles = () => new Map([...readFoldedFiles(lineages, ROOT), ...readIncrementalFiles(ACTIVE_DIR, NEWEST_LAST)])
 
 // Incremental migrations accepted for hosted application, pinned by file name.
 const PINNED_INCREMENTAL = {
@@ -38,7 +41,11 @@ const PINNED_INCREMENTAL = {
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
-  assert.deepEqual(verifyIncrementalPins(readIncrementalFiles(ACTIVE_DIR, LAST), PINNED_INCREMENTAL, LAST), [])
+  assert.deepEqual(verifyIncrementalPins(incrementalFiles(), PINNED_INCREMENTAL, LAST), [])
+})
+
+test('every incremental migration that a baseline revision folded is archived, and is still pinned', () => {
+  for (const [id, l] of baselinesOf(lineages)) for (const f of l.folded?.files ?? []) assert.ok(f in PINNED_INCREMENTAL, `${id}: the folded ${f} is not pinned`)
 })
 
 test('incremental pins are separate from the historical and baseline pins', () => {
