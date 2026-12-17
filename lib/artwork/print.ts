@@ -4,7 +4,7 @@ import type { ArtworkFormat } from './formats'
 import type { ArtworkInput } from './input'
 import type { Palette } from './palette'
 import {
-  brandMarkRoom, drawBlock, drawFlow, fitBlock, fitFlow, setType, writeBrand, type Align, type Block, type Pen,
+  brandMarkRoom, drawBlock, drawFlow, fitAttendees, fitBlock, fitFlow, setType, writeBrand, type Align, type Block, type Pen,
 } from './text'
 
 export interface Flyer {
@@ -106,6 +106,9 @@ function caption(pen: Pen, input: ArtworkInput, palette: Palette, { width, maxHe
   const short = support.length + local.length <= SHORT_UNDERCARD
   const localReserve = !local.length ? 0 : 10 + (short
     ? fitFlow(pen, local, { width, weight: NAME_WEIGHT, max: 26, min: 26, lead: 'Local support', maxHeight: Infinity }).height : row)
+  // The optional line of who is going or went: one fixed size, its height set aside first, so the lineup yields to it.
+  const goingFlow = fitAttendees(pen, input.attendees, width, Math.min(26, sizes.rest - 2))
+  const goingReserve = goingFlow.rows.length ? 10 + goingFlow.height : 0
   const colors = { text: SOFT, strong: WHITE, dot: palette.accent, lead: palette.accent }
   /** Height left for the next group, after its gap. */
   const room = (gap: number) => maxHeight - lines.height() - gap
@@ -117,7 +120,7 @@ function caption(pen: Pen, input: ArtworkInput, palette: Palette, { width, maxHe
       width, weight: NAME_WEIGHT, strong: headliners.length, strongWeight: HEAD_WEIGHT, leading: 1.3,
       max: sizes.head, min: headliners.length ? 28 : 26,
       noun: headliners.length ? 'more' : support.length === 1 ? 'support act' : 'support acts',
-      maxHeight: Math.max(row, room(18) - localReserve),
+      maxHeight: Math.max(row, room(18) - localReserve - goingReserve),
     })
     lineupSize = flow.size
     omitted += flow.omitted
@@ -128,10 +131,13 @@ function caption(pen: Pen, input: ArtworkInput, palette: Palette, { width, maxHe
     const size = Math.min(sizes.rest - 2, Math.max(10, lineupSize - 4))
     const flow = fitFlow(pen, local, {
       width, weight: NAME_WEIGHT, max: size, min: Math.min(26, size), lead: 'Local support',
-      noun: local.length === 1 ? 'local act' : 'local acts', maxHeight: Math.max(row, room(10)),
+      noun: local.length === 1 ? 'local act' : 'local acts', maxHeight: Math.max(row, room(10) - goingReserve),
     })
     omitted += flow.omitted
     lines.add(billed.length ? 10 : 18, flow.height, (x, y) => drawFlow(pen, flow, x, y, colors, align))
+  }
+  if (goingFlow.rows.length) {
+    lines.add(billed.length || local.length ? 10 : 18, goingFlow.height, (x, y) => drawFlow(pen, goingFlow, x, y, colors, align))
   }
 
   return {

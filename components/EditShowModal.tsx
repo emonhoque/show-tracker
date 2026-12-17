@@ -1,22 +1,14 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { DiscardConfirmDialog } from '@/components/ui/confirm-dialog'
-import { Input, Textarea } from '@/components/ui/input'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSection, DialogTitle } from '@/components/ui/dialog'
-import { NativeSelect } from '@/components/ui/select'
-import { Field } from '@/components/ui/form'
-import { ImageDropzone } from '@/components/ui/image-dropzone'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { SeriesRef, Show, ShowArtist } from '@/lib/types'
 import { formatInTimeZone } from 'date-fns-tz'
-import { ShowArtistsManager } from '@/components/ShowArtistsManager'
-import { VenueField } from '@/components/VenueField'
-import { TicketProviderField } from '@/components/TicketProviderField'
-import { SeriesField } from '@/components/SeriesField'
-import { UPLOAD_HINT } from '@/lib/image-limits'
-import { checkPickedImage, uploadImage } from '@/lib/image-upload-client'
+import { ShowFormFields, usePosterPicker, useShowFormRefs, type ShowFormValues, type ShowTextField } from '@/components/ShowFormFields'
+import { uploadImage } from '@/lib/image-upload-client'
 import { needsSameActAnswer } from '@/lib/entities'
 
 interface EditShowModalProps {
@@ -27,14 +19,17 @@ interface EditShowModalProps {
   isPast?: boolean
 }
 
+/** Edit adds the photos invite a past show carries to the fields both dialogs share. */
+type EditShowValues = ShowFormValues & { google_photos_url: string }
+
 export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast = false }: EditShowModalProps) {
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<EditShowValues>({
     title: '',
     date_local: '',
     time_local: '',
     city: 'Boston',
     venue: '',
-    venue_id: null as string | null,
+    venue_id: null,
     ticket_url: '',
     ticket_provider: '',
     google_photos_url: '',
@@ -52,15 +47,10 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [uploading, setUploading] = useState(false)
-  const [selectedFile, setSelectedFile] = useState<File | null>(null)
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const poster = usePosterPicker(null, setError)
   const [discardOpen, setDiscardOpen] = useState(false)
-  const [initialForm, setInitialForm] = useState<typeof formData | null>(null)
-  const titleRef = useRef<HTMLInputElement>(null)
-  const dateRef = useRef<HTMLInputElement>(null)
-  const timeRef = useRef<HTMLSelectElement>(null)
-  const venueRef = useRef<HTMLInputElement>(null)
-  const cityRef = useRef<HTMLInputElement>(null)
+  const [initialForm, setInitialForm] = useState<EditShowValues | null>(null)
+  const refs = useShowFormRefs()
 
   // Populate form when show changes. Adjusted during render (not in an
   // effect) per the React docs' "reset state when a prop changes" pattern.
@@ -90,26 +80,14 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     setStored({ artists: show.show_artists || [], revision: show.lineup_revision ?? null })
     setLineupConflict(false)
     setDetailsConflict(false)
-    setSelectedFile(null)
-    setPreviewUrl(show.poster_url || null)
+    poster.reset(show.poster_url || null)
     setDiscardOpen(false)
   }
 
   const isDirty = Boolean(initialForm) && (
-    formData.title !== initialForm!.title ||
-    formData.date_local !== initialForm!.date_local ||
-    formData.time_local !== initialForm!.time_local ||
-    formData.city !== initialForm!.city ||
-    formData.venue !== initialForm!.venue ||
-    formData.venue_id !== initialForm!.venue_id ||
-    formData.ticket_url !== initialForm!.ticket_url ||
-    formData.ticket_provider !== initialForm!.ticket_provider ||
-    formData.google_photos_url !== initialForm!.google_photos_url ||
-    formData.poster_url !== initialForm!.poster_url ||
-    formData.notes !== initialForm!.notes ||
-    formData.series_id !== initialForm!.series_id ||
+    (Object.keys(initialForm!) as (keyof EditShowValues)[]).some((field) => formData[field] !== initialForm![field]) ||
     JSON.stringify(showArtists) !== JSON.stringify(stored.artists) ||
-    selectedFile !== null
+    poster.file !== null
   )
 
   const requestClose = () => {
@@ -129,11 +107,11 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     if (!formData.title || !formData.date_local || !formData.time_local || !formData.city || !formData.venue) {
       setError('Fill in all required fields')
       const firstMissing = [
-        [formData.title, titleRef],
-        [formData.date_local, dateRef],
-        [formData.time_local, timeRef],
-        [formData.venue, venueRef],
-        [formData.city, cityRef],
+        [formData.title, refs.title],
+        [formData.date_local, refs.date],
+        [formData.time_local, refs.time],
+        [formData.venue, refs.venue],
+        [formData.city, refs.city],
       ] as const
       firstMissing.find(([value]) => !value)?.[1].current?.focus()
       return
@@ -153,10 +131,10 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     try {
       // Upload poster if file is selected
       let posterUrl = formData.poster_url
-      if (selectedFile) {
+      if (poster.file) {
         setUploading(true)
         try {
-          posterUrl = await uploadImage('poster', selectedFile)
+          posterUrl = await uploadImage('poster', poster.file)
         } finally {
           setUploading(false)
         }
@@ -164,7 +142,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
 
       const { ticket_url, ticket_provider, poster_url, ...otherFields } = formData
       const ticketChanged = ticket_url !== initialForm?.ticket_url || ticket_provider !== initialForm?.ticket_provider
-      const posterChanged = Boolean(selectedFile) || poster_url !== initialForm?.poster_url
+      const posterChanged = Boolean(poster.file) || poster_url !== initialForm?.poster_url
       const response = await fetch(`/api/shows/${show.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -211,8 +189,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
       const details = { ticket_url: fresh.ticket_url || '', ticket_provider: fresh.ticket_provider || '', poster_url: fresh.poster_url || '' }
       setFormData((current) => ({ ...current, ...details }))
       setInitialForm((current) => current ? { ...current, ...details } : current)
-      setSelectedFile(null)
-      setPreviewUrl(details.poster_url || null)
+      poster.reset(details.poster_url || null)
       setDetailsConflict(false)
       setError('')
     } catch {
@@ -241,62 +218,8 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     }
   }
 
-  const handleChange = (field: string, value: string) => {
+  const handleChange = (field: ShowTextField | 'google_photos_url', value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }))
-  }
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) takeFile(file)
-  }
-
-  /** Accepts a chosen or dropped image: type and the original-size limit only; resizing happens when the form is saved. */
-  const takeFile = (file: File) => {
-    const problem = checkPickedImage(file)
-    if (problem) {
-      setError(problem)
-      return
-    }
-    if (previewUrl?.startsWith('blob:')) URL.revokeObjectURL(previewUrl)
-    setSelectedFile(file)
-    setError('')
-    setPreviewUrl(URL.createObjectURL(file))
-  }
-
-  const removeFile = () => {
-    setSelectedFile(null)
-    if (previewUrl?.startsWith('blob:')) {
-      URL.revokeObjectURL(previewUrl)
-    }
-    // Saving now stores no poster, so the preview must not fall back to the saved one.
-    setPreviewUrl(null)
-    setFormData(prev => ({ ...prev, poster_url: '' }))
-  }
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-  }
-
-  const handleDragEnter = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-  }
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-  }
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    
-    const files = e.dataTransfer.files
-    if (files && files.length > 0) {
-      const file = files[0]
-      if (file) takeFile(file)
-    }
   }
 
   const footerError = (error || lineupConflict || detailsConflict) ? (
@@ -338,119 +261,27 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
           </DialogHeader>
 
           <form onSubmit={handleSubmit}>
-            <DialogBody>
-              <DialogSection title="Details">
-                <Field label="Title" required>
-                  <Input
-                    ref={titleRef}
-                    value={formData.title}
-                    onChange={(e) => handleChange('title', e.target.value)}
-                    placeholder="SABAI & Hoang: Second Chance Tour"
-                    required
-                  />
-                </Field>
-
-                <div className="dialog-grid-2">
-                  <Field label="Date" required className="min-w-0">
-                    <Input
-                      ref={dateRef}
-                      type="date"
-                      value={formData.date_local}
-                      onChange={(e) => handleChange('date_local', e.target.value)}
-                      required
-                    />
-                  </Field>
-
-                  <Field label="Time" required className="min-w-0">
-                    <NativeSelect ref={timeRef} value={formData.time_local} onChange={(e) => handleChange('time_local', e.target.value)}>
-                      <option value="">Select time</option>
-                      {Array.from({ length: 24 }, (_, index) => {
-                        const hour = (15 + index) % 24
-                        const timeString = `${hour.toString().padStart(2, '0')}:00`
-                        const displayTime = new Date(`2000-01-01T${timeString}`).toLocaleTimeString('en-US', {
-                          hour: 'numeric',
-                          minute: '2-digit',
-                          hour12: true,
-                        })
-                        return <option key={timeString} value={timeString}>{displayTime}</option>
-                      })}
-                    </NativeSelect>
-                  </Field>
-                </div>
-
-                <VenueField
-                  venueRef={venueRef}
-                  cityRef={cityRef}
-                  value={{ venue_id: formData.venue_id, venue: formData.venue, city: formData.city }}
-                  onChange={(next) => setFormData((prev) => ({ ...prev, ...next }))}
-                  disabled={saving}
-                />
-
-                <SeriesField value={formData.series_id} onChange={(next) => handleChange('series_id', next)}
-                  onCreated={setCreatedSeries} disabled={saving} current={show?.series ?? null} />
-              </DialogSection>
-
-              <DialogSection>
-                <ShowArtistsManager
-                  showArtists={showArtists}
-                  onArtistsChange={setShowArtists}
-                  savedArtists={stored.artists}
-                />
-              </DialogSection>
-
-              {!isPast && (
-                <DialogSection title="Tickets">
-                  <Field label="Ticket URL">
-                    <Input
-                      type="url"
-                      value={formData.ticket_url}
-                      onChange={(e) => handleChange('ticket_url', e.target.value)}
-                      placeholder="https://..."
-                    />
-                  </Field>
-
-                  <TicketProviderField
-                    value={formData.ticket_provider}
-                    ticketUrl={formData.ticket_url}
-                    onChange={(key) => handleChange('ticket_provider', key)}
-                  />
-                </DialogSection>
-              )}
-
-              <DialogSection title={isPast ? 'Poster, photos and notes' : 'Poster and notes'}>
-                <ImageDropzone
-                  id="poster-upload-edit"
-                  replaceLabel="Drop to replace poster"
-                  label="Poster"
-                  hint={UPLOAD_HINT}
-                  previewUrl={previewUrl}
-                  hasImage={Boolean(selectedFile || previewUrl)}
-                  onSelect={handleFileSelect}
-                  onRemove={removeFile}
-                  dragHandlers={{ onDragOver: handleDragOver, onDragEnter: handleDragEnter, onDragLeave: handleDragLeave, onDrop: handleDrop }}
-                />
-                {isPast && (
-                  <Field label="Google Photos invite">
-                    <Input
-                      type="url"
-                      value={formData.google_photos_url}
-                      onChange={(e) => handleChange('google_photos_url', e.target.value)}
-                      placeholder="https://photos.app.goo.gl/..."
-                    />
-                  </Field>
-                )}
-
-                <Field label="Notes">
-                  <Textarea
-                    value={formData.notes}
-                    onChange={(e) => handleChange('notes', e.target.value)}
-                    placeholder="Additional information…"
-                    className="resize-none"
-                    rows={3}
-                  />
-                </Field>
-              </DialogSection>
-            </DialogBody>
+            <ShowFormFields
+              form={formData}
+              onChange={handleChange}
+              onVenueChange={(next) => setFormData((prev) => ({ ...prev, ...next }))}
+              fieldRefs={refs}
+              disabled={saving}
+              titlePlaceholder="SABAI & Hoang: Second Chance Tour"
+              currentSeries={show?.series ?? null}
+              onSeriesCreated={setCreatedSeries}
+              showArtists={showArtists}
+              onArtistsChange={setShowArtists}
+              savedArtists={stored.artists}
+              hideTickets={isPast}
+              poster={poster}
+              posterId="poster-upload-edit"
+              onRemovePoster={() => {
+                poster.remove()
+                setFormData(prev => ({ ...prev, poster_url: '' }))
+              }}
+              googlePhotos={isPast ? { value: formData.google_photos_url, onChange: (value) => handleChange('google_photos_url', value) } : undefined}
+            />
 
             <DialogFooter error={footerError}>
               <Button

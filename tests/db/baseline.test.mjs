@@ -40,6 +40,9 @@ import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/memb
 import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { historicalAssociationChecks } from './features/historical-association-database.mjs'
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
+import { showPresaleChecks } from './features/show-presales-database.mjs'
+import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
+import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -130,10 +133,10 @@ await db.exec(`
   insert into public.secret_badge_definitions (key, spotify_id, name, description)
     values ('secret_one', 'sp-secret', 'Secret', 'Hidden');
 `)
-ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
+ok('adding an artist writes no follow row (the auto-follow trigger is retired with the follow list)', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 0)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 36)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 41)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -319,9 +322,10 @@ await as('service_role', null, async () => {
   ok('service_role still reads every badge row (B-22)', (await q('select count(*)::int c from user_badges'))[0].c === 4)
   ok('service_role reads secret badges', (await q('select count(*)::int c from secret_badge_definitions'))[0].c === 1)
   await q("insert into artists (artist_name, spotify_id) values ('Guard Test Artist', 'guardtest000000000000x')")
-  const f = await q("select guild_id, channel_id from discord_artist_follows df join artists a on a.id = df.artist_id where a.spotify_id = 'guardtest000000000000x'")
-  ok('artist insert auto-follow has NULL guild/channel (no production IDs)', f.length === 1 && f[0].guild_id === null && f[0].channel_id === null)
+  await expectError('the service role can no longer read the retired follow list', 'select 1 from discord_artist_follows', /permission denied/)
 })
+
+ok('an artist added by the server gets no follow row either', (await q("select count(*)::int c from discord_artist_follows df join artists a on a.id = df.artist_id where a.spotify_id = 'guardtest000000000000x'"))[0].c === 0)
 
 console.log('Profile editing and preferences')
 const beforeRename = await ownedRecords(ALEX)
@@ -2004,10 +2008,10 @@ await as('anon', null, async () => {
   await expectError('anonymous callers cannot save a preference', 'select public.set_my_expense_visibility(true)', /permission denied/)
 })
 ok('service_role is granted nothing on the preferences', (await q(`select count(*)::int c from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'service_role'`))[0].c === 0)
-ok('authenticated holds exactly SELECT on the table, INSERT on (user_id, show_expenses_by_default) and UPDATE on show_expenses_by_default',
+ok('authenticated holds exactly SELECT on the table, INSERT on (user_id, show_expenses_by_default, share_attendance_names) and UPDATE on (show_expenses_by_default, share_attendance_names)',
   JSON.stringify(await q(`select privilege_type p from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'authenticated' order by 1`)) === '[{"p":"SELECT"}]' &&
   JSON.stringify(await q(`select column_name c, privilege_type p from information_schema.column_privileges where table_name = 'member_preferences' and grantee = 'authenticated' and privilege_type <> 'SELECT' order by 1, 2`)) ===
-    '[{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
+    '[{"c":"share_attendance_names","p":"INSERT"},{"c":"share_attendance_names","p":"UPDATE"},{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
 ok('set_my_expense_visibility is SECURITY INVOKER with an empty search_path, executable by authenticated only',
   JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
     has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.set_my_expense_visibility(boolean)'::regprocedure`)) === '[{"d":false,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
@@ -2672,6 +2676,35 @@ await consolidation.exec(STUBS)
 for (const file of files) await consolidation.exec(readFileSync(join(dir, file), 'utf8'))
 await accountConsolidationChecks(consolidation, ok)
 await consolidation.close()
+
+console.log('Presales entered in Show Tracker and the bot reminders they keep (FT-0314)')
+const showPresales = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showPresales.exec(STUBS)
+for (const file of files) await showPresales.exec(readFileSync(join(dir, file), 'utf8'))
+await showPresaleChecks(showPresales, ok)
+await showPresales.close()
+
+console.log('Bot service contract version 4: shows, presales, releases and Discord configuration (FT-0314, FT-0306)')
+const botContract = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await botContract.exec(STUBS)
+for (const file of files) await botContract.exec(readFileSync(join(dir, file), 'utf8'))
+await botContractChecks(botContract, ok)
+await botContract.close()
+
+// Contract 4.7 and section 9 on a database that holds what the old bots left: reminders, follows and announced releases.
+const V21 = '20261217140000'
+const botMigration = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await botMigration.exec(STUBS)
+for (const file of files.filter((name) => name < V21)) await botMigration.exec(readFileSync(join(dir, file), 'utf8'))
+await botMigrationChecks(botMigration, ok, async () => { for (const file of files.filter((name) => name >= V21)) await botMigration.exec(readFileSync(join(dir, file), 'utf8')) })
+await botMigration.close()
+
+console.log('Attendance-name sharing preference (FT-0305)')
+const nameSharing = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await nameSharing.exec(STUBS)
+for (const file of files) await nameSharing.exec(readFileSync(join(dir, file), 'utf8'))
+await attendanceNameSharingChecks(nameSharing, ok)
+await nameSharing.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
