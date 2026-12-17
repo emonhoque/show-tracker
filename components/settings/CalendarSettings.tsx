@@ -80,12 +80,34 @@ export function CalendarSettings() {
     }
   }
 
+  // The link was just issued: put the keyboard and screen reader on it so it can be copied at once.
+  const issuedUrl = state.kind === 'ready' ? state.status.url : undefined
+  useEffect(() => { if (issuedUrl) linkField.current?.focus() }, [issuedUrl])
+
   if (state.kind === 'loading') return <p className="privacy-group-lead" role="status">Loading your calendar subscription…</p>
   if (state.kind === 'unavailable') return <p className="privacy-group-lead" role="status">{state.message}</p>
 
   const { status } = state
-  if (!status.available && !status.active) {
-    return <p className="privacy-group-lead" role="status">Calendar subscriptions are not switched on for this Show Tracker yet. You can still add a single show to your calendar from its page.</p>
+  if (!status.available) {
+    // Without a gateway the feed answers nobody, even a link issued earlier. A member who has one can still remove it.
+    return (
+      <div className="settings-form settings-form-wide">
+        <div className="privacy-group">
+          <p className="privacy-group-lead" role="status">
+            Calendar subscriptions are not switched on for this Show Tracker right now{status.active ? ', so your earlier link is not working' : ''}. You can still add a single show to your calendar from its page.
+          </p>
+          {status.active && (
+            <div className="calendar-actions">
+              <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirm('turn-off')}><CalendarX2 aria-hidden="true" />Turn off</Button>
+            </div>
+          )}
+          {error && !confirm && <FieldError>{error}</FieldError>}
+        </div>
+        <ConfirmDialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null) }} title="Turn off calendar subscription?"
+          description="Your link is removed. You can turn it on again later with a new link." confirmLabel="Turn off" loadingLabel="Turning off…"
+          tone="default" loading={busy} error={error || undefined} onConfirm={() => void run('DELETE')} />
+      </div>
+    )
   }
   const links = status.url ? calendarAppLinks(status.url) : null
 
