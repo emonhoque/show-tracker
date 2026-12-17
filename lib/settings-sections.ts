@@ -28,7 +28,7 @@ export const administrationSections = [
   { id: 'bulk-import', group: 'content', label: 'Bulk Import', summary: 'Review and import many shows at once from a prepared package.', href: '/profile/settings/admin/bulk-importer' },
   { id: 'registration', group: 'community', label: 'Registration & Members', summary: 'Set registration policy, manage invitations and view registered members.', href: '/profile/settings/admin/registration' },
   { id: 'secret-badges', group: 'community', label: 'Secret Badges', summary: 'Create and maintain secret artist badges.', href: '/profile/settings/admin/badges' },
-  { id: 'integrations', group: 'system', label: 'Integrations & Jobs', summary: 'See the state of Spotify, Apple Music, Discord and background jobs.', href: '/profile/settings/admin/integrations' },
+  { id: 'integrations', group: 'system', label: 'Integrations & Jobs', summary: 'See Spotify, Apple Music and background jobs, and set up and follow the Discord bots.', href: '/profile/settings/admin/integrations' },
   { id: 'data-management', group: 'system', label: 'Data Management', summary: 'Review data health: counts, possible duplicates and missing information.', href: '/profile/settings/admin/data' },
   { id: 'audit-log', group: 'system', label: 'Audit Log', summary: 'See who changed shows, lineups, groups, artists and venues.', href: '/profile/settings/admin/audit' },
 ] as const

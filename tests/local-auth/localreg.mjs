@@ -220,7 +220,7 @@ const ROUTINES = {
     'public.save_show_presale(uuid, uuid, text, timestamp with time zone, text, text, text, text)', 'public.cancel_show_presale(uuid)', 'public.list_show_presales(uuid)',
     // Discord configuration and delivery history. Each is SECURITY DEFINER and refuses anyone but an administrator.
     'public.admin_discord_settings()', 'public.admin_set_discord_server(text, text)', 'public.admin_set_discord_destination(text, text, text, date, text)',
-    'public.admin_discord_deliveries(text, text, integer)'],
+    'public.admin_discord_deliveries(text, text, integer, integer)'],
   service_role: ['public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
     // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
     'public.claim_presale_deliveries(integer)', 'public.finish_presale_delivery(uuid, text, text, text)', 'public.bot_list_presales(text, integer)',
@@ -2076,6 +2076,39 @@ const dcRow = dcRead.json?.[0] ?? {}
 rec('LR-130', 'the Discord configuration is written through the real Data API by an administrator and by the bot (a non-null time zone included), and the bot reads the birthday destination and time zone',
   dcCalls.every((r) => r.status < 300) && dcRow.time_zone === 'America/Chicago' && dcRow.birthdays_channel_id === DC.channel && dcRow.birthdays_time_zone === 'Europe/London',
   `statuses ${dcCalls.map((r) => r.status).join(',')}; ${dcCalls.filter((r) => r.status >= 300).map(message).join(' | ')}; read ${dcRead.status}`)
+// FT-0317: the screen's own reads and writes through the real Data API. A member (and a signed-out caller) cannot read or change the
+// configuration or the delivery history, and nothing changes; an administrator reads the settings and the paged history, changes a
+// destination, and the Audit Log records the change (ids only) with the administrator as its actor.
+const dcMember = await histMember('f')
+const dcMemberCalls = []
+for (const [who, token] of [['member', dcMember.token], ['signed out', undefined]]) {
+  for (const [fn, body] of [['admin_discord_settings', {}], ['admin_set_discord_server', { p_guild_id: DC.guild }],
+    ['admin_set_discord_destination', { p_kind: 'releases', p_channel_id: DC.moved, p_role_id: null }], ['admin_discord_deliveries', { p_limit: 5, p_offset: 0 }]]) {
+    const r = await rpc(fn, body, token)
+    dcMemberCalls.push(`${who} ${fn}: ${r.status}`)
+    if (!(r.status === 401 || r.status === 403)) dcMemberCalls.push('REFUSAL MISSING')
+  }
+}
+const dcAuditBefore = rows(`select count(*)::int c from private.audit_changes where entity_type = 'discord_configuration'`)[0].c
+const dcReleasesBefore = rows(`select channel_id from private.discord_destinations where kind = 'releases'`)
+const dcSettings = await rpc('admin_discord_settings', {}, dcAdmin.token)
+const dcSetNew = await dcDest('releases', DC.moved)
+const dcSetSame = await dcDest('releases', DC.moved)
+const dcHistory = await rpc('admin_discord_deliveries', { p_limit: 5, p_offset: 0 }, dcAdmin.token)
+const dcHistoryBad = await rpc('admin_discord_deliveries', { p_kind: 'birthdays' }, dcAdmin.token)
+const dcAudit = rows(`select e.actor_id, e.actor_name, c.operation, c.entity_label, c.changes from private.audit_changes c join private.audit_events e on e.id = c.event_id
+  where c.entity_type = 'discord_configuration' and c.entity_label = 'Discord releases destination' order by c.id desc limit 3`)
+const dcAuditAfter = rows(`select count(*)::int c from private.audit_changes where entity_type = 'discord_configuration'`)[0].c
+const dcAuditRead = await rpc('admin_audit_log', { p_filter: { record: 'discord_configuration' } }, dcAdmin.token)
+rec('LR-131', 'Discord administration through the real Data API: a member and a signed-out caller can neither read nor change the configuration or the delivery history; an administrator reads the settings and the paged history, and a change is audited once, as the administrator',
+  dcMemberCalls.length === 8 && !dcMemberCalls.includes('REFUSAL MISSING') && dcReleasesBefore.length === 0 &&
+  dcSettings.status === 200 && dcSettings.json?.server?.guild_id === DC.guild && dcSettings.json?.destinations?.shows?.channel_id === DC.moved &&
+  dcSetNew.status < 300 && dcSetSame.status < 300 && dcAuditAfter === dcAuditBefore + 1 &&
+  dcAudit.length === 1 && dcAudit[0].actor_id === dcAdmin.id && dcAudit[0].operation === 'created' &&
+  JSON.stringify(Object.keys(dcAudit[0].changes).sort()) === JSON.stringify(['announce_from', 'channel_id']) && dcAudit[0].changes.channel_id.to === DC.moved &&
+  dcHistory.status === 200 && Array.isArray(dcHistory.json) && dcHistoryBad.status === 400 &&
+  dcAuditRead.status === 200 && dcAuditRead.json?.events?.[0]?.changes?.[0]?.entity_type === 'discord_configuration',
+  `${dcMemberCalls.join('; ')}; settings ${dcSettings.status}; set ${dcSetNew.status}/${dcSetSame.status}; audit ${dcAuditBefore} -> ${dcAuditAfter}; history ${dcHistory.status}, bad filter ${dcHistoryBad.status}; audit read ${dcAuditRead.status}`)
 psql(`delete from public.app_admins where user_id = '${dcAdmin.id}'`)
 
 // A second connection holds the row every claim has to update. Auth's confirmation must not wait for it beyond the bound.

@@ -40,7 +40,10 @@ import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/memb
 import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { historicalAssociationChecks } from './features/historical-association-database.mjs'
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
-import { identityInvitationTokenChecks, identityInvitationTokenUpgradeChecks } from './features/identity-invitation-token-database.mjs'
+import { showPresaleChecks } from './features/show-presales-database.mjs'
+import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
+import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
+import { discordConfigurationAuditChecks, eventBotOffChecks } from './features/discord-configuration-audit-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -2675,18 +2678,48 @@ for (const file of files) await consolidation.exec(readFileSync(join(dir, file),
 await accountConsolidationChecks(consolidation, ok)
 await consolidation.close()
 
-console.log('No invitation token in Auth identity records (MIG-066)')
-const IDENTITY_TOKEN = '20261217150000_identity_invitation_token_scrub.sql'
-const tokenFresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await tokenFresh.exec(STUBS)
-for (const file of files) await tokenFresh.exec(readFileSync(join(dir, file), 'utf8'))
-await identityInvitationTokenChecks(tokenFresh, ok)
-await tokenFresh.close()
-const tokenUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
-await tokenUpgrade.exec(STUBS)
-for (const file of files.filter((name) => name < IDENTITY_TOKEN)) await tokenUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
-await identityInvitationTokenUpgradeChecks(tokenUpgrade, ok, () => tokenUpgrade.exec(readFileSync(join(dir, IDENTITY_TOKEN), 'utf8')))
-await tokenUpgrade.close()
+console.log('Presales entered in Show Tracker and the bot reminders they keep (FT-0314)')
+const showPresales = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showPresales.exec(STUBS)
+for (const file of files) await showPresales.exec(readFileSync(join(dir, file), 'utf8'))
+await showPresaleChecks(showPresales, ok)
+await showPresales.close()
+
+console.log('Bot service contract version 4: shows, presales, releases and Discord configuration (FT-0314, FT-0306)')
+const botContract = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await botContract.exec(STUBS)
+for (const file of files) await botContract.exec(readFileSync(join(dir, file), 'utf8'))
+await botContractChecks(botContract, ok)
+await botContract.close()
+
+// Contract 4.7 and section 9 on a database that holds what the old bots left: reminders, follows and announced releases.
+const V21 = '20261217140000'
+const botMigration = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await botMigration.exec(STUBS)
+for (const file of files.filter((name) => name < V21)) await botMigration.exec(readFileSync(join(dir, file), 'utf8'))
+await botMigrationChecks(botMigration, ok, async () => { for (const file of files.filter((name) => name >= V21)) await botMigration.exec(readFileSync(join(dir, file), 'utf8')) })
+await botMigration.close()
+
+console.log('Discord configuration in the Audit Log and the paged delivery history (FT-0317)')
+const discordConfiguration = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await discordConfiguration.exec(STUBS)
+for (const file of files) await discordConfiguration.exec(readFileSync(join(dir, file), 'utf8'))
+await discordConfigurationAuditChecks(discordConfiguration, ok)
+await discordConfiguration.close()
+
+console.log('Event Bot off: Presales and Releases work while Shows is unset, and Shows queues only future jobs (FT-0317)')
+const eventBotOff = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await eventBotOff.exec(STUBS)
+for (const file of files) await eventBotOff.exec(readFileSync(join(dir, file), 'utf8'))
+await eventBotOffChecks(eventBotOff, ok)
+await eventBotOff.close()
+
+console.log('Attendance-name sharing preference (FT-0305)')
+const nameSharing = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await nameSharing.exec(STUBS)
+for (const file of files) await nameSharing.exec(readFileSync(join(dir, file), 'utf8'))
+await attendanceNameSharingChecks(nameSharing, ok)
+await nameSharing.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)
