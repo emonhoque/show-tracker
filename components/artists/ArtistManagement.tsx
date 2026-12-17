@@ -9,6 +9,8 @@ import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWor
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { AppleMusicMatcher } from '@/components/artists/AppleMusicMatcher'
 import { ArtistAppleMusicDialog } from '@/components/ArtistAppleMusicDialog'
+import { ArtistSoundCloudDialog } from '@/components/ArtistSoundCloudDialog'
+import { SoundCloudIcon } from '@/components/SoundCloudIcon'
 import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
 import { IdentityDecisions } from '@/components/artists/IdentityDecisions'
@@ -29,6 +31,7 @@ import {
   countText, duplicateHints, filterArtists, sortArtists, type DirectoryArtist, type DirectoryFilter, type DirectorySort,
 } from '@/lib/artist-directory'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
+import { isSoundCloudProfileUrl } from '@/lib/soundcloud'
 import { useLoad } from '@/lib/hooks/use-load'
 import { readResponse } from '@/lib/read-response'
 import { artistPath, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
@@ -70,6 +73,7 @@ function Directory() {
   const [linking, setLinking] = useState<DirectoryArtist | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [appleLinking, setAppleLinking] = useState<DirectoryArtist | null>(null)
+  const [soundcloudLinking, setSoundcloudLinking] = useState<DirectoryArtist | null>(null)
   const [matching, setMatching] = useState(false)
   const [opening, setOpening] = useState(false)
   const [editing, setEditing] = useState<DirectoryArtist | null>(null)
@@ -89,7 +93,7 @@ function Directory() {
   const merge = (updated: ArtistIdentity) => patch(updated.id, {
     artist_name: updated.artist_name, disambiguation: updated.disambiguation, spotify_id: updated.spotify_id,
     spotify_url: updated.spotify_url, apple_music_artist_id: updated.apple_music_artist_id, apple_music_url: updated.apple_music_url,
-    image_url: updated.image_url, is_active: updated.is_active,
+    soundcloud_url: updated.soundcloud_url, image_url: updated.image_url, is_active: updated.is_active,
   })
 
   const toggleFilter = (filter: DirectoryFilter) => {
@@ -205,7 +209,7 @@ function Directory() {
           <IdentityList className="admin-directory">
             {page.map((artist) => (
               <ArtistRow key={artist.id} artist={artist} others={hints.get(artist.id) ?? []} busy={busyId === artist.id}
-                onLink={() => setLinking(artist)} onApple={() => setAppleLinking(artist)} onEdit={() => setEditing(artist)}
+                onLink={() => setLinking(artist)} onApple={() => setAppleLinking(artist)} onSoundCloud={() => setSoundcloudLinking(artist)} onEdit={() => setEditing(artist)}
                 onStart={() => void startTracking(artist)} onStop={() => { setStopError(''); setStopping(artist) }} />
             ))}
           </IdentityList>
@@ -231,6 +235,13 @@ function Directory() {
             showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
           }} />
       )}
+      {soundcloudLinking && (
+        <ArtistSoundCloudDialog open onOpenChange={(open) => { if (!open) setSoundcloudLinking(null) }} artist={soundcloudLinking}
+          onDone={(updated, message) => {
+            merge(updated)
+            showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
+          }} />
+      )}
       {editing && (
         <ArtistEditDialog open onOpenChange={(open) => { if (!open) setEditing(null) }} value={editing}
           onSaved={(saved) => {
@@ -248,12 +259,13 @@ function Directory() {
   )
 }
 
-function ArtistRow({ artist, others, busy, onLink, onApple, onEdit, onStart, onStop }: {
+function ArtistRow({ artist, others, busy, onLink, onApple, onSoundCloud, onEdit, onStart, onStop }: {
   artist: DirectoryArtist
   others: DirectoryArtist[]
   busy: boolean
   onLink: () => void
   onApple: () => void
+  onSoundCloud: () => void
   onEdit: () => void
   onStart: () => void
   onStop: () => void
@@ -314,6 +326,10 @@ function ArtistRow({ artist, others, busy, onLink, onApple, onEdit, onStart, onS
                 <DropdownMenuItem asChild><a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in Apple Music</a></DropdownMenuItem>
               )}
               {appleLinked && <DropdownMenuItem onSelect={onApple}><AppleMusicIcon />Change or remove Apple Music link</DropdownMenuItem>}
+              {isSoundCloudProfileUrl(artist.soundcloud_url) && (
+                <DropdownMenuItem asChild><a href={artist.soundcloud_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open in SoundCloud</a></DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={onSoundCloud}><SoundCloudIcon />{artist.soundcloud_url ? 'Change or remove SoundCloud link' : 'Add SoundCloud link'}</DropdownMenuItem>
               {tracking
                 ? <DropdownMenuItem variant="destructive" onSelect={onStop}><Square aria-hidden="true" />Stop tracking</DropdownMenuItem>
                 : <DropdownMenuItem disabled={!linked} onSelect={onStart}><Play aria-hidden="true" />{linked ? 'Start tracking' : 'Start tracking (link to Spotify first)'}</DropdownMenuItem>}

@@ -734,7 +734,7 @@ export async function botMigrationChecks(db, ok, migrate) {
 
   const KEPT = `select jsonb_build_object(
     'releases', (select jsonb_agg(to_jsonb(r) order by r.spotify_id) from public.releases r),
-    'artists', (select jsonb_agg(to_jsonb(a) order by a.id) from public.artists a),
+    'artists', (select jsonb_agg(to_jsonb(a) - 'soundcloud_url' order by a.id) from public.artists a),
     'annual', (select jsonb_agg(to_jsonb(x) order by x.id) from public.discord_annual_posts x),
     'history', (select jsonb_agg(jsonb_build_array(p.id, p.guild_id, p.channel_id, p.release_spotify_id, p.release_id, p.posted_at) order by p.id) from public.discord_release_posts p),
     'follows', (select jsonb_agg(to_jsonb(f) order by f.id) from public.discord_artist_follows f),

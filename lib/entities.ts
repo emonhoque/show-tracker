@@ -68,10 +68,12 @@ export interface ArtistIdentity {
   /** MAINT-20 (MIG-050): the optional Apple Music profile, independent of Spotify. */
   apple_music_artist_id: string | null
   apple_music_url: string | null
+  /** FT-0124: the optional SoundCloud profile link, entered by an administrator. A link only. */
+  soundcloud_url: string | null
   image_url: string | null
   is_active: boolean | null
 }
-export const ARTIST_IDENTITY_COLUMNS = 'id, artist_name, disambiguation, spotify_id, spotify_url, apple_music_artist_id, apple_music_url, image_url, is_active'
+export const ARTIST_IDENTITY_COLUMNS = 'id, artist_name, disambiguation, spotify_id, spotify_url, apple_music_artist_id, apple_music_url, soundcloud_url, image_url, is_active'
 
 export interface VenueIdentity {
   id: string
