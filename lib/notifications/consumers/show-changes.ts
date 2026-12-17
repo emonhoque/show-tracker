@@ -17,9 +17,13 @@ import { showChangeContent, type ShowSnapshot } from '@/lib/notifications/templa
  * Several edits close together are one notice: events wait 10 minutes in the outbox, and the earliest previous values of a
  * show are compared with the show as it is now. If the show is back where it started there is nothing to say. The dedup key
  * names the resulting state, so reprocessing, or changing the show to the same state again, never notifies twice.
+ *
+ * An event older than three days is no longer news: it is handled without a notice. That keeps a scheduler that was switched off
+ * for a while from announcing, on its first run, edits nobody remembers.
  */
 
 const URGENT_WITHIN_MS = 6 * 3_600_000
+const STALE_AFTER_MS = 3 * 24 * 3_600_000
 
 export interface ShowChangeSummary {
   events: number
@@ -27,13 +31,18 @@ export interface ShowChangeSummary {
   /** Shows whose edits cancelled each other out, were deleted, or had already started. */
   quiet: number
   notified: number
+  /** Events too old to announce, handled without a notice. */
+  stale: number
 }
 
 const same = (a: string, b: string) => new Date(a).getTime() === new Date(b).getTime()
 
 export async function processShowChanges(store: NotificationStore, now: Date = new Date()): Promise<ShowChangeSummary> {
-  const events = (await store.readEvents(50)).filter((event): event is DueEvent & { subject_id: string } => event.kind === 'show.changed' && !!event.subject_id)
-  const summary: ShowChangeSummary = { events: events.length, shows: 0, quiet: 0, notified: 0 }
+  const due = (await store.readEvents(50)).filter((event): event is DueEvent & { subject_id: string } => event.kind === 'show.changed' && !!event.subject_id)
+  const events = due.filter((event) => now.getTime() - new Date(event.created_at).getTime() <= STALE_AFTER_MS)
+  const stale = due.filter((event) => !events.includes(event))
+  const summary: ShowChangeSummary = { events: due.length, shows: 0, quiet: 0, notified: 0, stale: stale.length }
+  if (stale.length) await store.completeEvents(stale.map((event) => event.id))
   if (!events.length) return summary
 
   const bySubject = new Map<string, Array<DueEvent & { subject_id: string }>>()

@@ -23,7 +23,7 @@ export function memoryStore(seed = {}) {
     shows: new Map(Object.entries(seed.shows ?? {})),
     audience: seed.audience ?? {},
     candidates: seed.candidates ?? [],
-    events: (seed.events ?? []).map((event) => ({ created_at: new Date(0).toISOString(), ...event, done: false })),
+    events: (seed.events ?? []).map((event) => ({ created_at: '2027-07-09T14:59:00.000Z', ...event, done: false })),
     notifications: [],
     deliveries: [],
     runs: [],

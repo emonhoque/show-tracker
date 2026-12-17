@@ -111,6 +111,36 @@ test('a member who turned push off after the notification was created gets no pu
   assert.equal((await engine.planDeliveries(store, NOW)).deliveries, 0)
 })
 
+test('urgent skips quiet hours only: it never overrides the member\'s push choice, the category default, or a missing device', async () => {
+  const night = at('2027-07-10T05:30:00Z')
+  // Push off for the category: an urgent notification is kept in the history and planned for nothing.
+  const off = memoryStore({ members: { [BEN]: { settings: { quiet_enabled: true }, choices: [{ category: 'show_changes', in_app: true, push: false }] } }, devices: { [BEN]: ['phone'] } })
+  await engine.produce(off, [request(BEN, { urgent: true })], night)
+  assert.equal((await engine.planDeliveries(off, night)).deliveries, 0)
+  assert.equal(off.state.notifications.length, 1, 'still in the history')
+  // A category whose default is push off (achievements): even urgent, nothing is pushed unless the member chose it.
+  const achievements = memoryStore({ members: { [BEN]: {} }, devices: { [BEN]: ['phone'] } })
+  await engine.produce(achievements, [request(BEN, { category: 'achievements', kind: 'achievement.unlocked', urgent: true })], night)
+  assert.equal((await engine.planDeliveries(achievements, night)).deliveries, 0)
+  // No device: nothing to plan, however urgent.
+  const none = memoryStore({ members: { [BEN]: {} }, devices: {} })
+  await engine.produce(none, [request(BEN, { urgent: true })], night)
+  assert.equal((await engine.planDeliveries(none, night)).deliveries, 0)
+  // Push on and urgent: due at once, through quiet hours, for every device.
+  const on = memoryStore({ members: { [BEN]: {} }, devices: { [BEN]: ['phone', 'laptop'] } })
+  await engine.produce(on, [request(BEN, { urgent: true })], night)
+  const plan = await engine.planDeliveries(on, night)
+  assert.deepEqual([plan.deliveries, plan.held], [2, 0])
+})
+
+test('a withdrawn reminder is never planned for push', async () => {
+  const store = memoryStore({ members: { [BEN]: { settings: noQuiet } }, devices: { [BEN]: ['phone'] } })
+  await engine.produce(store, [request(BEN, { dedupKey: 'reminder', topic: 'reminder:show', visibleAt: at('2027-07-10T20:00:00Z') })], NOW)
+  const note = store.state.notifications[0]
+  note.cancelled_at = NOW.toISOString()
+  assert.equal((await engine.planDeliveries(store, at('2027-07-10T20:00:05Z'))).deliveries, 0)
+})
+
 // ---- send ------------------------------------------------------------------------------------------------------------
 
 test('every delivery outcome is recorded, a throwing sender is a retry, and the text is the notification\'s own', async () => {
@@ -160,7 +190,7 @@ test('moving an upcoming show tells the members going or maybe, not the editor, 
   })
   await engine.produce(store, [request(BEN, { kind: 'show.reminder', category: 'show_reminders', dedupKey: 'old-reminder', visibleAt: at('2027-07-10T22:00:00Z') })], NOW)
   const summary = await changes.processShowChanges(store, NOW)
-  assert.deepEqual(summary, { events: 1, shows: 1, quiet: 0, notified: 2 })
+  assert.deepEqual(summary, { events: 1, shows: 1, quiet: 0, notified: 2, stale: 0 })
   const sent = store.state.notifications.filter((n) => n.kind === 'show.changed')
   assert.deepEqual(sent.map((n) => n.user_id).sort(), [BEN, CAL].sort())
   assert.equal(sent.find((n) => n.user_id === BEN).reason, 'You are going to this show.')
@@ -185,12 +215,23 @@ test('several quick edits make one notice from the first previous values; edits 
   assert.match(first.body, /Starts Sun, Jul 11, 8:00 PM \(was Sat, Jul 10, 8:00 PM\)\. At Annex, Brooklyn \(was Main Hall, Brooklyn\)\./)
 
   const back = memoryStore({ ...base(), shows: { [SHOW]: showAt('2027-07-11T00:00:00Z') }, events: [event(1, { date_time: '2027-07-11T00:00:00Z', venue: 'Main Hall', city: 'Brooklyn' })] })
-  assert.deepEqual(await changes.processShowChanges(back, NOW), { events: 1, shows: 1, quiet: 1, notified: 0 })
+  assert.deepEqual(await changes.processShowChanges(back, NOW), { events: 1, shows: 1, quiet: 1, notified: 0, stale: 0 })
   const started = memoryStore({ ...base(), shows: { [SHOW]: showAt('2027-07-09T14:00:00Z') }, events: [event(1, { venue: 'Old' })] })
   assert.equal((await changes.processShowChanges(started, NOW)).quiet, 1)
   const deleted = memoryStore({ ...base(), events: [event(1, { venue: 'Old' })] })
   assert.equal((await changes.processShowChanges(deleted, NOW)).quiet, 1)
   assert.equal(deleted.state.events[0].done, true)
+})
+
+test('an edit event older than three days is handled without a notice, so a scheduler switched off for a while announces nothing stale', async () => {
+  const store = memoryStore({
+    ...base(), shows: { [SHOW]: showAt('2027-07-12T00:00:00Z') },
+    events: [{ ...event(1, { date_time: '2027-07-11T00:00:00Z', venue: 'Main Hall', city: 'Brooklyn' }, null), created_at: '2027-07-05T00:00:00Z' }],
+  })
+  const summary = await changes.processShowChanges(store, NOW)
+  assert.deepEqual(summary, { events: 1, shows: 0, quiet: 0, notified: 0, stale: 1 })
+  assert.equal(store.state.notifications.length, 0)
+  assert.equal(store.state.events.every((e) => e.done), true, 'the event is closed, not left to come back')
 })
 
 test('a change to a show starting within six hours is urgent, so its push ignores quiet hours', async () => {
