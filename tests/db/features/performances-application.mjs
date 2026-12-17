@@ -191,6 +191,52 @@ export async function performanceApplicationChecks(db, ok) {
       [[ALEX, show(3), 'dismissed'], [ALEX, show(4), 'dismissed'], [ALEX, show(5), 'confirmed']])
     ok('only a member who went to a started show can review it, and only their own review is written', true)
 
+    // -- What other members can read (DR-416 review of the set-level reader) ---------------------------------------------------------
+    // Alex chooses only the Detox set of show 1 and has also planned it on the companion. Bea reads Alex's selection through the
+    // member-visible reader: the entries chosen, nothing about plans; a member who is not Going sees nothing; a show that has not started nothing.
+    const sheet1 = (await getSheet(1)).body
+    const attempt = { custom: true, entryIds: [detox.id], lineupRevision: sheet1.lineupRevision, stateVersion: sheet1.stateVersion }
+    const first = await put(1, { ...attempt, acknowledged: [] })
+    const saved1 = first.status === 200 ? first : await put(1, { ...attempt, acknowledged: first.body.badges.map(({ key, scope_year }) => ({ key, scope_year })), confirmation: first.body.confirmation })
+    assert.equal(saved1.status, 200, JSON.stringify(saved1.body))
+    signIn(BEA)
+    const seen = await api.client('authenticated', BEA).rpc('attendance_overrides', { p_show_ids: [show(1), show(6)] })
+    await drain()
+    const visible = (seen.data ?? []).filter((row) => row.user_id === ALEX)
+    assert.deepEqual(visible.map((row) => [row.show_id, row.entry_ids]), [[show(1), [detox.id]]], 'the entries Alex chose, as chosen')
+    assert.deepEqual(Object.keys(visible[0]).sort(), ['entry_ids', 'show_id', 'user_id'], 'no plan, pick, ticket or note travels with it')
+    const anon = await api.client('anon', null).rpc('attendance_overrides', { p_show_ids: [show(1)] })
+    await drain()
+    assert.deepEqual(anon.data ?? [], [], 'anon reads nothing')
+    ok('another member reads only the entries a Going member chose for a started show: no plans, nothing for anon', true)
+    signIn(ALEX)
+    await put(1, { custom: false, entryIds: [], lineupRevision: (await getSheet(1)).body.lineupRevision, stateVersion: (await getSheet(1)).body.stateVersion, acknowledged: [] })
+
+    // -- "I wasn't there" -----------------------------------------------------------------------------------------------------------
+    // The one explicit correction: the member's own Going answer is removed (the same route as the show page). Opening, confirming or
+    // putting the review aside never does this. Badges already earned stay (insert-only); the show stops counting everywhere at once;
+    // the prompt ends because the member is no longer Going; the review record is not what changed attendance.
+    await db.query("insert into user_badges(user_id, badge_key, unlocked_at) values ($1, 'first_show', now()) on conflict do nothing", [ALEX])
+    const badgesBefore = JSON.stringify(await q('select badge_key, scope_year from user_badges where user_id = $1 order by 1, 2', [ALEX]))
+    // The route (app/api/rsvp/remove) runs this one statement under the member's own session; the request translator of this suite
+    // reads deletes as selects, so the statement itself is run here under the same role, policies and triggers.
+    await db.exec(`set role authenticated; select set_config('request.jwt.claim.sub', '${ALEX}', false)`)
+    try {
+      const removed = await db.query('delete from public.rsvps where show_id = $1 and user_id = $2', [show(5), ALEX])
+      assert.equal(removed.affectedRows, 1)
+      const others = await db.query('delete from public.rsvps where show_id = $1 and user_id = $2', [show(2), BEA])
+      assert.equal(others.affectedRows, 0, "a member's removal never reaches another member's answer")
+    } finally { await db.exec('reset role') }
+    await drain()
+    assert.deepEqual(await q('select status from rsvps where user_id = $1 and show_id = $2', [ALEX, show(5)]), [], 'the Going answer for that show is gone')
+    assert.equal(JSON.stringify(await q('select badge_key, scope_year from user_badges where user_id = $1 order by 1, 2', [ALEX])), badgesBefore, 'no badge was removed')
+    const reduced = { ...expected, shows: 3, sets: 7 }
+    assert.deepEqual(await figures(), { home: reduced, profile: reduced, recap: reduced }, 'one show fewer, and its one set, on every surface at once')
+    assert.deepEqual(await fetchReviewPrompts(globalThis.permissionSession.supabase, ALEX, NOW), [])
+    await drain()
+    assert.deepEqual((await q('select user_id, show_id from rsvps where user_id = $1 and show_id = any ($2) order by show_id', [ALEX, [show(1), show(3), show(4)]])).length, 3, 'every other Going answer is untouched')
+    ok('"I wasn\'t there" removes only that Going answer: the show stops counting on every surface, earned badges stay, no other RSVP changes', true)
+
     assert.deepEqual(logs, [], 'nothing was logged as an error')
   } finally {
     console.error = originalError
