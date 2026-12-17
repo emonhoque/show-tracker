@@ -143,7 +143,7 @@ export function ConcertDay({ showId }: { showId: string }) {
           <div className="companion-column">
             <section className="show-detail-section" aria-labelledby="companion-plan-title">
               <h2 id="companion-plan-title" className="mb-3 text-base font-bold">{isPast ? 'Were you there?' : 'Your plan'}</h2>
-              <CompanionPlan show={show} isPast={isPast} onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)} />
+              <CompanionPlan show={show} isPast={isPast} onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)} onGuests={(guests) => updates.updateGuests(show.id, guests)} />
             </section>
 
             <section className="show-detail-section" aria-labelledby="companion-schedule-title">

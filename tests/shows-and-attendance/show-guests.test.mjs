@@ -160,6 +160,8 @@ test('only the attendee lists and the member\'s own control touch the guest tabl
     'app/api/shows/[id]/guests/route.ts', 'lib/show-guests.server.ts', 'lib/show-guests.ts', 'tests/shows-and-attendance/show-guests.test.mjs', 'tests/shows-and-attendance/series-calendar.test.mjs',
     'tests/db/features/show-guests-database.mjs', 'tests/db/baseline.test.mjs', 'tests/local-auth/localreg.mjs', 'demo/seed.mjs',
     'supabase/migrations/20261219130000_show_guest_attendance.sql',
+    // Account consolidation moves a duplicate's counts to the kept account's answer, and says so in the archive.
+    'supabase/migrations/20261219140000_consolidation_guests_and_checklist.sql', 'tests/db/features/account-consolidation-database.mjs',
   ])
   const hits = walk(appRoot)
     .filter((file) => /\.(ts|tsx|mjs|sql)$/.test(file) && !file.includes(`${sep}docs${sep}`))

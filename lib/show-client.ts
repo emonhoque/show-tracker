@@ -25,7 +25,7 @@ export async function saveMyGuests(showId: string, guests: number): Promise<numb
   return data.guests
 }
 
-type ShowState = { myStatus?: 'going' | 'maybe' | 'not_going' | null; myTicket?: MyTicket }
+type ShowState = { myStatus?: 'going' | 'maybe' | 'not_going' | null; myTicket?: MyTicket; myGuests?: number }
 
 /** Where a screen that lists shows keeps them; each screen supplies its own storage. */
 export interface ShowUpdateTargets<S extends ShowState> {
@@ -60,6 +60,11 @@ export function showUpdates<S extends ShowState>({ patchShow, patchSavedTicket =
     /** A saved ticket record replaces the member's own copy; nothing here touches the RSVP. */
     updateTicket: async (showId: string, myTicket: MyTicket) => {
       patchSavedTicket(showId, show => ({ ...show, myTicket }))
+      await refreshAttendance(showId)
+    },
+    /** A saved guest count (FT-0315, 0 for none) replaces the member's own; the names and the guests total are re-read. */
+    updateGuests: async (showId: string, myGuests: number) => {
+      patchShow(showId, show => ({ ...show, myGuests }))
       await refreshAttendance(showId)
     },
   }

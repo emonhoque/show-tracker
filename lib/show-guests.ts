@@ -21,3 +21,51 @@ export const guestsText = (guests: number) => `${guests} ${guests === 1 ? 'guest
 export function totalGuests(going: ReadonlyArray<{ guests?: number }>): number {
   return going.reduce((sum, member) => sum + (member.guests ?? 0), 0)
 }
+
+// ---- "Bringing any guests?" (the follow-up to the ticket question) --------------------------------------------------------
+// Asked once per show per browser, never again after the member answered Yes or No or dismissed it. The memory is this browser's
+// only (localStorage), like the installation invitation's (lib/install/preferences.ts): no account record, no migration, and a
+// guest count is never created by answering No or by dismissing. Storage that cannot be read or written means the question is
+// not asked, because it could otherwise repeat on every Going.
+
+export const GUEST_QUESTION_KEY = 'show-tracker.guest-question'
+const GUEST_QUESTION_LIMIT = 200
+
+type Readable = Pick<Storage, 'getItem'>
+type Writable = Pick<Storage, 'setItem'>
+
+function answeredShows(storage: Readable): string[] | null {
+  try {
+    const raw = storage.getItem(GUEST_QUESTION_KEY)
+    if (raw === null) return []
+    const value: unknown = JSON.parse(raw)
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return null
+  }
+}
+
+/** Whether the question must not be asked for this show: answered or dismissed before, or the memory cannot be read. */
+export function guestQuestionSettled(storage: Readable | null, showId: string): boolean {
+  if (!storage) return true
+  const shows = answeredShows(storage)
+  return shows === null || shows.includes(showId)
+}
+
+/** Remembers that the question was answered or dismissed for this show (the 200 most recent shows). False when it cannot be kept. */
+export function settleGuestQuestion(storage: (Readable & Writable) | null, showId: string): boolean {
+  if (!storage) return false
+  const shows = answeredShows(storage)
+  if (shows === null) return false
+  try {
+    storage.setItem(GUEST_QUESTION_KEY, JSON.stringify([...shows.filter((id) => id !== showId), showId].slice(-GUEST_QUESTION_LIMIT)))
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** This browser's storage, or null where it is blocked. */
+export function browserStorage(): Storage | null {
+  try { return typeof window === 'undefined' ? null : window.localStorage } catch { return null }
+}

@@ -129,6 +129,7 @@ export default function ShowsPage() {
       onDelete={(showId) => management.requestDelete({ id: showId, title: show.title })}
       onRSVPUpdate={(status) => lists.updates.updateRsvp(show.id, status)}
       onTicketUpdate={(ticket) => lists.updates.updateTicket(show.id, ticket)}
+      onGuestsUpdate={(guests) => lists.updates.updateGuests(show.id, guests)}
       onDuplicate={handleDuplicateShow}
       onAddMerch={viewingPast ? management.addMerch : undefined}
       compact={isCompact}
