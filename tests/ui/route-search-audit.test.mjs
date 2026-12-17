@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { act, createElement } from 'react'
-import { root, json, mount, adminPage, adminProfile } from '../helpers/ui/route-harness.mjs'
+import { root, json, mount, adminPage, adminProfile, alertText } from '../helpers/ui/route-harness.mjs'
 
 test('Audit log: an entry opens to its values, older pages append, and one record can be followed', async (t) => {
   const venueChange = (id, label) => ({
@@ -42,6 +42,46 @@ test('Audit log: an entry opens to its values, older pages append, and one recor
     await view.click('Show all')
     await view.settle()
     assert.equal(asked.at(-1), '')
+  }, {}, 1440)
+})
+
+test('Audit log: a filter replaces the list at once, a late answer for the old filter is dropped, and a failed page of older changes keeps the list', async (t) => {
+  const change = (id, label) => ({
+    id, occurred_at: `2027-03-0${id}T15:00:00+00:00`, actor_kind: 'member', actor_id: 'p', actor_name: 'Alex Rivera', actor_username: 'alex', actor_is_admin: false, summary: null,
+    changes: [{ entity_type: 'venue', entity_id: `venue-${id}`, entity_label: label, entity_detail: null, operation: 'updated', replaced: null, changes: { address: { from: 'x', to: 'y' } } }],
+  })
+  const actors = [{ id: 'p', name: 'Alex Rivera', username: 'alex' }]
+  const waiting = []
+  let olderFails = true
+  const log = (_init, url) => {
+    if (url.searchParams.has('before_id')) return olderFails ? json({ error: 'down' }, 500) : json({ events: [change(1, 'First Hall')], more: false })
+    if (!url.searchParams.has('action')) return json({ events: [change(3, 'Lantern Room')], more: true, actors })
+    return new Promise((resolve) => waiting.push(() => resolve(json({ events: [change(2, 'Filtered Hall')], more: false }))))
+  }
+  await mount(t, adminPage('components/audit/AuditLog.tsx'), { '/api/profile': json(adminProfile), '/api/audit/admin': log }, async (view) => {
+    assert.match(view.text(), /Lantern Room/)
+    await view.click('Load older changes')
+    assert.match(alertText(view), /Could not load older changes/)
+    assert.match(view.text(), /Lantern Room/, 'the changes already shown stay')
+    assert.match(view.text(), /Load older changes/, 'and it can be tried again')
+    olderFails = false
+    await view.click('Load older changes')
+    assert.match(view.text(), /First Hall/)
+    assert.equal(alertText(view), '')
+
+    const doc = view.window.document
+    const actionSelect = doc.querySelectorAll('.audit-filter-fields select')[1]
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(view.window.HTMLSelectElement.prototype, 'value').set.call(actionSelect, actionSelect.options[1].value)
+      actionSelect.dispatchEvent(new view.window.Event('change', { bubbles: true }))
+    })
+    await view.settle()
+    assert.match(view.container.querySelector('[role="status"]')?.textContent ?? '', /Loading the audit log/, 'the old list is not shown under the new filter')
+    assert.doesNotMatch(view.text(), /Lantern Room|First Hall/)
+    assert.equal(doc.querySelectorAll('.audit-filter-fields select')[2].options.length, 2, 'the people to filter by are kept')
+    await act(async () => waiting.shift()())
+    await view.settle()
+    assert.match(view.text(), /Filtered Hall/)
   }, {}, 1440)
 })
 

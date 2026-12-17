@@ -11,16 +11,16 @@ import { Input } from '@/components/ui/input'
 import { SearchField } from '@/components/ui/search-field'
 import { NativeSelect } from '@/components/ui/select'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
-import { AUDIT_ACTIONS, AUDIT_RECORDS, auditDays, auditPersonLabel, type AuditEvent, type AuditPage, type AuditPerson } from '@/lib/audit'
+import { useLoad } from '@/lib/hooks/use-load'
+import { readResponse } from '@/lib/read-response'
+import { AUDIT_ACTIONS, AUDIT_RECORDS, auditDays, auditPersonLabel, type AuditPage, type AuditPerson } from '@/lib/audit'
 import './audit.css'
 
 const NO_FILTERS = { search: '', record: '', action: '', actor: '', from: '', to: '' }
 type Filters = typeof NO_FILTERS
 
 async function readPage(params: URLSearchParams, signal: AbortSignal): Promise<AuditPage> {
-  const response = await fetch(`/api/audit/admin?${params}`, { cache: 'no-store', signal })
-  if (!response.ok) throw new Error('Could not load the audit log')
-  return response.json()
+  return readResponse<AuditPage>(await fetch(`/api/audit/admin?${params}`, { cache: 'no-store', signal }), 'Could not load the audit log')
 }
 
 export default function AuditLogAdmin() {
@@ -36,14 +36,10 @@ function AuditLog() {
   const [search, setSearch] = useState('')
   const [record, setRecord] = useState<AuditRecordRef | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [events, setEvents] = useState<AuditEvent[] | null>(null)
-  const [more, setMore] = useState(false)
   const [actors, setActors] = useState<AuditPerson[]>([])
-  const [failed, setFailed] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [moreFailed, setMoreFailed] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  const request = useRef<AbortController | null>(null)
+  const older = useRef<AbortController | null>(null)
 
   useEffect(() => {
     const timer = setTimeout(() => setSearch(filters.search.trim()), 300)
@@ -60,32 +56,26 @@ function AuditLog() {
     return params
   }, [search, type, action, actor, from, to, entity])
 
-  // A change of filter replaces the list; a response for an older filter is abandoned.
-  const [shownKey, setShownKey] = useState('')
-  const key = `${query()}#${attempt}`
-  if (shownKey !== key) {
-    setShownKey(key)
-    setEvents(null)
-    setFailed(false)
+  // A change of filter replaces the list; a response for an older filter is abandoned, and so is a request for older changes.
+  const read = useCallback(async (signal: AbortSignal) => {
+    const page = await readPage(query(), signal)
+    if (page.actors) setActors(page.actors)
+    return page
+  }, [query])
+  const { load, reload, setData } = useLoad(read)
+  const [shownRead, setShownRead] = useState(() => read)
+  if (shownRead !== read) {
+    setShownRead(() => read)
     setMoreFailed(false)
     setLoadingMore(false)
   }
-  useEffect(() => {
-    request.current?.abort()
-    const controller = new AbortController()
-    request.current = controller
-    readPage(query(), controller.signal).then((page) => {
-      setEvents(page.events)
-      setMore(page.more)
-      if (page.actors) setActors(page.actors)
-    }).catch(() => { if (!controller.signal.aborted) setFailed(true) })
-    return () => controller.abort()
-  }, [query, attempt])
+  useEffect(() => () => older.current?.abort(), [read])
 
   const loadOlder = async () => {
-    const last = events?.at(-1)
-    const controller = request.current
-    if (!last || !controller) return
+    const last = load.phase === 'ready' ? load.data.events.at(-1) : undefined
+    if (!last) return
+    const controller = new AbortController()
+    older.current = controller
     setLoadingMore(true)
     setMoreFailed(false)
     const params = query()
@@ -93,8 +83,7 @@ function AuditLog() {
     params.set('before_id', String(last.id))
     try {
       const page = await readPage(params, controller.signal)
-      setEvents((current) => [...(current ?? []), ...page.events])
-      setMore(page.more)
+      setData((current) => ({ ...current, events: [...current.events, ...page.events], more: page.more }))
       // The button goes away on the last page; move focus to the first entry it brought.
       if (!page.more && page.events[0]) requestAnimationFrame(() => document.getElementById(`audit-${page.events[0].id}`)?.focus())
     } catch {
@@ -154,18 +143,18 @@ function AuditLog() {
         </div>
       )}
 
-      {failed ? (
-        <ErrorState title="Could not load the audit log" description="Check your connection and try again." onRetry={() => setAttempt(attempt + 1)} />
-      ) : events === null ? (
+      {load.phase === 'error' ? (
+        <ErrorState title="Could not load the audit log" description="Check your connection and try again." onRetry={reload} />
+      ) : load.phase === 'loading' ? (
         <AdminRecordsLoading label="Loading the audit log" />
-      ) : events.length === 0 ? (
+      ) : load.data.events.length === 0 ? (
         filtered
           ? <EmptyState icon={History} title="No changes match" description="Try a different search or filter." actionLabel="Clear filters" onAction={clear} />
           : <EmptyState icon={History} title="No changes recorded since the log began" description="Changes to shows, lineups, groups, artists and venues appear here." />
       ) : (
         <>
           <div>
-            {auditDays(events).map((day) => (
+            {auditDays(load.data.events).map((day) => (
               <section key={day.day} aria-labelledby={`audit-day-${day.day}`}>
                 <h3 id={`audit-day-${day.day}`} className="audit-day">{day.label}</h3>
                 <ul className="audit-events">
@@ -175,7 +164,7 @@ function AuditLog() {
             ))}
           </div>
           {moreFailed && <Alert tone="danger">Could not load older changes.</Alert>}
-          {more && (
+          {load.data.more && (
             <Button variant="outline" className="justify-self-center" loading={loadingMore} onClick={loadOlder}>Load older changes</Button>
           )}
         </>
