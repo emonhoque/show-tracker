@@ -274,6 +274,39 @@ export function seedSql() {
       values (${q(ARTISTS[a][0])}, ${A(a)}, ${show ? S[show] : 'null'}, ${q(name)}, ${q(cat)}, ${q(variant)}, ${price}, ${q(source)}, ${signed}, ${limited}, ${q(referenceDate(offset))}, ${q(U[owner])}) returning id)
       insert into public.merch_item_images (merch_item_id, image_url) select id, ${q(art.merch(img))} from m;`)
   }
+  // Event Companion (FT-0171 to FT-0174): published timetables, day-of information and a few planned sets, through the real
+  // administrator function and the members' own sessions. [kind, artist key or label, stage, start, end]; a time before 06:00
+  // is the next morning. Avery's and Jordan's checklists start empty so a visitor sees the built-in reminders unticked.
+  const TIMETABLES = {
+    u01: [['doors', 'Doors', null, '19:00', null], ['set', 'lowtide', null, '20:00', '20:45'], ['set', 'glass', null, '21:15', '23:00']],
+    u09: [['doors', 'Gates open', null, '12:00', null],
+      ['set', 'lowtide', 'Harbor Stage', '13:00', '13:45'], ['set', 'juniper', 'Pier Tent', '14:00', '15:00'], ['set', 'coral', 'Harbor Stage', '15:15', '16:30'],
+      ['set', 'quiet', 'Pier Tent', '16:00', '17:15'], ['other', 'Golden hour fireworks', 'Harbor Stage', '19:45', '20:00'], ['set', 'aurora', 'Harbor Stage', '20:00', '22:00']],
+    u10: [['doors', 'Gates open', null, '12:00', null],
+      ['set', 'glass', 'Pier Tent', '14:00', '15:15'], ['set', 'saltwater', 'Harbor Stage', '16:00', '17:30'], ['set', 'static', 'Harbor Stage', '20:30', '22:30']],
+  }
+  const DAY_OF = {
+    u01: 'Box office opens at 6:30 PM. Clear bags only; coat check is cash only.',
+    u09: 'Enter at the Seaport Boulevard gate. Re-entry until 6 PM with your wristband. Water refills by the Pier Tent.',
+    u10: 'Same gate and wristband as Saturday. Last ferry back leaves at 11:15 PM.',
+  }
+  for (const [key, entries] of Object.entries(TIMETABLES)) {
+    const [, , offset, , , lineup] = SHOWS.find(([k]) => k === key)
+    const items = entries.map(([kind, who, stage, start, end]) => {
+      const at = (clock) => zonedInstant(referenceDate(offset + (clock < '06:00' ? 1 : 0)), clock)
+      const label = kind === 'set' ? ARTISTS[who][0] : who
+      return `jsonb_build_object('kind', ${q(kind)}, 'label', ${q(label)}, 'stage', ${q(stage)}, 'starts_at', ${q(at(start))}, 'ends_at', ${end ? q(at(end)) : 'null'},
+        'entry_id', ${kind === 'set' && lineup.some(([a]) => a === who) ? `(select id from public.show_lineup where show_id = ${S[key]} and billed_name = ${q(label)})` : 'null'})`
+    })
+    as('avery', `select public.save_show_schedule(${S[key]}, jsonb_build_array(${items.join(', ')}));
+      select public.save_show_companion(${S[key]}, ${q(DAY_OF[key])}, false);`)
+  }
+  const pick = (key, artist) => `(select i.id from public.show_schedule_items i where i.show_id = ${S[key]} and i.kind = 'set' and i.label = ${q(ARTISTS[artist][0])})`
+  const PLANS = { jordan: [['u09', 'juniper'], ['u09', 'quiet'], ['u09', 'aurora']], maya: [['u09', 'coral'], ['u09', 'aurora']], omar: [['u09', 'lowtide'], ['u09', 'aurora']], priya: [['u10', 'saltwater'], ['u10', 'static']] }
+  for (const [u, list] of Object.entries(PLANS)) {
+    as(u, list.map(([key, artist]) => `insert into public.companion_set_picks (user_id, item_id) values (${q(U[u])}, ${pick(key, artist)});`).join('\n'))
+  }
+
   // Followed artists (release radar) for most members.
   const follows = { avery: Object.keys(ARTISTS), jordan: ['aurora', 'night', 'kestrel', 'lumen', 'ferry', 'coral', 'neon', 'glass'], priya: ['mira', 'hollow', 'saltwater', 'juniper'], sam: ['static', 'quiet', 'paper'] }
   for (const [u, list] of Object.entries(follows)) for (const a of list) {
