@@ -102,6 +102,20 @@ test('a festival spans its first opening to its last closing; the phase follows 
   assert.equal(lifecycle.isWindowOpen(window, at('2027-06-13T08:00:00Z')), false)
 })
 
+test('a festival group\'s days split into editions; the companion is about the current one, never every year at once', () => {
+  const day = (date_time, id) => ({ id, date_time })
+  const lastYear = [day('2026-06-13T17:00:00.000Z', 'a'), day('2026-06-14T17:00:00.000Z', 'b')]
+  const thisYear = [day('2027-06-12T17:00:00.000Z', 'c'), day('2027-06-13T17:00:00.000Z', 'd'), day('2027-06-16T17:00:00.000Z', 'e')]
+  const nextWeekend = [day('2027-06-20T17:00:00.000Z', 'f')]
+  const all = [...thisYear, ...lastYear, ...nextWeekend]
+  assert.deepEqual(lifecycle.festivalEditions(all).map((edition) => edition.map((d) => d.id).join('')), ['ab', 'cde', 'f'])
+  assert.deepEqual(lifecycle.currentEdition(all, at('2026-12-01T00:00:00Z')).map((d) => d.id), ['c', 'd', 'e'])
+  assert.deepEqual(lifecycle.currentEdition(all, at('2027-06-18T04:00:00Z')).map((d) => d.id), ['c', 'd', 'e']) // within 60 h of the last day
+  assert.deepEqual(lifecycle.currentEdition(all, at('2027-06-19T12:00:00Z')).map((d) => d.id), ['f'])
+  assert.deepEqual(lifecycle.currentEdition(all, at('2028-01-01T00:00:00Z')).map((d) => d.id), ['f']) // the most recent once all are over
+  assert.deepEqual(lifecycle.currentEdition([], at('2027-06-01T00:00:00Z')), [])
+})
+
 test('the candidate range covers every start whose window can be open now or open within a day', () => {
   const now = at('2027-06-12T12:00:00Z')
   const { from, to } = lifecycle.candidateStartRange(now)
@@ -223,10 +237,11 @@ test('the checklist lists the ticket line, the three built-in items, then the me
   assert.equal(checklist.checklistLines([], null).length, 3)
 })
 
-test('the checklist requests accept a built-in tick or an own reminder for exactly one show or festival', () => {
+test('the checklist requests accept a built-in tick or an own reminder for one show (a festival edition uses its first day)', () => {
   const ok = (value) => checklist.checklistCreateInput.safeParse(value).success
   assert.equal(ok({ target: { show_id: SHOW }, builtin: 'transport', done: true }), true)
-  assert.equal(ok({ target: { series_id: SERIES }, label: 'Bring a poncho' }), true)
+  assert.equal(ok({ target: { show_id: SHOW }, label: 'Bring a poncho' }), true)
+  assert.equal(ok({ target: { series_id: SERIES }, label: 'x' }), false)
   assert.equal(ok({ target: { show_id: SHOW, series_id: SERIES }, label: 'x' }), false)
   assert.equal(ok({ target: { show_id: SHOW }, builtin: 'tickets', done: true }), false)
   assert.equal(ok({ target: { show_id: SHOW }, label: '   ' }), false)
@@ -352,9 +367,9 @@ test('planning a set writes only the member\'s own row; a repeat is the state as
 
 test('the checklist: a built-in tick updates or inserts the member\'s own row, reminders stop at twenty, built-ins are never deleted', async () => {
   reset({ answer: (call) => (call.ops[0]?.[0] === 'select' ? { data: { id: ITEM }, error: null } : { data: null, error: null }) })
-  assert.equal((await checklistRoute.POST(request('POST', { target: { series_id: SERIES }, builtin: 'transport', done: true }))).status, 200)
+  assert.equal((await checklistRoute.POST(request('POST', { target: { show_id: SHOW }, builtin: 'transport', done: true }))).status, 200)
   assert.deepEqual(calls().map((call) => call.ops.map(([op]) => op)), [['select', 'eq', 'eq', 'eq', 'maybeSingle'], ['update', 'eq']])
-  assert.deepEqual(calls()[0].ops.slice(1, 4), [['eq', 'user_id', USER], ['eq', 'series_id', SERIES], ['eq', 'builtin', 'transport']])
+  assert.deepEqual(calls()[0].ops.slice(1, 4), [['eq', 'user_id', USER], ['eq', 'show_id', SHOW], ['eq', 'builtin', 'transport']])
 
   reset()
   assert.equal((await checklistRoute.POST(request('POST', { target: { show_id: SHOW }, builtin: 'essentials', done: true }))).status, 200)

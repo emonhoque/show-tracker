@@ -43,6 +43,8 @@
 
 .companion-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .companion-column { display: grid; gap: 16px; min-width: 0; }
+/* Grid items default to their content width; a scrolling chip row must never widen its section past the screen. */
+.companion-column > *, .companion-body > * { min-width: 0; }
 @media (min-width: 1024px) {
   .companion-columns { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; }
   .companion-column { gap: 20px; }

@@ -189,32 +189,31 @@ export async function eventCompanionChecks(db, ok) {
   })
 
   // -- Checklist --------------------------------------------------------------------------------------------------------
-  await step('a member keeps a checklist for a show and for a festival; nobody else reads or changes it', async () => {
+  await step('a member keeps a checklist for a show and for another show; nobody else reads or changes it', async () => {
     await member(BEN, () => q(`insert into public.companion_checklist_items (user_id, show_id, builtin, done) values ($1, $2, 'transport', true)`, [BEN, SHOW]))
-    await member(BEN, () => q(`insert into public.companion_checklist_items (user_id, series_id, label) values ($1, $2, 'Bring earplugs')`, [BEN, GROUP]))
+    await member(BEN, () => q(`insert into public.companion_checklist_items (user_id, show_id, label) values ($1, $2, 'Bring earplugs')`, [BEN, OTHER_SHOW]))
     const mine = await member(BEN, () => q('select id from public.companion_checklist_items'))
     const theirs = await member(CAL, () => q('select id from public.companion_checklist_items'))
     const changed = await member(CAL, () => q('update public.companion_checklist_items set done = true returning id'))
     const forged = await failure(() => member(CAL, () => q(`insert into public.companion_checklist_items (user_id, show_id, label) values ($1, $2, 'Forged')`, [BEN, SHOW])))
     return (mine.length === 2 && theirs.length === 0 && changed.length === 0 && code(forged) === '42501') || JSON.stringify([mine.length, theirs.length, changed.length, code(forged)])
   })
-  await step('the checklist refuses a duplicate built-in item, an item for both or neither event, and a built-in with a label', async () => {
+  await step('the checklist refuses a duplicate built-in item, an item for no show, and a built-in with a label', async () => {
     const results = []
     for (const [sql, params, expected] of [
       [`insert into public.companion_checklist_items (user_id, show_id, builtin) values ($1, $2, 'transport')`, [BEN, SHOW], '23505'],
-      [`insert into public.companion_checklist_items (user_id, show_id, series_id, label) values ($1, $2, $3, 'Both')`, [BEN, SHOW, GROUP], '23514'],
-      [`insert into public.companion_checklist_items (user_id, label) values ($1, 'Neither')`, [BEN], '23514'],
+      [`insert into public.companion_checklist_items (user_id, label) values ($1, 'Neither')`, [BEN], '23502'],
       [`insert into public.companion_checklist_items (user_id, show_id, builtin, label) values ($1, $2, 'policies', 'Both kinds')`, [BEN, SHOW], '23514'],
       [`insert into public.companion_checklist_items (user_id, show_id, builtin) values ($1, $2, 'tickets')`, [BEN, SHOW], '23514'],
     ]) results.push([code(await failure(() => member(BEN, () => q(sql, params)))), expected])
     return results.every(([got, expected]) => got === expected) || JSON.stringify(results)
   })
 
-  await step('at most 20 reminders per member and event, enforced in the database; a reminder\'s text cannot be changed afterwards', async () => {
+  await step('at most 20 reminders per member and show, enforced in the database; a reminder\'s text cannot be changed afterwards', async () => {
     for (let i = 0; i < 20; i++) await member(CAL, () => q(`insert into public.companion_checklist_items (user_id, show_id, label) values ($1, $2, $3)`, [CAL, SHOW, `Reminder ${i}`]))
     const over = await failure(() => member(CAL, () => q(`insert into public.companion_checklist_items (user_id, show_id, label) values ($1, $2, 'One too many')`, [CAL, SHOW])))
     const builtin = await member(CAL, () => q(`insert into public.companion_checklist_items (user_id, show_id, builtin) values ($1, $2, 'essentials') returning id`, [CAL, SHOW]))
-    const elsewhere = await member(CAL, () => q(`insert into public.companion_checklist_items (user_id, series_id, label) values ($1, $2, 'Festival reminder') returning id`, [CAL, GROUP]))
+    const elsewhere = await member(CAL, () => q(`insert into public.companion_checklist_items (user_id, show_id, label) values ($1, $2, 'Another show') returning id`, [CAL, OTHER_SHOW]))
     const relabel = await failure(() => member(CAL, () => q(`update public.companion_checklist_items set label = 'Changed' where user_id = $1`, [CAL])))
     return (code(over) === '22023' && over.hint === 'companion' && builtin.length === 1 && elsewhere.length === 1 && code(relabel) === '42501')
       || JSON.stringify([code(over), over?.hint, builtin.length, elsewhere.length, code(relabel)])

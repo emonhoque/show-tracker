@@ -4,10 +4,10 @@ import { companionFailure, companionSession, jsonBody, reply } from '@/lib/compa
 import { CHECKLIST_CUSTOM_MAX, checklistCreateInput, checklistUpdateInput } from '@/lib/companion/checklist'
 
 /*
- * The member's own readiness checklist (FT-0173) for a show or a festival. Owner only (RLS); the ticket line is derived
+ * The member's own readiness checklist (FT-0173) for a show, or a festival edition (kept on its first day). Owner only (RLS); the ticket line is derived
  * from the ticket record and never written here.
  *
- * POST    { target: { show_id } | { series_id }, builtin, done }  tick or untick a built-in item
+ * POST    { target: { show_id }, builtin, done }                  tick or untick a built-in item
  *         { target, label }                                       add a reminder of the member's own (at most 20 per event:
  *                                                                 counted here for a plain answer, enforced by the database)
  * PATCH   { id, done }                                            tick or untick an own reminder
@@ -22,19 +22,19 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) return reply({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400)
     const { supabase, userId } = session
     const target = parsed.data.target
-    const [column, value] = 'show_id' in target ? ['show_id', target.show_id] as const : ['series_id', target.series_id] as const
+    const showId = target.show_id
 
     if ('builtin' in parsed.data) {
       const { builtin, done } = parsed.data
       const { data: existing, error: readError } = await supabase.from('companion_checklist_items').select('id')
-        .eq('user_id', userId).eq(column, value).eq('builtin', builtin).maybeSingle()
+        .eq('user_id', userId).eq('show_id', showId).eq('builtin', builtin).maybeSingle()
       if (readError) return companionFailure(readError, 'checklist')
       const { error } = existing
         ? await supabase.from('companion_checklist_items').update({ done }).eq('id', (existing as { id: string }).id)
-        : await supabase.from('companion_checklist_items').insert({ user_id: userId, [column]: value, builtin, done })
+        : await supabase.from('companion_checklist_items').insert({ user_id: userId, show_id: showId, builtin, done })
       // A second tab inserted the same item first: apply the tick to it.
       if (error?.code === '23505') {
-        const retry = await supabase.from('companion_checklist_items').update({ done }).eq('user_id', userId).eq(column, value).eq('builtin', builtin)
+        const retry = await supabase.from('companion_checklist_items').update({ done }).eq('user_id', userId).eq('show_id', showId).eq('builtin', builtin)
         if (retry.error) return companionFailure(retry.error, 'checklist')
       } else if (error) {
         return companionFailure(error, 'checklist')
@@ -43,11 +43,11 @@ export async function POST(request: NextRequest) {
     }
 
     const { count, error: countError } = await supabase.from('companion_checklist_items').select('id', { count: 'exact', head: true })
-      .eq('user_id', userId).eq(column, value).is('builtin', null)
+      .eq('user_id', userId).eq('show_id', showId).is('builtin', null)
     if (countError) return companionFailure(countError, 'checklist')
     if ((count ?? 0) >= CHECKLIST_CUSTOM_MAX) return reply({ error: `You can add up to ${CHECKLIST_CUSTOM_MAX} reminders.` }, 409)
     const { data, error } = await supabase.from('companion_checklist_items')
-      .insert({ user_id: userId, [column]: value, label: parsed.data.label }).select('id, builtin, label, done, created_at').single()
+      .insert({ user_id: userId, show_id: showId, label: parsed.data.label }).select('id, builtin, label, done, created_at').single()
     if (error) return companionFailure(error, 'checklist')
     return reply({ ok: true, item: data }, 201)
   } catch (error) {

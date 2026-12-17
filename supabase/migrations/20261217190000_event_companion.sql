@@ -17,8 +17,8 @@
 -- 3. public.companion_set_picks: which sets a member plans to see. PLANNED attendance only: it is never attendance, never
 --    counted as a show, and never read by statistics, Recap or badges (DEC-117 stands: the rsvps row is the single source of
 --    attendance; artist selections stay in show_attendance_entries). Members see each other's plans, as they see RSVPs.
--- 4. public.companion_checklist_items: a member's own optional readiness checklist for a show or a festival (group). Owner
---    only. The ticket item is derived from the existing ticket record and is never stored here.
+-- 4. public.companion_checklist_items: a member's own optional readiness checklist for a show; a festival edition's is kept
+--    on its first day. Owner only. The ticket item is derived from the existing ticket record and is never stored here.
 --
 -- The lifecycle (when a companion opens and closes) is computed by the application from shows.date_time and these items; no
 -- state column is added to shows, so the Discord bot's dependency on shows and rsvps is untouched.
@@ -145,26 +145,21 @@ create policy companion_set_picks_delete_own on public.companion_set_picks
 create table public.companion_checklist_items (
   id         uuid primary key default gen_random_uuid(),
   user_id    uuid not null references auth.users (id) on delete cascade,
-  show_id    uuid references public.shows (id) on delete cascade,
-  series_id  uuid references public.show_series (id) on delete cascade,
+  show_id    uuid not null references public.shows (id) on delete cascade,
   builtin    text,
   label      text,
   done       boolean not null default false,
   created_at timestamp with time zone not null default now(),
   updated_at timestamp with time zone not null default now(),
-  constraint companion_checklist_items_one_event check (num_nonnulls(show_id, series_id) = 1),
   constraint companion_checklist_items_builtin_check check (builtin is null or builtin in ('transport', 'policies', 'essentials')),
   constraint companion_checklist_items_builtin_or_label check ((builtin is null) <> (label is null)),
   constraint companion_checklist_items_label_length check (label is null or (label = btrim(label) and char_length(label) between 1 and 120))
 );
 create unique index companion_checklist_items_builtin_show
-  on public.companion_checklist_items (user_id, show_id, builtin) where builtin is not null and show_id is not null;
-create unique index companion_checklist_items_builtin_series
-  on public.companion_checklist_items (user_id, series_id, builtin) where builtin is not null and series_id is not null;
+  on public.companion_checklist_items (user_id, show_id, builtin) where builtin is not null;
 create index companion_checklist_items_user_show on public.companion_checklist_items (user_id, show_id);
-create index companion_checklist_items_user_series on public.companion_checklist_items (user_id, series_id);
 comment on table public.companion_checklist_items is
-  'A member''s own optional readiness checklist for a show or a festival group (FT-0173): checked built-in items and custom reminders. Owner only. The ticket item is derived from the ticket record, never stored here.';
+  'A member''s own optional readiness checklist for a show (FT-0173): checked built-in items and custom reminders. A festival edition''s checklist is kept on its first day, so each year starts fresh. Owner only. The ticket item is derived from the ticket record, never stored here.';
 
 create trigger update_companion_checklist_items_updated_at before update on public.companion_checklist_items
   for each row execute function public.update_updated_at_column();
@@ -172,7 +167,7 @@ create trigger update_companion_checklist_items_updated_at before update on publ
 alter table public.companion_checklist_items enable row level security;
 revoke all on table public.companion_checklist_items from public, anon, authenticated, service_role;
 grant select, delete on table public.companion_checklist_items to authenticated;
-grant insert (user_id, show_id, series_id, builtin, label, done), update (done)
+grant insert (user_id, show_id, builtin, label, done), update (done)
   on table public.companion_checklist_items to authenticated;
 
 create policy companion_checklist_items_select_own on public.companion_checklist_items
@@ -186,7 +181,7 @@ create policy companion_checklist_items_update_own on public.companion_checklist
 create policy companion_checklist_items_delete_own on public.companion_checklist_items
   for delete to authenticated using (user_id = (select auth.uid()) and (select private.is_member()));
 
--- At most 20 reminders of a member's own per show or festival. Concurrent inserts for one member and event wait on one
+-- At most 20 reminders of a member's own per show (a festival edition's are kept on its first day). Concurrent inserts for one member and event wait on one
 -- transaction lock, so two requests at once cannot both pass the count. Runs as the inserting member (RLS: own rows only).
 create function private.limit_companion_checklist() returns trigger
 language plpgsql
@@ -196,10 +191,10 @@ begin
   if new.builtin is not null then
     return new;
   end if;
-  perform pg_advisory_xact_lock(hashtextextended('companion_checklist:' || new.user_id::text || ':' || coalesce(new.show_id, new.series_id)::text, 0));
+  perform pg_advisory_xact_lock(hashtextextended('companion_checklist:' || new.user_id::text || ':' || new.show_id::text, 0));
   if (select count(*) from public.companion_checklist_items c
        where c.user_id = new.user_id and c.builtin is null
-         and c.show_id is not distinct from new.show_id and c.series_id is not distinct from new.series_id) >= 20 then
+         and c.show_id = new.show_id) >= 20 then
     raise exception using errcode = '22023', hint = 'companion', message = 'You can add up to 20 reminders.';
   end if;
   return new;

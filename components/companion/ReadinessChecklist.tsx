@@ -15,7 +15,7 @@ import {
  * back and says so. The ticket line follows the member's ticket record and is changed there, not here.
  */
 
-type Target = { show_id: string } | { series_id: string }
+type Target = { show_id: string }
 
 export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId }: {
   target: Target
@@ -34,16 +34,23 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
   const progress = checklistProgress(lines)
   const customCount = rows.filter((row) => row.builtin === null).length
 
-  const send = async (key: string, request: () => Promise<Response>, apply: (current: ChecklistRow[], body: unknown) => ChecklistRow[]) => {
+  /**
+   * Sends one change. A tick (`revert` given) shows at once and is put back if the save fails; adding and removing wait for
+   * the server, so a reminder never appears or disappears and then comes back.
+   */
+  const send = async (key: string, request: () => Promise<Response>, apply: (current: ChecklistRow[], body: unknown) => ChecklistRow[],
+    revert?: (current: ChecklistRow[]) => ChecklistRow[]) => {
     setBusy((current) => new Set(current).add(key))
     setError('')
+    if (revert) onChanged((current) => apply([...current], null))
     try {
       const response = await request()
       const body = await response.json().catch(() => ({})) as { error?: string }
       if (!response.ok) throw new Error(body.error || 'Could not save the checklist.')
-      onChanged((current) => apply([...current], body))
+      if (!revert) onChanged((current) => apply([...current], body))
       return true
     } catch (caught) {
+      if (revert) onChanged((current) => revert([...current]))
       setError(caught instanceof Error ? caught.message : 'Could not save the checklist.')
       return false
     } finally {
@@ -53,18 +60,18 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
 
   const json = (method: string, body: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
+  const setBuiltin = (builtin: ChecklistBuiltin, done: boolean) => (current: ChecklistRow[]) => {
+    const existing = current.find((row) => row.builtin === builtin)
+    return existing
+      ? current.map((row) => (row === existing ? { ...row, done } : row))
+      : [...current, { id: `local-${builtin}`, builtin, label: null, done, created_at: new Date().toISOString() }]
+  }
   const tickBuiltin = (builtin: ChecklistBuiltin, done: boolean) => send(`builtin:${builtin}`,
-    () => fetch('/api/companion/checklist', json('POST', { target, builtin, done })),
-    (current) => {
-      const existing = current.find((row) => row.builtin === builtin)
-      return existing
-        ? current.map((row) => (row === existing ? { ...row, done } : row))
-        : [...current, { id: `local-${builtin}`, builtin, label: null, done, created_at: new Date().toISOString() }]
-    })
+    () => fetch('/api/companion/checklist', json('POST', { target, builtin, done })), setBuiltin(builtin, done), setBuiltin(builtin, !done))
 
+  const setCustom = (id: string, done: boolean) => (current: ChecklistRow[]) => current.map((row) => (row.id === id ? { ...row, done } : row))
   const tickCustom = (id: string, done: boolean) => send(`custom:${id}`,
-    () => fetch('/api/companion/checklist', json('PATCH', { id, done })),
-    (current) => current.map((row) => (row.id === id ? { ...row, done } : row)))
+    () => fetch('/api/companion/checklist', json('PATCH', { id, done })), setCustom(id, done), setCustom(id, !done))
 
   const remove = (id: string) => send(`custom:${id}`,
     () => fetch(`/api/companion/checklist?id=${encodeURIComponent(id)}`, { method: 'DELETE' }),
