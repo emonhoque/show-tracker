@@ -207,7 +207,7 @@ Recurring revisions are supported by the tooling; the first consolidation itself
 - **Generator.** `node scripts/generate-baseline.mjs generate` reads the catalog (`supabase/diagnostics/baseline-catalog.sql`) of a
   scratch database that holds the current revision plus every incremental and writes the next revision's three files into a new directory;
   `archive` copies the superseded files and the folded incrementals with their records. The generator refuses anything it cannot write
-  (views, generated columns, default privileges in `private`, a function that keeps the default privileges, unexpected rows). Function
+  (materialized views, generated columns, default privileges in `private`, a function that keeps the default privileges, unexpected rows). Function
   bodies are the database's own text. Generated files carry no hand-written area commentary. The committed files must come from a PostgreSQL 17
   target (a local Supabase container); `tests/infrastructure/baseline-generator.test.mjs` proves the round trip on PGlite.
 

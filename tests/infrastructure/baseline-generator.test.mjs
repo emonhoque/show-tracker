@@ -28,8 +28,23 @@ const OPTIONS = { revision: 'r9', version: '20270301100000', previousRevision: '
 const catalogOf = async (db) => { const [, result] = await db.exec(CATALOG_SQL); await db.exec('reset search_path'); return result.rows[0].catalog }
 const generate = (catalog, options = OPTIONS) => renderBaseline(catalog, options)
 
+// Views, which the current schema may or may not hold: two that depend on each other, one over an application function, and a language sql
+// function that reads a view, so their creation order, options and privileges are part of the round trip.
+const VIEWS = `
+  create view public.synthetic_shows with (security_invoker = true) as select id, title from public.shows where (select private.is_member());
+  create view public.synthetic_shows_again with (security_invoker = false) as select id, title from public.synthetic_shows;
+  comment on view public.synthetic_shows_again is 'synthetic';
+  comment on column public.synthetic_shows_again.title is 'synthetic column';
+  create function public.a_synthetic_reader() returns bigint language sql stable set search_path = '' as $$ select count(*) from public.synthetic_shows_again $$;
+  revoke all on table public.synthetic_shows, public.synthetic_shows_again from public, anon, authenticated, service_role;
+  grant select on table public.synthetic_shows to authenticated;
+  grant select (title) on table public.synthetic_shows_again to service_role;
+  revoke all on function public.a_synthetic_reader() from public, anon, authenticated, service_role;
+  grant execute on function public.a_synthetic_reader() to service_role;`
+
 // One round trip, shared by the tests below.
 const source = await buildV2Target()
+await source.exec(VIEWS)
 const sourceCatalog = await catalogOf(source)
 const generated = generate(sourceCatalog)
 const installed = await emptyPlatform('hosted')
@@ -47,10 +62,11 @@ const INVENTORY = `
   union all select 'relation', relnamespace::regnamespace::text || '.' || relname || ':' || relkind::text || ':' || relrowsecurity::text || ':' || relforcerowsecurity::text || ':' || coalesce(reloptions::text, '') || ':' || coalesce(obj_description(oid, 'pg_class'), '')
     from pg_class where relnamespace in ('public'::regnamespace, 'private'::regnamespace) and relkind in ('r', 'v', 'm', 'S', 'p')
   union all select 'relation_acl', c.relnamespace::regnamespace::text || '.' || c.relname || ':' || coalesce((select string_agg(coalesce(a.grantee::regrole::text, 'public') || a.privilege_type, ',' order by a.grantee, a.privilege_type) from aclexplode(c.relacl) a where a.grantee <> c.relowner), '')
-    from pg_class c where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind in ('r', 'S')
+    from pg_class c where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind in ('r', 'v', 'S')
+  union all select 'view', schemaname || '.' || viewname || ':' || definition from pg_views where schemaname in ('public', 'private')
   union all select 'column', c.relname || '.' || a.attname || ':' || format_type(a.atttypid, a.atttypmod) || ':' || a.attnotnull::text || ':' || coalesce(pg_get_expr(d.adbin, d.adrelid), '') || ':' || a.attidentity::text || ':' || coalesce(col_description(c.oid, a.attnum), '')
     from pg_attribute a join pg_class c on c.oid = a.attrelid left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
-    where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
+    where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and c.relkind in ('r', 'v') and a.attnum > 0 and not a.attisdropped
   union all select 'column_acl', c.relname || '.' || a.attname || ':' || (select string_agg(coalesce(x.grantee::regrole::text, 'public') || x.privilege_type, ',' order by x.grantee, x.privilege_type) from aclexplode(a.attacl) x where x.grantee <> c.relowner)
     from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relnamespace in ('public'::regnamespace, 'private'::regnamespace) and a.attnum > 0 and not a.attisdropped and a.attacl is not null
   union all select 'policy', schemaname || '.' || tablename || '.' || policyname || ':' || cmd || ':' || roles::text || ':' || coalesce(qual, '') || ':' || coalesce(with_check, '') from pg_policies where schemaname in ('public', 'private')
@@ -113,11 +129,20 @@ test('the files install one at a time on a database with the hosted default priv
   assert.deepEqual([...await inventory(partial)].filter((x) => x.startsWith('relation_acl|') || x.startsWith('function_acl|')).sort(), [...await inventory(source)].filter((x) => x.startsWith('relation_acl|') || x.startsWith('function_acl|')).sort(), 'the hostile defaults leave no extra privilege behind')
 })
 
+test('views are created after what they read, closed until the security file, and granted as they were', () => {
+  const [, logic, security] = generated.files.map((f) => f.text)
+  const at = (needle) => { const i = logic.indexOf(needle); assert.ok(i >= 0, needle); return i }
+  assert.ok(at('create view public.synthetic_shows with (security_invoker = true)') < at('create view public.synthetic_shows_again with (security_invoker = false)'))
+  assert.ok(at('create view public.synthetic_shows_again') < at('create function public.a_synthetic_reader()'))
+  assert.match(logic, /revoke all on table public\.synthetic_shows,\n {2}public\.synthetic_shows_again\n {2}from public, anon, authenticated, service_role;/)
+  assert.match(security, /grant select \(title\)\n {2}on table public\.synthetic_shows_again to service_role;/)
+})
+
 test('what the generator cannot write is refused with every reason, never left out', () => {
   const edit = (change) => { const c = structuredClone(sourceCatalog); change(c); return c }
   const refusal = (catalog, options = OPTIONS) => { try { generate(catalog, options) } catch (e) { assert.ok(e instanceof GeneratorError); return e.reasons.join('\n') } return '' }
   assert.match(refusal(edit((c) => { c.unsupported.push('type public.d') })), /unsupported object: type public\.d/)
-  assert.match(refusal(edit((c) => { c.relations[0].kind = 'v' })), /relation of kind v/)
+  assert.match(refusal(edit((c) => { c.relations[0].kind = 'm' })), /relation of kind m/)
   assert.match(refusal(edit((c) => { c.functions[0].acl = null })), /default privileges/)
   assert.match(refusal(edit((c) => { c.functions[0].acl.push({ grantee: 'anon', privilege: 'EXECUTE', grantor: 'postgres', grantable: true }) })), /grant option/)
   assert.match(refusal(edit((c) => { c.relations.find((r) => r.kind === 'r').columns[0].generated = 's' })), /generated column/)

@@ -74,14 +74,15 @@ function check(catalog, previous) {
   const tables = catalog.relations.filter((r) => r.kind === 'r')
   const sequences = catalog.relations.filter((r) => r.kind === 'S')
   for (const r of catalog.relations) {
-    if (r.kind !== 'r' && r.kind !== 'S') bad.push(`${qualified(r)} is a relation of kind ${r.kind} (only tables and identity sequences are supported)`)
+    if (!['r', 'v', 'S'].includes(r.kind)) bad.push(`${qualified(r)} is a relation of kind ${r.kind} (only tables, views and identity sequences are supported)`)
     if (r.owner !== owner) bad.push(`${qualified(r)} is owned by ${r.owner}, not ${owner}`)
     aclProblems(qualified(r), r.acl)
-    if (r.kind !== 'r') continue
-    if (r.persistence !== 'p' || r.options || r.rules > 0) bad.push(`${qualified(r)} is unlogged, has storage options or has rules`)
+    if (r.kind !== 'r' && r.kind !== 'v') continue
+    if (r.persistence !== 'p' || (r.kind === 'r' && r.options) || r.rules > 0) bad.push(`${qualified(r)} is unlogged, has storage options or has rules`)
     for (const c of r.columns) {
       if (c.generated) bad.push(`${qualified(r)}.${c.name} is a generated column`)
-      if (c.collation) bad.push(`${qualified(r)}.${c.name} has a collation of its own`)
+      if (r.kind === 'r' && c.collation) bad.push(`${qualified(r)}.${c.name} has a collation of its own`)
+      if (r.kind === 'v' && c.default !== null) bad.push(`${qualified(r)}.${c.name} is a view column with a default`)
       aclProblems(`${qualified(r)}.${c.name}`, c.acl)
     }
     for (const t of r.triggers) if (t.enabled !== 'O') bad.push(`trigger ${t.name} on ${qualified(r)} is not enabled`)
@@ -136,19 +137,29 @@ function tableDdl(r, authored) {
   return `create table ${qualified(r)} (\n${[...columns, ...constraints].map((l) => `  ${l}`).join(',\n')}\n);`
 }
 
+/** `schema.name` references in SQL text; `called` keeps only those followed by a parenthesis. */
+const references = (text, called) => [...text.matchAll(called ? /\b([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)\s*\(/gi : /\b([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)\b/gi)].map((m) => m[1].toLowerCase())
+const isView = (o) => o.kind === 'v'
+const bodyOf = (f) => f.definition.slice(f.definition.indexOf('$function$'))
+
 /**
- * Orders functions so that a language sql function follows the functions its body calls (it is validated when it is created).
- * Anything else keeps the order of the names. A cycle (only a false match on text) is broken at the second visit.
+ * Orders functions and views so that each follows what it needs when it is created: a view the functions and views its query names, any
+ * function the views it names (a return type, or a language sql body), and a language sql function the functions its body calls (it is
+ * validated when it is created). Anything else keeps the order of the names. A cycle (only a false match on text) is broken at the second visit.
  */
-function ordered(functions) {
-  const bodyOf = (f) => f.definition.slice(f.definition.indexOf('$function$'))
-  const names = new Map(functions.map((f) => [`${f.schema}.${f.name}`, f]))
-  const callees = (f) => (f.language === 'sql'
-    ? [...new Set([...bodyOf(f).matchAll(/\b([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)\s*\(/gi)].map((m) => m[1].toLowerCase()))].filter((n) => names.has(n) && names.get(n) !== f).map((n) => names.get(n))
-    : [])
+function ordered(objects) {
+  const functions = new Map(objects.filter((o) => !isView(o)).map((f) => [`${f.schema}.${f.name}`, f]))
+  const views = new Map(objects.filter(isView).map((v) => [qualified(v), v]))
+  const needs = (o) => {
+    const wanted = isView(o)
+      ? [...references(o.definition, true).map((n) => functions.get(n)), ...references(o.definition, false).map((n) => views.get(n))]
+      : [...references(o.definition, false).map((n) => views.get(n)), ...(o.language === 'sql' ? references(bodyOf(o), true).map((n) => functions.get(n)) : [])]
+    return [...new Set(wanted.filter((x) => x && x !== o))]
+  }
   const out = [], seen = new Set()
-  const visit = (f) => { if (seen.has(f)) return; seen.add(f); for (const c of callees(f)) visit(c); out.push(f) }
-  for (const f of [...functions].sort((a, b) => byName(signature(a), signature(b)))) visit(f)
+  const visit = (o) => { if (seen.has(o)) return; seen.add(o); for (const n of needs(o)) visit(n); out.push(o) }
+  const key = (o) => (isView(o) ? qualified(o) : signature(o))
+  for (const o of [...objects].sort((a, b) => byName(key(a), key(b)))) visit(o)
   return out
 }
 
@@ -158,8 +169,8 @@ function earlyFunctions(functions) {
   const names = new Map(functions.map((f) => [`${f.schema}.${f.name}`, f]))
   for (let grew = true; grew;) {
     grew = false
-    for (const f of [...early]) if (f.language === 'sql') for (const m of f.definition.slice(f.definition.indexOf('$function$')).matchAll(/\b([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)\s*\(/gi)) {
-      const callee = names.get(m[1].toLowerCase())
+    for (const f of [...early]) if (f.language === 'sql') for (const n of references(bodyOf(f), true)) {
+      const callee = names.get(n)
       if (callee && !early.has(callee)) { early.add(callee); grew = true }
     }
   }
@@ -170,6 +181,13 @@ const functionDdl = (f) => {
   const lines = [f.definition.replace(/^CREATE OR REPLACE FUNCTION /, 'create function ').replace(/\s*$/, ';')]
   if (f.comment) lines.push(comment('function', signature(f), f.comment))
   return lines.join('\n')
+}
+
+const viewDdl = (v) => {
+  const options = v.options ? ` with (${v.options.map((o) => o.replace('=', ' = ')).join(', ')})` : ''
+  return [`create view ${qualified(v)}${options} as\n${v.definition.replace(/;?\s*$/, ';')}`,
+    ...(v.comment ? [comment('view', qualified(v), v.comment)] : []),
+    ...v.columns.filter((c) => c.comment).map((c) => comment('column', `${qualified(v)}.${c.name}`, c.comment))].join('\n')
 }
 
 const policyDdl = (p) => {
@@ -201,9 +219,13 @@ export function renderBaseline(catalog, { revision, version, previousRevision, p
   const owner = catalog.owner
   const tables = catalog.relations.filter((r) => r.kind === 'r').sort((a, b) => byName(qualified(a), qualified(b)))
   const sequences = catalog.relations.filter((r) => r.kind === 'S').sort((a, b) => byName(qualified(a), qualified(b)))
+  const views = catalog.relations.filter((r) => r.kind === 'v').sort((a, b) => byName(qualified(a), qualified(b)))
+  // Tables and views share their privilege statements.
+  const granted = [...tables, ...views].sort((a, b) => byName(qualified(a), qualified(b)))
   const early = earlyFunctions(catalog.functions)
   const earlySet = new Set(early)
-  const later = ordered(catalog.functions.filter((f) => !earlySet.has(f)))
+  const objects = ordered([...catalog.functions.filter((f) => !earlySet.has(f)), ...views])
+  const later = objects.filter((o) => !isView(o))
   const notices = []
   for (const t of tables) for (const c of t.constraints) if (!c.validated) notices.push(`${qualified(t)}.${c.name} is NOT VALID in the source and is validated in ${revision} (an empty installation); name it in the equivalence policy`)
 
@@ -265,24 +287,27 @@ export function renderBaseline(catalog, { revision, version, previousRevision, p
     'API role so that nothing is callable until the security file has run.']),
   'begin;', '',
   `do $$\nbegin\n  if to_regprocedure('private.is_member()') is not null then\n    raise exception 'The baseline functions are already installed.';\n  end if;\nend\n$$;\n`,
-  bar('Functions'),
-  ...later.flatMap((f) => [functionDdl(f), '']),
+  bar(views.length ? 'Functions and views' : 'Functions'),
+  ...objects.flatMap((o) => [isView(o) ? viewDdl(o) : functionDdl(o), '']),
   bar('Triggers'),
   '-- After every function, because a trigger may call a function of another area.', '',
   ...(catalog.authTriggers.length ? ['-- On the platform tables auth.users and auth.identities (the application owns these triggers).',
     ...catalog.authTriggers.flatMap((t) => [`${t.definition};`, ...(t.comment ? [comment('trigger', `${t.name} on ${t.table}`, t.comment)] : [])]), ''] : []),
-  ...tables.flatMap((r) => r.triggers.flatMap((t) => [`${t.definition};`, ...(t.comment ? [comment('trigger', `${t.name} on ${qualified(r)}`, t.comment)] : [])])),
+  ...granted.flatMap((r) => r.triggers.flatMap((t) => [`${t.definition};`, ...(t.comment ? [comment('trigger', `${t.name} on ${qualified(r)}`, t.comment)] : [])])),
   '', bar('Fail closed until the security file'),
   '-- The functions above were created with the platform\'s default execute privileges (PUBLIC at least, the API roles on some platforms). Until the',
   '-- security file grants exactly what each function needs, none may be callable through the API, so every function of this file is revoked now',
   '-- (public ones by name, so a platform function in public is never touched). The security file repeats the revoke and grants. Nothing is granted here.',
   ...(later.some((f) => f.schema === 'public') ? [`revoke all on function ${list(later.filter((f) => f.schema === 'public').map((f) => `public.${f.name}(${f.arguments})`))}\n  from ${API_ROLES};`] : []),
-  `revoke all on all functions in schema private from ${API_ROLES};`, '', 'commit;', ''].join('\n')
+  `revoke all on all functions in schema private from ${API_ROLES};`,
+  ...(views.length ? ['-- A view runs with its owner\'s rights unless it says otherwise, so no API role may reach one until the security file grants it.',
+    `revoke all on table ${list(views.map(qualified))}\n  from ${API_ROLES};`] : []),
+  '', 'commit;', ''].join('\n')
 
   // ---- file 3: security -----------------------------------------------------------------------------------------------------
   const tableGrant = new Map()
-  for (const r of tables) for (const [grantee, privileges] of grantsOf(r.acl, owner)) { const key = `${grantee}|${privileges.join(',')}`; tableGrant.set(key, [...(tableGrant.get(key) ?? []), qualified(r)]) }
-  const columnGrants = tables.flatMap((r) => {
+  for (const r of granted) for (const [grantee, privileges] of grantsOf(r.acl, owner)) { const key = `${grantee}|${privileges.join(',')}`; tableGrant.set(key, [...(tableGrant.get(key) ?? []), qualified(r)]) }
+  const columnGrants = granted.flatMap((r) => {
     const byGrantee = new Map()
     for (const c of r.columns) for (const [grantee, privileges] of grantsOf(c.acl, owner)) for (const p of privileges) {
       const m = byGrantee.get(grantee) ?? new Map(); m.set(p, [...(m.get(p) ?? []), c.name]); byGrantee.set(grantee, m)
@@ -303,7 +328,7 @@ export function renderBaseline(catalog, { revision, version, previousRevision, p
   bar('Schema access'),
   ...schemaGrants.map(([grantee, privileges]) => `grant ${privileges.join(', ')} on schema private to ${grantee};`), '',
   bar('Table, column and sequence privileges'),
-  `revoke all on table ${list(tables.map(qualified))}\n  from ${API_ROLES};`,
+  `revoke all on table ${list(granted.map(qualified))}\n  from ${API_ROLES};`,
   ...[...tableGrant].sort(([x], [y]) => byName(x, y)).map(([key, ts]) => { const [grantee, privileges] = key.split('|'); return `grant ${privileges.split(',').join(', ')} on table ${list(ts)}\n  to ${grantee};` }),
   ...columnGrants,
   ...(sequences.length ? [`revoke all on sequence ${list(sequences.map(qualified))}\n  from ${API_ROLES};`] : []),
