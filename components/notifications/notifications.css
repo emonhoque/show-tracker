@@ -25,8 +25,11 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-card, 14px);
 }
-/* Unread is the louder state: a strong edge and the primary marker. Read rows recede; text always says which it is. */
-.notification-item[data-read="false"] { border-inline-start: 4px solid var(--primary); padding-inline-start: 11px; }
+/* Unread is the louder state: a primary-tinted surface and border, and the primary marker. Read rows recede; text always says which it is. */
+.notification-item[data-read="false"] {
+  background: color-mix(in srgb, var(--primary) 7%, var(--card));
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+}
 .notification-item[data-dismissed="true"] { opacity: 0.8; }
 .notification-marker { display: grid; place-items: center; height: 1.5rem; color: var(--muted-foreground); }
 .notification-marker svg { width: 14px; height: 14px; }
