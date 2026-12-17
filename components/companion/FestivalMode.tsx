@@ -283,7 +283,7 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
           <div className="companion-column">
             <section className="show-detail-section" aria-labelledby="festival-plan-title">
               <h2 id="festival-plan-title" className="mb-3 text-base font-bold">{isPast ? 'Were you there?' : 'Your day'}</h2>
-              <CompanionPlan key={show.id} show={show} isPast={isPast} onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)} />
+              <CompanionPlan key={show.id} show={show} isPast={isPast} onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)} onGuests={(guests) => updates.updateGuests(show.id, guests)} />
             </section>
 
             <section className="show-detail-section" aria-labelledby="festival-details-title">

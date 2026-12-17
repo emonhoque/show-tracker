@@ -524,3 +524,6 @@
 .show-guests-count { min-width: 4.5rem; text-align: center; font-weight: 700; color: var(--foreground); font-variant-numeric: tabular-nums; }
 .member-guests { flex: none; font-size: 0.75rem; font-weight: 700; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .show-attendance-guests { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+
+/* "Bringing any guests?" (FT-0315): the ticket question's box, with the stepper and the checkmark on one row. */
+.show-guest-question .show-ticket-question-actions { align-items: center; }

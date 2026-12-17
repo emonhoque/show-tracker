@@ -13,9 +13,10 @@ import { ShowActions, ShowActionsMenu } from '@/components/ShowActions'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { isCompactCardSurfaceClick } from '@/lib/compact-show-card'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
+import { GuestQuestion } from '@/components/GuestQuestion'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
-import { ShowGuests, type GuestControl } from '@/components/ShowGuests'
+import { ShowGuests } from '@/components/ShowGuests'
 import type { MyTicket } from '@/lib/tickets'
 import { seriesPath } from '@/lib/show-share'
 import { venuePath } from '@/lib/entities'
@@ -48,16 +49,16 @@ interface ShowCardProps {
   onRemoveFromSeries?: (show: Show) => void
   /** Called after the member saves Artists Seen for this show. */
   onArtistsSeenSaved?: () => void
-  /** The member's own guest count control (FT-0315), offered on the show page while the member is Going and the count can change. */
-  guests?: GuestControl
+  /** Called with the member's saved guest count (FT-0315, 0 for none). Without it the card offers no guest question or control. */
+  onGuestsUpdate?: (guests: number) => void | Promise<void>
 }
 
-export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, guests }: ShowCardProps) {
+export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelete, onRSVPUpdate, onDuplicate, onAddMerch, onTicketUpdate, compact, detailHref, headingLevel = 'h2', hideSeries = false, billing = null, attendanceSummary = false, onRemoveFromSeries, onArtistsSeenSaved, onGuestsUpdate }: ShowCardProps) {
   const {
-    loading, userStatus, ticket, showQuestion, communityRef,
+    loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLink, handleDuplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
-  } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onDuplicate })
+  } = useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate })
   const [isHighlighted, setIsHighlighted] = useState(false)
   // An opened Compact card is still open after Back, on pages that remember their state.
   const [inlineExpanded, setInlineExpanded] = useRemembered(`card:${show.id}`, false)
@@ -182,10 +183,12 @@ export function ShowCard({ show, isPast, rsvps, isAdmin = false, onEdit, onDelet
             {!isPast && (
               <div className="show-ticket" aria-live="polite">
                 {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
+                {showGuestQuestion && <GuestQuestion onAnswer={answerGuestQuestion} onSave={saveGuestQuestion} />}
                 {!collapsed && !showQuestion && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
               </div>
             )}
-            {guests && !collapsed && userStatus === 'going' && <ShowGuests title={show.title} {...guests} />}
+            {/* A saved count is shown (and editable) on every card; the quiet "Bringing guests?" offer only on the show's own page, which has no link to itself. */}
+            {guests && userStatus === 'going' && !showGuestQuestion && (guests.count > 0 || (!collapsed && !detailHref)) && <ShowGuests title={show.title} {...guests} />}
           </ShowRsvp>
         </div>
 

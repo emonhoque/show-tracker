@@ -2155,7 +2155,8 @@ await clearMail()
 await signup(slowEmail, slowPass, slowTok)
 const slowLink = (await mailLink(slowEmail)).link
 const epochHeld = session(`begin; select * from private.badge_input_epoch for update; select pg_sleep(9); commit;`)
-await pause(900)
+// Wait until the lock is observed held (the holder is inside pg_sleep) instead of guessing how long the connection takes to start.
+for (let n = 0; n < 100 && psql(`select count(*) from pg_stat_activity where wait_event = 'PgSleep' and query like '%badge_input_epoch%'`) === '0'; n += 1) await pause(100)
 const slowStarted = Date.now()
 await follow(slowLink)
 const slowTook = Date.now() - slowStarted

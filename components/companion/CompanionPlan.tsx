@@ -3,6 +3,8 @@
 import { ExternalLink, Map as MapIcon, Navigation } from 'lucide-react'
 import { ShowRsvp } from '@/components/ShowRsvp'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
+import { GuestQuestion } from '@/components/GuestQuestion'
+import { ShowGuests } from '@/components/ShowGuests'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
 import { Button } from '@/components/ui/button'
@@ -17,18 +19,20 @@ import type { Show } from '@/lib/types'
  * ticket line and ticket editor as the show card (lib/hooks/use-show-interactions.ts), plus the ticket button. Once the show
  * has started the RSVP control is the existing "I went" toggle: confirming attendance is the RSVP, nothing new (DEC-117).
  */
-export function CompanionPlan({ show, isPast, onRsvp, onTicket }: {
+export function CompanionPlan({ show, isPast, onRsvp, onTicket, onGuests }: {
   show: Show
   /** Whether the show has started, on the page's own minute clock, so the heading and the control always agree. */
   isPast: boolean
   onRsvp: (status: NonNullable<Show['myStatus']> | null) => void | Promise<void>
   onTicket: (ticket: MyTicket) => void | Promise<void>
+  /** Called with the member's saved guest count (FT-0315) so the page keeps it. */
+  onGuests: (guests: number) => void | Promise<void>
 }) {
   const mobile = useIsMobileDevice()
   const {
-    loading, userStatus, ticket, showQuestion, communityRef, handleRSVP, answerTicketQuestion,
+    loading, userStatus, ticket, showQuestion, guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion, communityRef, handleRSVP, answerTicketQuestion,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,
-  } = useShowInteractions({ show, isPast, onRSVPUpdate: onRsvp, onTicketUpdate: onTicket })
+  } = useShowInteractions({ show, isPast, onRSVPUpdate: onRsvp, onTicketUpdate: onTicket, onGuestsUpdate: onGuests })
   const action = userStatus && userStatus !== 'not_going' ? ticketAction(show, ticket, { mobile }) : null
 
   return (
@@ -37,9 +41,11 @@ export function CompanionPlan({ show, isPast, onRsvp, onTicket }: {
         {!isPast && (
           <div className="show-ticket" aria-live="polite">
             {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
+            {showGuestQuestion && <GuestQuestion onAnswer={answerGuestQuestion} onSave={saveGuestQuestion} />}
             {!showQuestion && <TicketStatusLine show={show} ticket={ticket} onEdit={() => openTicketEditor('line')} />}
           </div>
         )}
+        {guests && userStatus === 'going' && !showGuestQuestion && <ShowGuests title={show.title} {...guests} />}
       </ShowRsvp>
       {(action || (!isPast && userStatus && userStatus !== 'not_going' && !ticket.status)) && (
         <div className="flex flex-wrap gap-2">

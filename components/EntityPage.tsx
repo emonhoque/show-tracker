@@ -270,6 +270,7 @@ export function EntityShowSections({
       }}
       onArtistsSeenSaved={onPersonalChange}
       onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
+      onGuestsUpdate={(guests) => updates.updateGuests(show.id, guests)}
       onDuplicate={(duplicate) => {
         showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
         router.push(showPath(duplicate))
