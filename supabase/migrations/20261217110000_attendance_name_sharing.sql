@@ -30,7 +30,7 @@ begin;
 alter table public.member_preferences
   add column share_attendance_names boolean not null default true;
 comment on column public.member_preferences.share_attendance_names is
-  'Whether the member''s name may be shown outside the application as going to, or having been at, a show (show images, Discord reminders). True unless the member opts out. Enforced by public.show_attendee_names().';
+  'Whether the member''s name may be shown outside the application as going to, or having been at, a show (show images, Discord reminders). True unless the member opts out. Enforced by public.show_attendance_public_summary.';
 
 grant insert (share_attendance_names), update (share_attendance_names)
   on table public.member_preferences to authenticated;
