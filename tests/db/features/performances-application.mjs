@@ -160,7 +160,7 @@ export async function performanceApplicationChecks(db, ok) {
     await drain()
     assert.deepEqual(prompts.map((p) => [p.festival, p.shows.map((s) => s.id)]), [[true, [show(3), show(4)]], [false, [show(5)]]],
       'the festival edition (Alex went to two of its three days) and last night\'s show; the March show is too old and the 2030 one has not happened')
-    assert.deepEqual(prompts[0].dedupeKey, `attendance-review:${ALEX}:${show(3)}`)
+    assert.deepEqual(prompts[0].dedupeKey, `attendance-review:${ALEX}:${show(2)}`, 'keyed on the edition\'s first day, which Alex did not attend')
     const before = JSON.stringify(await q("select user_id, show_id, status from rsvps where user_id = $1 order by show_id", [ALEX]))
     const attendanceBefore = JSON.stringify(await q('select * from show_attendance_selections order by show_id'))
 
