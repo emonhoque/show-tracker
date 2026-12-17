@@ -1,0 +1,101 @@
+import type { ChannelChoice, NotificationSettings } from '@/lib/notifications/preferences'
+import type { NotificationCategory } from '@/lib/notifications/categories'
+import type { ShowSnapshot } from '@/lib/notifications/templates'
+
+/*
+ * What the engine needs from storage, and nothing else. The engine, the consumers and the job are written against this
+ * interface; `supabase-store.server.ts` implements it over the service-role client and the tests implement it in memory.
+ * Every method is one bounded query or one database function, so a run's cost is easy to see.
+ */
+
+export interface MemberChoices {
+  choices: Record<NotificationCategory, ChannelChoice>
+  settings: NotificationSettings
+}
+
+/** A row to create. `dedupKey` is unique per member: an existing one makes the insert a no-op. */
+export interface NewNotification {
+  user_id: string
+  category: string
+  kind: string
+  title: string
+  body: string | null
+  url: string
+  reason: string
+  topic: string | null
+  dedup_key: string
+  in_app: boolean
+  urgent: boolean
+  visible_at: string
+  /** Set only for a notification whose push the producer of the row delivers itself (the member's own test). */
+  planned_at?: string | null
+}
+
+export interface StoredNotification extends NewNotification {
+  id: string
+  read_at: string | null
+  dismissed_at: string | null
+}
+
+export interface NewDelivery {
+  notification_id: string
+  user_id: string
+  subscription_id: string
+  scheduled_for: string
+}
+
+export interface ClaimedDelivery {
+  delivery_id: string
+  attempts: number
+  user_id: string
+  notification: { id: string; category: string; kind: string; title: string; body: string | null; url: string; dedup_key: string; urgent: boolean }
+  subscription: { id: string; endpoint: string; p256dh: string; auth: string }
+  lock_screen_details: boolean
+}
+
+export type DeliveryOutcome = 'sent' | 'retry' | 'gone' | 'failed'
+
+export interface DueEvent {
+  id: number
+  kind: string
+  subject_id: string | null
+  actor_id: string | null
+  payload: Record<string, unknown>
+  created_at: string
+}
+
+export interface ReminderCandidate {
+  show: ShowSnapshot & { id: string }
+  user_id: string
+  rsvp_updated_at: string | null
+}
+
+export interface NotificationStore {
+  /** Choices and settings of each member (defaults filled in). Members not active are absent. */
+  members(userIds: readonly string[]): Promise<Map<string, MemberChoices>>
+  /** Creates the rows; a (member, dedup key) that exists is skipped. Returns how many were created. */
+  insertNotifications(rows: readonly NewNotification[]): Promise<number>
+  /** Withdraws not-yet-visible notifications of a topic and kinds. Returns how many. */
+  withdrawScheduled(topic: string, kinds: readonly string[], now: Date): Promise<number>
+  /** Visible, uncancelled notifications whose push has not been planned yet. */
+  unplanned(now: Date, limit: number): Promise<StoredNotification[]>
+  /** The registered push devices (ids) of each member. */
+  devices(userIds: readonly string[]): Promise<Map<string, string[]>>
+  /** Records the planned deliveries and marks the notifications planned, in that order. */
+  planned(deliveries: readonly NewDelivery[], notificationIds: readonly string[], now: Date): Promise<number>
+  /** One member's own devices with their keys, for the test notification the member sent themselves. */
+  ownDevices(userId: string): Promise<Array<{ id: string; endpoint: string; p256dh: string; auth: string }>>
+  removeDevices(ids: readonly string[]): Promise<void>
+  claimDeliveries(limit: number): Promise<ClaimedDelivery[]>
+  completeDelivery(id: string, outcome: DeliveryOutcome, code?: string, retryAfterSeconds?: number): Promise<void>
+  readEvents(limit: number): Promise<DueEvent[]>
+  completeEvents(ids: readonly number[]): Promise<void>
+  /** The current start, venue and city of shows, by id. A deleted show is absent. */
+  shows(ids: readonly string[]): Promise<Map<string, ShowSnapshot>>
+  /** Active members who answered Going or Maybe. */
+  showAudience(showId: string): Promise<Array<{ user_id: string; status: 'going' | 'maybe' }>>
+  reminderCandidates(from: Date, to: Date): Promise<ReminderCandidate[]>
+  startRun(job: string, leaseSeconds: number): Promise<string | null>
+  finishRun(id: string, status: 'succeeded' | 'failed' | 'skipped', summary: Record<string, number | string>, errorCode?: string): Promise<void>
+  maintenance(): Promise<Record<string, number>>
+}
