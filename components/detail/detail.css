@@ -183,6 +183,7 @@
 }
 .platform-action[data-platform="spotify"] { --platform-tone: var(--palette-success); }
 .platform-action[data-platform="apple-music"] { --platform-tone: var(--palette-danger); }
+.platform-action[data-platform="soundcloud"] { --platform-tone: var(--palette-warning); }
 @media (max-width: 359.98px) {
   .platform-action { width: var(--action-control-size); padding-inline: 0; }
   .platform-action-label { display: none; }

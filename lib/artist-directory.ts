@@ -13,6 +13,8 @@ export interface DirectoryArtist {
   /** MAINT-20: the optional Apple Music profile, independent of Spotify. */
   apple_music_artist_id: string | null
   apple_music_url: string | null
+  /** FT-0124: the optional SoundCloud profile link. */
+  soundcloud_url: string | null
   image_url: string | null
   is_active: boolean | null
   created_at: string | null
