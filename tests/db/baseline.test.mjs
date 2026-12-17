@@ -51,6 +51,7 @@ import { memberDirectoryChecks } from './features/member-directory-database.mjs'
 import { accountChecklistChecks } from './features/account-checklist-database.mjs'
 import { showGuestChecks } from './features/show-guests-database.mjs'
 import { performanceChecks } from './features/performances-database.mjs'
+import { performanceApplicationChecks } from './features/performances-application.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -2761,6 +2762,7 @@ const performances = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } 
 await performances.exec(STUBS)
 for (const file of files) await performances.exec(readFileSync(join(dir, file), 'utf8'))
 await performanceChecks(performances, ok)
+await performanceApplicationChecks(performances, ok)
 await performances.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)

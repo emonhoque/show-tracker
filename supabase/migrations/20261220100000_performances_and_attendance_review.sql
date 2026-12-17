@@ -30,6 +30,14 @@
 --
 -- 4. private.audit_rules() gains the two columns as excluded (the audit log's lineup snapshot does not carry them), because
 --    every column of an audited table needs exactly one rule.
+-- 5. public.attendance_overrides (the one reader of other members' artist selections, baseline logic, MIG-035) now reports the
+--    entries a member selected as they were selected instead of spreading a selection over every billing of the same artist,
+--    and reports a selection whenever it leaves out any entry (before: whenever it left out an ARTIST). That is what lets a
+--    set-by-set selection count: ticking only the Detox set no longer also counts the same artist's main set. The artist view
+--    is unchanged because the application re-expands a selection per artist (lib/artist-attendance.ts entriesSeen), and every
+--    stored selection made before this migration already lists all of an artist's entries together (the sheet always toggled
+--    an artist as a whole), so no historical record is reinterpreted. Signature, SECURITY DEFINER, search_path and grants are
+--    unchanged (CREATE OR REPLACE keeps them).
 --
 -- Not changed: the badge evaluator, save_attendance_selection and every badge rule. Badges stay insert-only (DR-203); a
 -- member's own selection save still shows and asks consent for any badge it would remove, exactly as before.
@@ -359,6 +367,47 @@ comment on function public.save_attendance_review(p_show_id uuid, p_status text)
   'Members: records the caller''s answer to the post-show review of one past Going show (FT-0074). Prompt suppression only. SECURITY INVOKER: grants and RLS apply.';
 revoke all on function public.save_attendance_review(p_show_id uuid, p_status text) from public, anon, authenticated, service_role;
 grant execute on function public.save_attendance_review(p_show_id uuid, p_status text) to authenticated;
+
+-- 5. Selections by set -----------------------------------------------------------------------------------------------------
+
+create or replace function public.attendance_overrides(p_show_ids uuid[])
+returns table (show_id uuid, user_id uuid, entry_ids uuid[])
+language sql stable security definer set search_path = ''
+as $$
+  with chosen as (
+    select s.show_id, s.user_id
+      from public.show_attendance_selections s
+      join public.shows sh on sh.id = s.show_id and sh.date_time < now()
+     where (select private.is_member()) and s.show_id = any (p_show_ids)
+       and exists (select 1 from public.rsvps r
+                    where r.show_id = s.show_id and r.user_id = s.user_id and r.status = 'going')
+  ), billed as (
+    select l.show_id, l.id as entry_id
+      from public.show_lineup l
+     where l.show_id in (select c.show_id from chosen c)
+       and private.lineup_artist_key(l.artist_id, l.billed_name) is not null
+  ), picked as (
+    select c.show_id, c.user_id, a.entry_id
+      from chosen c
+      join public.show_attendance_entries a on a.show_id = c.show_id and a.user_id = c.user_id
+      join billed b on b.show_id = a.show_id and b.entry_id = a.entry_id
+  ), totals as (
+    select b.show_id, count(*) as entries from billed b group by b.show_id
+  ), picked_totals as (
+    select x.show_id, x.user_id, count(*) as entries from picked x group by x.show_id, x.user_id
+  ), partial as (
+    select c.show_id, c.user_id
+      from chosen c
+      join totals t on t.show_id = c.show_id
+      left join picked_totals n on n.show_id = c.show_id and n.user_id = c.user_id
+     where coalesce(n.entries, 0) < t.entries
+  )
+  select p.show_id, p.user_id,
+         coalesce(array_agg(x.entry_id order by x.entry_id) filter (where x.entry_id is not null), '{}'::uuid[])
+    from partial p
+    left join picked x on x.show_id = p.show_id and x.user_id = p.user_id
+   group by p.show_id, p.user_id
+$$;
 
 do $guard$
 declare

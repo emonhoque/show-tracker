@@ -45,7 +45,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (!result.ok) {
       return NextResponse.json({ error: result.error, reason: result.reason, badges: result.badges, confirmation: result.confirmation }, { status: result.status, ...noStore })
     }
-    return NextResponse.json({ stateVersion: result.stateVersion, review: result.review }, noStore)
+    // `review` is present only when the request asked for one, so a plain save answers exactly as it always has.
+    return NextResponse.json(result.review ? { stateVersion: result.stateVersion, review: result.review } : { stateVersion: result.stateVersion }, noStore)
   } catch (error) {
     logStatisticsError('attendance save', error)
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
