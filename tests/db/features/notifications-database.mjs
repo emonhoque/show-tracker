@@ -12,6 +12,10 @@ const ADA = 'f2260000-0000-4000-8000-0000000000ad' // administrator
 const BEN = 'f2260000-0000-4000-8000-000000000001'
 const CAL = 'f2260000-0000-4000-8000-000000000002'
 const OUTSIDER = 'f2260000-0000-4000-8000-0000000000ff' // an Auth account with no profile
+const KEPT = 'f2260000-0000-4000-8000-0000000000c1' // lifecycle: the kept account of a consolidation
+const DUP = 'f2260000-0000-4000-8000-0000000000c2' // its retired duplicate
+const FROZEN = 'f2260000-0000-4000-8000-0000000000c3'
+const GONE = 'f2260000-0000-4000-8000-0000000000c4' // a member who is removed
 const SHOW = 'f2261000-0000-4000-8000-000000000001'
 const PAST_SHOW = 'f2261000-0000-4000-8000-000000000002'
 const PEOPLE = [{ id: ADA, email: 'ft226-0@example.test', name: 'Ada Admin' }, { id: BEN, email: 'ft226-1@example.test', name: 'Ben Member' }, { id: CAL, email: 'ft226-2@example.test', name: 'Cal Member' }]
@@ -308,6 +312,81 @@ export async function notificationChecks(db, ok) {
     const closed = await failure(() => member(BEN, () => q('select * from public.notification_show_audience($1)', [SHOW])))
     return (audience.length === 2 && active.length === 2 && !active.includes(OUTSIDER) && candidates.length === 1 && candidates[0].user_id === BEN && closed && code(closed) === '42501' && wide === null)
       || JSON.stringify([audience.length, active, candidates, code(closed), wide && wide.message])
+  })
+
+  // -- Account lifecycle: consolidation, freezing, removal -----------------------------------------------------------------------
+  // What the hosted auth schema has and the stubs lack (consolidation signs the duplicate out).
+  await db.exec(`alter table auth.users add column if not exists banned_until timestamptz;
+    create table if not exists auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users (id) on delete cascade,
+      created_at timestamptz default now(), updated_at timestamptz default now(), refreshed_at timestamp);`)
+  await seedMembers(db, [{ id: KEPT, email: 'ft226-kept@example.test', name: 'Kay Kept' }, { id: DUP, email: 'ft226-dup@example.test', name: 'Dee Duplicate' },
+    { id: FROZEN, email: 'ft226-frozen@example.test', name: 'Fay Frozen' }, { id: GONE, email: 'ft226-gone@example.test', name: 'Gus Gone' }], [])
+  await db.query(`update auth.users set email_confirmed_at = now() where id in ($1, $2)`, [KEPT, DUP])
+  for (const [user, username] of [[KEPT, 'kept_name'], [DUP, 'dup_name'], [GONE, 'gone_name']]) await member(user, () => one('select public.set_my_username($1)', [username]))
+  const device = (user, endpoint) => member(user, () => one('select public.register_push_subscription($1, $2, $3, $4) id', [endpoint, KEYS.p256dh, KEYS.auth, 'Fixture device'])).then((r) => r.id)
+  const choose = (user, push) => member(user, () => one(`select public.save_my_notification_settings($1::jsonb, $2::jsonb)`, [JSON.stringify([{ category: 'show_changes', in_app: true, push }]),
+    JSON.stringify({ quiet_enabled: false, quiet_start: '22:00', quiet_end: '08:00', timezone: 'America/New_York', reminder_lead: 'evening_before', lock_screen_details: push })]))
+  const dueDelivery = async (user, key, subscription) => {
+    const n = await post(user, key, { visibleAt: new Date(Date.now() - 60_000).toISOString() })
+    await db.query(`insert into public.notification_deliveries (notification_id, user_id, subscription_id, scheduled_for) values ($1, $2, $3, now() - interval '1 minute')`, [n.id, user, subscription])
+    return n.id
+  }
+  const kDevice = await device(KEPT, 'https://fcm.googleapis.com/fcm/send/synthetic-kept')
+  const dDevice = await device(DUP, 'https://fcm.googleapis.com/fcm/send/synthetic-duplicate')
+  await choose(KEPT, true); await choose(DUP, false)
+  const keptDelivery = await dueDelivery(KEPT, 'k-kept-due', kDevice)
+  const dupDelivery = await dueDelivery(DUP, 'k-dup-due', dDevice)
+  const dupHistory = await post(DUP, 'k-dup-history')
+  const dupReminder = await post(DUP, 'k-dup-reminder', { visibleAt: new Date(Date.now() + 86_400_000).toISOString(), topic: `reminder:${SHOW}` })
+  await step('consolidating retires the duplicate\'s devices, choices and waiting reminders, keeps the kept account\'s own, and moves nothing to it', async () => {
+    // Consolidation requires the duplicate to be frozen first.
+    await db.query(`update auth.users set banned_until = now() + interval '1000 days' where id = $1`, [DUP])
+    const preview = (await one('select private.preview_consolidation($1, $2, false, false) r', [KEPT, DUP])).r
+
+    await db.query('select private.consolidate_accounts($1, $2, $3, $4, $5, $6, false, false)', [KEPT, DUP, ADA, 'signed_in_to_both', preview.digest, preview.confirm_with])
+    const after = await one(`select
+      (select count(*) from public.push_subscriptions where user_id = $1)::int dup_devices, (select count(*) from public.push_subscriptions where user_id = $2)::int kept_devices,
+      (select count(*) from public.notification_preferences where user_id = $1)::int dup_prefs, (select count(*) from public.notification_settings where user_id = $1)::int dup_settings,
+      (select count(*) from public.notification_preferences where user_id = $2)::int kept_prefs, (select count(*) from public.notification_settings where user_id = $2)::int kept_settings,
+      (select status from public.notification_deliveries where id = (select id from public.notification_deliveries where notification_id = $3)) dup_delivery,
+      (select cancelled_at is not null from public.notifications where id = $4) reminder_withdrawn,
+      (select cancelled_at is null from public.notifications where id = $5) history_kept,
+      (select count(*) from public.notifications where user_id = $2 and dedup_key like 'k-dup%')::int moved_to_kept`, [DUP, KEPT, dupDelivery, dupReminder.id, dupHistory.id])
+    return (after.dup_devices === 0 && after.kept_devices === 1 && after.dup_prefs === 0 && after.dup_settings === 0 && after.kept_prefs === 1 && after.kept_settings === 1 &&
+      after.dup_delivery === 'cancelled' && after.reminder_withdrawn === true && after.history_kept === true && after.moved_to_kept === 0) || JSON.stringify(after)
+  })
+  await step('a frozen or consolidated account is never sent a push planned for it earlier; an active member\'s due delivery is still leased', async () => {
+    const fDevice = await device(FROZEN, 'https://fcm.googleapis.com/fcm/send/synthetic-frozen')
+    const frozenDelivery = await dueDelivery(FROZEN, 'k-frozen-due', fDevice)
+    await db.query(`update auth.users set banned_until = now() + interval '30 days' where id = $1`, [FROZEN])
+    const claimed = await server(() => one('select public.claim_notification_deliveries(25, 90) c')).then((r) => r.c)
+    const ids = claimed.map((c) => c.user_id)
+    const frozen = await one('select status from public.notification_deliveries where notification_id = $1', [frozenDelivery])
+    const kept = await one('select status, attempts from public.notification_deliveries where notification_id = $1', [keptDelivery])
+    await db.query(`update auth.users set banned_until = null where id = $1`, [FROZEN])
+    return (ids.includes(KEPT) && !ids.includes(FROZEN) && !ids.includes(DUP) && frozen.status === 'cancelled' && kept.status === 'sending' && kept.attempts === 1) || JSON.stringify([ids, frozen, kept])
+  })
+  await step('a push held for later is dropped if the member turns push off for its category before it is due', async () => {
+    const lateDevice = await device(KEPT, 'https://fcm.googleapis.com/fcm/send/synthetic-kept-second')
+    const note = await post(KEPT, 'k-kept-held', { visibleAt: new Date(Date.now() - 60_000).toISOString() })
+    await db.query(`insert into public.notification_deliveries (notification_id, user_id, subscription_id, scheduled_for) values ($1, $2, $3, now() + interval '1 hour')`, [note.id, KEPT, lateDevice])
+    await choose(KEPT, false)
+    await db.query(`update public.notification_deliveries set scheduled_for = now() - interval '1 minute' where notification_id = $1`, [note.id])
+    await server(() => one('select public.claim_notification_deliveries(25, 90) c'))
+    const row = await one('select status from public.notification_deliveries where notification_id = $1', [note.id])
+    await choose(KEPT, true)
+    return row.status === 'cancelled' || JSON.stringify(row)
+  })
+  await step('removing a member deletes their notifications, choices, devices and deliveries with the profile', async () => {
+    const gDevice = await device(GONE, 'https://fcm.googleapis.com/fcm/send/synthetic-gone')
+    await choose(GONE, true)
+    await dueDelivery(GONE, 'k-gone-due', gDevice)
+    const plan = (await member(ADA, () => one('select public.admin_member_removal_preview($1) r', [GONE]))).r
+    await member(ADA, () => q('select public.admin_remove_member($1, $2, $3)', [GONE, plan.confirm_with, plan.digest]))
+    const left = await one(`select (select count(*) from public.notifications where user_id = $1)::int n, (select count(*) from public.push_subscriptions where user_id = $1)::int d,
+      (select count(*) from public.notification_deliveries where user_id = $1)::int l, (select count(*) from public.notification_preferences where user_id = $1)::int p,
+      (select count(*) from public.notification_settings where user_id = $1)::int s`, [GONE])
+    return Object.values(left).every((n) => n === 0) || JSON.stringify(left)
   })
 
   // -- Administrator summary --------------------------------------------------------------------------------------------
