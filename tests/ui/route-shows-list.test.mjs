@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { act } from 'react'
-import { root, json, pending, mount, failure, page, alertText, none, selectTab, SERIES_A, listShow, cards, shows, upcomingFixture } from '../helpers/ui/route-harness.mjs'
+import { root, json, pending, mount, failure, page, alertText, none, selectTab, selectedTab, SERIES_A, listShow, cards, shows, upcomingFixture } from '../helpers/ui/route-harness.mjs'
 
 // --- MAINT-03: device-local Detailed/Compact (DEC-106) ---------------------------------------------------------
 
@@ -355,6 +355,7 @@ test('Shows: returning with Back puts the tab, search, filters, sorts, open grou
   const saved = {
     tab: 'past', upcomingSearch: 'night', pastSearch: 'old', myRsvp: 'going', upcomingSort: 'latest', pastSort: 'soonest',
     status: ['going', 'maybe'], people: ['10000000-0000-4000-8000-0000000000aa'], expanded: ['past:' + SERIES_A.id], pastPages: 2, cards: {}, scrollY: 0,
+    ticket: 'secured',
   }
   t.mock.method(performance, 'getEntriesByType', () => [{ type: 'back_forward' }])
   const pastRequests = []
@@ -374,6 +375,19 @@ test('Shows: returning with Back puts the tab, search, filters, sorts, open grou
     assert.match(pastRequests[0], /page=1&limit=40&sort=soonest/, 'two pages of 20 come back in one request')
     await act(async () => { view.window.dispatchEvent(new view.window.Event('pagehide')) })
     assert.deepEqual(JSON.parse(view.window.sessionStorage.getItem(RETURN_KEY)), { ...saved, pastPages: 2 }, 'leaving saves what was restored')
+  })
+  // A value saved before the ticket filter existed restores with no ticket filter, and is saved again with one.
+  const beforeTicketFilter = { ...saved }
+  delete beforeTicketFilter.ticket
+  await mount(t, seeded(beforeTicketFilter), routes, async (view) => {
+    assert.equal(selectedTab(view), 'Past')
+    await act(async () => { view.window.dispatchEvent(new view.window.Event('pagehide')) })
+    assert.deepEqual(JSON.parse(view.window.sessionStorage.getItem(RETURN_KEY)), { ...saved, ticket: 'all', pastPages: 2 })
+  })
+  // An unknown value in storage never filters anything.
+  await mount(t, seeded({ ...saved, ticket: 'bogus' }), routes, async (view) => {
+    await act(async () => { view.window.dispatchEvent(new view.window.Event('pagehide')) })
+    assert.equal(JSON.parse(view.window.sessionStorage.getItem(RETURN_KEY)).ticket, 'all')
   })
   // A new visit, or a reload that is not a return, starts afresh and drops what was saved.
   t.mock.restoreAll()
@@ -412,7 +426,7 @@ test('Shows: the group RSVP filters, your own RSVP filter and Clear work togethe
     assert.equal(chip(view, 'Clear group filters'), undefined)
     await pick(view, 'Filter by your RSVP', 'going')
     assert.deepEqual(cards(view), ['Bob Night'])
-    assert.match(view.text(), /1 upcoming show\b/)
+    assert.match(view.text(), /1 upcoming show/)
     await pick(view, 'Filter by your RSVP', 'none')
     assert.deepEqual(cards(view), ['Ann Night', 'Quiet Night'])
     await pick(view, 'Filter by your RSVP', 'maybe')
@@ -446,5 +460,170 @@ test('Shows: past shows load a page at a time without repeating a show, and the 
     assert.match(view.text(), /3 past shows/)
     assert.doesNotMatch(view.text(), /loaded/)
     assert.ok(![...view.container.querySelectorAll('button')].some((button) => button.textContent.trim() === 'Load more shows'))
+  })
+})
+
+test('Shows: returning with Back puts the Upcoming filters, the open series group and the scroll position back, and a plain visit does not', async (t) => {
+  const withPeople = (id, title, day, rsvps, extra = {}) => listShow(id, title, day, { rsvps: { going: [], maybe: [], not_going: [], ...rsvps }, ...extra })
+  const ann = person('10000000-0000-4000-8000-0000000000a1', 'Ann')
+  const upcoming = [
+    withPeople('10000000-0000-4000-8000-000000000e01', 'Ann Secured', '10', { going: [ann] }, { myStatus: 'going', myTicket: { status: 'secured' } }),
+    withPeople('10000000-0000-4000-8000-000000000e02', 'Ann Waiting', '11', { going: [ann] }, { myStatus: 'going', myTicket: { status: 'not_yet' } }),
+    withPeople('10000000-0000-4000-8000-000000000e03', 'Series Secured', '12', { going: [ann] }, { myStatus: 'going', myTicket: { status: 'secured' }, series_id: SERIES_A.id, series: SERIES_A }),
+    withPeople('10000000-0000-4000-8000-000000000e04', 'Series Secured Too', '13', { going: [ann] }, { myStatus: 'going', myTicket: { status: 'secured' }, series_id: SERIES_A.id, series: SERIES_A }),
+    withPeople('10000000-0000-4000-8000-000000000e05', 'Ann Unsure', '14', { going: [ann] }, { myStatus: 'maybe' }),
+  ]
+  const saved = {
+    tab: 'upcoming', upcomingSearch: 'secured', pastSearch: '', myRsvp: 'going', ticket: 'secured', upcomingSort: 'latest', pastSort: 'latest',
+    status: ['going'], people: [ann.userId], expanded: ['upcoming:' + SERIES_A.id], pastPages: 1, cards: {}, scrollY: 0,
+  }
+  const routes = { '/api/shows/upcoming': json(upcoming), '/api/shows/past': pastPage([], { total: 0, totalPages: 0 }) }
+  const seeded = async () => {
+    globalThis.sessionStorage.setItem(RETURN_KEY, JSON.stringify(saved))
+    return page('app/shows/page.tsx')()
+  }
+  t.mock.method(performance, 'getEntriesByType', () => [{ type: 'back_forward' }])
+  await mount(t, seeded, routes, async (view) => {
+    assert.equal(selectedTab(view), 'Upcoming')
+    assert.equal(field(view, 'Filter by your RSVP').value, 'going')
+    assert.equal(field(view, 'Filter by your ticket').value, 'secured', 'the ticket filter is put back')
+    assert.equal(chip(view, 'Going').getAttribute('aria-pressed'), 'true')
+    assert.equal(chip(view, 'Ann').getAttribute('aria-pressed'), 'true')
+    assert.equal(view.container.querySelector('input[type="search"]').value, 'secured')
+    // Latest first, then the series group (open) with its dates.
+    assert.deepEqual(cards(view), ['Series Secured Too', 'Series Secured', 'Ann Secured'])
+    assert.equal(view.container.querySelector('section.series-card button[aria-expanded]').getAttribute('aria-expanded'), 'true')
+    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.getAttribute('aria-label') === 'Filters, active filters'))
+    await act(async () => { view.window.dispatchEvent(new view.window.Event('pagehide')) })
+    const { cards: remembered, ...savedAgain } = JSON.parse(view.window.sessionStorage.getItem(RETURN_KEY))
+    const expected = { ...saved }
+    delete expected.cards
+    assert.deepEqual(savedAgain, expected, 'leaving saves what was restored')
+    assert.equal(typeof remembered, 'object')
+  })
+  t.mock.restoreAll()
+  await mount(t, seeded, routes, async (view) => {
+    assert.equal(field(view, 'Filter by your ticket').value, 'all', 'a plain visit starts with no ticket filter')
+    assert.deepEqual(cards(view), ['Ann Secured', 'Ann Waiting', 'Ann Unsure'], 'every show, with the series collapsed to its card')
+    assert.equal(view.container.querySelector('section.series-card button[aria-expanded]').getAttribute('aria-expanded'), 'false')
+    assert.equal(chip(view, 'Going').getAttribute('aria-pressed'), 'false')
+  })
+})
+
+// ---- FT-0061: the member's own ticket status, Upcoming only ----------------------------------------------------
+
+test('Shows: the ticket filter lists the existing ticket statuses and keeps the shows with that status of your own', async (t) => {
+  const ticketed = (id, title, day, status, extra = {}) => listShow(id, title, day, { myStatus: 'going', myTicket: status === undefined ? undefined : { status, providerOverride: null, accessMethod: null, questionResolved: false }, ...extra })
+  const upcoming = [
+    ticketed('10000000-0000-4000-8000-000000000b01', 'Secured Show', '10', 'secured'),
+    ticketed('10000000-0000-4000-8000-000000000b02', 'Waiting Show', '11', 'not_yet'),
+    ticketed('10000000-0000-4000-8000-000000000b03', 'Blank Show', '12', null),
+    ticketed('10000000-0000-4000-8000-000000000b04', 'No Record Show', '13', undefined, { myStatus: null }),
+  ]
+  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none) }, async (view) => {
+    const select = field(view, 'Filter by your ticket')
+    assert.ok(select, 'the filter is on the Upcoming list, beside the RSVP filter')
+    assert.deepEqual([...select.options].map((option) => [option.value, option.textContent]), [
+      ['all', 'All tickets'], ['secured', 'Ticket secured'], ['not_yet', 'Ticket not yet secured'], ['none', 'No ticket status'],
+    ])
+    assert.equal(select.value, 'all')
+    assert.equal(cards(view).length, 4)
+    await pick(view, 'Filter by your ticket', 'secured')
+    assert.deepEqual(cards(view), ['Secured Show'])
+    assert.match(view.text(), /1 upcoming show/)
+    await pick(view, 'Filter by your ticket', 'not_yet')
+    assert.deepEqual(cards(view), ['Waiting Show'])
+    await pick(view, 'Filter by your ticket', 'none')
+    assert.deepEqual(cards(view), ['Blank Show', 'No Record Show'], 'unspecified is a null status or no record at all')
+    await pick(view, 'Filter by your ticket', 'all')
+    assert.equal(cards(view).length, 4)
+  })
+})
+
+test('Shows: the ticket filter combines with search, your RSVP and the group filters, Clear group filters leaves it alone, and an empty result says so', async (t) => {
+  const ann = person('10000000-0000-4000-8000-0000000000a1', 'Ann')
+  const make = (id, title, day, status, myStatus, rsvps = {}) => listShow(id, title, day, {
+    myStatus, myTicket: { status, providerOverride: null, accessMethod: null, questionResolved: false },
+    rsvps: { going: [], maybe: [], not_going: [], ...rsvps },
+  })
+  const upcoming = [
+    make('10000000-0000-4000-8000-000000000c01', 'Alpha Night', '10', 'secured', 'going', { going: [ann] }),
+    make('10000000-0000-4000-8000-000000000c02', 'Beta Night', '11', 'secured', 'maybe', { maybe: [ann] }),
+    make('10000000-0000-4000-8000-000000000c03', 'Gamma Night', '12', 'not_yet', 'going', { going: [ann] }),
+    make('10000000-0000-4000-8000-000000000c04', 'Alpha Day', '13', 'secured', 'going'),
+  ]
+  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json(none) }, async (view) => {
+    await pick(view, 'Filter by your ticket', 'secured')
+    assert.deepEqual(cards(view), ['Alpha Night', 'Beta Night', 'Alpha Day'])
+    // Search.
+    const input = view.container.querySelector('input[type="search"]')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(view.window.HTMLInputElement.prototype, 'value').set.call(input, 'night')
+      input.dispatchEvent(new view.window.Event('input', { bubbles: true }))
+    })
+    assert.deepEqual(cards(view), ['Alpha Night', 'Beta Night'])
+    // Your own RSVP.
+    await pick(view, 'Filter by your RSVP', 'going')
+    assert.deepEqual(cards(view), ['Alpha Night'])
+    await pick(view, 'Filter by your RSVP', 'all')
+    // The group RSVP chips: someone is Going, and a ticket secured by you.
+    await press(view, chip(view, 'Going'))
+    assert.deepEqual(cards(view), ['Alpha Night'], 'Ann is Going on Alpha Night; Beta Night is only Maybe')
+    await press(view, chip(view, 'Ann'))
+    assert.deepEqual(cards(view), ['Alpha Night'])
+    // Clear group filters does not clear the ticket filter or the search.
+    await press(view, chip(view, 'Clear group filters'))
+    assert.deepEqual(cards(view), ['Alpha Night', 'Beta Night'])
+    assert.equal(field(view, 'Filter by your ticket').value, 'secured')
+    // Nothing matches: the same empty message as the other filters, and a way back.
+    await pick(view, 'Filter by your RSVP', 'maybe')
+    assert.deepEqual(cards(view), ['Beta Night'])
+    await pick(view, 'Filter by your ticket', 'not_yet')
+    assert.match(view.text(), /No upcoming shows match your search and filters\./)
+    assert.deepEqual(cards(view), [])
+    await pick(view, 'Filter by your ticket', 'all')
+    assert.deepEqual(cards(view), ['Beta Night'])
+  })
+})
+
+test('Shows: the ticket filter is for Upcoming only, so Past neither shows it nor applies it, and Upcoming keeps it', async (t) => {
+  const upcoming = [listShow('10000000-0000-4000-8000-000000000d01', 'Held Show', '10', { myStatus: 'going', myTicket: { status: 'secured' } })]
+  const pastShow = listShow('10000000-0000-4000-8000-000000000d02', 'Old Show', '09', { date_time: '2020-01-09T01:00:00Z' })
+  const routes = { '/api/shows/upcoming': json(upcoming), '/api/shows/past': json({ ...none, shows: [pastShow] }) }
+  await mount(t, page('app/shows/page.tsx'), routes, async (view) => {
+    await pick(view, 'Filter by your ticket', 'not_yet')
+    assert.deepEqual(cards(view), [])
+    await selectTab(view, 'Past')
+    assert.equal(field(view, 'Filter by your ticket'), null, 'no ticket control on Past')
+    assert.deepEqual(cards(view), ['Old Show'], 'the Upcoming ticket filter does not hide past shows')
+    assert.ok(!view.text().includes('No ticket status'))
+    assert.ok(![...view.container.querySelectorAll('button')].some((button) => button.getAttribute('aria-label') === 'Filters, active filters'), 'the Filters button is not marked active by a filter Past does not use')
+    await selectTab(view, 'Upcoming')
+    assert.equal(field(view, 'Filter by your ticket').value, 'not_yet', 'coming back to Upcoming still has it')
+    assert.deepEqual(cards(view), [])
+    assert.ok([...view.container.querySelectorAll('button')].some((button) => button.getAttribute('aria-label') === 'Filters, active filters'), 'Upcoming marks the Filters button')
+  })
+})
+
+test('Calendar: the ticket filter is not in the calendar view, which has no list filters', async (t) => {
+  globalThis.routeStatesSearch = 'view=calendar&month=2099-01'
+  try {
+    await mount(t, page('app/shows/page.tsx'), { '/api/shows/month': json({ month: '2099-01', shows: [listShow('10000000-0000-4000-8000-000000000c09', 'Calendar Night', '06')] }), '/api/shows/upcoming': json([]), '/api/shows/past': json(none) }, async (view) => {
+      assert.ok(view.has('button.cal-day'))
+      assert.equal(field(view, 'Filter by your ticket'), null)
+      assert.equal(field(view, 'Filter by your RSVP'), null)
+    })
+  } finally {
+    delete globalThis.routeStatesSearch
+  }
+})
+
+test('Shows: the ticket filter select is a labelled native control, and no ticket filter means no expense or purchase prompt', async (t) => {
+  await mount(t, page('app/shows/page.tsx'), { '/api/shows/upcoming': json(upcomingFixture), '/api/shows/past': json(none) }, async (view) => {
+    const select = field(view, 'Filter by your ticket')
+    assert.equal(select.tagName, 'SELECT', 'keyboard and screen reader behaviour of a native select')
+    assert.equal(select.closest('.show-select-ticket')?.parentElement?.className, 'show-filter-panel', 'in the same filter panel as the RSVP and sort selects')
+    assert.ok(field(view, 'Filter by your RSVP').closest('.show-filter-panel') === select.closest('.show-filter-panel'))
+    assert.doesNotMatch(view.text(), /expense|price paid/i, 'DEC-124: nothing asks for an expense')
   })
 })
