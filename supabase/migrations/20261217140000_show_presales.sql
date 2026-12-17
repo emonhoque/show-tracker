@@ -14,21 +14,28 @@
 -- ever changes a row while it is still 'pending' (the bot claims a row with a conditional update from 'pending' to
 -- 'sending', so a row it has claimed is never touched here).
 --
--- Contract: docs/operations/BOT-SERVICE-CONTRACT.md section 3. Additive columns on the bot's tables (all nullable, no
+-- Contract: docs/operations/BOT-SERVICE-CONTRACT.md section 4. Additive columns on the bot's tables (all nullable, no
 -- existing column, constraint, status or grant changes; service_role's table-level grant already covers them):
 --   public.presale_guild_settings.channel_id       the default announcement channel (the one guild row that has one)
 --   public.presale_reminders.announcement_state    NULL = not managed by the application (the bot's own flow, unchanged);
---                                                  pending, claiming, announced, update_pending, cancel_pending, cancelled, failed
+--                                                  pending, claiming, announced, update_pending, cancel_pending, cancelled,
+--                                                  failed (confirmed: nothing was posted), uncertain (a post may have happened)
 --   public.presale_reminders.announcement_claimed_at
 -- New objects
 --   public.show_presales                  the presale as members entered it. Deny-all: nobody reads or writes it directly.
 --   public.save_show_presale / cancel_show_presale / list_show_presales   the only access, for signed-in members.
+--   public.claim_presale_announcements / finish_presale_announcement       the bot service's claim and outcome path (contract 5.5;
+--                                         service_role only, callable through the Data API).
+--   two triggers on presale_reminders that protect application-managed rows from the service role (contract 4.7).
 --   private.* helpers and one delete trigger.
 --
 -- Why SECURITY DEFINER (DATABASE §2): the functions must write public.presale_reminders, which authenticated holds no
 -- privilege on (it is the bot's table), and read its status. Each takes the member from auth.uid() (never from an
 -- argument), requires private.is_member() first, lets only the presale's creator or an administrator change it, and has a
--- fixed empty search_path. They are executable by authenticated only.
+-- fixed empty search_path. They are executable by authenticated only. The two bot functions are definer so that claiming is one
+-- atomic statement with one set of rules; only service_role may run them. The protection triggers are SECURITY INVOKER on
+-- purpose: they look at current_user, which is service_role for the bot (and the deployed bot) and the function owner inside
+-- the application's own definer functions.
 
 begin;
 
@@ -66,7 +73,7 @@ create index show_presales_show_idx on public.show_presales (show_id, starts_at)
 alter table public.show_presales enable row level security;
 revoke all on table public.show_presales from public, anon, authenticated, service_role;
 
--- Additive columns on the bot's tables (contract 3.2).
+-- Additive columns on the bot's tables (contract 4.2).
 alter table public.presale_guild_settings add column channel_id text;
 alter table public.presale_guild_settings add constraint presale_guild_settings_channel_id_check
   check (channel_id is null or channel_id ~ '^[0-9]{15,25}$');
@@ -76,11 +83,35 @@ comment on column public.presale_guild_settings.channel_id is
 alter table public.presale_reminders add column announcement_state text;
 alter table public.presale_reminders add column announcement_claimed_at timestamptz;
 alter table public.presale_reminders add constraint presale_reminders_announcement_state_check
-  check (announcement_state is null or announcement_state in ('pending', 'claiming', 'announced', 'update_pending', 'cancel_pending', 'cancelled', 'failed'));
+  check (announcement_state is null or announcement_state in ('pending', 'claiming', 'announced', 'update_pending', 'cancel_pending', 'cancelled', 'failed', 'uncertain'));
 comment on column public.presale_reminders.announcement_state is
-  'NULL: the row is not managed by Show Tracker and the bot''s own flow applies unchanged. Otherwise the state of the announcement message (contract 3.4); the application moves it on add, edit and cancel, the bot on claim and delivery.';
+  'NULL: the row is not managed by Show Tracker and the bot''s own flow applies unchanged. Otherwise the state of the announcement message (contract 4.3); the application moves it on add, edit and cancel, the bot on claim and delivery.';
+-- The legal moves of announcement_state (contract 4.3). It fires only when the state changes, so a row the deployed bot touches
+-- (state NULL, never changed by it) never reaches it. It applies to every writer: the application's functions, the bot and an owner
+-- repair (uncertain to announced or failed is the owner's way to settle an uncertain outcome).
+create function private.guard_presale_announcement_state()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if coalesce(old.announcement_state || '>' || new.announcement_state, '') = any (array[
+      'pending>claiming', 'update_pending>claiming', 'cancel_pending>claiming',
+      'pending>cancelled',
+      'claiming>announced', 'claiming>cancelled', 'claiming>failed', 'claiming>uncertain',
+      'announced>update_pending', 'announced>cancel_pending', 'update_pending>cancel_pending',
+      'failed>pending', 'failed>update_pending', 'failed>cancelled', 'failed>cancel_pending',
+      'uncertain>announced', 'uncertain>failed']) then
+    return new;
+  end if;
+  raise exception 'Illegal announcement state change: % to %', old.announcement_state, new.announcement_state using errcode = '55000';
+end;
+$$;
 create index presale_reminders_announcement_idx on public.presale_reminders (announcement_state, created_at)
   where announcement_state in ('pending', 'update_pending', 'cancel_pending', 'claiming');
+create trigger presale_reminders_guard_announcement_state before update on public.presale_reminders
+  for each row when (old.announcement_state is distinct from new.announcement_state)
+  execute function private.guard_presale_announcement_state();
 
 -- Text that goes into a Discord message: no mention or channel syntax, one line.
 create function private.presale_discord_text(p_text text)
@@ -125,8 +156,9 @@ begin
 end;
 $$;
 
--- The announcement state after a cancellation (contract 3.4): an announcement that was never posted is simply cancelled; one
--- that was (or that failed after getting a message) is retracted by the bot (cancel_pending). NULL stays NULL.
+-- The announcement state after a cancellation (contract 4.3): an announcement that was never posted is simply cancelled; one
+-- that was (or that failed after getting a message) is retracted by the bot (cancel_pending). An uncertain announcement, a claim
+-- in progress and NULL stay as they are (the pending reminder is still cancelled by the caller).
 create function private.presale_announcement_after_cancel(p_state text, p_message_id text)
 returns text
 language sql
@@ -399,14 +431,132 @@ begin
 end;
 $$;
 
+-- Application-managed rows (created_by 'show-tracker') are protected from the service role (contract 4.7): the deployed bot, or
+-- anyone with its key, may move delivery and announcement fields but cannot alter what the member entered (code, time,
+-- destination, description, ids) or delete the row, and cannot create a row that claims to be managed. Rows the bot created are
+-- not affected. The comparison lists the columns that may change, so a column added later is protected by default.
+create function private.protect_managed_presale_reminder()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_open constant text[] := array['status', 'attempts', 'next_attempt_at', 'claimed_at', 'sent_at', 'last_error',
+    'announcement_message_id', 'announcement_claimed_at', 'announcement_state'];
+begin
+  if current_user = 'service_role' then
+    if tg_op = 'INSERT' then
+      if new.created_by = 'show-tracker' or new.announcement_state is not null then
+        raise exception 'Only Show Tracker creates managed reminders' using errcode = '42501';
+      end if;
+    elsif tg_op = 'DELETE' then
+      if old.created_by = 'show-tracker' then
+        raise exception 'A reminder managed by Show Tracker cannot be deleted' using errcode = '42501';
+      end if;
+    elsif (old.created_by = 'show-tracker' and (to_jsonb(new) - v_open) is distinct from (to_jsonb(old) - v_open))
+       or (old.created_by <> 'show-tracker' and new.created_by = 'show-tracker') then
+      raise exception 'Details of a reminder managed by Show Tracker are changed only in Show Tracker' using errcode = '42501';
+    end if;
+  end if;
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$$;
+create trigger presale_reminders_protect_managed before insert or update or delete on public.presale_reminders
+  for each row execute function private.protect_managed_presale_reminder();
+
+-- The bot service claims announcement work (contract 4.3, 5.5): one statement, so two callers never take the same row. A new
+-- announcement is taken only while its reminder is pending and the presale has not started; one that is obsolete (reminder sent,
+-- cancelled or failed, or the presale started) is set cancelled and not returned. An update or a retraction concerns a message
+-- that already exists and is taken whatever the reminder has become. previous_state says which of the three it is.
+create function public.claim_presale_announcements(p_limit integer default 10)
+returns table (
+  id uuid, code text, display_id integer, guild_id text, channel_id text, description text, remind_at timestamptz,
+  event_at timestamptz, timezone text, role_id text, presale_code text, announcement_message_id text, previous_state text)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  return query
+    with obsolete as (
+      update public.presale_reminders o set announcement_state = 'cancelled'
+        where o.id in (
+          select x.id from public.presale_reminders x
+            where x.announcement_state = 'pending' and (x.status in ('sent', 'cancelled', 'failed') or x.event_at <= now())
+            for update skip locked)
+    ), picked as (
+      select r.id, r.announcement_state as previous from public.presale_reminders r
+        where (r.announcement_state = 'pending' and r.status = 'pending' and r.event_at > now())
+           or r.announcement_state in ('update_pending', 'cancel_pending')
+        order by r.created_at, r.id
+        limit least(greatest(coalesce(p_limit, 10), 1), 100)
+        for update skip locked
+    ), claimed as (
+      update public.presale_reminders r set announcement_state = 'claiming', announcement_claimed_at = now()
+        from picked p where r.id = p.id
+        returning r.*, p.previous
+    )
+    select c.id, c.code, c.display_id, c.guild_id, c.channel_id, c.description, c.remind_at, c.event_at, c.timezone,
+           c.role_id, c.presale_code, c.announcement_message_id, c.previous
+      from claimed c
+      order by c.created_at, c.id;
+end;
+$$;
+
+-- The outcome of a claimed announcement: announced (a message exists), cancelled (removed, or nothing left to post), failed
+-- (confirmed: nothing was posted) or uncertain (a post may have happened; never retried). Only a claiming row is accepted.
+-- Returns the new state.
+create function public.finish_presale_announcement(p_id uuid, p_outcome text, p_message_id text default null, p_error text default null)
+returns text
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_row public.presale_reminders;
+begin
+  if p_outcome is null or p_outcome not in ('announced', 'cancelled', 'failed', 'uncertain')
+     or (p_message_id is not null and p_message_id !~ '^[0-9]{15,25}$') then
+    raise exception 'Invalid announcement outcome' using errcode = '22023';
+  end if;
+  select * into v_row from public.presale_reminders r where r.id = p_id for update;
+  if not found then
+    raise exception 'Reminder not found' using errcode = 'P0002';
+  end if;
+  if v_row.announcement_state is distinct from 'claiming' then
+    raise exception 'The announcement is not claimed' using errcode = '55000';
+  end if;
+  if p_outcome = 'announced' and coalesce(p_message_id, v_row.announcement_message_id) is null then
+    raise exception 'A posted announcement needs its message id' using errcode = '22023';
+  end if;
+  update public.presale_reminders
+    set announcement_state = p_outcome,
+        announcement_message_id = coalesce(p_message_id, announcement_message_id),
+        last_error = case when p_outcome in ('failed', 'uncertain') then left(p_error, 500) else last_error end
+    where id = p_id;
+  return p_outcome;
+end;
+$$;
+
 revoke all on function private.presale_discord_text(text), private.presale_type_label(text),
   private.presale_reminder_description(text, text, text, text), private.presale_announcement_after_cancel(text, text),
-  private.cancel_presale_reminder_on_delete()
+  private.guard_presale_announcement_state(), private.cancel_presale_reminder_on_delete(),
+  private.protect_managed_presale_reminder()
   from public, anon, authenticated, service_role;
 revoke all on function public.save_show_presale(uuid, uuid, text, timestamptz, text, text, text, text),
   public.cancel_show_presale(uuid), public.list_show_presales(uuid)
   from public, anon, authenticated, service_role;
 grant execute on function public.save_show_presale(uuid, uuid, text, timestamptz, text, text, text, text),
   public.cancel_show_presale(uuid), public.list_show_presales(uuid) to authenticated;
+revoke all on function public.claim_presale_announcements(integer), public.finish_presale_announcement(uuid, text, text, text)
+  from public, anon, authenticated, service_role;
+grant execute on function public.claim_presale_announcements(integer), public.finish_presale_announcement(uuid, text, text, text)
+  to service_role;
 
 commit;
