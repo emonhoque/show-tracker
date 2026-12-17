@@ -111,4 +111,18 @@ grant execute on function public.set_my_attendance_name_sharing(p_share boolean)
   public.show_attendee_summary(p_show_id uuid)
   to authenticated;
 
+do $guard$
+declare
+  v_functions text;
+begin
+  select string_agg(p.oid::regprocedure::text, ', ' order by p.oid::regprocedure::text) into v_functions
+    from pg_catalog.pg_proc p
+   where p.xmin = pg_catalog.pg_current_xact_id()::xid
+     and position(pg_catalog.chr(13) in p.prosrc) > 0;
+  if v_functions is not null then
+    raise exception 'carriage returns in function bodies, nothing was applied: %', v_functions;
+  end if;
+end;
+$guard$;
+
 commit;
