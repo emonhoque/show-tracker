@@ -16,12 +16,12 @@ const PEOPLE = {
   avery: ['Avery Lin', null, 'system', 'Front row for anything with a synth. Keeper of the group spreadsheet, retired.'],
   jordan: ['Jordan Reyes', null, 'system', 'Festival planner, merch line veteran, will absolutely be at the barricade.'],
   sam: ['Sam Okafor', 'lemonade', 'light', 'Here for the openers.'],
-  priya: ['Priya Nair', 'monochrome', 'system', 'Vinyl first, questions later.'],
+  priya: ['Priya Nair', 'monochrome', 'system', 'Vinyl first, questions later.', 'she/her'],
   casey: ['Casey Morgan', 'prism', 'dark', null],
-  theo: ['Theo Park', 'monochrome', 'dark', 'Bass in the chest or it did not happen.'],
-  maya: ['Maya Castillo', 'prism', 'light', 'Photographer of blurry encores.'],
+  theo: ['Theo Park', 'monochrome', 'dark', 'Bass in the chest or it did not happen.', 'he/him'],
+  maya: ['Maya Castillo', 'prism', 'light', 'Photographer of blurry encores.', 'she/they'],
   devon: ['Devon Brooks', 'crimson', 'system', null],
-  lena: ['Lena Hoffmann', 'lemonade', 'dark', 'Travels for B2B sets.'],
+  lena: ['Lena Hoffmann', 'lemonade', 'dark', 'Travels for B2B sets.', 'they/them'],
   omar: ['Omar Haddad', 'blacklight', 'system', 'Always knows the after-show spot.'],
 }
 /**
@@ -221,9 +221,10 @@ export function seedSql() {
         '{"provider":"email","providers":["email"]}', ${j(metadata)});`)
   }
   sql.push("update private.registration_policy set mode = 'invite_only';")
-  for (const [u, [, theme, mode, bio]] of Object.entries(PEOPLE)) {
+  // Optional pronouns (V2.1 Task 8) on a few fictional members; the two visitor accounts (Avery, Jordan) start without, to try adding.
+  for (const [u, [, theme, mode, bio, pronouns = null]] of Object.entries(PEOPLE)) {
     sql.push(`insert into public.member_usernames (username, user_id, claim_number) values (${q(u)}, ${q(U[u])}, 1);`)
-    sql.push(`update public.profiles set username = ${q(u)}, theme_id = ${q(theme)}, appearance_mode = ${q(mode)}, bio = ${q(bio)} where id = ${q(U[u])};`)
+    sql.push(`update public.profiles set username = ${q(u)}, theme_id = ${q(theme)}, appearance_mode = ${q(mode)}, bio = ${q(bio)}, pronouns = ${q(pronouns)} where id = ${q(U[u])};`)
     // The other members have seen the one-time introduction; both visitor accounts see it on a visitor's first visit.
     // The administrator's earlier badges count as already announced (as before).
     if (u === 'avery') sql.push(`insert into public.member_preferences (user_id, badges_acknowledged_through) values (${q(U[u])}, now())

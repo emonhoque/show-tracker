@@ -24,6 +24,7 @@ All notable changes to Show Tracker will be documented in this file.
 - **Finish your profile** — A calm, optional card on Home lists a missing profile photo or bio and can be closed for good. Needs `20261219110000_account_checklist_dismissal.sql`.
 - **Shows you attended together** — Another member's profile says how many shows you both attended.
 - **Choose posters for Recap artwork** — The Poster Wall can leave posters out or put them first, and an optional switch (off by default) prints your own place in the community ranking on the artwork. Nothing is saved, and no other member's rank is ever shown.
+- **Pronouns** — An optional Pronouns field, in your own words (up to 50 characters, nothing to choose from), appears when you set up your profile and in Settings > Account > Edit profile. It shows beside your username on your community profile, to people who can view your profile, and nowhere else; leave it empty to show nothing. Merging two accounts keeps the kept account's pronouns, or takes the other account's when the kept account has none. Needs `20261221100000_profile_pronouns.sql`.
 - **Member photos in the administrator directory** — Registration and Members shows each member's profile photo. Needs `20261219120000_admin_member_avatars.sql`.
 
 ### Changed

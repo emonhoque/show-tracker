@@ -1900,6 +1900,27 @@ await as('authenticated', ALEX, async () => {
   await expectError('a biography over 280 characters is refused', `update public.profiles set bio = '${'x'.repeat(281)}' where id = '${ALEX}'`, /profiles_bio_length/)
   await expectError('control characters are refused in a biography', `update public.profiles set bio = E'bad\\x07bell' where id = '${ALEX}'`, /profiles_bio_length/)
   ok('a member cannot write another member\'s biography (0 rows)', (await q(`update public.profiles set bio = 'hijack' where id = '${BOB}' returning id`)).length === 0)
+  // V2.1 Task 8: optional pronouns, free text in the member's own words (profiles_pronouns_format, 1 to 50 characters, one line).
+  ok('a member who never added pronouns has none', (await q(`select pronouns from public.profiles where id = '${ALEX}'`))[0].pronouns === null)
+  for (const value of ['he/him', 'They/Them/Theirs', 'she/they', 'ze/zir ✦', 'elle/le (por favor)', 'ça/lui', 'он/его', '彼/彼の', 'he / him,  she', '😀'.repeat(50), 'x'.repeat(50)]) {
+    await db.query('update public.profiles set pronouns = $2 where id = $1', [ALEX, value])
+    ok(`pronouns are kept exactly as typed: ${value.slice(0, 30)}`, (await q(`select pronouns from public.profiles where id = '${ALEX}'`))[0].pronouns === value)
+  }
+  await expectError('pronouns over 50 characters are refused', `update public.profiles set pronouns = '${'x'.repeat(51)}' where id = '${ALEX}'`, /profiles_pronouns_format/)
+  await expectError('51 emoji are refused: the limit counts characters, not bytes', `update public.profiles set pronouns = '${'😀'.repeat(51)}' where id = '${ALEX}'`, /profiles_pronouns_format/)
+  for (const [what, literal] of [['a control character', "E'he\\x07him'"], ['a line break', "E'he/him\\nthey/them'"], ['a carriage return', "E'he\\rhim'"], ['a tab', "E'he\\thim'"],
+    ['a line separator', "E'he\\u2028him'"], ['a paragraph separator', "E'he\\u2029him'"], ['a C1 control', "E'he\\u0085him'"], ['a delete character', "E'he\\x7fhim'"],
+    ['a leading space', "' he/him'"], ['a trailing space', "'he/him '"], ['an empty string (the application sends null)', "''"], ['only spaces', "'   '"]]) {
+    await expectError(`pronouns with ${what} are refused`, `update public.profiles set pronouns = ${literal} where id = '${ALEX}'`, /profiles_pronouns_format/)
+  }
+  ok('the refused values left the last good value in place', (await q(`select pronouns from public.profiles where id = '${ALEX}'`))[0].pronouns === 'x'.repeat(50))
+  await db.exec(`update public.profiles set pronouns = 'they/them' where id = '${ALEX}'`)
+  ok('a member cannot write another member\'s pronouns (0 rows)', (await q(`update public.profiles set pronouns = 'hijack' where id = '${BOB}' returning id`)).length === 0)
+  await db.exec(`update public.profiles set pronouns = null where id = '${ALEX}'`)
+  ok('a member can remove their pronouns entirely', (await q(`select pronouns from public.profiles where id = '${ALEX}'`))[0].pronouns === null)
+})
+await as('anon', null, async () => {
+  await expectError('anonymous callers cannot write pronouns', `update public.profiles set pronouns = 'he/him'`, /permission denied/)
 })
 await db.exec(`insert into public.user_badges (user_id, badge_key, scope_year, metadata) values
   ('${BOB}', 'shows_5', null, '{"private":"x"}'), ('${BOB}', 'weekend_warrior', 2025, null), ('${BOB}', 'merch_whale', null, null),
@@ -2462,7 +2483,11 @@ for (const file of MAINT19) {
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of chainFiles.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(chain, file), 'utf8'))
+// V2.1 Task 8: the application's member-profile read selects public.profiles.pronouns (20261221100000), an incremental that this chain-built
+// database receives only after these checks (below). The column alone is what the read needs; it is dropped again so the migration applies as written.
+await fresh.exec('alter table public.profiles add column pronouns text')
 await badgePermissionChecks(fresh, readFileSync(join(chain, BADGE_READ), 'utf8'), ok)
+await fresh.exec('alter table public.profiles drop column pronouns')
 // The one intentional difference between the historical chain and the consolidated baseline (DEC-379, supabase/README.md):
 // four artists constraints were added NOT VALID by MIG-029 (the table could hold legacy rows) and a database built from empty has none, so the
 // baseline creates them validated. Every other catalog fact must be identical, so the comparison for the main database in baseline mode ignores

@@ -968,6 +968,154 @@ test('renaming a profile keeps the existing avatar and existing RSVP ownership a
   })
 })
 
+// V2.1 Task 8: optional pronouns through the existing profile edit, read and onboarding paths.
+test('profile edits: pronouns are trimmed, kept as typed, written only when they change and compared with what was read', async () => {
+  const session = globalThis.routeTestSession
+  const previous = { ...session }
+  session.supabase = client
+  const avatar = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/photo.webp'
+  let current = { display_name: 'Fixture Member', avatar_url: avatar, pronouns: null }
+  let conflict = false
+  const writes = []
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/profiles')
+    assert.equal(url.searchParams.get('id'), 'eq.' + member, 'only the session member\'s own row')
+    if (init.method === 'PATCH') {
+      const body = JSON.parse(init.body)
+      writes.push({ body, pronouns: url.searchParams.get('pronouns') })
+      if (conflict) return Response.json([])
+      current = { ...current, ...body }
+    }
+    return Response.json([current])
+  }
+  try {
+    // Added: trimmed, the member's own wording, capitalization, punctuation and Unicode kept; the saved value was none.
+    let response = await profileEdit({ display_name: 'Fixture Member', pronouns: '  She/They (ask first) ✦  ' })
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).pronouns, 'She/They (ask first) ✦')
+    assert.deepEqual(writes.at(-1), { body: { display_name: 'Fixture Member', avatar_url: avatar, pronouns: 'She/They (ask first) ✦' }, pronouns: 'is.null' })
+
+    // Left out: nothing about pronouns is written or compared, so a rename never conflicts with a pronoun change elsewhere.
+    response = await profileEdit({ display_name: 'Renamed' })
+    assert.equal(response.status, 200)
+    assert.deepEqual(writes.at(-1), { body: { display_name: 'Renamed', avatar_url: avatar }, pronouns: null })
+    assert.equal(current.pronouns, 'She/They (ask first) ✦')
+
+    // Sent unchanged: nothing is written at all.
+    const count = writes.length
+    response = await profileEdit({ display_name: 'Renamed', pronouns: ' She/They (ask first) ✦ ' })
+    assert.equal(response.status, 200)
+    assert.equal(writes.length, count)
+
+    // Edited: compared with the value that was read.
+    response = await profileEdit({ display_name: 'Renamed', pronouns: 'they/them/theirs' })
+    assert.equal((await response.json()).pronouns, 'they/them/theirs')
+    assert.deepEqual(writes.at(-1), { body: { display_name: 'Renamed', avatar_url: avatar, pronouns: 'they/them/theirs' }, pronouns: 'eq.She/They (ask first) ✦' })
+
+    // Changed in another session since it was read: reported, not overwritten.
+    conflict = true
+    response = await profileEdit({ display_name: 'Renamed', pronouns: 'ze/zir' })
+    assert.equal(response.status, 409)
+    assert.equal(current.pronouns, 'they/them/theirs')
+    conflict = false
+
+    // Removed entirely: an empty or blank value is stored as none.
+    response = await profileEdit({ display_name: 'Renamed', pronouns: '   ' })
+    assert.equal((await response.json()).pronouns, null)
+    assert.deepEqual(writes.at(-1), { body: { display_name: 'Renamed', avatar_url: avatar, pronouns: null }, pronouns: 'eq.they/them/theirs' })
+    response = await profileEdit({ display_name: 'Renamed', pronouns: '' })
+    assert.equal(response.status, 200)
+    assert.equal(current.pronouns, null)
+  } finally {
+    Object.assign(session, previous)
+  }
+})
+
+test('profile edits refuse pronouns that are too long, span lines, hold control characters or are not text, before any database call', async () => {
+  const session = globalThis.routeTestSession
+  const previous = { ...session }
+  session.supabase = client
+  handleRequest = () => assert.fail('Invalid pronouns reached PostgREST')
+  try {
+    for (const pronouns of ['x'.repeat(51), '😀'.repeat(51), 'he/him\nthey/them', 'he\rhim', 'he\thim', 'he\u0007him', 'he\u2028him', 'he\u0085him']) {
+      const response = await profileEdit({ display_name: 'Fixture', pronouns })
+      assert.equal(response.status, 400, JSON.stringify(pronouns))
+      assert.match((await response.json()).error, /50 characters|single line/)
+    }
+    assert.equal((await profileEdit({ display_name: 'Fixture', pronouns: new File(['he/him'], 'p.txt') })).status, 400, 'a file is not text')
+    const body = new FormData()
+    body.set('display_name', 'Fixture')
+    body.append('pronouns', 'he/him')
+    body.append('role', 'admin')
+    assert.equal((await profileRoute.PATCH(new Request('http://localhost/api/profile', { method: 'PATCH', body }))).status, 400, 'no other field rides along')
+  } finally {
+    Object.assign(session, previous)
+  }
+})
+
+test('the member\'s own profile read returns their pronouns, and a member without any gets null', async () => {
+  const session = globalThis.routeTestSession
+  const previous = { ...session }
+  session.supabase = client
+  globalThis.routeTestAdminClient = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) }
+  let row = { id: member, display_name: 'Fixture Member', avatar_url: null, username: 'fixture', bio: null, pronouns: 'she/her' }
+  handleRequest = (url) => {
+    assert.equal(url.pathname, '/rest/v1/profiles')
+    assert.equal(url.searchParams.get('id'), 'eq.' + member)
+    assert.equal(url.searchParams.get('select'), 'id,display_name,avatar_url,username,bio,pronouns')
+    return Response.json(row)
+  }
+  try {
+    let response = await profileRoute.GET()
+    assert.equal((await response.json()).pronouns, 'she/her')
+    assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
+    row = { ...row, pronouns: null }
+    response = await profileRoute.GET()
+    assert.equal((await response.json()).pronouns, null)
+    row = { id: member, display_name: 'Older', avatar_url: null, username: null, bio: null }
+    assert.equal((await (await profileRoute.GET()).json()).pronouns, null)
+  } finally {
+    Object.assign(session, previous)
+    delete globalThis.routeTestAdminClient
+  }
+})
+
+test('onboarding: pronouns are optional, saved as typed with the profile, never erased by a blank, and refused when invalid', async () => {
+  const session = globalThis.routeTestSession
+  const original = { ...session }
+  session.user = { id: member, user_metadata: {}, identities: [] }
+  session.supabase = { from: client.from.bind(client), auth: { updateUser: async () => ({ error: null }) } }
+  const writes = []
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/profiles')
+    assert.equal(url.searchParams.get('id'), 'eq.' + member)
+    writes.push(JSON.parse(init.body))
+    return Response.json([{ id: member }])
+  }
+  const submit = async (fields) => {
+    const form = new FormData()
+    form.set('display_name', 'Fixture Member')
+    for (const [key, value] of Object.entries(fields)) form.set(key, value)
+    return saveProfile('', form).then((message) => message, (redirected) => redirected.message)
+  }
+  try {
+    assert.equal(await submit({}), '/', 'without the field, setup completes')
+    assert.deepEqual(writes.splice(0), [{ display_name: 'Fixture Member' }])
+    assert.equal(await submit({ pronouns: '' }), '/', 'blank does not prevent completion')
+    assert.equal(await submit({ pronouns: '   ' }), '/')
+    assert.deepEqual(writes.splice(0), [{ display_name: 'Fixture Member' }, { display_name: 'Fixture Member' }], 'a blank never overwrites what an account already has')
+    assert.equal(await submit({ pronouns: '  They/Them/Theirs ✦ ' }), '/')
+    assert.deepEqual(writes.splice(0), [{ display_name: 'Fixture Member', pronouns: 'They/Them/Theirs ✦' }])
+
+    handleRequest = () => assert.fail('Invalid pronouns reached PostgREST')
+    assert.match(await submit({ pronouns: 'x'.repeat(51) }), /50 characters/)
+    assert.match(await submit({ pronouns: 'he\nhim' }), /single line/)
+    assert.match(await submit({ pronouns: new File(['x'], 'x.txt') }), /must be text/)
+  } finally {
+    Object.assign(session, original)
+  }
+})
+
 test('profile save commits the name and photo together and removes only the unused blob on conflict', async () => {
   const host = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/'
   const prefix = 'avatars/' + createHash('sha256').update(member).digest('hex') + '/'
