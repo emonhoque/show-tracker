@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DEMO_UI } from '@/lib/demo/presentation'
 import {
-  PRESALE_REMINDER_LEAD_MINUTES, PRESALE_TYPE_LABELS, REMINDER_STATE_LABELS, formatPresaleStart,
+  ANNOUNCEMENT_STATE_LABELS, PRESALE_REMINDER_LEAD_MINUTES, PRESALE_TYPE_LABELS, REMINDER_STATE_LABELS, formatPresaleStart,
   type PresaleReminderState, type ShowPresale,
 } from '@/lib/presales'
 
@@ -101,6 +101,9 @@ export function ShowPresales({ showId }: { showId: string }) {
                   <Badge variant={STATE_TONE[presale.reminder_state]} className="ms-auto">{REMINDER_STATE_LABELS[presale.reminder_state]}</Badge>
                 </div>
                 <p className="text-sm">{formatPresaleStart(presale.starts_at, presale.time_zone)}</p>
+                {presale.announcement_state && !cancelled && (
+                  <p className="text-sm text-muted-foreground">{ANNOUNCEMENT_STATE_LABELS[presale.announcement_state]}</p>
+                )}
                 {presale.shareable_code && !cancelled && (
                   <p className="text-sm">Code <code className="rounded-chip bg-surface-raised px-1.5 py-0.5 font-mono font-semibold">{presale.shareable_code}</code></p>
                 )}

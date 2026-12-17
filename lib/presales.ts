@@ -27,6 +27,19 @@ export const PRESALE_PROVIDER_MAX = 60
 /** What the bot's delivery has reached, as `list_show_presales` reports it. */
 export type PresaleReminderState = 'scheduled' | 'delivering' | 'sent' | 'failed' | 'not_sent' | 'none' | 'cancelled'
 
+/** The state of the announcement message in Discord (bot contract 3.4); null when no announcement is managed for the presale. */
+export type PresaleAnnouncementState = 'pending' | 'claiming' | 'announced' | 'update_pending' | 'cancel_pending' | 'cancelled' | 'failed'
+
+export const ANNOUNCEMENT_STATE_LABELS: Record<PresaleAnnouncementState, string> = {
+  pending: 'Announcement waiting to be posted',
+  claiming: 'Announcement being posted',
+  announced: 'Announced in Discord',
+  update_pending: 'Announcement update waiting',
+  cancel_pending: 'Announcement being removed',
+  cancelled: 'Announcement removed',
+  failed: 'Announcement failed',
+}
+
 export interface ShowPresale {
   id: string
   show_id: string
@@ -40,6 +53,7 @@ export interface ShowPresale {
   can_manage: boolean
   reminder_state: PresaleReminderState
   reminder_at: string | null
+  announcement_state: PresaleAnnouncementState | null
 }
 
 export const REMINDER_STATE_LABELS: Record<PresaleReminderState, string> = {

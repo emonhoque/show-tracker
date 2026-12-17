@@ -41,6 +41,7 @@ import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { historicalAssociationChecks } from './features/historical-association-database.mjs'
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
 import { showPresaleChecks } from './features/show-presales-database.mjs'
+import { botContractChecks } from './features/bot-contract-database.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -134,7 +135,7 @@ await db.exec(`
 ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + show presales (FT-0314) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 37)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + show presales (FT-0314) + show announcement jobs (FT-0306) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 38)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -2680,6 +2681,13 @@ await showPresales.exec(STUBS)
 for (const file of files) await showPresales.exec(readFileSync(join(dir, file), 'utf8'))
 await showPresaleChecks(showPresales, ok)
 await showPresales.close()
+
+console.log('Bot service contract: presale announcements and show announcement jobs (FT-0314, FT-0306)')
+const botContract = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await botContract.exec(STUBS)
+for (const file of files) await botContract.exec(readFileSync(join(dir, file), 'utf8'))
+await botContractChecks(botContract, ok)
+await botContract.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

@@ -36,10 +36,10 @@ export async function showPresaleChecks(db, ok) {
   const code = (e) => e?.code ?? e?.message
 
   // -- Privileges: nothing reaches the tables directly ---------------------------------------------------------------------
-  await step('FT-0314: a signed-in member cannot read or write the presale table, the destination or the bot table directly', async () => {
+  await step('FT-0314: a signed-in member cannot read or write the presale table, the bot reminder table or the job queue directly', async () => {
     const attempts = [
       'select * from public.show_presales', `insert into public.show_presales (show_id, presale_type, starts_at, time_zone, provider) values ('${SHOW}', 'artist', now(), 'UTC', 'X')`,
-      'select * from private.presale_destination', 'select * from public.presale_reminders',
+      'select * from public.presale_reminders', 'select * from public.show_announcement_jobs',
     ]
     for (const sql of attempts) {
       const e = await failure(() => member(BEN, () => q(sql)))
@@ -68,12 +68,20 @@ export async function showPresaleChecks(db, ok) {
 
   // -- No destination yet: the presale is kept, nothing is scheduled ------------------------------------------------------------
   const early = await save(BEN, { provider: 'Early Provider' })
-  await step('FT-0314: with no destination configured a presale is saved and no reminder row is created', async () =>
+  await step('FT-0314: with no guild channel configured a presale is saved and no reminder row is created', async () =>
     (await reminders()) === 0 && (await list(BEN)).length === 1 && (await list(BEN))[0].reminder_state === 'none' && (await list(BEN))[0].id === early)
 
   // -- The owner configures the destination; the guild's own settings supply the role ----------------------------------------------
-  await db.query(`insert into private.presale_destination (guild_id, channel_id) values ($1, $2)`, [GUILD, CHANNEL])
   await db.query(`insert into public.presale_guild_settings (guild_id, role_id, configured_by) values ($1, '323456789012345678', '423456789012345678')`, [GUILD])
+  const noChannel = await save(BEN, { provider: 'No Channel', starts: inDays(15) })
+  await step('FT-0314: a guild row without a channel schedules nothing', async () => (await reminders()) === 0 && (await reminder(noChannel)) === undefined)
+  await db.query(`update public.presale_guild_settings set channel_id = $2 where guild_id = $1`, [GUILD, CHANNEL])
+  await db.query(`insert into public.presale_guild_settings (guild_id, role_id, configured_by, channel_id) values ('999999999999999999', '323456789012345679', '423456789012345678', '299999999999999999')`)
+  const ambiguous = await save(BEN, { provider: 'Two Channels', starts: inDays(16) })
+  await step('FT-0314: more than one guild with a channel is ambiguous, so the presale is kept and nothing is scheduled', async () => (await reminders()) === 0 && (await reminder(ambiguous)) === undefined)
+  await db.query(`delete from public.presale_guild_settings where guild_id = '999999999999999999'`)
+  await cancel(BEN, noChannel)
+  await cancel(BEN, ambiguous)
   // A reminder created from Discord is not touched by anything below.
   await db.query(`insert into public.presale_reminders (code, guild_id, channel_id, created_by, description, remind_at, timezone, event_at)
     values ('abcdef01', $1, $2, '523456789012345678', 'Created in Discord', now() + interval '30 days', 'America/New_York', now() + interval '30 days 15 minutes')`, [GUILD, CHANNEL])
@@ -86,7 +94,7 @@ export async function showPresaleChecks(db, ok) {
     row.guild_id === GUILD && row.channel_id === CHANNEL && row.role_id === '323456789012345678' && row.created_by === 'show-tracker' &&
     new Date(row.event_at).toISOString() === start && new Date(row.remind_at).getTime() === new Date(start).getTime() - 15 * 60000 &&
     row.timezone === 'America/New_York' && row.presale_code === 'FANCLUB24' && /^[a-f0-9]{8}$/.test(row.code) && row.display_id >= 1 &&
-    row.announcement_message_id === null && row.description === 'Presale Fixture - Fan club presale (Ticketmaster) https://example.test/presale')
+    row.announcement_message_id === null && row.announcement_state === 'pending' && row.announcement_claimed_at === null && row.description === 'Presale Fixture - Fan club presale (Ticketmaster) https://example.test/presale')
   await step('FT-0314: the Discord-created reminder is left exactly as it was', async () =>
     (await one(`select description, status, attempts, remind_at > now() + interval '29 days' later from public.presale_reminders where code = 'abcdef01'`)).description === 'Created in Discord' && (await reminders()) === 2)
 
@@ -169,7 +177,7 @@ export async function showPresaleChecks(db, ok) {
     const mine = (await list(BEN)).find((p) => p.id === first), theirs = (await list(CAL)).find((p) => p.id === first), admin = (await list(ADA)).find((p) => p.id === first)
     return (mine.can_manage && !theirs.can_manage && admin.can_manage && mine.reminder_state === 'scheduled' && mine.shareable_code === 'NEWCODE' && theirs.shareable_code === 'NEWCODE') || JSON.stringify([mine, theirs, admin])
   })
-  await step('FT-0314: a presale saved before a destination existed gets its reminder when it is next corrected', async () => {
+  await step('FT-0314: a presale saved before a channel was configured gets its reminder when it is next corrected', async () => {
     const before = await reminders()
     await save(BEN, { provider: 'Early Provider', starts: inDays(10), code: 'LATE1' }, early)
     const r = await reminder(early)
@@ -210,11 +218,11 @@ export async function showPresaleChecks(db, ok) {
     const id = await save(CAL, { provider: 'Cancel Me', starts: inDays(40) })
     const r = await reminder(id)
     await cancel(CAL, id)
-    const after = await one('select status, claimed_at, last_error from public.presale_reminders where id = $1', [r.id])
+    const after = await one('select status, announcement_state, claimed_at, last_error from public.presale_reminders where id = $1', [r.id])
     await cancel(CAL, id) // idempotent
     const again = await save(CAL, { provider: 'Cancel Me', starts: inDays(40) })
     const edit = await failure(() => save(CAL, { provider: 'Cancel Me', starts: inDays(41) }, id))
-    return after.status === 'cancelled' && after.claimed_at === null && after.last_error === 'Cancelled in Show Tracker' && again !== id && /presale_locked/.test(edit?.message)
+    return after.status === 'cancelled' && after.announcement_state === 'cancelled' && after.claimed_at === null && after.last_error === 'Cancelled in Show Tracker' && again !== id && /presale_locked/.test(edit?.message)
   })
   await step('FT-0314: deleting a show cancels its pending reminders and leaves a delivered one alone', async () => {
     const gone = '3140ab00-0000-4000-8000-000000000001'
@@ -224,8 +232,8 @@ export async function showPresaleChecks(db, ok) {
     const [a, b] = [await reminder(pending), await reminder(delivered)]
     await db.query(`update public.presale_reminders set status = 'sent', sent_at = now() where id = $1`, [b.id])
     await db.query('delete from public.shows where id = $1', [gone])
-    const [ra, rb] = [await one('select status, last_error from public.presale_reminders where id = $1', [a.id]), await one('select status from public.presale_reminders where id = $1', [b.id])]
-    return ra.status === 'cancelled' && ra.last_error === 'Removed from Show Tracker' && rb.status === 'sent' && (await q('select 1 from public.show_presales where show_id = $1', [gone])).length === 0
+    const [ra, rb] = [await one('select status, announcement_state, last_error from public.presale_reminders where id = $1', [a.id]), await one('select status from public.presale_reminders where id = $1', [b.id])]
+    return ra.status === 'cancelled' && ra.announcement_state === 'cancelled' && ra.last_error === 'Removed from Show Tracker' && rb.status === 'sent' && (await q('select 1 from public.show_presales where show_id = $1', [gone])).length === 0
   })
   await step('FT-0314: if the bot\'s reminder row is deleted the presale stays and shows no reminder', async () => {
     const id = await save(CAL, { provider: 'Orphan', starts: inDays(60) })
