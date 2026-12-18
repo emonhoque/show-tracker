@@ -405,7 +405,14 @@ test('My Shows links to community profile, labels private spending, and shows mo
     }),
   }, async (view) => {
     const link = view.container.querySelector('a[href="/member/fixture_user"]')
-    assert.ok(link && /See your community profile/.test(link.textContent))
+    assert.ok(link && /Community profile/.test(link.textContent))
+    assert.equal(link.getAttribute('data-slot'), 'action-button', 'the way to the community profile is a button, not an underlined link')
+    const masthead = view.container.querySelector('.detail-header')
+    assert.ok(masthead && masthead.querySelector('a[href="/member/fixture_user"]'), 'it sits in the masthead with the year chips')
+    assert.equal(masthead.querySelector('h2.detail-title').textContent, 'Fixture Member', 'the masthead heading is an h2 under the shell\'s h1')
+    assert.equal(view.container.querySelectorAll('h1').length, 1, 'one h1 on the page')
+    const figures = [...masthead.querySelectorAll('.figure-group-list > div')].map((n) => `${n.querySelector('dt').textContent} ${n.querySelector('dd').textContent}`)
+    assert.deepEqual(figures, ['Shows 3', 'Artists 0', 'Venues 1', 'Going to 1'], 'the year\'s attended shows, artists and venues, then the upcoming shows going to, read from the loaded lists')
     assert.match(view.text(), /Only you can see your spending\./)
     const sectionCounts = [...view.container.querySelectorAll('.detail-section-head .detail-count')].map((n) => n.textContent.trim())
     assert.deepEqual(sectionCounts, ['1', '3'], 'overall Upcoming and Past counts retained')

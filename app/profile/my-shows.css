@@ -4,48 +4,22 @@
   gap: 20px;
 }
 
-.my-shows-years {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
+.my-shows-masthead {
   min-width: 0;
 }
 
-.my-shows-community {
-  display: inline-flex;
+/* The year chips scroll in their own row; the community profile button sits after them, or under them when there is no room. */
+.my-shows-controls {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  font-weight: 600;
+  gap: 8px 12px;
+  min-width: 0;
 }
 
-.my-shows-community svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-
-.my-shows-community-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: inherit;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
-  text-underline-offset: 3px;
-}
-
-.my-shows-community-link:hover {
-  color: var(--foreground);
-  text-decoration-color: currentColor;
-}
-
-.my-shows-community-link:focus-visible {
-  border-radius: 4px;
+.my-shows-controls > :first-child {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .my-shows-shows {
@@ -61,15 +35,15 @@
     display: grid;
     grid-template-columns: minmax(0, 13fr) minmax(300px, 7fr);
     grid-template-areas:
-      'years sidebar'
+      'masthead masthead'
       'shows sidebar';
     column-gap: 28px;
     row-gap: 20px;
     align-items: start;
   }
 
-  .my-shows-years {
-    grid-area: years;
+  .my-shows-masthead {
+    grid-area: masthead;
   }
 
   .my-shows-shows {
