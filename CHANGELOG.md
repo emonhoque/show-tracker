@@ -12,10 +12,13 @@ All notable changes to Show Tracker will be documented in this file.
 - **Settings > Offline** — Shows what this device has saved and when it was last updated, with Update now, Remove from this device, and a switch to stop saving on this device.
 - **Offline notice** — When the connection drops, a short notice says you're offline and links to your saved shows; when it comes back, the app says so and updates.
 
+### Fixed
+- **Apple Music links now say whether anything is searching for them** — Automatic Apple Music matching needs two things: the switch in Release Management and a scheduler that calls the server every few minutes. The administration pages used to read "on" as "working" even when nothing was calling, so new releases stayed unlinked until an administrator pressed Run a batch now. Integrations & Jobs, the Overview and Release Management now show whether the scheduler is calling and when it last did, and warn when the switch and the scheduler disagree.
+
 ### Technical
 - The service worker (`public/sw.js`) stores one static, member-free offline page (`/offline`) with exactly the scripts and styles it needs, per version, and answers a page request that fails or takes longer than 4 seconds (1.5 seconds right after a failure) with it; it still never stores a member's page, an RSC payload, an API answer or anything from `/auth`. Navigation preload is switched off (Firefox fails a dropped page request with it on).
 - The member's copy is kept in IndexedDB (`show-tracker-offline`), read from `GET /api/offline/snapshot` (`private, no-store`, an ETag, 304 when unchanged) through an explicit allowlist: no email address, token, ticket barcode, payment or financial detail, photo or music link. One member's copy at a time, labelled with its database; signing out, another account signing in, a session the server rejects, or 30 days without an update removes it. Refreshes run at most every 15 minutes while the app is open (one at a time across tabs), at once after reconnecting, and keep the previous copy if they fail. Show posters for saved shows are kept in a separate cache (at most 60).
-- No schema or migration changes. Demo Mode: unchanged; the demo runs on its own address and its data is fictional.
+- One additive migration (`20261225100000_apple_music_scheduler_heartbeat.sql`): the Apple Music matching settings row records the time of every scheduled call, and the administrator status returns it with the newest scheduled run. No table, policy or privilege change; matching rules, retry policy and member pages are unchanged. The pages behave as before on a database without it. Demo Mode: unchanged; the demo runs on its own address and its data is fictional.
 
 ---
 
