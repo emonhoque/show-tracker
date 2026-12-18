@@ -26,7 +26,7 @@ export function ShowAttendance({ rsvps, isPast, variant }: {
           : groups.map(({ value, color }, index) => (
             <span key={value}>
               {index > 0 && <span aria-hidden="true"> · </span>}
-              <span className={cn('show-attendance-label', color)}>{rsvpLabel(value, isPast)} {rsvps[value].length}</span>
+              <span className={cn('show-attendance-label', color)}>{rsvps[value].length} {rsvpLabel(value, isPast)}</span>
               {index < groups.length - 1 && <span className="sr-only">, </span>}
             </span>
           ))}
