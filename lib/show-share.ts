@@ -23,8 +23,12 @@ export const legacyShowHash = (showId: string) => `show-${showId}`
 
 export const showUrl = (origin: string, show: EntityRef) => origin + showPath(show)
 
-/** The text "Copy info" puts on the clipboard. */
-export function formatShowAsText(show: Show, origin: string): string {
+/** What the shared text is built from: the show page's own fields, so the menu and the share window copy the same words. */
+export type ShowTextSource = Pick<Show, 'id' | 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists'> &
+  Partial<Pick<Show, 'slug' | 'notes' | 'ticket_url'>>
+
+/** The text "Copy info" puts on the clipboard, from the actions menu and from the share window alike. */
+export function formatShowAsText(show: ShowTextSource, origin: string): string {
   const lines = [
     show.title,
     '',

@@ -10,7 +10,7 @@ All notable changes to Show Tracker will be documented in this file.
 - **Warning about similar shows** — Adding a show now tells you when a show with the same artist, venue and day already exists, and never blocks you from saving.
 - **Filter upcoming shows by your ticket** — On the Shows page you can show only upcoming shows where your ticket is secured, not yet secured, or has no status.
 - **Names on show images** — Show images can list who is going, by first name. It is off by default; Settings > Privacy lets you opt out of names on shared images and in Discord reminders. The choice is kept when two accounts are merged.
-- **Copy show details** — The share window can copy a show's details as text.
+- **Copy info from the share window** — The share window can copy the show's info as text, the same text as Copy info in the show's menu.
 - **Presales on the show page** — Presale times and links for a show appear on its page, and the group is reminded in Discord shortly before each presale starts. Members do not subscribe individually.
 - **Your RSVPs on the calendar** — Each calendar day marks the shows you are Going to or Maybe attending.
 - **One festival lineup** — A multi-day festival page shows one lineup for all days, with the days each act plays.
@@ -43,7 +43,7 @@ All notable changes to Show Tracker will be documented in this file.
 - **Pronouns are marked optional on setup** — The Pronouns field says it is optional and who can see it, and the Settings > Account summary names pronouns and the welcome tour.
 - **Deleting a show** — A deleted show can be restored by an administrator; only the administrator's explicit "Delete permanently" removes it.
 - **Tracking an artist no longer follows it on Discord** — Artists are tracked only in Show Tracker; releases of every tracked artist are announced.
-- **Show image and Copy details** — The share window shows what the image will say about who is going, and Copy details also copies the ticket link and the Show Tracker link.
+- **Show image and Copy info** — The share window shows what the image will say about who is going, and its copy button is now "Copy info": the same text, in the same order, as Copy info in the show's menu (details, lineup, notes, tickets and the Show Tracker link).
 - **Plain notification wording** — Settings and the Notification Center say "Coming soon" and "Push notifications are currently unavailable" instead of technical wording.
 - **Guests after the checkmark** — A saved guest count reads "Bringing guests · N guests" with an Edit button; the plus and minus open only on Edit.
 - **Presale when you add or edit a show** — Add show and Edit show have a collapsed Presale section before Poster and notes, and the show page's Presales box opens and closes (closed by default).
