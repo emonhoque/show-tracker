@@ -4,7 +4,7 @@ import { queryObject } from '@/lib/admin-directories'
 import { RECYCLING_MESSAGES, recyclingAction, recyclingListQuery } from '@/lib/show-recycling'
 
 // FT-0304 / FT-0310: the show recycling bin. Administrators only, checked here and again inside every database function
-// (MIG 20261230100000), which run on the administrator's own session.
+// (MIG 20261222100000), which run on the administrator's own session.
 //   GET                                  one page of recycled shows (q, offset, limit)
 //   POST { action: 'preview', ids }      what the shows hold, before they are moved (also reports shows no longer available)
 //   POST { action: 'recycle', ids, note? } move shows to the bin; one transaction, all or none (bulk deletion uses this too)

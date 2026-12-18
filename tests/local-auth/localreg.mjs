@@ -171,8 +171,19 @@ for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r'
   show_schedule_items: 'rd', show_companion: 'r', companion_set_picks: 'rd', companion_checklist_items: 'rd',
   // FT-0315: guest counts are member-readable; the member's own count is written only through set_my_guests.
   rsvp_guests: 'r',
+  // FT-0226, FT-0227: a member reads, marks and deletes their own notifications and chooses their own preferences and settings;
+  // administrators read the job ledger. Push devices and the delivery history are granted by column below.
+  notifications: 'rd', notification_preferences: 'rd', notification_settings: 'rd', job_runs: 'r',
   // V2.1 Task 6 (FT-0074): the member's own post-show review record; written only through save_attendance_review, never read by statistics.
   attendance_reviews: 'r' })) allow('rel', 'public.' + t, 'authenticated', p)
+// FT-0226, FT-0227, FT-0295: the notification job (service role) reads choices, writes the history and the delivery ledger and runs
+// the job ledger. The show-change outbox (a private table) is granted to no role; the job reaches it through three SECURITY DEFINER functions.
+allow('rel', 'public.push_subscriptions', 'authenticated', 'd') // a member removes their own device; every readable column is granted individually below
+allow('rel', 'public.notifications', 'service_role', 'arwd')
+allow('rel', 'public.notification_deliveries', 'service_role', 'arwd')
+allow('rel', 'public.job_runs', 'service_role', 'arwd')
+allow('rel', 'public.push_subscriptions', 'service_role', 'rwd')
+for (const t of ['notification_preferences', 'notification_settings']) allow('rel', 'public.' + t, 'service_role', 'r')
 const MERCH = ['artist_name', 'artist_id', 'show_id', 'name', 'category', 'variant', 'quantity', 'condition', 'purchase_date', 'purchase_price_minor', 'currency', 'purchase_source', 'is_signed', 'is_limited_edition', 'is_custom', 'notes']
 const SHOW = ['title', 'date_time', 'venue', 'ticket_url', 'notes', 'time_local', 'city', 'spotify_url', 'apple_music_url', 'google_photos_url', 'poster_url', 'ticket_provider']
 const SERIES = ['name', 'description', 'artwork_url', 'type']
@@ -271,13 +282,23 @@ const ROUTINES = {
     'public.save_show_schedule(uuid, jsonb, uuid[])', 'public.save_show_companion(uuid, text, boolean)',
     // FT-0315: the member's own guest count. SECURITY DEFINER; takes the member from auth.uid() and requires a Going RSVP of their own.
     'public.set_my_guests(uuid, integer)',
+    // FT-0053: a member's own calendar feed credential. Each is SECURITY DEFINER (the credential table has no API privilege), requires a member and acts on auth.uid() only.
+    'public.get_my_calendar_feed()', 'public.rotate_my_calendar_feed(text)', 'public.revoke_my_calendar_feed()',
+    // FT-0227: the member's own device registration (SECURITY DEFINER, takes the member from auth.uid()), their saved choices (SECURITY INVOKER,
+    // own-row policies decide) and the administrator-only delivery summary (SECURITY INVOKER, administrator-only policies decide).
+    'public.register_push_subscription(text, text, text, text)', 'public.save_my_notification_settings(jsonb, jsonb)', 'public.admin_notification_summary()',
+    // V2.1 Task 6 (FT-0074): the member's own post-show review answer. SECURITY INVOKER; the attendance_reviews policies decide the write.
+    'public.save_attendance_review(uuid, text)',
     // V2.1 Task 7 (FT-0304, FT-0310): the show recycling bin. Each public function is SECURITY DEFINER and requires an administrator inside;
     // private.show_is_recycled backs the restrictive row-level policies, so the role evaluating them must be able to run it (members only).
     'public.recycle_shows(uuid[], text)', 'public.restore_recycled_shows(uuid[])', 'public.purge_recycled_shows(uuid[])',
     'public.admin_recycled_shows(jsonb)', 'public.admin_show_recycle_preview(uuid[])', 'private.show_is_recycled(uuid)',
     // V2.1 Task 7 (FT-0138): manual artist consolidation. SECURITY DEFINER; both require an administrator inside.
     'public.admin_artist_merge_preview(uuid, uuid)', 'public.admin_merge_artists(uuid, uuid, text, jsonb)'],
-  service_role: ['public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
+  service_role: [
+    // FT-0053: the calendar feed route's one function: a stored credential digest in, that member's Going shows (restricted fields) out, null for any other digest.
+    'public.calendar_feed_events(text)',
+    'public.show_announcement_payload(uuid)', 'public.recover_stale_announcement_claims()',
     // Bot service contract 4: the only writes the Discord bot service has. Each is SECURITY DEFINER and refuses another Discord server.
     'public.claim_presale_deliveries(integer)', 'public.finish_presale_delivery(uuid, text, text, text)', 'public.bot_list_presales(text, integer)',
     'public.bot_subscribe_presale(text, text, text)', 'public.bot_unsubscribe_presale(text, text, text)', 'public.bot_list_presale_subscribers(text, text)',
@@ -310,7 +331,10 @@ const ROUTINES = {
     'public.start_job_run(text, integer)', 'public.finish_job_run(uuid, text, jsonb, text)', 'public.claim_notification_deliveries(integer, integer)',
     'public.complete_notification_delivery(uuid, text, text, integer)', 'public.read_due_notification_events(integer)', 'public.complete_notification_events(bigint[])',
     'public.run_notification_maintenance()', 'public.notification_active_members(uuid[])', 'public.notification_show_audience(uuid)',
-    'public.notification_reminder_candidates(timestamp with time zone, timestamp with time zone)',],
+    'public.notification_reminder_candidates(timestamp with time zone, timestamp with time zone)',
+    // V2.1 Task 6 (FT-0074, DR-416): the attendance-review step reads active Going members of started shows with no review answer, their shows and festival days.
+    'public.notification_review_candidates(timestamp with time zone, timestamp with time zone)', 'public.notification_review_shows(timestamp with time zone, timestamp with time zone)',
+    'public.notification_series_days(uuid[], timestamp with time zone, timestamp with time zone)',],
   supabase_auth_admin: ['public.hook_before_user_created(jsonb)'],
 }
 for (const [role, fns] of Object.entries(ROUTINES)) for (const f of fns) allow('fn', f, role, 'X')
@@ -448,7 +472,7 @@ rec('LR-50b', 'ACL guard keeps the intentional exceptions: anon runs only the pr
   JSON.stringify(aclFactsBase.filter((f) => f.g === 'supabase_auth_admin').map((f) => f.text)) === JSON.stringify(['fn public.hook_before_user_created(jsonb) supabase_auth_admin X']) &&
   !aclFactsBase.some((f) => f.k === 'rel' && f.o.startsWith('private.')) &&
   JSON.stringify(aclBase.rels.map((r) => r.name).filter((name) => name.startsWith('private.')).sort()) ===
-    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.notification_events', 'private.notification_events_id_seq', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
+    JSON.stringify(['private.account_consolidations', 'private.apple_music_release_matching', 'private.apple_music_release_runs', 'private.apple_music_release_runs_id_seq', 'private.apple_music_requests', 'private.apple_music_requests_id_seq', 'private.audit_changes', 'private.audit_changes_id_seq', 'private.audit_events', 'private.audit_events_id_seq', 'private.badge_archive', 'private.badge_input_epoch', 'private.calendar_feed_credentials', 'private.consolidation_archive', 'private.consolidation_archive_id_seq', 'private.deployment_identity', 'private.discord_activity', 'private.discord_destinations', 'private.discord_server', 'private.history_releases', 'private.invitation_email_sends', 'private.invitation_email_sends_id_seq', 'private.invitation_proofs', 'private.legacy_reconciliations', 'private.member_removals', 'private.notification_events', 'private.notification_events_id_seq', 'private.registration_policy', 'private.registration_policy_audit', 'private.release_apple_music', 'private.show_imports']))
 
 // The negative tests are only worst-case probes while this stack keeps the broad local defaults; say so, and adapt if it ever stops.
 const broadDefaults = psql(`select exists (select 1 from pg_default_acl d, aclexplode(d.defaclacl) e where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace and d.defaclobjtype = 'r' and e.grantee = 'anon'::regrole and e.privilege_type = 'SELECT')`) === 't'
@@ -2213,7 +2237,7 @@ const cfExposed = [
   await rest('/calendar_feed_credentials?select=*', { token: cfAda.token, headers: { 'Accept-Profile': 'private' } }),
   await rest('/calendar_feed_credentials?select=*', { key: SEC, headers: { 'Accept-Profile': 'private' } }),
 ]
-rec('LR-133', 'calendar feed: a member issues and reads only their own credential; the feed function answers the server alone, with each member\'s own Going shows in the restricted shape and null for an unknown digest; the credential table is unreachable for every API role',
+rec('LR-135', 'calendar feed: a member issues and reads only their own credential; the feed function answers the server alone, with each member\'s own Going shows in the restricted shape and null for an unknown digest; the credential table is unreachable for every API role',
   cfIssueA.status === 200 && cfIssueB.status === 200 && cfStatusA.json?.active === true && cfStatusA.json?.last_fetched_at === null &&
   JSON.stringify(cfFeedA.json?.map((e) => e.title)) === JSON.stringify(['CF Soon', 'CF Later']) && JSON.stringify(cfFeedB.json?.map((e) => e.title)) === JSON.stringify(['CF Ben']) &&
   cfFeedA.json.every((e) => JSON.stringify(Object.keys(e).sort()) === JSON.stringify(['city', 'date_time', 'id', 'time_local', 'title', 'venue'])) && !cfFeedA.text.includes('cf-private-note') &&
@@ -2225,7 +2249,7 @@ psql(`update public.rsvps set status = 'going' where show_id = '${cfShows[2]}' a
 const cfChanged = await serverRpc('calendar_feed_events', { p_token_hash: cfA1 })
 psql(`delete from public.shows where id = '${cfShows[2]}'`)
 const cfDeleted = await serverRpc('calendar_feed_events', { p_token_hash: cfA1 })
-rec('LR-134', 'calendar feed: an RSVP change, a show edit and a deleted show are in the next feed answer',
+rec('LR-136', 'calendar feed: an RSVP change, a show edit and a deleted show are in the next feed answer',
   JSON.stringify(cfChanged.json?.map((e) => e.title)) === JSON.stringify(['CF Maybe', 'CF Later (moved)']) && JSON.stringify(cfDeleted.json?.map((e) => e.title)) === JSON.stringify(['CF Later (moved)']),
   `${JSON.stringify(cfChanged.json?.map((e) => e.title))} then ${JSON.stringify(cfDeleted.json?.map((e) => e.title))}`)
 
@@ -2237,7 +2261,7 @@ const cfStored = rows(`select token_hash from private.calendar_feed_credentials 
 const cfValid = []
 for (const d of cfCandidates) if ((await serverRpc('calendar_feed_events', { p_token_hash: d })).json !== null) cfValid.push(d)
 const cfBenStill = await serverRpc('calendar_feed_events', { p_token_hash: cfB1 })
-rec('LR-135', 'calendar feed: 30 simultaneous reads agree; 12 simultaneous replacements by one member leave exactly one valid credential (the stored one), never an error, and another member\'s credential is untouched',
+rec('LR-137', 'calendar feed: 30 simultaneous reads agree; 12 simultaneous replacements by one member leave exactly one valid credential (the stored one), never an error, and another member\'s credential is untouched',
   cfReads.every((r) => r.status === 200 && JSON.stringify(r.json) === JSON.stringify(cfReads[0].json)) &&
   cfRaces.slice(0, 12).every((r) => r.status === 200) && cfRaces.slice(12).every((r) => r.status === 200) &&
   cfStored.length === 1 && cfValid.length === 1 && cfValid[0] === cfStored[0].token_hash && cfBenStill.json?.length === 1,
@@ -2252,7 +2276,7 @@ psql(`update auth.users set banned_until = null where id = '${cfBen.id}'`)
 const cfThawed = await serverRpc('calendar_feed_events', { p_token_hash: cfB1 })
 psql(`delete from public.profiles where id = '${cfBen.id}'`)
 const cfRemoved = await serverRpc('calendar_feed_events', { p_token_hash: cfB1 })
-rec('LR-136', 'calendar feed: revoking ends the feed at once; a frozen account gets nothing until it is restored; a removed member\'s credential is gone',
+rec('LR-138', 'calendar feed: revoking ends the feed at once; a frozen account gets nothing until it is restored; a removed member\'s credential is gone',
   cfRevoked.status === 200 && cfRevoked.json?.active === false && cfAfterRevoke.json === null && cfFrozen.json === null && cfThawed.json?.length === 1 &&
   cfRemoved.json === null && rows(`select 1 from private.calendar_feed_credentials where user_id = '${cfBen.id}'`).length === 0,
   `revoked ${cfAfterRevoke.json}, frozen ${cfFrozen.json}, thawed ${cfThawed.json?.length}, removed ${cfRemoved.json}`)
@@ -2304,6 +2328,71 @@ rec('LR-134', 'guest counts through the Data API: refused unless the caller is G
   gDirect.status >= 400 && gAnon.status >= 400 && gAnonRead.status >= 400 && gCleared === 0,
   `before going ${gNotGoing.status}, set ${gSet.status}=${gSet.json}, six ${gTooMany.status}, read ${gRead.status}/${gRead.json?.length}, direct ${gDirect.status}, anon ${gAnon.status}/${gAnonRead.status}, after Maybe ${gCleared}`)
 
+// Notification history and push devices (FT-0226, FT-0227), as real members through the Data API. Synthetic recipients only; nothing is sent
+// anywhere (no VAPID keys exist on this stack, and the delivery worker functions are only exercised in the database suite).
+const nIns = (user, key, extra = '') => psql(`insert into public.notifications (user_id, category, kind, title, url, reason, dedup_key ${extra ? ', ' + extra.split('=')[0] : ''}) values ('${user}', 'show_changes', 'show.changed', 'Synthetic ${key}', '/shows', 'Fixture', 'lr-${key}' ${extra ? ', ' + extra.split('=')[1] : ''}) returning id`).split('\n')[0]
+const nVisible = nIns(siA.id, 'visible')
+nIns(siA.id, 'later', `visible_at=now() + interval '1 day'`)
+nIns(siA.id, 'silent', 'in_app=false')
+const nWithdrawn = nIns(siA.id, 'withdrawn')
+psql(`update public.notifications set cancelled_at = now() where id = '${nWithdrawn}'`)
+const nOther = nIns(uM.id, 'other')
+const nOwn = await rest('/notifications?select=id,title', { token: siA.token })
+const nOtherRead = await rest('/notifications?select=id', { token: uM.token })
+const nMark = await rest(`/notifications?id=eq.${nVisible}`, { method: 'PATCH', body: { read_at: new Date().toISOString() }, token: siA.token, headers: { Prefer: 'return=representation' } })
+const nEdit = await rest(`/notifications?id=eq.${nVisible}`, { method: 'PATCH', body: { title: 'Changed' }, token: siA.token })
+const nTheirs = await rest(`/notifications?id=eq.${nOther}`, { method: 'PATCH', body: { read_at: new Date().toISOString() }, token: siA.token, headers: { Prefer: 'return=representation' } })
+const nForged = await rest('/notifications', { method: 'POST', body: { user_id: siA.id, category: 'show_changes', kind: 'show.changed', title: 'Forged', reason: 'x', dedup_key: 'forged' }, token: siA.token })
+const nAchievement = { user_id: siA.id, category: 'achievements', kind: 'achievement.unlocked', title: 'You unlocked a thing', reason: 'You earned this achievement.', dedup_key: 'achievement:lr' }
+const nAchieved = await rest('/notifications', { method: 'POST', body: nAchievement, token: siA.token })
+const nAchievedAgain = await rest('/notifications', { method: 'POST', body: nAchievement, token: siA.token })
+const nForOther = await rest('/notifications', { method: 'POST', body: { ...nAchievement, user_id: uM.id, dedup_key: 'achievement:lr2' }, token: siA.token })
+const nAnon = await rest('/notifications?select=id', {})
+rec('LR-140', 'notification history through the Data API: a member reads only their own visible entries (not scheduled, silent or withdrawn ones, nobody else\'s), marks their own read but changes no text and no one else\'s, creates only their own achievement unlock once, forges nothing, and anon reads nothing',
+  nOwn.status < 300 && nOwn.json?.length === 1 && nOwn.json[0].id === nVisible && nOtherRead.json?.length === 1 &&
+  nMark.status < 300 && nMark.json?.length === 1 && nMark.json[0].id === nVisible && nEdit.status >= 400 && nTheirs.json?.length === 0 &&
+  nForged.status >= 400 && nAchieved.status < 300 && nAchievedAgain.status === 409 && nForOther.status >= 400 && nAnon.status >= 400,
+  `own ${nOwn.status}/${nOwn.json?.length}, other ${nOtherRead.json?.length}, mark ${nMark.status}, edit ${nEdit.status}, theirs ${nTheirs.json?.length}, forged ${nForged.status}, unlock ${nAchieved.status}/${nAchievedAgain.status}, forOther ${nForOther.status}, anon ${nAnon.status}`)
+
+const KEY = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }
+const DEVICE = 'https://fcm.googleapis.com/fcm/send/lr-synthetic-device'
+const register = (token, endpoint = DEVICE) => rpc('register_push_subscription', { p_endpoint: endpoint, p_p256dh: KEY.p256dh, p_auth: KEY.auth, p_label: 'Synthetic phone' }, token)
+const dRegistered = await register(siA.token)
+const dList = await rest('/push_subscriptions?select=id,label,endpoint_digest', { token: siA.token })
+const dEndpoint = await rest('/push_subscriptions?select=endpoint', { token: siA.token })
+const dKeys = await rest('/push_subscriptions?select=p256dh,auth', { token: siA.token })
+const dDirect = await rest('/push_subscriptions', { method: 'POST', body: { user_id: siA.id, endpoint: DEVICE + '-2', endpoint_digest: 'a'.repeat(64), p256dh: KEY.p256dh, auth: KEY.auth }, token: siA.token })
+const dMoved = await register(uM.token)
+const dFirstAfter = await rest('/push_subscriptions?select=id', { token: siA.token })
+const dSecondAfter = await rest('/push_subscriptions?select=id', { token: uM.token })
+const dAnon = await register(undefined)
+const dBadHost = await rpc('register_push_subscription', { p_endpoint: 'http://fcm.googleapis.com/x', p_p256dh: KEY.p256dh, p_auth: KEY.auth }, uM.token)
+const dRemove = await rest(`/push_subscriptions?id=eq.${dSecondAfter.json?.[0]?.id}&select=id`, { method: 'DELETE', token: uM.token, headers: { Prefer: 'return=representation' } })
+rec('LR-141', 'push devices through the Data API: a member registers a device and sees only its label and a digest (never the address or keys, by any column), writes the table only through the function, a browser shared with another account moves to the signed-in member, a non-https address and a signed-out caller are refused, and a member removes their own device',
+  dRegistered.status < 300 && typeof dRegistered.json === 'string' && dList.status < 300 && dList.json?.length === 1 && dList.json[0].endpoint_digest?.length === 64 &&
+  dEndpoint.status >= 400 && dKeys.status >= 400 && dDirect.status >= 400 && dMoved.status < 300 && dFirstAfter.json?.length === 0 && dSecondAfter.json?.length === 1 &&
+  dAnon.status >= 400 && dBadHost.status >= 400 && dRemove.status < 300 && dRemove.json?.length === 1,
+  `register ${dRegistered.status}, list ${dList.status}/${dList.json?.length}, endpoint ${dEndpoint.status}, keys ${dKeys.status}, direct ${dDirect.status}, moved ${dMoved.status} (${dFirstAfter.json?.length}/${dSecondAfter.json?.length}), anon ${dAnon.status}, http ${dBadHost.status}, remove ${dRemove.status}/${dRemove.json?.length}`)
+
+const sSave = await rpc('save_my_notification_settings', { p_categories: [{ category: 'show_changes', in_app: true, push: false }], p_settings: { quiet_enabled: false, quiet_start: '23:00', quiet_end: '07:00', timezone: 'America/Chicago', reminder_lead: 'morning_of', lock_screen_details: false } }, siA.token)
+const sRead = await rest('/notification_settings?select=timezone,reminder_lead,lock_screen_details', { token: siA.token })
+const sPrefs = await rest('/notification_preferences?select=category,push', { token: siA.token })
+const sOther = await rest('/notification_settings?select=timezone', { token: uM.token })
+const sBad = await rpc('save_my_notification_settings', { p_categories: null, p_settings: { quiet_enabled: true, quiet_start: '22:00', quiet_end: '22:00', timezone: 'America/Chicago', reminder_lead: 'off', lock_screen_details: true } }, siA.token)
+const sAnon = await rpc('save_my_notification_settings', { p_categories: [], p_settings: null }, undefined)
+const sSummary = await rpc('admin_notification_summary', {}, siA.token)
+const sAdmin = await rpc('admin_notification_summary', {}, T)
+const sWorker = await Promise.all(['claim_notification_deliveries', 'run_notification_maintenance', 'read_due_notification_events', 'start_job_run'].map((fn) => rpc(fn, fn === 'start_job_run' ? { p_job: 'lr' } : {}, siA.token)))
+const sWorkerAnon = await rpc('claim_notification_deliveries', {}, undefined)
+rec('LR-142', 'notification choices through the Data API: a member saves and reads their own categories and settings, nobody else\'s, an invalid span and a signed-out caller are refused, only an administrator reads the delivery summary, and the delivery worker and job functions are closed to members and anon',
+  sSave.status < 300 && sRead.json?.length === 1 && sRead.json[0].timezone === 'America/Chicago' && sRead.json[0].lock_screen_details === false && sPrefs.json?.length === 1 && sPrefs.json[0].push === false &&
+  sOther.json?.length === 0 && sBad.status >= 400 && sAnon.status >= 400 && sSummary.status >= 400 && sAdmin.status < 300 && typeof sAdmin.json?.deliveries === 'object' &&
+  sWorker.every((r) => r.status >= 400) && sWorkerAnon.status >= 400,
+  `save ${sSave.status}, read ${sRead.json?.length}, prefs ${sPrefs.json?.length}, other ${sOther.json?.length}, bad ${sBad.status}, anon ${sAnon.status}, summary member ${sSummary.status} admin ${sAdmin.status}, worker ${sWorker.map((r) => r.status)}/${sWorkerAnon.status}`)
+
+// The scheduled notification job through the application's own store, engine, consumers and job (tests/local-auth/notification-job.mjs).
+const { notificationJob } = await import('./notification-job.mjs')
+await notificationJob({ rec, psql, rows, API, SEC, rest, member: siA, other: uM, admin: T })
 // The recycling bin, the artist merge and the audit actor filter (V2.1 Task 7), as real accounts through the Data API.
 const RB = psql(`insert into public.shows (title, date_time, venue, time_local) values ('Recycle Fixture', now() + interval '8 days', 'V', '20:00') returning id`).split('\n')[0]
 await setRsvp(siA.token, RB, 'going')
@@ -2326,7 +2415,7 @@ const rbRsvpBack = await rest(`/rsvps?show_id=eq.${RB}&select=user_id`, { token:
 await rpc('recycle_shows', { p_ids: [RB], p_note: null }, T)
 const rbPurge = await rpc('purge_recycled_shows', { p_ids: [RB] }, T)
 const rbGone = Number(psql(`select (select count(*) from public.shows where id = '${RB}') + (select count(*) from public.rsvps where show_id = '${RB}')`))
-rec('LR-135', 'recycling bin through the Data API: closed to members and signed-out callers, a live show cannot be purged, a recycled show disappears for members and its member data stays but is hidden and read-only, restore returns it, purge removes it for good',
+rec('LR-147', 'recycling bin through the Data API: closed to members and signed-out callers, a live show cannot be purged, a recycled show disappears for members and its member data stays but is hidden and read-only, restore returns it, purge removes it for good',
   rbMember.every((r) => r.status >= 400) && rbPurgeLive.json?.status === 'stale' && rbRecycle.json?.status === 'recycled' &&
   rbVisibleMember.json?.length === 0 && rbVisibleAdmin.json?.length === 0 && rbRsvpHidden.json?.length === 0 && rbRsvpWrite.status >= 400 && rbKept === 1 &&
   rbList.status === 200 && JSON.stringify(rbList.json).includes('Recycle Fixture') && rbAgain.json?.status === 'stale' &&
@@ -2345,7 +2434,7 @@ const amStale = await rpc('admin_merge_artists', { p_source: AM1, p_target: AM2,
 const amSelf = await rpc('admin_merge_artists', { p_source: AM1, p_target: AM1, p_expected: '0'.repeat(32), p_resolution: {} }, T)
 const amMerge = await rpc('admin_merge_artists', { p_source: AM1, p_target: AM2, p_expected: amPreview.json?.digest, p_resolution: {} }, T)
 const amAfter = one(`select (select count(*) from public.artists where id = '${AM1}') as src, (select count(*) from public.show_lineup where show_id = '${AMS}' and artist_id = '${AM2}') as moved`)
-rec('LR-136', 'artist merge through the Data API: administrators only, a stale digest or the same artist twice is refused and changes nothing, a confirmed merge moves the lineup entry to the surviving artist and removes the source',
+rec('LR-148', 'artist merge through the Data API: administrators only, a stale digest or the same artist twice is refused and changes nothing, a confirmed merge moves the lineup entry to the surviving artist and removes the source',
   amMember.every((r) => r.status >= 400) && amPreview.status === 200 && typeof amPreview.json?.digest === 'string' && amStale.json?.status === 'stale' && amSelf.json?.status === 'invalid' &&
   amMerge.json?.status === 'merged' && Number(amAfter.src) === 0 && Number(amAfter.moved) === 1,
   `non-admin ${amMember.map((r) => r.status).join('/')}, preview ${amPreview.status}, stale ${amStale.json?.status}, self ${amSelf.json?.status}, merge ${amMerge.json?.status}, source left ${amAfter.src}, moved ${amAfter.moved}`)
@@ -2356,7 +2445,7 @@ const exHidden = await rpc('admin_audit_log', { p_filter: { exclude_actors: [exA
 const exBad = await rpc('admin_audit_log', { p_filter: { exclude_actors: ['not-an-id'] } }, T)
 const exMember = await rpc('admin_audit_log', { p_filter: { exclude_actors: [exAdminId] } }, uM.token)
 const exActors = (r) => (r.json?.events ?? []).map((e) => e.actor_id)
-rec('LR-137', 'audit actor filter: excludes the named people only, still administrator-only, a malformed id is refused, and the log is not changed by filtering',
+rec('LR-149', 'audit actor filter: excludes the named people only, still administrator-only, a malformed id is refused, and the log is not changed by filtering',
   exAll.status === 200 && exActors(exAll).includes(exAdminId) && exHidden.status === 200 && !exActors(exHidden).includes(exAdminId) && exBad.status >= 400 && exMember.status >= 400,
   `all ${exActors(exAll).length}, filtered ${exActors(exHidden).length}, bad ${exBad.status}, member ${exMember.status}`)
 

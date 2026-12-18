@@ -37,7 +37,6 @@ import { festivalLineup, seriesArtwork, seriesCountLabel, seriesTicketFigure, se
 import { showDay } from '@/lib/show-calendar'
 import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
-import { afterRsvp, type MyTicket } from '@/lib/tickets'
 import type { FestivalLineupEntry } from '@/lib/series'
 import type { RSVPSummary, SeriesRef, Show, ShowArtist } from '@/lib/types'
 

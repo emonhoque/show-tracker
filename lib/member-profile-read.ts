@@ -19,7 +19,9 @@ import { showYear } from '@/lib/show-calendar'
 // administrator data are never read here.
 
 export const MEMBER_PROFILE_COLUMNS = 'id, display_name, avatar_url, username, bio, pronouns'
-const SHOW_COLUMNS = 'id, slug, title, date_time, time_local, venue, city, venue_id, poster_url'
+// The group's type only (a Festival group makes a show a festival day); nothing else of the group is read here.
+const SHOW_COLUMNS = 'id, slug, title, date_time, time_local, venue, city, venue_id, poster_url, series:show_series(type)'
+type ShowRow = Omit<MemberProfileShow, 'year'> & { series?: { type: string | null } | Array<{ type: string | null }> | null }
 
 export interface MemberProfileShow {
   id: string

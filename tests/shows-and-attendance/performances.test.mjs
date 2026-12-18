@@ -164,24 +164,24 @@ test('a review is due at the next 10:00 New York time after the companion closes
 })
 
 test('a prompt needs a Going show that is over and not yet reviewed; it carries its own dedupe key', () => {
-  assert.deepEqual(reviewPrompts('u1', [club], new Set(), [club], at('2026-12-11T09:00:00Z')), [], 'still inside the companion window')
-  const [prompt] = reviewPrompts('u1', [club], new Set(), [club], at('2026-12-11T12:00:00Z'))
-  assert.equal(prompt.dedupeKey, 'attendance-review:u1:club')
+  assert.deepEqual(reviewPrompts([club], new Set(), [club], at('2026-12-11T09:00:00Z')), [], 'still inside the companion window')
+  const [prompt] = reviewPrompts([club], new Set(), [club], at('2026-12-11T12:00:00Z'))
+  assert.equal(prompt.dedupeKey, 'attendance-review:club')
   assert.deepEqual(prompt.shows.map((show) => show.id), ['club'])
   assert.equal(isReviewOpen(prompt, at('2026-12-11T12:00:00Z')), true, 'the card shows as soon as the show is over')
   assert.equal(isReviewDue(prompt, at('2026-12-11T12:00:00Z')), false, 'a notification waits for the morning')
   assert.equal(isReviewDue(prompt, at('2026-12-11T15:30:00Z')), true)
   assert.equal(isReviewDue(prompt, at('2026-12-19T15:30:00Z')), false, 'one nudge, for seven days at most')
   assert.equal(isReviewOpen(prompt, at('2026-12-26T12:00:00Z')), false, 'the card stops after two weeks')
-  assert.deepEqual(reviewPrompts('u1', [club], new Set(['club']), [club], at('2026-12-11T12:00:00Z')), [], 'reviewed or dismissed: never again')
+  assert.deepEqual(reviewPrompts([club], new Set(['club']), [club], at('2026-12-11T12:00:00Z')), [], 'reviewed or dismissed: never again')
 })
 
 test('a published timetable that runs late keeps the show open for review', () => {
   // Without a timetable the companion closes 02:00Z + 6 h + 2 h grace = 10:00Z. A set ending at 12:00Z closes it at 14:00Z.
   const later = { ...club, schedule: [{ kind: 'set', starts_at: '2026-12-11T09:00:00Z', ends_at: '2026-12-11T12:00:00Z' }] }
-  assert.equal(reviewPrompts('u1', [club], new Set(), [club], at('2026-12-11T11:00:00Z')).length, 1)
-  assert.deepEqual(reviewPrompts('u1', [later], new Set(), [later], at('2026-12-11T11:00:00Z')), [])
-  assert.equal(reviewPrompts('u1', [later], new Set(), [later], at('2026-12-11T14:30:00Z')).length, 1)
+  assert.equal(reviewPrompts([club], new Set(), [club], at('2026-12-11T11:00:00Z')).length, 1)
+  assert.deepEqual(reviewPrompts([later], new Set(), [later], at('2026-12-11T11:00:00Z')), [])
+  assert.equal(reviewPrompts([later], new Set(), [later], at('2026-12-11T14:30:00Z')).length, 1)
 })
 
 test('a festival is one prompt per edition, due after its last day, listing the unreviewed Going days', () => {
@@ -192,17 +192,17 @@ test('a festival is one prompt per edition, due after its last day, listing the 
   const old = day('old', '2025-12-05T19:00:00Z')
   const everyDay = [old, d1, d2, d3]
   // Going to d1 and d2 only; d3 is the last day and is still running.
-  assert.deepEqual(reviewPrompts('u1', [d1, d2], new Set(), everyDay, at('2026-12-06T20:00:00Z')), [])
-  const prompts = reviewPrompts('u1', [d1, d2], new Set(), everyDay, at('2026-12-07T12:00:00Z'))
+  assert.deepEqual(reviewPrompts([d1, d2], new Set(), everyDay, at('2026-12-06T20:00:00Z')), [])
+  const prompts = reviewPrompts([d1, d2], new Set(), everyDay, at('2026-12-07T12:00:00Z'))
   assert.equal(prompts.length, 1)
   assert.equal(prompts[0].festival, true)
   assert.deepEqual(prompts[0].shows.map((show) => show.id), ['d1', 'd2'])
-  assert.equal(prompts[0].dedupeKey, 'attendance-review:u1:d1')
+  assert.equal(prompts[0].dedupeKey, 'attendance-review:d1')
   // A day already reviewed drops out of the list but the key stays stable for the edition.
-  const [partial] = reviewPrompts('u1', [d1, d2], new Set(['d1']), everyDay, at('2026-12-07T12:00:00Z'))
+  const [partial] = reviewPrompts([d1, d2], new Set(['d1']), everyDay, at('2026-12-07T12:00:00Z'))
   assert.deepEqual(partial.shows.map((show) => show.id), ['d2'])
-  assert.equal(partial.dedupeKey, 'attendance-review:u1:d1')
+  assert.equal(partial.dedupeKey, 'attendance-review:d1')
   // Last year's edition is its own prompt.
-  const both = reviewPrompts('u1', [old, d1], new Set(), everyDay, at('2026-12-07T12:00:00Z'))
+  const both = reviewPrompts([old, d1], new Set(), everyDay, at('2026-12-07T12:00:00Z'))
   assert.equal(both.length, 2)
 })

@@ -17,7 +17,7 @@ const dataRoute = await import('../../app/api/admin/data/route.ts')
 const source = (path) => readFileSync(new URL(path, root), 'utf8')
 const MIGRATION = source(chainRel('20261209190000_administration_expansion.sql'))
 // FT-0304 redefines the overview (live shows only, and the recycling bin as one more check). The diagnostics are the checks of both.
-const RECYCLING = source('supabase/migrations/20261230100000_show_recycling_bin.sql')
+const RECYCLING = source('supabase/migrations/20261222100000_show_recycling_bin.sql')
 
 // ---- Integrations ------------------------------------------------------------------------------------------------------
 

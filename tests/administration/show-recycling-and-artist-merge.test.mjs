@@ -337,7 +337,7 @@ test('administrator functions of this change are registered with the real-Auth a
     'public.admin_show_recycle_preview(uuid[])', 'public.admin_artist_merge_preview(uuid, uuid)', 'public.admin_merge_artists(uuid, uuid, text, jsonb)', 'private.show_is_recycled(uuid)']) {
     assert.ok(allow.includes(`'${fn}'`), fn)
   }
-  for (const file of ['20261230100000_show_recycling_bin.sql', '20261230110000_admin_artist_merge.sql', '20261230120000_audit_actor_exclusion.sql']) {
+  for (const file of ['20261222100000_show_recycling_bin.sql', '20261222110000_admin_artist_merge.sql', '20261222120000_audit_actor_exclusion.sql']) {
     const sql = source(`supabase/migrations/${file}`)
     assert.doesNotMatch(sql, /grant [^;]*\bto\b[^;]*\b(anon|service_role)\b/i, `${file} grants nothing to anon or service_role`)
     assert.match(sql, /^begin;/m)

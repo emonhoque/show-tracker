@@ -40,6 +40,7 @@ import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/memb
 import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { historicalAssociationChecks } from './features/historical-association-database.mjs'
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
+import { identityInvitationTokenChecks, identityInvitationTokenUpgradeChecks } from './features/identity-invitation-token-database.mjs'
 import { showPresaleChecks } from './features/show-presales-database.mjs'
 import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
 import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
@@ -50,6 +51,9 @@ import { artistSoundcloudChecks } from './features/artist-soundcloud-database.mj
 import { memberDirectoryChecks } from './features/member-directory-database.mjs'
 import { accountChecklistChecks } from './features/account-checklist-database.mjs'
 import { showGuestChecks } from './features/show-guests-database.mjs'
+import { calendarFeedChecks, calendarFeedPrototypeCleanupChecks } from './features/calendar-feed-database.mjs'
+import { performanceChecks } from './features/performances-database.mjs'
+import { performanceApplicationChecks } from './features/performances-application.mjs'
 import { showRecyclingChecks } from './features/show-recycling-database.mjs'
 import { artistMergeChecks } from './features/artist-merge-database.mjs'
 import { auditExclusionChecks } from './features/audit-exclusion-database.mjs'
@@ -147,7 +151,7 @@ await db.exec(`
 ok('adding an artist writes no follow row (the auto-follow trigger is retired with the follow list)', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 0)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 47)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 53)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -2491,11 +2495,14 @@ for (const file of MAINT19) {
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of chainFiles.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(chain, file), 'utf8'))
-// V2.1 Task 8: the application's member-profile read selects public.profiles.pronouns (20261221100000), an incremental that this chain-built
-// database receives only after these checks (below). The column alone is what the read needs; it is dropped again so the migration applies as written.
+// FT-0304 and V2.1 Task 8: the application code these checks run (the badge evaluator, the member-profile read) asks for columns that later incrementals add
+// (shows.recycled_at, profiles.pronouns). This historical chain predates both, so the fixture gets the columns the code asks for and gives them back
+// before the incremental files (which add them properly) are applied below.
+await fresh.exec('alter table public.shows add column recycled_at timestamptz')
 await fresh.exec('alter table public.profiles add column pronouns text')
 await badgePermissionChecks(fresh, readFileSync(join(chain, BADGE_READ), 'utf8'), ok)
 await fresh.exec('alter table public.profiles drop column pronouns')
+await fresh.exec('alter table public.shows drop column recycled_at')
 // The one intentional difference between the historical chain and the consolidated baseline (DEC-379, supabase/README.md):
 // four artists constraints were added NOT VALID by MIG-029 (the table could hold legacy rows) and a database built from empty has none, so the
 // baseline creates them validated. Every other catalog fact must be identical, so the comparison for the main database in baseline mode ignores
@@ -2717,6 +2724,19 @@ for (const file of files) await consolidation.exec(readFileSync(join(dir, file),
 await accountConsolidationChecks(consolidation, ok)
 await consolidation.close()
 
+console.log('No invitation token in Auth identity records (MIG-066)')
+const IDENTITY_TOKEN = '20261217150000_identity_invitation_token_scrub.sql'
+const tokenFresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await tokenFresh.exec(STUBS)
+for (const file of files) await tokenFresh.exec(readFileSync(join(dir, file), 'utf8'))
+await identityInvitationTokenChecks(tokenFresh, ok)
+await tokenFresh.close()
+const tokenUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await tokenUpgrade.exec(STUBS)
+for (const file of files.filter((name) => name < IDENTITY_TOKEN)) await tokenUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
+await identityInvitationTokenUpgradeChecks(tokenUpgrade, ok, () => tokenUpgrade.exec(readFileSync(join(dir, IDENTITY_TOKEN), 'utf8')))
+await tokenUpgrade.close()
+
 console.log('Presales entered in Show Tracker and the bot reminders they keep (FT-0314)')
 const showPresales = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await showPresales.exec(STUBS)
@@ -2781,6 +2801,34 @@ for (const file of files) await artistSoundcloud.exec(readFileSync(join(dir, fil
 await artistSoundcloudChecks(artistSoundcloud, ok)
 await artistSoundcloud.close()
 
+console.log('Member directory: profile photos in the administrator list (FT-0031)')
+const memberDirectory = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await memberDirectory.exec(STUBS)
+for (const file of files) await memberDirectory.exec(readFileSync(join(dir, file), 'utf8'))
+await memberDirectoryChecks(memberDirectory, ok)
+await memberDirectory.close()
+
+console.log('Account checklist dismissal (FT-0018)')
+const accountChecklist = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await accountChecklist.exec(STUBS)
+for (const file of files) await accountChecklist.exec(readFileSync(join(dir, file), 'utf8'))
+await accountChecklistChecks(accountChecklist, ok)
+await accountChecklist.close()
+
+console.log('Guest attendance: an optional count for a Going member (FT-0315)')
+const showGuests = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showGuests.exec(STUBS)
+for (const file of files) await showGuests.exec(readFileSync(join(dir, file), 'utf8'))
+await showGuestChecks(showGuests, ok)
+await showGuests.close()
+
+console.log('Personal Going calendar feed: credential, owner controls and the feed function (FT-0053)')
+const calendarFeed = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await calendarFeed.exec(STUBS)
+for (const file of files) await calendarFeed.exec(readFileSync(join(dir, file), 'utf8'))
+await calendarFeedChecks(calendarFeed, ok)
+await calendarFeed.close()
+
 console.log('Calendar feed migration over the unregistered MIG-037 prototype objects (DR-256)')
 const calendarFeedPrototype = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await calendarFeedPrototype.exec(STUBS)
@@ -2795,7 +2843,6 @@ for (const file of files) await performances.exec(readFileSync(join(dir, file), 
 await performanceChecks(performances, ok)
 await performanceApplicationChecks(performances, ok)
 await performances.close()
-
 console.log('Show recycling bin and bulk removal (FT-0304, FT-0310)')
 const showRecycling = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await showRecycling.exec(STUBS)

@@ -4,9 +4,9 @@ import { SHOW_TIME_ZONE, shiftDay, showDay } from '@/lib/show-calendar'
 
 /*
  * The post-show attendance review trigger contract (V2.1 Task 6, FT-0074). Pure: it decides WHEN a review is due and WHAT one
- * is, and sends nothing. Notification delivery is owed to the V2.1 notification infrastructure (Task 5, FT-0226/0227): that
- * work calls `reviewPrompts` for the people it is about to notify and delivers `dedupeKey` as the idempotency key. Until it
- * lands, the only consumer is the Home card (components/home/ReviewCard.tsx), which uses `isReviewOpen`.
+ * is, and sends nothing. Two readers share it: the notification producer (lib/notifications/consumers/attendance-review.ts, a step
+ * of the existing notification job, which delivers `editionKey` through the engine as `attendance-review:<show>`) uses
+ * `isReviewDue`, and the Home card (components/home/ReviewCard.tsx), which needs no push support, uses `isReviewOpen`.
  *
  * What is reviewed. A review is optional and never required (DEC-117 stands: attendance is the member's Going RSVP, and a
  * review changes none of it). A prompt exists for a show the member was Going to, whose Event Companion window has closed
@@ -47,7 +47,9 @@ export interface ReviewPrompt {
   notifyUntil: string
   /** The instant after which the card is no longer shown. */
   cardUntil: string
-  /** Idempotency key for delivery: one per member and show (per edition for a festival). */
+  /** The show the prompt is keyed on: the show itself, or the edition's first day for a festival. */
+  editionKey: string
+  /** Idempotency key for delivery: `attendance-review:<editionKey>`, unique per member (the notification engine scopes keys by member). */
   dedupeKey: string
 }
 
@@ -59,7 +61,7 @@ export function reviewDueAt(closesAt: string): string {
   return fromZonedTime(`${shiftDay(showDay(closes), 1)}T${String(REVIEW_HOUR).padStart(2, '0')}:00:00`, SHOW_TIME_ZONE).toISOString()
 }
 
-function promptOf(userId: string, shows: ReviewShow[], windows: CompanionWindow[], festival: boolean): ReviewPrompt {
+function promptOf(shows: ReviewShow[], windows: CompanionWindow[], festival: boolean): ReviewPrompt {
   const window = combinedWindow(windows)!
   const dueAt = reviewDueAt(window.closesAt)
   const due = new Date(dueAt).getTime()
@@ -70,12 +72,13 @@ function promptOf(userId: string, shows: ReviewShow[], windows: CompanionWindow[
     dueAt,
     notifyUntil: new Date(due + REVIEW_NOTIFY_DAYS * DAY).toISOString(),
     cardUntil: new Date(new Date(window.closesAt).getTime() + REVIEW_CARD_DAYS * DAY).toISOString(),
-    dedupeKey: `attendance-review:${userId}:${shows[0].id}`,
+    editionKey: shows[0].id,
+    dedupeKey: `attendance-review:${shows[0].id}`,
   }
 }
 
 /**
- * The prompts for one member: `going` are the shows they were Going to, `reviewed` the ids with a review record (confirmed
+ * The prompts for one member (the caller passes only that member's shows): `going` are the shows they were Going to, `reviewed` the ids with a review record (confirmed
  * or dismissed). `edition` decides festival grouping: `festivalDays` are every day of the festival group in the data, Going or
  * not, so an edition is judged by all its days: the prompt is due only when the last day of the edition is over.
  *
@@ -83,7 +86,6 @@ function promptOf(userId: string, shows: ReviewShow[], windows: CompanionWindow[
  * choose with `isReviewDue` / `isReviewOpen`.
  */
 export function reviewPrompts(
-  userId: string,
   going: readonly ReviewShow[],
   reviewed: ReadonlySet<string>,
   festivalDays: readonly ReviewShow[] = going,
@@ -95,7 +97,7 @@ export function reviewPrompts(
 
   for (const show of going) {
     if (show.festivalId) festivals.set(show.festivalId, [...(festivals.get(show.festivalId) ?? []), show])
-    else if (!reviewed.has(show.id) && new Date(windowOf(show).closesAt) <= now) prompts.push(promptOf(userId, [show], [windowOf(show)], false))
+    else if (!reviewed.has(show.id) && new Date(windowOf(show).closesAt) <= now) prompts.push(promptOf([show], [windowOf(show)], false))
   }
 
   for (const [festivalId, days] of festivals) {
@@ -111,7 +113,7 @@ export function reviewPrompts(
       const open = mine.filter((day) => !reviewed.has(day.id))
       if (open.length === 0) continue
       // Keyed on the edition's first day, so the key does not change when the member's Going days or reviews do.
-      prompts.push({ ...promptOf(userId, open, [window], true), dedupeKey: `attendance-review:${userId}:${edition[0].id}` })
+      prompts.push({ ...promptOf(open, [window], true), editionKey: edition[0].id, dedupeKey: `attendance-review:${edition[0].id}` })
     }
   }
   return prompts.sort((a, b) => a.window.closesAt.localeCompare(b.window.closesAt))

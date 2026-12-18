@@ -9,12 +9,12 @@
 --   * Privileges: a member may update their own pronouns through the existing column-level update grant and the existing own-row
 --     policy (profiles_update_own), the same as the bio. Reads follow the existing profile select grant and policy, so any signed-in
 --     member who can read a profile can read its pronouns; no new object, view, function or policy is created.
---   * Account consolidation: private.consolidate_accounts is replaced with the 20261219140000 definition (V2.1 Task 3, the latest) plus
---     one statement: if the kept account has no pronouns and the duplicate has, the duplicate's value moves to the kept account. The
---     kept account's value always wins; two values are never concatenated. The duplicate's whole profile row, pronouns included, is
---     already archived in private.consolidation_archive (source profiles, reason superseded). The preview and the plan are unchanged.
---     Integration: any other V2.1 migration that redefines private.consolidate_accounts after 20261219140000 must be merged by taking
---     that definition and adding the one marked "Pronouns (V2.1 Task 8)" statement, not by choosing one whole function.
+--   * Account consolidation: private.consolidate_accounts is replaced with the 20261222100000 definition (V2.1 Task 7, the latest at the
+--     time of integration) plus one statement: if the kept account has no pronouns and the duplicate has, the duplicate's value moves to
+--     the kept account. The kept account's value always wins; two values are never concatenated. The duplicate's whole profile row,
+--     pronouns included, is already archived in private.consolidation_archive (source profiles, reason superseded). The preview and the
+--     plan are unchanged. Any later migration that redefines the function must take its definition and keep the one statement marked
+--     "Pronouns (V2.1 Task 8)", not choose one whole function.
 -- Applied migrations are not changed. No backfill: every existing member has no pronouns.
 
 -- One transaction: a failure leaves nothing applied.
@@ -28,6 +28,9 @@ comment on column public.profiles.pronouns is
   'Optional pronouns in the member''s own words (1 to 50 characters, one line, plain text), shown beside their name on their community profile.';
 grant update (pronouns) on table public.profiles to authenticated;
 
+-- Below is the 20261222100000 definition of the function (V2.1 Task 7, the latest, which carries every earlier V2.1 change: guests,
+-- the checklist and companion rows, the calendar link, notification data, review answers and the recycled-show exception), unchanged
+-- except for the one statement marked "Pronouns (V2.1 Task 8)". Its grants (none) and comment are kept by CREATE OR REPLACE.
 create or replace function private.consolidate_accounts(
   p_canonical uuid, p_secondary uuid, p_administrator uuid, p_ownership_basis text, p_digest text, p_confirm text,
   p_adopt_photo boolean default false, p_adopt_bio boolean default false) returns jsonb
@@ -76,10 +79,13 @@ begin
   perform 1 from public.legacy_identities x where x.user_id in (p_canonical, p_secondary) for update;
   perform 1 from public.companion_set_picks x where x.user_id in (p_canonical, p_secondary) for update;
   perform 1 from public.companion_checklist_items x where x.user_id in (p_canonical, p_secondary) for update;
+  perform 1 from public.attendance_reviews x where x.user_id in (p_canonical, p_secondary) for update;
 
   v_plan := private.consolidation_plan(p_canonical, p_secondary, p_adopt_photo, p_adopt_bio);
   -- Running it again changes nothing and returns what was done.
   if v_plan ->> 'status' = 'already_consolidated' then return v_plan; end if;
+  -- A show in the recycling bin does not stop its rows moving: the insert guard honours this setting until the function ends.
+  perform set_config('show_tracker.recycled_writes', 'consolidation', true);
   if v_plan ->> 'status' <> 'ok' then
     raise exception using errcode = 'P0002', message = 'These two accounts cannot be consolidated.', hint = v_plan ->> 'status';
   end if;
@@ -111,7 +117,8 @@ begin
       'user_badges', (select count(*) from public.user_badges where user_id in (p_canonical, p_secondary)),
       'legacy_identities', (select count(*) from public.legacy_identities where user_id in (p_canonical, p_secondary)),
       'companion_set_picks', (select count(*) from public.companion_set_picks where user_id in (p_canonical, p_secondary)),
-      'companion_checklist_items', (select count(*) from public.companion_checklist_items where user_id in (p_canonical, p_secondary)))
+      'companion_checklist_items', (select count(*) from public.companion_checklist_items where user_id in (p_canonical, p_secondary)),
+      'attendance_reviews', (select count(*) from public.attendance_reviews where user_id in (p_canonical, p_secondary)))
     into v_before;
 
   -- The shows where the duplicate has anything, and those where its answer wins (or it is the only one that answered).
@@ -334,6 +341,27 @@ begin
   insert into private.consolidation_archive (consolidation_id, source, reason, row_data)
   select v_id, 'companion_checklist_items', 'moved', jsonb_build_object('id', m.id) from moved m;
 
+  -- Post-show review (FT-0074, MIG-076). A review answer only stops a prompt: it is not attendance and changes none (DEC-117), so
+  -- nothing here touches the answers, the selections or statistics. Both accounts are one person, so what either answered stands:
+  -- a show reviewed on one side only is moved to the kept account, and where both answered the stronger answer stays (confirmed
+  -- over dismissed; the kept account's on a tie). The kept account is therefore never asked again about a show either account
+  -- already answered, and never twice about one show. A not yet visible review notification of the duplicate is withdrawn below
+  -- with its other waiting notifications; the notification job withdraws the kept account's own once a review row exists.
+  with clash as (
+    select x.show_id, (x.status = 'confirmed' and y.status = 'dismissed') as b_wins
+      from public.attendance_reviews x join public.attendance_reviews y on y.show_id = x.show_id and y.user_id = p_canonical
+     where x.user_id = p_secondary
+  ), gone as (
+    delete from public.attendance_reviews t using clash c
+     where t.show_id = c.show_id and t.user_id = case when c.b_wins then p_canonical else p_secondary end
+    returning t.*
+  )
+  insert into private.consolidation_archive (consolidation_id, source, reason, row_data)
+  select v_id, 'attendance_reviews', 'superseded', to_jsonb(g) from gone g;
+  with moved as (update public.attendance_reviews set user_id = p_canonical where user_id = p_secondary returning show_id)
+  insert into private.consolidation_archive (consolidation_id, source, reason, row_data)
+  select v_id, 'attendance_reviews', 'moved', jsonb_build_object('show_id', m.show_id) from moved m;
+
   -- Preferences are the kept account's, with three exceptions: the marks that stop old news being shown again carry over
   -- (the introduction, and the account checklist a member hid, FT-0018), and a name-sharing opt-out on either account stays (FT-0305).
   insert into public.member_preferences (user_id) values (p_canonical) on conflict (user_id) do nothing;
@@ -362,6 +390,22 @@ begin
   update public.profiles set username = null where id = p_secondary and username is not null;
   update public.member_usernames set user_id = null, retired_at = now() where user_id = p_secondary;
 
+  -- Calendar feed (FT-0053): the retired duplicate's subscription link is revoked for good. The duplicate is frozen, which already
+  -- ends its feed, but a link must not come back to life if the account is ever thawed. Only a digest is stored: nothing to archive.
+  delete from private.calendar_feed_credentials where user_id = p_secondary;
+
+  -- Notifications (FT-0226, FT-0227): the retired duplicate's devices and choices go, and anything still waiting for it is
+  -- withdrawn. Devices and pending notifications are never moved to the kept account: a device registered by the duplicate may
+  -- be someone else's, and what was waiting was written for that account. The kept account's choices stand. The duplicate's
+  -- history of notifications it already received stays with it, unread by anyone, and is not merged.
+  delete from public.push_subscriptions where user_id = p_secondary;
+  delete from public.notification_preferences where user_id = p_secondary;
+  delete from public.notification_settings where user_id = p_secondary;
+  update public.notifications set cancelled_at = now()
+   where user_id = p_secondary and cancelled_at is null and visible_at > now();
+  update public.notification_deliveries set status = 'cancelled', leased_until = null
+   where user_id = p_secondary and status in ('pending', 'sending');
+
   -- Reconciliation. Anything that does not add up undoes the whole consolidation.
   select coalesce(jsonb_object_agg(source, n), '{}') into v_dropped from (
     select source, count(*) as n from private.consolidation_archive k
@@ -378,7 +422,8 @@ begin
       'user_badges', (select count(*) from public.user_badges where user_id = p_canonical),
       'legacy_identities', (select count(*) from public.legacy_identities where user_id = p_canonical),
       'companion_set_picks', (select count(*) from public.companion_set_picks where user_id = p_canonical),
-      'companion_checklist_items', (select count(*) from public.companion_checklist_items where user_id = p_canonical))
+      'companion_checklist_items', (select count(*) from public.companion_checklist_items where user_id = p_canonical),
+      'attendance_reviews', (select count(*) from public.attendance_reviews where user_id = p_canonical))
     into v_after;
   if exists (select 1 from jsonb_each_text(v_before) t
               where t.value::bigint <> (v_after ->> t.key)::bigint + coalesce((v_dropped ->> t.key)::bigint, 0))
@@ -394,6 +439,7 @@ begin
      or exists (select 1 from public.legacy_identities where user_id = p_secondary)
      or exists (select 1 from public.companion_set_picks where user_id = p_secondary)
      or exists (select 1 from public.companion_checklist_items where user_id = p_secondary)
+     or exists (select 1 from public.attendance_reviews where user_id = p_secondary)
      or exists (select 1 from public.member_usernames where user_id = p_secondary) then
     raise exception using errcode = 'PT409', hint = 'reconciliation',
       message = 'The rows do not add up after consolidating. Nothing was changed.';
@@ -409,6 +455,7 @@ begin
     'accounts', jsonb_build_object('from', encode(sha256(convert_to(p_secondary::text, 'UTF8')), 'hex'),
                                    'to', encode(sha256(convert_to(p_canonical::text, 'UTF8')), 'hex'))));
 
+  perform set_config('show_tracker.recycled_writes', '', true);
   return jsonb_build_object('status', 'consolidated', 'consolidation_id', v_id, 'counts', v_counts,
     'superseded_rows', v_dropped);
 end;

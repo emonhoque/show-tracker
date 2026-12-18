@@ -66,6 +66,19 @@ export function showReminderContent(show: ShowSnapshot, visibleAt: Date) {
   }
 }
 
+/** The post-show review prompt (FT-0074): the shows are over, the question is which sets the member saw. Names only what every member sees. */
+export function attendanceReviewContent(shows: ReadonlyArray<{ title: string; date_time: string }>, festival: boolean) {
+  const first = shows[0]
+  const name = clip(first.title, 80)
+  const days = shows.length
+  const title = festival && days > 1 ? `Which sets did you see at ${name} and ${days - 1} more ${days - 1 === 1 ? 'day' : 'days'}?` : `Which sets did you see at ${name}?`
+  return {
+    title: clip(title, LIMITS.title),
+    body: 'Optional, and it takes a minute. Your Going answer stays as it is.',
+    reason: festival && days > 1 ? 'You were going to these festival days.' : 'You were going to this show.',
+  }
+}
+
 export function achievementContent(item: { name: string; accomplishment: string }) {
   return {
     title: clip(`You unlocked ${item.name}`, LIMITS.title),
@@ -86,7 +99,7 @@ const GENERIC: Partial<Record<NotificationCategory, string>> = {
   show_changes: 'A show you are going to has changed.',
   show_reminders: 'You have a show coming up.',
   achievements: 'You unlocked an achievement.',
-  attendance_review: 'Tell us who you saw.',
+  attendance_review: 'Tell us which sets you saw.',
   festival_schedule: 'A set you planned is coming up.',
   bucket_list: 'An artist you want to see was announced.',
 }

@@ -36,7 +36,7 @@ async function go(view, query) {
 
 test('Settings: each category has a canonical path and the base route remains the responsive directory', async (t) => {
   await mount(t, settingsPage, settingsRoutes(memberProfile), async (view) => {
-    assert.deepEqual(categoryLinks(view), ['account', 'appearance', 'notifications', 'privacy'])
+    assert.deepEqual(categoryLinks(view), ['account', 'appearance', 'notifications', 'privacy', 'calendar'])
     assert.equal(view.container.querySelector('.settings').dataset.view, 'directory')
     assert.deepEqual(visibleHeadings(view), ['Account'])
     for (const [id, title] of [['appearance', 'Appearance'], ['privacy', 'Privacy'], ['account', 'Account']]) {
@@ -219,7 +219,7 @@ test('Settings: Administration is one mobile directory row or one desktop disclo
         assert.equal(view.container.querySelectorAll('.settings-admin-toggle').length, who.is_admin && !mobile ? 1 : 0, `${width}px disclosure`)
         assert.equal(view.container.querySelectorAll(category('administration')).length, who.is_admin && mobile ? 1 : 0, `${width}px directory row`)
         assert.equal(view.container.querySelectorAll('#settings-admin-navigation').length, who.is_admin && !mobile ? 1 : 0)
-        assert.equal(view.container.querySelectorAll('.settings-nav > nav > ul > li').length, who.is_admin ? 5 : 4)
+        assert.equal(view.container.querySelectorAll('.settings-nav > nav > ul > li').length, who.is_admin ? 6 : 5)
         assert.equal(view.container.querySelector('.settings'), shell, 'resize retains the workspace')
         if (who.is_admin && mobile) {
           assert.ok(view.has(`${category('administration')} .settings-row-desc`))
@@ -473,7 +473,7 @@ test('Account: global sign-out decisions are confirmed explicitly and pending re
 
 test('Settings routes: canonical paths round-trip and legacy registration and invitation links reach the right tab', async () => {
   const { settingsHref, settingsSectionFromPath, settingsRedirectHref, registrationTabFromSearch, registrationTabHref } = await import(new URL('lib/settings-sections.ts', root).href)
-  const mapping = [[null, '/profile/settings'], ['account', '/profile/settings/account'], ['appearance', '/profile/settings/appearance'], ['notifications', '/profile/settings/notifications'], ['privacy', '/profile/settings/privacy'], ['administration', '/profile/settings/admin'], ['registration', '/profile/settings/admin/registration'], ['secret-badges', '/profile/settings/admin/badges'], ['bulk-import', '/profile/settings/admin/bulk-importer'], ['artist-management', '/profile/settings/admin/artists'], ['release-management', '/profile/settings/admin/releases'], ['group-management', '/profile/settings/admin/groups'], ['audit-log', '/profile/settings/admin/audit'], ['show-management', '/profile/settings/admin/shows'], ['venue-management', '/profile/settings/admin/venues'], ['integrations', '/profile/settings/admin/integrations'], ['data-management', '/profile/settings/admin/data']]
+  const mapping = [[null, '/profile/settings'], ['account', '/profile/settings/account'], ['appearance', '/profile/settings/appearance'], ['notifications', '/profile/settings/notifications'], ['privacy', '/profile/settings/privacy'], ['calendar', '/profile/settings/calendar'], ['administration', '/profile/settings/admin'], ['registration', '/profile/settings/admin/registration'], ['secret-badges', '/profile/settings/admin/badges'], ['bulk-import', '/profile/settings/admin/bulk-importer'], ['artist-management', '/profile/settings/admin/artists'], ['release-management', '/profile/settings/admin/releases'], ['group-management', '/profile/settings/admin/groups'], ['audit-log', '/profile/settings/admin/audit'], ['show-management', '/profile/settings/admin/shows'], ['venue-management', '/profile/settings/admin/venues'], ['integrations', '/profile/settings/admin/integrations'], ['data-management', '/profile/settings/admin/data']]
   for (const [id, path] of mapping) {
     assert.equal(settingsHref(id), path)
     assert.equal(settingsSectionFromPath(path), id)

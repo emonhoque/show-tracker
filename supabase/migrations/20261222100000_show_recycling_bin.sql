@@ -91,7 +91,7 @@ declare
 begin
   foreach v_table in array array['rsvps', 'rsvp_guests', 'show_lineup', 'show_costs', 'show_ticket_status', 'show_ticket_private',
                                  'show_attendance_selections', 'show_attendance_entries', 'show_companion', 'show_schedule_items',
-                                 'companion_checklist_items'] loop
+                                 'companion_checklist_items', 'attendance_reviews'] loop
     execute format('create policy %I on public.%I as restrictive for all to authenticated using (not private.show_is_recycled(%I.show_id)) with check (true)',
                    v_table || '_hide_recycled_show', v_table, v_table);
   end loop;
@@ -157,7 +157,7 @@ declare
 begin
   foreach v_table in array array['rsvps', 'rsvp_guests', 'show_lineup', 'show_costs', 'show_ticket_status', 'show_ticket_private',
                                  'show_attendance_selections', 'show_attendance_entries', 'show_companion', 'show_schedule_items',
-                                 'companion_checklist_items', 'presales', 'merch_items'] loop
+                                 'companion_checklist_items', 'attendance_reviews', 'presales', 'merch_items'] loop
     execute format('create trigger %I before insert or update of show_id on public.%I for each row execute function private.refuse_recycled_show_reference()',
                    v_table || '_refuse_recycled_show', v_table);
   end loop;
@@ -195,6 +195,10 @@ begin
   if new.recycled_at is not null and old.recycled_at is null then
     update public.show_announcement_jobs set status = 'cancelled', last_error = 'show recycled'
       where show_id = new.id and status = 'pending';
+    -- Reminders and change notices scheduled for the show (topic 'show:<id>', visible later) are withdrawn exactly as the notification
+    -- engine withdraws them when a show moves; what a member already received stays in their history.
+    update public.notifications set cancelled_at = now()
+      where topic = 'show:' || new.id::text and cancelled_at is null and visible_at > now();
     for v_presale in select p.id from public.presales p where p.show_id = new.id and p.cancelled_at is null order by p.id for update loop
       perform private.cancel_presale(v_presale);
     end loop;
@@ -243,6 +247,7 @@ as $$
     ('show_lineup', 'id', 'value'), ('show_lineup', 'billed_name', 'value'), ('show_lineup', 'billing', 'value'),
     ('show_lineup', 'artist_id', 'value'), ('show_lineup', 'show_id', 'excluded'), ('show_lineup', 'slot', 'excluded'),
     ('show_lineup', 'added_revision', 'excluded'),
+    ('show_lineup', 'set_tag', 'excluded'), ('show_lineup', 'b2b_group', 'excluded'),
     ('secret_badge_definitions', 'id', 'excluded'), ('secret_badge_definitions', 'key', 'excluded'),
     ('secret_badge_definitions', 'spotify_id', 'value'), ('secret_badge_definitions', 'name', 'value'),
     ('secret_badge_definitions', 'description', 'presence'), ('secret_badge_definitions', 'image_url', 'image'),
@@ -281,7 +286,8 @@ as $$
          (select count(*)::integer from public.show_costs c where c.show_id = s.id),
          (select count(*)::integer from public.show_ticket_status t where t.show_id = s.id)
            + (select count(*)::integer from public.show_ticket_private t where t.show_id = s.id),
-         (select count(*)::integer from public.show_attendance_selections a where a.show_id = s.id),
+         (select count(*)::integer from public.show_attendance_selections a where a.show_id = s.id)
+           + (select count(*)::integer from public.attendance_reviews v where v.show_id = s.id),
          (select count(*)::integer from public.rsvp_guests g where g.show_id = s.id),
          (select count(*)::integer from public.show_schedule_items i where i.show_id = s.id)
            + (select count(*)::integer from public.show_companion k where k.show_id = s.id)
@@ -871,6 +877,10 @@ declare
   v_revision integer;
   v_changed boolean;
   v_replaced uuid;
+  v_flags boolean;
+  v_tag text;
+  v_tag_given boolean;
+  v_label smallint;
 begin
   if not (select private.is_member()) then
     raise exception using errcode = '42501', message = 'Only members can change a lineup.';
@@ -889,13 +899,29 @@ begin
     raise exception using errcode = 'P0002', message = 'Show not found.';
   end if;
 
+  -- The editor sends b2b_group on every entry (a number shared by the entries of one back-to-back set, null for a set of its own); a
+  -- caller that sends the key on no entry leaves the groups as they are. A set_tag key sets or clears that entry's tag; without the
+  -- key it is kept. Which numbers are used does not matter, only which entries share one, so the change check compares the
+  -- partition: each entry by the first position of its group, a group of one counting as none.
+  v_flags := exists (select 1 from jsonb_array_elements(p_lineup) e where jsonb_typeof(e.value) = 'object' and e.value ? 'b2b_group');
+
   v_changed :=
-    (select coalesce(jsonb_agg(jsonb_build_array(l.billed_name, l.billing, l.artist_id) order by l.slot), '[]'::jsonb)
-       from public.show_lineup l where l.show_id = p_show_id)
+    (select coalesce(jsonb_agg(jsonb_build_array(c.billed_name, c.billing, c.artist_id, c.set_tag, c.canon) order by c.rn), '[]'::jsonb)
+       from (select o.rn, o.billed_name, o.billing, o.artist_id, o.set_tag,
+                    case when o.b2b_group is not null and count(*) over (partition by o.b2b_group) > 1 then min(o.rn) over (partition by o.b2b_group) end as canon
+               from (select row_number() over (order by l.slot) as rn, l.billed_name, l.billing, l.artist_id, l.set_tag, l.b2b_group
+                       from public.show_lineup l where l.show_id = p_show_id) o) c)
     is distinct from
-    (select coalesce(jsonb_agg(jsonb_build_array(btrim(coalesce(e.value ->> 'name', '')), e.value ->> 'position',
-              nullif(e.value ->> 'artist_id', '')::uuid) order by e.ord), '[]'::jsonb)
-       from jsonb_array_elements(p_lineup) with ordinality e(value, ord));
+    (select coalesce(jsonb_agg(jsonb_build_array(c.name, c.position, c.artist_id, c.tag, c.canon) order by c.ord), '[]'::jsonb)
+       from (select n.ord, n.name, n.position, n.artist_id, n.tag,
+                    case when n.label is not null and count(*) over (partition by n.label) > 1 then min(n.ord) over (partition by n.label) end as canon
+               from (select e.ord, btrim(coalesce(e.value ->> 'name', '')) as name, e.value ->> 'position' as position,
+                            nullif(e.value ->> 'artist_id', '')::uuid as artist_id,
+                            case when e.value ? 'set_tag' then nullif(btrim(coalesce(e.value ->> 'set_tag', '')), '') else old.set_tag end as tag,
+                            case when v_flags then nullif(e.value ->> 'b2b_group', '')::smallint else old.b2b_group end as label
+                       from jsonb_array_elements(p_lineup) with ordinality e(value, ord)
+                       left join (select row_number() over (order by l.slot) as rn, l.set_tag, l.b2b_group
+                                    from public.show_lineup l where l.show_id = p_show_id) old on old.rn = e.ord) n) c);
 
   if not v_changed then
     -- Nothing to change. A caller that has not seen the current revision must not rewrite anything.
@@ -922,6 +948,11 @@ begin
     v_position := v_entry ->> 'position';
     if v_position is null or v_position not in ('Headliner', 'Support', 'Local') then
       raise exception using errcode = '22023', message = 'Each artist needs a billing position: Headliner, Support or Local.';
+    end if;
+    v_tag_given := v_entry ? 'set_tag';
+    v_tag := case when v_tag_given then nullif(btrim(coalesce(v_entry ->> 'set_tag', '')), '') end;
+    if v_tag is not null and char_length(v_tag) > 40 then
+      raise exception using errcode = '22023', message = 'A set label can be at most 40 characters.';
     end if;
     v_artist_id := nullif(v_entry ->> 'artist_id', '')::uuid;
 
@@ -977,15 +1008,21 @@ begin
     end if;
 
     if v_id is null then
-      insert into public.show_lineup (show_id, slot, billed_name, billing, artist_id, added_revision)
-        values (p_show_id, v_slot, v_name, v_position, v_artist_id, v_revision)
+      insert into public.show_lineup (show_id, slot, billed_name, billing, artist_id, added_revision, set_tag)
+        values (p_show_id, v_slot, v_name, v_position, v_artist_id, v_revision, v_tag)
         returning id into v_id;
       if v_replaced is not null then
         perform private.audit_note_replacement(p_show_id, v_replaced, v_id);
       end if;
     else
-      update public.show_lineup set slot = v_slot, billed_name = v_name, billing = v_position, artist_id = v_artist_id
+      update public.show_lineup set slot = v_slot, billed_name = v_name, billing = v_position, artist_id = v_artist_id,
+             set_tag = case when v_tag_given then v_tag else set_tag end
        where id = v_id;
+    end if;
+    if v_flags then
+      -- The group the editor sent; a group left with one entry is cleared after the loop.
+      v_label := nullif(v_entry ->> 'b2b_group', '')::smallint;
+      update public.show_lineup set b2b_group = v_label where id = v_id and b2b_group is distinct from v_label;
     end if;
     v_kept := v_kept || v_id;
     v_result := v_result || jsonb_build_array(v_element || jsonb_build_object('entry_id', v_id));
@@ -993,6 +1030,14 @@ begin
   end loop;
 
   delete from public.show_lineup l where l.show_id = p_show_id and not (l.id = any (v_kept));
+  -- A group of one is not a back-to-back set (the other entry was removed or replaced).
+  update public.show_lineup l set b2b_group = null
+   where l.show_id = p_show_id and l.b2b_group is not null
+     and (select count(*) from public.show_lineup m where m.show_id = l.show_id and m.b2b_group = l.b2b_group) < 2;
+  select coalesce(jsonb_agg(e.value || jsonb_strip_nulls(jsonb_build_object('set_tag', l.set_tag, 'b2b_group', l.b2b_group)) order by e.ord), '[]'::jsonb)
+    into v_result
+    from jsonb_array_elements(v_result) with ordinality as e(value, ord)
+    join public.show_lineup l on l.id = (e.value ->> 'entry_id')::uuid;
   update public.shows set show_artists = v_result, lineup_revision = v_revision where id = p_show_id;
   return v_result;
 end;
@@ -1173,7 +1218,7 @@ end;
 $$;
 
 -- Consolidation moves a retired account's selections, entries and guest counts by inserting them for the kept account. A show in
--- the bin does not block that (the rows come with it and stay hidden). Below is the 20261219140000 definition of the function,
+-- the bin does not block that (the rows come with it and stay hidden). Below is the 20261221100000 definition of the function,
 -- unchanged except for the two set_config lines that open and close the exception the insert guard honours. Its grants (none)
 -- and comment are kept by CREATE OR REPLACE.
 create or replace function private.consolidate_accounts(
@@ -1224,6 +1269,7 @@ begin
   perform 1 from public.legacy_identities x where x.user_id in (p_canonical, p_secondary) for update;
   perform 1 from public.companion_set_picks x where x.user_id in (p_canonical, p_secondary) for update;
   perform 1 from public.companion_checklist_items x where x.user_id in (p_canonical, p_secondary) for update;
+  perform 1 from public.attendance_reviews x where x.user_id in (p_canonical, p_secondary) for update;
 
   v_plan := private.consolidation_plan(p_canonical, p_secondary, p_adopt_photo, p_adopt_bio);
   -- Running it again changes nothing and returns what was done.
@@ -1261,7 +1307,8 @@ begin
       'user_badges', (select count(*) from public.user_badges where user_id in (p_canonical, p_secondary)),
       'legacy_identities', (select count(*) from public.legacy_identities where user_id in (p_canonical, p_secondary)),
       'companion_set_picks', (select count(*) from public.companion_set_picks where user_id in (p_canonical, p_secondary)),
-      'companion_checklist_items', (select count(*) from public.companion_checklist_items where user_id in (p_canonical, p_secondary)))
+      'companion_checklist_items', (select count(*) from public.companion_checklist_items where user_id in (p_canonical, p_secondary)),
+      'attendance_reviews', (select count(*) from public.attendance_reviews where user_id in (p_canonical, p_secondary)))
     into v_before;
 
   -- The shows where the duplicate has anything, and those where its answer wins (or it is the only one that answered).
@@ -1484,6 +1531,27 @@ begin
   insert into private.consolidation_archive (consolidation_id, source, reason, row_data)
   select v_id, 'companion_checklist_items', 'moved', jsonb_build_object('id', m.id) from moved m;
 
+  -- Post-show review (FT-0074, MIG-076). A review answer only stops a prompt: it is not attendance and changes none (DEC-117), so
+  -- nothing here touches the answers, the selections or statistics. Both accounts are one person, so what either answered stands:
+  -- a show reviewed on one side only is moved to the kept account, and where both answered the stronger answer stays (confirmed
+  -- over dismissed; the kept account's on a tie). The kept account is therefore never asked again about a show either account
+  -- already answered, and never twice about one show. A not yet visible review notification of the duplicate is withdrawn below
+  -- with its other waiting notifications; the notification job withdraws the kept account's own once a review row exists.
+  with clash as (
+    select x.show_id, (x.status = 'confirmed' and y.status = 'dismissed') as b_wins
+      from public.attendance_reviews x join public.attendance_reviews y on y.show_id = x.show_id and y.user_id = p_canonical
+     where x.user_id = p_secondary
+  ), gone as (
+    delete from public.attendance_reviews t using clash c
+     where t.show_id = c.show_id and t.user_id = case when c.b_wins then p_canonical else p_secondary end
+    returning t.*
+  )
+  insert into private.consolidation_archive (consolidation_id, source, reason, row_data)
+  select v_id, 'attendance_reviews', 'superseded', to_jsonb(g) from gone g;
+  with moved as (update public.attendance_reviews set user_id = p_canonical where user_id = p_secondary returning show_id)
+  insert into private.consolidation_archive (consolidation_id, source, reason, row_data)
+  select v_id, 'attendance_reviews', 'moved', jsonb_build_object('show_id', m.show_id) from moved m;
+
   -- Preferences are the kept account's, with three exceptions: the marks that stop old news being shown again carry over
   -- (the introduction, and the account checklist a member hid, FT-0018), and a name-sharing opt-out on either account stays (FT-0305).
   insert into public.member_preferences (user_id) values (p_canonical) on conflict (user_id) do nothing;
@@ -1509,6 +1577,22 @@ begin
   update public.profiles set username = null where id = p_secondary and username is not null;
   update public.member_usernames set user_id = null, retired_at = now() where user_id = p_secondary;
 
+  -- Calendar feed (FT-0053): the retired duplicate's subscription link is revoked for good. The duplicate is frozen, which already
+  -- ends its feed, but a link must not come back to life if the account is ever thawed. Only a digest is stored: nothing to archive.
+  delete from private.calendar_feed_credentials where user_id = p_secondary;
+
+  -- Notifications (FT-0226, FT-0227): the retired duplicate's devices and choices go, and anything still waiting for it is
+  -- withdrawn. Devices and pending notifications are never moved to the kept account: a device registered by the duplicate may
+  -- be someone else's, and what was waiting was written for that account. The kept account's choices stand. The duplicate's
+  -- history of notifications it already received stays with it, unread by anyone, and is not merged.
+  delete from public.push_subscriptions where user_id = p_secondary;
+  delete from public.notification_preferences where user_id = p_secondary;
+  delete from public.notification_settings where user_id = p_secondary;
+  update public.notifications set cancelled_at = now()
+   where user_id = p_secondary and cancelled_at is null and visible_at > now();
+  update public.notification_deliveries set status = 'cancelled', leased_until = null
+   where user_id = p_secondary and status in ('pending', 'sending');
+
   -- Reconciliation. Anything that does not add up undoes the whole consolidation.
   select coalesce(jsonb_object_agg(source, n), '{}') into v_dropped from (
     select source, count(*) as n from private.consolidation_archive k
@@ -1525,7 +1609,8 @@ begin
       'user_badges', (select count(*) from public.user_badges where user_id = p_canonical),
       'legacy_identities', (select count(*) from public.legacy_identities where user_id = p_canonical),
       'companion_set_picks', (select count(*) from public.companion_set_picks where user_id = p_canonical),
-      'companion_checklist_items', (select count(*) from public.companion_checklist_items where user_id = p_canonical))
+      'companion_checklist_items', (select count(*) from public.companion_checklist_items where user_id = p_canonical),
+      'attendance_reviews', (select count(*) from public.attendance_reviews where user_id = p_canonical))
     into v_after;
   if exists (select 1 from jsonb_each_text(v_before) t
               where t.value::bigint <> (v_after ->> t.key)::bigint + coalesce((v_dropped ->> t.key)::bigint, 0))
@@ -1541,6 +1626,7 @@ begin
      or exists (select 1 from public.legacy_identities where user_id = p_secondary)
      or exists (select 1 from public.companion_set_picks where user_id = p_secondary)
      or exists (select 1 from public.companion_checklist_items where user_id = p_secondary)
+     or exists (select 1 from public.attendance_reviews where user_id = p_secondary)
      or exists (select 1 from public.member_usernames where user_id = p_secondary) then
     raise exception using errcode = 'PT409', hint = 'reconciliation',
       message = 'The rows do not add up after consolidating. Nothing was changed.';
@@ -1560,6 +1646,178 @@ begin
   return jsonb_build_object('status', 'consolidated', 'consolidation_id', v_id, 'counts', v_counts,
     'superseded_rows', v_dropped);
 end;
+$$;
+
+-- The calendar feed, the notification engine's read functions and the post-show review's read functions each read shows and answers through
+-- the definer role, where row-level security does not apply. A show in the bin is left out of every one of them: the calendar link
+-- drops it (it returns when restored), no reminder, change notice or review request is created for it, and the audit of who attended
+-- does not reveal who was there. The bodies are the latest definitions (20261219150000, 20261220100000, 20261221100000) with the one
+-- condition added; CREATE OR REPLACE keeps their grants and comments.
+create or replace function public.calendar_feed_events(p_token_hash text)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid;
+begin
+  if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
+    return null;
+  end if;
+  select c.user_id into v_user
+    from private.calendar_feed_credentials c
+    join public.profiles p on p.id = c.user_id
+   where c.token_hash = p_token_hash
+     and private.account_is_active(c.user_id);
+  -- An unknown, replaced or revoked digest and an inactive account all answer the same: null.
+  if v_user is null then
+    return null;
+  end if;
+  update private.calendar_feed_credentials c
+     set last_fetched_at = now()
+   where c.user_id = v_user
+     and (c.last_fetched_at is null or c.last_fetched_at < now() - interval '30 minutes');
+  -- An active credential with nothing to show is an empty array, distinguishable from null.
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+             'id', s.id, 'title', s.title, 'venue', s.venue, 'city', s.city,
+             'date_time', s.date_time, 'time_local', s.time_local
+           ) order by s.date_time, s.id)
+      from public.rsvps r
+      join public.shows s on s.id = r.show_id and s.recycled_at is null
+     where r.user_id = v_user
+       and r.status = 'going'
+       and s.date_time >= ((now() at time zone 'UTC' - interval '12 months') at time zone 'UTC')
+  ), '[]'::jsonb);
+end;
+$$;
+
+create or replace function public.notification_show_audience(p_show uuid)
+returns table (user_id uuid, status text)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select r.user_id, r.status
+    from public.rsvps r
+    join public.profiles p on p.id = r.user_id
+   where r.show_id = p_show and not exists (select 1 from public.shows s where s.id = p_show and s.recycled_at is not null)
+     and r.status in ('going', 'maybe') and r.user_id is not null
+     and private.account_is_active(r.user_id);
+$$;
+
+create or replace function public.notification_reminder_candidates(p_from timestamp with time zone, p_to timestamp with time zone)
+returns table (show_id uuid, title text, date_time timestamp with time zone, venue text, city text, user_id uuid, rsvp_updated_at timestamp with time zone)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.id, s.title, s.date_time, s.venue, s.city, r.user_id, r.updated_at
+    from public.shows s
+    join public.rsvps r on r.show_id = s.id
+    join public.profiles p on p.id = r.user_id
+   where s.recycled_at is null and s.date_time > p_from and s.date_time <= p_to and p_to - p_from <= interval '14 days'
+     and r.status = 'going' and r.user_id is not null
+     and private.account_is_active(r.user_id)
+   order by s.date_time, r.user_id
+   limit 5000;
+$$;
+
+create or replace function public.notification_review_candidates(p_from timestamp with time zone, p_to timestamp with time zone)
+returns table (show_id uuid, user_id uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.id, r.user_id
+    from public.shows s
+    join public.rsvps r on r.show_id = s.id
+   where s.recycled_at is null and s.date_time >= p_from and s.date_time < p_to and p_to - p_from <= interval '14 days'
+     and r.status = 'going' and r.user_id is not null
+     and private.account_is_active(r.user_id)
+     and not exists (select 1 from public.attendance_reviews a where a.show_id = s.id and a.user_id = r.user_id)
+   order by s.date_time, r.user_id
+   limit 5000;
+$$;
+
+create or replace function public.notification_review_shows(p_from timestamp with time zone, p_to timestamp with time zone)
+returns table (show_id uuid, title text, date_time timestamp with time zone, venue text, city text, series_id uuid, schedule jsonb)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.id, s.title, s.date_time, s.venue, s.city, s.series_id,
+         coalesce((select jsonb_agg(jsonb_build_object('kind', i.kind, 'starts_at', i.starts_at, 'ends_at', i.ends_at) order by i.starts_at)
+                     from public.show_schedule_items i where i.show_id = s.id), '[]'::jsonb)
+    from public.shows s
+   where s.recycled_at is null and s.date_time >= p_from and s.date_time < p_to and p_to - p_from <= interval '14 days'
+     and exists (select 1 from public.rsvps r
+                  where r.show_id = s.id and r.status = 'going' and r.user_id is not null and private.account_is_active(r.user_id)
+                    and not exists (select 1 from public.attendance_reviews a where a.show_id = s.id and a.user_id = r.user_id))
+   order by s.date_time, s.id
+   limit 2000;
+$$;
+
+create or replace function public.notification_series_days(p_series uuid[], p_from timestamp with time zone, p_to timestamp with time zone)
+returns table (show_id uuid, title text, date_time timestamp with time zone, venue text, city text, series_id uuid, schedule jsonb)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.id, s.title, s.date_time, s.venue, s.city, s.series_id,
+         coalesce((select jsonb_agg(jsonb_build_object('kind', i.kind, 'starts_at', i.starts_at, 'ends_at', i.ends_at) order by i.starts_at)
+                     from public.show_schedule_items i where i.show_id = s.id), '[]'::jsonb)
+    from public.shows s
+   where s.recycled_at is null and s.series_id = any (coalesce(p_series, '{}'::uuid[])) and cardinality(coalesce(p_series, '{}'::uuid[])) <= 50
+     and s.date_time >= p_from - interval '10 days' and s.date_time < p_to + interval '30 days' and p_to - p_from <= interval '14 days'
+   order by s.date_time, s.id
+   limit 2000;
+$$;
+
+create or replace function public.attendance_overrides(p_show_ids uuid[])
+returns table (show_id uuid, user_id uuid, entry_ids uuid[])
+language sql stable security definer set search_path = ''
+as $$
+  with chosen as (
+    select s.show_id, s.user_id
+      from public.show_attendance_selections s
+      join public.shows sh on sh.id = s.show_id and sh.date_time < now() and sh.recycled_at is null
+     where (select private.is_member()) and s.show_id = any (p_show_ids)
+       and exists (select 1 from public.rsvps r
+                    where r.show_id = s.show_id and r.user_id = s.user_id and r.status = 'going')
+  ), billed as (
+    select l.show_id, l.id as entry_id
+      from public.show_lineup l
+     where l.show_id in (select c.show_id from chosen c)
+       and private.lineup_artist_key(l.artist_id, l.billed_name) is not null
+  ), picked as (
+    select c.show_id, c.user_id, a.entry_id
+      from chosen c
+      join public.show_attendance_entries a on a.show_id = c.show_id and a.user_id = c.user_id
+      join billed b on b.show_id = a.show_id and b.entry_id = a.entry_id
+  ), totals as (
+    select b.show_id, count(*) as entries from billed b group by b.show_id
+  ), picked_totals as (
+    select x.show_id, x.user_id, count(*) as entries from picked x group by x.show_id, x.user_id
+  ), partial as (
+    select c.show_id, c.user_id
+      from chosen c
+      join totals t on t.show_id = c.show_id
+      left join picked_totals n on n.show_id = c.show_id and n.user_id = c.user_id
+     where coalesce(n.entries, 0) < t.entries
+  )
+  select p.show_id, p.user_id,
+         coalesce(array_agg(x.entry_id order by x.entry_id) filter (where x.entry_id is not null), '{}'::uuid[])
+    from partial p
+    left join picked x on x.show_id = p.show_id and x.user_id = p.user_id
+   group by p.show_id, p.user_id
 $$;
 
 -- A group is never deleted while a show in the bin belongs to it: deleting it would set the show's group to none, and restoring

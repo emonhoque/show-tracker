@@ -65,5 +65,5 @@ export async function fetchReviewPrompts(db: SupabaseClient, userId: string, now
   const schedule = await readSchedules(db, [...new Set([...goingRows, ...dayRows].map((row) => row.id))])
   const shows = goingRows.map((row) => toShow(row, schedule))
   const days = dayRows.map((row) => toShow(row, schedule))
-  return reviewPrompts(userId, shows, reviewed, days, now).filter((prompt) => isReviewOpen(prompt, now))
+  return reviewPrompts(shows, reviewed, days, now).filter((prompt) => isReviewOpen(prompt, now))
 }

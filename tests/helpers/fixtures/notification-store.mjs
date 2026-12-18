@@ -14,6 +14,8 @@ export const synthetic = (n) => `a0000000-0000-4000-8000-${String(n).padStart(12
  * @param {Record<string, { title: string, date_time: string, venue: string, city: string }>} [seed.shows] by id
  * @param {Record<string, Array<{ user_id: string, status: 'going' | 'maybe' }>>} [seed.audience] by show id
  * @param {Array<{ show: object, user_id: string, rsvp_updated_at: string | null }>} [seed.candidates]
+ * @param {Array<{ show_id: string, user_id: string }>} [seed.reviewCandidates] Going members of started shows without a review answer
+ * @param {Array<{ show_id: string, title: string, date_time: string, venue: string, city: string, festival_id: string | null, schedule: object[] }>} [seed.reviewShows]
  * @param {Array<{ id: number, kind: string, subject_id: string | null, actor_id: string | null, payload: object, created_at?: string }>} [seed.events]
  */
 export function memoryStore(seed = {}) {
@@ -23,6 +25,8 @@ export function memoryStore(seed = {}) {
     shows: new Map(Object.entries(seed.shows ?? {})),
     audience: seed.audience ?? {},
     candidates: seed.candidates ?? [],
+    reviewCandidates: seed.reviewCandidates ?? [],
+    reviewShows: seed.reviewShows ?? [],
     events: (seed.events ?? []).map((event) => ({ created_at: '2027-07-09T14:59:00.000Z', ...event, done: false })),
     notifications: [],
     deliveries: [],
@@ -106,6 +110,8 @@ export function memoryStore(seed = {}) {
     async shows(ids) { return new Map(ids.filter((showId) => state.shows.has(showId)).map((showId) => [showId, state.shows.get(showId)])) },
     async showAudience(showId) { return state.audience[showId] ?? [] },
     async reminderCandidates() { return state.candidates },
+    async reviewCandidates() { state.calls.push(['reviewCandidates']); return state.reviewCandidates },
+    async reviewShows() { state.calls.push(['reviewShows']); return state.reviewShows },
     async startRun(job) {
       if (state.runs.some((run) => run.job === job && run.status === 'running')) return null
       const run = { id: id('run'), job, status: 'running', summary: null }

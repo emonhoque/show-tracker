@@ -22,7 +22,7 @@ const PEOPLE = [{ id: ADA, email: 'ft304-0@example.test', name: 'Ada Admin' }, {
 // one has to decide (a new member-facing table needs the hide policy and the before-write check; see the migration header).
 const SHOW_TABLES = {
   rsvps: 'hidden', rsvp_guests: 'hidden', show_lineup: 'hidden', show_costs: 'hidden', show_ticket_status: 'hidden', show_ticket_private: 'hidden',
-  show_attendance_selections: 'hidden', show_attendance_entries: 'hidden', show_companion: 'hidden', show_schedule_items: 'hidden', companion_checklist_items: 'hidden',
+  show_attendance_selections: 'hidden', show_attendance_entries: 'hidden', show_companion: 'hidden', show_schedule_items: 'hidden', companion_checklist_items: 'hidden', attendance_reviews: 'hidden',
   // Kept with the show; not hidden by policy because they are reached through the show or a service-only function:
   presales: 'cancelled', merch_items: 'kept', show_announcement_jobs: 'cancelled', discord_rsvps: 'retired',
   // A view, read by the bot service and by show_attendee_summary: filtered to live shows.
@@ -57,7 +57,6 @@ const REVIEWED_WITHOUT_FILTER = {
   'public.claimed_duplicate_rsvps': 'historical claim review for the administrator',
   'public.delete_unused_artist': 'deliberately counts recycled lineup entries: an artist a recycled show uses is not unused',
   'public.finish_presale_delivery': 'bot service; finishes a delivery it claimed',
-  'public.attendance_overrides': 'reads caller-supplied ids and exposes nothing members did not already have (documented)',
   'public.attendance_review_shows': 'reads caller-supplied ids and exposes nothing members did not already have (documented)',
   'public.bot_list_presales': 'bot service; presales of a recycled show are cancelled and listed as such',
   'public.claim_presale_deliveries': 'bot service; deliveries of a cancelled presale are cancelled',

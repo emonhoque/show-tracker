@@ -4,7 +4,7 @@ import { queryObject } from '@/lib/admin-directories'
 import { MERGE_MESSAGES, artistMergeBody, artistMergePreviewQuery } from '@/lib/artist-merge'
 
 // FT-0138: manual artist consolidation. Administrators only, checked here and again inside both database functions
-// (MIG 20261230110000), which run on the administrator's own session.
+// (MIG 20261222110000), which run on the administrator's own session.
 //   GET ?source_id&target_id   the dependency preview: what moves, what overlaps, what blocks, and a digest of what was shown
 //   POST { source_id, target_id, digest, resolution }  merge the source INTO the target in one transaction
 // The merge is refused (nothing changes) when the preview is stale, a show lists both artists, a secret achievement is tied to a
