@@ -310,7 +310,7 @@ export function ReleasesFeed({ limit = 50, days = 30, weeks = 0, rangeLabel }: R
           onRefresh={() => void refreshFromSpotify(true)}
           search={view === 'releases' ? search : artistsSearch}
           onSearchChange={view === 'releases' ? updateSearch : setArtistsSearch}
-          rangeLabel={view === 'releases' ? (rangeLabel ?? `Last ${releaseRange}`) : 'Tracked for the whole group'}
+          rangeLabel={view === 'releases' ? `Last ${releaseRange}` : 'Tracked for the whole group'}
           searchInputRef={view === 'artists' ? artistsSearchInputRef : undefined}
         />
 

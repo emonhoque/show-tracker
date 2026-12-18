@@ -19,6 +19,7 @@ export function ArtistReleases({ releases, unavailable, artistId, spotifyId }: {
     <section aria-labelledby="artist-releases" className="detail-section">
       <div className="detail-section-head">
         <h2 id="artist-releases">Recent releases</h2>
+        {!unavailable && releases.length > 0 && <span className="detail-count">{releases.length} {releases.length === 1 ? 'release' : 'releases'} tracked</span>}
       </div>
       {unavailable
         ? <p className="detail-quiet">Releases could not be loaded right now.</p>
