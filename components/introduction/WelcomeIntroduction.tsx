@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft, ArrowRight, BarChart3, CalendarCheck, CalendarDays, Compass, Disc3, Download, House, Library, ListChecks,
-  Play, Search, ShoppingBag, SquareArrowOutUpRight, Ticket, TicketCheck, Trophy, Users, Wallet, type LucideIcon,
+  ArrowLeft, ArrowRight, Bell, CalendarCheck, CalendarDays, ClipboardCheck, Compass, Disc3, House, Library, ListChecks,
+  MapPin, PlayCircle, Search, ShieldCheck, SquareArrowOutUpRight, Ticket, TicketCheck, Trophy, UserPlus, UserRound,
+  Users, Wallet, type LucideIcon,
 } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { Button } from '@/components/ui/button'
@@ -22,12 +23,14 @@ import './introduction.css'
  * introduction was consumed when it was claimed, so closing records nothing.
  *
  * Text and icons only: no pictures of the interface, so each step is read at a glance and fits without scrolling (owner
- * acceptance). The copy describes implemented member features only (MAINT-16 §5): no administrator tools, nothing deferred.
+ * acceptance). The copy describes implemented member features only (MAINT-16 §5): no administrator tools, nothing deferred,
+ * and nothing that only works once the owner activates it (the calendar subscription, notification delivery, push). It points at where
+ * things are rather than documenting them (V2.1 reconciliation): every personal or privacy-sensitive item is called optional.
  */
 
 type Point = { icon: LucideIcon; text: string }
 export type IntroductionStep = {
-  id: 'appearance' | 'welcome' | 'shows' | 'discover' | 'music' | 'collection' | 'recap' | 'install'
+  id: 'appearance' | 'welcome' | 'shows' | 'today' | 'discover' | 'music' | 'collection' | 'settings' | 'install'
   title: string
   description: string
   points: readonly Point[]
@@ -43,10 +46,10 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
   },
   {
     id: 'welcome',
-    title: 'Welcome to Show Tracker 2.0',
+    title: 'Welcome to Show Tracker',
     description: 'Show Tracker has been rebuilt with a new design and new ways to explore the group’s live music. Here’s a quick look around.',
     points: [
-      { icon: House, text: 'Home brings together your next show, your activity, what’s coming up, recent badges and new music.' },
+      { icon: House, text: 'Home brings together your next show, what’s coming up, recent badges, new music and anything waiting for you.' },
       { icon: Compass, text: 'Get around with Home, Shows, Music and Profile: along the top on a computer, along the bottom on phones and tablets.' },
     ],
   },
@@ -57,7 +60,18 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
     points: [
       { icon: CalendarCheck, text: 'Answer Going, Maybe or Not going for upcoming shows. After a show, I went records that you were there.' },
       { icon: TicketCheck, text: 'Mark your ticket as secured or not yet. Others see only that status; how you got in stays private.' },
-      { icon: ListChecks, text: 'On a past show, Artists Seen lets you choose which artists on the lineup you actually saw.' },
+      { icon: UserPlus, text: 'Going with friends? Add a guest count. It’s only a number beside your name and never counts as attendance.' },
+      { icon: ListChecks, text: 'On a past show, Artists Seen lets you choose which artists and sets you actually saw.' },
+    ],
+  },
+  {
+    id: 'today',
+    title: 'Show day and after',
+    description: 'Show Tracker keeps the details of a show close when it matters.',
+    points: [
+      { icon: MapPin, text: 'On the day of a show you’re Going to, a tab for it appears in the navigation, with the schedule, your plan, a checklist and how to get there.' },
+      { icon: Bell, text: 'Notifications, in your account menu, keeps a history of the badges you earn. Settings lets you choose what it records.' },
+      { icon: ClipboardCheck, text: 'After a show, an optional card on Home asks which sets you saw. Closing it changes nothing.' },
     ],
   },
   {
@@ -67,7 +81,8 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
     points: [
       { icon: Search, text: 'Search shows, artists, venues, groups and members with the search button, or press Ctrl+K (⌘K on a Mac).' },
       { icon: Library, text: 'Artists, venues and groups such as tours and festivals have their own pages with show history and statistics.' },
-      { icon: CalendarDays, text: 'Switch Shows to Calendar to browse month by month.' },
+      { icon: CalendarDays, text: 'Switch Shows to Calendar to browse by month or week, with your Going and Maybe shows marked.' },
+      { icon: UserRound, text: 'Open a member’s profile to see their shows, and how many you’ve been to together.' },
     ],
   },
   {
@@ -82,23 +97,24 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
   },
   {
     id: 'collection',
-    title: 'Your collection',
-    description: 'Profile is where your own history lives.',
+    title: 'Your collection and Recap',
+    description: 'Profile is where your own history lives, and Recap tells its story.',
     points: [
       { icon: Ticket, text: 'My Shows lists the shows you’ve marked, upcoming and past.' },
-      { icon: Wallet, text: 'Spending adds up what you’ve recorded for shows, hidden until you choose to reveal it.' },
-      { icon: ShoppingBag, text: 'Merch keeps a catalogue of what you’ve bought, with photos.' },
+      { icon: Wallet, text: 'Spending adds up what you’ve recorded, hidden until you choose to reveal it. Merch keeps a catalogue of what you’ve bought, with photos.' },
       { icon: Trophy, text: 'Badges mark milestones in your live music history.' },
+      { icon: PlayCircle, text: 'Recap tells the story of a year or All time: play it as a story, see how the group’s year compares, and download artwork to share.' },
     ],
   },
   {
-    id: 'recap',
-    title: 'Your live music journey',
-    description: 'Recap tells the story of your shows, for any year or for all time.',
+    id: 'settings',
+    title: 'Make it yours',
+    description: 'Your display name and username are required. Everything else is optional, and you decide what others see. Find it all in Settings, in your account menu.',
     points: [
-      { icon: BarChart3, text: 'See your top artists, venues and highlights for a year or All time.' },
-      { icon: Play, text: 'Play it as a story, and see how the whole group’s year compares.' },
-      { icon: Download, text: 'Download artwork to share.' },
+      { icon: UserRound, text: 'Account: edit your name, and add a photo, a bio and pronouns in your own words. The photo, bio and pronouns are optional.' },
+      { icon: ShieldCheck, text: 'Privacy: choose whether your first name can appear on show images and Discord reminders, and whether expense amounts are hidden until you reveal them.' },
+      { icon: Bell, text: 'Notifications: choose which kinds of update appear in your Notification Center.' },
+      { icon: PlayCircle, text: 'Account also has Replay the tour, if you’d like to see this again.' },
     ],
   },
 ]
