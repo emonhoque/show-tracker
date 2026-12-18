@@ -12,6 +12,8 @@ import { isExpired, isOfflineSnapshot, type OfflineRecord } from '@/lib/offline/
  *            starts and saves only if it is unchanged, in the same transaction, so a refresh that was already under way when
  *            the member signed out can never bring the copy back.
  *   'sync'   when the last refresh was tried and when it last succeeded (shared by every tab)
+ *   'paused' true when the member turned off saving on this device (Settings → Offline); a save checks it in the same
+ *            transaction, so nothing is written after it is turned off. It belongs to the device and survives a clear.
  *
  * The posters of the saved shows are kept in Cache Storage (OFFLINE_ART_CACHE), written here and read by public/sw.js.
  * Storage the browser refuses (private browsing, blocked storage, a full disk) leaves the application working online: every
@@ -160,6 +162,7 @@ export async function saveOfflineCopy(record: OfflineRecord, epoch: number): Pro
     const result = await withStore('readwrite', async (store) => {
       const current = await request(store.get('epoch'))
       if ((typeof current === 'number' ? current : 0) !== epoch) return 'stale' as const
+      if (await request(store.get('paused')) === true) return 'stale' as const
       await request(store.put(record, 'copy'))
       return 'saved' as const
     })
@@ -213,6 +216,30 @@ export async function clearOfflineCopy(): Promise<void> {
     // As above.
   }
   announce('cleared')
+}
+
+/** Whether saving is turned off on this device. */
+export async function readOfflinePaused(): Promise<boolean> {
+  try {
+    return await withStore('readonly', (store) => request(store.get('paused'))) === true
+  } catch {
+    return false
+  }
+}
+
+/** Turns saving off (deleting what is saved) or back on. Returns false where the browser offers no storage. */
+export async function setOfflinePaused(paused: boolean): Promise<boolean> {
+  try {
+    await withStore('readwrite', async (store) => {
+      if (paused) await request(store.put(true, 'paused'))
+      else await request(store.delete('paused'))
+    })
+  } catch {
+    return false
+  }
+  if (paused) await clearOfflineCopy()
+  else announce('changed')
+  return true
 }
 
 export async function readSyncState(): Promise<SyncState> {

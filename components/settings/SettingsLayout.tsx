@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, Bell, CalendarDays, ChevronDown, ChevronRight, CircleUserRound, Lock, Palette, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Bell, CalendarDays, ChevronDown, ChevronRight, CircleUserRound, CloudDownload, Lock, Palette, ShieldCheck, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -20,6 +20,7 @@ const icons: Record<(typeof settingsSections)[number]['id'], LucideIcon> = {
   notifications: Bell,
   privacy: Lock,
   calendar: CalendarDays,
+  offline: CloudDownload,
   administration: ShieldCheck,
 }
 
