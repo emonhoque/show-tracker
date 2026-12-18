@@ -77,6 +77,8 @@ const PINNED_INCREMENTAL = {
 '20261222120000_audit_actor_exclusion.sql': 'b8b2a2d498e2e51ec5d318458ddd5d8c4f64223519f784a9ef44ebeba0e07669',
   // V2.1 Task 8 (optional member pronouns; MIG-080, DEC-631); renumbered from 20261221100000 after Task 7 and rebuilt on the 20261222100000 consolidation definition; hosted development only, not to V2 Production.
 '20261223100000_profile_pronouns.sql': '01f2b909bab7695335315f2b489d5ca1df97f6b2349d4692c24e1c180c418714',
+  // V2.1 Task 9 (members link or replace an artist's Spotify profile; MIG-081, DEC-641); applied to hosted development only, never to production before the owner's acceptance.
+'20261224100000_member_artist_spotify_link.sql': '99415e098977db08165fef096a70c87bd8dfcd04e08db343b77473dbe94b39bb',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
