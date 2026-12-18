@@ -205,7 +205,7 @@ export async function performanceApplicationChecks(db, ok) {
     signIn(ALEX)
     assert.equal((await read(await reviewRoute(request('/x', 'POST', { status: 'dismissed', user_id: BEA }), params(show(5))))).status, 400, 'a body naming a member is refused')
     assert.deepEqual((await q('select user_id, show_id, status from attendance_reviews where show_id = any ($1) order by show_id', [[show(1), show(2), show(3), show(4), show(5), show(6)]])).map((r) => [r.user_id, r.show_id, r.status]),
-      [[ALEX, show(3), 'dismissed'], [ALEX, show(4), 'dismissed'], [ALEX, show(5), 'confirmed']])
+      [[ALEX, show(1), 'confirmed'], [ALEX, show(3), 'dismissed'], [ALEX, show(4), 'dismissed'], [ALEX, show(5), 'confirmed']])
     ok('only a member who went to a started show can review it, and only their own review is written', true)
 
     // -- What other members can read (DR-416 review of the set-level reader) ---------------------------------------------------------
