@@ -1,0 +1,125 @@
+'use client'
+
+import { useLayoutEffect, useRef } from 'react'
+import { DoorOpen } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { clockOf, nowAndNext, sortSchedule, type ScheduleItem } from '@/lib/companion/schedule'
+
+/*
+ * A concert's published timetable as a rail (FT-0171): each set is as tall as it is long, the gaps between sets are gaps on
+ * the page, and a line marks the clock while the show is on. The order, the "On now" and "Next" badges and past entries are
+ * the same rules as every timetable list (sortSchedule, nowAndNext); the line is decoration, the badges and the board
+ * above say the same in words. Nothing is drawn that the timetable does not say.
+ */
+
+const MINUTE = 60_000
+const time = (value: string) => Date.parse(value)
+
+export function ScheduleRail({ items, now, live, labelledBy }: {
+  items: readonly ScheduleItem[]
+  now: Date
+  /** Whether the companion is open: the line, On now and Next only mean something on the day. */
+  live: boolean
+  labelledBy?: string
+}) {
+  const list = useRef<HTMLDivElement>(null)
+  const line = useRef<HTMLDivElement>(null)
+  const fill = useRef<HTMLDivElement>(null)
+  const sorted = sortSchedule(items)
+  const { current, next } = live ? nowAndNext([...items], now) : { current: [], next: [] }
+  const currentIds = new Set(current.map((item) => item.id))
+  const nextIds = new Set(next.map((item) => item.id))
+  const at = now.getTime()
+  const last = sorted[sorted.length - 1]
+  const finished = live && last && time(last.ends_at ?? last.starts_at) <= at
+
+  // Positions are measured, not computed: a long name that wraps makes its row taller, and the line must follow the rows.
+  useLayoutEffect(() => {
+    const element = list.current
+    if (!element) return
+    const place = () => {
+      const slots = [...element.querySelectorAll<HTMLElement>('[data-slot-start]')]
+      let y = 0
+      if (live && slots.length) {
+        const starts = slots.map((slot) => Number(slot.dataset.slotStart))
+        const ends = slots.map((slot, i) => Number(slot.dataset.slotEnd) || starts[i])
+        if (at < starts[0]) y = 0
+        else {
+          const lastSlot = slots[slots.length - 1]
+          y = lastSlot.offsetTop + lastSlot.offsetHeight + 6
+          for (let i = 0; i < slots.length; i++) {
+            if (ends[i] > starts[i] && at >= starts[i] && at < ends[i]) {
+              y = slots[i].offsetTop + ((at - starts[i]) / (ends[i] - starts[i])) * slots[i].offsetHeight
+              break
+            }
+            const following = slots[i + 1]
+            if (following && at >= ends[i] && at < starts[i + 1]) {
+              const top = slots[i].offsetTop + slots[i].offsetHeight
+              y = top + ((at - ends[i]) / (starts[i + 1] - ends[i])) * (following.offsetTop - top)
+              break
+            }
+          }
+        }
+      }
+      if (line.current) line.current.style.top = `${y}px`
+      if (fill.current) fill.current.style.height = `${live ? y : 0}px`
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(element)
+    return () => observer.disconnect()
+  })
+
+  const spans = sorted.map((item, index) => {
+    const start = time(item.starts_at)
+    const end = item.ends_at ? time(item.ends_at) : null
+    const prior = sorted[index - 1]
+    const priorEnd = prior ? (prior.kind === 'doors' ? time(prior.starts_at) : prior.ends_at ? time(prior.ends_at) : time(prior.starts_at)) : null
+    return { start, end, previousEnd: priorEnd }
+  })
+  return (
+    <div className="companion-rail" ref={list}>
+      <div className="companion-rail-spine" aria-hidden="true" />
+      <div className="companion-rail-fill" ref={fill} aria-hidden="true" />
+      <ol className="companion-slots" aria-labelledby={labelledBy}>
+      {sorted.map((item, index) => {
+        const doors = item.kind === 'doors'
+        const { start, end, previousEnd } = spans[index]
+        const gap = previousEnd === null ? 0 : Math.max(0, start - previousEnd) / MINUTE
+        const marginTop = previousEnd === null ? 0 : Math.min(60, Math.max(10, gap * 0.7))
+        const height = doors ? 44 : Math.max(64, (end === null ? 30 : (end - start) / MINUTE) * 1.2)
+        const isNow = currentIds.has(item.id)
+        const isNext = nextIds.has(item.id)
+        const over = !doors && !isNow && (end ?? start) <= at
+        const state = isNow ? 'now' : isNext ? 'next' : live && over ? 'past' : undefined
+        return (
+          <li key={item.id} className="companion-slot" data-kind={item.kind} data-state={state} data-slot-start={start} data-slot-end={end ?? ''}
+            style={{ marginTop, ['--slot-height' as string]: `${height}px` }}>
+            <span className="companion-slot-time">
+              <span>{clockOf(item.starts_at)}</span>
+              {item.ends_at && !doors && <span className="companion-slot-until">to {clockOf(item.ends_at)}</span>}
+            </span>
+            <span className="companion-slot-dot" aria-hidden="true" />
+            <div className="companion-slot-body">
+              <p className="companion-slot-name">
+                {doors && <DoorOpen aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
+                <span>{item.label}</span>
+                {isNow && <Badge variant="success">On now</Badge>}
+                {isNext && <Badge variant="outline">Next</Badge>}
+              </p>
+              {!doors && (end !== null || item.stage) && (
+                <p className="companion-slot-meta">
+                  {end !== null ? `${Math.round((end - start) / MINUTE)} min` : ''}{end !== null && item.stage ? ' · ' : ''}{item.stage ?? ''}
+                </p>
+              )}
+            </div>
+          </li>
+        )
+      })}
+      </ol>
+      {live && !finished && sorted.length > 0 && (
+        <div className="companion-rail-now" ref={line} aria-hidden="true"><span>{clockOf(now.toISOString())}</span></div>
+      )}
+    </div>
+  )
+}

@@ -594,7 +594,7 @@ test('the copy describes implemented member features only', async () => {
     [/month or week/, 'components/ShowCalendar.tsx', /ShowCalendarWeek/],
     [/guest count/, 'components/GuestQuestion.tsx', /Bringing any guests/],
     [/artists and sets you actually saw/, 'components/ArtistsSeen.tsx', /the rows are sets, not artists/],
-    [/tab for it appears in the navigation[\s\S]*schedule[\s\S]*checklist[\s\S]*how to get there/, 'components/companion/ConcertDay.tsx', /Schedule[\s\S]*Getting there[\s\S]*Checklist/],
+    [/tab for it appears in the navigation[\s\S]*who’s going[\s\S]*schedule[\s\S]*checklist[\s\S]*how to get there/, 'components/companion/ConcertDay.tsx', /Who’s going[\s\S]*Schedule[\s\S]*Checklist[\s\S]*Getting there/],
     [/Notifications, in your account menu, keeps a history of the badges you earn/, 'components/AccountMenu.tsx', /Notifications/],
     [/badges you earn/, 'lib/notifications/categories.ts', /id: 'achievements'[\s\S]*status: 'active'/],
     [/which sets you saw/, 'lib/notifications/categories.ts', /say which sets you saw/],

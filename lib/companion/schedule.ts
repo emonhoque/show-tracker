@@ -102,6 +102,9 @@ export function stageChanges<T extends Pick<ScheduleItem, 'id' | 'kind' | 'stage
   return changes
 }
 
+/** The day-of text as separate lines: the organizer's own lines, none added and none dropped but blanks. */
+export const detailLines = (details: string | null | undefined) => (details ?? '').split('\n').map((line) => line.trim()).filter(Boolean)
+
 /** "8:30 PM" in the show time zone. */
 export const clockOf = (value: string) => formatInTimeZone(value, SHOW_TIME_ZONE, 'h:mm a')
 
