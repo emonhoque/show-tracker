@@ -14,13 +14,13 @@ import { pronounsSchema } from '@/lib/member-profile'
 import { displayNameSchema } from '@/lib/profile'
 
 export type EditableProfile = { display_name: string; avatar_url: string | null; pronouns?: string | null }
-/** `pronouns` is the trimmed value to store; null clears it (V2.1 Task 8). */
-type SaveProfile = (name: string, photo: File | null | undefined, pronouns: string | null) => Promise<EditableProfile>
+/** `pronouns` is the trimmed value to store; null clears it; undefined leaves what is saved alone (V2.1 Task 8). */
+type SaveProfile = (name: string, photo: File | null | undefined, pronouns: string | null | undefined) => Promise<EditableProfile>
 
-async function saveProfile(name: string, photo: File | null | undefined, pronouns: string | null): Promise<EditableProfile> {
+async function saveProfile(name: string, photo: File | null | undefined, pronouns: string | null | undefined): Promise<EditableProfile> {
   const body = new FormData()
   body.set('display_name', name)
-  body.set('pronouns', pronouns ?? '')
+  if (pronouns !== undefined) body.set('pronouns', pronouns ?? '')
   if (photo) body.set('photo', photo)
   if (photo === null) body.set('remove_photo', 'yes')
   const response = await fetch('/api/profile', { method: 'PATCH', body })
@@ -112,7 +112,8 @@ function ProfileEditor({ profile, saving, setSaving, save, onDirtyChange, onCanc
     }
     setSaving(true)
     try {
-      onSaved(await save(parsed.data, photo, pronounsParsed.data))
+      // Only an edited value is sent, so renaming from a stale dialog never erases pronouns another session saved.
+      onSaved(await save(parsed.data, photo, pronounsParsed.data === (profile.pronouns ?? null) ? undefined : pronounsParsed.data))
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Could not save your profile. Try again.')
     } finally {

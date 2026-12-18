@@ -87,7 +87,8 @@ export async function PATCH(request: Request) {
   if (result.error) {
     // A lost response can follow a committed write. Verify before deleting any upload.
     const latest = await readProfile()
-    if (latest.data?.display_name === display_name && latest.data.avatar_url === avatar_url && (latest.data.pronouns ?? null) === pronouns) {
+    if (latest.data?.display_name === display_name && latest.data.avatar_url === avatar_url
+      && (!pronounsChanged || (latest.data.pronouns ?? null) === pronouns)) {
       if (previous.avatar_url !== avatar_url) await deleteOwnedBlob(previous.avatar_url, user.id)
       return NextResponse.json(latest.data)
     }
