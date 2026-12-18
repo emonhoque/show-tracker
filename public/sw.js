@@ -55,7 +55,9 @@ self.addEventListener('activate', (event) => {
     await Promise.all(keys
       .filter((key) => key.startsWith('show-tracker-') && (retire || (key !== ASSETS && key !== ART && key !== keepShell)))
       .map((key) => caches.delete(key)));
-    if (!retire && self.registration.navigationPreload) await self.registration.navigationPreload.enable().catch(() => {});
+    // Navigation preload stays off (and is switched off where an earlier build turned it on): with it on, Firefox fails a
+    // page request whose connection is reset instead of letting this worker answer it with the offline page.
+    if (self.registration.navigationPreload) await self.registration.navigationPreload.disable().catch(() => {});
     await self.clients.claim();
     if (retire) await self.registration.unregister();
   })());
@@ -127,8 +129,8 @@ function fixedOfflinePage() {
 async function navigation(event) {
   const { request } = event;
   const url = new URL(request.url);
-  const network = Promise.resolve(event.preloadResponse).then((preloaded) => preloaded || fetch(request));
-  // A late answer is still received (and discarded): the browser must not cancel a preload half-way.
+  const network = fetch(request);
+  // A late answer is still received (and discarded) rather than cancelled half-way.
   event.waitUntil(network.then(() => {}, () => {}));
   if (url.pathname.startsWith('/auth/')) return network.catch(fixedOfflinePage);
   const offline = self.navigator && self.navigator.onLine === false;
