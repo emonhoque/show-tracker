@@ -85,7 +85,7 @@ function sandbox({ host = 'tracker.example.test', search = '', onLine = true } =
       clients: { claim: async () => { log.claimed = true } },
       registration: {
         unregister: async () => { log.unregistered = true },
-        navigationPreload: { enable: async () => { log.preload = true } },
+        navigationPreload: { disable: async () => { log.preload = 'off' } },
       },
     },
   }
@@ -184,9 +184,6 @@ test('page requests go to the network and are never stored, whatever they are', 
     assert.equal(result.intercepted, true)
     assert.equal(await result.response.text(), 'member page', url)
   }
-  const preloaded = fakeResponse({ contentType: 'text/html', body: 'preloaded' })
-  const fromPreload = await box.request(navigate('/shows', { preload: Promise.resolve(preloaded) }))
-  assert.equal(fromPreload.response, preloaded, 'the navigation preload answer is used, not a second request')
   assert.equal(box.log.puts.length, before, 'no page is ever stored')
 })
 
@@ -368,7 +365,7 @@ test('activation removes obsolete Show Tracker caches, keeps the current ones an
   assert.deepEqual(box.log.deleted.sort(), ['show-tracker-assets-v-old', 'show-tracker-pages-v2', 'show-tracker-shell-v-old', 'show-tracker-v1-legacy'])
   assert.deepEqual([...box.store.keys()].sort(), [assets, shell, 'other-app-cache', 'show-tracker-offline-art', 'workbox-precache'].sort())
   assert.equal(box.log.claimed, true)
-  assert.equal(box.log.preload, true, 'navigation preload on')
+  assert.equal(box.log.preload, 'off', 'navigation preload switched off (Firefox fails a reset page request with it on)')
   assert.equal(box.log.unregistered, false)
 })
 
