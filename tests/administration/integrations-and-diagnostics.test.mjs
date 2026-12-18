@@ -61,7 +61,9 @@ test('states: the notification engine, Web Push and calendar feed separate disab
   assert.equal(integrations.stateForScheduler(job({ last_success_at: '2026-12-08T09:45:00Z', last_run: run('succeeded', '2026-12-08T09:45:00Z') }), now), 'verified', 'exactly 15 minutes old is fresh')
   assert.equal(integrations.stateForPush({ configured: false, readable: true, last_sent_at: null }), 'disabled')
   assert.equal(integrations.stateForPush({ configured: true, readable: true, last_sent_at: null }), 'configured')
-  assert.equal(integrations.stateForPush({ configured: true, readable: true, last_sent_at: '2026-12-08T09:00:00Z' }), 'verified')
+  assert.equal(integrations.stateForPush({ configured: true, readable: true, last_sent_at: '2026-12-08T09:00:00Z' }), 'delivered')
+  // History is not health: a past send never reads as verified working.
+  assert.notEqual(integrations.stateForPush({ configured: true, readable: true, last_sent_at: '2026-12-08T09:00:00Z' }), 'verified')
   assert.equal(integrations.stateForPush({ configured: true, readable: false, last_sent_at: null }), 'unknown')
   assert.equal(integrations.stateForCalendarFeed({ configured: false }), 'disabled')
   assert.equal(integrations.stateForCalendarFeed({ configured: true }), 'configured', 'never verified from here: the fetch record is private to each member')
@@ -73,6 +75,7 @@ test('states: the notification engine, Web Push and calendar feed separate disab
   assert.match(integrations.notificationAttention(facts(job({ told_active: true, last_run: run('succeeded', '2026-12-08T09:00:00Z'), last_success_at: '2026-12-08T09:00:00Z' })), now)[0], /no run has succeeded in the last 15 minutes/)
   assert.equal(integrations.INTEGRATION_STATE_LABELS.verified, 'Verified working')
   assert.equal(integrations.INTEGRATION_STATE_LABELS.configured, 'Configured, not verified')
+  assert.equal(integrations.INTEGRATION_STATE_LABELS.delivered, 'Sent before, health not confirmed')
 })
 
 test('route: read only, built from existing records, configuration as booleans, and no secret in the answer', async () => {

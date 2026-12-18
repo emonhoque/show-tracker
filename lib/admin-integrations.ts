@@ -4,7 +4,7 @@
 // header or provider error is ever part of these types.
 import type { MatchingRun, MatchingStatus } from '@/lib/release-apple-music'
 
-export const INTEGRATION_STATES = ['not_configured', 'disabled', 'never_run', 'running', 'successful', 'failed', 'unknown', 'on_demand', 'configured', 'verified', 'attention'] as const
+export const INTEGRATION_STATES = ['not_configured', 'disabled', 'never_run', 'running', 'successful', 'failed', 'unknown', 'on_demand', 'configured', 'delivered', 'verified', 'attention'] as const
 export type IntegrationState = (typeof INTEGRATION_STATES)[number]
 
 export const INTEGRATION_STATE_LABELS: Record<IntegrationState, string> = {
@@ -17,6 +17,7 @@ export const INTEGRATION_STATE_LABELS: Record<IntegrationState, string> = {
   unknown: 'Unknown',
   on_demand: 'On demand',
   configured: 'Configured, not verified',
+  delivered: 'Sent before, health not confirmed',
   verified: 'Verified working',
   attention: 'Needs attention',
 }
@@ -32,6 +33,7 @@ export const INTEGRATION_STATE_TONES: Record<IntegrationState, StateTone> = {
   unknown: 'warning',
   on_demand: 'outline',
   configured: 'info',
+  delivered: 'info',
   verified: 'success',
   attention: 'warning',
 }
@@ -96,11 +98,15 @@ export function stateForScheduler(facts: NotificationFacts['scheduler'], now: st
   return 'attention'
 }
 
-/** disabled: no push keys. configured: keys set, no push ever recorded as sent. verified: at least one push was sent. */
+/**
+ * disabled: no push keys. configured: keys set, no push ever recorded as sent. delivered: at least one push was recorded as
+ * sent, at last_sent_at. That is history, not current health: a push is only sent when a member has something to be told, so
+ * a quiet spell proves nothing, and a device or the scheduler may have stopped since. It is never reported as "verified".
+ */
 export function stateForPush(facts: NotificationFacts['push']): IntegrationState {
   if (!facts.configured) return 'disabled'
   if (!facts.readable) return 'unknown'
-  return facts.last_sent_at ? 'verified' : 'configured'
+  return facts.last_sent_at ? 'delivered' : 'configured'
 }
 
 /**

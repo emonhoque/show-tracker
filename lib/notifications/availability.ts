@@ -43,7 +43,7 @@ export function availabilityRows(scheduled: boolean, push: PushState): Availabil
   return [
     { id: 'in_app', title: 'Badges in your Notification Center', status: 'working', label: 'Working', detail: 'A badge you earn is recorded in your Notification Center as soon as you earn it.' },
     scheduled
-      ? { id: 'scheduled', title: 'Show changes, reminders and the after-the-show prompt', status: 'working', label: 'Running', detail: 'These are created for you on a schedule and appear in your Notification Center, or are pushed if you chose that below.' }
+      ? { id: 'scheduled', title: 'Show changes, reminders and the after-the-show prompt', status: 'working', label: 'Enabled', detail: 'Scheduled notifications are switched on. These are created for you on a schedule and appear in your Notification Center, or are pushed if you chose that below.' }
       : { id: 'scheduled', title: 'Show changes, reminders and the after-the-show prompt', status: 'waiting', label: 'Not switched on yet', detail: 'They are created by a scheduled job that is not running yet, so none appears. Your choices below are saved and apply when it starts.' },
     { id: 'push', title: 'Push to your devices', status: pushShown.status, label: pushShown.label, detail: pushShown.detail },
   ]

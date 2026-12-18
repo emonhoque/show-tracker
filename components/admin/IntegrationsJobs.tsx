@@ -339,8 +339,9 @@ function PushCard({ facts }: { facts: IntegrationFacts }) {
       lede="Push needs the application's push keys, and what it sends is planned and sent by the scheduled notification job above. Members choose a device in Settings > Notifications.">
       <Facts rows={[
         ['Push keys', setLabel(push.configured)],
-        ['Last push sent', push.configured ? (push.readable ? (push.last_sent_at ? formatAdminTimestamp(push.last_sent_at) : 'None recorded') : 'Could not be read') : 'Not applicable'],
-        ['Verified means', 'At least one push is recorded as sent'],
+        ['Last successful send', push.configured ? (push.readable ? (push.last_sent_at ? formatAdminTimestamp(push.last_sent_at) : 'None recorded') : 'Could not be read') : 'Not applicable'],
+        ['Current health', 'Not measured here. A push is sent only when a member has something to be told, so a quiet spell proves nothing. The scheduled notifications card above shows whether sending can happen.'],
+        ['Sent before means', 'A push was recorded as sent at the time shown. It is history, not proof that push works now'],
       ]} />
     </Card>
   )

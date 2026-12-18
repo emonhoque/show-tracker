@@ -162,7 +162,7 @@ test('Settings says what works today and marks the categories the scheduled job 
     assert.match(view.text(), /Reminders are not switched on yet\. This choice is saved and applies when they start\./)
   })
   await mount(t, settingsPage, settingsRoutes([], { scheduled: true }, { configured: false, publicKey: null, devices: [] }), async (view) => {
-    assert.match(view.container.querySelector('.notification-availability').textContent, /after-the-show prompt.*Running/)
+    assert.match(view.container.querySelector('.notification-availability').textContent, /after-the-show prompt.*Enabled/)
     assert.doesNotMatch(view.container.querySelector('.notification-categories').textContent, /Not switched on yet/)
     assert.doesNotMatch(view.text(), /Reminders are not switched on yet/)
   })
