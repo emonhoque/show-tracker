@@ -8,6 +8,7 @@ import { TicketEditorDialog } from '@/components/TicketEditorDialog'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { ActionButton, Button } from '@/components/ui/button'
 import { useIsMobileDevice } from '@/lib/hooks/browser-state'
+import { READ_ONLY_MESSAGE } from '@/lib/offline/mode'
 import { useShowInteractions } from '@/lib/hooks/use-show-interactions'
 import { ticketAction, ticketHolding, ticketStatusLabel, type MyTicket } from '@/lib/tickets'
 import type { Show } from '@/lib/types'
@@ -20,12 +21,14 @@ import type { Show } from '@/lib/types'
  * "I went" toggle: confirming attendance is the RSVP, nothing new (DEC-117). A member who opens the page without being
  * Going (a shared link) can still say so, so the page never leaves them stuck.
  */
-export function TicketStrip({ show, isPast, ended, onRsvp, onTicket, onGuests }: {
+export function TicketStrip({ show, isPast, ended, readOnly = false, onRsvp, onTicket, onGuests }: {
   show: Show
   /** Whether the show has started, on the page's own minute clock. */
   isPast: boolean
   /** Whether the companion's window has closed: a ticket link is no use after that. */
   ended: boolean
+  /** Offline (FT-0275): the member's saved ticket state, with the ticket link but nothing that changes anything. */
+  readOnly?: boolean
   onRsvp: (status: NonNullable<Show['myStatus']> | null) => void | Promise<void>
   onTicket: (ticket: MyTicket) => void | Promise<void>
   onGuests: (guests: number) => void | Promise<void>
@@ -81,6 +84,12 @@ export function TicketStrip({ show, isPast, ended, onRsvp, onTicket, onGuests }:
     )
   }
 
+  if (readOnly) {
+    if (!going && !isPast) info = { title: userStatus === 'maybe' ? 'You are marked Maybe' : 'You are not marked Going', detail: READ_ONLY_MESSAGE }
+    else if (!ticket.status && !isPast) info = { title: 'No ticket added yet', detail: READ_ONLY_MESSAGE }
+    controls = going && !ended && action ? <TicketLink action={action} /> : null
+  }
+
   const Icon = ticket.status === 'secured' && going && !isPast ? TicketCheck : Ticket
   return (
     <div className="companion-tickets" ref={communityRef}>
@@ -94,14 +103,14 @@ export function TicketStrip({ show, isPast, ended, onRsvp, onTicket, onGuests }:
         </div>
         <div className="companion-tickets-actions">{controls}</div>
       </div>
-      {going && !isPast && (showQuestion || showGuestQuestion || (guests && !showGuestQuestion)) && (
+      {!readOnly && going && !isPast && (showQuestion || showGuestQuestion || (guests && !showGuestQuestion)) && (
         <div className="companion-tickets-extra" aria-live="polite">
           {showQuestion && <TicketQuestion onAnswer={answerTicketQuestion} />}
           {showGuestQuestion && <GuestQuestion onAnswer={answerGuestQuestion} onSave={saveGuestQuestion} />}
           {guests && !showGuestQuestion && !showQuestion && <ShowGuests title={show.title} {...guests} />}
         </div>
       )}
-      {!isPast && (
+      {!readOnly && !isPast && (
         <TicketEditorDialog open={ticketEditorOpen} onOpenChange={setTicketEditorOpen} show={show} ticket={ticket}
           restoreFocus={() => editButton.current} onSaved={async (saved) => { await onTicket(saved) }} />
       )}

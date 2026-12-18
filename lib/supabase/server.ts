@@ -1,7 +1,7 @@
 import 'server-only'
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
-import type { User } from '@supabase/supabase-js'
+import { isAuthRetryableFetchError, type User } from '@supabase/supabase-js'
 import { getSupabasePublicEnv } from './env'
 import { hasPrimaryCredential } from '@/lib/auth/session-kind'
 import { assertV2SupabaseEnv, isDemoMode } from './project-guard'
@@ -48,12 +48,30 @@ export async function getAuthenticatedUser(): Promise<{
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>
   user: User | null
 }> {
+  const { supabase, user } = await readAuthenticatedUser()
+  return { supabase, user }
+}
+
+/**
+ * As getAuthenticatedUser, and also says whether the Auth server could not answer (an outage or a timeout reaching it), so
+ * a caller can tell "no session" from "could not check". `unavailable` never grants anything: the user is null either way.
+ * The offline copy (FT-0275) uses it to delete a device's copy only when the session is really gone.
+ */
+export async function readAuthenticatedUser(): Promise<{
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>
+  user: User | null
+  unavailable: boolean
+}> {
   const supabase = await createSupabaseServerClient()
   const { data, error } = await supabase.auth.getUser()
-  if (error || !data.user || data.user.is_anonymous) return { supabase, user: null }
+  if (error) {
+    const status = typeof error.status === 'number' ? error.status : 0
+    return { supabase, user: null, unavailable: isAuthRetryableFetchError(error) || status >= 500 }
+  }
+  if (!data.user || data.user.is_anonymous) return { supabase, user: null, unavailable: false }
   // Only an ordinary sign-in counts (AUTH-D02). A session created by an email link, such as a password recovery
   // session, is verified by the Auth server but is not a member session, so no caller ever sees it as one.
   const { data: claims } = await supabase.auth.getClaims()
-  if (claims?.claims.sub !== data.user.id || !hasPrimaryCredential(claims.claims)) return { supabase, user: null }
-  return { supabase, user: data.user }
+  if (claims?.claims.sub !== data.user.id || !hasPrimaryCredential(claims.claims)) return { supabase, user: null, unavailable: false }
+  return { supabase, user: data.user, unavailable: false }
 }

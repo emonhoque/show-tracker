@@ -1,0 +1,19 @@
+/* The offline page (FT-0275): the status line sits in the page column above the saved page. */
+.offline-status {
+  max-width: var(--app-content-width);
+  margin-inline: auto;
+  padding: 12px 16px 0;
+}
+
+/* The online pages' connection line: above the mobile bar, clear of the scroll-to-top button, on a solid surface. */
+.offline-notice {
+  position: fixed;
+  inset-inline: 16px;
+  bottom: calc(16px + var(--app-nav-bottom, env(safe-area-inset-bottom, 0px)));
+  z-index: 45;
+  max-width: 32rem;
+  margin-inline: auto;
+  border-radius: var(--radius-control);
+  background: var(--background);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--foreground) 16%, transparent);
+}

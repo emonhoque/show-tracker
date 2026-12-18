@@ -1,5 +1,17 @@
 const VERSION = 'v2026-12-07T00-34-36-c2cb7b0';
-const CACHE = 'show-tracker-assets-' + VERSION;
+const ASSETS = 'show-tracker-assets-' + VERSION;
+// The offline page and the scripts it needs, stored together per version so it never mixes builds (FT-0275).
+const SHELL = 'show-tracker-shell-' + VERSION;
+// Posters of the member's saved shows: written by the page (lib/offline/store.ts), only read here, cleared at sign-out.
+const ART = 'show-tracker-offline-art';
+const SHELL_PATH = '/offline';
+// The last entry written to a shell cache: a cache without it is incomplete and never used.
+const SHELL_READY = '/__offline-shell-ready';
+// How long a page request may take before the saved copy is shown instead (a crowded venue's "connected, but nothing
+// arrives"). Shorter right after a failure, so moving around offline never waits on the network twice.
+const NAVIGATION_TIMEOUT_MS = 4000;
+const NAVIGATION_TIMEOUT_AFTER_FAILURE_MS = 1500;
+const FAILURE_MEMORY_MS = 60000;
 const ICONS = [
   '/assets/brand/v1/favicon.svg',
   '/assets/brand/v1/favicon-16x16.png',
@@ -15,11 +27,23 @@ const host = self.location.hostname;
 const local = host === 'localhost' || host.endsWith('.localhost') || /^127(?:\.\d{1,3}){3}$/.test(host) || host === '[::1]';
 const retire = local || new URL(self.location.href).searchParams.has('retire');
 
+/*
+ * Caching boundary (DR-053, SEC-012, FT-0275). Stored: the brand icons, immutable /_next/static files, and one offline page
+ * that holds no member data (a static build, the same with or without a session). Never stored: any page a member requests, React Server Component
+ * payloads, /api/* answers, /auth/*, anything sent with a method other than GET. The member's own saved copy is not here: it
+ * is in the page's own storage, written by the signed-in page (lib/offline). Offline the application is read-only; this worker never
+ * queues, retries or replays a request.
+ */
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     if (!retire) {
-      const cache = await caches.open(CACHE);
-      await cache.addAll(ICONS.map((path) => new Request(path, { credentials: 'omit' })));
+      const cache = await caches.open(ASSETS);
+      // Best effort too: an icon that cannot be fetched (a Preview's sign-in gate, a brief outage) must not stop the worker
+      // installing, or a member would get no offline page at all.
+      await cache.addAll(ICONS.map((path) => new Request(path, { credentials: 'same-origin' }))).catch(() => {});
+      // Best effort: without it the previous offline page stays in use (activate keeps it) and it is retried later.
+      await storeShellOnce().catch(() => {});
     }
     await self.skipWaiting();
   })());
@@ -28,9 +52,14 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
+    const keepShell = retire ? null : await newestReadyShell(keys);
+    currentShell = keepShell;
     await Promise.all(keys
-      .filter((key) => key.startsWith('show-tracker-') && (retire || key !== CACHE))
+      .filter((key) => key.startsWith('show-tracker-') && (retire || (key !== ASSETS && key !== ART && key !== keepShell)))
       .map((key) => caches.delete(key)));
+    // Navigation preload stays off (and is switched off where an earlier build turned it on): with it on, Firefox fails a
+    // page request whose connection is reset instead of letting this worker answer it with the offline page.
+    if (self.registration.navigationPreload) await self.registration.navigationPreload.disable().catch(() => {});
     await self.clients.claim();
     if (retire) await self.registration.unregister();
   })());
@@ -38,14 +67,32 @@ self.addEventListener('activate', (event) => {
 
 // The retirement worker replaces old controllers without intercepting any requests.
 if (!retire) {
+  // The page asks after it saved a copy: store the offline page if this version does not have it yet.
+  self.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'offline-shell') event.waitUntil(ensureShell());
+    // "Open the full app" on the offline page: the next page request waits for the network, however slow, so a member who
+    // is online is never sent back to the offline page by the timeout. A real failure still shows it.
+    if (event.data && event.data.type === 'wait-for-network') {
+      waitForNetworkUntil = Date.now() + 15000;
+      if (event.ports && event.ports[0]) event.ports[0].postMessage('ok');
+    }
+  });
+
   self.addEventListener('fetch', (event) => {
     const { request } = event;
     const url = new URL(request.url);
-    if (url.origin !== self.location.origin) return;
+
+    if (url.origin !== self.location.origin) {
+      // A saved poster, offline: served from the copy the page stored. Nothing is written here.
+      if (request.method === 'GET' && request.destination === 'image' && /\.public\.blob\.vercel-storage\.com$/.test(url.hostname)) {
+        event.respondWith(savedArtwork(request));
+      }
+      return;
+    }
 
     if (url.pathname.startsWith('/api/')) {
       event.respondWith(fetch(request).catch(() => Response.json(
-        { error: 'You are offline. Please check your connection and try again.', offline: true },
+        { error: 'You’re offline. Connect to the internet to make changes.', offline: true },
         { status: 503, headers: { 'Cache-Control': 'no-store' } }
       )));
       return;
@@ -53,20 +100,187 @@ if (!retire) {
 
     if (request.method !== 'GET') return;
     if (request.mode === 'navigate') {
-      event.respondWith(fetch(request).catch(() => new Response(
-        '<!doctype html><html lang="en"><title>Show Tracker is offline</title><h1>You are offline</h1><p>Reconnect and reload to see your shows.</p></html>',
-        { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }
-      )));
+      event.respondWith(navigation(event));
       return;
     }
+    // React Server Component payloads are never answered here: when one fails the router loads the page in full, and that
+    // page request gets the offline page.
+    if (url.searchParams.has('_rsc') || request.headers.get('RSC') === '1') return;
 
     const icon = ICONS.includes(url.pathname);
     const immutableAsset = url.pathname.startsWith('/_next/static/') &&
       ['script', 'style', 'font', 'image'].includes(request.destination);
-    if (!url.search && (icon || immutableAsset)) {
-      event.respondWith(publicAsset(request, icon));
+    // Vercel may add ?dpl=<deployment> to a static file; any other query string is never cached.
+    const search = [...url.searchParams.keys()];
+    const plain = !url.search || (immutableAsset && search.length === 1 && search[0] === 'dpl');
+    if (plain && (icon || immutableAsset)) {
+      event.respondWith(immutableAsset ? staticAsset(request) : publicAsset(request, icon));
     }
   });
+}
+
+// ---- Page requests -------------------------------------------------------------------------------------------------------
+
+let lastFailure = 0;
+let waitForNetworkUntil = 0;
+
+const OFFLINE_PAGE = '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Show Tracker is offline</title><h1>You’re offline</h1><p>Reconnect and reload to see your shows.</p></html>';
+
+function fixedOfflinePage() {
+  return new Response(OFFLINE_PAGE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
+/**
+ * Network first, never stored. If the network fails, or nothing arrives within the timeout, the stored offline page answers
+ * at the address that was asked for; it then draws that address from the member's saved copy. Sign-in and callback pages
+ * always need the network.
+ */
+async function navigation(event) {
+  const { request } = event;
+  const url = new URL(request.url);
+  const network = fetch(request);
+  // A late answer is still received (and discarded) rather than cancelled half-way.
+  event.waitUntil(network.then(() => {}, () => {}));
+  if (url.pathname.startsWith('/auth/')) return network.catch(fixedOfflinePage);
+  // The shorter wait follows a request that really failed, never one that was only slow: a slow server must not keep an
+  // online member on the offline page. A late answer clears it; a late failure sets it.
+  network.then(() => { lastFailure = 0; }, () => { lastFailure = Date.now(); });
+  if (Date.now() < waitForNetworkUntil) {
+    waitForNetworkUntil = 0;
+    return network.catch(async () => (await storedShell()) || fixedOfflinePage());
+  }
+  const offline = self.navigator && self.navigator.onLine === false;
+  const recent = Date.now() - lastFailure < FAILURE_MEMORY_MS;
+  const answer = offline ? null : await within(network, recent ? NAVIGATION_TIMEOUT_AFTER_FAILURE_MS : NAVIGATION_TIMEOUT_MS);
+  if (answer) return answer;
+  if (offline) lastFailure = Date.now();
+  const shell = await storedShell();
+  if (shell) return shell;
+  // No offline page stored yet: wait for the network after all, then the fixed page.
+  return network.catch(fixedOfflinePage);
+}
+
+/** The response if it arrives in time, or null after the timeout or a failure. */
+function within(promise, ms) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ms);
+    promise.then((response) => { clearTimeout(timer); resolve(response); }, () => { clearTimeout(timer); resolve(null); });
+  });
+}
+
+// ---- The offline page ----------------------------------------------------------------------------------------------------
+
+/** Every /_next/static file named in the page, and the fonts and images its style sheets name. */
+function staticPaths(text, base) {
+  const paths = new Set();
+  for (const match of text.matchAll(/\/_next\/static\/[A-Za-z0-9_\-./~%@]+/g)) paths.add(match[0].replace(/[.]+$/, ''));
+  for (const match of text.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
+    try {
+      const resolved = new URL(match[1], base);
+      if (resolved.origin === self.location.origin && resolved.pathname.startsWith('/_next/static/')) paths.add(resolved.pathname);
+    } catch {
+      // Not a URL: ignored.
+    }
+  }
+  return [...paths];
+}
+
+/**
+ * A public file of this site. Sent with this site's cookies (same-origin), as the page's own requests are: a protected Vercel
+ * Preview admits a request only with its sign-in cookie, and without it every file is redirected away and nothing could be
+ * stored. The files are public and static, so the answer is the same with or without a member's session; a redirect is
+ * refused and only this site's own answer is kept.
+ */
+async function fetchPublic(path) {
+  const response = await fetch(new Request(path, { credentials: 'same-origin', cache: 'no-cache', redirect: 'error' }));
+  if (!response.ok || response.redirected || response.type !== 'basic') throw new Error('Not stored: ' + path);
+  return response;
+}
+
+/**
+ * Stores the offline page and the files it needs in this version's shell cache: the page is a static build that reads no
+ * session (app/offline/page.tsx, force-static, outside the proxy), so it is never anyone's page; it is checked, and re-created without a redirect (iOS refuses a page
+ * answered from a redirected response). The ready marker is written last; anything incomplete is deleted.
+ */
+async function storeShell() {
+  const page = await fetchPublic(SHELL_PATH);
+  if (!/text\/html/.test(page.headers.get('Content-Type') || '')) throw new Error('The offline page is not HTML');
+  const html = await page.text();
+  const cache = await caches.open(SHELL);
+  try {
+    const fetched = new Map();
+    const files = staticPaths(html, self.location.origin + SHELL_PATH);
+    for (const path of files) {
+      if (!path.endsWith('.css')) continue;
+      const sheet = await fetchPublic(path);
+      fetched.set(path, sheet.clone());
+      for (const inner of staticPaths(await sheet.text(), self.location.origin + path)) if (!files.includes(inner)) files.push(inner);
+    }
+    const entries = await Promise.all(files.map(async (path) => [path, fetched.get(path) || await fetchPublic(path)]));
+    for (const [path, response] of entries) await cache.put(new Request(path), response);
+    await cache.put(new Request(SHELL_PATH), new Response(html, {
+      status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
+    }));
+    await cache.put(new Request(SHELL_READY), new Response(JSON.stringify({ version: VERSION, files: files.length })));
+    currentShell = null;
+  } catch (error) {
+    await caches.delete(SHELL);
+    throw error;
+  }
+}
+
+async function isReady(name) {
+  const cache = await caches.open(name);
+  return Boolean(await cache.match(new Request(SHELL_READY)));
+}
+
+/** This version's complete shell cache, else the newest complete older one (an install that could not store its own). */
+async function newestReadyShell(keys) {
+  const shells = keys.filter((key) => key.startsWith('show-tracker-shell-')).sort().reverse();
+  if (shells.includes(SHELL) && await isReady(SHELL)) return SHELL;
+  for (const name of shells) if (await isReady(name)) return name;
+  return null;
+}
+
+// The shell cache in use, remembered while this worker runs (a restarted worker looks it up again).
+let currentShell = null;
+
+async function shellName() {
+  currentShell = currentShell || await newestReadyShell(await caches.keys());
+  return currentShell;
+}
+
+async function storedShell() {
+  const name = await shellName();
+  if (!name) return null;
+  const cache = await caches.open(name);
+  return (await cache.match(new Request(SHELL_PATH))) || null;
+}
+
+// One store at a time (install, and the pages' requests from several tabs), so one run never deletes what another finished.
+let storing = null;
+function storeShellOnce() {
+  storing = storing || storeShell().finally(() => { storing = null; });
+  return storing;
+}
+
+async function ensureShell() {
+  if (await isReady(SHELL)) return;
+  await storeShellOnce().catch(() => {});
+}
+
+// ---- Files ---------------------------------------------------------------------------------------------------------------
+
+/** A hashed /_next/static file: never changes under its name, so a stored copy is served first. Keyed without the query. */
+async function staticAsset(request) {
+  const url = new URL(request.url);
+  const key = new Request(url.origin + url.pathname);
+  for (const name of [await shellName(), ASSETS]) {
+    if (!name) continue;
+    const stored = await (await caches.open(name)).match(key);
+    if (stored) return stored;
+  }
+  return publicAsset(request, false, key);
 }
 
 // Web Push (FT-0227). Isolation: these handlers never read or write the cache, never call fetch and never use any browser
@@ -127,21 +341,32 @@ if (!retire) {
   });
 }
 
-async function publicAsset(request, icon) {
-  const publicRequest = new Request(request, { credentials: 'omit' });
+async function publicAsset(request, icon, key) {
+  const publicRequest = new Request(request, { credentials: 'same-origin' });
   let response;
   try {
     response = await fetch(publicRequest);
   } catch {
-    const cache = await caches.open(CACHE);
-    return (await cache.match(publicRequest)) ?? Response.error();
+    const cache = await caches.open(ASSETS);
+    return (await cache.match(key || publicRequest)) ?? Response.error();
   }
 
   const directives = response.headers.get('Cache-Control') ?? '';
   if (response.ok && !response.redirected && !/\b(?:private|no-store|no-cache)\b/i.test(directives) &&
       (icon || /\bimmutable\b/i.test(directives))) {
     const copy = response.clone();
-    await caches.open(CACHE).then((cache) => cache.put(publicRequest, copy)).catch(() => {});
+    await caches.open(ASSETS).then((cache) => cache.put(key || publicRequest, copy)).catch(() => {});
   }
   return response;
+}
+
+/** A poster the page saved for offline use; otherwise the network, untouched. */
+async function savedArtwork(request) {
+  try {
+    const stored = await (await caches.open(ART)).match(request.url);
+    if (stored) return stored;
+  } catch {
+    // Storage unavailable: the network decides.
+  }
+  return fetch(request);
 }

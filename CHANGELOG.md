@@ -4,6 +4,21 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.1.2] - 2026-12-18
+
+### Added
+- **Show Tracker works without a connection** — While you're online, the app saves the shows you answered (Going, Maybe or Not going) for the next 30 days on your device, automatically: dates, times, venue and address, lineup, set times, your ticket status, your checklist, and for festivals every day, every stage, the whole timetable and your plan. With no signal (airplane mode, a crowded venue, a field with no coverage) open Show Tracker as usual, even after closing it completely, and those shows are there: Concert Day and Festival Mode with what's on now and next, switching days, filtering stages, your plan and its clashes. A page that takes more than four seconds to arrive shows the saved copy instead of a spinner.
+- **Offline is read-only** — Without a connection nothing can be changed: RSVPs, tickets, plans, checklists, set times and every other change need a connection, and nothing is held back to send later. The app says so, and shows when the saved information was last updated.
+- **Settings > Offline** — Shows what this device has saved and when it was last updated, with Update now, Remove from this device, and a switch to stop saving on this device.
+- **Offline notice** — When the connection drops, a short notice says you're offline and links to your saved shows; when it comes back, the app says so and updates.
+
+### Technical
+- The service worker (`public/sw.js`) stores one static, member-free offline page (`/offline`) with exactly the scripts and styles it needs, per version, and answers a page request that fails or takes longer than 4 seconds (1.5 seconds right after a failure) with it; it still never stores a member's page, an RSC payload, an API answer or anything from `/auth`. Navigation preload is switched off (Firefox fails a dropped page request with it on).
+- The member's copy is kept in IndexedDB (`show-tracker-offline`), read from `GET /api/offline/snapshot` (`private, no-store`, an ETag, 304 when unchanged) through an explicit allowlist: no email address, token, ticket barcode, payment or financial detail, photo or music link. One member's copy at a time, labelled with its database; signing out, another account signing in, a session the server rejects, or 30 days without an update removes it. Refreshes run at most every 15 minutes while the app is open (one at a time across tabs), at once after reconnecting, and keep the previous copy if they fail. Show posters for saved shows are kept in a separate cache (at most 60).
+- No schema or migration changes. Demo Mode: unchanged; the demo runs on its own address and its data is fictional.
+
+---
+
 ## [2.1.1] - 2026-12-18
 
 ### Changed

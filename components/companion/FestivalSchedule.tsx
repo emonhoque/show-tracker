@@ -146,6 +146,19 @@ function Tile({ cell, isNow, isNext, planning, clash }: { cell: GridCell; isNow:
     return <div className="companion-tile" data-kind="other" data-state={isNow ? 'now' : isNext ? 'next' : undefined}>{body}</div>
   }
   const isMine = planning.mine.has(item.id)
+  if (planning.readOnly) {
+    // Offline: the same tile, as information. The plan is shown by the mark and in words, never changed from here.
+    return (
+      <div className="companion-tile" data-readonly="" data-planned={isMine ? '' : undefined}
+        data-state={isNow ? 'now' : isNext ? 'next' : undefined} data-clash={clash ? '' : undefined}>
+        {body}
+        {(isMine || clash) && <span className="companion-tile-mark" aria-hidden="true">{clash ? <TriangleAlert /> : <Check />}</span>}
+        {isMine && <span className="sr-only">In your plan.</span>}
+        {text && <span className="sr-only">Planning to see it: {text}.</span>}
+        {clash && <span className="sr-only">Overlaps {clash}.</span>}
+      </div>
+    )
+  }
   return (
     <button type="button" className="companion-tile" aria-pressed={isMine} disabled={planning.busy.has(item.id)}
       data-state={isNow ? 'now' : isNext ? 'next' : undefined} data-clash={clash ? '' : undefined}
@@ -173,7 +186,9 @@ function MyDay({ planned, overlaps, labelOf, planning, currentIds, nextIds, onOp
   if (planned.length === 0) {
     return (
       <div className="companion-empty">
-        <p className="text-sm text-muted-foreground">Nothing planned for this day yet. Choose the sets you want to see on the grid and they appear here in order.</p>
+        <p className="text-sm text-muted-foreground">
+          {planning.readOnly ? 'Nothing planned for this day was saved on this device.' : 'Nothing planned for this day yet. Choose the sets you want to see on the grid and they appear here in order.'}
+        </p>
         <Button type="button" variant="outline" size="sm" onClick={onOpenGrid}>Open the grid</Button>
       </div>
     )
@@ -211,9 +226,11 @@ function MyDay({ planned, overlaps, labelOf, planning, currentIds, nextIds, onOp
                   </p>
                 )}
               </div>
-              <Button type="button" variant="ghost" size="sm" disabled={planning.busy.has(item.id)} onClick={() => planning.onToggle(item, false)}>
-                Remove<span className="sr-only"> {item.label} from my plan</span>
-              </Button>
+              {!planning.readOnly && (
+                <Button type="button" variant="ghost" size="sm" disabled={planning.busy.has(item.id)} onClick={() => planning.onToggle(item, false)}>
+                  Remove<span className="sr-only"> {item.label} from my plan</span>
+                </Button>
+              )}
             </div>
           </li>
         )
