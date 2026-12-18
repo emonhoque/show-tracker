@@ -61,6 +61,7 @@ function SavedList({ title, items }: { title: string; items: OfflineListItem[] }
                   </span>
                 </span>
                 {item.status === 'maybe' && <Badge variant="outline">Maybe</Badge>}
+                {item.status === 'not_going' && <Badge variant="outline">Not going</Badge>}
                 <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               </Link>
             </li>

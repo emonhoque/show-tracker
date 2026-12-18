@@ -6,8 +6,9 @@ import type { MemberIdentity, RSVPSummary } from '@/lib/types'
  * What the offline copy may hold (FT-0275): an explicit allowlist, applied on the server before the copy is sent and in the
  * browser before fresher page data is written into it (lib/offline/write-through.ts). The copy is stored on the device, so
  * it carries only what the offline pages draw. Never in it: email addresses, tokens or credentials of any kind, private album
- * links, expenses, merchandise, administrator-only information, other members' "Not going" answers, or other members'
- * private ticket records (those are never read at all). A field not named here is dropped.
+ * links, expenses, merchandise, administrator-only information, or other members' private ticket records (those are never
+ * read at all). Other members' names in the Going, Maybe and Not going lists are kept, as members see them online (owner,
+ * 2026-12-18). A field not named here is dropped.
  */
 
 const pickIdentity = (member: MemberIdentity): MemberIdentity => ({
@@ -22,7 +23,7 @@ const pickIdentity = (member: MemberIdentity): MemberIdentity => ({
 const pickRsvps = (rsvps: RSVPSummary): RSVPSummary => ({
   going: (rsvps.going ?? []).map(pickIdentity),
   maybe: (rsvps.maybe ?? []).map(pickIdentity),
-  not_going: [],
+  not_going: (rsvps.not_going ?? []).map(pickIdentity),
 })
 
 /** The fields of a show the offline pages use. */

@@ -7,12 +7,15 @@ import { OFFLINE_LOOKBACK_HOURS, OFFLINE_SCHEMA, OFFLINE_WINDOW_DAYS, type Offli
 
 /*
  * The offline copy, server side (FT-0275). Read with the member's own session client, so row-level security decides what is
- * visible exactly as on the pages; nothing uses the service role. The copy holds the member's shows marked Going or Maybe
+ * visible exactly as on the pages; nothing uses the service role. The copy holds every show the member answered (Going,
+ * Maybe or Not going: owner, 2026-12-18, so a member can still look a show up offline)
  * that start within OFFLINE_WINDOW_DAYS (or started within the last OFFLINE_LOOKBACK_HOURS), each with its Concert Day
  * information, and every festival one of them belongs to, whole (all days of the current edition).
  *
  * Every value passes the explicit allowlist (lib/offline/allowlist.ts) before it leaves the server.
  */
+
+const ANSWERED = new Set(['going', 'maybe', 'not_going'])
 
 type PlannedShow = { id: string; date_time: string; series_id: string | null; rsvps: Array<{ status: string }> }
 
@@ -28,7 +31,7 @@ export async function buildOfflineSnapshot(supabase: SupabaseClient, viewerId: s
   const { data, error } = await supabase.from('shows').select('id, date_time, series_id, rsvps!inner(status)')
     .eq('rsvps.user_id', viewerId).gte('date_time', from).lte('date_time', to).order('date_time')
   if (error) throw new Error('Could not read the member\'s shows', { cause: error })
-  const planned = ((data ?? []) as PlannedShow[]).filter((show) => show.rsvps.some((rsvp) => rsvp.status === 'going' || rsvp.status === 'maybe'))
+  const planned = ((data ?? []) as PlannedShow[]).filter((show) => show.rsvps.some((rsvp) => ANSWERED.has(rsvp.status)))
 
   const incomplete: OfflineSnapshot['incomplete'] = []
   const seriesIds = [...new Set(planned.map((show) => show.series_id).filter((id): id is string => !!id))]

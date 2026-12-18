@@ -132,7 +132,7 @@ export function OfflineSettings() {
         <div className="settings-section-head">
           <h3 className="settings-section-title">Your shows without a connection</h3>
           <p className="settings-section-lead">
-            While you’re online, this device saves your Going and Maybe shows for the next {OFFLINE_WINDOW_DAYS} days, with their
+            While you’re online, this device saves your Going, Maybe and Not going shows for the next {OFFLINE_WINDOW_DAYS} days, with their
             set times, your plans and your checklist. Open Show Tracker with no signal and they’re still there, to read.
           </p>
         </div>

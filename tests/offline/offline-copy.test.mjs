@@ -124,6 +124,8 @@ test('the saved list puts a festival once, never its days as shows, in the order
   assert.deepEqual(list.map((item) => [item.kind, item.id]), [['show', 'show-1'], ['show', 'later'], ['festival', 'fest']])
   assert.equal(list[1].href, '/shows/later/day', 'no slug: the id')
   assert.equal(list[1].status, 'maybe')
+  const skipped = showEntry({}, { id: 'skip', slug: 'skip', title: 'Skip', myStatus: 'not_going' })
+  assert.equal(offline.offlineList(snapshot({ shows: [skipped] }))[0].status, 'not_going', 'the member\'s Not going shows are listed too')
   assert.equal(list[2].href, '/series/bass-canyon/festival')
   assert.equal(list[2].end, '2027-08-22T20:00:00.000Z')
   assert.deepEqual(offline.offlineArtwork(snapshot({ shows: [maybe, maybe] })).sort(), ['https://art.example.test/fest.png', 'https://art.example.test/later.png'])
@@ -146,11 +148,11 @@ test('the allowlist keeps what the offline pages draw and drops everything else'
     venue: { name: 'The Hall', address: '1 Main St', city: 'Boston', owner_email: 'x@example.test' }, autoTab: false,
   }, { spotify_url: 'https://spotify.example.test', unknown_field: 'x' }))
   const text = JSON.stringify(picked)
-  for (const forbidden of ['never@example.test', 'photos.example.test', 'NEVER', 'Someone', 'spotify.example.test', 'unknown_field', 'secret', 'owner_email', 'user_id']) {
+  for (const forbidden of ['never@example.test', 'photos.example.test', 'NEVER', 'spotify.example.test', 'unknown_field', 'secret', 'owner_email', 'user_id']) {
     assert.equal(text.includes(forbidden), false, forbidden)
   }
   assert.deepEqual(picked.show.myTicket, { status: 'secured', providerOverride: null, accessMethod: 'mobile', questionResolved: true })
-  assert.deepEqual(picked.show.rsvps.not_going, [], 'other members\' "Not going" answers are not kept')
+  assert.deepEqual(picked.show.rsvps.not_going.map((m) => m.displayName), ['Someone'], 'other members\' names are kept, Not going too, as online')
   assert.equal(picked.show.rsvps.going[0].displayName, 'Me')
   assert.equal(picked.planners.set1[0].displayName, 'Friend')
   assert.equal(picked.autoTab, true, 'an administrator switch is not kept')
