@@ -10,7 +10,8 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import test from 'node:test'
 
-const source = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8')
+// Line endings normalised: a Windows checkout has CRLF, CI has LF, and the source checks below must mean the same on both.
+const source = readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const ORIGIN = 'https://tracker.example.test'
 
 class FakeRequest {
@@ -425,6 +426,9 @@ test('contract: no browser storage but Cache Storage, artwork only read, every s
   assert.doesNotMatch(source, /open\(ART\)\)\.(?:put|add)/)
   assert.equal([...source.matchAll(/\.addAll\(/g)].length, 1, 'only the icons are precached by list')
   // Page requests are answered, never written: the only writes are the offline page's files and public assets.
-  assert.doesNotMatch(source, /async function navigation[\s\S]*?\.put\([\s\S]*?\n}\n/)
+  const start = source.indexOf('async function navigation(')
+  const body = source.slice(start, source.indexOf('\n}\n', start))
+  assert.ok(start > 0 && body.includes('storedShell()'), 'the page handler was found')
+  assert.doesNotMatch(body, /\.(?:put|add|addAll)\(/)
   assert.match(source, /credentials: 'omit'/)
 })
