@@ -266,7 +266,7 @@ function ReleaseMatchingCard({ status, cronConfigured, now, onChanged }: { statu
         ['Schedule pace', `External cron (${setLabel(cronConfigured)}) · ~${MATCHING_PACE.releasesPerRun} per run, up to ${MATCHING_PACE.runsPerHour}/hr`],
         ['Shared Apple budget', `${status.budget.total} of 15/min (${status.budget.background} of 8/min background)${status.budget.paused ? ' · Paused by Apple' : ''}`],
       ]} />
-      {matchingAttention(status, now).map((text) => <Alert key={text} tone="warning">{text}</Alert>)}
+      {matchingAttention(status, now).map(({ text, tone }) => <Alert key={text} tone={tone}>{text}</Alert>)}
       {c.all > 0 && (
         <div className="release-matching-progress">
           <ProgressBar value={searchedOnce} max={c.all} label="Releases searched at least once" size="sm" />

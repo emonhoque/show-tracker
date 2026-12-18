@@ -105,20 +105,25 @@ export function matchingScheduler(status: Pick<MatchingStatus, 'scheduler_called
   return Number.isFinite(age) && age <= MATCHING_SCHEDULER_FRESH_MINUTES * 60_000 ? 'calling' : 'silent'
 }
 
+/** One thing administrators should know about automatic matching: a warning when the switch and the scheduler disagree. */
+export interface MatchingNotice { text: string; tone: 'warning' | 'info' }
+
 /**
  * Why new releases are not being matched automatically, in words for administrators; empty when nothing is wrong (or
  * nothing is known). Automatic matching needs both a scheduler calling in and the switch on; either alone does nothing.
+ * A contradiction (on without a scheduler, or a scheduler calling while off) is a warning; off with nothing calling is the
+ * resting state of a deployment that has not activated matching (and of the demo), so it is information.
  */
-export function matchingAttention(status: MatchingStatus, now: string): string[] {
+export function matchingAttention(status: MatchingStatus, now: string): MatchingNotice[] {
   const scheduler = matchingScheduler(status, now)
   if (scheduler === 'unrecorded') return []
   if (status.enabled) {
-    if (scheduler === 'never') return ['Automatic Apple Music matching is on, but no scheduler has ever called it, so new releases are not searched. Only "Run a batch now" links releases until the schedule is created.']
-    if (scheduler === 'silent') return [`Automatic Apple Music matching is on, but the scheduler has not called in the last ${MATCHING_SCHEDULER_FRESH_MINUTES} minutes, so new releases are not being searched.`]
+    if (scheduler === 'never') return [{ tone: 'warning', text: 'Automatic Apple Music matching is on, but no scheduler has ever called it, so new releases are not searched. Only "Run a batch now" links releases until the schedule is created.' }]
+    if (scheduler === 'silent') return [{ tone: 'warning', text: `Automatic Apple Music matching is on, but the scheduler has not called in the last ${MATCHING_SCHEDULER_FRESH_MINUTES} minutes, so new releases are not being searched.` }]
     return []
   }
-  if (scheduler === 'calling') return ['The scheduler is calling, but automatic Apple Music matching is off, so new releases are not searched. Turn it on to link them automatically.']
-  return ['Automatic Apple Music matching is off and no scheduler is calling: new releases get an Apple Music link only when an administrator runs a batch or links them by hand.']
+  if (scheduler === 'calling') return [{ tone: 'warning', text: 'The scheduler is calling, but automatic Apple Music matching is off, so new releases are not searched. Turn it on to link them automatically.' }]
+  return [{ tone: 'info', text: 'Automatic Apple Music matching is off and no scheduler is calling: new releases get an Apple Music link only when an administrator runs a batch or links them by hand.' }]
 }
 
 /** "Last called 3 minutes ago" style words for the scheduler line. */

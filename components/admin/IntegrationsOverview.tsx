@@ -32,7 +32,7 @@ export function attentionItems(facts: IntegrationFacts, discord: DiscordLoad): I
   const matching = facts.release_matching
   if (!matching) items.push({ key: 'matching-unknown', text: 'The Apple Music matching status could not be read.', tab: 'music', tone: 'warning' })
   else {
-    matchingAttention(matching, facts.generated_at).forEach((text, index) => items.push({ key: `matching-schedule-${index}`, text, tab: 'music', tone: 'warning' }))
+    matchingAttention(matching, facts.generated_at).forEach(({ text, tone }, index) => items.push({ key: `matching-schedule-${index}`, text, tab: 'music', tone }))
     if (stateForReleaseMatching(matching, facts.generated_at) === 'failed') items.push({ key: 'matching', text: 'The last Apple Music matching run had failures.', tab: 'music', tone: 'danger' })
     if (matching.counts.failed > 0) items.push({ key: 'matching-failed', text: `${matching.counts.failed} Apple Music ${matching.counts.failed === 1 ? 'search' : 'searches'} failed and can be retried.`, tab: 'music', tone: 'danger' })
   }
