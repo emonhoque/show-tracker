@@ -29,7 +29,7 @@ const retire = local || new URL(self.location.href).searchParams.has('retire');
 
 /*
  * Caching boundary (DR-053, SEC-012, FT-0275). Stored: the brand icons, immutable /_next/static files, and one offline page
- * that holds no member data, fetched without credentials. Never stored: any page a member requests, React Server Component
+ * that holds no member data (a static build, the same with or without a session). Never stored: any page a member requests, React Server Component
  * payloads, /api/* answers, /auth/*, anything sent with a method other than GET. The member's own saved copy is not here: it
  * is in the page's own storage, written by the signed-in page (lib/offline). Offline the application is read-only; this worker never
  * queues, retries or replays a request.
@@ -39,7 +39,9 @@ self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     if (!retire) {
       const cache = await caches.open(ASSETS);
-      await cache.addAll(ICONS.map((path) => new Request(path, { credentials: 'omit' })));
+      // Best effort too: an icon that cannot be fetched (a Preview's sign-in gate, a brief outage) must not stop the worker
+      // installing, or a member would get no offline page at all.
+      await cache.addAll(ICONS.map((path) => new Request(path, { credentials: 'same-origin' }))).catch(() => {});
       // Best effort: without it the previous offline page stays in use (activate keeps it) and it is retried later.
       await storeShellOnce().catch(() => {});
     }
@@ -183,15 +185,21 @@ function staticPaths(text, base) {
   return [...paths];
 }
 
+/**
+ * A public file of this site. Sent with this site's cookies (same-origin), as the page's own requests are: a protected Vercel
+ * Preview admits a request only with its sign-in cookie, and without it every file is redirected away and nothing could be
+ * stored. The files are public and static, so the answer is the same with or without a member's session; a redirect is
+ * refused and only this site's own answer is kept.
+ */
 async function fetchPublic(path) {
-  const response = await fetch(new Request(path, { credentials: 'omit', cache: 'no-cache', redirect: 'error' }));
+  const response = await fetch(new Request(path, { credentials: 'same-origin', cache: 'no-cache', redirect: 'error' }));
   if (!response.ok || response.redirected || response.type !== 'basic') throw new Error('Not stored: ' + path);
   return response;
 }
 
 /**
- * Stores the offline page and the files it needs in this version's shell cache: the page is fetched without credentials
- * (so it is the member-free build, never anyone's page), checked, and re-created without a redirect (iOS refuses a page
+ * Stores the offline page and the files it needs in this version's shell cache: the page is a static build that reads no
+ * session (app/offline/page.tsx, force-static, outside the proxy), so it is never anyone's page; it is checked, and re-created without a redirect (iOS refuses a page
  * answered from a redirected response). The ready marker is written last; anything incomplete is deleted.
  */
 async function storeShell() {
@@ -334,7 +342,7 @@ if (!retire) {
 }
 
 async function publicAsset(request, icon, key) {
-  const publicRequest = new Request(request, { credentials: 'omit' });
+  const publicRequest = new Request(request, { credentials: 'same-origin' });
   let response;
   try {
     response = await fetch(publicRequest);

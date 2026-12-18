@@ -20,7 +20,8 @@ export async function probeConnection(timeout = PROBE_TIMEOUT_MS): Promise<boole
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeout)
   try {
-    const response = await fetch('/sw.js', { method: 'HEAD', cache: 'no-store', credentials: 'omit', signal: controller.signal })
+    // Same-origin credentials: a protected Preview answers only with its sign-in cookie (otherwise it redirects away).
+    const response = await fetch('/sw.js', { method: 'HEAD', cache: 'no-store', credentials: 'same-origin', signal: controller.signal })
     return response.ok && !response.redirected && /javascript/i.test(response.headers.get('Content-Type') ?? '')
   } catch {
     return false
