@@ -214,39 +214,91 @@ export type CompanionRead<T> = { status: 'ok'; data: T } | { status: 'missing' }
 export async function readShowCompanion(supabase: SupabaseClient, viewerId: string, showId: string): Promise<CompanionRead<ShowCompanion>> {
   const shown = await readShow(supabase, viewerId, showId)
   if (shown.status !== 'ok') return shown
-  const { show } = shown
   try {
-    const [lineup, schedule, companions, checklist, venue, scheduleEdits] = await Promise.all([
-      supabase.from('show_lineup').select('id, slot, billed_name, billing').eq('show_id', show.id).order('slot').then(({ data, error }) => {
-        if (error) throw new Error('Could not read the lineup', { cause: error })
-        return data as LineupEntry[]
-      }),
-      readSchedules(supabase, [show.id]),
-      readCompanionRows(supabase, [show.id]),
-      readChecklist(supabase, viewerId, { show_id: show.id }),
-      show.venue_id ? readVenues(supabase, [show.venue_id]).then((venues) => venues.get(show.venue_id as string) ?? null) : Promise.resolve(null),
-      readScheduleEdits(supabase, [show.id]),
-    ])
-    // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
-    const { planners, mine } = await readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId)
-    const companion = companions.get(show.id)
-    const series = show.series
-    return {
-      status: 'ok',
-      data: {
-        viewerId, show, lineup, schedule, planners, myPicks: mine, checklist,
-        details: companion?.details ?? null,
-        autoTab: !(companion?.hidden ?? false),
-        venue,
-        window: showWindow(show.date_time, schedule),
-        festival: series && series.type === 'festival' ? { id: series.id, slug: series.slug ?? null, name: series.name } : null,
-        scheduleEdit: scheduleEdits.get(show.id) ?? null,
-      },
-    }
+    const [companion] = await assembleShowCompanions(supabase, viewerId, [shown.show])
+    return { status: 'ok', data: companion }
   } catch (error) {
     console.error('Show companion read failed:', error instanceof Error ? error.message : 'unknown')
     return { status: 'error' }
   }
+}
+
+/**
+ * Concert Day Mode for several shows at once (the offline copy, FT-0275): the same answer as readShowCompanion for each
+ * show, read in a fixed number of queries whatever the number of shows. Shows the member cannot read are left out. Throws
+ * on a failed read: a partial answer would look complete.
+ */
+export async function readShowCompanions(supabase: SupabaseClient, viewerId: string, showIds: readonly string[]): Promise<ShowCompanion[]> {
+  const shows: ShowWithMemberData[] = []
+  for (const chunk of idChunks([...new Set(showIds)])) {
+    const { data: rows, error } = await supabase.from('shows').select(SHOW_WITH_MEMBER_DATA)
+      .eq('show_ticket_private.user_id', viewerId).in('id', chunk).order('date_time')
+    if (error) throw new Error('Could not read the shows', { cause: error })
+    shows.push(...await shapeShows(supabase, (rows ?? []) as unknown as Parameters<typeof shapeShows>[1], viewerId))
+  }
+  return assembleShowCompanions(supabase, viewerId, shows)
+}
+
+async function readLineups(supabase: SupabaseClient, showIds: readonly string[]): Promise<Map<string, LineupEntry[]>> {
+  const lineups = new Map<string, LineupEntry[]>()
+  for (const ids of idChunks([...new Set(showIds)])) {
+    const { data, error } = await supabase.from('show_lineup').select('id, show_id, slot, billed_name, billing').in('show_id', ids).order('slot')
+    if (error) throw new Error('Could not read the lineup', { cause: error })
+    for (const { show_id: showId, ...entry } of data as Array<LineupEntry & { show_id: string }>) {
+      const list = lineups.get(showId) ?? []
+      list.push(entry)
+      lineups.set(showId, list)
+    }
+  }
+  return lineups
+}
+
+async function readChecklists(supabase: SupabaseClient, viewerId: string, showIds: readonly string[]): Promise<Map<string, ChecklistRow[]>> {
+  const lists = new Map<string, ChecklistRow[]>()
+  for (const ids of idChunks([...new Set(showIds)])) {
+    const { data, error } = await supabase.from('companion_checklist_items').select('id, show_id, builtin, label, done, created_at')
+      .eq('user_id', viewerId).in('show_id', ids).order('created_at')
+    if (error) throw new Error('Could not read the checklist', { cause: error })
+    for (const { show_id: showId, ...row } of data as Array<ChecklistRow & { show_id: string }>) {
+      const list = lists.get(showId) ?? []
+      list.push(row)
+      lists.set(showId, list)
+    }
+  }
+  return lists
+}
+
+async function assembleShowCompanions(supabase: SupabaseClient, viewerId: string, shows: readonly ShowWithMemberData[]): Promise<ShowCompanion[]> {
+  if (shows.length === 0) return []
+  const ids = shows.map((show) => show.id)
+  const [lineups, schedule, companions, checklists, venues, scheduleEdits] = await Promise.all([
+    readLineups(supabase, ids),
+    readSchedules(supabase, ids),
+    readCompanionRows(supabase, ids),
+    readChecklists(supabase, viewerId, ids),
+    readVenues(supabase, shows.map((show) => show.venue_id).filter((id): id is string => !!id)),
+    readScheduleEdits(supabase, ids),
+  ])
+  // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
+  const { planners, mine } = await readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId)
+  return shows.map((show) => {
+    const items = schedule.filter((item) => item.show_id === show.id)
+    const itemIds = new Set(items.map((item) => item.id))
+    const companion = companions.get(show.id)
+    const series = show.series
+    return {
+      viewerId, show, lineup: lineups.get(show.id) ?? [], schedule: items,
+      planners: Object.fromEntries(Object.entries(planners).filter(([id]) => itemIds.has(id))),
+      myPicks: mine.filter((id) => itemIds.has(id)),
+      checklist: checklists.get(show.id) ?? [],
+      details: companion?.details ?? null,
+      autoTab: !(companion?.hidden ?? false),
+      venue: show.venue_id ? venues.get(show.venue_id) ?? null : null,
+      window: showWindow(show.date_time, items),
+      festival: series && series.type === 'festival' ? { id: series.id, slug: series.slug ?? null, name: series.name } : null,
+      scheduleEdit: scheduleEdits.get(show.id) ?? null,
+    }
+  })
 }
 
 // ---- Festival Mode -------------------------------------------------------------------------------------------------------
