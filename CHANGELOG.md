@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.1.1] - Unreleased
+## [2.1.1] - 2026-12-18
 
 ### Changed
 - **Notification Center redesign** — The page is now a day-by-day timeline: Today, Yesterday, then dated headings, each day one card of rows. The whole row opens what the notification is about, each row has a category icon, and an unread notification shows a dot, a heavier title and a tinted row (and is announced as "Unread"). Mark read, Mark unread, Dismiss and Restore stay visible on every row. The category dropdown became scrolling filter chips, the header shows how many are unread, a category with nothing in it has its own empty state, and the page sits in a narrower centred column on desktop. The page counts what is unread from its own response, so the "Mark all read" button no longer depends on the shared poller.
