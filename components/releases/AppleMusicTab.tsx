@@ -24,7 +24,7 @@ import { appleFailureMessage } from '@/lib/apple-music'
 import { isAppleMusicReleaseUrl } from '@/lib/apple-music-release'
 import { artistPath, isTrustedArtworkUrl } from '@/lib/entities'
 import {
-  FILTER_LABEL, RELEASE_SORTS, RELEASE_STATUS_FILTERS, SORT_LABEL, STATUS_LABEL, STOP_LABEL, estimateBackfill, releaseTypeLabel,
+  FILTER_LABEL, RELEASE_SORTS, RELEASE_STATUS_FILTERS, SORT_LABEL, STATUS_LABEL, STOP_LABEL, estimateBackfill, matchingAttention, matchingScheduler, releaseTypeLabel, schedulerLine,
   type MatchingStatus, type ReleaseCounts, type ReleaseDirectory, type ReleaseDirectoryRow, type ReleaseSort, type ReleaseStatusFilter,
 } from '@/lib/release-apple-music'
 import { safeDate } from '@/components/releases/ReleaseCatalogTab'
@@ -364,6 +364,10 @@ function MatchingPanel({ counts, refresh, onRan }: { counts: ReleaseCounts | nul
   const searchedOnce = c.all - c.not_searched
   const last = status.runs[0]
   const estimate = status.enabled ? estimateBackfill(c.due) : null
+  // MIG-083: whether the scheduler is really calling, so "On" is never read as "running" when nothing calls the worker.
+  const now = new Date().toISOString()
+  const scheduler = matchingScheduler(status, now)
+  const attention = matchingAttention(status, now)
   return (
     <section className="release-matching" aria-labelledby="release-matching-title">
       <div className="release-matching-head">
@@ -373,9 +377,17 @@ function MatchingPanel({ counts, refresh, onRan }: { counts: ReleaseCounts | nul
       </div>
       <p className="release-matching-fine">
         {status.enabled
-          ? 'Unlinked releases are searched on the server in small batches and checked again every day until they are linked or set to "Don\'t search". You can close this page.'
+          ? scheduler === 'never' || scheduler === 'silent'
+            ? 'On, but nothing is searched until the scheduler calls in. Unlinked releases are then searched on the server in small batches and checked again every day until they are linked or set to "Don\'t search".'
+            : 'Unlinked releases are searched on the server in small batches and checked again every day until they are linked or set to "Don\'t search". You can close this page.'
           : 'Off: nothing is searched automatically. Turn it on to search every unlinked release in small batches on the server, then once a day for anything still unmatched.'}
       </p>
+      {attention.map((text) => <Alert key={text} tone="warning">{text}</Alert>)}
+      {scheduler !== 'unrecorded' && (
+        <p className="release-matching-fine">
+          Scheduler: {schedulerLine(status, now, (iso) => formatDistanceToNowStrict(parseISO(iso), { addSuffix: true })).toLowerCase()}.
+        </p>
+      )}
       <dl className="release-matching-figures">
         <div><dt>Linked</dt><dd>{c.linked} of {c.all}</dd></div>
         <div><dt>Automatic</dt><dd>{c.automatic}</dd></div>

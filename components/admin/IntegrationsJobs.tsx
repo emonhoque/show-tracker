@@ -21,7 +21,7 @@ import {
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import { INTEGRATION_TABS, INTEGRATION_TAB_LABELS, integrationTabFromSearch, integrationTabHref, type IntegrationTab } from '@/lib/admin-integrations-tabs'
 import type { DiscordSettings } from '@/lib/discord-admin'
-import { MATCHING_PACE, STOP_LABEL, estimateBackfill, type MatchingRun } from '@/lib/release-apple-music'
+import { MATCHING_PACE, STOP_LABEL, estimateBackfill, matchingAttention, schedulerLine, type MatchingRun } from '@/lib/release-apple-music'
 import { DiscordTab, type DiscordLoad } from './DiscordAdmin'
 import { Card, Facts, ago, environmentLabel, setLabel } from './IntegrationCard'
 import { IntegrationsOverview } from './IntegrationsOverview'
@@ -109,7 +109,7 @@ function Dashboard() {
             <ul className="admin-cards">
               <SpotifyCard facts={facts} />
               <AppleMusicCard facts={facts} />
-              <ReleaseMatchingCard status={facts.release_matching} cronConfigured={facts.cron_secret_configured} onChanged={reload} />
+              <ReleaseMatchingCard status={facts.release_matching} cronConfigured={facts.cron_secret_configured} now={facts.generated_at} onChanged={reload} />
             </ul>
           ) : factsFallback}
         </TabsContent>
@@ -178,12 +178,12 @@ function runLine(run: MatchingRun): string {
   return parts.join(', ')
 }
 
-function ReleaseMatchingCard({ status, cronConfigured, onChanged }: { status: IntegrationFacts['release_matching']; cronConfigured: boolean; onChanged: () => void }) {
+function ReleaseMatchingCard({ status, cronConfigured, now, onChanged }: { status: IntegrationFacts['release_matching']; cronConfigured: boolean; now: string; onChanged: () => void }) {
   const { showToast } = useToast()
   const [busy, setBusy] = useState<'switch' | 'run' | 'retry' | null>(null)
   const [confirmOff, setConfirmOff] = useState(false)
   const [error, setError] = useState('')
-  const state = stateForReleaseMatching(status)
+  const state = stateForReleaseMatching(status, now)
 
   const send = async (kind: 'switch' | 'run' | 'retry', init: RequestInit) => {
     setBusy(kind)
@@ -238,7 +238,7 @@ function ReleaseMatchingCard({ status, cronConfigured, onChanged }: { status: In
   return (
     <Card title="Apple Music release matching" icon={<AppleMusicIcon />} state={state}
       summary={`${status.enabled ? 'Automatic matching on' : 'Automatic matching off'} · ${c.linked} of ${c.all} releases linked${c.failed ? ` · ${c.failed} failed` : ''}`}
-      lede={`${status.enabled ? 'On: scheduled runs search unlinked releases in small batches.' : 'Off: scheduled runs do nothing.'} Runs happen only when the external scheduler calls in; this page does not create or change a schedule.`}
+      lede={`${status.enabled ? 'On: scheduled runs search unlinked releases in small batches.' : 'Off: scheduled runs do nothing.'} Automatic matching needs both this switch and the external scheduler calling in every five minutes; this page does not create or change a schedule.`}
       actions={(
         <>
           {status.enabled
@@ -261,9 +261,12 @@ function ReleaseMatchingCard({ status, cronConfigured, onChanged }: { status: In
         ['Due now', String(c.due)],
         ['Not searched yet', String(c.not_searched)],
         ['Failed searches', String(c.failed)],
+        ['Scheduler', schedulerLine(status, now, (iso) => ago(iso, now))],
+        ['Last scheduled run', status.last_scheduled_run === undefined ? 'Not recorded by this database' : status.last_scheduled_run ? `${formatAdminTimestamp(status.last_scheduled_run.started_at)} · ${runLine(status.last_scheduled_run)}` : 'None recorded'],
         ['Schedule pace', `External cron (${setLabel(cronConfigured)}) · ~${MATCHING_PACE.releasesPerRun} per run, up to ${MATCHING_PACE.runsPerHour}/hr`],
         ['Shared Apple budget', `${status.budget.total} of 15/min (${status.budget.background} of 8/min background)${status.budget.paused ? ' · Paused by Apple' : ''}`],
       ]} />
+      {matchingAttention(status, now).map((text) => <Alert key={text} tone="warning">{text}</Alert>)}
       {c.all > 0 && (
         <div className="release-matching-progress">
           <ProgressBar value={searchedOnce} max={c.all} label="Releases searched at least once" size="sm" />

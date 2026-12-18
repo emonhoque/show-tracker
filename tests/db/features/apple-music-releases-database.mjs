@@ -146,6 +146,13 @@ export async function appleMusicReleaseChecks(db, ok) {
   // -- Switch --------------------------------------------------------------------------------------------------------------------
   const scheduledOff = await service(async () => (await one("select public.apple_music_release_worker_begin('scheduled', 10, 120) r")).r)
   ok('a scheduled run does nothing while automatic matching is off', scheduledOff.status === 'disabled')
+  // MIG-083: the scheduler's calls are visible even while the switch is off, and no run is recorded for them.
+  const heartbeat = async () => (await one('select scheduler_called_at from private.apple_music_release_matching')).scheduler_called_at
+  const firstCall = await heartbeat()
+  ok('MIG-083: a scheduled call is recorded while automatic matching is off, without a run record', firstCall !== null
+    && (await one('select count(*)::int c from private.apple_music_release_runs')).c === 0)
+  const offStatus = await admin(async () => (await one('select public.admin_apple_music_release_status() r')).r)
+  ok('MIG-083: the matching status reports the scheduler call and no scheduled run yet', offStatus.scheduler_called_at !== null && offStatus.last_scheduled_run === null, JSON.stringify(offStatus))
   ok('an administrator turns automatic matching on', (await admin(async () => (await one('select public.set_apple_music_release_matching(true) r')).r)).status === 'updated'
     && (await one('select enabled from private.apple_music_release_matching')).enabled === true)
   ok('turning the switch is recorded in the audit log', (await one("select count(*)::int c from private.audit_changes where entity_type = 'release_matching'")).c === 1)
@@ -263,8 +270,11 @@ export async function appleMusicReleaseChecks(db, ok) {
   await admin(() => q('select public.set_apple_music_release_matching(false)'))
   ok('turning automatic matching off stops scheduled runs; links already made stay', (await begin()).status === 'disabled'
     && (await one('select count(*)::int c from releases where apple_music_id is not null')).c >= 2)
+  const beforeAdmin = await heartbeat()
   const adminRun = await begin('administrator')
   ok('an administrator\'s run still works while the switch is off', adminRun.status === 'started')
+  ok('MIG-083: an administrator\'s run is not counted as a scheduler call', String(await heartbeat()) === String(beforeAdmin))
+  ok('MIG-083: a scheduled call while a run holds the lease is still recorded as a call', (await begin()).status === 'disabled' && new Date(await heartbeat()) > new Date(beforeAdmin))
   await finish(adminRun.run, adminRun.items.map((i) => ({ release_id: i.release_id, claim: i.claim })))
 
   // -- Directory and status -------------------------------------------------------------------------------------------------------
@@ -285,6 +295,8 @@ export async function appleMusicReleaseChecks(db, ok) {
   ok('an unknown directory filter is refused', badFilter?.code === '22023', badFilter?.message)
   const status = await admin(async () => (await one('select public.admin_apple_music_release_status() r')).r)
   ok('the matching status reports the switch, counts and recent runs', status.enabled === false && status.counts.all === 6 && status.runs.length > 0 && status.running === false)
+  ok('MIG-083: the matching status names the newest scheduled run even when an administrator ran after it', status.runs[0].trigger === 'administrator'
+    && status.last_scheduled_run?.trigger === 'scheduled' && typeof status.scheduler_called_at === 'string', JSON.stringify(status.last_scheduled_run))
 
   // -- The shared request budget ---------------------------------------------------------------------------------------------
   await q('delete from private.apple_music_requests')

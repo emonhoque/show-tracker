@@ -2,7 +2,7 @@
 // facts that already exist (configuration as booleans only, existing run records, the audit log, record counts); this
 // module turns them into one honest state per integration or job. Nothing here runs anything, and no secret, token,
 // header or provider error is ever part of these types.
-import type { MatchingRun, MatchingStatus } from '@/lib/release-apple-music'
+import { matchingScheduler, type MatchingRun, type MatchingStatus } from '@/lib/release-apple-music'
 
 export const INTEGRATION_STATES = ['not_configured', 'disabled', 'never_run', 'running', 'successful', 'failed', 'unknown', 'on_demand', 'configured', 'delivered', 'verified', 'attention'] as const
 export type IntegrationState = (typeof INTEGRATION_STATES)[number]
@@ -127,12 +127,19 @@ export function notificationAttention(facts: NotificationFacts, now: string): st
   return out
 }
 
-export const stateForReleaseMatching = (status: MatchingStatus | null): IntegrationState => {
+/**
+ * On is not proof of running: with MIG-083 the state rests on the scheduler's own calls and runs. On while no scheduler has
+ * called in the last 15 minutes needs attention (new releases are not searched); otherwise the newest scheduled run decides,
+ * not an administrator's batch. Without MIG-083 (no heartbeat recorded) the newest run of any kind decides, as before.
+ */
+export const stateForReleaseMatching = (status: MatchingStatus | null, now: string = new Date().toISOString()): IntegrationState => {
   if (!status) return 'unknown'
   if (status.running) return 'running'
-  const last: MatchingRun | undefined = status.runs[0]
   // Off: the scheduled runs do nothing (an administrator may still run a batch); the last run is listed separately.
   if (!status.enabled) return 'disabled'
+  const scheduler = matchingScheduler(status, now)
+  if (scheduler === 'never' || scheduler === 'silent') return 'attention'
+  const last: MatchingRun | null | undefined = scheduler === 'unrecorded' ? status.runs[0] : status.last_scheduled_run
   if (!last) return 'never_run'
   return runState(last)
 }

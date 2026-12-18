@@ -10,6 +10,7 @@ import {
   stateForSpotify, type IntegrationFacts,
 } from '@/lib/admin-integrations'
 import { INTEGRATION_TAB_LABELS, type IntegrationTab } from '@/lib/admin-integrations-tabs'
+import { matchingAttention } from '@/lib/release-apple-music'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import {
   DISCORD_BOTS, DISCORD_KINDS, attentionCounts, botActivity, effectiveChannel, presalesHaveNoChannel, type DiscordSettings,
@@ -31,7 +32,8 @@ export function attentionItems(facts: IntegrationFacts, discord: DiscordLoad): I
   const matching = facts.release_matching
   if (!matching) items.push({ key: 'matching-unknown', text: 'The Apple Music matching status could not be read.', tab: 'music', tone: 'warning' })
   else {
-    if (stateForReleaseMatching(matching) === 'failed') items.push({ key: 'matching', text: 'The last Apple Music matching run had failures.', tab: 'music', tone: 'danger' })
+    matchingAttention(matching, facts.generated_at).forEach((text, index) => items.push({ key: `matching-schedule-${index}`, text, tab: 'music', tone: 'warning' }))
+    if (stateForReleaseMatching(matching, facts.generated_at) === 'failed') items.push({ key: 'matching', text: 'The last Apple Music matching run had failures.', tab: 'music', tone: 'danger' })
     if (matching.counts.failed > 0) items.push({ key: 'matching-failed', text: `${matching.counts.failed} Apple Music ${matching.counts.failed === 1 ? 'search' : 'searches'} failed and can be retried.`, tab: 'music', tone: 'danger' })
   }
   if (stateForBackfill(facts.badge_backfill, facts.cron_secret_configured) === 'failed') items.push({ key: 'backfill', text: 'The last badge backfill had failures.', tab: 'system', tone: 'danger' })
@@ -77,7 +79,7 @@ export function IntegrationsOverview({ facts, discord, onOpen }: { facts: Integr
             ['Spotify release sync', INTEGRATION_STATE_LABELS[stateForSpotify(facts.spotify)]],
             ['Tracked artists', `${facts.spotify.tracked} of ${facts.spotify.artists}`],
             ['Apple Music artists linked', `${facts.apple_music.linked} of ${facts.apple_music.artists}`],
-            ['Apple Music release matching', matching ? INTEGRATION_STATE_LABELS[stateForReleaseMatching(matching)] : 'Unknown'],
+            ['Apple Music release matching', matching ? INTEGRATION_STATE_LABELS[stateForReleaseMatching(matching, facts.generated_at)] : 'Unknown'],
           ]} />
         </Summary>
         <Summary title="Discord" tab="discord" onOpen={onOpen}

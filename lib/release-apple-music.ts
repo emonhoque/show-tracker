@@ -77,6 +77,58 @@ export interface MatchingStatus {
   counts: ReleaseCounts
   runs: MatchingRun[]
   budget: { total: number; background: number; paused: boolean | null }
+  /**
+   * MIG-083: the newest call by the scheduler, whatever it answered (it is stamped while the switch is off too). Absent
+   * (undefined) when the database predates MIG-083: then nothing is known about the scheduler, which is never read as "none".
+   */
+  scheduler_called_at?: string | null
+  /** MIG-083: the newest run the scheduler started (the runs list may hold only administrator batches). */
+  last_scheduled_run?: MatchingRun | null
+}
+
+/** The scheduler calls every 5 minutes; three missed calls means it is not calling (as for the notification job). */
+export const MATCHING_SCHEDULER_FRESH_MINUTES = 15
+
+/**
+ * Whether anything is calling the worker, from the MIG-083 heartbeat:
+ * unrecorded  the database does not record scheduler calls (before MIG-083)
+ * never       no scheduled call has ever been recorded: no scheduler is configured, or every call fails before the database
+ * silent      calls were recorded, but none in the last 15 minutes
+ * calling     a scheduled call was recorded in the last 15 minutes
+ */
+export type MatchingScheduler = 'unrecorded' | 'never' | 'silent' | 'calling'
+
+export function matchingScheduler(status: Pick<MatchingStatus, 'scheduler_called_at'>, now: string): MatchingScheduler {
+  if (status.scheduler_called_at === undefined) return 'unrecorded'
+  if (!status.scheduler_called_at) return 'never'
+  const age = Date.parse(now) - Date.parse(status.scheduler_called_at)
+  return Number.isFinite(age) && age <= MATCHING_SCHEDULER_FRESH_MINUTES * 60_000 ? 'calling' : 'silent'
+}
+
+/**
+ * Why new releases are not being matched automatically, in words for administrators; empty when nothing is wrong (or
+ * nothing is known). Automatic matching needs both a scheduler calling in and the switch on; either alone does nothing.
+ */
+export function matchingAttention(status: MatchingStatus, now: string): string[] {
+  const scheduler = matchingScheduler(status, now)
+  if (scheduler === 'unrecorded') return []
+  if (status.enabled) {
+    if (scheduler === 'never') return ['Automatic Apple Music matching is on, but no scheduler has ever called it, so new releases are not searched. Only "Run a batch now" links releases until the schedule is created.']
+    if (scheduler === 'silent') return [`Automatic Apple Music matching is on, but the scheduler has not called in the last ${MATCHING_SCHEDULER_FRESH_MINUTES} minutes, so new releases are not being searched.`]
+    return []
+  }
+  if (scheduler === 'calling') return ['The scheduler is calling, but automatic Apple Music matching is off, so new releases are not searched. Turn it on to link them automatically.']
+  return ['Automatic Apple Music matching is off and no scheduler is calling: new releases get an Apple Music link only when an administrator runs a batch or links them by hand.']
+}
+
+/** "Last called 3 minutes ago" style words for the scheduler line. */
+export function schedulerLine(status: MatchingStatus, now: string, ago: (iso: string) => string): string {
+  switch (matchingScheduler(status, now)) {
+    case 'unrecorded': return 'Not recorded by this database'
+    case 'never': return 'Not calling, no call ever recorded'
+    case 'silent': return `Not calling, last call ${ago(status.scheduler_called_at as string)}`
+    case 'calling': return `Calling, last call ${ago(status.scheduler_called_at as string)}`
+  }
 }
 
 export interface ReleaseCandidateView {

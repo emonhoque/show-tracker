@@ -163,3 +163,29 @@ test('Release Management: an administrator destination with its own server check
   assert.equal(shared.estimateBackfill(5000), 'about 3 days')
   assert.deepEqual([...shared.RELEASE_STATUS_FILTERS], ['all', 'linked', 'automatic', 'manual', 'unmatched', 'failed', 'not_searched', 'disabled'])
 })
+
+// MIG-083: a switch that is on is not proof that matching runs. Without a scheduler calling in, nothing is searched, and the
+// administration pages say so instead of reading as working.
+test('scheduler heartbeat: whether anything calls the worker, and what administrators are told', () => {
+  const now = '2026-12-18T12:00:00Z'
+  const base = { enabled: true, changed_at: null, changed_by: null, running: false, counts: {}, runs: [], budget: { total: 0, background: 0, paused: false } }
+  assert.equal(shared.matchingScheduler(base, now), 'unrecorded', 'a database before MIG-083 says nothing about the scheduler')
+  assert.deepEqual(shared.matchingAttention(base, now), [], 'nothing is claimed without the heartbeat')
+  assert.equal(shared.matchingScheduler({ ...base, scheduler_called_at: null }, now), 'never')
+  assert.equal(shared.matchingScheduler({ ...base, scheduler_called_at: '2026-12-18T11:46:00Z' }, now), 'calling')
+  assert.equal(shared.matchingScheduler({ ...base, scheduler_called_at: '2026-12-18T11:44:00Z' }, now), 'silent', 'three missed five-minute calls')
+  assert.match(shared.matchingAttention({ ...base, scheduler_called_at: null }, now)[0], /on, but no scheduler has ever called it/)
+  assert.match(shared.matchingAttention({ ...base, scheduler_called_at: '2026-12-18T10:00:00Z' }, now)[0], /has not called in the last 15 minutes/)
+  assert.deepEqual(shared.matchingAttention({ ...base, scheduler_called_at: '2026-12-18T11:58:00Z' }, now), [], 'on and called: nothing to say')
+  assert.match(shared.matchingAttention({ ...base, enabled: false, scheduler_called_at: '2026-12-18T11:58:00Z' }, now)[0], /scheduler is calling, but automatic Apple Music matching is off/)
+  assert.match(shared.matchingAttention({ ...base, enabled: false, scheduler_called_at: null }, now)[0], /off and no scheduler is calling/)
+  const ago = (iso) => `at ${iso}`
+  assert.equal(shared.schedulerLine({ ...base, scheduler_called_at: null }, now, ago), 'Not calling, no call ever recorded')
+  assert.equal(shared.schedulerLine({ ...base, scheduler_called_at: '2026-12-18T11:58:00Z' }, now, ago), 'Calling, last call at 2026-12-18T11:58:00Z')
+  // Both administration pages show the heartbeat and the warnings; neither creates or changes a schedule.
+  for (const page of ['components/releases/AppleMusicTab.tsx', 'components/admin/IntegrationsJobs.tsx']) {
+    assert.match(source(page), /matchingAttention\(status, now\)/, page)
+    assert.match(source(page), /schedulerLine\(status, now/, page)
+  }
+  assert.match(source('components/admin/IntegrationsOverview.tsx'), /matchingAttention\(matching, facts\.generated_at\)/)
+})
