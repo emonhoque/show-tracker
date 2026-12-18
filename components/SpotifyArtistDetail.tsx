@@ -76,6 +76,8 @@ export function SpotifyArtistDetail({ spotifyId }: { spotifyId: string }) {
         <EntityHeader
           art={<EntityArt src={artist.imageUrl} name={artist.name} shape="round" />}
           title={artist.name}
+          accentSrc={artist.imageUrl}
+          accentSeed={artist.spotifyId}
           meta={<span>{['Artist', artist.genres.join(', ')].filter(Boolean).join(' · ')}</span>}
           actions={(
             <EntityActions

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import Image from 'next/image'
 import { ActionButton } from '@/components/ui/button'
+import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { entityMonogram } from '@/lib/entities'
 import { useMediaQuery } from '@/lib/hooks/browser-state'
 import './detail.css'
@@ -95,8 +96,11 @@ function Description({ text }: { text: string }) {
 }
 
 /**
- * Shared tinted header for artist, venue, event group and community member detail pages (MAINT-13B).
- * DOM order: art, identity (h1, meta), description, actions, figures.
+ * Shared masthead for artist, venue, event group and community member detail pages (MAINT-13B, refreshed with the show
+ * page). DOM order: art, identity (h1, meta), description, actions, figures. The page's own artwork tints it, the way a
+ * poster tints the show page and Concert Day (the same accent, fitted to the member's theme); with no usable artwork the
+ * entity's id picks one of the fixed colourways, and without either the theme's own accent stays. The figures run along the
+ * foot as one tinted band, like the show page's Concert Day doorway.
  */
 export function EntityHeader({
   art,
@@ -105,6 +109,8 @@ export function EntityHeader({
   description,
   actions,
   figures,
+  accentSrc,
+  accentSeed,
 }: {
   art: ReactNode
   title: string
@@ -112,9 +118,14 @@ export function EntityHeader({
   description?: string | null
   actions?: ReactNode
   figures?: ReactNode
+  /** The artwork the accent is read from (a trusted image URL); omit for none. */
+  accentSrc?: string | null
+  /** The entity's id: the fixed colourway of a page whose artwork has no colour or no artwork. */
+  accentSeed?: string | null
 }) {
+  const accent = useCompanionAccent(accentSrc, accentSeed ?? null)
   return (
-    <header className="detail-header" data-figures={figures ? '' : undefined}>
+    <header className="detail-header" style={accent} data-figures={figures ? '' : undefined}>
       {art}
       <div className="detail-identity">
         <h1 className="detail-title">{title}</h1>

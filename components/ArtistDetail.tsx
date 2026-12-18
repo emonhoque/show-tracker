@@ -88,6 +88,8 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
         <EntityHeader
           art={<EntityArt src={trustedArt} name={artist.artist_name} shape="round" />}
           title={artist.artist_name}
+          accentSrc={trustedArt}
+          accentSeed={artist.id}
           meta={(
             <>
               <span>{['Artist', artist.disambiguation].filter(Boolean).join(' · ')}</span>

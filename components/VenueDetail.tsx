@@ -67,6 +67,8 @@ export function VenueDetail({ venueId }: { venueId: string }) {
         <EntityHeader
           art={<EntityArt src={trustedArt} name={venue.name} shape="square" />}
           title={venue.name}
+          accentSrc={trustedArt}
+          accentSeed={venue.id}
           meta={<span>Venue · {venue.city}</span>}
           description={venue.address}
           actions={(

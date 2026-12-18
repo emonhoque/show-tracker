@@ -11,12 +11,18 @@
   font-size: 0.875rem;
 }
 
-/* ---- Entity header (tinted surface, phone-first, compact below 760px) ---- */
+/* ---- Entity masthead (artist, venue, group, member; phone-first, compact below 760px) ----
+   The artwork tints it softly through the same --show variables the show page and Concert Day use (EntityHeader reads them
+   from the artwork; the theme's own accent is the fallback). Surfaces stay the application's flat card; the figures run
+   along the foot as a tinted band. */
 
 .detail-header {
   /* Muted text alone falls below 4.5:1 on the tint in Crimson Light, so quiet header text mixes toward foreground. */
   --detail-quiet: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground));
   --figure-quiet: var(--detail-quiet);
+  --show: var(--primary);
+  --show-fill: var(--primary-fill);
+  --detail-pad: 16px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas:
@@ -24,20 +30,23 @@
     'about about'
     'actions actions'
     'figures figures';
-  column-gap: 12px;
+  column-gap: 14px;
   min-width: 0;
-  padding: 12px;
-  border: 1px solid color-mix(in srgb, var(--primary) 20%, var(--border));
+  overflow: hidden;
+  padding: var(--detail-pad);
+  border: 1px solid color-mix(in srgb, var(--show-fill) 26%, var(--border));
   border-radius: var(--radius-card, 14px);
   background:
-    radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--primary) 11%, transparent), transparent 60%),
-    color-mix(in srgb, var(--primary) 4%, var(--card));
+    linear-gradient(135deg, color-mix(in srgb, var(--show-fill) 15%, transparent), transparent 62%),
+    var(--card);
 }
 
 .detail-art,
 .detail-header > [data-slot='avatar'] {
   grid-area: art;
   align-self: start;
+  border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+  box-shadow: 0 12px 28px -14px rgb(0 0 0 / 0.5);
 }
 
 .detail-art {
@@ -45,10 +54,10 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  width: 72px;
+  width: 80px;
   aspect-ratio: 1;
   border-radius: var(--radius-card, 14px);
-  background: color-mix(in srgb, var(--primary) 16%, var(--muted));
+  background: color-mix(in srgb, var(--show-fill) 16%, var(--muted));
 }
 
 .detail-art[data-shape='round'] {
@@ -73,10 +82,10 @@
 }
 
 .detail-header > [data-slot='avatar'] {
-  width: 64px;
-  height: 64px;
-  font-size: 1.375rem;
-  background: color-mix(in srgb, var(--primary) 16%, var(--muted));
+  width: 80px;
+  height: 80px;
+  font-size: 1.625rem;
+  background: color-mix(in srgb, var(--show-fill) 16%, var(--muted));
   color: var(--foreground);
 }
 
@@ -88,10 +97,10 @@
 
 .detail-title {
   margin: 0;
-  font-size: 1.375rem;
-  font-weight: 850;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
+  font-size: clamp(1.5rem, 5.4vw, 2.625rem);
+  font-weight: var(--font-weight-headline);
+  letter-spacing: var(--tracking-headline);
+  line-height: var(--leading-headline);
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
@@ -194,37 +203,43 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid color-mix(in srgb, var(--primary) 20%, var(--border));
+  gap: 14px;
   min-width: 0;
+  /* The band runs edge to edge along the foot of the masthead. */
+  margin: 14px calc(var(--detail-pad) * -1) calc(var(--detail-pad) * -1);
+  padding: 14px var(--detail-pad);
+  border-top: 1px solid color-mix(in srgb, var(--show-fill) 28%, var(--border));
+  background: color-mix(in srgb, var(--show-fill) 9%, transparent);
+}
+
+.detail-figures .figure-group-title {
+  color: color-mix(in srgb, var(--show) 85%, var(--foreground));
 }
 
 @media (min-width: 760px) {
   .detail-header {
+    --detail-pad: 28px;
     grid-template-areas:
       'art identity'
       'art about'
       'art actions'
       'figures figures';
     grid-template-rows: auto auto 1fr auto;
-    column-gap: 20px;
-    padding: 20px;
+    column-gap: 28px;
   }
 
   .detail-art {
-    width: 160px;
+    width: 176px;
   }
 
   .detail-art[data-shape='poster'] {
-    width: 140px;
+    width: 148px;
   }
 
   .detail-header > [data-slot='avatar'] {
-    width: 128px;
-    height: 128px;
-    font-size: 2.5rem;
+    width: 176px;
+    height: 176px;
+    font-size: 3rem;
   }
 
   .detail-identity {
@@ -235,49 +250,27 @@
     align-self: start;
   }
 
-  .detail-title {
-    font-size: 2.125rem;
-  }
-
   .detail-meta {
     font-size: 0.875rem;
     margin-top: 6px;
   }
 
   .detail-monogram {
-    font-size: 3rem;
+    font-size: 3.25rem;
   }
 
   .detail-figures {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    justify-content: start;
-    column-gap: 48px;
-    margin-top: 14px;
-    padding-top: 14px;
-  }
-}
-
-@media (min-width: 1100px) {
-  .detail-header[data-figures] {
-    grid-template-columns: auto minmax(0, 1fr) minmax(0, 25rem);
-    grid-template-areas:
-      'art identity figures'
-      'art about figures'
-      'art actions figures';
-    grid-template-rows: auto auto 1fr;
-    column-gap: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 56px;
+    margin-top: 22px;
+    padding-block: 16px;
   }
 
-  .detail-header[data-figures] .detail-figures {
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-flow: row;
-    gap: 14px;
-    margin-top: 0;
-    padding: 0 0 0 24px;
-    border-top: 0;
-    border-left: 1px solid color-mix(in srgb, var(--primary) 20%, var(--border));
-  }
+  /* Each group keeps its figures on one line (the shared list sizes them from a 4rem basis, which wraps the dates). */
+  .detail-figures > .figure-group { flex: 0 1 auto; }
+  .detail-figures .figure-group-list { flex-wrap: nowrap; gap: 8px 28px; }
+  .detail-figures .figure-group-list > div { flex: 0 0 auto; max-width: none; }
 }
 
 /* ---- Sections and show history ---- */

@@ -359,18 +359,21 @@ test('MemberProfileView shows visible badge count, omits 0 on unavailable read, 
     assert.match(view.text(), /Attended in 2025/)
     assert.match(view.text(), /History · 2025/)
   })
-  // FT-0034: a quiet line about shows attended together, for another member only, and only with a count.
+  // FT-0034: how many shows were attended together, a figure with the member's own figures in the masthead's band, for
+  // another member only, and only with a count.
   const together = async (count, isOwner = false) => {
     let text = ''
     await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data: { ...data, together: count }, isOwner }) }), {}, async (view) => {
-      text = view.container.querySelector('[data-testid="shows-together"]')?.textContent ?? ''
+      const group = [...view.container.querySelectorAll('.detail-figures .figure-group')].find((node) => node.querySelector('h2')?.textContent === 'With you')
+      text = group ? `${group.querySelector('dd').textContent} ${group.querySelector('dt').textContent}` : ''
+      assert.ok(!view.container.querySelector('.detail-meta')?.textContent.includes('together'), 'no longer part of the identity line')
     })
     return text
   }
-  assert.equal(await together(1), 'You’ve been to 1 show together')
-  assert.equal(await together(12), 'You’ve been to 12 shows together')
-  assert.equal(await together(0), 'No shows together yet')
-  assert.equal(await together(null), '', 'no count, no line')
+  assert.equal(await together(1), '1 Show together')
+  assert.equal(await together(12), '12 Shows together')
+  assert.equal(await together(0), '0 Shows together')
+  assert.equal(await together(null), '', 'no count, no figure')
   assert.equal(await together(3, true), '', 'never on the member\'s own profile')
   const failedBadges = { ...data, badges: [], unavailable: ['badges'] }
   await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data: failedBadges, isOwner: false }) }), {}, async (view) => {
