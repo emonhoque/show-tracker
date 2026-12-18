@@ -80,6 +80,8 @@ const PINNED_INCREMENTAL = {
   // V2.1 Task 9 (members link or replace an artist's Spotify profile; MIG-081, DEC-641); applied to hosted development only, never to production before the owner's acceptance.
 '20261224100000_member_artist_spotify_link.sql': '99415e098977db08165fef096a70c87bd8dfcd04e08db343b77473dbe94b39bb',
 '20261224110000_member_timetable_editing.sql': 'dde368dd9be0c81b015e08864d8e1c8355f799e06fe9f2981c93a816f3d9ba7e',
+  // Apple Music automatic matching repair (scheduler heartbeat; MIG-083, DEC-675); applied to hosted development only, never to production before the owner's acceptance.
+'20261225100000_apple_music_scheduler_heartbeat.sql': '66f2d2a05654a21b0c3123f3c872d7801cbbf243b4654699d2154ae78206eb22',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
