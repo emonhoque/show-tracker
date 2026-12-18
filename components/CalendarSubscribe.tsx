@@ -91,7 +91,7 @@ export function CalendarSubscribeDialog({ subscription, open, onOpenChange }: { 
   } else if (!state.status.available) {
     const { status } = state
     body = <p className="cal-sub-note" role="status">
-      Calendar subscriptions are not switched on for this Show Tracker right now{status.active ? ', so your earlier link is not working' : ''}. You can still add a single show to your calendar from its page.
+      Calendar subscriptions are not switched on right now{status.active ? ', so your earlier link is not working' : ''}. You can still add a single show to your calendar from its page.
     </p>
     if (status.active) footer = (
       <>
@@ -119,7 +119,7 @@ export function CalendarSubscribeDialog({ subscription, open, onOpenChange }: { 
             <Button type="button" variant="outline" onClick={() => void copy(url)}><Copy aria-hidden="true" />Copy</Button>
           </div>
         </div>
-        <p className="cal-sub-warning">This link is shown only now and cannot be shown again. Anyone who has it can see the shows you are going to, so do not share it. If it leaks, replace it in Settings.</p>
+        <p className="cal-sub-warning">This link is shown only now. Anyone who has it can see the shows you are going to, so keep it private. If it leaks, replace it in Settings.</p>
       </div>
     )
     footer = <Button type="button" onClick={() => close(false)}>Done</Button>
@@ -129,7 +129,7 @@ export function CalendarSubscribeDialog({ subscription, open, onOpenChange }: { 
     description = status.last_fetched_at ? `A calendar app last checked your link on ${when(status.last_fetched_at)}.` : 'No calendar app has checked your link yet.'
     body = (
       <div className="cal-sub-stack">
-        <p className="cal-sub-note">For your security the link is not kept anywhere you can read it. To subscribe another calendar, replace the link; calendars using the old link then stop updating.</p>
+        <p className="cal-sub-note">For your security the link can’t be shown again. To subscribe another calendar, replace the link; calendars using the old one stop updating.</p>
         <p className="cal-sub-note">Setup steps for each calendar app are in <Link href="/profile/settings/calendar" className="cal-sub-link-text">Settings → Calendar</Link>.</p>
       </div>
     )
