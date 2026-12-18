@@ -28,7 +28,8 @@ function reportOnlyCsp(frameAncestors: "'none'" | "'self'") {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     `img-src 'self' data: blob: https://i.scdn.co ${blobHosts.map((host) => `https://${host}`).join(' ')} https://*.supabase.co`,
-    "connect-src 'self' https://*.supabase.co https://fonts.googleapis.com https://fonts.gstatic.com",
+    // The Blob store: the offline copy keeps the saved shows' posters (FT-0275, lib/offline/store.ts).
+    `connect-src 'self' https://*.supabase.co https://fonts.googleapis.com https://fonts.gstatic.com ${blobHosts.map((host) => `https://${host}`).join(' ')}`,
     `frame-ancestors ${frameAncestors}`,
     "base-uri 'self'",
     "form-action 'self'",
@@ -159,7 +160,8 @@ const nextConfig: NextConfig = {
           },
           {
             key: 'Content-Security-Policy',
-            value: "default-src 'self'; script-src 'self'; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com https://*.supabase.co; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com",
+            // connect-src names the Blob store: the worker passes poster requests through (FT-0275, savedArtwork in public/sw.js).
+            value: `default-src 'self'; script-src 'self'; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com https://*.supabase.co ${blobHosts.map((host) => `https://${host}`).join(' ')}; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com`,
           },
         ],
       },
