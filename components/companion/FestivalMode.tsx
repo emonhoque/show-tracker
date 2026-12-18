@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, CalendarX, Pencil, Plus } from 'lucide-react'
+import { CalendarClock, CalendarX, ChevronRight, Pencil, Plus } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -207,7 +207,11 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
           poster={show.poster_url ?? data.festival.artwork_url} posterKind={show.poster_url ? 'show' : 'group'}
           title={data.festival.name} venue={`${show.venue}${show.city ? ` · ${show.city}` : ''}`}
           when={[span, `${data.days.length} ${data.days.length === 1 ? 'day' : 'days'}`]}
-          links={<Link href={seriesPath(data.festival)} className="underline underline-offset-4 hover:text-foreground">Festival page</Link>}
+          links={(
+            <Button asChild variant="outline" size="sm">
+              <Link href={seriesPath(data.festival)}>Festival details<ChevronRight aria-hidden="true" /></Link>
+            </Button>
+          )}
           days={data.days.length > 1 ? (
             <SegmentedControl label="Festival day" className="companion-days" value={show.id}
               onValueChange={(id) => setChosenDay(id)}

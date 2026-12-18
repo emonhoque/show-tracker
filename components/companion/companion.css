@@ -44,8 +44,7 @@
 }
 .companion-when { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 4px; font-size: 0.875rem; font-weight: 700; }
 .companion-when span { white-space: nowrap; }
-.companion-links { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 4px; font-size: 0.875rem; font-weight: 600; }
-.companion-links a { display: inline-flex; min-height: var(--control-height); align-items: center; }
+.companion-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .companion-days { max-width: 100%; overflow-x: auto; }
 @media (min-width: 760px) {
   .companion-hero-top { gap: 28px; padding: 28px 32px; }

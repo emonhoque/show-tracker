@@ -175,8 +175,8 @@ function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?
                 className={cn(
                   'box-border grid shrink-0 place-items-center rounded-full transition-[width,height,padding,margin-top,background-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none',
                   isActive
-                    ? '-mt-5 size-12 bg-primary-fill p-3 text-primary-foreground shadow-[0_0_0_4px_var(--card),0_6px_14px_-4px_rgb(0_0_0/0.35)]'
-                    : 'mt-0 size-5 bg-transparent p-0 text-inherit shadow-[0_0_0_0_var(--card),0_0_0_0_rgb(0_0_0/0)]',
+                    ? '-mt-5 size-12 bg-primary-fill p-3 text-primary-foreground shadow-[0_0_0_2px_var(--card),0_0_0_4px_var(--primary),0_0_0_6px_var(--card),0_6px_14px_-4px_rgb(0_0_0/0.35)]'
+                    : 'mt-0 size-5 bg-transparent p-0 text-inherit shadow-[0_0_0_0_var(--card),0_0_0_0_var(--primary),0_0_0_0_var(--card),0_0_0_0_rgb(0_0_0/0)]',
                 )}
               >
                 <Icon className="size-full" strokeWidth={isActive ? 2 : 1.6} />

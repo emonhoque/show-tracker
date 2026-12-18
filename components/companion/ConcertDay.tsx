@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, CalendarX, Pencil, Plus, Tent } from 'lucide-react'
+import { CalendarClock, CalendarX, ChevronRight, Pencil, Plus, Tent } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
@@ -137,11 +137,15 @@ export function ConcertDay({ showId }: { showId: string }) {
           when={[dayWord(show.date_time, now), ...(doors ? [`Doors ${clockOf(doors.starts_at)}`] : []), `Show ${clockOf(show.date_time)}`]}
           links={(
             <>
-              <Link href={showPath(show)} className="underline underline-offset-4 hover:text-foreground">Show page</Link>
+              <Button asChild variant="outline" size="sm">
+                <Link href={showPath(show)}>Show details<ChevronRight aria-hidden="true" /></Link>
+              </Button>
               {data.festival && (
-                <Link href={festivalCompanionPath(data.festival)} className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground">
-                  <Tent aria-hidden="true" className="size-4" />Festival Mode for {data.festival.name}
-                </Link>
+                <Button asChild variant="outline" size="sm">
+                  <Link href={festivalCompanionPath(data.festival)}>
+                    <Tent aria-hidden="true" />Festival Mode<span className="sr-only"> for {data.festival.name}</span>
+                  </Link>
+                </Button>
               )}
             </>
           )}
