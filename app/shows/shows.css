@@ -521,9 +521,13 @@
 .show-guests-add { margin-inline-start: -8px; padding-inline: 8px; color: var(--muted-foreground); font-weight: 600; }
 .show-guests-label { font-weight: 600; }
 .show-guests-stepper { display: inline-flex; align-items: center; gap: 4px; }
+.show-guests-summary { min-width: 0; text-align: start; }
+.show-guests-edit { padding-inline: 8px; color: var(--muted-foreground); font-weight: 600; }
 .show-guests-count { min-width: 4.5rem; text-align: center; font-weight: 700; color: var(--foreground); font-variant-numeric: tabular-nums; }
 .member-guests { flex: none; font-size: 0.75rem; font-weight: 700; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
-.show-attendance-guests { font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+/* The count and the guest total on one line: the group (a grid on narrow screens) stacks this heading, not its two parts. */
+.show-attendance-heading { display: inline-flex; flex-wrap: nowrap; align-items: baseline; gap: 8px; min-width: 0; }
+.show-attendance-guests { white-space: nowrap; font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 
 /* "Bringing any guests?" (FT-0315) is the ticket question's own box and buttons. Its counter is the member's stepper, the number alone (the
    question says "guests"), in a fixed width so the row never moves; Dismiss shares the line when it fits and otherwise spans the row. */

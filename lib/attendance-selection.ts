@@ -295,6 +295,13 @@ export async function saveSelection(
   input: z.infer<typeof selectionSaveSchema>,
 ): Promise<{ ok: true; stateVersion: number; review: 'confirmed' | null } | SelectionFailure> {
   const saved = await saveSelectionOnly(supabase, userId, showId, input)
+  if (saved.ok && !input.review) {
+    // I-01: a member who has chosen their sets from the show page has answered the post-show question too. Without this the Home
+    // card kept asking "Which sets did you see?" for a show they had just done. Best effort and silent: a show that is not yet
+    // over or a failed record changes nothing, and the response stays exactly what a plain save always returned.
+    await recordReview(supabase, showId, 'confirmed').catch(() => null)
+    return { ...saved, review: null }
+  }
   if (!saved.ok || !input.review) return saved.ok ? { ...saved, review: null } : saved
   // The selection is already saved. A review that cannot be recorded leaves the prompt for later, and the member's choices stand.
   const reviewed = await recordReview(supabase, showId, 'confirmed')

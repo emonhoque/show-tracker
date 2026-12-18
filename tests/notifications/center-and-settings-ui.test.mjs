@@ -141,7 +141,7 @@ test('Settings saves the reminder timing and the lock-screen choice, and checks 
 
 test('the empty Center says only badges arrive until scheduled notifications are switched on, then names every kind', async (t) => {
   await mount(t, centerPage, { '/api/notifications': () => json({ items: [], unread: 0, nextBefore: null, scheduled: false }) }, async (view) => {
-    assert.match(view.text(), /Badges you earn appear here\. Show changes and reminders will appear once scheduled notifications are switched on/)
+    assert.match(view.text(), /Badges you earn appear here\. Show changes and reminders will appear here once they become available/)
     assert.doesNotMatch(view.text(), /a reminder is due/)
   })
   await mount(t, centerPage, { '/api/notifications': () => json({ items: [], unread: 0, nextBefore: null, scheduled: true }) }, async (view) => {
@@ -153,24 +153,24 @@ test('Settings says what works today and marks the categories the scheduled job 
   await mount(t, settingsPage, settingsRoutes([], { scheduled: false }, { configured: false, publicKey: null, devices: [] }), async (view) => {
     const works = view.container.querySelector('.notification-availability').textContent
     assert.match(works, /Badges in your Notification Center.*Working/)
-    assert.match(works, /Show changes, reminders and the after-the-show prompt.*Not switched on yet/)
-    assert.match(works, /Push to your devices.*Not available here/)
+    assert.match(works, /Show changes, reminders and after-show prompts.*Coming soon/)
+    assert.match(works, /Push to your devices.*Unavailable/)
     const rows = [...view.container.querySelectorAll('.notification-category-row')]
-    assert.match(rows[0].textContent, /Not switched on yet/, 'show changes are made by the job')
-    assert.match(rows[1].textContent, /Not switched on yet/, 'show reminders are made by the job')
-    assert.doesNotMatch(rows[2].textContent, /Not switched on yet/, 'badges are recorded without it')
-    assert.match(view.text(), /Reminders are not switched on yet\. This choice is saved and applies when they start\./)
+    assert.match(rows[0].textContent, /Coming soon/, 'show changes are made by the job')
+    assert.match(rows[1].textContent, /Coming soon/, 'show reminders are made by the job')
+    assert.doesNotMatch(rows[2].textContent, /Coming soon/, 'badges are recorded without it')
+    assert.match(view.text(), /Reminders are coming soon\. This choice is saved and will apply when they become available\./)
   })
   await mount(t, settingsPage, settingsRoutes([], { scheduled: true }, { configured: false, publicKey: null, devices: [] }), async (view) => {
-    assert.match(view.container.querySelector('.notification-availability').textContent, /after-the-show prompt.*Enabled/)
-    assert.doesNotMatch(view.container.querySelector('.notification-categories').textContent, /Not switched on yet/)
-    assert.doesNotMatch(view.text(), /Reminders are not switched on yet/)
+    assert.match(view.container.querySelector('.notification-availability').textContent, /after-show prompts.*Enabled/)
+    assert.doesNotMatch(view.container.querySelector('.notification-categories').textContent, /Coming soon/)
+    assert.doesNotMatch(view.text(), /Reminders are coming soon/)
   })
 })
 
 test('Settings explains why push is unavailable on this device and never offers to turn it on there', async (t) => {
   await mount(t, settingsPage, settingsRoutes([], {}, { configured: false, publicKey: null, devices: [] }), async (view) => {
-    assert.match(view.container.querySelector('.notification-push-state').textContent, /Push is not available here/)
+    assert.match(view.container.querySelector('.notification-push-state').textContent, /Push notifications are currently unavailable/)
     assert.equal([...view.container.querySelectorAll('button')].some((b) => /Turn on for this device/.test(b.textContent)), false)
     assert.ok(view.has('.notification-categories'), 'the history choices still work')
   })

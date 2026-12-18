@@ -215,7 +215,7 @@ export function NotificationSettings() {
                   <p className="notification-category-name">{category.label}</p>
                   <p className="notification-category-description">{category.description}</p>
                   {!scheduled && SCHEDULED_CATEGORIES.includes(category.id) && (
-                    <p className="notification-category-description"><Badge variant="warning">Not switched on yet</Badge> Saved, and applies when scheduled notifications start.</p>
+                    <p className="notification-category-description"><Badge variant="warning">Coming soon</Badge> Your choice is saved and will apply when notifications become available.</p>
                   )}
                 </div>
                 <div className="notification-switch">
@@ -239,7 +239,7 @@ export function NotificationSettings() {
         <Card className="notification-card">
           <div className="grid gap-1.5">
             <Label htmlFor={`${quietId}-lead`}>Show reminders</Label>
-            {!scheduled && <p className="notification-section-lead">Reminders are not switched on yet. This choice is saved and applies when they start.</p>}
+            {!scheduled && <p className="notification-section-lead">Reminders are coming soon. This choice is saved and will apply when they become available.</p>}
             <NativeSelect id={`${quietId}-lead`} value={own.reminderLead} disabled={demo}
               onChange={(event) => void save({ settings: fullSettings({ reminderLead: event.target.value as ReminderLead }) })}>
               {choices.reminderLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.label} ({lead.summary})</option>)}

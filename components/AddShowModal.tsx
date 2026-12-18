@@ -16,6 +16,9 @@ import type { SeriesRef, Show, ShowArtist } from '@/lib/types'
 import { ShowFormFields, usePosterPicker, useShowFormRefs, type ShowFormValues, type ShowTextField } from '@/components/ShowFormFields'
 import { SimilarShowsNotice } from '@/components/SimilarShowsNotice'
 import { uploadImage } from '@/lib/image-upload-client'
+import { emptyPresaleDraft, presaleDraftEntered, presaleDraftError, savePresaleDraft } from '@/components/PresaleFields'
+import { useToast } from '@/components/ui/toast'
+import { DEMO_UI } from '@/lib/demo/presentation'
 
 interface AddShowModalProps {
   open: boolean
@@ -50,6 +53,9 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
   const [uploading, setUploading] = useState(false)
   const poster = usePosterPicker(startFrom?.poster_url ?? null, setError)
   const refs = useShowFormRefs()
+  const { showToast } = useToast()
+  // The optional Presale section: added to the new show once it is saved, only when something was typed.
+  const [presale, setPresale] = useState(emptyPresaleDraft)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -106,6 +112,16 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
       return
     }
 
+    // A presale that was typed is checked now, so a problem with it never leaves a saved show behind.
+    const presaleEntered = !DEMO_UI && presaleDraftEntered(presale)
+    if (presaleEntered) {
+      const presaleProblem = presaleDraftError(presale)
+      if (presaleProblem) {
+        setError(presaleProblem)
+        return
+      }
+    }
+
     setSaving(true)
     try {
       // Upload poster if file is selected
@@ -130,6 +146,22 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
         throw new Error(errorData.error || 'Could not create show')
       }
 
+      // The presale needs the new show's id. If it is refused (for example a start less than 30 minutes away) the show stays
+      // saved, and the member is told where to add the presale instead.
+      if (presaleEntered) {
+        const created = await response.json().catch(() => null) as { id?: string } | null
+        try {
+          if (!created?.id) throw new Error('The new show could not be found.')
+          await savePresaleDraft(created.id, presale)
+        } catch (presaleError) {
+          showToast({
+            title: 'Show added, presale not saved',
+            description: `${presaleError instanceof Error ? presaleError.message : 'Could not save the presale.'} Add it from the show page.`,
+            type: 'error', duration: 8000,
+          })
+        }
+      }
+
       // Reset form and close modal
       setFormData({
         title: '',
@@ -145,6 +177,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
         series_id: seriesId ?? ''
       })
       setShowArtists([])
+      setPresale(emptyPresaleDraft())
       poster.remove()
       onOpenChange(false)
       onShowAdded()
@@ -196,6 +229,7 @@ export function AddShowModal({ open, onOpenChange, onShowAdded, startFrom, serie
             }
             showArtists={showArtists}
             onArtistsChange={setShowArtists}
+            presale={DEMO_UI ? undefined : { draft: presale, onChange: setPresale }}
             poster={poster}
             posterId="poster-upload"
             onRemovePoster={() => {

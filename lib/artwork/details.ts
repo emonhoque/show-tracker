@@ -1,11 +1,14 @@
 // The show details a member can copy from the share window instead of the picture (FT-0207): plain text, built from the
 // same allow-listed input the image is drawn from, so it holds only what the image shows. It never includes the names of
-// who is going or went, expenses, ticket information or notes.
+// who is going or went, expenses, a member's own ticket status or notes. The two links a member shares with it (the show's
+// ticket page and its Show Tracker page) are passed in by the share window; the image input never carries them.
 import type { ArtworkInput } from './input'
 
 const SEPARATOR = ' · '
 
-export function showDetailsText(input: ArtworkInput): string {
+export interface ShowDetailsLinks { ticketUrl?: string | null; showUrl?: string | null }
+
+export function showDetailsText(input: ArtworkInput, links: ShowDetailsLinks = {}): string {
   const when = input.date ? `${input.date.weekday}, ${input.date.month} ${input.date.day}, ${input.date.year}` : ''
   const lines = [
     input.title,
@@ -13,6 +16,8 @@ export function showDetailsText(input: ArtworkInput): string {
     [input.venue, input.city].filter(Boolean).join(', '),
     [...input.headliners, ...input.support].length ? `Lineup: ${[...input.headliners, ...input.support].join(SEPARATOR)}` : '',
     input.local.length ? `Local support: ${input.local.join(SEPARATOR)}` : '',
+    links.ticketUrl ? `Tickets: ${links.ticketUrl}` : '',
+    links.showUrl ? `Show Tracker: ${links.showUrl}` : '',
   ]
   return lines.filter(Boolean).join('\n')
 }

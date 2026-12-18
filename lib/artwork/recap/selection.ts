@@ -14,8 +14,11 @@ export function automaticWall(pool: readonly { year?: number }[], cap: number, a
     : spread(places, cap).map((place) => place.index)
 }
 
-/** `order` holds every pool position, highest priority first; `left` the positions the member left out. */
-export interface PosterSelection { order: readonly number[]; left: readonly number[] }
+/**
+ * `order` holds every pool position, highest priority first; `left` the positions the member left out. With `all` the
+ * member asked for every flyer they kept to be shown, however many: each is then smaller, but none is dropped to fit.
+ */
+export interface PosterSelection { order: readonly number[]; left: readonly number[]; all?: boolean }
 
 /** The starting point of a change: the flyers now on the wall first, in date order, then the others. */
 export function startSelection(pool: readonly { year?: number }[], cap: number, allTime: boolean): PosterSelection {
@@ -43,10 +46,14 @@ export function togglePoster(selection: PosterSelection, index: number): PosterS
   return { ...selection, left: [...selection.left, index] }
 }
 
-/** The flyers a wall of this size hangs, as pool positions: the first that fit, or the automatic choice. */
+/** Turns "show every flyer I kept" on or off. */
+export const showAllPosters = (selection: PosterSelection, all: boolean): PosterSelection => ({ ...selection, all })
+
+/** The flyers a wall of this size hangs, as pool positions: the first that fit (all of them with `all`), or the automatic choice. */
 export function wallPositions(pool: readonly { year?: number }[], selection: PosterSelection | null, format: WallFormat, allTime: boolean): number[] {
   const cap = WALL_CAP[format]
-  return selection ? included(selection).slice(0, cap) : automaticWall(pool, cap, allTime)
+  if (!selection) return automaticWall(pool, cap, allTime)
+  return selection.all ? included(selection) : included(selection).slice(0, cap)
 }
 
 /** The pool in the member's priority order, left-out flyers removed. */

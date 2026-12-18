@@ -194,13 +194,14 @@ test('availability: badges work without the scheduler; the job-made categories a
   const off = Object.fromEntries(availability.availabilityRows(false, 'ready').map((row) => [row.id, row]))
   assert.equal(off.in_app.status, 'working')
   assert.equal(off.scheduled.status, 'waiting')
-  assert.match(off.scheduled.label, /Not switched on yet/)
+  assert.match(off.scheduled.label, /Coming soon/)
   assert.equal(off.push.status, 'waiting', 'a device that could receive push still gets nothing until the job runs')
-  assert.match(off.push.label, /Waiting for scheduled notifications/)
+  assert.match(off.push.label, /Coming soon/)
 
   const noKeys = Object.fromEntries(availability.availabilityRows(false, 'unavailable').map((row) => [row.id, row]))
   assert.equal(noKeys.push.status, 'unavailable')
-  assert.match(noKeys.push.label, /Not available here/)
+  assert.match(noKeys.push.label, /Unavailable/)
+  assert.equal(noKeys.push.detail, 'Push notifications are currently unavailable.')
 
   const on = Object.fromEntries(availability.availabilityRows(true, 'enabled').map((row) => [row.id, row]))
   assert.equal(on.scheduled.status, 'working')
@@ -218,6 +219,6 @@ test('availability: the scheduled categories are exactly the ones the job create
 
 test('availability: the empty Center names only what can arrive', () => {
   assert.doesNotMatch(availability.emptyCenterText(false), /reminder is due|appear here\. You choose/)
-  assert.match(availability.emptyCenterText(false), /Badges you earn appear here\. Show changes and reminders will appear once scheduled notifications are switched on/)
+  assert.match(availability.emptyCenterText(false), /Badges you earn appear here\. Show changes and reminders will appear here once they become available/)
   assert.match(availability.emptyCenterText(true), /Show changes, reminders and badges you earn appear here/)
 })

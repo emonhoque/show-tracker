@@ -7,13 +7,8 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { CheckboxField, Field } from '@/components/ui/form'
-import { Input } from '@/components/ui/input'
-import { MenuSelect, NativeSelect } from '@/components/ui/select'
-import {
-  PRESALE_MIN_LEAD_MINUTES, PRESALE_PROVIDER_MAX, PRESALE_REMINDER_LEAD_MINUTES, PRESALE_TYPES, PRESALE_TYPE_LABELS,
-  defaultPresaleZone, presaleLocalValue, presaleZoneChoices, type PresaleType, type ShowPresale,
-} from '@/lib/presales'
+import { PresaleFields, emptyPresaleDraft, presaleDraftError, savePresaleDraft, type PresaleDraft } from '@/components/PresaleFields'
+import { PRESALE_REMINDER_LEAD_MINUTES, presaleLocalValue, type ShowPresale } from '@/lib/presales'
 
 interface PresaleDialogProps {
   open: boolean
@@ -30,13 +25,11 @@ export function PresaleDialog(props: PresaleDialogProps) {
 }
 
 function PresaleForm({ open, onOpenChange, showId, presale, onSaved }: PresaleDialogProps) {
-  const [type, setType] = useState<PresaleType>(presale?.presale_type ?? 'fan_club')
-  const [provider, setProvider] = useState(presale?.provider ?? '')
-  const [timeZone, setTimeZone] = useState(presale?.time_zone ?? defaultPresaleZone())
-  const [startsLocal, setStartsLocal] = useState(presale ? presaleLocalValue(presale.starts_at, presale.time_zone) : '')
-  const [link, setLink] = useState(presale?.link ?? '')
-  const [code, setCode] = useState(presale?.shareable_code ?? '')
-  const [shareable, setShareable] = useState(Boolean(presale?.shareable_code))
+  const [draft, setDraft] = useState<PresaleDraft>(() => presale ? {
+    type: presale.presale_type, provider: presale.provider, timeZone: presale.time_zone,
+    startsLocal: presaleLocalValue(presale.starts_at, presale.time_zone), link: presale.link ?? '',
+    code: presale.shareable_code ?? '', shareable: Boolean(presale.shareable_code),
+  } : emptyPresaleDraft())
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -44,22 +37,12 @@ function PresaleForm({ open, onOpenChange, showId, presale, onSaved }: PresaleDi
     event.preventDefault()
     event.stopPropagation()
     setError('')
-    if (!provider.trim()) return setError('Enter the provider, for example Ticketmaster.')
-    if (!startsLocal) return setError('Enter the date and time the presale starts.')
-    if (code.trim() && !shareable) return setError('Confirm that the code is safe to share with the group, or clear it.')
+    const problem = presaleDraftError(draft)
+    if (problem) return setError(problem)
 
     setSaving(true)
     try {
-      const response = await fetch(presale ? `/api/shows/${showId}/presales/${presale.id}` : `/api/shows/${showId}/presales`, {
-        method: presale ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type, startsLocal, timeZone, provider, link: link.trim() || null, code: code.trim() || null,
-          codeIsShareable: code.trim() ? shareable : undefined,
-        }),
-      })
-      const body = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(body.error || 'Could not save the presale')
+      await savePresaleDraft(showId, draft, presale?.id)
       onSaved()
       onOpenChange(false)
     } catch (caught) {
@@ -80,32 +63,7 @@ function PresaleForm({ open, onOpenChange, showId, presale, onSaved }: PresaleDi
         </DialogHeader>
         <form onSubmit={handleSubmit}>
           <DialogBody>
-            <Field label="Type" required>
-              <NativeSelect value={type} onChange={(event) => setType(event.target.value as PresaleType)}>
-                {PRESALE_TYPES.map((value) => <option key={value} value={value}>{PRESALE_TYPE_LABELS[value]}</option>)}
-              </NativeSelect>
-            </Field>
-            <Field label="Provider" required description="For example Ticketmaster or the venue box office.">
-              <Input value={provider} maxLength={PRESALE_PROVIDER_MAX} onChange={(event) => setProvider(event.target.value)} required />
-            </Field>
-            <Field label="Starts" required description={`At least ${PRESALE_MIN_LEAD_MINUTES} minutes from now, in the time zone below.`}>
-              <Input type="datetime-local" value={startsLocal} onChange={(event) => setStartsLocal(event.target.value)} required />
-            </Field>
-            <Field label="Time zone" required>
-              <MenuSelect value={timeZone} onValueChange={setTimeZone} groups={[{ options: presaleZoneChoices(timeZone).map((zone) => ({ value: zone, label: zone.replaceAll('_', ' ') })) }]} />
-            </Field>
-            <Field label="Link" description="Optional. The sale page, https only.">
-              <Input type="url" inputMode="url" value={link} maxLength={500} placeholder="https://" onChange={(event) => setLink(event.target.value)} />
-            </Field>
-            <Field label="Shareable code" description="Optional. Shown to every member and posted to Discord.">
-              <Input value={code} maxLength={40} autoCapitalize="characters" autoComplete="off" spellCheck={false}
-                onChange={(event) => { setCode(event.target.value); if (!event.target.value.trim()) setShareable(false) }} />
-            </Field>
-            {code.trim() !== '' && (
-              <CheckboxField checked={shareable} onChange={(event) => setShareable(event.target.checked)}
-                label="This code is safe to share with the whole group"
-                description="Never enter a personal or single-use code." />
-            )}
+            <PresaleFields draft={draft} onChange={setDraft} required />
           </DialogBody>
           <DialogFooter error={error}>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>

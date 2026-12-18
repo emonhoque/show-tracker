@@ -45,10 +45,13 @@ export function ShowAttendance({ rsvps, isPast, variant }: {
         const guests = value === 'going' ? totalGuests(members) : 0
         return (
           <div key={value} className="show-attendance-group">
-            <span id={labelId} className={cn('show-attendance-label', color)}>
-              {rsvpLabel(value, isPast)} ({members.length})
+            {/* The count and the guests share one line, on a phone too (the group stacks its heading above the names). */}
+            <span className="show-attendance-heading">
+              <span id={labelId} className={cn('show-attendance-label', color)}>
+                {rsvpLabel(value, isPast)} ({members.length})
+              </span>
+              {guests > 0 && <span className="show-attendance-guests">+{guestsText(guests)}</span>}
             </span>
-            {guests > 0 && <span className="show-attendance-guests">+{guestsText(guests)}</span>}
             <ul role="list" aria-labelledby={labelId} className="show-attendance-members">
               {members.map((member, index) => (
                 <li key={`${memberIdentityKey(member)}:${index}`}>

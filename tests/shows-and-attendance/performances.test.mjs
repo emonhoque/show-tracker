@@ -109,7 +109,7 @@ test('seeing an artist at a show: the artist own tick, or a tick on a back-to-ba
 })
 
 test('the sets summary is one quiet line and says nothing without sets', () => {
-  assert.equal(setsSummary({ sets: 42, b2bSets: 3, specialtySets: 1, repeatSets: 2, festivalDays: 4 }), '42 sets · 3 back-to-back · 1 specialty · 2 repeat sets · 4 festival days')
+  assert.equal(setsSummary({ sets: 42, b2bSets: 3, specialtySets: 1, repeatSets: 2, festivalDays: 4 }), '42 sets · 4 festival days')
   assert.equal(setsSummary({ sets: 1, b2bSets: 0, specialtySets: 0, repeatSets: 0, festivalDays: 0 }), '1 set')
   assert.equal(setsSummary({ sets: 0, b2bSets: 0, specialtySets: 0, repeatSets: 0, festivalDays: 2 }), null)
   assert.equal(setsSummary(undefined), null)
@@ -122,6 +122,12 @@ test('lineup display: joint sets read as one line, labels in brackets', () => {
   const sets = displayPerformances(list)
   assert.deepEqual(sets.map(performanceText), ['Opener', 'Ex Cision (Detox)', 'Pair One b2b Pair Two'])
   assert.equal(sets[2].b2b, true)
+})
+
+test('lineup display: a label in a joint set is written beside the artist it was set on', () => {
+  const guest = displayPerformances([shown('Mira', { b2b_group: 1, set_tag: 'Special guest' }), shown('Kestrel', { b2b_group: 1 })])
+  assert.deepEqual(guest.map(performanceText), ['Mira (Special guest) b2b Kestrel'])
+  assert.equal(guest[0].tag, 'Special guest', 'the set still counts as labelled')
 })
 
 test('editing: pairing, unpairing, labelling and tidying', () => {

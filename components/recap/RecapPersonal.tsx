@@ -13,7 +13,6 @@ import {
 import { formatInTimeZone } from 'date-fns-tz'
 import { formatMinorUnits, type CostsSummary } from '@/lib/costs'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
-import { setsSummary } from '@/lib/performances'
 import { MONTH_NAMES, type ArtistStat, type RecapData, type RecapPeriod } from '@/lib/recap-stats'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { CostCategoryIcon } from '@/components/CategoryIcon'
@@ -67,7 +66,14 @@ export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
             The community&apos;s year is in the Community tab.
           </p>
         ) : (
-          <dl className="recap-hero-stats">
+          <dl className="recap-hero-stats" data-stats={me.sets && me.sets.sets > 0 ? 5 : 4}>
+            {me.sets && me.sets.sets > 0 && (
+              <div>
+                <dt>Sets</dt>
+                <dd>{me.sets.sets}</dd>
+                {me.sets.festivalDays > 0 && <dd className="recap-hero-stat-note">{plural(me.sets.festivalDays, 'festival day')}</dd>}
+              </div>
+            )}
             <div>
               <dt>Artists</dt>
               <dd>{me.artists.unique.total}</dd>
@@ -90,7 +96,6 @@ export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
             </div>
           </dl>
         )}
-        {setsSummary(me.sets) && <p className="recap-hero-note" data-testid="recap-sets">{setsSummary(me.sets)}</p>}
         <p className="recap-hero-span">{span}</p>
         <div className="recap-actions">
           {!empty && <Button onClick={onPlay}><Play aria-hidden="true" />Play your story</Button>}

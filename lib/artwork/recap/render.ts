@@ -31,7 +31,7 @@ export interface RecapAssets {
   flyers: readonly WallFlyer[]
   palette?: Palette
   /** FT-0210: `flyers` is the member's own priority list; the wall takes the first that fit instead of choosing. */
-  chosen?: boolean
+  chosen?: boolean | 'all'
 }
 
 /** Why a style cannot be made for this Recap, or '' when it can. */

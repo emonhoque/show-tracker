@@ -35,6 +35,7 @@ All notable changes to Show Tracker will be documented in this file.
 - **Delete several shows at once** — Administrators can select up to 100 shows in Show Management and move them to the recycling bin in one step, with a summary of what they hold first. It is all or nothing.
 - **Merge duplicate artists** — Administrators can merge one artist into another from Artist Management: a preview shows every lineup, release, follow and merchandise link that moves, differing Spotify, Apple Music or SoundCloud links need an explicit choice, and a merge is blocked when both artists play the same show or a secret achievement depends on one of them. Nothing is merged automatically. Needs `20261222110000_admin_artist_merge.sql`.
 - **Data checks you can click** — The counts in Data Management open the matching list in Shows, Venues or Artists with the filter already applied.
+- **Link or change an artist's Spotify profile** — Any member can see which Spotify profile an artist is linked to, and link an artist or replace its profile from Edit artist by searching Spotify. A profile that already belongs to another artist can't be chosen, and every change is recorded in the Audit Log under the member's name. Members can't clear a link or create an artist with one. Needs `20261224100000_member_artist_spotify_link.sql`.
 - **Hide people from the Audit Log** — The Audit Log can hide changes made by chosen people (administrators only; the log itself is never changed). Needs `20261222120000_audit_actor_exclusion.sql`.
 
 ### Changed
@@ -42,6 +43,13 @@ All notable changes to Show Tracker will be documented in this file.
 - **Pronouns are marked optional on setup** — The Pronouns field says it is optional and who can see it, and the Settings > Account summary names pronouns and the welcome tour.
 - **Deleting a show** — A deleted show can be restored by an administrator; only the administrator's explicit "Delete permanently" removes it.
 - **Tracking an artist no longer follows it on Discord** — Artists are tracked only in Show Tracker; releases of every tracked artist are announced.
+- **Show image and Copy details** — The share window shows what the image will say about who is going, and Copy details also copies the ticket link and the Show Tracker link.
+- **Plain notification wording** — Settings and the Notification Center say "Coming soon" and "Push notifications are currently unavailable" instead of technical wording.
+- **Guests after the checkmark** — A saved guest count reads "Bringing guests · N guests" with an Edit button; the plus and minus open only on Edit.
+- **Presale when you add or edit a show** — Add show and Edit show have a collapsed Presale section before Poster and notes, and the show page's Presales box opens and closes (closed by default).
+- **Lineup editing** — The lineup row menu says Change linked artist, Unlink artist and Set details; the set label is plain text; the same artist can be added again for a second set; a back-to-back label shows beside its own artist.
+- **Recap Sets** — The Recap hero has a Sets figure (with festival days) and the sets line counts sets only; the Poster Wall can show every poster you kept.
+- **Account menu and attendance** — Your name in the account menu opens your community profile, and choosing your sets on a show page also settles the Home "Which sets did you see?" card for that show.
 
 ### Security
 - **Invitation token removed from sign-in records** — The invitation token is no longer kept in a member's Auth identity record, for new sign-ups and for existing accounts.

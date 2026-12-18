@@ -376,6 +376,9 @@
   .recap-hero-stats {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+  .recap-hero-stats[data-stats="5"] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 @media (min-width: 1024px) {

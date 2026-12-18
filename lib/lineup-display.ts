@@ -38,10 +38,14 @@ export function displayPerformances(artists: readonly ShowArtist[]): DisplayPerf
   }))
 }
 
-/** "Alpha b2b Beta (Detox)" for text surfaces. */
+/**
+ * "Alpha b2b Beta (Detox)" for text surfaces. A set label is written beside the artist it was set on, so "Alpha (Special guest)
+ * b2b Beta" reads as Alpha being the guest; a label no entry carries (only possible when the caller supplies one) goes at the end.
+ */
 export function performanceText(performance: Pick<DisplayPerformance, 'entries' | 'tag'>): string {
-  const names = performance.entries.map((entry) => entry.artist)
-  return `${names.join(' b2b ')}${performance.tag ? ` (${performance.tag})` : ''}`
+  const own = performance.entries.some((entry) => tagLabel(entry.set_tag))
+  const names = performance.entries.map((entry) => `${entry.artist}${tagLabel(entry.set_tag) ? ` (${tagLabel(entry.set_tag)})` : ''}`)
+  return `${names.join(' b2b ')}${!own && performance.tag ? ` (${performance.tag})` : ''}`
 }
 
 // ---- Editing -----------------------------------------------------------------------------------------------------------
@@ -50,8 +54,7 @@ export function performanceText(performance: Pick<DisplayPerformance, 'entries' 
 // sent and clears a group of one), so the editor invents a new number for a new set and never renumbers the others.
 
 export const SET_TAG_MAX = 40
-/** Ideas offered for a set label; any text of up to SET_TAG_MAX characters is allowed. */
-export const SET_TAG_SUGGESTIONS = ['Detox', 'Alter ego', 'Sunrise set', 'Closing set', 'Acoustic', 'Extended set', 'Special guest'] as const
+/** A set label is free text of up to SET_TAG_MAX characters; nothing is suggested. */
 
 /** Entries left alone in a group are not a back-to-back set: their group is cleared. */
 export function tidyGroups<T extends Pick<ShowArtist, 'b2b_group'>>(artists: readonly T[]): T[] {

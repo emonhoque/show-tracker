@@ -8,6 +8,15 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 // --- Shared account menu --------------------------------------------------------------------------
 
+test('the name at the top of the account menu opens the member\'s own community profile', () => {
+  const menu = read('../../components/AccountMenu.tsx')
+  assert.match(menu, /<Link href=\{profileHref\}/, 'the name and photo are a link when the address is known')
+  assert.match(menu, /<DropdownMenuLabel/, 'and a plain label otherwise')
+  assert.match(read('../../components/AppNavigation.tsx'), /profileHref=\{member\?\.profileHref \?\? null\}/)
+  const account = read('../../lib/auth/account.ts')
+  assert.match(account, /memberPath\(\{ userId, username:/, 'the address is the username page, or the id page without a username')
+})
+
 test('the account menu replaces the direct Settings link in the shared global navigation header only', () => {
   const menu = read('../../components/AccountMenu.tsx')
   assert.deepEqual([...menu.matchAll(/<(?:User|Settings|Palette|LogOut) aria-hidden="true" \/>([A-Za-z ]+?)(?:<|\{)/g)].map((m) => m[1].trim()).sort(), ['Appearance', 'My profile', 'Settings'])

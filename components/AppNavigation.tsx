@@ -133,6 +133,7 @@ function GlobalHeader({ pathname, member, entry = null }: { pathname: string; me
           <AccountMenu
             displayName={member?.displayName ?? null}
             avatarUrl={member?.avatarUrl ?? null}
+            profileHref={member?.profileHref ?? null}
             avatarSize={32}
             triggerClassName="grid size-[var(--control-height)] shrink-0 place-items-center hover:bg-accent"
           />

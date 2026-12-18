@@ -56,7 +56,7 @@ const { renderRecap, unavailable, recapFileName, recapStyles } = await load('lib
 const { balanceByYear, gatherFlyers, spread, WALL_CAP, WALL_POOL } = await load('lib/artwork/recap/flyers.ts')
 const { billingTiers, omittedLabel } = await load('lib/artwork/recap/festival-lineup.ts')
 const { wallCaption } = await load('lib/artwork/recap/poster-wall.ts')
-const { automaticWall, chosenPool, included, movePoster, startSelection, togglePoster, wallPositions } = await load('lib/artwork/recap/selection.ts')
+const { automaticWall, chosenPool, included, movePoster, showAllPosters, startSelection, togglePoster, wallPositions } = await load('lib/artwork/recap/selection.ts')
 const { brandMarkWidth } = await load('lib/artwork/recap/kit.ts')
 
 // ---- Synthetic years -----------------------------------------------------------------------------------------------
@@ -808,6 +808,18 @@ test('posters: moving, leaving out and bringing back; the first that fit hang, a
   for (const index of selection.order) single = togglePoster(single, index)
   assert.equal(included(single).length, 1)
   assert.deepEqual(togglePoster(single, included(single)[0]), single)
+})
+
+test('posters: show all hangs every flyer the member kept, however many, and turning it off returns to what fits', () => {
+  const pool = Array.from({ length: 20 }, (_, i) => ({ i }))
+  let selection = startSelection(pool, WALL_CAP.square, false)
+  assert.equal(wallPositions(pool, selection, 'square', false).length, WALL_CAP.square)
+  selection = showAllPosters(selection, true)
+  assert.equal(wallPositions(pool, selection, 'square', false).length, 20, 'nothing is dropped to fit')
+  selection = togglePoster(selection, selection.order[0])
+  assert.equal(wallPositions(pool, selection, 'square', false).length, 19, 'a flyer left out is still left out')
+  assert.equal(togglePoster(movePoster(selection, selection.order[3], -1), selection.order[0]).all, true, 'moving and leaving out keep the choice')
+  assert.equal(wallPositions(pool, showAllPosters(selection, false), 'square', false).length, WALL_CAP.square)
 })
 
 test('posters: a chosen list is drawn as given, within the size, and an untouched wall is unchanged', () => {
