@@ -284,7 +284,8 @@ const addShow = (n, dateTime, extra = {}) => {
   store.shows.push({ id: sid(n), title: `Show ${n}`, date_time: dateTime, venue: 'Venue', city: 'City', poster_url: null, show_artists: [], time_local: '20:00', ...extra })
   return sid(n)
 }
-const rsvp = (showId, userId, status) => store.rsvps.push({ id: crypto.randomUUID(), show_id: showId, user_id: userId, name: null, status })
+let rsvpClock = 0
+const rsvp = (showId, userId, status) => store.rsvps.push({ id: crypto.randomUUID(), show_id: showId, user_id: userId, name: null, status, updated_at: new Date(Date.UTC(2026, 0, 1) + rsvpClock++ * 1000).toISOString() })
 const cost = (n, showId, cents, userId = A, category = 'ticket') =>
   store.show_costs.push({ id: cid(n), show_id: showId, user_id: userId, category, amount_minor: cents, currency: 'USD', note: null, created_at: `2026-01-0${n % 9 + 1}T00:00:00Z` })
 const json = async (response) => response.json()
@@ -1396,6 +1397,38 @@ test('GET /api/costs/summary?year=all includes later-year expenses, lifetime rat
   })
 })
 
+test('GET /api/costs/shows?year=all lists every show of the member whatever its date, with the full attendance of a long history', async () => {
+  resetStore()
+  signInAs(A)
+  const old = addShow(1, '2017-04-10T23:00:00Z')
+  const recent = addShow(2, '2025-05-10T23:00:00Z')
+  const future = addShow(3, '2027-04-01T23:00:00Z')
+  const other = addShow(4, '2025-06-10T23:00:00Z')
+  rsvp(old, A, 'going'); rsvp(recent, A, 'going'); rsvp(future, A, 'going'); rsvp(other, B, 'going')
+  cost(1, old, 9000, A)
+  // A history longer than one id chunk and one response page: every show still carries both members' Going.
+  const many = Array.from({ length: 130 }, (_, i) => addShow(100 + i, `2024-01-${String(1 + (i % 27)).padStart(2, '0')}T23:00:00Z`))
+  for (const id of many) { rsvp(id, A, 'going'); rsvp(id, B, 'going') }
+  await withNow(NOW, async () => {
+    const all = await myShows('all')
+    assert.equal(all.error, undefined)
+    assert.equal(all.upcoming.length, 1, 'the later-year show is upcoming')
+    assert.equal(all.upcoming[0].id, future)
+    assert.equal(all.past.length, 132, 'every past show, from every year')
+    assert.ok(!ids(all.past).includes(other), 'a show the member has nothing to do with is not listed')
+    assert.ok(all.past.some((s) => s.id === old) && all.past.some((s) => s.id === recent))
+    for (const show of all.past.filter((s) => many.includes(s.id))) assert.equal(show.rsvps.going.length, 2, 'every show of a long history has both Going members')
+    assert.equal(all.past.find((s) => s.id === old).total_cents, 9000)
+    // A year still means that year only, and a bad value is still refused.
+    assert.deepEqual(ids((await myShows(2025)).past), [recent])
+    assert.equal((await getMyShows(req('/api/costs/shows?year=everything'))).status, 400)
+    signInAs(B)
+    const allB = await myShows('all')
+    assert.equal(allB.past.length, 131, 'B sees only B\'s own shows')
+    assert.ok(ids(allB.past).includes(other))
+  })
+})
+
 test('requestedYear and validateDate accept historic years down to 2000 and reject earlier dates', async () => {
   const { requestedYear } = await import('../../lib/member-spending.ts')
   const { FIRST_SHOW_YEAR, validateDate } = await import('../../lib/validation.ts')
@@ -1419,7 +1452,7 @@ test('UX-B: My Shows names each Going member with the identity their profile lin
     show_artists: [{ artist: 'Aurora Vale', artist_id: artistId(1), position: 'Headliner', spotify_id: spotifyId(1) }, { artist: 'The Larks', position: 'Support' }],
   })
   rsvp(show, A, 'going'); rsvp(show, B, 'going'); cost(1, show, 6000)
-  store.rsvps.push({ id: crypto.randomUUID(), show_id: show, user_id: null, name: 'Old Friend', status: 'going' })
+  store.rsvps.push({ id: crypto.randomUUID(), show_id: show, user_id: null, name: 'Old Friend', status: 'going', updated_at: new Date(Date.UTC(2026, 1, 1)).toISOString() })
   await withNow(NOW, async () => {
     const [entry] = (await myShows()).past
     assert.deepEqual(entry.rsvps.going.map((m) => [m.userId, m.displayName, m.username ?? null]),

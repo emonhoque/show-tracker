@@ -405,12 +405,58 @@ test('My Shows links to community profile, labels private spending, and shows mo
     }),
   }, async (view) => {
     const link = view.container.querySelector('a[href="/member/fixture_user"]')
-    assert.ok(link && /See your community profile/.test(link.textContent))
+    assert.ok(link && /Community profile/.test(link.textContent))
+    assert.equal(link.getAttribute('data-slot'), 'action-button', 'the way to the community profile is a button, not an underlined link')
+    const masthead = view.container.querySelector('.detail-header')
+    assert.ok(masthead && masthead.querySelector('a[href="/member/fixture_user"]'), 'it sits in the masthead with the year chips')
+    assert.equal(masthead.querySelector('h2.detail-title').textContent, 'Fixture Member', 'the masthead heading is an h2 under the shell\'s h1')
+    assert.equal(view.container.querySelectorAll('h1').length, 1, 'one h1 on the page')
+    const figures = [...masthead.querySelectorAll('.figure-group-list > div')].map((n) => `${n.querySelector('dt').textContent} ${n.querySelector('dd').textContent}`)
+    assert.deepEqual(figures, ['Shows 3', 'Artists 0', 'Venues 1', 'Going to 1'], 'the year\'s attended shows, artists and venues, then the upcoming shows going to, read from the loaded lists')
     assert.match(view.text(), /Only you can see your spending\./)
     const sectionCounts = [...view.container.querySelectorAll('.detail-section-head .detail-count')].map((n) => n.textContent.trim())
     assert.deepEqual(sectionCounts, ['1', '3'], 'overall Upcoming and Past counts retained')
     const monthHeadings = [...view.container.querySelectorAll('h3.detail-ledger-month')].map((n) => n.textContent.trim())
     assert.deepEqual(monthHeadings, ['March', 'January'], 'month headings show only month names in API order')
+  })
+})
+
+test('My Shows opens on the latest year and offers All time: the same lists for every show recorded, with the year in each month heading', async (t) => {
+  const costShow = (id, title, date_time) => ({
+    id, title, date_time, venue: 'Fixture Hall', city: 'Boston',
+    show_artists: [], costs: [], total_cents: 0, my_status: 'going', rsvps: { going: [], maybe: [], not_going: [] },
+  })
+  const summary = {
+    year: 2026, total_spend: 0, total_shows_with_costs: 0, total_attended_shows: 2, attended_shows_with_costs: 0, attended_spend: 0,
+    average_per_show: 0, spend_by_category: [], most_expensive_show: null, cheapest_show: null, cost_per_artist: null,
+  }
+  const asked = []
+  const record = (body) => (_init, url) => { asked.push(url.searchParams.get('year')); return json(body) }
+  await mount(t, page('app/profile/page.tsx'), {
+    '/api/profile': json({ ...profile, username: 'fixture_user' }),
+    '/api/costs/summary': record(summary),
+    '/api/costs/shows': record({
+      upcoming: [],
+      past: [
+        costShow('10000000-0000-4000-8000-0000000000d1', 'March 2026 Night', '2026-03-20T01:00:00Z'),
+        costShow('10000000-0000-4000-8000-0000000000d2', 'March 2025 Night', '2025-03-20T01:00:00Z'),
+      ],
+    }),
+  }, async (view) => {
+    const thisYear = Number(new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: 'America/New_York' }).format(new Date()))
+    assert.deepEqual([...new Set(asked)], [String(thisYear)], 'the latest year is what opens')
+    const chips = [...view.container.querySelectorAll('[aria-pressed]')].map((chip) => [chip.textContent.trim(), chip.getAttribute('aria-pressed')])
+    assert.deepEqual(chips[0], ['All time', 'false'], 'All time is the first chip, and not the selected one')
+    assert.deepEqual(chips[1], [String(thisYear), 'true'])
+    assert.match(view.text(), new RegExp(`${thisYear} Spending`))
+    await view.click('All time')
+    assert.ok(asked.includes('all'), 'both lists are asked for year=all')
+    assert.equal(view.container.querySelector('[aria-pressed="true"]').textContent.trim(), 'All time')
+    assert.match(view.text(), /All-time spending/)
+    assert.match(view.text(), /Attended, all time/)
+    assert.doesNotMatch(view.text(), new RegExp(`Attended in ${thisYear}`))
+    const months = [...view.container.querySelectorAll('h3.detail-ledger-month')].map((n) => n.textContent.trim())
+    assert.deepEqual(months, ['March 2026', 'March 2025'], 'the same month of two years stays two headings')
   })
 })
 

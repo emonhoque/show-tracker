@@ -11,7 +11,7 @@ import { ExpenseList } from '@/components/ExpenseEditor'
 import { formatMinorUnits, type MyShowStatus, type ShowCardArtist, type ShowCost, type ShowMemberRef } from '@/lib/costs'
 import { PrivateValue } from '@/components/FinancialPrivacy'
 import { showPath } from '@/lib/show-share'
-import { formatShowClock } from '@/lib/time'
+import { formatDaysUntilShow, formatShowClock } from '@/lib/time'
 import { artistPath, memberPath } from '@/lib/entities'
 import { cn } from '@/lib/utils'
 
@@ -159,6 +159,8 @@ export function ShowCostsCard({ show, isPast, onCostsChanged }: ShowCostsCardPro
                   <Link href={showPath(show.id)} className="relative z-10 hover:underline underline-offset-4">{show.title}</Link>
                 </h3>
                 {statusLabel && <Badge variant="outline">{statusLabel}</Badge>}
+                {/* The countdown the show page's masthead carries, for a show the member is going to (the others have their label). */}
+                {!isPast && show.my_status === 'going' && <Badge variant="info">{formatDaysUntilShow(show.date_time)}</Badge>}
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
                 {dateStr}{timeStr && ` · ${timeStr}`}
