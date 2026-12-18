@@ -7,15 +7,16 @@
 @container settings-admin (min-width: 34rem) {
   .audit-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@container settings-admin (min-width: 50rem) {
-  .audit-filters { grid-template-columns: minmax(0, 1fr); }
+/* From 40rem: two rows of four. Search and the date range first, then the four filters. Display contents lets the fields
+   join the toolbar grid, and order puts From and To beside Search. */
+@container settings-admin (min-width: 40rem) {
+  .audit-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .audit-filters > :first-child { grid-column: span 2; order: 0; }
   .audit-filter-toggle { display: none; }
-  .audit-filter-fields, .audit-filter-fields:not([data-open]) { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-}
-/* Wide enough for one row: search beside the five filters, as approved. */
-@container settings-admin (min-width: 58rem) {
-  .audit-filters { grid-template-columns: minmax(0, 1.5fr) repeat(5, minmax(0, 1fr)); }
   .audit-filter-fields, .audit-filter-fields:not([data-open]) { display: contents; }
+  .audit-filter-fields > :nth-child(5) { order: 1; }
+  .audit-filter-fields > :nth-child(6) { order: 2; }
+  .audit-filter-fields > :nth-child(-n+4) { order: 3; }
   .audit-search-label { display: block; }
 }
 

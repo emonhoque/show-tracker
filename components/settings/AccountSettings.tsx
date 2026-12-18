@@ -1,8 +1,9 @@
 'use client'
 
 import { useActionState, useRef, useState, type ReactNode } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { LogOut, RotateCcw } from 'lucide-react'
+import { ChevronRight, LogOut, RotateCcw } from 'lucide-react'
 import { signOut } from '@/app/auth/actions'
 import { EditProfileDialog, type EditableProfile } from '@/components/EditProfileDialog'
 import { InstallSettings } from '@/components/install/InstallSettings'
@@ -12,13 +13,14 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { DEMO_UI } from '@/lib/demo/presentation'
+import { memberPath } from '@/lib/entities'
 
 /**
  * Account: identity, role, replaying the welcome tour (FT-0308), installing the app on this device (FC-054) and the sign-out action. Sign-out sits below a divider so it reads as an account action,
  * not as one of the preferences.
  */
 export function AccountSettings({ profile, onSaved, children, unsaved = false, onKeepEditing }: {
-  profile: EditableProfile & { is_admin: boolean }
+  profile: EditableProfile & { is_admin: boolean; id?: string; username?: string | null }
   onSaved: (updated: EditableProfile) => void
   children?: ReactNode
   unsaved?: boolean
@@ -36,28 +38,42 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
   return (
     <>
       <div className="settings-identity">
-        <ProfileAvatarPreview name={profile.display_name} url={profile.avatar_url} />
+        <ProfileAvatarPreview name={profile.display_name} url={profile.avatar_url} size={76} />
         <div className="settings-identity-text">
-          <p className="settings-name text-lg font-semibold">{profile.display_name}</p>
-          <Badge variant="neutral">{profile.is_admin ? 'Administrator' : 'Member'}</Badge>
+          <p className="settings-name">{profile.display_name}</p>
+          <p className="settings-handle">
+            {profile.username && <span>@{profile.username}</span>}
+            <Badge variant={profile.is_admin ? 'info' : 'neutral'}>{profile.is_admin ? 'Administrator' : 'Member'}</Badge>
+          </p>
         </div>
-        <EditProfileDialog profile={profile} onSaved={(updated) => {
-          onSaved(updated)
-          setStatus('Profile updated.')
-          router.refresh() // the account menu in the navigation shows the saved name and photo
-        }} />
+        <div className="settings-identity-actions">
+          <EditProfileDialog profile={profile} onSaved={(updated) => {
+            onSaved(updated)
+            setStatus('Profile updated.')
+            router.refresh() // the account menu in the navigation shows the saved name and photo
+          }} />
+          {profile.id && (
+            <Button asChild variant="ghost">
+              <Link href={memberPath({ userId: profile.id, username: profile.username ?? null })}>
+                View profile<ChevronRight aria-hidden="true" />
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
-      <p role="status" className={status ? 'text-sm text-muted-foreground' : 'sr-only'}>{status}</p>
+      <p role="status" className={status ? 'settings-note' : 'sr-only'}>{status}</p>
 
       {children}
-      <ReplayIntroduction />
-      <InstallSettings />
-      <form ref={signOutForm} action={signOutAction} className="settings-signout" aria-labelledby="settings-session-heading" onSubmit={(event) => {
+      <div className="settings-group">
+        <ReplayIntroduction />
+        <InstallSettings />
+      <form ref={signOutForm} action={signOutAction} className="settings-item settings-signout" aria-labelledby="settings-session-heading" onSubmit={(event) => {
         if (unsaved && !approvedSignOut.current) { event.preventDefault(); setConfirmSignOut(true) }
       }}>
-        <div className="settings-signout-text">
-          <h3 id="settings-session-heading" className="text-sm font-semibold">Session</h3>
-          <p className="text-sm text-muted-foreground">{DEMO_UI
+        <span className="settings-item-icon" aria-hidden="true"><LogOut /></span>
+        <div className="settings-item-text settings-signout-text">
+          <h3 id="settings-session-heading" className="settings-item-title">Session</h3>
+          <p className="settings-item-body">{DEMO_UI
             ? 'Sign out to switch between the demo member and administrator. Your changes stay.'
             : 'End your session on this device.'}</p>
         </div>
@@ -69,11 +85,12 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
       </form>
       {DEMO_UI && (
         // Demo Mode (TD-01b): discards this browser's demo changes only (app/auth/demo/reset/route.ts).
-        <form ref={resetForm} method="post" action="/auth/demo/reset" className="settings-signout" aria-labelledby="settings-demo-heading"
+        <form ref={resetForm} method="post" action="/auth/demo/reset" className="settings-item settings-signout" aria-labelledby="settings-demo-heading"
           onSubmit={(event) => { event.preventDefault(); setConfirmReset(true) }}>
-          <div className="settings-signout-text">
-            <h3 id="settings-demo-heading" className="text-sm font-semibold">Demo</h3>
-            <p className="text-sm text-muted-foreground">Everything here is fictional. Reset to undo every change made in this browser, as either account.</p>
+          <span className="settings-item-icon" aria-hidden="true"><RotateCcw /></span>
+          <div className="settings-item-text settings-signout-text">
+            <h3 id="settings-demo-heading" className="settings-item-title">Demo</h3>
+            <p className="settings-item-body">Everything here is fictional. Reset to undo every change made in this browser, as either account.</p>
           </div>
           <Button type="submit" variant="outline">
             <RotateCcw aria-hidden="true" />
@@ -81,6 +98,7 @@ export function AccountSettings({ profile, onSaved, children, unsaved = false, o
           </Button>
         </form>
       )}
+      </div>
       {DEMO_UI && (
         <ConfirmDialog open={confirmReset} onOpenChange={setConfirmReset} title="Reset the demo?"
           description="Your RSVPs, spending, merch, settings and every other change in this browser are discarded, and you return to the start. Other visitors are not affected."

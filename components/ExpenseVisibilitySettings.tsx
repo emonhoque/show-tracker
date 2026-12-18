@@ -51,7 +51,7 @@ export function ExpenseVisibilitySettings() {
   }
 
   return (
-    <div className="settings-form settings-form-wide">
+    <div className="settings-form settings-form-wide privacy-box">
       <fieldset className="privacy-group" disabled={state !== 'ready' || saving} aria-busy={saving || state === 'loading'}>
         <legend className="privacy-group-title">Expense visibility</legend>
         <p className="privacy-group-lead" role="status">
@@ -68,7 +68,7 @@ export function ExpenseVisibilitySettings() {
             { value: 'hidden', label: 'Hidden by default', icon: <EyeOff aria-hidden="true" /> },
             { value: 'shown', label: 'Always shown', icon: <Eye aria-hidden="true" /> },
           ]}
-          className="w-full max-w-full sm:w-96 max-[400px]:[&>label]:px-2 max-[400px]:[&>label]:whitespace-normal max-[400px]:[&>label]:text-center max-[400px]:[&>label]:leading-tight"
+          className="w-full max-w-full sm:w-96 max-sm:[&>label]:px-2 max-sm:[&>label]:whitespace-normal max-sm:[&>label]:text-center max-sm:[&>label]:leading-tight"
         />
         {error && <FieldError>{error}</FieldError>}
         <p className="settings-note">Other members never see your expenses.</p>

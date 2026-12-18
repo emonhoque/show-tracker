@@ -1,8 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import Link from 'next/link'
-import { ChevronRight } from 'lucide-react'
+import { Palette } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { AttendanceNameSettings } from '@/components/AttendanceNameSettings'
 import { CommunityProfileSettings } from '@/components/CommunityProfileSettings'
@@ -20,7 +19,6 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
 import { NotificationSettings } from '@/components/notifications/NotificationSettings'
-import { memberPath } from '@/lib/entities'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { defaultSettingsSection, isAdministrationSection, type SettingsSection } from '@/lib/settings-sections'
@@ -62,12 +60,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
     switch (id) {
       case 'account':
         return (
-          <SettingsPanel section={id} title="Account"
-            action={ready && (
-              <Link href={memberPath({ userId: ready.id, username: ready.username })} className="settings-inline-link">
-                View profile<ChevronRight aria-hidden="true" className="size-4" />
-              </Link>
-            )}>
+          <SettingsPanel section={id} title="Account">
             {needsProfile((own) => (
               <AccountSettings profile={own} unsaved={communityUnsaved}
                 onKeepEditing={() => document.querySelector<HTMLElement>('.settings-editor input, .settings-editor textarea')?.focus()}
@@ -83,7 +76,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
         return (
           <section aria-labelledby="appearance-heading">
             <Card className="settings-card settings-appearance">
-              <AppearancePicker />
+              <AppearancePicker icon={<Palette />} />
             </Card>
           </section>
         )

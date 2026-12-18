@@ -131,13 +131,17 @@ export function SettingsPanel({ section, title, description, action, children }:
   children: ReactNode
 }) {
   const headingId = `${section}-heading`
+  const Icon = isAdministrationSection(section) ? administrationIcons[section] : icons[section]
   return (
     <section aria-labelledby={headingId}>
       <Card className="settings-card">
         <header className="settings-header">
-          <h2 id={headingId} className="settings-heading" tabIndex={-1}>{title}</h2>
+          <span className="settings-header-icon" aria-hidden="true"><Icon /></span>
+          <div className="settings-header-text">
+            <h2 id={headingId} className="settings-heading" tabIndex={-1}>{title}</h2>
+            {description && <p className="settings-description">{description}</p>}
+          </div>
           {action}
-          {description && <p className="settings-description">{description}</p>}
         </header>
         {children}
       </Card>

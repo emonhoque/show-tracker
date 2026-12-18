@@ -57,7 +57,7 @@ export function RegistrationForm({ initial }: { initial: RegistrationSettings })
   return (
     <section aria-label="Registration policy" className="grid min-w-0 gap-5">
       <div className="space-y-1 border-b border-border pb-4">
-        <h3 className="font-semibold">Current mode · {registrationModes[current.mode].label}</h3>
+        <h3 className="settings-section-title">Current mode · {registrationModes[current.mode].label}</h3>
         <p className="text-sm text-muted-foreground">
           Last modified <time dateTime={current.updated_at}>{formatAdminTimestamp(current.updated_at)}</time>
           {' by '}{current.changed_by_name ?? 'the initial configuration'}

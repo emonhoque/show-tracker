@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Pencil } from 'lucide-react'
+import { AtSign, Pencil, TextQuote } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/input'
@@ -102,7 +102,11 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
 
   return (
     <section className="settings-account-group" aria-labelledby="settings-community-heading">
-      <h3 id="settings-community-heading" className="text-sm font-semibold">Community profile</h3>
+      <div className="settings-section-head">
+        <h3 id="settings-community-heading" className="settings-section-title">Community profile</h3>
+        <p className="settings-section-lead">Other members can see this, never your email, tickets or expenses.</p>
+      </div>
+      <div className="settings-group">
       {editingUsername ? (
         <form className="settings-editor" onSubmit={(event) => { event.preventDefault(); void saveUsername() }}>
           <UsernameField ref={usernameInput} value={username} onChange={setUsername} current={savedUsername} onAvailability={setUsernameStatus}
@@ -117,10 +121,11 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
           </div>
         </form>
       ) : (
-        <div className="settings-field-row">
-          <div className="settings-field-value">
-            <p className="text-sm font-medium">Username</p>
-            <p className="text-sm text-muted-foreground">{savedUsername ? `@${savedUsername}` : 'No username added.'}</p>
+        <div className="settings-item">
+          <span className="settings-item-icon" aria-hidden="true"><AtSign /></span>
+          <div className="settings-item-text">
+            <p className="settings-item-label">Username</p>
+            <p className="settings-item-value" data-empty={savedUsername ? undefined : ''}>{savedUsername ? `@${savedUsername}` : 'No username added.'}</p>
           </div>
           <Button ref={usernameEdit} type="button" variant="ghost" aria-label="Edit username" onClick={() => {
             setUsername(savedUsername ?? ''); setUsernameError(''); setStatus(''); setEditingUsername(true)
@@ -129,7 +134,7 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
       )}
       {editingBio ? (
         <form className="settings-editor" onSubmit={(event) => { event.preventDefault(); void saveBio() }}>
-          <label htmlFor="settings-bio" className="text-sm font-medium">Bio</label>
+          <label htmlFor="settings-bio" className="settings-item-label">Bio</label>
           <Textarea ref={bioInput} id="settings-bio" value={bio} onChange={(event) => setBio(event.target.value)} rows={4}
             aria-describedby="settings-bio-count" aria-invalid={bioCount > BIO_MAX || undefined} disabled={bioBusy}
             placeholder="A line or two about you and the music you like. Plain text." />
@@ -147,18 +152,19 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
           </div>
         </form>
       ) : (
-        <div className="settings-field-row">
-          <div className="settings-field-value">
-            <p className="text-sm font-medium">Bio</p>
-            <p className="whitespace-pre-wrap text-sm text-muted-foreground">{savedBio || 'No bio added.'}</p>
+        <div className="settings-item">
+          <span className="settings-item-icon" aria-hidden="true"><TextQuote /></span>
+          <div className="settings-item-text">
+            <p className="settings-item-label">Bio</p>
+            <p className="settings-item-value whitespace-pre-wrap" data-empty={savedBio ? undefined : ''}>{savedBio || 'No bio added.'}</p>
           </div>
           <Button ref={bioEdit} type="button" variant="ghost" aria-label="Edit bio" onClick={() => {
             setBio(savedBio ?? ''); setBioError(''); setStatus(''); setEditingBio(true)
           }}><Pencil aria-hidden="true" />Edit</Button>
         </div>
       )}
-      <p className="settings-note">Other members can see this, never your email, tickets or expenses.</p>
-      <p role="status" className={status ? 'text-sm text-muted-foreground' : 'sr-only'}>{status}</p>
+      </div>
+      <p role="status" className={status ? 'settings-note' : 'sr-only'}>{status}</p>
     </section>
   )
 }

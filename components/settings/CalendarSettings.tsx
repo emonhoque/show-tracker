@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { CalendarCheck, CalendarX2, Copy, RefreshCw } from 'lucide-react'
+import { CalendarCheck, CalendarDays, CalendarX2, Copy, RefreshCw } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { FieldError } from '@/components/ui/form'
@@ -50,7 +51,7 @@ export function CalendarSettings() {
     // Without a gateway the feed answers nobody, even a link issued earlier. A member who has one can still remove it.
     return (
       <div className="settings-form settings-form-wide">
-        <div className="privacy-group">
+        <div className="privacy-group settings-group settings-block">
           <p className="privacy-group-lead" role="status">
             Calendar subscriptions are not switched on right now{status.active ? ', so your earlier link is not working' : ''}. You can still add a single show to your calendar from its page.
           </p>
@@ -71,26 +72,37 @@ export function CalendarSettings() {
 
   return (
     <div className="settings-form settings-form-wide">
-      <div className="privacy-group">
-        <h3 className="privacy-group-title">Going shows in your calendar</h3>
-        <p className="privacy-group-lead" role="status">
-          {status.active
-            ? 'Subscription on. Your calendar app adds the shows you mark Going and keeps them up to date.'
-            : 'Subscribe once and your calendar app keeps your Going shows up to date by itself.'}
-        </p>
-
-        {status.active && (
-          <p className="calendar-checked" data-checked={status.last_fetched_at ? 'yes' : 'no'}>
-            {status.last_fetched_at ? <CalendarCheck aria-hidden="true" /> : <CalendarX2 aria-hidden="true" />}
-            <span>{status.last_fetched_at
-              ? `A calendar app last checked your link on ${when(status.last_fetched_at)}.`
-              : 'No calendar app has checked your link yet.'}</span>
+      <div className="settings-section">
+        <div className="settings-section-head">
+          <h3 className="settings-section-title">Going shows in your calendar</h3>
+          <p className="settings-section-lead" role="status">
+            {status.active
+              ? 'Subscription on. Your calendar app adds the shows you mark Going and keeps them up to date.'
+              : 'Subscribe once and your calendar app keeps your Going shows up to date by itself.'}
           </p>
-        )}
+        </div>
+
+        <div className="settings-group">
+        <div className="settings-item">
+          <span className="settings-item-icon" data-tone={status.active ? 'success' : undefined} aria-hidden="true">
+            {status.active ? <CalendarCheck /> : <CalendarDays />}
+          </span>
+          <div className="settings-item-text">
+            <p className="settings-item-title">Calendar subscription</p>
+            {status.active && (
+              <p className="settings-item-body calendar-checked" data-checked={status.last_fetched_at ? 'yes' : 'no'}>
+                {status.last_fetched_at
+                  ? `A calendar app last checked your link on ${when(status.last_fetched_at)}.`
+                  : 'No calendar app has checked your link yet.'}
+              </p>
+            )}
+          </div>
+          <Badge variant={status.active ? 'success' : 'neutral'}>{status.active ? 'On' : 'Off'}</Badge>
+        </div>
 
         {links && status.url && (
           <div className="calendar-link" role="group" aria-label="Your subscription link">
-            <label htmlFor="calendar-subscription-link" className="text-sm font-medium text-foreground">Your subscription link</label>
+            <label htmlFor="calendar-subscription-link" className="settings-item-label">Your subscription link</label>
             <div className="calendar-link-row">
               <Input id="calendar-subscription-link" ref={linkField} readOnly value={status.url} spellCheck={false} autoComplete="off"
                 onFocus={(event) => event.currentTarget.select()} />
@@ -106,10 +118,10 @@ export function CalendarSettings() {
         )}
 
         {status.active && !status.url && (
-          <p className="privacy-group-lead">For your security the link can’t be shown again. To subscribe another calendar, replace the link; calendars using the old one stop updating.</p>
+          <p className="settings-item-body settings-block">For your security the link can’t be shown again. To subscribe another calendar, replace the link; calendars using the old one stop updating.</p>
         )}
 
-        <div className="calendar-actions">
+        <div className="calendar-actions settings-block">
           {!status.active
             ? <Button type="button" disabled={busy} onClick={() => void run('POST')}><CalendarCheck aria-hidden="true" />Turn on calendar subscription</Button>
             : (
@@ -119,9 +131,10 @@ export function CalendarSettings() {
               </>
             )}
         </div>
+        </div>
         {error && !confirm && <FieldError>{error}</FieldError>}
 
-        <details className="calendar-help">
+        <details className="calendar-help settings-more">
           <summary>How to subscribe, and when your calendar updates</summary>
           <div className="calendar-help-body">
             <h4>Apple Calendar</h4>

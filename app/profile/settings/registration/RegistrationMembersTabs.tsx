@@ -57,7 +57,7 @@ export function RegistrationMembersTabs({ tab, policy, memberCount, members }: {
         <TabsContent value="overview">
           <div className="mb-5 grid gap-3 border-b border-border pb-5">
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-              <FigureGroup className="flex-1" figures={[
+              <FigureGroup className="grow basis-full sm:basis-0" figures={[
                 { label: 'Members', value: memberCount },
                 { label: 'Invitations', value: countStatus ?? records.invitations.length, text: countStatus !== null },
                 { label: 'Pending invitations', value: countStatus ?? records.pendingCount, text: countStatus !== null },

@@ -54,7 +54,7 @@ export function AttendanceNameSettings() {
   }
 
   return (
-    <div className="settings-form settings-form-wide">
+    <div className="settings-form settings-form-wide privacy-box">
       <fieldset className="privacy-group" disabled={state !== 'ready' || saving} aria-busy={saving || state === 'loading'}>
         <legend className="privacy-group-title">Your name on show artwork and Discord reminders</legend>
         <p className="privacy-group-lead" role="status">
@@ -72,7 +72,7 @@ export function AttendanceNameSettings() {
             { value: 'shared', label: 'Include my name', icon: <UserCheck aria-hidden="true" /> },
             { value: 'private', label: 'Keep my name out', icon: <UserX aria-hidden="true" /> },
           ]}
-          className="w-full max-w-full sm:w-96 max-[400px]:[&>label]:px-2 max-[400px]:[&>label]:whitespace-normal max-[400px]:[&>label]:text-center max-[400px]:[&>label]:leading-tight"
+          className="w-full max-w-full sm:w-96 max-sm:[&>label]:px-2 max-sm:[&>label]:whitespace-normal max-sm:[&>label]:text-center max-sm:[&>label]:leading-tight"
         />
         {error && <FieldError>{error}</FieldError>}
         <details className="settings-more">
