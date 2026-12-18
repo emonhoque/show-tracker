@@ -14,6 +14,10 @@ export interface ShowArtist {
   same_act?: boolean
   /** The linked identity's readable address (MAINT-15), added by the show reads; absent when not linked. */
   artist_slug?: string | null
+  /** A specialty or alter-ego set label such as Detox (V2.1 Task 6, FT-0068); absent for a regular set. */
+  set_tag?: string | null
+  /** Entries of one show sharing this number are one back-to-back performance (FT-0066); absent otherwise. */
+  b2b_group?: number | null
 }
 
 export const SERIES_TYPES = ['tour', 'festival', 'other'] as const
@@ -66,6 +70,8 @@ export interface Show {
   myStatus?: 'going' | 'maybe' | 'not_going' | null
   /** The session member's own private ticket record (Phase 4A); set by /api/shows/upcoming only. */
   myTicket?: MyTicket
+  /** The member's own guest count for this show (FT-0315); absent or 0 for none. */
+  myGuests?: number
 }
 
 export interface RSVP {
@@ -84,6 +90,8 @@ export interface MemberIdentity {
   username?: string | null
   /** Community-visible ticket status (Phase 4A); absent means unspecified. Set for Going and Maybe only. */
   ticketStatus?: TicketStatus
+  /** Guests this Going member is bringing (FT-0315): a count only, set when it is 1 or more. Never attendance. */
+  guests?: number
 }
 
 export type RSVPSummary = Record<RSVP['status'], MemberIdentity[]>
@@ -96,6 +104,7 @@ export interface Artist {
   /** MAINT-20: the optional Apple Music profile, independent of Spotify. */
   apple_music_artist_id?: string | null
   apple_music_url?: string | null
+  soundcloud_url?: string | null
   image_url?: string | null
   genres?: string[] | null
   popularity?: number | null

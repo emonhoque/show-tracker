@@ -1,6 +1,6 @@
 import { dbSession } from '../../helpers/database/db-session.mjs'
 import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
-// The artist identity guard (WP-02, MIG-053) inside the canonical database suite: members cannot write a Spotify identity, the
+// The artist identity guard (WP-02, MIG-053; MIG-081) inside the canonical database suite: members cannot create or clear a Spotify identity and may only link or replace it as a complete pair, the
 // decision record, the guarded creation function, the administrator link function and the review list. All data is synthetic.
 
 const ADMIN = 'a5300000-0000-4000-8000-0000000000ad'
@@ -52,11 +52,11 @@ export async function artistIdentityGuardChecks(db, ok) {
     code(await memberTry('insert into artists(artist_name, spotify_id, is_active) values ($1, $2, false)', ['Blocked One', SPOT(2)])) === '42501')
   ok('a member cannot insert an artist with only a Spotify link',
     refused(await memberTry('insert into artists(artist_name, spotify_url, is_active) values ($1, $2, false)', ['Blocked Two', `https://open.spotify.com/artist/${SPOT(3)}`]), /Only administrators can link/))
-  ok('a member cannot set a Spotify id on an existing manual artist',
+  ok('a member cannot set a Spotify id on an existing manual artist without its link (MIG-081 needs the complete pair)',
     refused(await memberTry('update artists set spotify_id = $2 where id = $1', [manual, SPOT(4)]), /Only administrators can link/))
-  ok('a member cannot set a Spotify link on an existing manual artist',
+  ok('a member cannot set a Spotify link on an existing manual artist without its id',
     refused(await memberTry('update artists set spotify_url = $2 where id = $1', [manual, `https://open.spotify.com/artist/${SPOT(4)}`]), /Only administrators can link/))
-  ok('a member cannot replace or clear the Spotify identity of a linked artist',
+  ok('a member cannot replace a linked artist\'s id alone, or clear its identity',
     refused(await memberTry('update artists set spotify_id = $2 where id = $1', [owned, SPOT(5)]), /Only administrators can link/) &&
     refused(await memberTry('update artists set spotify_id = null where id = $1', [owned]), /Only administrators can link/) &&
     refused(await memberTry('update artists set spotify_url = null where id = $1', [owned]), /Only administrators can link/))
@@ -72,6 +72,29 @@ export async function artistIdentityGuardChecks(db, ok) {
     }))
   ok('an update that leaves the Spotify columns unchanged is not blocked for a member (same value written back)',
     await member(async () => { await db.query('update artists set spotify_id = spotify_id, disambiguation = $2 where id = $1', [manual, 'Cambridge']); return true }).catch(() => false))
+  // -- MIG-081: a member may link an artist, or replace its profile, with a complete pair ---------------------------------------
+  const url = (n) => `https://open.spotify.com/artist/${SPOT(n)}`
+  const mine = (await one(`insert into artists(artist_name, is_active, created_by) values ('Member Links This', false, $1) returning id`, [MEMBER])).id
+  ok('a member links an artist that has no Spotify profile with a complete pair, and the audit log names them',
+    await member(async () => {
+      await db.query('update artists set spotify_id = $2, spotify_url = $3 where id = $1', [mine, SPOT(20), url(20)])
+      return (await one('select spotify_id, spotify_url from artists where id = $1', [mine])).spotify_id === SPOT(20)
+    }) && (await q(`select e.actor_id from private.audit_changes c join private.audit_events e on e.id = c.event_id where c.entity_id = $1 and jsonb_exists(c.changes, 'spotify_id')`, [mine])).every((row) => row.actor_id === MEMBER) &&
+    (await q(`select 1 from private.audit_changes where entity_id = $1 and jsonb_exists(changes, 'spotify_id')`, [mine])).length === 1)
+  ok('a member replaces a linked artist\'s profile with another complete pair',
+    await member(async () => {
+      await db.query('update artists set spotify_id = $2, spotify_url = $3 where id = $1', [mine, SPOT(21), url(21)])
+      return (await one('select spotify_id from artists where id = $1', [mine])).spotify_id === SPOT(21)
+    }))
+  ok('a member cannot take a profile another artist already holds (unique)',
+    (await memberTry('update artists set spotify_id = $2, spotify_url = $3 where id = $1', [mine, SPOT(1), url(1)])) !== null &&
+    (await one('select spotify_id from artists where id = $1', [mine])).spotify_id === SPOT(21))
+  ok('a member cannot pair an id with another profile\'s address, or clear a linked artist\'s identity',
+    refused(await memberTry('update artists set spotify_id = $2, spotify_url = $3 where id = $1', [mine, SPOT(22), url(23)]), /Only administrators can link/) &&
+    refused(await memberTry('update artists set spotify_id = null, spotify_url = null where id = $1', [mine]), /Only administrators can link/) &&
+    (await one('select spotify_id from artists where id = $1', [mine])).spotify_id === SPOT(21))
+  ok('a member still cannot create an artist with a Spotify identity (insert stays administrators\')',
+    refused(await memberTry('insert into artists(artist_name, spotify_id, spotify_url, is_active) values ($1, $2, $3, false)', ['Still Blocked', SPOT(24), url(24)]), /Only administrators can link/))
   ok('anon cannot write artists at all', (await as('anon', null, () => failure(() => db.query(`insert into artists(artist_name, spotify_id, is_active) values ('Anon', $1, false)`, [SPOT(6)])))) !== null)
 
   // -- Administrators and the server keep their authority ---------------------------------------------------------------------
@@ -228,10 +251,11 @@ export async function artistIdentityGuardChecks(db, ok) {
     from pg_proc p where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prokind in ('f', 'p') and p.prorettype <> 'trigger'::regtype
       and p.prosrc ~* '(insert\\s+into|update)\\s+(public\\.)?artists\\y' and p.prosrc ~* 'spotify_id' order by p.proname`)
   ok('exactly the known functions write artists.spotify_id, and each is administrator-gated inside or service-role only',
-    JSON.stringify(writers.map((w) => w.proname)) === JSON.stringify(['create_artist_with_decision', 'link_artist_spotify', 'run_show_import']) &&
+    JSON.stringify(writers.map((w) => w.proname)) === JSON.stringify(['admin_merge_artists', 'create_artist_with_decision', 'link_artist_spotify', 'run_show_import']) &&
     writers.every((w) => (w.admin_gated && !w.n) || (w.s && !w.a && !w.n)), JSON.stringify(writers))
-  ok('the two administrator writers refuse a member inside the function, whatever the table grants say',
-    writers.filter((w) => w.admin_gated).map((w) => w.proname).join() === 'link_artist_spotify,run_show_import')
+  // admin_merge_artists (FT-0138) only moves a profile one artist already held to the artist that stays, after a preview and an explicit choice.
+  ok('the administrator writers refuse a member inside the function, whatever the table grants say',
+    writers.filter((w) => w.admin_gated).map((w) => w.proname).join() === 'admin_merge_artists,link_artist_spotify,run_show_import')
 
   // A candidate that was linked by someone else since the list was built is never overwritten by a link made against "unlinked".
   const staleTarget = (await one(`insert into artists(artist_name, is_active) values ('Stale Link Target', false) returning id`)).id

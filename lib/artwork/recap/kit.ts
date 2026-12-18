@@ -2,6 +2,7 @@
 import { brandMarkRoom, fitBlock, setType, writeBrand, type Block, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'
 import { MONTH_NAMES } from '../../recap-stats'
+import { ordinal } from '@/components/recap/stories/recapCopy'
 import type { RecapArtworkInput } from './input'
 
 export const PAD = 64
@@ -19,6 +20,9 @@ export const periodLine = (input: RecapArtworkInput): string => {
   if (from !== undefined && to !== undefined) return from === to ? `${to}, so far` : `${from} to ${to}, so far`
   return 'So far'
 }
+/** FT-0313: the member's own place among the period's attendees, when they chose to print it. Counts only. */
+export const rankLine = (input: RecapArtworkInput): string =>
+  input.rank ? `Community rank: ${input.rank.tied ? 'tied ' : ''}${ordinal(input.rank.position)} of ${number(input.rank.total)}` : ''
 export const bottomOf = (format: ArtworkFormat) => format.height - format.safeBottom
 
 export function rect({ ctx }: Pen, x: number, y: number, w: number, h: number, color: string) {

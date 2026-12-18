@@ -41,12 +41,19 @@ export const TRIGGER_KEEP = [
   ['artists', 'artists_guard_spotify_identity'], ['artists', 'audit_delete'], ['artists', 'audit_write'], ['artists', 'badge_input_changed'], ['artists', 'zz_entity_slug'],
   ['merch_items', 'badge_input_changed'], ['merch_items', 'update_merch_items_updated_at'],
   ['presale_reminders', 'presale_reminders_assign_display_id'],
-  ['rsvps', 'badge_input_changed'],
+  ['rsvps', 'badge_input_changed'], ['rsvps', 'rsvps_clear_guests'],
   ['secret_badge_definitions', 'audit_delete'], ['secret_badge_definitions', 'audit_write'], ['secret_badge_definitions', 'badge_input_changed'],
   ['secret_badge_definitions', 'secret_badge_lifecycle'], ['secret_badge_definitions', 'secret_badge_revocation'],
   ['show_costs', 'stamp_show_cost_created'], ['show_costs', 'update_show_costs_updated_at'], ['show_costs', 'badge_input_changed'],
   ['show_lineup', 'audit_lineup'], ['show_lineup', 'badge_input_changed'], ['show_lineup', 'show_lineup_carry_attendance'],
   ['shows', 'audit_delete'], ['shows', 'audit_write'], ['shows', 'badge_input_changed'], ['shows', 'zz_entity_slug'],
+  ['shows', 'shows_release_presales'], ['shows', 'shows_sync_announcement_job'],
+  // Show recycling bin (MIG-077). The importer only inserts live shows and writes children of shows in the same transaction, so the
+  // refuse-recycled-show checks pass (recycled_at is null); the removal guard and the recycle/restore sync never fire on an insert.
+  ['shows', 'shows_guard_removal'], ['shows', 'shows_sync_recycling'],
+  ['rsvps', 'rsvps_refuse_recycled_show'], ['show_costs', 'show_costs_refuse_recycled_show'], ['show_lineup', 'show_lineup_refuse_recycled_show'], ['merch_items', 'merch_items_refuse_recycled_show'],
+  // Records a start, venue or city change of an upcoming show into the notification outbox. After UPDATE only, so the importer's inserts never fire it.
+  ['shows', 'shows_record_change'],
   ['venues', 'audit_delete'], ['venues', 'audit_write'], ['venues', 'badge_input_changed'], ['venues', 'zz_entity_slug'],
   ['user_artists', 'badge_input_changed'], ['user_badges', 'badge_input_changed'], ['user_badges', 'refuse_revoked_secret_award'], ['user_badges', 'stamp_secret_first_award'],
   ['legacy_identities', 'badge_input_changed'],
@@ -96,7 +103,9 @@ export function buildLoadScript(plan, { label, attemptLabel = label, failAfterTa
   const auditStatement = (auditLabel) => `select private.audit_begin_import(${q(auditLabel)});`
   add('-- Show Tracker V1 import body: generated, deterministic. Runs inside the caller\'s transaction; verified before commit.')
   add(auditStatement(label)) // the only execution-specific line; index 1
-  for (const t of TRIGGER_DISABLE) add(`alter table public.${t.table} disable trigger ${t.name};`)
+  // A listed trigger may be gone (the auto-follow trigger is dropped by 20261217140200), so each switch is conditional.
+  const toggle = (t, state) => `do $$ begin if exists (select 1 from pg_trigger where tgrelid = 'public.${t.table}'::regclass and tgname = '${t.name}') then alter table public.${t.table} ${state} trigger ${t.name}; end if; end $$;`
+  for (const t of TRIGGER_DISABLE) add(toggle(t, 'disable'))
   for (const table of TARGET_LOAD_ORDER) {
     const rows = plan.target[table]
     if (!rows.length) continue
@@ -105,7 +114,7 @@ export function buildLoadScript(plan, { label, attemptLabel = label, failAfterTa
     add(`insert into public.${table} (${cols.join(', ')}) select ${cols.join(', ')} from jsonb_populate_recordset(null::public.${table}, ${jsonLiteral(rows, cols)}::jsonb);`)
     if (failAfterTable === table) add(`do $$ begin raise exception 'injected failure after ${table}' using errcode = 'P0001'; end $$;`)
   }
-  for (const t of TRIGGER_DISABLE) add(`alter table public.${t.table} enable trigger ${t.name};`)
+  for (const t of TRIGGER_DISABLE) add(toggle(t, 'enable'))
   add('select private.sync_billing_entry_ids();')
   add('select private.seed_legacy_identities();')
   const contentSql = out.join('\n') + '\n'

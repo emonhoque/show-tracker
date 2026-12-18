@@ -8,8 +8,10 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarX } from 'lucide-react'
+import Link from 'next/link'
+import { CalendarX, MicVocal, Tent } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
+import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { PWAFeatures } from '@/components/PWAFeatures'
@@ -17,13 +19,14 @@ import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ShowCard } from '@/components/ShowCard'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { ShowExpenses } from '@/components/ShowExpenses'
+import { ShowPresales } from '@/components/ShowPresales'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
+import { festivalCompanionPath, offersCompanionLink, showCompanionPath } from '@/lib/companion/navigation'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
-import { fetchShowRsvps } from '@/lib/show-client'
+import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
-import { afterRsvp, type MyTicket } from '@/lib/tickets'
 import type { RSVPSummary, Show } from '@/lib/types'
 
 type LoadedShow = Show & { rsvps: RSVPSummary }
@@ -65,10 +68,10 @@ export function ShowDetail({ showId }: { showId: string }) {
   const patchShow = (change: (show: LoadedShow) => LoadedShow) =>
     setState(current => current.phase === 'ready' ? { phase: 'ready', show: change(current.show) } : current)
 
-  const refreshAttendance = async () => {
-    const rsvps = await fetchShowRsvps(showId)
-    if (rsvps) patchShow(show => ({ ...show, rsvps }))
-  }
+  const updates = showUpdates<LoadedShow>({
+    patchShow: (_showId, change) => patchShow(change),
+    storeAttendance: (_showId, rsvps) => patchShow(show => ({ ...show, rsvps })),
+  })
 
   if (profileFailed) return <ProfileLoadError onRetry={retryProfile} />
 
@@ -101,13 +104,25 @@ export function ShowDetail({ showId }: { showId: string }) {
           onEdit={management.editShow}
           onDelete={() => management.requestDelete(show)}
           onAddMerch={hasShowStarted(show.date_time) ? management.addMerch : undefined}
-          onRSVPUpdate={async (status) => { patchShow(current => afterRsvp(current, status ?? null)); await refreshAttendance() }}
-          onTicketUpdate={async (myTicket: MyTicket) => { patchShow(current => ({ ...current, myTicket })); await refreshAttendance() }}
+          onRSVPUpdate={(status) => updates.updateRsvp(show.id, status)}
+          onTicketUpdate={(myTicket) => updates.updateTicket(show.id, myTicket)}
+          onGuestsUpdate={(guests) => updates.updateGuests(show.id, guests)}
           onDuplicate={(duplicate) => {
             showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
             router.push(showPath(duplicate))
           }}
         />
+        {offersCompanionLink(show.date_time) && (
+          // Concert Day Mode (FT-0172), or Festival Mode for a festival day (FT-0174): offered until a day after the start.
+          <div className="flex">
+            <Button asChild variant="outline">
+              {show.series?.type === 'festival'
+                ? <Link href={festivalCompanionPath(show.series)}><Tent aria-hidden="true" />Open Festival Mode</Link>
+                : <Link href={showCompanionPath(show)}><MicVocal aria-hidden="true" />Open Concert Day</Link>}
+            </Button>
+          </div>
+        )}
+        {!hasShowStarted(show.date_time) && <ShowPresales showId={show.id} />}
         <ShowExpenses showId={show.id} />
       </>
     )

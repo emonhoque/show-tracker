@@ -259,7 +259,8 @@ test('statistics: attendance is a past Going RSVP, each show once, canonical and
     { id: 'b', date_time: '2026-03-01T00:00:00Z', venue_id: null, lineup: [{ artist_id: 'x', billed_name: 'X' }, { artist_id: 'y', billed_name: 'Y' }] },
   ])
   assert.deepEqual(member.years, [2026, 2025])
-  assert.deepEqual(member.allTime, { shows: 2, uniqueArtists: 3, uniqueVenues: 1, showsWithoutVenue: 1 })
+  // Each lineup entry here is a set of its own: four sets over the two shows, none back-to-back, labelled or repeated.
+  assert.deepEqual(member.allTime, { shows: 2, uniqueArtists: 3, uniqueVenues: 1, showsWithoutVenue: 1, sets: 4, b2bSets: 0, specialtySets: 0, repeatSets: 0, festivalDays: 0 })
   assert.equal(member.byYear[2025].shows, 1)
 })
 
@@ -460,6 +461,13 @@ test('E3: secret-key use is confined to the documented files', () => {
     // B-122 (MIG-061): invitation emails and new links. The email state, claim, result and regeneration functions are service-role
     // only and require an administrator as the audited actor; both callers run after the administrator check.
     'lib/invitation-email.server.ts', 'app/api/invitations/admin/[id]/link/route.ts',
+    // FT-0053: the calendar feed has no session. It is read with a bearer credential, which only the service-role function
+    // `calendar_feed_events` can resolve (the stored value is a digest); the route is gated by that credential and the kill switch.
+    'app/api/calendar/feed/route.ts',
+    // FT-0226/FT-0227: the notification job is service-role only. It runs after the cron secret is verified (app/api/cron/notifications),
+    // and as the member's own test send after the active-member check (app/api/notifications/push/test); lib/notifications/runtime.server.ts
+    // is the one place the client is created for them.
+    'lib/notifications/runtime.server.ts',
   ])
   const walk = (dir, prefix) => readdirSync(dir).flatMap((name) => {
     const path = new URL(name, dir)

@@ -22,7 +22,8 @@ registerHooks({
       '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
       '@/lib/supabase/server': `export const getAuthenticatedUser = async () => globalThis.introSession
         export const createSupabaseServerClient = async () => globalThis.introServerClient`,
-      '@/lib/dashboard/queries': 'export const fetchProfile = async (...args) => globalThis.introFetchProfile(...args)',
+      // The companion read (FT-0171) is covered in tests/companion/; here it stands for a read with nothing open.
+      '@/lib/companion/read.server': 'export const readCompanionNav = async () => []',
       'next/navigation': `export const usePathname = () => globalThis.introPath ?? '/'
         export const useRouter = () => ({ push() {}, refresh() {}, replace() {} })
         export const useSearchParams = () => new URLSearchParams()`,
@@ -150,17 +151,30 @@ test('the status: no row or no claim is pending, a claim is consumed, any failur
 })
 
 test('the shell: one verified session; identity and status fail independently; no session reads nothing', async () => {
-  const shellClient = (claims, status) => ({ auth: { getClaims: async () => ({ data: claims ? { claims: { amr: [{ method: 'password', timestamp: 1 }], ...claims } } : null }) }, ...statusClient(status) })
-  globalThis.introFetchProfile = async () => ({ displayName: 'Sample Member', avatarUrl: null })
-  globalThis.introServerClient = shellClient(null, { data: null, error: null })
-  assert.deepEqual(await getAccountShell(), { member: null, introduction: null })
-  globalThis.introServerClient = shellClient({ sub: USER, is_anonymous: true }, { data: null, error: null })
-  assert.deepEqual(await getAccountShell(), { member: null, introduction: null })
-  globalThis.introServerClient = shellClient({ sub: USER }, { data: null, error: null })
-  assert.deepEqual(await getAccountShell(), { member: { displayName: 'Sample Member', avatarUrl: null }, introduction: 'pending' })
-  globalThis.introFetchProfile = async () => { throw new Error('profile read failed') }
-  globalThis.introServerClient = shellClient({ sub: USER }, { data: { introduction_claimed_at: '2026-12-08T12:00:00Z' }, error: null })
-  assert.deepEqual(await getAccountShell(), { member: null, introduction: 'consumed' })
+  // The shell reads the member's own profile row (name, photo, username for the community profile address) and the introduction status.
+  const profileClient = (result) => {
+    const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => { if (result instanceof Error) throw result; return result } }
+    return chain
+  }
+  const shellClient = (claims, status, profile) => ({
+    auth: { getClaims: async () => ({ data: claims ? { claims: { amr: [{ method: 'password', timestamp: 1 }], ...claims } } : null }) },
+    from: (table) => (table === 'profiles' ? profileClient(profile) : statusClient(status).from(table)),
+  })
+  const sample = { data: { display_name: 'Sample Member', avatar_url: null, username: 'sample' }, error: null }
+  // The read time is the server clock the navigation's first companion decision uses; the rest is compared exactly.
+  const getShell = async () => {
+    const { readAt, ...rest } = await getAccountShell()
+    assert.ok(Number.isFinite(readAt) && Math.abs(Date.now() - readAt) < 60_000)
+    return rest
+  }
+  globalThis.introServerClient = shellClient(null, { data: null, error: null }, sample)
+  assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [] })
+  globalThis.introServerClient = shellClient({ sub: USER, is_anonymous: true }, { data: null, error: null }, sample)
+  assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [] })
+  globalThis.introServerClient = shellClient({ sub: USER }, { data: null, error: null }, sample)
+  assert.deepEqual(await getShell(), { member: { displayName: 'Sample Member', avatarUrl: null, profileHref: '/member/sample' }, introduction: 'pending', companion: [] })
+  globalThis.introServerClient = shellClient({ sub: USER }, { data: { introduction_claimed_at: '2026-12-08T12:00:00Z' }, error: null }, new Error('profile read failed'))
+  assert.deepEqual(await getShell(), { member: null, introduction: 'consumed', companion: [] })
 })
 
 // ---- The browser claim ----------------------------------------------------------------------------------------------
@@ -253,11 +267,11 @@ async function withDom(fn) {
   }
 }
 
-test('the dialog: appearance first, then six steps; Back and Continue, progress, focus, and Get started', async () => {
+test('the dialog: appearance first, then seven steps; Back and Continue, progress, focus, and Get started', async () => {
   await withDom(async ({ doc, render, click, button, dialog }) => {
     // First imported with a document present: Radix decides at load time whether layout effects run.
     const { WelcomeIntroduction, INTRODUCTION_STEPS, introductionSteps } = await import('../../components/introduction/WelcomeIntroduction.tsx')
-    assert.deepEqual(INTRODUCTION_STEPS.map((s) => s.id), ['appearance', 'welcome', 'shows', 'discover', 'music', 'collection', 'recap'])
+    assert.deepEqual(INTRODUCTION_STEPS.map((s) => s.id), ['appearance', 'welcome', 'shows', 'today', 'discover', 'music', 'collection', 'settings'])
     assert.deepEqual(introductionSteps(false).map((s) => s.id), INTRODUCTION_STEPS.slice(1).map((s) => s.id))
     let closed = 0
     function Harness() {
@@ -272,18 +286,18 @@ test('the dialog: appearance first, then six steps; Back and Continue, progress,
     assert.match(doc.getElementById(dialog().getAttribute('aria-describedby')).textContent, /light, dark or system/)
     assert.ok(dialog().querySelector('fieldset legend'), 'the first step embeds the appearance picker')
     assert.match(dialog().textContent, /Color theme/)
-    assert.match(dialog().textContent, /Step 1 of 7/)
-    assert.equal(states(), 'cuuuuuu')
+    assert.match(dialog().textContent, /Step 1 of 8/)
+    assert.equal(states(), 'cuuuuuuu')
     assert.equal(button('Back'), undefined, 'no Back on the first step')
     assert.equal(doc.activeElement, button('Continue'), 'focus starts on Continue')
     assert.ok(button('Skip introduction'), 'Skip at the first step')
     assert.equal(dialog().querySelector('[data-slot="dialog-close"]'), null, 'Skip is the only close control')
 
     await click('Continue')
-    assert.equal(title(), 'Welcome to Show Tracker 2.0')
-    assert.match(dialog().textContent, /Step 2 of 7/)
-    assert.equal(states(), 'dcuuuuu')
-    assert.equal(dialog().querySelector('[aria-live="polite"]').textContent, 'Step 2 of 7: Welcome to Show Tracker 2.0')
+    assert.equal(title(), 'Welcome to Show Tracker')
+    assert.match(dialog().textContent, /Step 2 of 8/)
+    assert.equal(states(), 'dcuuuuuu')
+    assert.equal(dialog().querySelector('[aria-live="polite"]').textContent, 'Step 2 of 8: Welcome to Show Tracker')
     assert.ok(button('Back') && button('Skip introduction'))
 
     await click('Back')
@@ -291,7 +305,7 @@ test('the dialog: appearance first, then six steps; Back and Continue, progress,
     assert.equal(doc.activeElement, button('Continue'), 'Back disappears on the first step: focus moves to Continue')
 
     const seen = [title()]
-    for (let i = 1; i < 7; i++) {
+    for (let i = 1; i < 8; i++) {
       await click('Continue')
       seen.push(title())
       // Later steps are a heading, a sentence and a few points; appearance is not asked again.
@@ -301,8 +315,8 @@ test('the dialog: appearance first, then six steps; Back and Continue, progress,
       assert.equal(dialog().querySelector('fieldset'), null, 'appearance is not repeated')
     }
     assert.deepEqual(seen, INTRODUCTION_STEPS.map((s) => s.title))
-    assert.match(dialog().textContent, /Step 7 of 7/)
-    assert.equal(states(), 'ddddddc')
+    assert.match(dialog().textContent, /Step 8 of 8/)
+    assert.equal(states(), 'dddddddc')
     assert.equal(button('Continue'), undefined)
     assert.equal(closed, 0)
     await click('Get started')
@@ -341,8 +355,8 @@ test('the dialog: a member who chose their look during setup starts at the welco
   const { WelcomeIntroduction } = await import('../../components/introduction/WelcomeIntroduction.tsx')
   await withDom(async ({ render, dialog }) => {
     await render(createElement(WelcomeIntroduction, { open: true, onClose() {} }))
-    assert.match(dialog().textContent, /Step 1 of 6/)
-    assert.match(dialog().textContent, /Welcome to Show Tracker 2\.0/)
+    assert.match(dialog().textContent, /Step 1 of 7/)
+    assert.match(dialog().textContent, /Welcome to Show Tracker/)
     assert.doesNotMatch(dialog().textContent, /Color theme|Choose your look/)
   })
 })
@@ -373,6 +387,63 @@ test('the dialog: Skip at the first and a middle step, and Escape, close it once
       assert.equal(doc.activeElement?.id, 'main-content', `${label}: focus returns to the main content, not the body`)
     })
   }
+})
+
+test('replay (FT-0308): offered only after the introduction was consumed; a viewing without the appearance or install step, never a claim or a request', async (t) => {
+  const { ReplayIntroduction } = await import('../../components/introduction/ReplayIntroduction.tsx')
+  const { IntroductionStatusProvider } = await import('../../components/introduction/IntroductionStatus.tsx')
+  const requests = stubFetch(t, () => json(200, { status: 'claimed' }))
+  const withStatus = (status) => createElement(IntroductionStatusProvider, { status }, createElement(ReplayIntroduction))
+
+  client.resetIntroductionClientForTests()
+  await withDom(async ({ render, button }) => {
+    for (const status of ['pending', 'unknown', null]) {
+      await render(withStatus(status))
+      assert.equal(button('Replay the tour'), undefined, `no replay while the status is ${status}`)
+    }
+  })
+
+  await withDom(async ({ doc, render, click, button, dialog, window }) => {
+    const storage = []
+    for (const name of ['localStorage', 'sessionStorage']) {
+      for (const method of ['setItem', 'removeItem', 'clear']) {
+        const original = window[name]?.[method]
+        if (original) window[name][method] = (...args) => { storage.push(`${name}.${method}`); return original.apply(window[name], args) }
+      }
+    }
+    await render(withStatus('consumed'))
+    const opener = button('Replay the tour')
+    assert.ok(opener, 'a member who has been through the introduction can replay it')
+    opener.focus()
+
+    await click('Replay the tour')
+    const title = () => doc.getElementById(dialog().getAttribute('aria-labelledby'))?.textContent
+    assert.equal(title(), 'Welcome to Show Tracker', 'the first step is the welcome, not the appearance choice')
+    assert.match(dialog().textContent, /Step 1 of 7/)
+    assert.equal(dialog().querySelector('fieldset'), null, 'no appearance picker: the member\'s look is untouched')
+    for (let i = 0; i < 6; i++) await click('Continue')
+    assert.match(dialog().textContent, /Step 7 of 7/)
+    assert.equal(title(), 'Make it yours', 'the last step is Settings: no install step')
+    await click('Skip introduction')
+    assert.equal(dialog(), null, 'closing just closes it')
+    assert.equal(doc.activeElement, opener, 'focus returns to the control that opened it')
+
+    await click('Replay the tour')
+    assert.match(dialog().textContent, /Step 1 of 7/, 'every viewing starts again at the first step')
+    await click('Skip introduction')
+
+    assert.deepEqual(requests, [], 'a replay makes no request at all: nothing is claimed, saved or reset')
+    assert.deepEqual(storage, [], 'a replay writes nothing to browser storage')
+  })
+
+  // Shown to the member's own session once they closed the introduction in this page lifetime, before a reload reads the status again.
+  client.resetIntroductionClientForTests()
+  client.finishIntroduction()
+  await withDom(async ({ render, button }) => {
+    await render(withStatus('pending'))
+    assert.ok(button('Replay the tour'))
+  })
+  client.resetIntroductionClientForTests()
 })
 
 test('the gate: claims only on application pages, presents only a "claimed" answer, once, even under Strict Mode', async (t) => {
@@ -494,21 +565,23 @@ test('required setup starts with appearance; the second step keeps what was type
 
 const introductionSources = ['lib/introduction.ts', 'lib/introduction-client.ts', 'app/api/profile/introduction/route.ts',
   'components/introduction/IntroductionGate.tsx', 'components/introduction/WelcomeIntroduction.tsx',
-  'app/auth/OnboardingFlow.tsx']
+  'components/introduction/ReplayIntroduction.tsx', 'app/auth/OnboardingFlow.tsx']
 
-test('no client-side storage, cookie, analytics or replay path: the account-level claim is the only state', () => {
+test('no client-side storage, cookie or analytics: the account-level claim is the only state', () => {
   for (const path of introductionSources) {
     const text = source(path)
     assert.doesNotMatch(text, /localStorage|sessionStorage|document\.cookie|cookies\(\)|analytics|track\(|gtag|sendBeacon/i, path)
   }
-  assert.doesNotMatch(source('components/introduction/WelcomeIntroduction.tsx'), /replay|restart|show again|reset/i)
+  // FT-0308: a replay is only a viewing. The dialog itself knows nothing of claims; the replay control never claims, saves or resets.
+  assert.doesNotMatch(source('components/introduction/WelcomeIntroduction.tsx'), /introduction-client|claimIntroduction|fetch\(/)
+  assert.doesNotMatch(source('components/introduction/ReplayIntroduction.tsx'), /claimIntroduction|finishIntroduction|fetch\(|\/api\/|useRouter/)
   assert.match(source('app/layout.tsx'), /introduction === 'pending' && <IntroductionGate \/>/, 'only a never-offered account mounts the gate')
 })
 
 test('the copy describes implemented member features only', async () => {
   const { INTRODUCTION_STEPS } = await import('../../components/introduction/WelcomeIntroduction.tsx')
   const copy = INTRODUCTION_STEPS.map((s) => [s.title, s.description, ...s.points.map((p) => p.text)].join(' ')).join(' ')
-  assert.doesNotMatch(copy, /\bAI\b|artificial|assistant|journal|administrat|admin|subscri|every record|all of your|migrated|imported/i)
+  assert.doesNotMatch(copy, /\bAI\b|artificial|assistant|journal|administrat|admin|subscri|\bpush|show reminders|quiet hours|changes to shows|every record|all of your|migrated|imported|rebuilt|new design/i)
   // Named features exist under these names in the application.
   for (const [said, path, implemented] of [
     [/Going, Maybe or Not going/, 'lib/rsvp-display.ts', /'going' \| 'maybe' \| 'not_going'/],
@@ -517,13 +590,28 @@ test('the copy describes implemented member features only', async () => {
     [/ticket as secured or not yet/, 'lib/tickets.ts', /secured: 'Ticket secured', not_yet: 'Ticket not yet secured'/],
     [/groups and members/, 'lib/global-search.ts', /series: Array[\s\S]*members: Array/],
     [/Ctrl\+K/, 'components/GlobalSearch.tsx', /metaKey|ctrlKey/],
-    [/Calendar/, 'components/home/HomeDashboard.tsx', /\/shows\?view=calendar/],
+    [/Calendar to browse by month or week/, 'components/home/HomeDashboard.tsx', /\/shows\?view=calendar/],
+    [/month or week/, 'components/ShowCalendar.tsx', /ShowCalendarWeek/],
+    [/guest count/, 'components/GuestQuestion.tsx', /Bringing any guests/],
+    [/artists and sets you actually saw/, 'components/ArtistsSeen.tsx', /the rows are sets, not artists/],
+    [/tab for it appears in the navigation[\s\S]*schedule[\s\S]*checklist[\s\S]*how to get there/, 'components/companion/ConcertDay.tsx', /Schedule[\s\S]*Getting there[\s\S]*Checklist/],
+    [/Notifications, in your account menu, keeps a history of the badges you earn/, 'components/AccountMenu.tsx', /Notifications/],
+    [/badges you earn/, 'lib/notifications/categories.ts', /id: 'achievements'[\s\S]*status: 'active'/],
+    [/which sets you saw/, 'lib/notifications/categories.ts', /say which sets you saw/],
+    [/display name and username are required/, 'app/auth/setup-profile/ProfileForm.tsx', /username/],
+    [/how many you’ve been to together/, 'components/MemberProfileView.tsx', /together/],
+    [/Settings, in your account menu/, 'components/AccountMenu.tsx', /href="\/profile\/settings"/],
+    [/pronouns in your own words/, 'components/PronounsField.tsx', /Optional\./],
+    [/first name can appear on show artwork and Discord reminders/, 'components/AttendanceNameSettings.tsx', /show artwork that members share and in Discord reminders/],
+    [/hidden until you reveal them/, 'components/ExpenseVisibilitySettings.tsx', /hidden by default/],
+    [/which kinds of update appear in your Notification Center/, 'components/notifications/NotificationSettings.tsx', /In the app/],
+    [/Replay the tour/, 'components/introduction/ReplayIntroduction.tsx', /Replay the tour/],
     [/tours and festivals/, 'lib/series.ts', /tour: 'Tour', festival: 'Festival'/],
     [/every artist it credits/, chainRel('20261208120000_release_credits.sql'), /artist_releases/],
-    [/My Shows[\s\S]*Merch[\s\S]*Badges/, 'components/ProfileTabs.tsx', /'My Shows'[\s\S]*'Merch'[\s\S]*'Badges'[\s\S]*'Recap'/],
+    [/My Shows[\s\S]*Merch[\s\S]*Badges[\s\S]*Recap/, 'components/ProfileTabs.tsx', /'My Shows'[\s\S]*'Merch'[\s\S]*'Badges'[\s\S]*'Recap'/],
     [/hidden until you choose to reveal it/, 'app/profile/page.tsx', /Spending is concealed by default/],
     [/All time/, 'components/recap/RecapAllTime.tsx', /All time/],
-    [/Download artwork/, 'components/recap/RecapArtworkDialog.tsx', /download\(/],
+    [/download artwork/, 'components/recap/RecapArtworkDialog.tsx', /download\(/],
   ]) {
     assert.match(copy, said, `the copy says ${said}`)
     assert.match(source(path), implemented, `${said} is implemented (${path})`)

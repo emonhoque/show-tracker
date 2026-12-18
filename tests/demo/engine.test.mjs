@@ -117,6 +117,46 @@ test('row level security still applies: a member cannot change someone else, and
   assert.equal(still.length, 1)
 })
 
+// V2.1 Task 8: optional pronouns work in Demo Mode like any other profile field: the visitor's change lives in their own journal, the
+// same filters the profile route sends (compare with what was read) are understood, and the database's own rules still refuse bad values.
+test('pronouns in Demo Mode: a visitor adds, edits and clears their own in their journal; the rules and row level security still apply', async () => {
+  const pronounsOf = async (engine, journal, user = JORDAN) => {
+    const { response } = await rest(engine, { path: `profiles?select=pronouns&id=eq.${user}`, as: user, journal })
+    assert.equal(response.status, 200)
+    return (await response.json())[0].pronouns
+  }
+  // The fictional members include a few with pronouns; both visitor accounts start with none, so a visitor can try adding.
+  assert.equal(await pronounsOf(instanceA, emptyJournal()), null)
+  assert.equal(await pronounsOf(instanceA, emptyJournal(), AVERY), null)
+  const seeded = await (await rest(instanceA, { path: 'profiles?select=username,pronouns&pronouns=not.is.null&order=username', as: JORDAN })).response.json()
+  assert.deepEqual(seeded.map((row) => `${row.username}:${row.pronouns}`), ['lena:they/them', 'maya:she/they', 'priya:she/her', 'theo:he/him'])
+
+  const patch = (journal, filter, pronouns, as = JORDAN, id = JORDAN) => rest(instanceA, {
+    method: 'PATCH', path: `profiles?id=eq.${id}${filter}`, body: { pronouns }, as, journal, prefer: 'return=representation',
+  })
+  const added = await patch(emptyJournal(), '&pronouns=is.null', 'They/Them ✦')
+  assert.equal(added.response.status, 200)
+  assert.equal(added.changed, true)
+  assert.equal(await pronounsOf(instanceB, added.journal), 'They/Them ✦', 'the other instance replays the journal')
+  assert.equal(await pronounsOf(instanceB, emptyJournal()), null, 'the baseline, and every other visitor, is untouched')
+
+  const stale = await patch(added.journal, '&pronouns=is.null', 'she/her')
+  assert.deepEqual(await stale.response.json(), [], 'a change compared with what was read does not apply to a value that has since changed')
+  const edited = await patch(added.journal, '&pronouns=eq.They/Them ✦', 'they/them/theirs')
+  assert.equal(await pronounsOf(instanceB, edited.journal), 'they/them/theirs')
+  const cleared = await patch(edited.journal, '&pronouns=eq.they/them/theirs', null)
+  assert.equal(await pronounsOf(instanceB, cleared.journal), null)
+
+  for (const bad of ['x'.repeat(51), 'he\nhim', ' he/him', '']) {
+    const refused = await patch(emptyJournal(), '', bad)
+    assert.ok(refused.response.status >= 400, JSON.stringify(bad))
+    assert.equal(refused.changed, false)
+  }
+  const other = await patch(emptyJournal(), '', 'hijacked', JORDAN, AVERY)
+  assert.deepEqual(await other.response.json(), [])
+  assert.deepEqual(other.journal.e.filter((entry) => entry.t === 'public.profiles'), [])
+})
+
 test('signed-out requests get nothing private and cannot write', async () => {
   const profiles = await rest(instanceA, { path: 'profiles?select=id' })
   if (profiles.response.status === 200) assert.deepEqual(await profiles.response.json(), [])

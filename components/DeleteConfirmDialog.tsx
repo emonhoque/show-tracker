@@ -15,14 +15,14 @@ export function DeleteConfirmDialog({ open, onOpenChange, showTitle, onConfirm, 
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Delete show?"
+      title="Move show to the recycling bin?"
       description={
         <>
-          <strong>&ldquo;{showTitle}&rdquo;</strong> and all of its RSVPs will be deleted. This cannot be undone.
+          <strong>&ldquo;{showTitle}&rdquo;</strong> is hidden from every member right away. Its RSVPs, attendance, tickets and expenses are kept, and you can restore it from the recycling bin.
         </>
       }
-      confirmLabel="Delete show"
-      loadingLabel="Deleting…"
+      confirmLabel="Move to recycling bin"
+      loadingLabel="Moving…"
       loading={loading}
       onConfirm={onConfirm}
     />

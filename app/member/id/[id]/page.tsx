@@ -26,7 +26,7 @@ export default async function MemberById({ params }: { params: Promise<{ id: str
   if (!profile) notFound()
   if (profile.username) redirect(`/member/${profile.username}`)
 
-  const result = await readMemberProfile(supabase, parsed.data)
+  const result = await readMemberProfile(supabase, parsed.data, new Date(), user.id)
   if (result.status === 'missing') notFound()
   if (result.status === 'error') throw new Error('Could not load this member')
   const displayName = result.data.profile.displayName.trim()

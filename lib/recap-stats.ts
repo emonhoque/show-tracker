@@ -33,6 +33,7 @@ import { hasShowStarted, isAttended } from '@/lib/attendance'
 import { showDay, showMonth, showWeekday, showYear } from '@/lib/show-calendar'
 import { venueAttendanceKey, isTrustedArtworkUrl, type LineupPosition } from '@/lib/entities'
 import { artistsAtShow, attendeeKey, entriesSeen, type Overrides } from '@/lib/artist-attendance'
+import { attendanceCounts, type SetFigures } from '@/lib/performances'
 import { compareArtistAttendance, compareVenueAttendance } from '@/lib/attendance-order'
 import { DEFINITIONS, TRACKS } from '@/lib/achievements/catalogue'
 export { attendeeKey } from '@/lib/artist-attendance'
@@ -57,9 +58,18 @@ export interface RecapShowRow {
   show_artists?: unknown
   /** The show's flyer. Only the member's own attended shows' trusted addresses are returned, for Recap artwork. */
   poster_url?: string | null
+  /** The show belongs to a Festival group, so it is a festival day (V2.1 Task 6). */
+  festival?: boolean
+  /** The group's type as read; the route turns it into `festival` and never returns it. */
+  series?: { type: string | null } | Array<{ type: string | null }> | null
   rsvps?: RecapRsvpRow[] | null
 }
-export interface RecapLineupRow { id?: string; show_id: string; slot: number; billed_name: string; billing: string | null; artist_id: string | null }
+export interface RecapLineupRow {
+  id?: string; show_id: string; slot: number; billed_name: string; billing: string | null; artist_id: string | null
+  /** A specialty set label and a back-to-back group (V2.1 Task 6); absent for a regular, solo set. */
+  set_tag?: string | null
+  b2b_group?: number | null
+}
 export interface RecapArtistRow { id: string; artist_name: string; disambiguation: string | null; image_url: string | null }
 export interface RecapVenueRow { id: string; name: string; city: string; image_url: string | null }
 export interface RecapMemberRow { display_name: string; username?: string | null; avatar_url?: string | null }
@@ -168,6 +178,8 @@ export interface PersonalFigures {
   artistDiversity: number
   artists: ArtistSummary
   venues: VenueSummary
+  /** Sets seen, back-to-back and specialty sets, repeated sets and festival days (the shared engine, lib/performances.ts). Shows are unchanged. */
+  sets: SetFigures
 }
 
 export interface CommunityFigures {
@@ -664,6 +676,8 @@ function figures(input: Omit<RecapInput, 'year'>) {
     artistDiversity: mine.length > 0 ? myArtists.unique.total / mine.length : 0,
     artists: myArtists,
     venues: venueSummary(myTally.venueCounts, venues, myTally.showsWithoutVenue),
+    sets: (({ sets, b2bSets, specialtySets, repeatSets, festivalDays }) => ({ sets, b2bSets, specialtySets, repeatSets, festivalDays }))(
+      attendanceCounts(mine.map((show) => ({ id: show.id, festival: show.festival, lineup: lineupByShow.get(show.id) ?? [], selected: input.overrides?.get(show.id)?.get(viewerId) })))),
   }
   const community: CommunityFigures = {
     showsHeld: shows.length,

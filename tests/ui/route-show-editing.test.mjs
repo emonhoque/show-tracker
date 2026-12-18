@@ -363,12 +363,12 @@ test('Lineup rows: the full name, billing and Remove are on the row; identity an
       assert.equal(row.querySelectorAll('[role="radiogroup"] input').length, 3, 'segmented billing control')
     }
     await openMenu('Linked Headliner')
-    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Edit name', 'Change artist profile', 'Disconnect artist profile', 'Move up', 'Move down'])
-    assert.ok(items()[3].hasAttribute('data-disabled'), 'the first entry cannot move up')
+    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Edit name', 'Change linked artist', 'Unlink artist', 'Set details', 'Move up', 'Move down'])
+    assert.ok(items()[4].hasAttribute('data-disabled'), 'the first entry cannot move up')
     await send(view.window.document, new view.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await openMenu('Unmatched Local')
-    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Edit name', 'Choose artist profile', 'Move up', 'Move down'])
-    assert.ok(items()[3].hasAttribute('data-disabled'), 'the last entry cannot move down')
+    assert.deepEqual(items().map((item) => item.textContent.trim()), ['Edit name', 'Link to an artist', 'Set details', 'Move up', 'Move down'])
+    assert.ok(items()[4].hasAttribute('data-disabled'), 'the last entry cannot move down')
   })
 })
 
@@ -378,7 +378,7 @@ test('Lineup menu: moving, disconnecting and renaming keep the entry ids; a chan
     assert.deepEqual(state.list.map((entry) => entry.entry_id), [lineupId(5), lineupId(4), lineupId(6)])
     assert.equal(view.window.document.activeElement.getAttribute('aria-label'), 'More options for Linked Headliner', 'focus follows the entry')
 
-    await choose('Linked Headliner', 'Disconnect artist profile')
+    await choose('Linked Headliner', 'Unlink artist')
     assert.deepEqual([state.list[1].artist_id, state.list[1].entry_id, state.list[1].artist], [null, lineupId(4), 'Linked Headliner'])
     assert.ok(!/same act as/.test(view.text()), 'disconnecting alone does not ask')
 
@@ -400,9 +400,9 @@ test('Lineup menu: moving, disconnecting and renaming keep the entry ids; a chan
 test('Lineup menu: choosing another artist profile keeps the entry and asks whether it is the same act', async (t) => {
   const identity = { id: lineupId(2), artist_name: 'Replacement Act', disambiguation: null, spotify_id: null, spotify_url: null, image_url: null, is_active: true }
   await lineupEditor(t, { '/api/artists/identities': () => json({ artists: [identity] }) }, async ({ view, state, choose, named, press }) => {
-    await choose('Linked Headliner', 'Change artist profile')
+    await choose('Linked Headliner', 'Change linked artist')
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)) })
-    assert.match(view.text(), /Choose the artist profile for “Linked Headliner”/)
+    assert.match(view.text(), /Link “Linked Headliner” to an artist/)
     await press(named('Use Replacement Act'))
     assert.deepEqual([state.list[0].artist_id, state.list[0].entry_id, state.list[0].artist], [identity.id, lineupId(4), 'Linked Headliner'])
     assert.match(view.text(), /same act as “Linked Headliner”/)

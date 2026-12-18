@@ -1,0 +1,150 @@
+import { fromZonedTime } from 'date-fns-tz'
+import { SHOW_TIME_ZONE, showDay } from '@/lib/show-calendar'
+
+/*
+ * The event companion lifecycle (FT-0171, DEC-624): when Concert Day Mode or Festival Mode opens and closes for a show.
+ * It is computed from what is stored (the show's start instant and its published timetable), never stored itself, and it
+ * changes nothing else: a show is still "past" the moment its start instant passes (DEC-117, lib/attendance.ts), and
+ * attendance is still the member's RSVP. Every rule reads the show time zone (America/New_York, lib/show-calendar.ts).
+ *
+ *   opens   06:00 on the show's calendar day; for an early-morning start (before 08:00) 12 hours before the start instead
+ *   ends    the last published end (a set or other entry; a start without an end counts one hour), else start + 6 hours
+ *   closes  the end plus a 2-hour grace, so a show past midnight keeps its companion until it is over
+ *
+ * A festival is open from its first day's opening to its last day's closing, overnight gaps included, so the plan for the
+ * next day stays one tap away.
+ */
+
+export const COMPANION_OPENING_HOUR = 6
+export const COMPANION_MIN_LEAD_HOURS = 12
+/** A start this close to (or before) the day's opening is an early-morning start, opened the evening before. */
+const EARLY_START_HOURS = 2
+export const DEFAULT_SHOW_HOURS = 6
+export const COMPANION_GRACE_HOURS = 2
+
+const HOUR = 3_600_000
+const LATEST_END_HOURS = 36 + 24
+
+export interface TimedEntry {
+  kind: 'doors' | 'set' | 'other'
+  starts_at: string
+  ends_at?: string | null
+}
+
+export interface CompanionWindow {
+  opensAt: string
+  closesAt: string
+}
+
+const time = (value: string) => new Date(value).getTime()
+
+/** When the published timetable says the show is over, or null when it publishes nothing after the doors. */
+export function scheduledEnd(entries: readonly TimedEntry[]): number | null {
+  let end: number | null = null
+  for (const entry of entries) {
+    if (entry.kind === 'doors') continue
+    const candidate = entry.ends_at ? time(entry.ends_at) : time(entry.starts_at) + HOUR
+    if (Number.isFinite(candidate) && (end === null || candidate > end)) end = candidate
+  }
+  return end
+}
+
+/** The companion window of one show. */
+export function showWindow(start: string, entries: readonly TimedEntry[] = []): CompanionWindow {
+  const startAt = time(start)
+  const dayOpening = fromZonedTime(`${showDay(start)}T${String(COMPANION_OPENING_HOUR).padStart(2, '0')}:00:00`, SHOW_TIME_ZONE).getTime()
+  const opens = dayOpening <= startAt - EARLY_START_HOURS * HOUR ? dayOpening : startAt - COMPANION_MIN_LEAD_HOURS * HOUR
+  const published = scheduledEnd(entries)
+  // A timetable that ends before the start (a data slip) never closes the companion before the show begins, and one left
+  // behind when the show was moved to a later or earlier date never keeps it open for days: the database accepts entries
+  // up to 36 hours after the start, each up to 24 hours long.
+  const end = Math.min(Math.max(published ?? startAt + DEFAULT_SHOW_HOURS * HOUR, startAt + HOUR), startAt + LATEST_END_HOURS * HOUR)
+  return { opensAt: new Date(opens).toISOString(), closesAt: new Date(end + COMPANION_GRACE_HOURS * HOUR).toISOString() }
+}
+
+/** The window spanning several days (a festival): first opening to last closing. Null for no days. */
+export function combinedWindow(windows: readonly CompanionWindow[]): CompanionWindow | null {
+  if (windows.length === 0) return null
+  let opens = Infinity
+  let closes = -Infinity
+  for (const window of windows) {
+    opens = Math.min(opens, time(window.opensAt))
+    closes = Math.max(closes, time(window.closesAt))
+  }
+  return { opensAt: new Date(opens).toISOString(), closesAt: new Date(closes).toISOString() }
+}
+
+export function isWindowOpen(window: CompanionWindow, now: Date = new Date()): boolean {
+  const at = now.getTime()
+  return time(window.opensAt) <= at && at < time(window.closesAt)
+}
+
+/**
+ * Where a show stands for its companion:
+ *   upcoming  before the window opens
+ *   today     the window is open and the show has not started (doors may be open)
+ *   live      the show has started and the window is still open
+ *   ended     the window has closed
+ */
+export type CompanionPhase = 'upcoming' | 'today' | 'live' | 'ended'
+
+export function companionPhase(start: string, window: CompanionWindow, now: Date = new Date()): CompanionPhase {
+  const at = now.getTime()
+  if (at < time(window.opensAt)) return 'upcoming'
+  if (at >= time(window.closesAt)) return 'ended'
+  return at < time(start) ? 'today' : 'live'
+}
+
+/**
+ * The start instants the shell reads: every show whose companion is open now or opens within the next 24 hours, so the
+ * browser can open the tab on time without asking again.
+ */
+export function candidateStartRange(now: Date = new Date()): { from: string; to: string } {
+  // A window opens at most 18 hours before the start (06:00 for a start just before midnight; an early-morning start opens
+  // 12 hours before) and closes at most 36 + 24 + 2
+  // hours after it (the database accepts entries up to 36 hours after the start, each up to 24 hours long).
+  return {
+    from: new Date(now.getTime() - 62 * HOUR).toISOString(),
+    to: new Date(now.getTime() + (18 + 24) * HOUR).toISOString(),
+  }
+}
+
+// ---- Festival editions -----------------------------------------------------------------------------------------------
+
+/**
+ * A festival group holds every year's days (MAINT-10): this year's Saturday and Sunday and last year's. An edition is a run
+ * of days with at most EDITION_GAP_DAYS calendar days between one day and the next, so Festival Mode, its window, its
+ * ticket line and its checklist are about one edition, never about the group's whole history. (A festival over two
+ * weekends a week apart is two editions; DEC-624.)
+ */
+export const EDITION_GAP_DAYS = 3
+/**
+ * How far from now the navigation looks for a member's Going day of a festival: Going on any day of the current edition
+ * qualifies the whole edition (DEC-624), so a Going day later in a long edition must still be found. An edition longer than
+ * two weeks either side of now is not expected; its farther days alone would not open the tab.
+ */
+export const FESTIVAL_REACH_DAYS = 14
+
+const dayNumber = (instant: string) => Date.parse(`${showDay(instant)}T00:00:00Z`) / 86_400_000
+
+/** The editions of a festival, each in time order, the editions in time order. */
+export function festivalEditions<T extends { date_time: string }>(days: readonly T[]): T[][] {
+  const sorted = [...days].sort((a, b) => time(a.date_time) - time(b.date_time))
+  const editions: T[][] = []
+  for (const day of sorted) {
+    const current = editions.at(-1)
+    if (current && dayNumber(day.date_time) - dayNumber(current[current.length - 1].date_time) <= EDITION_GAP_DAYS) current.push(day)
+    else editions.push([day])
+  }
+  return editions
+}
+
+/**
+ * The edition a festival's companion is about now: the first whose last day could still have its companion open (its
+ * start is less than 60 hours ago), else the most recent one. Empty for a festival without days.
+ */
+export function currentEdition<T extends { date_time: string }>(days: readonly T[], now: Date = new Date()): T[] {
+  const editions = festivalEditions(days)
+  return editions.find((edition) => time(edition[edition.length - 1].date_time) + LATEST_END_HOURS * HOUR > now.getTime()) ?? editions.at(-1) ?? []
+}
+

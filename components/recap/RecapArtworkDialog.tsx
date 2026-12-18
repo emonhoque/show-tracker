@@ -3,7 +3,7 @@
 // The Recap artwork export (MAINT-08.4, MAINT-14, B-119): choose a style and a size, see the finished picture, save
 // it. An annual Recap is drawn in its year's own colours, All time in the member's selected theme palette; light and
 // dark never change either. Nothing is remembered: every choice starts
-// again when the dialog closes. The PNG is made for the preview, so Download and Share act on a file that already
+// again when the dialog closes (the poster choice of Poster Wall and the optional own rank included). The PNG is made for the preview, so Download and Share act on a file that already
 // exists, directly from the member's tap, and only on the choice now shown.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
@@ -13,13 +13,15 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/form'
 import { SegmentedControl } from '@/components/ui/segmented-control'
+import { PosterPicker } from '@/components/recap/PosterPicker'
 import { defaultThemeId } from '@/lib/theme-registry'
 import { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, type ArtworkFormatId } from '@/lib/artwork/formats'
 import type { loadFlyer } from '@/lib/artwork/create'
 import { recapColorsFor, recapPaletteKey } from '@/lib/artwork/recap/colors'
+import { chosenPool, type PosterSelection } from '@/lib/artwork/recap/selection'
 import { createRecapImage, drawRecapThumbnail, EMPTY_ASSETS, loadRecapAssets, type LoadedAssets } from '@/lib/artwork/recap/create'
-import { firstName, recapArtworkInput } from '@/lib/artwork/recap/input'
-import { periodLine } from '@/lib/artwork/recap/kit'
+import { firstName, ownRank, recapArtworkInput } from '@/lib/artwork/recap/input'
+import { periodLine, rankLine } from '@/lib/artwork/recap/kit'
 import { recapFileName, recapStyles, unavailable, type RecapStyleId } from '@/lib/artwork/recap/render'
 import { canShareImageFile, download, isPhone, shareOrDownload } from '@/lib/artwork/share'
 import type { AnyRecap } from '@/lib/recap-stats'
@@ -51,21 +53,30 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   // A phone whose share sheet takes files gets Share alone: the sheet offers Save Image (FC-048, QA-010).
   const [shareable] = useState(canShareImageFile)
   const [includeName, setIncludeName] = useState(true)
-  const input = useMemo(() => recapArtworkInput(recap, { displayName, includeName, now })!, [recap, displayName, includeName, now])
+  // FT-0313: the member's own rank, off until they turn it on, and offered only when there is a rank to print.
+  const [includeRank, setIncludeRank] = useState(false)
+  const rankOffer = ownRank(recap.personal)
+  const input = useMemo(() => recapArtworkInput(recap, { displayName, includeName, includeRank, now })!, [recap, displayName, includeName, includeRank, now])
   // The same colours feed the preview, the thumbnails and so the saved or shared file (which is the preview's PNG).
   const colors = recapColorsFor(input.year, themeId)
   const styles = useMemo(() => recapStyles(input.year), [input.year])
   const [sources] = useState(() => input.flyers)
   const [picked, setPicked] = useState<RecapStyleId>(sources.length ? 'wall' : 'numbers')
   const [format, setFormat] = useState<ArtworkFormatId>(DEFAULT_ARTWORK_FORMAT)
-  const [assets, setAssets] = useState<LoadedAssets | null>(sources.length ? null : EMPTY_ASSETS)
+  const [loaded, setLoaded] = useState<LoadedAssets | null>(sources.length ? null : EMPTY_ASSETS)
+  // FT-0210: null is the automatic wall; otherwise the member's priority list over the loaded flyers.
+  const [selection, setSelection] = useState<PosterSelection | null>(null)
+  const assets = useMemo<LoadedAssets | null>(
+    () => (loaded && selection ? { ...loaded, flyers: chosenPool(loaded.flyers, selection), chosen: selection.all ? 'all' : true } : loaded),
+    [loaded, selection],
+  )
 
   useEffect(() => {
     if (!sources.length) return
     let live = true
     loadRecapAssets(sources, { cancelled: () => !live, load })
       .catch(() => ({ ...EMPTY_ASSETS, failed: sources.length }))
-      .then((next) => { if (live) setAssets(next) })
+      .then((next) => { if (live) setLoaded(next) })
     return () => { live = false }
   }, [sources, load])
 
@@ -73,7 +84,7 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   const reason = (style: RecapStyleId) => unavailable(style, input, assets ? assets.flyers.length : sources.length)
   const style = reason(picked) ? 'numbers' : picked
   const waiting = style === 'wall' && !assets
-  const key = `${style}|${format}|${includeName}|${recapPaletteKey(input.year, themeId)}`
+  const key = `${style}|${format}|${includeName}|${includeRank}|${recapPaletteKey(input.year, themeId)}${style === 'wall' && selection ? `|${selection.order.join('.')}-${selection.left.join('.')}` : ''}`
   const size = ARTWORK_FORMATS.find((candidate) => candidate.id === format)!
   const label = styles.find((candidate) => candidate.id === style)!.label
   const fileName = recapFileName(input.year, style, format)
@@ -213,6 +224,9 @@ function ArtworkExport({ recap, displayName, load }: Props) {
                 {size.width} × {size.height}{format === 'story' ? ' · text stays clear of the story controls' : ''}
               </p>
             </fieldset>
+            {style === 'wall' && loaded && (
+              <PosterPicker pool={loaded.flyers} selection={selection} format={format} allTime={allTime} onChange={setSelection} />
+            )}
             {/* A label, so the whole row works the switch. */}
             <label className="recap-export-switch">
               <span>
@@ -224,7 +238,21 @@ function ArtworkExport({ recap, displayName, load }: Props) {
               <Switch checked={includeName && Boolean(first)} onCheckedChange={setIncludeName} disabled={!first}
                 aria-labelledby="recap-export-name-label" aria-describedby="recap-export-name-note" />
             </label>
-            <p className="recap-export-hint">Attendance, artists and venues only. Never spending, tickets, badges, rank or other members.</p>
+            {rankOffer && (
+              <label className="recap-export-switch">
+                <span>
+                  <span id="recap-export-rank-label">Include my community rank</span>
+                  <span id="recap-export-rank-note" className="recap-export-hint">
+                    {rankLine({ ...input, rank: { position: rankOffer.position, total: rankOffer.total, tied: rankOffer.tied } })}. Only your own place, no one else.
+                  </span>
+                </span>
+                <Switch checked={includeRank} onCheckedChange={setIncludeRank}
+                  aria-labelledby="recap-export-rank-label" aria-describedby="recap-export-rank-note" />
+              </label>
+            )}
+            <p className="recap-export-hint">
+              Attendance, artists and venues only{includeRank ? ', and your own community rank' : ''}. Never spending, tickets, badges{includeRank ? '' : ', rank'} or other members.
+            </p>
           </div>
           <div className="recap-export-foot">
             <p role="status" className="recap-export-status" data-warning={warning && note?.key !== key ? '' : undefined}>{status}</p>

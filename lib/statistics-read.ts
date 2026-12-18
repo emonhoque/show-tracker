@@ -46,13 +46,13 @@ export async function readAll<T>(page: (from: number, to: number) => PromiseLike
   return rows
 }
 
-export interface StatisticsLineupRow extends ArtistEntry { id: string; show_id: string; slot: number; billing: string | null; added_revision: number }
+export interface StatisticsLineupRow extends ArtistEntry { id: string; show_id: string; slot: number; billing: string | null; added_revision: number; set_tag: string | null; b2b_group: number | null }
 
 export async function readLineups(db: SupabaseClient, showIds: readonly string[]): Promise<StatisticsLineupRow[]> {
   const rows: StatisticsLineupRow[] = []
   for (const ids of idChunks([...new Set(showIds)])) {
     rows.push(...await readAll<StatisticsLineupRow>((from, to) => db.from('show_lineup')
-      .select('id, show_id, slot, billed_name, billing, artist_id, added_revision', { count: 'exact' }).in('show_id', ids)
+      .select('id, show_id, slot, billed_name, billing, artist_id, added_revision, set_tag, b2b_group', { count: 'exact' }).in('show_id', ids)
       .order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`))
   }
   return rows

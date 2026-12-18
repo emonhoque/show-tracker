@@ -14,6 +14,8 @@ import { EntityActions } from '@/components/detail/EntityActions'
 import { EntityArt, EntityHeader } from '@/components/detail/EntityHeader'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { ArtistAppleMusicDialog } from '@/components/ArtistAppleMusicDialog'
+import { ArtistSoundCloudDialog } from '@/components/ArtistSoundCloudDialog'
+import { SoundCloudIcon } from '@/components/SoundCloudIcon'
 import { ArtistSpotifyDialog } from '@/components/ArtistSpotifyDialog'
 import { ArtistEditDialog } from '@/components/EntityDialogs'
 import {
@@ -26,6 +28,7 @@ import { SpotifyIcon } from '@/components/SpotifyIcon'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
+import { isSoundCloudProfileUrl } from '@/lib/soundcloud'
 import { artistShowBilling, isSpotifyArtistUrl, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
 import type { Release } from '@/lib/types'
 
@@ -47,6 +50,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const [editing, setEditing] = useState(false)
   const [spotifyOpen, setSpotifyOpen] = useState(false)
   const [appleOpen, setAppleOpen] = useState(false)
+  const [soundcloudOpen, setSoundcloudOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
@@ -93,7 +97,7 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           actions={(
             <EntityActions
               label="Artist actions"
-              primary={(isSpotifyArtistUrl(artist.spotify_url) || isAppleMusicArtistUrl(artist.apple_music_url)) && (
+              primary={(isSpotifyArtistUrl(artist.spotify_url) || isAppleMusicArtistUrl(artist.apple_music_url) || isSoundCloudProfileUrl(artist.soundcloud_url)) && (
                 <>
                   {isSpotifyArtistUrl(artist.spotify_url) && (
                     <ActionButton asChild className="platform-action" data-platform="spotify">
@@ -106,6 +110,13 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                     <ActionButton asChild className="platform-action" data-platform="apple-music">
                       <a href={artist.apple_music_url} target="_blank" rel="noopener noreferrer" aria-label="Open in Apple Music" title="Open this artist on Apple Music">
                         <AppleMusicIcon /><span className="platform-action-label">Apple Music</span>
+                      </a>
+                    </ActionButton>
+                  )}
+                  {isSoundCloudProfileUrl(artist.soundcloud_url) && (
+                    <ActionButton asChild className="platform-action" data-platform="soundcloud">
+                      <a href={artist.soundcloud_url} target="_blank" rel="noopener noreferrer" aria-label="Open in SoundCloud" title="Open this artist on SoundCloud">
+                        <SoundCloudIcon /><span className="platform-action-label">SoundCloud</span>
                       </a>
                     </ActionButton>
                   )}
@@ -124,6 +135,11 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
                   onSelect: () => setAppleOpen(true),
                 },
                 profile?.is_admin && {
+                  label: artist.soundcloud_url ? 'SoundCloud profile…' : 'Add SoundCloud profile…',
+                  icon: <SoundCloudIcon />,
+                  onSelect: () => setSoundcloudOpen(true),
+                },
+                profile?.is_admin && {
                   label: 'Delete artist',
                   icon: <Trash2 aria-hidden="true" />,
                   danger: true,
@@ -139,7 +155,6 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
           shows={shows}
           isAdmin={profile?.is_admin ?? false}
           patchShow={page.patchShow}
-          refreshAttendance={page.refreshAttendance}
           onChanged={page.reload}
           emptyText="No shows list this artist yet."
           billingFor={(show) => artistShowBilling(show, artist.id)}
@@ -166,6 +181,13 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
         )}
         {profile?.is_admin && (
           <ArtistAppleMusicDialog open={appleOpen} onOpenChange={setAppleOpen} artist={artist}
+            onDone={(updated, message) => {
+              page.setData((data) => ({ ...data, artist: updated }))
+              showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })
+            }} />
+        )}
+        {profile?.is_admin && (
+          <ArtistSoundCloudDialog open={soundcloudOpen} onOpenChange={setSoundcloudOpen} artist={artist}
             onDone={(updated, message) => {
               page.setData((data) => ({ ...data, artist: updated }))
               showToast({ title: 'Artist updated', description: message, type: 'success', duration: 6000 })

@@ -300,8 +300,9 @@ test('attendance: own past Going shows; unique artists are case-insensitive; yea
   assert.ok(has(call, 'lt', 'date_time', NOW.toISOString()), 'only shows already past')
   assert.equal(stats.year, 2026)
   // 2026-01-01T03:00Z is still Dec 31, 2025 in Boston, so it is not this year.
-  assert.deepEqual(stats.thisYear, { pastShows: 1, uniqueArtists: 2 })
-  assert.deepEqual(stats.allTime, { pastShows: 3, uniqueArtists: 2 })
+  // V2.1 Task 6: the set figures come with the show and artist figures; this fixture has no back-to-back, labelled or festival sets.
+  assert.deepEqual(stats.thisYear, { pastShows: 1, uniqueArtists: 2, sets: 2, b2bSets: 0, specialtySets: 0, repeatSets: 0, festivalDays: 0 })
+  assert.deepEqual(stats.allTime, { pastShows: 3, uniqueArtists: 2, sets: 3, b2bSets: 0, specialtySets: 0, repeatSets: 0, festivalDays: 0 })
 })
 
 test('attendance and badges refuse to truncate silently', async () => {

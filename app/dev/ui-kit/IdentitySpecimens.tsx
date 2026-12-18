@@ -134,6 +134,10 @@ export function IdentitySpecimens() {
         <Card><CardContent><ShowLineup artists={kitLineup} /></CardContent></Card>
       </Specimen>
 
+      <Specimen label="Festival lineup (one entry per artist across days, days after the name, unlinked act marked)" className="max-w-md">
+        <Card><CardContent><ShowLineup artists={kitLineup} note={(artist) => artist.artist_id ? 'Fri 10, Sat 11' : 'Sat 11 · not linked'} /></CardContent></Card>
+      </Specimen>
+
       <Specimen label="Artists Seen (action row of a past show marked Went; opens the sheet)" className="max-w-md">
         <Card><CardContent><ArtistsSeen showId="kit-show" needsReview request={kitAttendance} /></CardContent></Card>
       </Specimen>

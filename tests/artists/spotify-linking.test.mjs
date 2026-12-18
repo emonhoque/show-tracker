@@ -165,10 +165,10 @@ test('link: the library never names is_active, the name or the id in a write, an
   assert.match(source, /Record<string, string> = \{ spotify_id: targetId, spotify_url: spotifyArtistUrl\(targetId\)/)
 })
 
-// ---- The route (administrators only) -------------------------------------------------------------------------------
+// ---- The route (any signed-in member since MIG-081) --------------------------------------------------------------------
 
-test('route: only an administrator reaches the link route, on the server; every refusal is private and reads nothing', async () => {
-  for (const [who, code] of [['anonymous', 401], ['member', 403]]) {
+test('route: only a signed-in member reaches the link route, on the server; every refusal is private and reads nothing', async () => {
+  for (const [who, code] of [['anonymous', 401]]) {
     reset(who)
     rows().artists.push(artistRow())
     const response = await linkRoute.POST(post(`/api/artists/${A1}/spotify`, { spotify_id: SP1, expected_spotify_id: null, expected_image_url: null }), params(A1))
@@ -177,10 +177,39 @@ test('route: only an administrator reaches the link route, on the server; every 
     assert.deepEqual(globalThis.m18.calls, [], `${who} touches no data`)
     assert.equal(globalThis.m18.spotify.calls, 0, `${who} spends no Spotify quota`)
   }
-  assert.deepEqual(Object.keys(linkRoute).filter((name) => /^(GET|PUT|PATCH|DELETE)$/.test(name)), [], 'POST only')
+  assert.deepEqual(Object.keys(linkRoute).filter((name) => /^(PUT|PATCH|DELETE)$/.test(name)), [], 'GET and POST only')
 })
 
-test('route: an administrator links an artist; bad input is refused before any read', async () => {
+test('route: a member links an artist, and a profile another artist holds is refused by name', async () => {
+  reset('member')
+  rows().artists.push(artistRow(), artistRow({ id: A2, artist_name: 'COSTA', spotify_id: SP2 }))
+  globalThis.m18.spotify.artist = spotifyArtist(SP1)
+  let response = await linkRoute.POST(post(`/api/artists/${A1}/spotify`, { spotify_id: SP1, expected_spotify_id: null, expected_image_url: null }), params(A1))
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).artist.spotify_id, SP1)
+  response = await linkRoute.POST(post(`/api/artists/${A1}/spotify`, { spotify_id: SP2, expected_spotify_id: SP1, expected_image_url: SPOTIFY_IMG }), params(A1))
+  assert.equal(response.status, 409)
+  assert.deepEqual((await response.json()).holder, { id: A2, artist_name: 'COSTA' })
+  assert.equal(rows().artists.find((row) => row.id === A1).spotify_id, SP1, 'nothing changed')
+})
+
+test('profile: the linked Spotify profile and its name are read for a member; an unlinked artist and an unreachable Spotify are told apart', async () => {
+  reset('member')
+  rows().artists.push(artistRow(), artistRow({ id: A2, artist_name: 'COSTA', spotify_id: SP2, spotify_url: `https://open.spotify.com/artist/${SP2}` }))
+  globalThis.m18.spotify.artist = spotifyArtist(SP2, { name: 'Costa Rica' })
+  let response = await linkRoute.GET(new NextRequest(`http://localhost/api/artists/${A1}/spotify`), params(A1))
+  assert.deepEqual(await response.json(), { linked: false })
+  response = await linkRoute.GET(new NextRequest(`http://localhost/api/artists/${A2}/spotify`), params(A2))
+  assert.equal(response.headers.get('cache-control'), 'private, no-store')
+  assert.deepEqual(await response.json(), { linked: true, spotify_id: SP2, spotify_url: `https://open.spotify.com/artist/${SP2}`, spotify_name: 'Costa Rica' })
+  globalThis.m18.spotify.error = Object.assign(new Error('down'), { status: 502 })
+  assert.equal((await (await linkRoute.GET(new NextRequest(`http://localhost/api/artists/${A2}/spotify`), params(A2))).json()).spotify_name, null)
+  reset('anonymous')
+  assert.equal((await linkRoute.GET(new NextRequest(`http://localhost/api/artists/${A2}/spotify`), params(A2))).status, 401)
+  assert.equal((await linkRoute.GET(new NextRequest('http://localhost/api/artists/not-a-uuid/spotify'), params('not-a-uuid'))).status, 401)
+})
+
+test('route: a signed-in member links an artist; bad input is refused before any read', async () => {
   reset()
   rows().artists.push(artistRow())
   globalThis.m18.spotify.artist = spotifyArtist(SP1)

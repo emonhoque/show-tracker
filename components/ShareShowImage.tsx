@@ -4,14 +4,19 @@
 // shared (FC-048, QA-002): choose a size, see the exact PNG (the whole flyer is drawn contained, never cropped), then
 // Share or Download that same file, or Cancel. On a phone whose share sheet takes files, Share is the one action,
 // because the sheet already offers Save Image (QA-010); elsewhere it is Download, and a refused share still downloads.
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Download, RefreshCw, Share2 } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Copy, Download, RefreshCw, Share2 } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Label, Switch } from '@/components/ui/form'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Spinner } from '@/components/ui/spinner'
 import { useToast } from '@/components/ui/toast'
+import { hasShowStarted } from '@/lib/attendance'
+import { unnamedCountLabel, type AttendeeNames } from '@/lib/attendee-names'
 import { createArtwork } from '@/lib/artwork/create'
+import { copyText } from '@/lib/artwork/details'
+import { formatShowAsText } from '@/lib/show-share'
 import { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, type ArtworkFormatId } from '@/lib/artwork/formats'
 import { artworkFileName, artworkInput, type ArtworkSource } from '@/lib/artwork/input'
 import { canShareImageFile, download, isPhone, shareOrDownload } from '@/lib/artwork/share'
@@ -23,6 +28,7 @@ interface ShareShowImageProps {
 }
 
 const FLYER_NOTE = 'The flyer could not be loaded, so the image shows the lineup instead.'
+const NAMES_FAILED = 'The names could not be loaded. Try again.'
 const noopSubscribe = () => () => {}
 
 /** Share on a phone whose share sheet takes files, otherwise Download; Download during server rendering. */
@@ -54,21 +60,30 @@ type Made = { blob: Blob; url: string; flyerFailed: boolean }
 
 function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; shareable: boolean; onDone: () => void }) {
   const { showToast } = useToast()
-  const [input] = useState(() => artworkInput(show))
+  // Who is going or went is off until the member switches it on; the names then come from the server, which has already
+  // left out every member who opted out (FT-0305).
+  const [includeNames, setIncludeNames] = useState(false)
+  const [names, setNames] = useState<AttendeeNames | null>(null)
+  const [namesState, setNamesState] = useState<'idle' | 'loading' | 'failed'>('idle')
+  const input = useMemo(() => artworkInput(show, includeNames ? names : null), [show, includeNames, names])
+  const switchId = useId()
+  const past = hasShowStarted(show.date_time)
   const [format, setFormat] = useState<ArtworkFormatId>(DEFAULT_ARTWORK_FORMAT)
-  const [made, setMade] = useState<Partial<Record<ArtworkFormatId, Made>>>({})
+  // A picture per size, for the names on or off.
+  const [made, setMade] = useState<Partial<Record<string, Made>>>({})
   const [failed, setFailed] = useState<ArtworkFormatId | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [working, setWorking] = useState(false)
   const urls = useRef<string[]>([])
   const [phone] = useState(isPhone)
 
-  const current = made[format]
+  const variant = input.attendees ? 'names' : 'plain'
+  const current = made[`${variant}:${format}`]
   const size = ARTWORK_FORMATS.find((candidate) => candidate.id === format)!
   const fileName = artworkFileName(input.title, format)
 
   useEffect(() => {
-    if (made[format]) return
+    if (made[`${variant}:${format}`]) return
     let live = true
     createArtwork(input, format).then(
       ({ blob, flyerFailed }) => {
@@ -76,7 +91,7 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
         urls.current.push(url)
         if (live) {
           setFailed(null)
-          setMade((previous) => ({ ...previous, [format]: { blob, url, flyerFailed } }))
+          setMade((previous) => ({ ...previous, [`${variant}:${format}`]: { blob, url, flyerFailed } }))
         }
       },
       (error) => {
@@ -85,9 +100,33 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
       },
     )
     return () => { live = false }
-  }, [format, input, made, attempt])
+  }, [format, input, made, attempt, variant])
 
   useEffect(() => () => { for (const url of urls.current) URL.revokeObjectURL(url) }, [])
+
+  const changeNames = async (on: boolean) => {
+    if (!on) { setIncludeNames(false); return }
+    if (names) { setIncludeNames(true); return }
+    setNamesState('loading')
+    try {
+      const response = await fetch(`/api/shows/${encodeURIComponent(show.id)}/attendee-names`, { cache: 'no-store' })
+      const data = await response.json().catch(() => null)
+      if (!response.ok || !Array.isArray(data?.names) || typeof data?.more !== 'number') throw new Error()
+      setNames({ names: data.names.filter((name: unknown): name is string => typeof name === 'string'), more: data.more })
+      setIncludeNames(true)
+      setNamesState('idle')
+    } catch {
+      setNamesState('failed')
+    }
+  }
+
+  const copyDetails = async () => {
+    // The same text as Copy info in the show's menu: one function writes both.
+    const copied = await copyText(formatShowAsText(show, window.location.origin))
+    showToast(copied
+      ? { title: 'Show info copied', description: 'The show info is on your clipboard.', type: 'success', duration: 3000 }
+      : { title: 'Could not copy', description: 'Your browser did not allow copying. Try again, or use the image.', type: 'error', duration: 4000 })
+  }
 
   const deliver = async () => {
     if (!current) return
@@ -122,6 +161,19 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
         <SegmentedControl label="Size" className="w-full" value={format} onValueChange={setFormat}
           options={ARTWORK_FORMATS.map((option) => ({ value: option.id, label: option.label }))} />
         <p className="show-artwork-hint">{size.width} × {size.height}</p>
+        <div className="show-artwork-option">
+          <Label htmlFor={switchId}>{past ? 'Show who went' : 'Show who is going'}</Label>
+          <Switch id={switchId} checked={includeNames} disabled={namesState === 'loading'}
+            aria-describedby={`${switchId}-note`} onCheckedChange={(on) => void changeNames(on)} />
+        </div>
+        <p id={`${switchId}-note`} role="status" className="show-artwork-hint">
+          {namesState === 'loading' ? 'Loading names…'
+            : namesState === 'failed' ? NAMES_FAILED
+            : includeNames && !input.attendees ? (past ? 'No member is recorded as having gone.' : 'No member is marked Going yet.')
+            : includeNames && !input.attendees?.names.length ? (past ? 'Nobody who went shares their name, so the image shows the count only.' : 'Nobody marked Going shares their name, so the image shows the count only.')
+            : includeNames && input.attendees ? `The image will read: ${[`${input.attendees.label}:`, ...input.attendees.names, unnamedCountLabel(input.attendees)].filter(Boolean).join(' ')}`
+            : ''}
+        </p>
         <div className="show-artwork-stage" aria-busy={!current && !isFailed}>
           {current ? (
             // eslint-disable-next-line @next/next/no-img-element -- a local blob of the exact PNG that is shared or saved
@@ -145,6 +197,9 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
       </DialogBody>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
+        <Button type="button" variant="outline" onClick={() => void copyDetails()}>
+          <Copy aria-hidden="true" />Copy info
+        </Button>
         <Button type="button" onClick={() => void deliver()} disabled={!current} loading={working}>
           {shareable ? <Share2 aria-hidden="true" /> : <Download aria-hidden="true" />}{primary}
         </Button>

@@ -299,10 +299,15 @@ test('the gate command reads the jobs from the environment and exits with the ve
 /** A repository holding the real planner, a base commit, and whatever `change` does on top of it. */
 function repository(t, change = () => {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-plan-'))
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  // An empty global Git configuration outside the repository isolates the run on every platform. The null device (os.devNull) is
+  // \\.\nul on Windows, which Git for Windows cannot open as a configuration file.
+  const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-plan-config-'))
+  const emptyConfig = path.join(configDir, 'gitconfig')
+  fs.writeFileSync(emptyConfig, '')
+  t.after(() => { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(configDir, { recursive: true, force: true }) })
   const at = (file) => path.join(dir, file)
   const write = (file, text) => { fs.mkdirSync(path.dirname(at(file)), { recursive: true }); fs.writeFileSync(at(file), text) }
-  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_NAME: 'ci', GIT_AUTHOR_EMAIL: 'ci@example.test', GIT_COMMITTER_NAME: 'ci', GIT_COMMITTER_EMAIL: 'ci@example.test' }
+  const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: emptyConfig, GIT_AUTHOR_NAME: 'ci', GIT_AUTHOR_EMAIL: 'ci@example.test', GIT_COMMITTER_NAME: 'ci', GIT_COMMITTER_EMAIL: 'ci@example.test' }
   const git = (...words) => execFileSync('git', words, { cwd: dir, env, encoding: 'utf8' }).trim()
   const commit = () => { git('add', '-A'); git('commit', '-q', '--allow-empty', '-m', 'step'); return git('rev-parse', 'HEAD') }
   for (const file of ['scripts/test.mjs', 'scripts/lib/test-selection.mjs', 'scripts/lib/ci-checks.mjs', 'scripts/lib/test-weights.json']) write(file, fs.readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8'))

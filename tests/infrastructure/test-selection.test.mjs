@@ -25,6 +25,30 @@ test('authentication, authorization, database, API, dependency, configuration an
   }
 })
 
+test('scripts: only the explicitly named local generators and reporters are below high; everything else stays conservative', () => {
+  const lower = {
+    'scripts/generate-brand-assets.mjs': 'standard', 'scripts/generate-achievement-art.mjs': 'standard',
+    'scripts/lib/file-seconds-reporter.mjs': 'standard', 'LICENSE': 'trivial',
+  }
+  for (const [path, level] of Object.entries(lower)) {
+    assert.equal(classifyPath(path).level, level, path)
+    // They are lowered because they hold no secret and reach no database, Auth or network: keep it true.
+    if (path.startsWith('scripts/')) assert.doesNotMatch(readFileSync(join(root, path), 'utf8'), /service_role|SERVICE_ROLE|createSupabaseAdminClient|BLOB_READ_WRITE_TOKEN|\bfetch\(|supabase\.co|child_process/i, path)
+  }
+  // Authentication, security, database, migration, CI, upload and baseline tooling, test infrastructure and any script nobody classified.
+  for (const path of ['scripts/backfill-badges.mjs', 'scripts/check-migration-history.mjs', 'scripts/generate-baseline.mjs', 'scripts/migration-pin.mjs',
+    'scripts/production-identity-marker.mjs', 'scripts/verify-supabase-env.mjs', 'scripts/v1-import.mjs', 'scripts/v1-import-production.mjs', 'scripts/lib/v1-import/executors.mjs',
+    'scripts/blob-standin.mjs', 'scripts/blob-standin-preload.mjs', 'scripts/email-templates.mjs', 'scripts/lib/email-template-files.mjs', 'scripts/lib/ci-checks.mjs',
+    'scripts/lib/migration-lineage.mjs', 'scripts/lib/migration-function-bodies.mjs', 'scripts/lib/baseline-generator.mjs', 'scripts/lib/schema-equivalence/compare.mjs',
+    'scripts/lib/test-selection.mjs', 'scripts/lib/test-weights.json', 'scripts/test.mjs', 'scripts/typecheck.mjs', 'scripts/update-version.mjs', 'scripts/a-script-nobody-classified.mjs',
+    'gateway/calendar-feed/worker.mjs', '.gitignore', '.gitattributes', '.vercelignore', 'env.example', 'eslint.config.mjs']) {
+    assert.equal(classifyPath(path).level, 'high', path)
+  }
+  // A lowered script still runs the fast and database suites and the build; it just does not owe real Auth or the browser demo.
+  assert.deepEqual(on(selectSuites(['scripts/generate-brand-assets.mjs'])), ['fast', 'db', 'build'])
+  assert.deepEqual(on(selectSuites(['scripts/generate-achievement-art.mjs'])), ['fast', 'db', 'build', 'art'])
+})
+
 test('every API route, server action and file that uses the service role or checks an administrator is high risk', () => {
   const privileged = tracked.filter((path) => /^(app|lib|components)\/.*\.tsx?$/.test(path) &&
     (/^app\/api\//.test(path) || /createSupabaseAdminClient|export async function require\w*Admin|^['"]use server['"]/m.test(readFileSync(join(root, path), 'utf8'))))

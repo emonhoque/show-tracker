@@ -3,10 +3,12 @@
 // Two lineages exist: chain-001 (the 41 migrations that built hosted development, archived unchanged) and baseline-r1 (the three
 // consolidated files that install every new database). This test keeps both honest: the archive is complete and byte-exact, the
 // baseline files are pinned the way applied migrations are, supabase/migrations holds exactly one lineage plus later incrementals, and
-// the classifier recognises a database history as one lineage plus incrementals, never as a mixture.
+// the classifier recognises a database history as one lineage plus incrementals, never as a mixture. Later baseline revisions are
+// declared in the same file at a release checkpoint; the mechanism for them is tested in baseline-revisions.test.mjs.
 //
-// Pinning a baseline file: it is pinned here when it is accepted. After that it is never edited (fix forward with an incremental
-// migration, or create a new baseline revision at a release milestone; see the rolling convention in the baseline README).
+// Pinning a baseline file: it is pinned here when it is accepted, one set per revision in BASELINE_PINS. After that it is never edited
+// (fix forward with an incremental migration, or create a new baseline revision at a release milestone; see the rolling convention in the
+// baseline README).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -14,23 +16,31 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { classifyHistory, expectedHistory, loadLineages } from '../../scripts/lib/migration-lineage.mjs'
+import { baselinesOf, classifyHistory, expectedHistory, loadLineages, newestBaseline, validateLineages, verifyArchive } from '../../scripts/lib/migration-lineage.mjs'
 import { ACTIVE_DIR, CHAIN_ARCHIVE_DIR, baselineDir } from '../helpers/database/migration-source.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const lineages = loadLineages()
 const chain = lineages.lineages['chain-001']
-const base = lineages.lineages['baseline-r1']
+const base = newestBaseline(lineages)[1]
 const sha = (text) => createHash('sha256').update(text.replace(/\r\n/g, '\n')).digest('hex')
 const read = (dir, name) => readFileSync(join(dir, name), 'utf8')
 const sqlFiles = (dir) => readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
 
-// Baseline revision r1, pinned at acceptance.
-const BASELINE_R1 = {
-  '20261211150000_baseline_r1_schema.sql': 'fa37e90b56d3c06f7ad61a7a344b0140484e4a7813fb96c27202433da56b88b0',
-  '20261211150100_baseline_r1_logic.sql': 'd1eafe19c72d9da514b644bc6f5d3361792a684bb9a1ea57acdb865d04176420',
-  '20261211150200_baseline_r1_security.sql': '4e619bb1cd8796e0de6746e8af6fc2aa47b90252ad459b3fa33b3cebeb5e8506',
+// Every baseline revision, pinned at acceptance. A new revision adds its own set here and never changes another.
+const BASELINE_PINS = {
+  'baseline-r1': {
+    '20261211150000_baseline_r1_schema.sql': 'fa37e90b56d3c06f7ad61a7a344b0140484e4a7813fb96c27202433da56b88b0',
+    '20261211150100_baseline_r1_logic.sql': 'd1eafe19c72d9da514b644bc6f5d3361792a684bb9a1ea57acdb865d04176420',
+    '20261211150200_baseline_r1_security.sql': '4e619bb1cd8796e0de6746e8af6fc2aa47b90252ad459b3fa33b3cebeb5e8506',
+  },
 }
+/** Where a revision's files are: the active directory for the newest, its archive for one that a later revision superseded. */
+const revisionDir = (id) => (id === newestBaseline(lineages)[0] ? baselineDir() : join(ROOT, lineages.lineages[id].archive))
+
+test('the lineage declaration is sound: ordered versions, matching file names, an archive for every superseded revision', () => {
+  assert.deepEqual(validateLineages(lineages), [])
+})
 
 test('archive: the manifest, the files and SHA256SUMS agree, and nothing is missing or extra', () => {
   const manifest = JSON.parse(read(CHAIN_ARCHIVE_DIR, 'MANIFEST.json'))
@@ -54,6 +64,12 @@ test('archive: the manifest, the files and SHA256SUMS agree, and nothing is miss
   assert.equal(lines, manifest.lines)
 })
 
+test('archive: every lineage that has an archive directory is sound by the generic check as well', () => {
+  for (const [id, l] of Object.entries(lineages.lineages).filter(([, x]) => x.archive)) {
+    assert.deepEqual(verifyArchive(join(ROOT, l.archive), id, [...l.files, ...(l.folded?.files ?? [])]), [], id)
+  }
+})
+
 test('archive: every file is pinned by the applied-migration integrity test with the same digest', () => {
   const pins = readFileSync(join(ROOT, 'tests/infrastructure/migration-integrity.test.mjs'), 'utf8')
   const pinned = Object.fromEntries([...pins.matchAll(/'(\d{14}_[a-z0-9_]+\.sql)': '([0-9a-f]{64})'/g)].map((m) => [m[1], m[2]]))
@@ -67,24 +83,28 @@ test('archive: the traceability record names every one of the 41 migrations', ()
   for (const v of chain.versions) assert.ok(trace.includes(`| ${v} |`), `${v} is missing from TRACEABILITY.md`)
 })
 
-test('baseline: three files, pinned, each one transaction, installing an empty database only', () => {
-  const dir = baselineDir()
-  const files = sqlFiles(dir).filter((f) => /_baseline_r1_/.test(f))
-  assert.deepEqual(files, base.files)
-  assert.deepEqual(files.map((f) => f.slice(0, 14)), base.versions)
-  for (const f of files) {
-    const text = read(dir, f)
-    assert.ok(!text.includes('\r'), `${f} is stored with LF line endings`)
-    assert.equal(sha(text), BASELINE_R1[f], `${f} changed: an accepted baseline file is never edited`)
-    assert.match(text, /^begin;$/m, `${f} opens a transaction`)
-    assert.match(text.trimEnd(), /\ncommit;$/, `${f} ends by committing`)
+test('baseline: every revision has three files, pinned, each one transaction, installing an empty database only', () => {
+  assert.deepEqual(Object.keys(BASELINE_PINS), baselinesOf(lineages).map(([id]) => id), 'a pin set exists for every declared revision and for no other')
+  for (const [id, revision] of baselinesOf(lineages)) {
+    const dir = revisionDir(id)
+    const files = sqlFiles(dir).filter((f) => revision.files.includes(f))
+    assert.deepEqual(files, revision.files, `${id}: the three files`)
+    assert.deepEqual(files.map((f) => f.slice(0, 14)), revision.versions)
+    assert.deepEqual(Object.keys(BASELINE_PINS[id]), files, `${id}: the pins name exactly its files`)
+    for (const f of files) {
+      const text = read(dir, f)
+      assert.ok(!text.includes('\r'), `${f} is stored with LF line endings`)
+      assert.equal(sha(text), BASELINE_PINS[id][f], `${f} changed: an accepted baseline file is never edited`)
+      assert.match(text, /^begin;$/m, `${f} opens a transaction`)
+      assert.match(text.trimEnd(), /\ncommit;$/, `${f} ends by committing`)
+    }
+    assert.match(read(dir, files[0]), /This database already holds the Show Tracker schema/, `${id}: file 1 refuses a database that is not empty`)
   }
-  assert.match(read(dir, files[0]), /This database already holds the Show Tracker schema/, 'file 1 refuses a database that is not empty')
 })
 
 test('baseline: exactly the three initialization rows, and no member, administrator, invitation, credential or token', () => {
   const dir = baselineDir()
-  const all = sqlFiles(dir).filter((f) => /_baseline_r1_/.test(f)).map((f) => read(dir, f)).join('\n')
+  const all = sqlFiles(dir).filter((f) => base.files.includes(f)).map((f) => read(dir, f)).join('\n')
   const inserts = all.split('\n').filter((l) => /^insert into /i.test(l))
   assert.deepEqual(inserts, [
     "insert into private.registration_policy (mode) values ('invite_only');",
@@ -109,6 +129,7 @@ test('active migrations: exactly one lineage (the 41 chain files, or the three b
   } else {
     assert.deepEqual(baseFiles, base.files, 'the whole baseline, in order')
   }
+  for (const [id, revision] of baselinesOf(lineages).slice(0, -1)) assert.deepEqual(files.filter((f) => [...revision.files, ...(revision.folded?.files ?? [])].includes(f)), [], `${id}: a superseded revision and what it folded live in its archive, not in supabase/migrations`)
   const lastBaseline = base.versions[base.versions.length - 1]
   for (const f of files.filter((x) => !chainFiles.includes(x) && !baseFiles.includes(x))) {
     assert.match(f, /^\d{14}_[a-z0-9_]+\.sql$/)

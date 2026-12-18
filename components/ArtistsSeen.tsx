@@ -2,8 +2,13 @@
 
 // Artists Seen (MAINT-09.4c): which artists the member saw at a past show they marked Going. Only the member
 // sees the choice. Everything is staged until Save; the server decides eligibility, conflicts and badge removals.
+//
+// V2.1 Task 6 (FT-0066/0067/0068/0074): the rows are sets, not artists: a back-to-back set is one row, an artist's second set
+// is its own row, and a specialty set carries its label. The same dialog is the optional post-show review (`ShowReviewDialog`):
+// it adds quick choices, "Not now" and "I wasn't there", and Confirm also records that the review was done. Nothing in it is
+// required, and a planned set (Event Companion) is only a hint on a row, never a selection.
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ListChecks, TriangleAlert } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -15,7 +20,8 @@ import { SearchField } from '@/components/ui/search-field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
-import type { AttendanceArtist, AttendanceSheet } from '@/lib/attendance-selection'
+import type { AttendancePerformance, AttendanceSheet } from '@/lib/attendance-selection'
+import { tagLabel } from '@/lib/lineup-display'
 import { matchesSearch } from '@/lib/search'
 import { cn } from '@/lib/utils'
 
@@ -32,33 +38,42 @@ const GROUPS = [
 export interface RemovedBadge { key: string; scope_year: number | null; name: string; description: string }
 interface BadgeReview { badges: RemovedBadge[]; confirmation?: string }
 
-/** What the member has staged: whether the selection is customized, and which artists are ticked. */
+/** What the member has staged: whether the selection is customized, and which sets are ticked. */
 export interface Draft { custom: boolean; picked: ReadonlySet<string> }
 
+/**
+ * The sets of the sheet, one row each: a back-to-back set is one row, and an artist's second set is its own. A sheet from a
+ * server without sets (an older one) reads as one set per artist.
+ */
+export const setsOf = (sheet: AttendanceSheet): AttendancePerformance[] => sheet.performances ?? sheet.artists.map((artist) => ({
+  key: artist.key, entryIds: artist.entryIds, artists: [artist.name], tag: null, b2b: false, billing: artist.billing, note: artist.note,
+  selected: artist.selected, isNew: artist.isNew, planned: false, startsAt: null, stage: null,
+}))
+
 export const draftFrom = (sheet: AttendanceSheet): Draft =>
-  ({ custom: sheet.custom, picked: new Set(sheet.artists.filter((artist) => artist.selected).map((artist) => artist.key)) })
+  ({ custom: sheet.custom, picked: new Set(setsOf(sheet).filter((row) => row.selected).map((row) => row.key)) })
 
 export function hasPendingChange(sheet: AttendanceSheet, draft: Draft): boolean {
   if (draft.custom !== sheet.custom) return true
   if (!draft.custom) return false
-  return sheet.artists.some((artist) => artist.selected !== draft.picked.has(artist.key))
+  return setsOf(sheet).some((row) => row.selected !== draft.picked.has(row.key))
 }
 
 /**
- * The draft carried onto a changed lineup: an artist stays ticked when one of its entries (or the artist) was ticked.
- * An artist that is new to a customized selection starts unticked.
+ * The draft carried onto a changed lineup: a set stays ticked when one of its entries was ticked. A set that is new to a
+ * customized selection starts unticked.
  */
 export function draftOnNewLineup(previous: AttendanceSheet, draft: Draft, next: AttendanceSheet): Draft {
-  if (!draft.custom) return { custom: false, picked: new Set(next.artists.map((artist) => artist.key)) }
-  const kept = previous.artists.filter((artist) => draft.picked.has(artist.key))
-  const entries = new Set(kept.flatMap((artist) => artist.entryIds))
-  const keys = new Set(kept.map((artist) => artist.key))
-  return { custom: true, picked: new Set(next.artists.filter((artist) => keys.has(artist.key) || artist.entryIds.some((id) => entries.has(id))).map((artist) => artist.key)) }
+  if (!draft.custom) return { custom: false, picked: new Set(setsOf(next).map((row) => row.key)) }
+  const kept = setsOf(previous).filter((row) => draft.picked.has(row.key))
+  const entries = new Set(kept.flatMap((row) => row.entryIds))
+  const keys = new Set(kept.map((row) => row.key))
+  return { custom: true, picked: new Set(setsOf(next).filter((row) => keys.has(row.key) || row.entryIds.some((id) => entries.has(id))).map((row) => row.key)) }
 }
 
 const requestBody = (sheet: AttendanceSheet, draft: Draft) => ({
   custom: draft.custom,
-  entryIds: draft.custom ? sheet.artists.filter((artist) => draft.picked.has(artist.key)).flatMap((artist) => artist.entryIds) : [],
+  entryIds: draft.custom ? setsOf(sheet).filter((row) => draft.picked.has(row.key)).flatMap((row) => row.entryIds) : [],
   lineupRevision: sheet.lineupRevision,
   stateVersion: sheet.stateVersion,
 })
@@ -68,6 +83,22 @@ export type AttendanceRequest = (url: string, init?: RequestInit) => Promise<Res
 const overNetwork: AttendanceRequest = (url, init) => fetch(url, init)
 
 type Problem = { kind: 'lineup' | 'attendance' } | { kind: 'failed'; message: string } | null
+
+export type ReviewOutcome = 'confirmed' | 'dismissed' | 'removed'
+
+const ignoreReviewState = () => {}
+
+/** The post-show review of one show, in the same dialog. `onDone` runs once the review is settled, before the dialog closes. */
+export function ShowReviewDialog({ showId, request = overNetwork, onClose, onDone }: {
+  showId: string
+  request?: AttendanceRequest
+  onClose: () => void
+  onDone: (outcome: ReviewOutcome) => void
+}) {
+  // Stable between renders: the sheet reloads when its callbacks change identity.
+  const reviewMode = useMemo(() => ({ onDone }), [onDone])
+  return <AttendanceSheetDialog showId={showId} request={request} onClose={onClose} onReview={ignoreReviewState} review={reviewMode} />
+}
 
 /**
  * "Artists Seen", in the action row of a past show the member marked Going, with the sheet it opens. The caller decides
@@ -97,12 +128,13 @@ export function ArtistsSeen({ showId, lineupRevision, needsReview = false, reque
   )
 }
 
-function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: {
+function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved, review }: {
   showId: string
   request: AttendanceRequest
   onClose: () => void
   onReview: (state: { revision: number; needed: boolean }) => void
   onSaved?: () => void
+  review?: { onDone: (outcome: ReviewOutcome) => void }
 }) {
   const { showToast } = useToast()
   const [data, setData] = useState<{ sheet: AttendanceSheet; draft: Draft } | null>(null)
@@ -112,6 +144,9 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
   const [problem, setProblem] = useState<Problem>(null)
   const [removals, setRemovals] = useState<BadgeReview | null>(null)
   const [discarding, setDiscarding] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  /** What "Try again" repeats: the action that just failed, never another one. */
+  const retry = useRef<() => void>(() => {})
   const busy = useRef(false)
   const saveButton = useRef<HTMLButtonElement>(null)
 
@@ -119,7 +154,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
     const response = await request(`/api/shows/${showId}/attendance`, { cache: 'no-store', signal })
     if (!response.ok) throw new Error('load failed')
     const sheet = await response.json() as AttendanceSheet
-    if (!signal?.aborted) onReview({ revision: sheet.lineupRevision, needed: sheet.eligible && sheet.artists.some((artist) => artist.isNew) })
+    if (!signal?.aborted) onReview({ revision: sheet.lineupRevision, needed: sheet.eligible && setsOf(sheet).some((row) => row.isNew) })
     return sheet
   }, [showId, request, onReview])
 
@@ -142,8 +177,13 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
   const draft = data?.draft
   const dirty = Boolean(sheet && draft && hasPendingChange(sheet, draft))
   const editable = Boolean(sheet?.eligible) && !saving
-  const searchable = (sheet?.artists.length ?? 0) > SEARCH_FROM
-  const added = sheet?.artists.filter((artist) => artist.isNew).length ?? 0
+  const rows = sheet ? setsOf(sheet) : []
+  const searchable = rows.length > SEARCH_FROM
+  const added = rows.filter((row) => row.isNew).length
+  // "Sets" once a row is not simply one artist: a joint set, a labelled set or an artist's second set.
+  const asSets = Boolean(review) || rows.some((row) => row.b2b || row.tag || rows.some((other) => other !== row && other.artists.some((name) => row.artists.includes(name))))
+  const planned = rows.filter((row) => row.planned)
+  const headliners = rows.filter((row) => row.billing === 'Headliner')
 
   const change = (next: Draft) => setData((current) => (current ? { ...current, draft: next } : current))
   const toggle = (key: string) => {
@@ -185,6 +225,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
   /** `acknowledged` null: ask first what would be removed. */
   const save = async (acknowledged: BadgeReview | null) => {
     if (!sheet || !draft || busy.current) return
+    retry.current = () => void save(null)
     busy.current = true
     setSaving(true)
     setProblem(null)
@@ -203,15 +244,67 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
         ...requestBody(sheet, draft),
         acknowledged: accepted.badges.map(({ key, scope_year }) => ({ key, scope_year })),
         confirmation: accepted.confirmation,
+        ...(review ? { review: 'confirmed' } : {}),
       })
-      if (!response.ok) return handleRefusal(response.status, await response.json().catch(() => ({})))
+      const saved = await response.json().catch(() => ({})) as Partial<BadgeReview> & { error?: string; reason?: string; review?: string }
+      if (!response.ok) return handleRefusal(response.status, saved)
       setRemovals(null)
       onReview({ revision: sheet.lineupRevision, needed: false })
-      showToast({ title: 'Attendance saved', type: 'success', duration: 3000 })
+      // The sets are saved either way. If the review itself could not be recorded the prompt stays, and the member is told so.
+      const recorded = !review || saved.review === 'confirmed'
+      showToast({
+        title: !review ? 'Attendance saved' : recorded ? 'Thanks, your attendance is saved' : 'Saved, but the review could not be marked done',
+        type: recorded ? 'success' : 'info', duration: 3000,
+      })
       onSaved?.()
+      if (review && recorded) review.onDone('confirmed')
       onClose()
     } catch {
       handleRefusal(0, {})
+    } finally {
+      busy.current = false
+      setSaving(false)
+    }
+  }
+
+  /** "Not now": only stops the prompt. The selection and the RSVP stay as they are. */
+  const dismiss = async () => {
+    if (!review || busy.current) return
+    retry.current = () => void dismiss()
+    busy.current = true
+    setSaving(true)
+    try {
+      const response = await request(`/api/shows/${showId}/attendance/review`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'dismissed' }),
+      })
+      if (!response.ok) return setProblem({ kind: 'failed', message: 'Couldn’t save that. Try again, or close this.' })
+      review.onDone('dismissed')
+      onClose()
+    } catch {
+      setProblem({ kind: 'failed', message: 'Couldn’t save that. Try again, or close this.' })
+    } finally {
+      busy.current = false
+      setSaving(false)
+    }
+  }
+
+  /** "I wasn't there": the member's own Going RSVP is removed, the same as from the show page. */
+  const notThere = async () => {
+    if (!review || busy.current) return
+    retry.current = () => void notThere()
+    busy.current = true
+    setSaving(true)
+    try {
+      const response = await request('/api/rsvp/remove', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ show_id: showId }),
+      })
+      if (!response.ok) throw new Error('remove failed')
+      setLeaving(false)
+      review.onDone('removed')
+      onClose()
+    } catch {
+      setLeaving(false)
+      setProblem({ kind: 'failed', message: 'Couldn’t update your RSVP. Try again.' })
     } finally {
       busy.current = false
       setSaving(false)
@@ -235,7 +328,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
         >
           <div className="shrink-0 space-y-2 border-b border-border p-4 pb-3 [@media(max-height:32rem)]:space-y-1 [@media(max-height:32rem)]:p-2" data-slot="attendance-controls">
             <DialogHeader className="min-h-9 justify-center pe-10 text-left [@media(max-height:32rem)]:min-h-11">
-              <DialogTitle>Which artists did you see?</DialogTitle>
+              <DialogTitle>{asSets ? 'Which sets did you see?' : 'Which artists did you see?'}</DialogTitle>
             </DialogHeader>
             {sheet && draft && (
               <>
@@ -246,11 +339,11 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
                     </div>
                   )}
                   <div className="flex flex-wrap items-center justify-between gap-2 [@media(max-height:32rem)]:shrink-0">
-                    <p className="text-sm font-medium tabular-nums" role="status">{draft.picked.size} of {sheet.artists.length} selected</p>
+                    <p className="text-sm font-medium tabular-nums" role="status">{draft.picked.size} of {rows.length} selected</p>
                     <div className="flex gap-2">
                       <Button type="button" variant="outline" size="sm" disabled={!editable}
-                        onClick={() => change({ custom: true, picked: new Set(sheet.artists.map((artist) => artist.key)) })}>
-                        {searchable ? `Select all ${sheet.artists.length}` : 'Select all'}
+                        onClick={() => change({ custom: true, picked: new Set(rows.map((row) => row.key)) })}>
+                        {searchable ? `Select all ${rows.length}` : 'Select all'}
                       </Button>
                       <Button type="button" variant="outline" size="sm" disabled={!editable} onClick={() => change({ custom: true, picked: new Set() })}>
                         Clear all
@@ -261,16 +354,33 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
                 <div className="flex flex-wrap items-center justify-between gap-x-3 rounded-control bg-muted px-3 py-1.5 [@media(max-height:32rem)]:py-0.5">
                   <p className="min-w-0 flex-1 text-sm">
                     <strong className="font-label">{draft.custom ? 'Custom. ' : 'Default. '}</strong>
-                    {draft.custom ? 'Only the artists you select count.' : 'Every artist counts, including any added later.'}
+                    {draft.custom ? `Only the ${asSets ? 'sets' : 'artists'} you select count.` : `Every ${asSets ? 'set' : 'artist'} counts, including any added later.`}
                   </p>
                   {draft.custom && (
                     <Button type="button" variant="link" size="sm" className="px-0" disabled={!editable}
-                      onClick={() => change({ custom: false, picked: new Set(sheet.artists.map((artist) => artist.key)) })}>
+                      onClick={() => change({ custom: false, picked: new Set(rows.map((row) => row.key)) })}>
                       Reset to default
                     </Button>
                   )}
                 </div>
-                {draft.picked.size === 0 && <p className="text-sm text-muted-foreground">The show still counts as attended, with no artists.</p>}
+                {review && (planned.length > 0 || (headliners.length > 0 && headliners.length < rows.length)) && (
+                  <div className="flex flex-wrap items-center gap-2" data-slot="review-presets">
+                    <span className="text-sm text-muted-foreground">Quick choices</span>
+                    {planned.length > 0 && (
+                      <Button type="button" variant="outline" size="sm" disabled={!editable}
+                        onClick={() => change({ custom: true, picked: new Set(planned.map((row) => row.key)) })}>
+                        My planned sets
+                      </Button>
+                    )}
+                    {headliners.length > 0 && headliners.length < rows.length && (
+                      <Button type="button" variant="outline" size="sm" disabled={!editable}
+                        onClick={() => change({ custom: true, picked: new Set(headliners.map((row) => row.key)) })}>
+                        Headliners only
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {draft.picked.size === 0 && <p className="text-sm text-muted-foreground">The show still counts as attended, with no {asSets ? 'sets' : 'artists'}.</p>}
               </>
             )}
           </div>
@@ -278,14 +388,16 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-slot="attendance-scroll">
             <div className="space-y-3 p-4 pb-1">
               <DialogDescription>
-                Choose the artists you saw. Your selections update artist statistics, badges and cost-per-artist calculations without changing your show attendance.
+                {review
+                  ? 'Optional. Tell us which sets you saw, or skip it. Your show attendance stays as it is unless you say you weren’t there.'
+                  : `Choose the ${asSets ? 'sets' : 'artists'} you saw. Your selections update artist statistics, badges and cost-per-artist calculations without changing your show attendance.`}
               </DialogDescription>
               {sheet && !sheet.eligible && <Alert tone="info">Only a past show you marked Went can be customized.</Alert>}
               {added > 0 && (
                 <Alert tone="warning">
                   {added === 1
-                    ? '1 artist was added to this lineup after you made your selection. It is not selected.'
-                    : `${added} artists were added to this lineup after you made your selection. They are not selected.`}
+                    ? `1 ${asSets ? 'set' : 'artist'} was added to this lineup after you made your selection. It is not selected.`
+                    : `${added} ${asSets ? 'sets were' : 'artists were'} added to this lineup after you made your selection. They are not selected.`}
                 </Alert>
               )}
             </div>
@@ -299,7 +411,7 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
               </div>
             )}
 
-            {sheet && draft && <ArtistChecklist artists={sheet.artists} picked={draft.picked} query={query} disabled={!editable} onToggle={toggle} />}
+            {sheet && draft && <SetChecklist rows={rows} picked={draft.picked} query={query} disabled={!editable} onToggle={toggle} />}
           </div>
 
           <div className="shrink-0 space-y-2 border-t border-border p-4 [@media(max-height:32rem)]:p-2" data-slot="attendance-footer">
@@ -321,15 +433,29 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
             {problem?.kind === 'failed' && (
               <Alert tone="danger">
                 <p>{problem.message}</p>
-                <Button type="button" variant="outline" size="sm" className="mt-2" disabled={!dirty || saving} onClick={() => void save(null)}>Try again</Button>
+                <Button type="button" variant="outline" size="sm" className="mt-2" disabled={saving || (!review && !dirty)} onClick={() => retry.current()}>Try again</Button>
               </Alert>
             )}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
-              <Button ref={saveButton} type="button" onClick={() => void save(null)} loading={saving} disabled={!editable || !dirty || problem?.kind === 'lineup' || problem?.kind === 'attendance'}>
-                {saving ? 'Saving…' : 'Save'}
-              </Button>
-            </div>
+            {review ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Button type="button" variant="link" size="sm" className="px-0" disabled={saving || !sheet?.eligible} onClick={() => setLeaving(true)}>
+                  I wasn’t there
+                </Button>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={() => void dismiss()} disabled={saving}>Not now</Button>
+                  <Button ref={saveButton} type="button" onClick={() => void save(null)} loading={saving} disabled={!editable || problem?.kind === 'lineup' || problem?.kind === 'attendance'}>
+                    {saving ? 'Saving…' : 'Confirm'}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={requestClose} disabled={saving}>Cancel</Button>
+                <Button ref={saveButton} type="button" onClick={() => void save(null)} loading={saving} disabled={!editable || !dirty || problem?.kind === 'lineup' || problem?.kind === 'attendance'}>
+                  {saving ? 'Saving…' : 'Save'}
+                </Button>
+              </div>
+            )}
           </div>
         </DialogContent>
       </Dialog>
@@ -366,6 +492,18 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
       />
 
       <ConfirmDialog
+        open={leaving}
+        onOpenChange={(next) => { if (!next && !busy.current) setLeaving(false) }}
+        title="Remove this show from what you attended?"
+        description="Your Going RSVP is removed, so this show stops counting as attended. Badges you already earned are kept."
+        confirmLabel="I wasn’t there"
+        loadingLabel="Updating…"
+        cancelLabel="Keep it"
+        loading={saving}
+        onConfirm={() => void notThere()}
+      />
+
+      <ConfirmDialog
         open={discarding}
         onOpenChange={setDiscarding}
         title="Discard changes?"
@@ -378,40 +516,43 @@ function AttendanceSheetDialog({ showId, request, onClose, onReview, onSaved }: 
   )
 }
 
-/** The artists by billing. The whole row toggles; filtering hides rows and never changes what is ticked. */
-export function ArtistChecklist({ artists, picked, query, disabled, onToggle }: {
-  artists: AttendanceArtist[]
+/** The sets by billing. The whole row toggles; filtering hides rows and never changes what is ticked. */
+export function SetChecklist({ rows, picked, query, disabled, onToggle }: {
+  rows: AttendancePerformance[]
   picked: ReadonlySet<string>
   query: string
   disabled: boolean
   onToggle: (key: string) => void
 }) {
-  const shown = artists.filter((artist) => matchesSearch([artist.name, artist.note], query))
+  const shown = rows.filter((row) => matchesSearch([...row.artists, row.tag, row.note], query))
   if (shown.length === 0) {
-    return <p className="p-6 text-center text-sm text-muted-foreground">No artist matches “{query}”. Your selection is unchanged.</p>
+    return <p className="p-6 text-center text-sm text-muted-foreground">No set matches “{query}”. Your selection is unchanged.</p>
   }
   return (
     <div className="pb-2">
       {GROUPS.map(([billing, label]) => {
-        const group = shown.filter((artist) => (artist.billing ?? null) === billing)
+        const group = shown.filter((row) => (row.billing ?? null) === billing)
         if (group.length === 0) return null
         return (
           <fieldset key={label} className="min-w-0">
             <legend className="w-full px-4 pt-3 pb-1 text-[0.6875rem] font-label tracking-label text-muted-foreground uppercase">{label}</legend>
-            {group.map((artist) => (
+            {group.map((row) => (
               <CheckboxField
-                key={artist.key}
+                key={row.key}
                 className="mx-2 min-w-0 px-2 hover:bg-accent"
-                checked={picked.has(artist.key)}
+                checked={picked.has(row.key)}
                 disabled={disabled}
-                onChange={() => onToggle(artist.key)}
+                onChange={() => onToggle(row.key)}
+                data-b2b={row.b2b ? 'true' : undefined}
                 label={(
-                  <span className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
-                    {artist.name}
-                    {artist.isNew && <Badge variant="warning">New</Badge>}
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
+                    {row.artists.join(' b2b ')}
+                    {tagLabel(row.tag) && <Badge variant="outline">{tagLabel(row.tag)}</Badge>}
+                    {row.planned && <Badge variant="info">Planned</Badge>}
+                    {row.isNew && <Badge variant="warning">New</Badge>}
                   </span>
                 )}
-                description={artist.note ?? undefined}
+                description={[row.note, setTime(row)].filter(Boolean).join(' · ') || undefined}
               />
             ))}
           </fieldset>
@@ -419,4 +560,13 @@ export function ArtistChecklist({ artists, picked, query, disabled, onToggle }: 
       })}
     </div>
   )
+}
+
+/** "9:30 PM · Main stage" for a set that is on the published timetable. */
+function setTime(row: AttendancePerformance): string | null {
+  if (!row.startsAt && !row.stage) return null
+  const at = row.startsAt
+    ? new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }).format(new Date(row.startsAt))
+    : null
+  return [at, row.stage].filter(Boolean).join(' · ')
 }

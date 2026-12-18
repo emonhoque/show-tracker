@@ -38,3 +38,12 @@
 .show-artwork-hint:empty {
   display: none;
 }
+
+/* The optional names line: the label and its switch on one row. */
+.show-artwork-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--control-height, 44px);
+}

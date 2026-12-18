@@ -66,7 +66,14 @@ export function RecapHero({ data, copied, onPlay, onCopy, onDownload }: {
             The community&apos;s year is in the Community tab.
           </p>
         ) : (
-          <dl className="recap-hero-stats">
+          <dl className="recap-hero-stats" data-stats={me.sets && me.sets.sets > 0 ? 5 : 4}>
+            {me.sets && me.sets.sets > 0 && (
+              <div>
+                <dt>Sets</dt>
+                <dd>{me.sets.sets}</dd>
+                {me.sets.festivalDays > 0 && <dd className="recap-hero-stat-note">{plural(me.sets.festivalDays, 'festival day')}</dd>}
+              </div>
+            )}
             <div>
               <dt>Artists</dt>
               <dd>{me.artists.unique.total}</dd>

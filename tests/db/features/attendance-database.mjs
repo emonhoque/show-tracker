@@ -304,7 +304,11 @@ export async function attendanceDatabaseChecks(db, ok) {
     Object.keys(others[0]).join() === 'show_id,user_id,entry_ids')
   ok('an account without a profile learns nothing', (await overrides(OUTSIDER)).length === 0)
   await save(ALEX, show(5), true, [d, s, l])
-  ok('a selection covering every artist (one billing of a repeated artist is enough) looks like the default', (await overrides()).length === 0)
+  // V2.1 Task 6 (MIG-076): a selection is reported as it was made, per entry. Before, one billing of a repeated artist covered
+  // every billing and looked like the default; now each billing is its own set, so leaving one out is a selection.
+  others = await overrides()
+  ok('a selection that leaves out one billing of a repeated artist is reported as made, not spread over the artist',
+    others.length === 1 && sorted(others[0].entry_ids) === sorted([d, s, l]))
   await save(ALEX, show(5), true, [])
   others = await overrides()
   ok('an explicit empty selection is reported as saw nobody, and stays customized',

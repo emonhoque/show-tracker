@@ -1,0 +1,20 @@
+/* FT-0317: the Discord tab of Integrations & Jobs. Theme tokens only; layout follows the admin content width. */
+.discord-section { display: grid; gap: 12px; min-width: 0; }
+.discord-section-title { font-size: 1.0625rem; font-weight: 700; color: var(--foreground); }
+.discord-form { display: grid; gap: 12px; min-width: 0; padding-top: 4px; border-top: 1px solid var(--border); }
+.discord-form-fields { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+@container settings-admin (min-width: 34rem) {
+  .discord-form-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+.discord-id { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.discord-filters { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+@container settings-admin (min-width: 30rem) {
+  .discord-filters { grid-template-columns: repeat(2, minmax(0, 12rem)); align-items: end; }
+}
+.discord-deliveries td.discord-error { max-width: 18rem; overflow-wrap: anywhere; }
+.discord-deliveries .discord-title { display: grid; gap: 2px; min-width: 9rem; }
+.discord-deliveries .discord-title span { color: var(--muted-foreground); }
+.discord-count-list { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.discord-note { font-size: 0.8125rem; color: var(--muted-foreground); max-width: 70ch; }
+.integrations-attention { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.integrations-attention li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); background: var(--card); font-size: 0.875rem; }

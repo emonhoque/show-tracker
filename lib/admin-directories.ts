@@ -25,7 +25,8 @@ export const SHOW_SORT_LABELS: Record<ShowSort, string> = {
  * Completeness filters (A4). Each is derived from the data model and names something an administrator may want to
  * complete; optional fields (group, ticket link, notes, photos) are never offered as gaps.
  */
-export const SHOW_FLAGS = ['no_poster', 'no_lineup', 'no_headliner', 'unlinked', 'no_venue', 'time'] as const
+// FT-0239: 'mirror' and 'placeholder' are the two queues Data Management links to that are not gaps shown on a row.
+export const SHOW_FLAGS = ['no_poster', 'no_lineup', 'no_headliner', 'unlinked', 'no_venue', 'time', 'mirror', 'placeholder'] as const
 export type ShowFlag = (typeof SHOW_FLAGS)[number]
 export const SHOW_FLAG_LABELS: Record<ShowFlag, string> = {
   no_poster: 'No artwork',
@@ -34,6 +35,8 @@ export const SHOW_FLAG_LABELS: Record<ShowFlag, string> = {
   unlinked: 'Unlinked artists',
   no_venue: 'No venue record',
   time: 'Unusual time',
+  mirror: 'Lineup copy out of step',
+  placeholder: 'Placeholder venue',
 }
 
 const uuid = z.string().uuid()

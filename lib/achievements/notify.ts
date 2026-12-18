@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { notificationItems, toAwards, type AwardRow, type NotificationItem } from '@/lib/achievements/present'
 import { logStatisticsError } from '@/lib/statistics-read'
 import { enrichEarnedSecretArtwork } from '@/lib/badges'
+import { recordAchievementNotifications } from '@/lib/notifications/consumers/achievements'
 
 // ---------------------------------------------------------------------------
 // Unlock notifications (MAINT-12 §10, R-13). public.claim_badge_notifications() (MIG-040) delivers the signed-in
@@ -31,8 +32,11 @@ export interface ClaimResult {
 
 const EMPTY: ClaimResult = { items: [], ids: [] }
 
-/** Claims the caller's unseen awards with their own session. A failure is logged and delivers nothing. */
-export async function claimNotifications(supabase: SupabaseClient, { includeArtwork = true } = {}): Promise<ClaimResult> {
+/**
+ * Claims the caller's unseen awards with their own session. A failure is logged and delivers nothing. With `userId`, what was
+ * claimed is also recorded in the member's Notification Center (lib/notifications/consumers/achievements.ts).
+ */
+export async function claimNotifications(supabase: SupabaseClient, { includeArtwork = true, userId }: { includeArtwork?: boolean; userId?: string } = {}): Promise<ClaimResult> {
   const { data, error } = await supabase.rpc('claim_badge_notifications')
   if (error) {
     logStatisticsError('badge notifications', error)
@@ -51,5 +55,7 @@ export async function claimNotifications(supabase: SupabaseClient, { includeArtw
     secret_image_url: row.secret_image_url ?? null,
   }))
   const awards = toAwards(includeArtwork ? await enrichEarnedSecretArtwork(supabase, projected) : projected)
-  return { items: notificationItems(awards), ids: awards.map((award) => award.id) }
+  const items = notificationItems(awards)
+  if (userId) await recordAchievementNotifications(supabase, userId, items)
+  return { items, ids: awards.map((award) => award.id) }
 }

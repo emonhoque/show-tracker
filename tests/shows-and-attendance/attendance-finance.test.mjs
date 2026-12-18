@@ -1221,8 +1221,11 @@ test('paged reads exceed response caps for years of attendance and 200-artist li
   const started = performance.now()
   await withNow(NOW, async () => {
     const h = await home()
-    assert.deepEqual(h.allTime, { pastShows: 3205, uniqueArtists: 200 })
-    assert.deepEqual(h.thisYear, { pastShows: 3200, uniqueArtists: 200 })
+    assert.deepEqual([h.allTime.pastShows, h.allTime.uniqueArtists], [3205, 200])
+    assert.deepEqual([h.thisYear.pastShows, h.thisYear.uniqueArtists], [3200, 200])
+    // V2.1 Task 6: one set per lineup entry when no lineup has a back-to-back group or a label.
+    assert.deepEqual([h.allTime.b2bSets, h.allTime.specialtySets, h.allTime.repeatSets], [0, 0, 0])
+    assert.ok(h.allTime.sets >= h.allTime.pastShows)
     const data = await recap(2026)
     assert.equal(data.personal.totalShows, 3200)
     assert.equal(data.personal.artists.unique.total, 200)
@@ -1428,5 +1431,33 @@ test('UX-B: My Shows names each Going member with the identity their profile lin
     // The lineup already carries the artist identity the chips link by; the unresolved entry carries none.
     assert.equal(entry.show_artists.find((a) => a.artist === 'Aurora Vale').artist_id, artistId(1))
     assert.ok(!entry.show_artists.find((a) => a.artist === 'The Larks').artist_id)
+  })
+})
+
+test('FT-0034: the shows-together count is past Going on both sides, never on the viewer\'s own profile, and an unreadable history shows nothing', async () => {
+  resetStore()
+  signInAs(A)
+  store.profiles.push({ id: A, display_name: 'Member A', username: null, avatar_url: null, bio: null }, { id: B, display_name: 'Member B', username: null, avatar_url: null, bio: null })
+  const past1 = addShow(1, '2026-03-10T00:00:00Z'); const past2 = addShow(2, '2026-04-10T00:00:00Z'); const past3 = addShow(3, '2026-05-10T00:00:00Z')
+  const past4 = addShow(4, '2026-05-20T00:00:00Z'); const future = addShow(5, '2026-09-10T00:00:00Z')
+  rsvp(past1, A, 'going'); rsvp(past1, B, 'going') // together
+  rsvp(past2, A, 'maybe'); rsvp(past2, B, 'going') // a Maybe is not attendance
+  rsvp(past3, A, 'not_going'); rsvp(past3, B, 'going')
+  rsvp(past4, B, 'going') // the viewer has no RSVP
+  rsvp(future, A, 'going'); rsvp(future, B, 'going') // not attended yet
+  store.rsvps.push({ id: crypto.randomUUID(), show_id: past4, user_id: null, name: 'Old Friend', status: 'going' }) // an unclaimed name is nobody
+  await withNow(NOW, async () => {
+    const other = await readMemberProfile(client, B, new Date(NOW), A)
+    assert.equal(other.status, 'ok')
+    assert.equal(other.data.together, 1)
+    assert.deepEqual(other.data.stats.allTime.shows, 4, 'the member\'s own attended figures are unchanged')
+    assert.equal((await readMemberProfile(client, A, new Date(NOW), A)).data.together, null, 'own profile')
+    assert.equal((await readMemberProfile(client, B, new Date(NOW))).data.together, null, 'no viewer given')
+    const own = JSON.stringify(Object.keys(other.data).sort())
+    assert.equal(own, JSON.stringify(['badges', 'history', 'profile', 'stats', 'together', 'unavailable', 'upcoming']), 'the only new field is the count')
+    // When the member's shows cannot be read at all, no count is offered (never a wrong zero).
+    failedTable = 'rsvps'; failedMethod = 'GET'
+    const failed = await readMemberProfile(client, B, new Date(NOW), A)
+    assert.deepEqual([failed.data.unavailable, failed.data.together], [['shows'], null])
   })
 })

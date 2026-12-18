@@ -56,6 +56,7 @@ const { renderRecap, unavailable, recapFileName, recapStyles } = await load('lib
 const { balanceByYear, gatherFlyers, spread, WALL_CAP, WALL_POOL } = await load('lib/artwork/recap/flyers.ts')
 const { billingTiers, omittedLabel } = await load('lib/artwork/recap/festival-lineup.ts')
 const { wallCaption } = await load('lib/artwork/recap/poster-wall.ts')
+const { automaticWall, chosenPool, included, movePoster, showAllPosters, startSelection, togglePoster, wallPositions } = await load('lib/artwork/recap/selection.ts')
 const { brandMarkWidth } = await load('lib/artwork/recap/kit.ts')
 
 // ---- Synthetic years -----------------------------------------------------------------------------------------------
@@ -121,9 +122,9 @@ const wallFlyers = (input, count = 20) => input.flyers.slice(0, count).map((flye
   return { image: { index: i }, width, height, shows: flyer.shows }
 })
 
-function draw(input, style, formatId, flyers = wallFlyers(input), colors = undefined) {
+function draw(input, style, formatId, flyers = wallFlyers(input), colors = undefined, chosen = false) {
   const surface = recorder()
-  const report = renderRecap(surface.pen, style, input, formatId, { flyers }, colors)
+  const report = renderRecap(surface.pen, style, input, formatId, { flyers, chosen }, colors)
   return { ...surface, report, words: surface.texts.map((item) => item.text), joined: surface.texts.map((item) => item.text).join(' ') }
 }
 const MARK_CLEARANCE = 32
@@ -162,8 +163,9 @@ test('input: no export without attendance; only the first name is used, and it c
 // ---- Layouts -------------------------------------------------------------------------------------------------------
 
 test('every style and size keeps its text on the page, inside the safe areas, and off other text and flyers', () => {
-  for (const [name, recap] of Object.entries(YEARS)) {
-    const input = inputFor(recap)
+  for (const [name, recap] of Object.entries(YEARS).flatMap(([key, value]) => [[key, value], [`${key} with rank`, value]])) {
+    // FT-0313: every recap is also drawn with the member's own rank, which adds one line to each masthead.
+    const input = inputFor(recap, { includeRank: name.endsWith('with rank') })
     for (const style of ['wall', 'numbers', 'lineup']) {
       if (unavailable(style, input, wallFlyers(input).length)) continue
       for (const format of ARTWORK_FORMATS) {
@@ -436,7 +438,7 @@ test('dialog: choices, the preview guard, failures, the phone actions and the he
   const state = {
     thumbnails: [],
     assets: async (list) => ({ flyers: list.map(() => ({})), failed: 0, stopped: false }),
-    create: (style, input, format) => new Promise((resolve, reject) => pending.push({ style, format, name: input.name, resolve: () => resolve(new Blob([`${style} ${format}`])), reject })),
+    create: (style, input, format, assets) => new Promise((resolve, reject) => pending.push({ style, format, name: input.name, rank: input.rank, flyers: assets.flyers.length, chosen: assets.chosen, resolve: () => resolve(new Blob([`${style} ${format}`])), reject })),
   }
   globalThis.recapArtworkTest = state
   const saved = []
@@ -529,6 +531,52 @@ test('dialog: choices, the preview guard, failures, the phone actions and the he
   await open(YEARS.typical)
   await finish()
   assert.match(status(), /3 flyers could not be loaded and were left out\./)
+
+  // FT-0313 and FT-0210 in the dialog: the rank is off until asked for; the poster list is the member's own, ephemeral choice.
+  state.assets = async (list) => ({ flyers: list.map((_, i) => ({ width: 1000, height: 1500, shows: 1, year: undefined, index: i })), failed: 0, stopped: false })
+  await open(YEARS.typical)
+  await finish()
+  const rankSwitch = () => document.querySelector('[aria-labelledby="recap-export-rank-label"]')
+  assert.deepEqual([rankSwitch().getAttribute('aria-checked'), pending.at(-1).rank], ['false', undefined])
+  assert.match(document.body.textContent, /Never spending, tickets, badges, rank or other members\./)
+  await click(rankSwitch())
+  assert.deepEqual(pending.at(-1).rank, { position: 1, total: 2, tied: true })
+  assert.match(document.body.textContent, /Community rank: tied 1st of 2\. Only your own place, no one else\./)
+  assert.match(document.body.textContent, /and your own community rank\. Never spending, tickets, badges or other members\./)
+  await finish()
+  await click(rankSwitch())
+  assert.equal(pending.at(-1).rank, undefined)
+  await finish()
+
+  assert.equal(document.querySelectorAll('.recap-poster-row').length, 0, 'the list is closed until asked for')
+  assert.match(document.body.textContent, /16 of 24 flyers on this size, chosen for you\./)
+  assert.equal(pending.at(-1).chosen, undefined)
+  await click(button('Choose posters'))
+  const rows = () => [...document.querySelectorAll('.recap-poster-row')]
+  assert.equal(rows().length, 24)
+  assert.equal(rows().filter((row) => row.dataset.state === 'hung').length, 16)
+  assert.equal(button('Reset'), undefined, 'nothing to reset until something changes')
+  // Leaving one out hands its place to the next flyer in the list and the picture is made again from the member's list.
+  const first = rows()[0]
+  await click(first.querySelector('[data-poster$=":toggle"]'))
+  assert.deepEqual([pending.at(-1).chosen, pending.at(-1).flyers], [true, 23])
+  assert.match(document.body.textContent, /16 of 24 flyers on this size, your choice\./)
+  assert.equal(rows().filter((row) => row.dataset.state === 'hung').length, 16)
+  assert.equal(rows().filter((row) => row.dataset.state === 'left').length, 1)
+  // Moving a flyer keeps keyboard focus on the same control, and reset returns to the automatic wall.
+  const sample = rows()[2].querySelector('[data-poster$=":down"]')
+  const marker = sample.dataset.poster
+  await click(sample)
+  assert.equal(document.activeElement?.dataset.poster, marker)
+  await finish()
+  await click(button('Reset'))
+  assert.deepEqual([pending.at(-1).chosen, pending.at(-1).flyers], [undefined, 24])
+  assert.equal(rows().filter((row) => row.dataset.state === 'left').length, 0)
+  await finish()
+  // A narrower wall takes fewer of the same list; the last flyer on the list cannot be left out.
+  await click(radio('square'))
+  assert.match(document.body.textContent, /9 of 24 flyers on this size/)
+  state.assets = async () => ({ flyers: [{}], failed: 3, stopped: false })
 
   // Phone with file sharing: Share alone, because the share sheet offers Save Image (FC-048, QA-010).
   const shared = []
@@ -712,5 +760,126 @@ test('Story venue fix: wrapping venue in Story compacts venue band/chart to pres
   for (const item of wrappedStory.texts) {
     const storyFmt = ARTWORK_FORMATS.find((f) => f.id === 'story')
     assert.ok(item.top >= storyFmt.safeTop - 2 && item.bottom <= storyFmt.height - storyFmt.safeBottom + 2)
+  }
+})
+
+// ---- FT-0210: choosing and prioritizing posters ----------------------------------------------------------------------
+
+test('posters: the automatic wall is the same choice as before, and a selection starts from it', () => {
+  const pool = Array.from({ length: 30 }, (_, i) => ({ i }))
+  for (const [format, cap] of Object.entries(WALL_CAP)) {
+    assert.deepEqual(automaticWall(pool, cap, false), spread(pool.map((_, i) => i), cap), format)
+    const selection = startSelection(pool, cap, false)
+    assert.deepEqual(selection.order.slice(0, cap), automaticWall(pool, cap, false), 'the flyers on the wall come first')
+    assert.deepEqual([...selection.order].sort((a, b) => a - b), pool.map((_, i) => i), 'every flyer is on the list once')
+    assert.deepEqual(wallPositions(pool, null, format, false), automaticWall(pool, cap, false))
+  }
+  // All time keeps its year balance.
+  const years = [2019, 2019, 2022, 2022, 2022, 2022, 2022, 2025, 2025, 2025, 2025, 2025, 2025, 2025, 2025].map((year) => ({ year }))
+  assert.deepEqual(automaticWall(years, 9, true).map((i) => years[i].year), balanceByYear(years, 9).map((flyer) => flyer.year))
+  assert.deepEqual(automaticWall(years, 9, false), spread(years.map((_, i) => i), 9))
+})
+
+test('posters: moving, leaving out and bringing back; the first that fit hang, and the last flyer stays', () => {
+  const pool = Array.from({ length: 12 }, (_, i) => ({ i }))
+  let selection = startSelection(pool, WALL_CAP.square, false)
+  const spare = selection.order[WALL_CAP.square]
+  // Prioritizing: a flyer that was not on the wall moves up into it, pushing the last one out.
+  for (let at = WALL_CAP.square; at > 0; at--) selection = movePoster(selection, spare, -1)
+  assert.equal(wallPositions(pool, selection, 'square', false)[0], spare)
+  assert.equal(wallPositions(pool, selection, 'square', false).length, WALL_CAP.square)
+  assert.deepEqual(movePoster(selection, spare, -1), selection, 'the first cannot move earlier')
+  const last = selection.order.at(-1)
+  assert.deepEqual(movePoster(selection, last, 1), selection, 'the last cannot move later')
+  // Leaving out hands the place to the next flyer on the list.
+  const before = wallPositions(pool, selection, 'square', false)
+  selection = togglePoster(selection, before[0])
+  const after = wallPositions(pool, selection, 'square', false)
+  assert.ok(!after.includes(before[0]))
+  assert.equal(after.length, WALL_CAP.square)
+  assert.deepEqual(after.slice(0, 8), before.slice(1, 9))
+  assert.deepEqual(chosenPool(pool, selection).map((flyer) => flyer.i), included(selection))
+  selection = togglePoster(selection, before[0])
+  assert.deepEqual(wallPositions(pool, selection, 'square', false), before, 'bringing it back restores its place')
+  // A larger wall takes more of the same list; with fewer flyers than places all of them hang.
+  assert.equal(wallPositions(pool, selection, 'story', false).length, 12)
+  // The last flyer cannot be left out: a wall needs one.
+  let single = selection
+  for (const index of selection.order) single = togglePoster(single, index)
+  assert.equal(included(single).length, 1)
+  assert.deepEqual(togglePoster(single, included(single)[0]), single)
+})
+
+test('posters: show all hangs every flyer the member kept, however many, and turning it off returns to what fits', () => {
+  const pool = Array.from({ length: 20 }, (_, i) => ({ i }))
+  let selection = startSelection(pool, WALL_CAP.square, false)
+  assert.equal(wallPositions(pool, selection, 'square', false).length, WALL_CAP.square)
+  selection = showAllPosters(selection, true)
+  assert.equal(wallPositions(pool, selection, 'square', false).length, 20, 'nothing is dropped to fit')
+  selection = togglePoster(selection, selection.order[0])
+  assert.equal(wallPositions(pool, selection, 'square', false).length, 19, 'a flyer left out is still left out')
+  assert.equal(togglePoster(movePoster(selection, selection.order[3], -1), selection.order[0]).all, true, 'moving and leaving out keep the choice')
+  assert.equal(wallPositions(pool, showAllPosters(selection, false), 'square', false).length, WALL_CAP.square)
+})
+
+test('posters: a chosen list is drawn as given, within the size, and an untouched wall is unchanged', () => {
+  const input = inputFor(YEARS.typical)
+  const pool = wallFlyers(input)
+  const untouched = draw(input, 'wall', 'square', pool)
+  assert.deepEqual(untouched.log, draw(input, 'wall', 'square', pool, undefined, false).log)
+  const selection = movePoster(movePoster(startSelection(pool, WALL_CAP.square, false), 19, -1), 19, -1)
+  const list = chosenPool(pool, selection)
+  const mine = draw(input, 'wall', 'square', list, undefined, true)
+  assert.equal(mine.images.length, WALL_CAP.square)
+  assert.deepEqual(new Set(mine.images.map((box) => box.image.index)), new Set(wallPositions(pool, selection, 'square', false)))
+  // Only the member's own flyers can hang: nothing outside the pool appears.
+  for (const box of mine.images) assert.ok(pool.some((flyer) => flyer.image === box.image))
+  // Fewer flyers than places: all hang, whatever the size.
+  const few = draw(input, 'wall', 'story', list.slice(0, 3), undefined, true)
+  assert.equal(few.images.length, 3)
+})
+
+// ---- FT-0313: the member's own community rank ---------------------------------------------------------------------
+
+test('rank: off by default, own place only when asked, and never another member or a figure beyond three numbers', () => {
+  const recap = YEARS.typical
+  assert.equal('rank' in inputFor(recap), false)
+  assert.equal('rank' in inputFor(recap, { includeRank: false }), false)
+  const withRank = inputFor(recap, { includeRank: true })
+  assert.deepEqual(withRank.rank, { position: 1, total: 2, tied: true })
+  assert.deepEqual(Object.keys(withRank).sort(), [...Object.keys(inputFor(recap)), 'rank'].sort())
+  // Alone in the period there is no place to print, so none is offered or drawn.
+  const solo = year([['Koi']])
+  assert.equal(inputFor({ ...solo, personal: { ...solo.personal, rank: { position: 1, total: 1, tiedWith: 0 } } }, { includeRank: true }).rank, undefined)
+  const lowRank = { ...solo, personal: { ...solo.personal, rank: { position: 3, total: 9, tiedWith: 0 } } }
+  assert.deepEqual(inputFor(lowRank, { includeRank: true }).rank, { position: 3, total: 9, tied: false })
+  assert.equal(inputFor({ ...solo, personal: { ...solo.personal, rank: null } }, { includeRank: true }).rank, undefined)
+  assert.doesNotMatch(JSON.stringify(withRank), /PRIVATE|0000-4000/)
+  for (const style of ['wall', 'numbers', 'lineup']) for (const format of ARTWORK_FORMATS) {
+    const plain = draw(inputFor(recap), style, format.id).joined
+    assert.doesNotMatch(plain, /community rank|\brank\b/i, `${style} ${format.id}: nothing about rank unless asked`)
+    const printed = draw(withRank, style, format.id).joined
+    assert.match(printed, /community rank: tied 1st of 2/i, `${style} ${format.id}`)
+    assert.doesNotMatch(printed, /PRIVATE/, `${style} ${format.id}`)
+  }
+  assert.match(draw(inputFor(lowRank, { includeRank: true }), 'numbers', 'story').joined, /COMMUNITY RANK: 3RD OF 9/)
+})
+
+test('rank: All time prints the lifetime place', () => {
+  const shows = Array.from({ length: 6 }, (_, i) => ({
+    id: id('2', i), title: `S${i}`, venue: 'Hall', city: 'Boston', venue_id: null, show_artists: [],
+    date_time: new Date(Date.UTC(2020 + (i % 3), i, 3, 23)).toISOString(), poster_url: poster(i),
+    rsvps: [{ user_id: ME, name: null, status: 'going' }, ...(i < 4 ? [{ user_id: OTHER, name: null, status: 'going' }] : [])],
+  }))
+  const lineup = shows.map((show) => ({ show_id: show.id, slot: 0, billed_name: 'Vela', billing: 'Headliner', artist_id: null }))
+  const life = buildLifetimeRecap({ viewerId: ME, now: NOW, shows, lineup, artists: new Map(), venues: new Map(), members: new Map([[ME, { display_name: 'Avery' }], [OTHER, { display_name: 'PRIVATE-FRIEND' }]]) })
+  assert.equal('rank' in recapArtworkInput(life, { displayName: 'Avery', includeName: true, now: NOW }), false)
+  const input = recapArtworkInput(life, { displayName: 'Avery', includeName: true, includeRank: true, now: NOW })
+  assert.deepEqual(input.rank, { position: 1, total: 2, tied: false })
+  for (const style of ['wall', 'numbers', 'lineup']) for (const format of ARTWORK_FORMATS) {
+    const { texts, joined } = draw(input, style, format.id, [], RECAP_COLORS.prism)
+    assert.match(joined, /community rank: 1st of 2/i, `${style} ${format.id}`)
+    for (const item of texts) assert.ok(item.left >= 0 && item.right <= format.width && item.bottom <= format.height - format.safeBottom + 2, `${style} ${format.id}: "${item.text}"`)
+    texts.forEach((a, i) => texts.slice(i + 1).forEach((b) => assert.ok(!overlaps(a, b), `${style} ${format.id}: ${a.text} / ${b.text}`)))
   }
 })

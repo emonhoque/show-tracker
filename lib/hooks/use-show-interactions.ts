@@ -8,10 +8,14 @@
 
 import { useRef, useState } from 'react'
 import { useToast } from '@/components/ui/toast'
+import { announceCompanionChange } from '@/lib/companion/navigation'
+import { saveMyGuests } from '@/lib/show-client'
+import { browserStorage, canEditGuests, guestQuestionSettled, settleGuestQuestion } from '@/lib/show-guests'
 import { formatShowAsText, showUrl } from '@/lib/show-share'
 import { noTicket, type MyTicket } from '@/lib/tickets'
 import type { Show } from '@/lib/types'
 import type { TicketAnswer } from '@/components/TicketQuestion'
+import type { GuestControl } from '@/components/ShowGuests'
 
 type RsvpChoice = 'going' | 'maybe' | 'not_going' | null
 
@@ -21,14 +25,20 @@ export interface ShowInteractionOptions {
   onRSVPUpdate?: (status: NonNullable<Show['myStatus']> | null) => void | Promise<void>
   /** Called with the member's stored ticket record after the question or the editor saves it. */
   onTicketUpdate?: (ticket: MyTicket) => void | Promise<void>
+  /** Called with the member's stored guest count (FT-0315, 0 for none) after it is saved. Without it a screen offers no guest control. */
+  onGuestsUpdate?: (guests: number) => void | Promise<void>
   onDuplicate?: (show: Show) => void
 }
 
-export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onDuplicate }: ShowInteractionOptions) {
+export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate, onGuestsUpdate, onDuplicate }: ShowInteractionOptions) {
   const [loading, setLoading] = useState(false)
   // Opened only by selecting Going in this session (never because a Going RSVP already exists) and only while
   // the member's question is still unresolved. Resolution is stored by the server, not here.
   const [questionOpen, setQuestionOpen] = useState(false)
+  // "Bringing any guests?" (FT-0315): like the ticket question, opened only by selecting Going in this session, and only if this
+  // browser has not already had it answered or dismissed for the show. It waits for the ticket question; the member's own
+  // answer to either never changes the RSVP.
+  const [guestAsk, setGuestAsk] = useState(false)
   const [ticketEditorOpen, setTicketEditorOpen] = useState(false)
   const ticketOpener = useRef<'line' | 'menu'>('menu')
   // The element that holds the RSVP controls: focus returns to its Going button after an answer.
@@ -38,6 +48,12 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
   const userStatus = show.myStatus ?? null
   const ticket = show.myTicket ?? noTicket
   const showQuestion = questionOpen && !ticket.questionResolved && userStatus === 'going' && !isPast
+  // The member's own guest count and its control: while Going, until 24 hours after the start (the database rule).
+  const guests: GuestControl | undefined = onGuestsUpdate && canEditGuests(show.date_time) ? {
+    count: show.myGuests ?? 0,
+    onChange: async (count) => { await onGuestsUpdate(await saveMyGuests(show.id, count)) },
+  } : undefined
+  const showGuestQuestion = guestAsk && !showQuestion && !!guests && (show.myGuests ?? 0) === 0 && userStatus === 'going' && !isPast
 
   const handleCopyShowInfo = async () => {
     try {
@@ -111,8 +127,12 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
         }
       }
 
-      // The RSVP is saved. The ticket question is a separate, optional step that never blocks or undoes it.
+      // The RSVP is saved. It decides whether the show's companion is in the navigation (Going only, DEC-624): every screen's
+      // save passes through here, so the entry appears or disappears at once, without a reload.
+      announceCompanionChange()
+      // The ticket question is a separate, optional step that never blocks or undoes it.
       setQuestionOpen(status === 'going' && !isPast && !ticket.questionResolved)
+      setGuestAsk(status === 'going' && !isPast && !!onGuestsUpdate && canEditGuests(show.date_time) && !guestQuestionSettled(browserStorage(), show.id))
 
       // Update RSVPs after successful API call
       await onRSVPUpdate?.(status)
@@ -135,8 +155,29 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
     const data = await response.json() as { ticket: MyTicket }
     await onTicketUpdate?.(data.ticket)
     setQuestionOpen(false)
-    // The pressed button is gone; put keyboard focus back on the Going control.
-    requestAnimationFrame(() => communityRef.current?.querySelector<HTMLElement>('[data-status="going"]')?.focus())
+    // The pressed button is gone: focus goes to the guest question when it opens next, otherwise back to the Going control.
+    requestAnimationFrame(() => focusAfterQuestion(true))
+  }
+
+  const focusAfterQuestion = (toGuestQuestion = false) => {
+    const scope = communityRef.current
+    const next = toGuestQuestion ? scope?.querySelector<HTMLElement>('[data-slot="guest-question"] button') : null
+    ;(next ?? scope?.querySelector<HTMLElement>('[data-status="going"]'))?.focus()
+  }
+
+  // No or Dismiss: the question is settled for this show in this browser; nothing about guests is saved.
+  const answerGuestQuestion = () => {
+    settleGuestQuestion(browserStorage(), show.id)
+    setGuestAsk(false)
+    requestAnimationFrame(() => focusAfterQuestion())
+  }
+
+  // Yes, then the checkmark: saves the count. Throws on failure so the counter stays open and offers a retry; the RSVP is unaffected.
+  const saveGuestQuestion = async (count: number) => {
+    await guests?.onChange(count)
+    settleGuestQuestion(browserStorage(), show.id)
+    setGuestAsk(false)
+    requestAnimationFrame(() => focusAfterQuestion())
   }
 
   const openTicketEditor = (opener: 'line' | 'menu') => {
@@ -156,6 +197,7 @@ export function useShowInteractions({ show, isPast, onRSVPUpdate, onTicketUpdate
 
   return {
     loading, userStatus, ticket, showQuestion,
+    guests, showGuestQuestion, answerGuestQuestion, saveGuestQuestion,
     communityRef,
     handleRSVP, answerTicketQuestion, handleCopyShowInfo, handleCopyLink, handleDuplicate,
     ticketEditorOpen, setTicketEditorOpen, openTicketEditor, restoreTicketFocus,

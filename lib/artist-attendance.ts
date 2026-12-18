@@ -5,6 +5,10 @@ export interface ArtistEntry {
   artist_id: string | null
   billed_name: string
   billing?: string | null
+  /** A specialty or alter-ego set label ("Detox"); the entry stays under its canonical artist (FT-0068). */
+  set_tag?: string | null
+  /** Entries of one show with the same non-null value are one back-to-back performance (FT-0066). */
+  b2b_group?: number | null
 }
 
 export interface AttendedArtist {
@@ -36,11 +40,16 @@ export type Overrides = ReadonlyMap<string, ReadonlyMap<string, ReadonlySet<stri
 /**
  * The entries that count for one member at one show (MAINT-09). Without a selection that is the whole lineup, including
  * artists added later. With one, it is every entry of each artist that has a selected entry, so an artist billed twice
- * is seen once and keeps the show's highest billing. An empty selection means the member saw nobody.
+ * is seen once and keeps the show's highest billing. An entry that shares a back-to-back performance with a selected one
+ * is seen too: nobody is at one artist's half of a joint set and misses the other's (FT-0066). An empty selection means the
+ * member saw nobody. This is the ARTIST view; which sets were seen is `seenPerformances` (lib/performances.ts), which does
+ * not spread a selection across an artist's other sets.
  */
 export function entriesSeen<T extends ArtistEntry>(entries: readonly T[], selected?: ReadonlySet<string> | null): readonly T[] {
   if (!selected) return entries
-  const seen = new Set(entries.flatMap((entry) => (entry.id && selected.has(entry.id) ? [artistKey(entry)] : [])))
+  const groups = new Set(entries.flatMap((entry) => (entry.id && selected.has(entry.id) && entry.b2b_group != null ? [entry.b2b_group] : [])))
+  const seen = new Set(entries.flatMap((entry) => (
+    (entry.id && selected.has(entry.id)) || (entry.b2b_group != null && groups.has(entry.b2b_group)) ? [artistKey(entry)] : [])))
   return entries.filter((entry) => { const key = artistKey(entry); return key !== null && seen.has(key) })
 }
 

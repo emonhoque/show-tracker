@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { SearchField } from '@/components/ui/search-field'
 import { NativeSelect } from '@/components/ui/select'
-import { MERCH_CATEGORIES } from '@/lib/merch'
+import { isPriceSort, MERCH_CATEGORIES, MERCH_SORTS, type MerchSort } from '@/lib/merch'
 import './merch.css'
 
 interface MerchFiltersProps {
@@ -25,6 +25,12 @@ interface MerchFiltersProps {
   hasShowLinked: boolean
   filteredCount: number
   totalCount: number
+  sort: MerchSort
+  /** Whether any item has a price, so a price sort means something. */
+  hasPrices: boolean
+  /** Whether prices are revealed; price sorts are offered only then (DEC-012). */
+  pricesRevealed: boolean
+  onSortChange: (sort: MerchSort) => void
   onSearchChange: (value: string) => void
   onCategoryChange: (category: string) => void
   onArtistChange: (artist: string) => void
@@ -39,7 +45,7 @@ interface MerchFiltersProps {
 /**
  * One compact toolbar built from the shared controls: the canonical
  * SearchField, category and flag FilterChips, a NativeSelect for artists, the
- * live result count, and the page's actions. Search matches instantly against
+ * live result count with a sort control, and the page's actions. Search matches instantly against
  * the already-loaded collection (the page owns the filtering). Under 760px
  * the secondary filters collapse behind one Filters button.
  */
@@ -58,6 +64,10 @@ export function MerchFilters({
   hasShowLinked,
   filteredCount,
   totalCount,
+  sort,
+  hasPrices,
+  pricesRevealed,
+  onSortChange,
   onSearchChange,
   onCategoryChange,
   onArtistChange,
@@ -168,6 +178,19 @@ export function MerchFilters({
             Clear filters
           </Button>
         )}
+        <NativeSelect
+          aria-label="Sort by"
+          value={sort}
+          onChange={(e) => onSortChange(e.target.value as MerchSort)}
+          wrapperClassName="merch-sort"
+        >
+          {MERCH_SORTS.filter((option) => hasPrices || !isPriceSort(option.value)).map((option) => (
+            // A price order would show how concealed amounts compare, so it waits for Reveal (DEC-012).
+            <option key={option.value} value={option.value} disabled={isPriceSort(option.value) && !pricesRevealed}>
+              {option.label}{isPriceSort(option.value) && !pricesRevealed ? ' (reveal prices)' : ''}
+            </option>
+          ))}
+        </NativeSelect>
       </div>
     </section>
   )

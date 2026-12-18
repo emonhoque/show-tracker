@@ -3,10 +3,11 @@
 import { drawBlock, type Pen } from '../text'
 import type { ArtworkFormat } from '../formats'
 import type { Palette } from '../palette'
-import { balanceByYear, spread, WALL_CAP } from './flyers'
+import { WALL_CAP } from './flyers'
+import { automaticWall } from './selection'
 import type { RecapArtworkInput } from './input'
 import {
-  bottomOf, brand, brandMarkWidth, fit, number, owner, periodLine, rect, soFar, upper, widthOf, type Report,
+  bottomOf, brand, brandMarkWidth, fit, number, owner, periodLine, rankLine, rect, soFar, upper, widthOf, type Report,
 } from './kit'
 
 export interface WallFlyer { image: CanvasImageSource; width: number; height: number; shows: number; year?: number }
@@ -202,29 +203,37 @@ function header(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, palet
   const titleLine = input.name ? upper(owner(input)) : allTime ? 'MY LIFE' : 'MY YEAR'
   const subtitleLine = input.name ? (allTime ? 'LIFE IN LIVE MUSIC' : 'YEAR IN LIVE MUSIC') : 'IN LIVE MUSIC'
   const periodText = allTime ? periodLine(input) : input.complete ? '' : soFar(input)
+  const rankText = rankLine(input)
   const lines = [
-    fit(pen, titleLine, { width, weight: 900, max: story ? 58 : 52, min: 30, floor: 24, lines: 3, leading: 1.04 }),
-    fit(pen, subtitleLine, { width, weight: 700, max: story ? 38 : 34, min: 26, tracking: 0.02 }),
-    ...(periodText ? [fit(pen, periodText, { width, weight: 700, max: 26, min: 24 })] : []),
+    { block: fit(pen, titleLine, { width, weight: 900, max: story ? 58 : 52, min: 30, floor: 24, lines: 3, leading: 1.04 }), color: WHITE },
+    { block: fit(pen, subtitleLine, { width, weight: 700, max: story ? 38 : 34, min: 26, tracking: 0.02 }), color: SOFT },
+    ...(periodText ? [{ block: fit(pen, periodText, { width, weight: 700, max: 26, min: 24 }), color: palette.accent }] : []),
+    ...(rankText ? [{ block: fit(pen, rankText, { width, weight: 700, max: 26, min: 24, lines: 2 }), color: SOFT }] : []),
   ]
-  const stack = lines.reduce((sum, block) => sum + block.height + 6, -6)
+  const stack = lines.reduce((sum, { block }) => sum + block.height + 6, -6)
   const height = Math.max(year.height, stack)
   const top = format.safeTop
   drawBlock(pen, year, pad - 4, top + (height - year.height) / 2, palette.accent)
   let y = top + (height - stack) / 2
-  lines.forEach((block, i) => { y = drawBlock(pen, block, x, y, i === 2 ? palette.accent : i === 1 ? SOFT : WHITE) + 6 })
+  lines.forEach(({ block, color }) => { y = drawBlock(pen, block, x, y, color) + 6 })
   return top + height
 }
 
-export function drawPosterWall(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, pool: readonly WallFlyer[], palette: Palette): Report {
+/**
+ * `pool` is every flyer loaded. By default the wall is the automatic choice from it; with `chosen` (FT-0210) the pool is
+ * the member's own priority list and the wall takes the first flyers that fit, or with 'all' every one on it.
+ */
+export function drawPosterWall(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, pool: readonly WallFlyer[], palette: Palette, chosen: boolean | 'all' = false): Report {
   const { ctx } = pen
   rect(pen, 0, 0, format.width, format.height, palette.ground)
   const bandTop = footerBand(pen, input, format, palette)
   const top = header(pen, input, format, palette) + (format.id === 'square' ? 22 : 34)
 
-  const flyers = input.year === 'all' && pool.every((flyer) => flyer.year !== undefined)
-    ? balanceByYear(pool.map((flyer) => ({ ...flyer, year: flyer.year! })), WALL_CAP[format.id])
-    : spread(pool, WALL_CAP[format.id])
+  const flyers = chosen === 'all'
+    ? [...pool]
+    : chosen
+    ? pool.slice(0, WALL_CAP[format.id])
+    : automaticWall(pool, WALL_CAP[format.id], input.year === 'all').map((index) => pool[index])
   const shows = flyers.reduce((sum, flyer) => sum + flyer.shows, 0)
   const text = wallCaption(input, shows)
   const width = format.width - margin(format) * 2

@@ -266,7 +266,9 @@ export async function auditLogChecks(db, ok) {
   await db.exec('alter table private.audit_changes drop constraint audit_test_block')
 
   const lineupSize = (await entries()).length
-  events = await recorded(() => member(ADMIN, () => db.query('delete from shows where id = $1', [S])))
+  // A show leaves for good through the recycling bin (FT-0304): recycle first, then record the permanent deletion.
+  await member(ADMIN, () => db.query('select public.recycle_shows(array[$1::uuid])', [S]))
+  events = await recorded(() => member(ADMIN, () => db.query('select public.purge_recycled_shows(array[$1::uuid])', [S])))
   const gone = only(events, 'lineup')[0]
   ok('deleting a show keeps its last values and lineup, attributed to the administrator',
     events.length === 1 && events[0].actor_id === ADMIN && only(events, 'show')[0].operation === 'deleted' &&

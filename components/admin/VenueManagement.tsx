@@ -106,7 +106,12 @@ function Directory({ onAdd, onMerge }: { onAdd: () => void; onMerge: (venue: Mer
   const [query, setQuery] = useState('')
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<VenueSort>('name')
-  const [filter, setFilter] = useState<VenueFilter | null>(null)
+  // FT-0239: Data Management links here with the queue it counted (?filter=unused).
+  const [filter, setFilter] = useState<VenueFilter | null>(() => {
+    if (typeof window === 'undefined') return null
+    const wanted = new URLSearchParams(window.location.search).get('filter')
+    return VENUE_FILTERS.find((value) => value === wanted) ?? null
+  })
   const [offset, setOffset] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const [load, setLoad] = useState<Load<VenueDirectoryPage>>({ phase: 'loading' })

@@ -1,0 +1,142 @@
+/* Event companion (FT-0171 to FT-0174): Concert Day Mode, Festival Mode and the companion hub. Layout only: every control is
+   a shared component (DESIGN §12), every colour a theme token, so all five themes and both appearances apply unchanged.
+   Phone first: one column; from 1024px the timetable takes the wider left column and the practical sections the right. */
+
+.companion-page { padding-bottom: 32px; }
+.companion-body { display: grid; gap: 16px; }
+
+.companion-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  padding-block: 4px 2px;
+}
+.companion-hero-poster { border-radius: var(--radius-control); }
+.companion-title {
+  font-size: 1.375rem;
+  font-weight: var(--font-weight-headline);
+  line-height: var(--leading-headline);
+  letter-spacing: var(--tracking-headline);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+/* What is happening now: a text line, never colour alone. The live tone adds a tint so it can be found at a glance in a
+   dark room; the text says the same thing. */
+.companion-status {
+  justify-self: start;
+  margin-top: 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.companion-status[data-tone="live"] {
+  border-color: color-mix(in srgb, var(--color-success) 45%, var(--border));
+  background: color-mix(in srgb, var(--color-success) 12%, transparent);
+}
+.companion-status[data-tone="ended"] { color: var(--muted-foreground); }
+
+.companion-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.companion-column { display: grid; gap: 16px; min-width: 0; }
+/* Grid items default to their content width; a scrolling chip row must never widen its section past the screen. */
+.companion-column > *, .companion-body > * { min-width: 0; }
+@media (min-width: 1024px) {
+  .companion-columns { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; }
+  .companion-column { gap: 20px; }
+  .companion-title { font-size: 1.625rem; }
+}
+
+.companion-days { max-width: 100%; overflow-x: auto; justify-self: start; }
+
+/* Timetable rows: time, then the act; planning controls at the end. */
+.companion-schedule { display: grid; }
+.companion-slot {
+  display: grid;
+  grid-template-columns: 6.75rem minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: start;
+  padding-block: 10px;
+  border-top: 1px solid var(--border);
+}
+.companion-slot:first-child { border-top: 0; padding-top: 2px; }
+.companion-slot-time {
+  display: grid;
+  align-content: start;
+  padding-top: 1px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+/* The end sits under the start ("to 4:22 AM"), so a range never wraps mid-time. */
+.companion-slot-until { font-size: 0.75rem; font-weight: 500; }
+.companion-slot-body { display: grid; gap: 2px; min-width: 0; }
+.companion-slot-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.companion-slot-meta { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.companion-slot-warning { display: flex; gap: 6px; align-items: flex-start; font-size: 0.8125rem; overflow-wrap: anywhere; }
+.companion-slot[data-state="now"] .companion-slot-time { color: var(--foreground); }
+.companion-slot[data-state="past"] .companion-slot-name,
+.companion-slot[data-state="past"] .companion-slot-time { color: var(--muted-foreground); font-weight: 500; }
+.companion-slot[data-kind="doors"] .companion-slot-name { font-weight: 600; }
+.companion-slot-plan { align-self: center; }
+
+/* Narrow phones: the time sits above the act so long names keep their width. */
+@media (max-width: 419.98px) {
+  .companion-slot { grid-template-columns: minmax(0, 1fr) auto; }
+  .companion-slot-time { grid-column: 1 / -1; display: flex; gap: 6px; align-items: baseline; padding-top: 0; }
+}
+
+.companion-checklist { display: grid; gap: 2px; }
+.companion-checklist-derived {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--control-height);
+  padding-inline: 1px;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
+.companion-checklist-derived[data-done] { color: var(--foreground); }
+.companion-checklist-derived[data-done] svg { color: var(--color-success); }
+
+/* Timetable editor: one bordered group per entry; two columns of fields from 640px. */
+.companion-editor-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 56px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.companion-editor-times { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.companion-editor-remove { position: absolute; top: 6px; right: 6px; }
+@media (min-width: 640px) {
+  .companion-editor-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+.companion-hub-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  transition: background-color 150ms ease-out;
+}
+.companion-hub-link:hover { background: var(--accent); }

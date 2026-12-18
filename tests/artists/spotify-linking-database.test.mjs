@@ -76,15 +76,10 @@ after(async () => {
   if (workDir) rmSync(workDir, { recursive: true, force: true })
 })
 
-test('an administrator links a manually added artist; a member cannot', async () => {
+test('an administrator links a manually added artist', async () => {
   journal = emptyJournal()
   const artist = await addUnlinked('Manual Act')
   assert.equal(artist.spotify_id, null)
-
-  const refused = await linkArtistToSpotify(member(), artist.id, request(artist), spotify)
-  assert.equal(refused.ok, false)
-  assert.equal(refused.status, 403)
-  assert.equal((await read(artist.id)).spotify_id, null)
 
   const linked = await linkArtistToSpotify(admin(), artist.id, request(artist), spotify)
   assert.equal(linked.ok, true, JSON.stringify(linked))
@@ -99,6 +94,16 @@ test('an administrator links a manually added artist; a member cannot', async ()
   const directory = (await admin().from('artists').select('*')).data
   const unlinked = filterArtists(directory, { search: '', filters: new Set(['unlinked']) }, new Map())
   assert.equal(unlinked.some((other) => other.id === artist.id), false, 'it leaves the "Not linked to Spotify" list')
+})
+
+test('a member links a manually added artist (DEC-641, MIG-081)', async () => {
+  journal = emptyJournal()
+  const artist = await addUnlinked('Member Linked Act')
+  const linked = await linkArtistToSpotify(member(), artist.id, request(artist), spotify)
+  assert.equal(linked.ok, true, JSON.stringify(linked))
+  const row = await read(artist.id)
+  assert.equal(row.spotify_id, SPOTIFY_ID)
+  assert.equal(row.spotify_url, `https://open.spotify.com/artist/${SPOTIFY_ID}`)
 })
 
 test('an uploaded image survives linking unless replacing it is approved', async () => {

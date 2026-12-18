@@ -69,12 +69,18 @@ export function myTicketFrom(
  * Going asks again. Every other change, including clearing the RSVP, keeps the status and the question state.
  * Private provider and access method are never touched.
  */
-export function afterRsvp<T extends { myStatus?: 'going' | 'maybe' | 'not_going' | null; myTicket?: MyTicket }>(
+export function afterRsvp<T extends { myStatus?: 'going' | 'maybe' | 'not_going' | null; myTicket?: MyTicket; myGuests?: number }>(
   show: T,
   status: 'going' | 'maybe' | 'not_going' | null,
 ): T {
   const resets = status === 'not_going' && show.myTicket && (show.myTicket.status !== null || show.myTicket.questionResolved)
-  return { ...show, myStatus: status, ...(resets ? { myTicket: { ...show.myTicket, status: null, questionResolved: false } } : {}) }
+  // Guests belong to a Going member only: the database clears the count when the member stops being Going (FT-0315).
+  const dropsGuests = status !== 'going' && show.myGuests
+  return {
+    ...show, myStatus: status,
+    ...(resets ? { myTicket: { ...show.myTicket, status: null, questionResolved: false } } : {}),
+    ...(dropsGuests ? { myGuests: 0 } : {}),
+  }
 }
 
 /** Community-visible status by member id, from an embedded read. Only the approved status is carried. */

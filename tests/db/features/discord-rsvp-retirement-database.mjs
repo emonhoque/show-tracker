@@ -2,7 +2,7 @@ import { dbSession } from '../../helpers/database/db-session.mjs'
 import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
 // The retired Discord RSVP synchronization (G-07a, MIG-054) inside the canonical database suite: it can no longer change
 // attendance, tickets or expenses, and the Discord tables are no longer writable by the service role, while Show Tracker's own
-// RSVP behaviour and the music and presale bot tables are unchanged. All data is synthetic.
+// RSVP behaviour is unchanged and the music and presale bot tables hold what bot service contract 4 leaves. All data is synthetic.
 
 const ADMIN = 'a5300000-0000-4000-8000-0000000000ad'
 const MEMBER = 'a5300000-0000-4000-8000-0000000000b1'
@@ -136,18 +136,19 @@ export async function discordRsvpRetirementChecks(db, ok) {
   ok('the refused writes changed no historical Discord row, no attendance, no ticket and no expense', await history() === historyBefore && await protectedDigest(db) === before)
   ok('the service role still reads the Discord history', await server(async () => (await one('select count(*)::int c from discord_rsvps')).c) === 1)
 
-  // -- Music and presale bot tables are untouched -----------------------------------------------------------------------------------------
+  // -- Music and presale bot tables: what bot service contract 4 leaves the service role ----------------------------------------------------
   const bot = ['discord_artist_follows', 'discord_release_posts', 'discord_annual_posts', 'presale_guild_settings', 'presale_reminders', 'presale_reminder_subscribers']
-  const botPrivileges = await q(`select t, has_table_privilege('service_role', 'public.' || t, 'select') s, has_table_privilege('service_role', 'public.' || t, 'insert') i,
-      has_table_privilege('service_role', 'public.' || t, 'update') u, has_table_privilege('service_role', 'public.' || t, 'delete') d
-    from unnest($1::text[]) t`, [bot])
-  ok('the service role keeps select, insert, update and delete on every music and presale bot table', botPrivileges.every((r) => r.s && r.i && r.u && r.d), JSON.stringify(botPrivileges))
-  ok('the service role keeps its privileges on artists and releases (release announcements, follows, refresh)',
+  const botPrivileges = await q(`select t, concat_ws(',', case when has_table_privilege('service_role', 'public.' || t, 'select') then 's' end,
+      case when has_table_privilege('service_role', 'public.' || t, 'insert') then 'i' end, case when has_table_privilege('service_role', 'public.' || t, 'update') then 'u' end,
+      case when has_table_privilege('service_role', 'public.' || t, 'delete') then 'd' end) p from unnest($1::text[]) t`, [bot])
+  ok('the service role keeps the birthday history, reads the release history and holds nothing on follows or the old reminder tables',
+    JSON.stringify(Object.fromEntries(botPrivileges.map((r) => [r.t, r.p]))) === JSON.stringify({ discord_artist_follows: '', discord_release_posts: 's', discord_annual_posts: 's,i,u,d',
+      presale_guild_settings: '', presale_reminders: '', presale_reminder_subscribers: '' }), JSON.stringify(botPrivileges))
+  ok('the service role keeps its privileges on artists and releases (release refresh)',
     (await q(`select has_table_privilege('service_role', 'public.artists', 'select') s, has_table_privilege('service_role', 'public.artists', 'insert') i, has_table_privilege('service_role', 'public.artists', 'update') u,
       has_table_privilege('service_role', 'public.releases', 'select') rs`)).every((r) => r.s && r.i && r.u && r.rs))
-  ok('the service role can write a bot table (a release post record) and a presale reminder', await server(async () => {
-    await db.query(`insert into discord_release_posts (guild_id, channel_id, release_spotify_id) values ('g', 'c', 'rel1')`)
-    await db.query(`insert into presale_guild_settings (guild_id, role_id, configured_by) values ('g', 'r', 'owner')`)
+  ok('the service role can still write the birthday history', await server(async () => {
+    await db.query(`insert into discord_annual_posts (event_key, event_year, guild_id, channel_id) values ('birthday', 2026, 'g', 'c')`)
     return true
   }))
 

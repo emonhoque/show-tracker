@@ -10,6 +10,9 @@ export interface CalendarEvent {
   url?: string
 }
 
+/** The identifier of a show in every calendar file, so an event is replaced, not duplicated, when it is imported or refreshed again. */
+export const showEventUid = (showId: string) => 'show-' + showId
+
 /** The individual export keeps its existing links and duration. */
 export function showToCalendarEvent(show: Show, duration = getDefaultDuration(show)): CalendarEvent & { end: Date } {
   const start = new Date(show.date_time)
@@ -22,7 +25,7 @@ export function showToCalendarEvent(show: Show, duration = getDefaultDuration(sh
   const description = [show.notes, links.length && 'Links:\n' + links.join('\n')].filter(Boolean).join('\n\n')
 
   return {
-    uid: 'show-' + show.id,
+    uid: showEventUid(show.id),
     title: show.title,
     start,
     end: new Date(start.getTime() + duration * 60 * 60 * 1000),
@@ -46,7 +49,11 @@ export function generateGoogleCalendarUrl(event: CalendarEvent & { end: Date }):
   return 'https://calendar.google.com/calendar/render?' + params.toString()
 }
 
+// Control characters other than a tab and a line break cannot appear in iCalendar text; one in a title would corrupt the file.
+const controlCharacters = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g
+
 const escapeText = (text: string) => text
+  .replace(controlCharacters, '')
   .replace(/\\/g, '\\\\')
   .replace(/;/g, '\\;')
   .replace(/,/g, '\\,')
@@ -81,9 +88,21 @@ function webUrl(value: string | undefined): string | undefined {
   }
 }
 
-/** Shared by the browser download and single-show export route. */
-export function serializeCalendar(events: CalendarEvent[], now = new Date()): string {
+export interface CalendarFeedOptions {
+  /** The calendar's display name (X-WR-CALNAME). */
+  name: string
+  /** How often a subscribing application is asked to refresh, in hours. Applications may ignore it. */
+  refreshHours: number
+}
+
+/** Shared by the browser download, the single-show export route and the subscription feed (which passes `feed`). */
+export function serializeCalendar(events: CalendarEvent[], now = new Date(), feed?: CalendarFeedOptions): string {
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Show Tracker//Calendar//EN']
+  if (feed) {
+    // PUBLISH marks a read-only feed. Both refresh hints are advisory: Google, Apple and Microsoft each decide their own interval.
+    lines.push('CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:' + escapeText(feed.name),
+      'REFRESH-INTERVAL;VALUE=DURATION:PT' + feed.refreshHours + 'H', 'X-PUBLISHED-TTL:PT' + feed.refreshHours + 'H')
+  }
   for (const event of events) {
     const url = webUrl(event.url)
     lines.push(
@@ -127,6 +146,6 @@ export function validateShowForCalendar(show: Show): { isValid: boolean; errors:
   return { isValid: errors.length === 0, errors }
 }
 
-export function getDefaultDuration(show: Show): number {
+export function getDefaultDuration(show: Pick<Show, 'time_local'>): number {
   return show.time_local && Number.parseInt(show.time_local, 10) >= 18 ? 3 : 2
 }

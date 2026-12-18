@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
@@ -23,6 +23,8 @@ import {
 } from '@/lib/group-directory'
 import { seriesPath } from '@/lib/show-share'
 import { isTrustedBlobUrl } from '@/lib/blob-store'
+import { useLoad } from '@/lib/hooks/use-load'
+import { readResponse } from '@/lib/read-response'
 import type { SeriesRef } from '@/lib/types'
 import './group-management.css'
 import '@/components/settings/admin-directory.css'
@@ -41,7 +43,11 @@ export default function GroupManagement() {
   )
 }
 
-type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; groups: DirectoryGroup[] }
+async function readGroups(signal: AbortSignal): Promise<DirectoryGroup[]> {
+  const data = await readResponse<{ groups?: DirectoryGroup[] } | null>(await fetch('/api/series/directory', { cache: 'no-store', signal }), 'load')
+  if (!data?.groups) throw new Error('load')
+  return data.groups
+}
 
 const formatDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' })
 function dateText(group: DirectoryGroup) {
@@ -51,8 +57,7 @@ function dateText(group: DirectoryGroup) {
 
 function Directory() {
   const { showToast } = useToast()
-  const [load, setLoad] = useState<Load>({ phase: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+  const { load, reload, setData } = useLoad(readGroups)
   const [search, setSearch] = useState('')
   const [types, setTypes] = useState<ReadonlySet<GroupTypeFilter>>(new Set())
   const [sizes, setSizes] = useState<ReadonlySet<GroupSizeFilter>>(new Set())
@@ -63,19 +68,7 @@ function Directory() {
   const [editing, setEditing] = useState<DirectoryGroup | null>(null)
   const [removing, setRemoving] = useState<DirectoryGroup[] | null>(null)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    fetch('/api/series/directory', { cache: 'no-store', signal: controller.signal })
-      .then(async (response) => {
-        const data = await response.json().catch(() => null)
-        if (!response.ok || !data?.groups) throw new Error('load')
-        setLoad({ phase: 'ready', groups: data.groups })
-      })
-      .catch(() => { if (!controller.signal.aborted) setLoad({ phase: 'error' }) })
-    return () => controller.abort()
-  }, [attempt])
-
-  const groups = useMemo(() => (load.phase === 'ready' ? load.groups : []), [load])
+  const groups = useMemo(() => (load.phase === 'ready' ? load.data : []), [load])
   const shown = useMemo(() => sortGroups(filterGroups(groups, { search, types, sizes }), sort), [groups, search, types, sizes, sort])
 
   const flip = <T,>(set: ReadonlySet<T>, value: T) => { const next = new Set(set); if (!next.delete(value)) next.add(value); return next }
@@ -86,7 +79,7 @@ function Directory() {
 
   if (load.phase === 'loading') return <AdminRecordsLoading label="Loading groups" />
   if (load.phase === 'error') {
-    return <ErrorState title="Could not load groups" description="Check your connection and try again." onRetry={() => { setLoad({ phase: 'loading' }); setAttempt(attempt + 1) }} />
+    return <ErrorState title="Could not load groups" description="Check your connection and try again." onRetry={reload} />
   }
 
   const filtered = Boolean(search.trim()) || types.size > 0 || sizes.size > 0
@@ -151,22 +144,22 @@ function Directory() {
       {creating && (
         <SeriesDialog open onOpenChange={setCreating}
           onSaved={(saved: SeriesRef) => {
-            setAttempt((value) => value + 1)
+            reload()
             showToast({ title: 'Group created', description: `“${saved.name}” was created.`, type: 'success', duration: 3000 })
           }} />
       )}
       {editing && (
         <SeriesDialog open onOpenChange={(open) => { if (!open) setEditing(null) }} series={editing}
           onSaved={(saved: SeriesRef) => {
-            setLoad((current) => current.phase === 'ready' ? { ...current, groups: current.groups.map((group) => group.id === saved.id
-              ? { ...group, name: saved.name, type: saved.type, description: saved.description ?? null, artwork_url: saved.artwork_url ?? null } : group) } : current)
+            setData((current) => current.map((group) => group.id === saved.id
+              ? { ...group, name: saved.name, type: saved.type, description: saved.description ?? null, artwork_url: saved.artwork_url ?? null } : group))
             showToast({ title: 'Group saved', description: `“${saved.name}” was updated.`, type: 'success', duration: 3000 })
           }} />
       )}
       {removing && (
         <RemoveGroupsDialog groups={removing} onClose={() => setRemoving(null)}
           onRemoved={(ids) => {
-            setLoad((current) => current.phase === 'ready' ? { ...current, groups: current.groups.filter((group) => !ids.includes(group.id)) } : current)
+            setData((current) => current.filter((group) => !ids.includes(group.id)))
             setSelected((current) => new Set([...current].filter((id) => !ids.includes(id))))
           }} />
       )}

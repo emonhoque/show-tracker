@@ -1,0 +1,60 @@
+import { planDeliveries, sendDue, type PushSender } from '@/lib/notifications/engine'
+import { processShowChanges } from '@/lib/notifications/consumers/show-changes'
+import { generateShowReminders } from '@/lib/notifications/consumers/show-reminders'
+import { generateAttendanceReviews } from '@/lib/notifications/consumers/attendance-review'
+import type { NotificationStore } from '@/lib/notifications/store'
+
+/*
+ * The scheduled notification job (FT-0226, on the job ledger of FT-0295). One run, started by whatever the owner
+ * schedules (a Supabase pg_cron job calling /api/cron/notifications every five minutes; Vercel Hobby cron is daily), does,
+ * in this order:
+ *
+ *   1. show changes      outbox events from show edits become notifications;
+ *   2. show reminders    reminders due in the next 36 hours are created, scheduled;
+ *   3. attendance review the post-show review prompt is created for members it is due for (FT-0074);
+ *   4. plan              visible notifications become push deliveries, held for quiet hours;
+ *   5. send              due deliveries are pushed, within the time budget;
+ *   6. maintenance       four times a day: retention.
+ *
+ * Every step is idempotent (dedup keys, a unique delivery per device, leases), so a run that dies halfway or two overlapping
+ * calls cannot send anything twice. The run ledger (public.job_runs) keeps one live run per job; an overlapping call
+ * answers "busy". A step that fails is counted and does not stop the others. The summary holds counts only.
+ */
+
+export const JOB_NAME = 'notifications'
+export const JOB_LEASE_SECONDS = 120
+export const JOB_BUDGET_MS = 40_000
+
+export type JobSummary =
+  | { status: 'busy' }
+  | { status: 'succeeded' | 'failed'; counts: Record<string, number>; failedSteps: string[] }
+
+export async function runNotificationJob(store: NotificationStore, sender: PushSender | null, now: Date = new Date()): Promise<JobSummary> {
+  const runId = await store.startRun(JOB_NAME, JOB_LEASE_SECONDS)
+  if (!runId) return { status: 'busy' }
+  const deadline = Date.now() + JOB_BUDGET_MS
+  const counts: Record<string, number> = {}
+  const failedSteps: string[] = []
+
+  const step = async (name: string, work: () => Promise<Record<string, number>>) => {
+    try {
+      for (const [key, value] of Object.entries(await work())) counts[`${name}_${key}`] = value
+    } catch (error) {
+      // Only the step and the error's class are recorded: never a message that could hold member content.
+      console.error(`Notification job step ${name} failed:`, error instanceof Error ? error.name : 'unexpected')
+      failedSteps.push(name)
+    }
+  }
+
+  await step('changes', async () => { const r = await processShowChanges(store, now); return { events: r.events, shows: r.shows, notified: r.notified, stale: r.stale } })
+  await step('reminders', async () => { const r = await generateShowReminders(store, now); return { candidates: r.candidates, created: r.created } })
+  await step('reviews', async () => { const r = await generateAttendanceReviews(store, now); return { candidates: r.candidates, prompts: r.prompts, created: r.created } })
+  await step('plan', async () => { const r = await planDeliveries(store, now, 200, sender !== null); return { notifications: r.notifications, deliveries: r.deliveries, held: r.held } })
+  if (sender) await step('send', async () => { const r = await sendDue(store, sender, { deadline }); return { claimed: r.claimed, sent: r.sent, retried: r.retried, gone: r.gone, failed: r.failed } })
+  else counts.send_unconfigured = 1
+  if (now.getUTCMinutes() < 5 && now.getUTCHours() % 6 === 3) await step('maintenance', () => store.maintenance())
+
+  const status = failedSteps.length ? 'failed' : 'succeeded'
+  await store.finishRun(runId, status, { ...counts, failed_steps: failedSteps.length }, failedSteps.length ? 'step_failed' : undefined)
+  return { status, counts, failedSteps }
+}
