@@ -4,6 +4,20 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
+## [2.1.1] - Unreleased
+
+### Changed
+- **Notification Center redesign** — The page is now a day-by-day timeline: Today, Yesterday, then dated headings, each day one card of rows. The whole row opens what the notification is about, each row has a category icon, and an unread notification shows a dot, a heavier title and a tinted row (and is announced as "Unread"). Mark read, Mark unread, Dismiss and Restore stay visible on every row. The category dropdown became scrolling filter chips, the header shows how many are unread, a category with nothing in it has its own empty state, and the page sits in a narrower centred column on desktop. The page counts what is unread from its own response, so the "Mark all read" button no longer depends on the shared poller.
+- **Show reminders default to the morning of the show** — A member who has not chosen a reminder timing is now reminded at 9:00 AM on the day of the show (or two hours before an earlier start) instead of 6:00 PM the evening before. Members who saved a timing keep it. A reminder that already exists keeps the timing it was created with.
+- **Music page redesign** — Releases are cover tiles at every width (two across on a phone) with the Spotify and Apple Music links on the cover's corner; week headings drop their rule and show a count; tracked artists are cards; the toolbar reads "Last 90 days".
+- **Artist page releases** — Release cards use the same cover treatment with larger artwork, and the section says how many releases are tracked.
+
+### Technical
+- `lib/notifications/groups.ts` groups notifications by Eastern-time day (new tests in `tests/notifications/day-groups.test.mjs`); the reminder default is `DEFAULT_SETTINGS.reminderLead` in `lib/notifications/preferences.ts` (no migration: every save writes the timing, and members with no saved row take the code default).
+- Presentation and defaults only: no API, schema or migration changes. Demo Mode is unchanged (it has no notification history).
+
+---
+
 ## [2.1.0] - 2026-12-18
 
 ### Added
