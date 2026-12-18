@@ -484,3 +484,12 @@
 .calendar-help-body h4 { margin: 8px 0 0; font-size: 0.875rem; font-weight: 600; color: var(--foreground); }
 .calendar-help-body p, .calendar-help-body ul { margin: 0; }
 .calendar-help-body ul { display: grid; gap: 4px; padding-left: 1.1rem; list-style: disc; }
+
+/* Settings redesign: small inline "more" toggle for details a member rarely needs. */
+.settings-more { font-size: 0.875rem; color: var(--muted-foreground); max-width: 60ch; }
+.settings-more > summary { display: flex; align-items: center; min-height: 36px; width: fit-content; cursor: pointer; color: var(--primary); font-weight: 600; }
+.settings-more > :not(summary) { margin-top: 6px; }
+.settings-more > summary::-webkit-details-marker { display: none; }
+.settings-more > summary::after { content: ''; width: 6px; height: 6px; margin: -3px 0 0 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.settings-more[open] > summary::after { margin-top: 3px; transform: rotate(-135deg); }
+.settings-more > summary { list-style: none; }

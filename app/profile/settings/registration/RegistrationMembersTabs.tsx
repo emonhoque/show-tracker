@@ -45,7 +45,7 @@ export function RegistrationMembersTabs({ tab, policy, memberCount, members }: {
   const countStatus = records.loadFailed ? 'Unavailable' : records.loading ? 'Loading…' : null
 
   return (
-    <AdminWorkspaceLayout section="registration" title="Registration & Members" description="Set registration policy, manage invitations and view registered members.">
+    <AdminWorkspaceLayout section="registration" title="Registration & Members" description="Choose who can join, send invitations and see members.">
       <Tabs value={tab} onValueChange={(value) => navigate(value as RegistrationTab)} activationMode="manual" className="gap-5">
         <TabsList aria-label="Registration & Members" className="w-full sm:w-fit">
           {registrationTabs.map((id) => (

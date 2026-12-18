@@ -64,7 +64,7 @@ export function RegistrationForm({ initial }: { initial: RegistrationSettings })
         </p>
       </div>
       <form onSubmit={submit} className="grid gap-4">
-        <Field label="Registration mode">
+        <Field label="Registration mode" description={registrationModes[selected].description}>
           <NativeSelect ref={select} value={selected} disabled={pending} onChange={(event) => {
             setSelected(registrationModeSchema.parse(event.target.value))
             setError('')
@@ -75,14 +75,6 @@ export function RegistrationForm({ initial }: { initial: RegistrationSettings })
             ))}
           </NativeSelect>
         </Field>
-        <dl className="grid gap-3 text-sm">
-          {registrationModeSchema.options.map((mode) => (
-            <div key={mode}>
-              <dt className="font-semibold">{registrationModes[mode].label}</dt>
-              <dd className="text-muted-foreground">{registrationModes[mode].description}</dd>
-            </div>
-          ))}
-        </dl>
         {error && !confirming && <Alert tone="danger">{error}</Alert>}
         <div className="flex flex-wrap gap-3">
           <Button type="submit" disabled={selected === current.mode || stale} loading={pending} className="max-sm:w-full">

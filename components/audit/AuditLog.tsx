@@ -26,7 +26,7 @@ async function readPage(params: URLSearchParams, signal: AbortSignal): Promise<A
 
 export default function AuditLogAdmin() {
   return (
-    <AdminWorkspaceLayout section="audit-log" title="Audit log" description="Who changed shows, lineups, groups, artists, venues and Discord settings.">
+    <AdminWorkspaceLayout section="audit-log" title="Audit log" description="Who changed what, and when.">
       <AuditLog />
     </AdminWorkspaceLayout>
   )

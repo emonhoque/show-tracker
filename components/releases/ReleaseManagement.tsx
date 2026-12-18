@@ -39,7 +39,7 @@ export default function ReleaseManagement() {
   }
 
   return (
-    <AdminWorkspaceLayout section="release-management" title="Release Management" description="Every tracked release in Show Tracker: browse the catalog, inspect Spotify tracking and metadata, and manage Apple Music links.">
+    <AdminWorkspaceLayout section="release-management" title="Release Management" description="Browse releases, check Spotify details and manage Apple Music links.">
       <Tabs value={tab} onValueChange={(next) => setTab(next as ReleaseTab)} className="release-tabs">
         <TabsList aria-label="Release management views" className="shrink-0">
           <TabsTrigger value="catalog">Catalog</TabsTrigger>

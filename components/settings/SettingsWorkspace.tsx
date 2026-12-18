@@ -89,26 +89,26 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
         )
       case 'notifications':
         return (
-          <SettingsPanel section={id} title="Notifications" description="Choose what Show Tracker tells you about, where, and when. Nothing is sent to a device until you turn it on there.">
+          <SettingsPanel section={id} title="Notifications" description="Choose what Show Tracker tells you about, and when. Nothing reaches a device until you turn it on there.">
             {needsProfile(() => <NotificationSettings />)}
           </SettingsPanel>
         )
       case 'privacy':
         return (
-          <SettingsPanel section={id} title="Privacy" description="What you see of your own spending, whether your name can appear on show artwork and in Discord reminders, and how Show Tracker handles your information.">
+          <SettingsPanel section={id} title="Privacy" description="Who sees your spending and your name.">
             {needsProfile(() => <><ExpenseVisibilitySettings /><AttendanceNameSettings /></>)}
             <LegalSettingsLinks />
           </SettingsPanel>
         )
       case 'calendar':
         return (
-          <SettingsPanel section={id} title="Calendar" description="Subscribe in Apple Calendar, Google Calendar or Outlook, and your Going shows stay in your calendar without adding them one by one.">
+          <SettingsPanel section={id} title="Calendar" description="Keep your Going shows in Apple Calendar, Google Calendar or Outlook.">
             {needsProfile(() => <CalendarSettings />)}
           </SettingsPanel>
         )
       case 'administration':
         return (
-          <SettingsPanel section={id} title="Administration" description="Manage shows, artists, releases, venues and groups, members and badges, and check integrations, data health and changes.">
+          <SettingsPanel section={id} title="Administration" description="Manage shows, members and badges, and check integrations and data.">
             {needsProfile((own) => (own.is_admin ? <AdminLinks /> : null))}
           </SettingsPanel>
         )

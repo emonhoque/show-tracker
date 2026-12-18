@@ -60,8 +60,8 @@ export function AttendanceNameSettings() {
         <p className="privacy-group-lead" role="status">
           {state === 'loading' ? 'Loading your preference…'
             : state === 'unavailable' ? 'Your preference could not be loaded. Whatever you saved before still applies.'
-            : saved === 'private' ? 'Your name is kept off show artwork and Discord reminders, even when you are Going.'
-            : 'Your first name can appear on show artwork that members share and in Discord reminders when you are Going to a show, or after you went. This one choice applies to both.'}
+            : saved === 'private' ? 'Your name stays off show artwork and Discord reminders, even when you are Going.'
+            : 'Your first name can appear on shared show artwork and in Discord reminders when you are Going or went. One choice covers both.'}
         </p>
         <SegmentedControl
           label="Your name outside Show Tracker"
@@ -75,13 +75,14 @@ export function AttendanceNameSettings() {
           className="w-full max-w-full sm:w-96 max-[400px]:[&>label]:px-2 max-[400px]:[&>label]:whitespace-normal max-[400px]:[&>label]:text-center max-[400px]:[&>label]:leading-tight"
         />
         {error && <FieldError>{error}</FieldError>}
-        <ul className="privacy-group-notes">
-          <li>Show artwork lists names only when the member making it turns that on, and only as first names.</li>
-          <li>Discord reminders have no such switch, so this choice alone decides whether your name can appear in one.</li>
-          <li>If you keep your name out, you are still counted in the total (for example “+3 more”), without your name.</li>
-          <li>Your RSVP stays visible to other members inside Show Tracker either way.</li>
-          <li>Your preference applies across all your devices.</li>
-        </ul>
+        <details className="settings-more">
+          <summary>What this changes</summary>
+          <ul className="privacy-group-notes">
+            <li>Show artwork lists first names only, and only when the member making it turns names on.</li>
+            <li>Discord reminders have no switch of their own, so this choice decides.</li>
+            <li>If you keep your name out, you still count in the total (“+3 more”), just without your name. Your RSVP stays visible to members inside Show Tracker either way.</li>
+          </ul>
+        </details>
       </fieldset>
     </div>
   )

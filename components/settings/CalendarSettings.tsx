@@ -94,7 +94,7 @@ export function CalendarSettings() {
       <div className="settings-form settings-form-wide">
         <div className="privacy-group">
           <p className="privacy-group-lead" role="status">
-            Calendar subscriptions are not switched on for this Show Tracker right now{status.active ? ', so your earlier link is not working' : ''}. You can still add a single show to your calendar from its page.
+            Calendar subscriptions are not switched on right now{status.active ? ', so your earlier link is not working' : ''}. You can still add a single show to your calendar from its page.
           </p>
           {status.active && (
             <div className="calendar-actions">
@@ -117,8 +117,8 @@ export function CalendarSettings() {
         <h3 className="privacy-group-title">Going shows in your calendar</h3>
         <p className="privacy-group-lead" role="status">
           {status.active
-            ? 'Your calendar subscription is on. Your calendar app adds the shows you mark Going, updates them when a show changes, and removes them when you are no longer going.'
-            : 'Subscribe once and your calendar app keeps the shows you mark Going up to date by itself, in Apple Calendar, Google Calendar or Outlook.'}
+            ? 'Subscription on. Your calendar app adds the shows you mark Going and keeps them up to date.'
+            : 'Subscribe once and your calendar app keeps your Going shows up to date by itself.'}
         </p>
 
         {status.active && (
@@ -138,7 +138,7 @@ export function CalendarSettings() {
                 onFocus={(event) => event.currentTarget.select()} />
               <Button type="button" variant="outline" onClick={() => void copy(status.url!)}><Copy aria-hidden="true" />Copy link</Button>
             </div>
-            <p className="calendar-warning">This link is shown only now and cannot be shown again. Anyone who has it can see the shows you are going to, so do not share it. If it leaks, replace it.</p>
+            <p className="calendar-warning">This link is shown only now. Anyone who has it can see the shows you are going to, so keep it private. If it leaks, replace it.</p>
             <div className="calendar-actions">
               <Button asChild variant="outline"><a href={links.apple}>Open in Apple Calendar</a></Button>
               <Button asChild variant="outline"><a href={links.google} target="_blank" rel="noopener noreferrer">Add to Google Calendar</a></Button>
@@ -148,7 +148,7 @@ export function CalendarSettings() {
         )}
 
         {status.active && !status.url && (
-          <p className="privacy-group-lead">For your security the link is not kept anywhere you can read it. To subscribe another calendar, replace the link; calendars using the old link then stop updating.</p>
+          <p className="privacy-group-lead">For your security the link can’t be shown again. To subscribe another calendar, replace the link; calendars using the old one stop updating.</p>
         )}
 
         <div className="calendar-actions">
@@ -174,10 +174,9 @@ export function CalendarSettings() {
             <p>Outlook on the web: Add calendar → Subscribe from web, paste the link and name it. Desktop Outlook: Account Settings → Internet Calendars → New. Microsoft decides when to refresh; changes can take several hours.</p>
             <h4>What to expect</h4>
             <ul>
-              <li>Your calendar app asks for updates on its own schedule. Show Tracker cannot make it refresh, so a change you make here is not instant there.</li>
-              <li>The calendar shows your Going shows from the last twelve months onward. Maybe and Not going shows are left out.</li>
-              <li>Each event carries only the title, time, place and a link back to the show. No notes, tickets, spending or other members.</li>
-              <li>If you turn the subscription off or replace the link, remove the old calendar from your app too. Events it already added can stay until you do.</li>
+              <li>Your calendar app refreshes on its own schedule, so changes are not instant there.</li>
+              <li>It includes Going shows from the last twelve months onward, with only the title, time, place and a link back. No notes, tickets or spending.</li>
+              <li>If you turn the subscription off or replace the link, remove the old calendar from your app too.</li>
             </ul>
           </div>
         </details>

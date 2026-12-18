@@ -157,7 +157,7 @@ export function CommunityProfileSettings({ username: savedUsername, bio: savedBi
           }}><Pencil aria-hidden="true" />Edit</Button>
         </div>
       )}
-      <p className="settings-note">Signed-in members can see your community profile, never your email, tickets or expenses.</p>
+      <p className="settings-note">Other members can see this, never your email, tickets or expenses.</p>
       <p role="status" className={status ? 'text-sm text-muted-foreground' : 'sr-only'}>{status}</p>
     </section>
   )

@@ -98,7 +98,7 @@ export default function ShowManagementDirectory() {
     window.history.replaceState(window.history.state, '', next === 'recycling' ? `${window.location.pathname}?view=recycling` : window.location.pathname)
   }
   return (
-    <AdminWorkspaceLayout section="show-management" title="Show Management" description="Every show, past and upcoming: find gaps, open, edit or remove a show, and add shows to a group. Removed shows wait in the recycling bin.">
+    <AdminWorkspaceLayout section="show-management" title="Show Management" description="Find, edit and remove any show. Removed shows wait in the recycling bin.">
       <SegmentedControl className="shrink-0" label="View" value={view} onValueChange={choose}
         options={[{ value: 'shows', label: 'Shows' }, { value: 'recycling', label: 'Recycling bin' }]} />
       {view === 'recycling' ? <RecyclingBin /> : <Directory />}

@@ -48,7 +48,7 @@ test('Settings: each category has a canonical path and the base route remains th
 
     await go(view, '/privacy')
     assert.deepEqual(visibleHeadings(view), ['Privacy'])
-    assert.match(view.text(), /Expense visibility.*Your expense amounts are hidden by default.*When amounts are hidden by default, Reveal and Hide on a page are temporary and do not change this setting.*Your preference applies across all your devices.*Other members cannot see your expenses/)
+    assert.match(view.text(), /Expense visibility.*Your amounts stay hidden until you choose Reveal on a page.*Other members never see your expenses/)
   })
 })
 
@@ -64,8 +64,8 @@ test('Settings: Privacy keeps the member\'s name out of shared shows when they c
     },
   }
   await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/privacy'); return settingsPage() }, routes, async (view) => {
-    assert.match(view.text(), /Your name on show artwork and Discord reminders.*Your first name can appear on show artwork that members share and in Discord reminders when you are Going to a show, or after you went\. This one choice applies to both\./)
-    assert.match(view.text(), /Your RSVP stays visible to other members inside Show Tracker either way\./)
+    assert.match(view.text(), /Your name on show artwork and Discord reminders.*Your first name can appear on shared show artwork and in Discord reminders when you are Going or went\. One choice covers both\./)
+    assert.match(view.text(), /Your RSVP stays visible to members inside Show Tracker either way\./)
     const choose = async (label) => {
       const radio = [...view.container.querySelectorAll('input[type="radio"]')].find((input) => input.closest('label')?.textContent.includes(label))
       assert.ok(radio, label)
@@ -74,11 +74,11 @@ test('Settings: Privacy keeps the member\'s name out of shared shows when they c
     }
     await choose('Keep my name out')
     assert.deepEqual(saves, [{ share_attendance_names: false }])
-    assert.match(view.text(), /Your name is kept off show artwork and Discord reminders, even when you are Going\./)
+    assert.match(view.text(), /Your name stays off show artwork and Discord reminders, even when you are Going\./)
     refuse = true
     await choose('Include my name')
     assert.match(view.text(), /Your preference could not be saved\. Try again\./)
-    assert.match(view.text(), /Your name is kept off show artwork/, 'the shown choice goes back to what is saved')
+    assert.match(view.text(), /Your name stays off show artwork/, 'the shown choice goes back to what is saved')
   })
 })
 
@@ -610,14 +610,14 @@ test('Settings: Calendar turns the subscription on, shows the link once with the
       await view.settle()
     }
     assert.deepEqual(visibleHeadings(view), ['Calendar'])
-    assert.match(view.text(), /Subscribe once and your calendar app keeps the shows you mark Going up to date by itself/)
+    assert.match(view.text(), /Subscribe once and your calendar app keeps your Going shows up to date by itself/)
     assert.ok(!view.has('#calendar-subscription-link'), 'no link before it is turned on')
     await view.click('Turn on calendar subscription')
     const field = () => view.container.querySelector('#calendar-subscription-link')
     assert.equal(field().value, calendarUrl(1))
     assert.equal(field().readOnly, true)
     assert.equal(view.window.document.activeElement, field(), 'focus moves to the link so it can be copied at once')
-    assert.match(view.text(), /shown only now and cannot be shown again/)
+    assert.match(view.text(), /This link is shown only now\. Anyone who has it can see the shows you are going to/)
     assert.match(view.text(), /No calendar app has checked your link yet\./)
     const links = Object.fromEntries([...view.container.querySelectorAll('.calendar-actions a')].map((a) => [a.textContent, a]))
     assert.equal(links['Open in Apple Calendar'].getAttribute('href'), calendarUrl(1).replace('https:', 'webcal:'))
@@ -627,7 +627,7 @@ test('Settings: Calendar turns the subscription on, shows the link once with the
       assert.match(links[name].rel, /noopener/); assert.match(links[name].rel, /noreferrer/); assert.equal(links[name].target, '_blank')
     }
     // The honest expectations are present: the calendar app, not Show Tracker, decides when it refreshes.
-    assert.match(view.text(), /Show Tracker cannot make it refresh, so a change you make here is not instant there/)
+    assert.match(view.text(), /Your calendar app refreshes on its own schedule, so changes are not instant there/)
     assert.match(view.text(), /Google decides when to refresh and the interval cannot be changed/)
     assert.doesNotMatch(view.text(), /instantly|immediately sync|real.time/i)
 
@@ -656,16 +656,16 @@ test('Settings: Calendar on a later visit cannot show the link again, and shows 
   const routes = { ...settingsRoutes(memberProfile), '/api/calendar/subscription': json({ available: true, active: true, created_at: '2026-12-01T10:00:00Z', last_fetched_at: '2026-12-16T15:30:00Z' }) }
   await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, routes, async (view) => {
     assert.ok(!view.has('#calendar-subscription-link'))
-    assert.match(view.text(), /Your calendar subscription is on/)
+    assert.match(view.text(), /Subscription on\. Your calendar app adds the shows you mark Going/)
     assert.match(view.text(), /A calendar app last checked your link on /)
-    assert.match(view.text(), /the link is not kept anywhere you can read it/)
+    assert.match(view.text(), /the link can’t be shown again/)
     assert.ok(view.has('.calendar-checked[data-checked="yes"]'))
   })
 })
 
 test('Settings: Calendar says so when no gateway is configured, when it cannot load, when a change fails, and in the demo', async (t) => {
   await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, { ...settingsRoutes(memberProfile), '/api/calendar/subscription': json({ available: false, active: false, created_at: null, last_fetched_at: null }) }, async (view) => {
-    assert.match(view.text(), /not switched on for this Show Tracker right now\. You can still add a single show/)
+    assert.match(view.text(), /not switched on right now\. You can still add a single show/)
     assert.ok(![...view.container.querySelectorAll('button')].some((b) => /Turn on|Turn off|Replace/.test(b.textContent)), 'nothing to turn on, nothing to remove')
   })
   await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/calendar'); return settingsPage() }, { ...settingsRoutes(memberProfile), '/api/calendar/subscription': json({ available: false, active: true, created_at: '2026-12-01T10:00:00Z', last_fetched_at: null }) }, async (view) => {
