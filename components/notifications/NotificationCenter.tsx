@@ -39,7 +39,10 @@ const CATEGORY_ICON: Record<string, LucideIcon> = {
 export function NotificationCenter() {
   const mounted = useIsClient()
   const router = useRouter()
-  const { setUnread, unread } = useNotifications()
+  const { setUnread: setSharedUnread } = useNotifications()
+  // The page counts from its own responses (the account menu's count is kept in step), so it never depends on the shared poller being on.
+  const [unread, setCount] = useState(0)
+  const setUnread = useCallback((count: number) => { setCount(count); setSharedUnread(count) }, [setSharedUnread])
   const [filter, setFilter] = useState<Filter>('all')
   const [category, setCategory] = useState('')
   const [items, setItems] = useState<FeedItem[] | null>(null)
