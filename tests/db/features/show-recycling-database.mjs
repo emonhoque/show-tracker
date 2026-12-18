@@ -316,7 +316,8 @@ export async function showRecyclingChecks(db, ok) {
     await db.query("insert into public.shows (id, title, date_time, time_local, venue, city) values ($1, 'Recycle Fixture Six', now() + interval '33 days', '20:00', 'Hall', 'City')", [S6])
     await member(BEN, () => q("select public.set_my_rsvp($1, 'going')", [S6]))
     await member(BEN, () => q('select public.set_my_guests($1, 2)', [S6]))
-    const job = (await one("insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id, status, claimed_at) values ($1, (now() + interval '33 days')::date, now() - interval '1 minute', 'ft304-job-6', 'guild-1', 'channel-1', 'claiming', now()) returning id", [S6])).id
+    // The job's date is the show's New York date, as the announcement code computes it: the UTC date differs for five hours every evening.
+    const job = (await one("insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id, status, claimed_at) values ($1, private.show_announcement_date(now() + interval '33 days'), now() - interval '1 minute', 'ft304-job-6', 'guild-1', 'channel-1', 'claiming', now()) returning id", [S6])).id
     const live = (await q('select * from public.show_announcement_payload($1)', [job])).length
     await recycle(ADA, [S6])
     const claimed = await q('select * from public.show_announcement_payload($1)', [job])
