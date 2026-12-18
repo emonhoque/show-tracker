@@ -205,7 +205,7 @@ test('availability: badges work without the scheduler; the job-made categories a
 
   const on = Object.fromEntries(availability.availabilityRows(true, 'enabled').map((row) => [row.id, row]))
   assert.equal(on.scheduled.status, 'working')
-  assert.equal(on.scheduled.label, 'Running')
+  assert.equal(on.scheduled.label, 'Enabled')
   assert.equal(on.push.status, 'working')
   assert.equal(availability.availabilityRows(true, 'ios_install').find((row) => row.id === 'push').label, 'Needs the installed app')
   for (const state of Object.keys(support.PUSH_COPY)) assert.ok(availability.availabilityRows(true, state).every((row) => row.label && row.detail), state)
