@@ -3,7 +3,7 @@
 export const settingsPath = '/profile/settings'
 
 export const settingsSections = [
-  { id: 'account', label: 'Account', summary: 'Profile, username, bio, installing the app and sign out' },
+  { id: 'account', label: 'Account', summary: 'Profile, bio, pronouns, the welcome tour, installing the app and sign out' },
   { id: 'appearance', label: 'Appearance', summary: 'Theme and light or dark mode' },
   { id: 'notifications', label: 'Notifications', summary: 'What reaches your Notification Center and devices, quiet hours and reminders' },
   { id: 'privacy', label: 'Privacy', summary: 'Expense visibility and name sharing' },
