@@ -111,6 +111,7 @@ export function EntityHeader({
   figures,
   accentSrc,
   accentSeed,
+  headingLevel = 1,
 }: {
   art: ReactNode
   title: string
@@ -122,13 +123,16 @@ export function EntityHeader({
   accentSrc?: string | null
   /** The entity's id: the fixed colourway of a page whose artwork has no colour or no artwork. */
   accentSeed?: string | null
+  /** 2 where the page already has its own h1 (the Profile pages: the shell's visually hidden title). */
+  headingLevel?: 1 | 2
 }) {
   const accent = useCompanionAccent(accentSrc, accentSeed ?? null)
+  const Heading = headingLevel === 2 ? 'h2' : 'h1'
   return (
     <header className="detail-header" style={accent} data-figures={figures ? '' : undefined}>
       {art}
       <div className="detail-identity">
-        <h1 className="detail-title">{title}</h1>
+        <Heading className="detail-title">{title}</Heading>
         <div className="detail-meta">{meta}</div>
       </div>
       {description && <Description key={description} text={description} />}
