@@ -4,6 +4,7 @@ import { fetchRsvpMemberIdentities, rsvpDisplayName } from '@/lib/rsvp-display'
 import { hasShowStarted } from '@/lib/attendance'
 import { fetchMemberYear, requestedYear } from '@/lib/member-spending'
 import { withCurrentLineupArtists } from '@/lib/show-read'
+import { idChunks, readAll } from '@/lib/statistics-read'
 import { type MyShowStatus, type ShowCost, type ShowMemberRef, type ShowWithCosts } from '@/lib/costs'
 
 export async function GET(request: NextRequest) {
@@ -14,7 +15,9 @@ export async function GET(request: NextRequest) {
     }
 
     const now = new Date()
-    const year = requestedYear(new URL(request.url).searchParams.get('year'), now)
+    // `year=all` is every show of the member's, whatever its date (the same rule as the spending summary, MAINT-14).
+    const param = new URL(request.url).searchParams.get('year')
+    const year = param === 'all' ? param : requestedYear(param, now)
     if (year === null) {
       return NextResponse.json({ error: 'Invalid year' }, { status: 400 })
     }
@@ -33,10 +36,22 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ upcoming: [], past: [] })
     }
 
-    const allRsvpsResult = await supabase
-      .from('rsvps')
-      .select('show_id, name, status, user_id')
-      .in('show_id', shows.map(s => s.id))
+    // Read in pages and in chunks of show ids: a whole history is more shows than one query string or one response can carry.
+    // People are listed in the order they answered (the id only breaks a tie, so the pages are stable).
+    type RsvpRow = { id: string; show_id: string; name: string | null; status: 'going' | 'maybe' | 'not_going'; user_id: string | null }
+    let allRsvps: RsvpRow[] = []
+    let rsvpsFailed = false
+    try {
+      for (const ids of idChunks(shows.map(s => s.id))) {
+        allRsvps = allRsvps.concat(await readAll<RsvpRow>(
+          (from, to) => supabase.from('rsvps').select('id, show_id, name, status, user_id', { count: 'exact' }).in('show_id', ids).order('updated_at').order('id').range(from, to),
+          (row) => row.id,
+        ))
+      }
+    } catch (error) {
+      console.error('Error fetching show RSVPs:', error)
+      rsvpsFailed = true
+    }
 
     const costsByShow: Record<string, ShowCost[]> = {}
     for (const cost of costs) {
@@ -46,11 +61,9 @@ export async function GET(request: NextRequest) {
       costsByShow[cost.show_id].push(cost)
     }
 
-    if (allRsvpsResult.error) {
-      console.error('Error fetching show RSVPs:', allRsvpsResult.error)
+    if (rsvpsFailed) {
       return NextResponse.json({ error: 'Could not load RSVPs' }, { status: 500 })
     }
-    const allRsvps = allRsvpsResult.data || []
     // The same profile read as before, now with the username, so each member name can open their community profile (UX-B).
     // Names and usernames only; nothing else about a member reaches this response.
     const profiles = await fetchRsvpMemberIdentities(supabase, allRsvps)

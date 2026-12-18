@@ -421,6 +421,45 @@ test('My Shows links to community profile, labels private spending, and shows mo
   })
 })
 
+test('My Shows opens on the latest year and offers All time: the same lists for every show recorded, with the year in each month heading', async (t) => {
+  const costShow = (id, title, date_time) => ({
+    id, title, date_time, venue: 'Fixture Hall', city: 'Boston',
+    show_artists: [], costs: [], total_cents: 0, my_status: 'going', rsvps: { going: [], maybe: [], not_going: [] },
+  })
+  const summary = {
+    year: 2026, total_spend: 0, total_shows_with_costs: 0, total_attended_shows: 2, attended_shows_with_costs: 0, attended_spend: 0,
+    average_per_show: 0, spend_by_category: [], most_expensive_show: null, cheapest_show: null, cost_per_artist: null,
+  }
+  const asked = []
+  const record = (body) => (_init, url) => { asked.push(url.searchParams.get('year')); return json(body) }
+  await mount(t, page('app/profile/page.tsx'), {
+    '/api/profile': json({ ...profile, username: 'fixture_user' }),
+    '/api/costs/summary': record(summary),
+    '/api/costs/shows': record({
+      upcoming: [],
+      past: [
+        costShow('10000000-0000-4000-8000-0000000000d1', 'March 2026 Night', '2026-03-20T01:00:00Z'),
+        costShow('10000000-0000-4000-8000-0000000000d2', 'March 2025 Night', '2025-03-20T01:00:00Z'),
+      ],
+    }),
+  }, async (view) => {
+    const thisYear = Number(new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: 'America/New_York' }).format(new Date()))
+    assert.deepEqual([...new Set(asked)], [String(thisYear)], 'the latest year is what opens')
+    const chips = [...view.container.querySelectorAll('[aria-pressed]')].map((chip) => [chip.textContent.trim(), chip.getAttribute('aria-pressed')])
+    assert.deepEqual(chips[0], ['All time', 'false'], 'All time is the first chip, and not the selected one')
+    assert.deepEqual(chips[1], [String(thisYear), 'true'])
+    assert.match(view.text(), new RegExp(`${thisYear} Spending`))
+    await view.click('All time')
+    assert.ok(asked.includes('all'), 'both lists are asked for year=all')
+    assert.equal(view.container.querySelector('[aria-pressed="true"]').textContent.trim(), 'All time')
+    assert.match(view.text(), /All-time spending/)
+    assert.match(view.text(), /Attended, all time/)
+    assert.doesNotMatch(view.text(), new RegExp(`Attended in ${thisYear}`))
+    const months = [...view.container.querySelectorAll('h3.detail-ledger-month')].map((n) => n.textContent.trim())
+    assert.deepEqual(months, ['March 2026', 'March 2025'], 'the same month of two years stays two headings')
+  })
+})
+
 // ---- MAINT-13C: dialog sizes, discard prompt, merch pickers & drafts, calendar agenda, Music Artists tab ----
 
 test('a route error has a page heading, keeps technical details private, and can retry', async (t) => {
