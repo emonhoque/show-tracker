@@ -366,6 +366,6 @@ export async function auditLogChecks(db, ok) {
   for (const trigger of triggers) await db.exec(`drop trigger ${trigger.tgname} on ${trigger.t}`)
   const entry = await one('select id from show_lineup where show_id = $1', [night])
   events = await recorded(() => bill([{ entry_id: entry.id, name: 'Second Act', position: 'Headliner' }]))
-  ok('with the thirteen audit triggers dropped (two on secret achievements since MIG-040), a lineup replacement still saves and records nothing',
-    triggers.length === 13 && events.length === 0 && (await one('select billed_name from show_lineup where show_id = $1', [night])).billed_name === 'Second Act')
+  ok('with the fifteen audit triggers dropped (two on secret achievements since MIG-040, two on the timetable since MIG-082), a lineup replacement still saves and records nothing',
+    triggers.length === 15 && events.length === 0 && (await one('select billed_name from show_lineup where show_id = $1', [night])).billed_name === 'Second Act')
 }

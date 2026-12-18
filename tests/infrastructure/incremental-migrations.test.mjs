@@ -79,6 +79,7 @@ const PINNED_INCREMENTAL = {
 '20261223100000_profile_pronouns.sql': '01f2b909bab7695335315f2b489d5ca1df97f6b2349d4692c24e1c180c418714',
   // V2.1 Task 9 (members link or replace an artist's Spotify profile; MIG-081, DEC-641); applied to hosted development only, never to production before the owner's acceptance.
 '20261224100000_member_artist_spotify_link.sql': '99415e098977db08165fef096a70c87bd8dfcd04e08db343b77473dbe94b39bb',
+'20261224110000_member_timetable_editing.sql': 'dde368dd9be0c81b015e08864d8e1c8355f799e06fe9f2981c93a816f3d9ba7e',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {

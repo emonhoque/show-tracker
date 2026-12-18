@@ -46,6 +46,7 @@ import { botContractChecks, botMigrationChecks } from './features/bot-contract-d
 import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
 import { discordConfigurationAuditChecks, eventBotOffChecks } from './features/discord-configuration-audit-database.mjs'
 import { eventCompanionChecks } from './features/event-companion-database.mjs'
+import { memberTimetableChecks } from './features/member-timetable-database.mjs'
 import { notificationChecks } from './features/notifications-database.mjs'
 import { artistSoundcloudChecks } from './features/artist-soundcloud-database.mjs'
 import { memberDirectoryChecks } from './features/member-directory-database.mjs'
@@ -151,7 +152,7 @@ await db.exec(`
 ok('adding an artist writes no follow row (the auto-follow trigger is retired with the follow list)', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 0)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 53)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) + the timetable "last edited by" stamp (MIG-082) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 54)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -2785,6 +2786,7 @@ const eventCompanion = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent 
 await eventCompanion.exec(STUBS)
 for (const file of files) await eventCompanion.exec(readFileSync(join(dir, file), 'utf8'))
 await eventCompanionChecks(eventCompanion, ok)
+await memberTimetableChecks(eventCompanion, ok)
 await eventCompanion.close()
 
 console.log('Notification engine: history, preferences, push devices, delivery worker, job ledger and show-change outbox (FT-0226, FT-0227, FT-0295)')

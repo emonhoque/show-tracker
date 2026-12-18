@@ -263,13 +263,13 @@ test('a list card asks the same question and shows the saved count, but offers n
   })
 })
 
-test('the Event Companion plan asks the same question after Going, and shows the saved count', async (t) => {
+test('the Event Companion ticket strip asks the same question after Going, and shows the saved count', async (t) => {
   const state = server({ ticket: resolved })
-  const plan = () => import(new URL('components/companion/CompanionPlan.tsx', root).href).then((module) => ({
+  const plan = () => import(new URL('components/companion/TicketStrip.tsx', root).href).then((module) => ({
     default: function Plan() {
       const [show, setShow] = useState(listShow(SHOW_ID, 'Guest Night', '15', { myStatus: null, myTicket: resolved }))
-      return createElement(module.CompanionPlan, {
-        show, isPast: false,
+      return createElement(module.TicketStrip, {
+        show, isPast: false, ended: false,
         onRsvp: (status) => setShow((current) => ({ ...current, myStatus: status })),
         onTicket: () => {},
         onGuests: (guests) => setShow((current) => ({ ...current, myGuests: guests })),
@@ -278,7 +278,7 @@ test('the Event Companion plan asks the same question after Going, and shows the
   }))
   await mount(t, plan, state.routes, async (view) => {
     assert.equal(question(view), null)
-    await view.click('Going')
+    await view.click('I’m going')
     assert.ok(question(view), 'after Going')
     await view.click('Yes')
     await view.click('Save 1 guest')

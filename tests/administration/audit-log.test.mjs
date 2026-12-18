@@ -134,6 +134,39 @@ test('audit wording: lineup changes are told apart', () => {
   assert.deepEqual(words(reordered), ['Order changed from One, Two to Two, One'])
 })
 
+// MIG-082: any member can change a show's times; the record is one change per show with counts and the entries that moved.
+const slot = (label, start, end, extra = {}) => ({ kind: 'set', label, starts_at: start, ...(end ? { ends_at: end } : {}), ...extra })
+const timetable = (changes) => change('timetable', changes)
+
+test('audit wording: timetable changes list what was added, changed and removed, and join their show', () => {
+  // 2027-03-06 is standard time in New York: 21:00Z is 4:00 PM.
+  const record = timetable({
+    counts: { added: 1, changed: 2, removed: 1 },
+    added: [slot('Glass Harbor', '2027-03-07T01:00:00Z', '2027-03-07T02:00:00Z', { stage: 'Main' })],
+    removed: [slot('Old Act', '2027-03-06T21:00:00Z')],
+    changed: [
+      { from: slot('Mira Vale', '2027-03-06T22:00:00Z', '2027-03-06T23:00:00Z'), to: slot('Mira Vail', '2027-03-06T22:30:00Z', '2027-03-06T23:30:00Z') },
+      { from: slot('Neon', '2027-03-06T23:00:00Z', null, { stage: 'Tent' }), to: slot('Neon', '2027-03-06T23:00:00Z', null, { kind: 'other' }) },
+    ],
+  })
+  assert.deepEqual(words(audit.auditTimetableLines(record)), [
+    'Added Glass Harbor (Main), 8:00 PM–9:00 PM',
+    'Mira Vail: Renamed: Mira Vale → Mira Vail; Time: 5:00 PM–6:00 PM → 5:30 PM–6:30 PM',
+    'Neon: Type: Set → Other; Stage: Tent → None',
+    'Removed Old Act, 4:00 PM',
+  ])
+  assert.equal(audit.timetableSummary(record), '1 added, 2 changed, 1 removed')
+  assert.equal(audit.timetableSummary(timetable({ counts: { added: 0, changed: 0, removed: 3 } })), '3 removed')
+  const headline = audit.auditHeadline(event([record]))
+  assert.deepEqual(headline, { title: 'Updated times of “Night Signals”', detail: '1 added, 2 changed, 1 removed', kind: 'updated' })
+  // With the show's own change it is one record (the same key), named in the detail like the lineup is.
+  assert.equal(audit.recordKey(record), audit.recordKey(change('show', {})))
+  assert.equal(audit.recordKey(record), audit.recordKey(change('lineup', {})))
+  assert.deepEqual(audit.auditHeadline(event([change('show', { venue: {} }), record])), { title: 'Updated show “Night Signals”', detail: 'Venue, times', kind: 'updated' })
+  assert.equal(audit.auditHeadline(event([change('lineup', { from: [], to: [] }), record])).title, 'Updated lineup and times of “Night Signals”')
+  assert.deepEqual(audit.auditFieldRows(record), [])
+})
+
 test('audit wording: unlinked artwork and links are told, and a copied name cannot pass for another actor', () => {
   const lines = audit.auditLineupLines(change('lineup', {
     from: [entry('a', 'One', { image: 'i1', spotify_url: 's1' }), entry('b', 'Two', { image: 'i2' })],

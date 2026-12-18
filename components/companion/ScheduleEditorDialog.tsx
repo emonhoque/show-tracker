@@ -15,7 +15,8 @@ import { formatInTimeZone } from 'date-fns-tz'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 
 /*
- * The administrator's timetable editor (FT-0171). Only what the organizer published belongs here: every field but the type,
+ * The timetable editor (FT-0171), open to every member since the members-edit-times change (MIG-082): the owner cannot be at
+ * every show. Only what the organizer published belongs here: every field but the type,
  * the name and the start is optional, and a show may have no timetable at all. Times are entered in the show time zone; an
  * end at or before its start is the next day. Saving sends the whole list with the ids it loaded, so the server keeps the
  * ids (and members' plans) of edited entries and never deletes an entry someone else added meanwhile.
@@ -61,7 +62,7 @@ export function ScheduleEditorDialog(props: {
 function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, showStart, lineup, items, onSaved }: Parameters<typeof ScheduleEditorDialog>[0]) {
   const stageListId = useId()
   // Fixed when the editor opens: a reload or a day change behind the dialog never makes it save to another show or delete
-  // entries it did not load (another administrator's additions are kept by the server).
+  // entries it did not load (another member's additions are kept by the server).
   const [showId] = useState(openedShowId)
   const [knownIds] = useState(() => items.map((item) => item.id))
   const days = editorDays(showStart)
@@ -127,8 +128,8 @@ function ScheduleEditor({ open, onOpenChange, showId: openedShowId, showTitle, s
         <DialogHeader>
           <DialogTitle>Edit schedule</DialogTitle>
           <DialogDescription>
-            Times for {showTitle}, in Eastern time. Add only what the organizer has published; members see “No times
-            published yet” until then. An end at or before the start is the next morning.
+            Times for {showTitle}, in Eastern time. Everyone in the group sees them, and any member can change them later, so
+            add only what the organizer has published. An end at or before the start is the next morning.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="contents" noValidate>
