@@ -165,16 +165,14 @@ export type SetFigures = Pick<AttendanceCounts, 'sets' | 'b2bSets' | 'specialtyS
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 
 /**
- * One quiet line for the set figures, or null when there are no sets: "42 sets · 3 back-to-back · 1 specialty · 4 festival days".
- * Shows are never in it; they have their own figure.
+ * One quiet line for the set figures, or null when there are no sets: "42 sets · 4 festival days". A back-to-back, specialty or
+ * repeat set is still a set, so it is already in the count and is not listed again (those figures stay on the artist and set
+ * pages). Festival days are a different measure: the dates attended, whose sets are part of the set count. Shows are never in it.
  */
 export function setsSummary(figures: SetFigures | undefined): string | null {
   if (!figures || figures.sets <= 0) return null
   return [
     count(figures.sets, 'set'),
-    figures.b2bSets > 0 ? `${figures.b2bSets.toLocaleString('en-US')} back-to-back` : '',
-    figures.specialtySets > 0 ? `${figures.specialtySets.toLocaleString('en-US')} specialty` : '',
-    figures.repeatSets > 0 ? count(figures.repeatSets, 'repeat set') : '',
     figures.festivalDays > 0 ? count(figures.festivalDays, 'festival day') : '',
   ].filter(Boolean).join(' · ')
 }

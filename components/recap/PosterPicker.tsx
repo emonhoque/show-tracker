@@ -1,14 +1,14 @@
 'use client'
 
 // FT-0210: choose which of the member's own flyers the Poster Wall hangs, and in what priority. Plain buttons (earlier,
-// later, leave out) so nothing depends on dragging. The wall takes the first flyers that fit the size, so moving a
-// flyer up promotes it and leaving one out lets the next take its place. The choice lives in the open dialog only.
+// later, leave out) so nothing depends on dragging. The wall takes the first flyers that fit the size (or every flyer
+// kept, when the member asks to show all), so moving a flyer up promotes it and leaving one out lets the next take its place. The choice lives in the open dialog only.
 import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Eye, EyeOff, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { ArtworkFormatId } from '@/lib/artwork/formats'
 import type { WallFlyer } from '@/lib/artwork/recap/poster-wall'
-import { movePoster, startSelection, togglePoster, wallPositions, type PosterSelection } from '@/lib/artwork/recap/selection'
+import { movePoster, showAllPosters, startSelection, togglePoster, wallPositions, type PosterSelection } from '@/lib/artwork/recap/selection'
 import { WALL_CAP } from '@/lib/artwork/recap/flyers'
 
 interface Props {
@@ -70,11 +70,18 @@ export function PosterPicker({ pool, selection, format, allTime, onChange }: Pro
       <legend>Posters</legend>
       <p className="recap-export-hint recap-poster-summary">
         {hung.length} of {pool.length} {pool.length === 1 ? 'flyer' : 'flyers'} on this size{selection ? ', your choice' : ', chosen for you'}.
+        {selection?.all && hung.length > cap ? ` Every flyer you kept is shown, so each one is smaller.` : ''}
       </p>
       <div className="recap-poster-actions">
         <Button type="button" variant="outline" size="sm" aria-expanded={open} aria-controls="recap-poster-list" onClick={() => setOpen(!open)}>
           {open ? 'Done choosing' : 'Choose posters'}
         </Button>
+        {pool.length > cap && (
+          <Button type="button" variant="outline" size="sm" aria-pressed={!!selection?.all}
+            onClick={() => { setAnnounce(selection?.all ? `Back to ${cap} flyers on this size.` : `Showing all ${pool.length - view.left.length} flyers.`); onChange(showAllPosters(view, !selection?.all)) }}>
+            {selection?.all ? `Show only ${cap}` : `Show all ${pool.length}`}
+          </Button>
+        )}
         {selection && (
           <Button type="button" variant="ghost" size="sm" onClick={() => { setAnnounce('Back to the automatic choice.'); onChange(null) }}>
             <RotateCcw aria-hidden="true" />Reset

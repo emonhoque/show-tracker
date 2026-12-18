@@ -103,6 +103,15 @@ test('an empty list says so, and adding is offered', async () => {
   })
 })
 
+test('the Presales box is closed until opened, and its heading still says how many there are', async () => {
+  await mount([presale({}), presale({ id: 'p2' })], ({ document }) => {
+    const toggle = document.querySelector('#show-presales-title button')
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false')
+    assert.equal(document.getElementById(toggle.getAttribute('aria-controls')).hidden, true)
+    assert.match(toggle.textContent, /Presales.*2 presales/)
+  })
+})
+
 // V2.1 acceptance C-2: there is no member subscription, so neither the cancel dialog nor the changelog may speak of one.
 test('the cancel dialog and the changelog describe the group reminder in Discord, not a member subscription', async () => {
   const { readFileSync } = await import('node:fs')

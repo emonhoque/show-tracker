@@ -330,8 +330,8 @@ test('attendance shows status and count on their own line above inline avatar an
   for (const [variant, size] of [['compact', 22], ['detailed', 26]]) {
     const html = renderToStaticMarkup(createElement(ShowAttendance, { variant, isPast: false, rsvps }))
     assert.match(html, new RegExp(`data-variant="${variant}"`))
-    assert.match(html, /show-attendance-label[^>]*>Going \(2\)<\/span><ul/)
-    assert.match(html, /show-attendance-label[^>]*>Maybe \(1\)<\/span><ul/)
+    assert.match(html, /show-attendance-label[^>]*>Going \(2\)<\/span><\/span><ul/)
+    assert.match(html, /show-attendance-label[^>]*>Maybe \(1\)<\/span><\/span><ul/)
     assert.doesNotMatch(html, /Not going/)
     assert.doesNotMatch(html, /Community attendance|show-attendance-summary/)
     assert.equal(html.split('data-slot="member-identity"').length - 1, 3)

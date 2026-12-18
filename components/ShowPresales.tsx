@@ -6,8 +6,8 @@
 // schedules (docs: operations/BOT-SERVICE-CONTRACT.md). In the public demo no presale can be
 // added, because no reminder is ever delivered there.
 
-import { useCallback, useEffect, useState } from 'react'
-import { ExternalLink, Pencil, Plus, X } from 'lucide-react'
+import { useCallback, useEffect, useId, useState } from 'react'
+import { ChevronDown, ExternalLink, Pencil, Plus, X } from 'lucide-react'
 import { PresaleDialog } from '@/components/PresaleDialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -30,6 +30,9 @@ export function ShowPresales({ showId }: { showId: string }) {
   const [cancelling, setCancelling] = useState<ShowPresale | null>(null)
   const [cancelBusy, setCancelBusy] = useState(false)
   const [cancelError, setCancelError] = useState('')
+  // Closed until the member opens it: the heading still says how many presales there are.
+  const [open, setOpen] = useState(false)
+  const panelId = useId()
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -73,10 +76,15 @@ export function ShowPresales({ showId }: { showId: string }) {
 
   return (
     <section className="show-detail-section" aria-labelledby="show-presales-title">
-      <div className="show-detail-section-head">
-        <h2 id="show-presales-title" className="text-base font-bold">Presales</h2>
-        {!DEMO_UI && <Button type="button" variant="outline" onClick={() => setEditing('new')}><Plus aria-hidden="true" />Add presale</Button>}
-      </div>
+      <h2 id="show-presales-title" className="text-base font-bold">
+        <button type="button" className="presale-section-toggle" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
+          <span className="presale-section-title">Presales</span>
+          <span className="presale-section-pending">{presales ? (presales.length === 0 ? 'None yet' : presales.length === 1 ? '1 presale' : `${presales.length} presales`) : failed ? 'Could not load' : ''}</span>
+          <ChevronDown aria-hidden="true" className={`presale-section-chevron${open ? ' presale-section-chevron-open' : ''}`} />
+        </button>
+      </h2>
+      <div id={panelId} hidden={!open}>
+      {!DEMO_UI && <Button type="button" variant="outline" className="mb-3" onClick={() => setEditing('new')}><Plus aria-hidden="true" />Add presale</Button>}
       <p className="mb-2 text-sm text-muted-foreground">
         {DEMO_UI
           ? 'Presale reminders are not connected in the demo, so no presale can be added here.'
@@ -123,6 +131,7 @@ export function ShowPresales({ showId }: { showId: string }) {
           })}
         </ul>
       )}
+      </div>
       <PresaleDialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null) }} showId={showId}
         presale={editing === 'new' ? null : editing} onSaved={reload} />
       <ConfirmDialog open={cancelling !== null} onOpenChange={(open) => { if (!open) setCancelling(null) }}

@@ -27,9 +27,11 @@ const itemClass = 'min-h-[var(--control-height)] px-3'
  * Settings, Appearance and Sign out. Used by the desktop navigation and the mobile Home header; the caller
  * passes the trigger's size and placement. Sign out is the existing server action (secure logout flow).
  */
-export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassName }: {
+export function AccountMenu({ displayName, avatarUrl, profileHref = null, avatarSize, triggerClassName }: {
   displayName: string | null
   avatarUrl: string | null
+  /** The member's community profile: the name at the top of the menu opens it. */
+  profileHref?: string | null
   avatarSize: number
   triggerClassName?: string
 }) {
@@ -70,12 +72,24 @@ export function AccountMenu({ displayName, avatarUrl, avatarSize, triggerClassNa
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={8} collisionPadding={8} className="w-64 max-w-[calc(100vw-1rem)]">
-        <DropdownMenuLabel className="flex items-center gap-3 px-3 py-2.5">
-          {known
-            ? <Avatar name={displayName ?? ''} url={avatarUrl} size={40} />
-            : <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-fill text-primary-foreground"><User className="size-5" /></span>}
-          <span className="min-w-0 truncate font-semibold">{displayName ?? 'Your account'}</span>
-        </DropdownMenuLabel>
+        {profileHref ? (
+          // The name and photo open the member's community profile, the page other members see.
+          <DropdownMenuItem asChild className="min-h-0 gap-3 px-3 py-2.5">
+            <Link href={profileHref} aria-label={`${displayName ?? 'Your account'}, your community profile`}>
+              {known
+                ? <Avatar name={displayName ?? ''} url={avatarUrl} size={40} />
+                : <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-fill text-primary-foreground"><User className="size-5" /></span>}
+              <span className="min-w-0 truncate font-semibold">{displayName ?? 'Your account'}</span>
+            </Link>
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuLabel className="flex items-center gap-3 px-3 py-2.5">
+            {known
+              ? <Avatar name={displayName ?? ''} url={avatarUrl} size={40} />
+              : <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-fill text-primary-foreground"><User className="size-5" /></span>}
+            <span className="min-w-0 truncate font-semibold">{displayName ?? 'Your account'}</span>
+          </DropdownMenuLabel>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild className={itemClass}>
           <Link href="/profile"><User aria-hidden="true" />My profile</Link>

@@ -6,9 +6,9 @@ import { getArtist, isSpotifyConfigured } from '@/lib/spotify'
 
 // MAINT-18 (18C): link an existing artist identity to a Spotify profile, or refresh the details of an already linked
 // one. The identity keeps its UUID, so every show, attendance selection, follow, release and merchandise record that
-// points at it is untouched. Only spotify_id, spotify_url and (by the rule below) image_url are written. The caller is
-// an administrator (decision 8); the write runs on that administrator's own session, so RLS and the column grants
-// still apply, and the audit trigger on `artists` records the actor. No migration is involved.
+// points at it is untouched. Only spotify_id, spotify_url and (by the rule below) image_url are written. The caller is a
+// signed-in member (administrators only until MIG-081, decision 8); the write runs on the caller's own session, so RLS, the
+// column grants and the database guard still apply, and the audit trigger on `artists` records the actor.
 
 const spotifyId = z.string().regex(/^[A-Za-z0-9]{22}$/, 'That is not a Spotify artist ID.')
 const expected = {
@@ -98,4 +98,33 @@ export async function linkArtistToSpotify(supabase: SupabaseClient, artistId: st
   }
   if (!data || data.length === 0) return fail(409, 'This artist changed since you opened it. Reload and try again.')
   return { ok: true, artist: data[0] as ArtistIdentity, spotify_name: found.name, artwork: artwork.outcome }
+}
+
+export type ProfileResult =
+  | { ok: true; linked: false }
+  | { ok: true; linked: true; spotify_id: string; spotify_url: string; spotify_name: string | null }
+  | { ok: false; status: number; error: string }
+
+/**
+ * Which Spotify profile an artist is linked to, for the member who is about to change it. The link is read on the caller's
+ * session; the name comes from Spotify. When Spotify cannot be reached the link is still reported, with no name, so the
+ * caller can show the profile address instead.
+ */
+export async function artistSpotifyProfile(supabase: SupabaseClient, artistId: string, deps: Deps = {}): Promise<ProfileResult> {
+  const fetchArtist = deps.fetchArtist ?? getArtist
+  const configured = deps.configured ?? isSpotifyConfigured
+  const { data, error } = await supabase.from('artists').select('id, spotify_id, spotify_url').eq('id', artistId).maybeSingle()
+  if (error) return { ok: false, status: 500, error: 'Could not read the artist. Try again.' }
+  if (!data) return { ok: false, status: 404, error: 'Artist not found.' }
+  const row = data as { spotify_id: string | null; spotify_url: string | null }
+  if (!row.spotify_id) return { ok: true, linked: false }
+  let spotifyName: string | null = null
+  if (configured) {
+    try {
+      spotifyName = (await fetchArtist(row.spotify_id, AbortSignal.timeout(5000))).name || null
+    } catch {
+      spotifyName = null
+    }
+  }
+  return { ok: true, linked: true, spotify_id: row.spotify_id, spotify_url: row.spotify_url ?? spotifyArtistUrl(row.spotify_id), spotify_name: spotifyName }
 }

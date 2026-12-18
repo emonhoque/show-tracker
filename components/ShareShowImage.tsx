@@ -13,9 +13,10 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Spinner } from '@/components/ui/spinner'
 import { useToast } from '@/components/ui/toast'
 import { hasShowStarted } from '@/lib/attendance'
-import type { AttendeeNames } from '@/lib/attendee-names'
+import { unnamedCountLabel, type AttendeeNames } from '@/lib/attendee-names'
 import { createArtwork } from '@/lib/artwork/create'
 import { copyText, showDetailsText } from '@/lib/artwork/details'
+import { showUrl } from '@/lib/show-share'
 import { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, type ArtworkFormatId } from '@/lib/artwork/formats'
 import { artworkFileName, artworkInput, type ArtworkSource } from '@/lib/artwork/input'
 import { canShareImageFile, download, isPhone, shareOrDownload } from '@/lib/artwork/share'
@@ -120,9 +121,9 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
   }
 
   const copyDetails = async () => {
-    const copied = await copyText(showDetailsText(input))
+    const copied = await copyText(showDetailsText(input, { ticketUrl: show.ticket_url, showUrl: showUrl(window.location.origin, show) }))
     showToast(copied
-      ? { title: 'Show details copied', description: 'The title, date, venue and lineup are on your clipboard.', type: 'success', duration: 3000 }
+      ? { title: 'Show details copied', description: show.ticket_url ? 'The details, ticket link and Show Tracker link are on your clipboard.' : 'The details and Show Tracker link are on your clipboard.', type: 'success', duration: 3000 }
       : { title: 'Could not copy', description: 'Your browser did not allow copying. Try again, or use the image.', type: 'error', duration: 4000 })
   }
 
@@ -169,7 +170,7 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
             : namesState === 'failed' ? NAMES_FAILED
             : includeNames && !input.attendees ? (past ? 'No member is recorded as having gone.' : 'No member is marked Going yet.')
             : includeNames && !input.attendees?.names.length ? (past ? 'Nobody who went shares their name, so the image shows the count only.' : 'Nobody marked Going shares their name, so the image shows the count only.')
-            : includeNames ? 'First names of up to five members, in the order they responded; everyone else is counted (+N more). Members can keep their name out in Settings.'
+            : includeNames && input.attendees ? `The image will read: ${[`${input.attendees.label}:`, ...input.attendees.names, unnamedCountLabel(input.attendees)].filter(Boolean).join(' ')}`
             : ''}
         </p>
         <div className="show-artwork-stage" aria-busy={!current && !isFailed}>

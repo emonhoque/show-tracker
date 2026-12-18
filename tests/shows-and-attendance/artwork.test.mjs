@@ -481,7 +481,7 @@ test('Show image (FC-048, QA-002/QA-010): a preview of the exact PNG, then Downl
   assert.equal(saved.length, 3)
 })
 
-test('Show details text (FT-0207): the title, date, venue and lineup the image shows, and nothing about members, money or tickets', async () => {
+test('Show details text (FT-0207): the title, date, venue and lineup the image shows, plus the two links it is given, and nothing about members, money or a member\'s own ticket', async () => {
   const { showDetailsText } = await load('lib/artwork/details.ts')
   assert.equal(showDetailsText(artworkInput(byId('typical'))),
     'Night Orchard: Afterbloom Tour\nFri, Dec 18, 2026 · 9:00 PM\nThe Foundry Hall, Boston\nLineup: Night Orchard · Marlow Vance · Pallas\nLocal support: Low Tide Club')
@@ -492,6 +492,10 @@ test('Show details text (FT-0207): the title, date, venue and lineup the image s
   // Missing parts leave no stray separators or labels.
   const bare = showDetailsText(artworkInput({ id: 'x', title: 'Solo', date_time: 'not a date', time_local: '', venue: '', city: 'Boston', poster_url: null, show_artists: [] }))
   assert.equal(bare, 'Solo\nBoston')
+  // The two links are added by the share window, in this order, and only when given.
+  const linked = showDetailsText(artworkInput(byId('typical')), { ticketUrl: 'https://tix.example.test/e/1', showUrl: 'https://tracker.example.test/shows/night-orchard' })
+  assert.match(linked, /\nTickets: https:\/\/tix\.example\.test\/e\/1\nShow Tracker: https:\/\/tracker\.example\.test\/shows\/night-orchard$/)
+  assert.equal(showDetailsText(artworkInput(byId('typical')), { ticketUrl: null, showUrl: 'https://tracker.example.test/shows/x' }).split('\n').at(-1), 'Show Tracker: https://tracker.example.test/shows/x')
   const secret = 'PRIVATE-SENTINEL'
   assert.doesNotMatch(showDetailsText(artworkInput({ ...byId('typical'), notes: secret, ticket_url: secret, myTicket: secret, expenses: [secret] })), new RegExp(secret))
 })
@@ -552,7 +556,7 @@ test('Show image names (FT-0305) and Copy details (FT-0207) in the share window'
   assert.deepEqual(fetched, [`/api/shows/${upcoming.id}/attendee-names`])
   assert.deepEqual(calls.at(-1)[0].attendees, { label: 'Going', names: ['Avery', 'Cal M.', 'Cal R.'], more: 2 })
   assert.equal(toggle().getAttribute('aria-checked'), 'true')
-  assert.match(note(), /First names of up to five members/)
+  assert.equal(note(), 'The image will read: Going: Avery Cal M. Cal R. +2 more')
   // Off and on again reuse what was loaded and what was drawn.
   const drawn = calls.length
   await click(toggle())
@@ -604,7 +608,8 @@ test('Show image names (FT-0305) and Copy details (FT-0207) in the share window'
   const written = []
   nav.clipboard = { writeText: async (text) => { written.push(text) } }
   await click(button('Copy details'))
-  assert.deepEqual(written, [showDetailsText(artworkInput({ ...upcoming, id: 'show-3' }))])
+  // The text ends with the ticket page (when the show has one) and the show's Show Tracker page.
+  assert.deepEqual(written, [showDetailsText(artworkInput({ ...upcoming, id: 'show-3' }), { ticketUrl: upcoming.ticket_url, showUrl: `${globalThis.window.location.origin}/shows/${upcoming.slug ?? 'show-3'}` })])
   assert.equal(state.toasts.at(-1).title, 'Show details copied')
   nav.clipboard = { writeText: async () => { throw new Error('denied') } }
   const commands = []

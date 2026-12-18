@@ -3,7 +3,7 @@
 // Confirm, Not now, I wasn't there), rendered for real in jsdom against a scripted stand-in for the routes. The routes,
 // database rules and counting are covered by tests/db and performances.test.mjs. All data is synthetic.
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
 import { act, createElement } from 'react'
@@ -268,4 +268,11 @@ test('the sets sheet and the post-show review', async (t) => {
     for (const key of Object.keys(extra)) delete globalThis[key]
     restore()
   }
+})
+
+// I-01: choosing sets from the show page answers the post-show question too, so the Home card stops asking about that show.
+test('a plain save from the show page also records the review, silently and without changing the answer', () => {
+  const source = readFileSync(new URL('lib/attendance-selection.ts', root), 'utf8')
+  const plain = source.slice(source.indexOf('export async function saveSelection'))
+  assert.match(plain, /saved\.ok && !input\.review\) \{[\s\S]*?recordReview\(supabase, showId, 'confirmed'\)\.catch\(\(\) => null\)[\s\S]*?return \{ \.\.\.saved, review: null \}/)
 })

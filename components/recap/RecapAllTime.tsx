@@ -11,7 +11,6 @@ import {
 } from 'lucide-react'
 import { formatInTimeZone } from 'date-fns-tz'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
-import { setsSummary } from '@/lib/performances'
 import type { LifetimeRecap } from '@/lib/recap-stats'
 import { collectionTotals, profileEntries, type Award } from '@/lib/achievements/present'
 import { AchievementMedal } from '@/components/achievements/AchievementMedal'
@@ -51,7 +50,14 @@ function Hero({ data, copied, onPlay, onCopy, onDownload }: {
           <span className="recap-hero-number">{me.totalShows.toLocaleString('en-US')}</span>
           <span className="recap-hero-unit">{me.totalShows === 1 ? 'show' : 'shows'}</span>
         </h2>
-        <dl className="recap-hero-stats">
+        <dl className="recap-hero-stats" data-stats={me.sets && me.sets.sets > 0 ? 5 : 4}>
+          {me.sets && me.sets.sets > 0 && (
+            <div>
+              <dt>Sets</dt>
+              <dd>{me.sets.sets}</dd>
+              {me.sets.festivalDays > 0 && <dd className="recap-hero-stat-note">{plural(me.sets.festivalDays, 'festival day')}</dd>}
+            </div>
+          )}
           <div><dt>Artists</dt><dd>{me.artists.unique.total}</dd></div>
           <div><dt>Venues</dt><dd>{me.venues.unique.total}</dd></div>
           <div>
@@ -65,7 +71,6 @@ function Hero({ data, copied, onPlay, onCopy, onDownload }: {
             <dd className="recap-hero-stat-note">{me.rank ? `${me.rank.tiedWith > 0 ? 'tied, ' : ''}of ${plural(me.rank.total, 'attendee')}` : ''}</dd>
           </div>
         </dl>
-        {setsSummary(me.sets) && <p className="recap-hero-note" data-testid="recap-sets">{setsSummary(me.sets)}</p>}
         <p className="recap-hero-span">
           First recorded show {fullDay(me.firstShow!.dateTime)} · through {formatInTimeZone(new Date(), SHOW_TIME_ZONE, 'MMMM d, yyyy')}
         </p>

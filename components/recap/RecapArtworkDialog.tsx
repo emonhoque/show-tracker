@@ -67,7 +67,7 @@ function ArtworkExport({ recap, displayName, load }: Props) {
   // FT-0210: null is the automatic wall; otherwise the member's priority list over the loaded flyers.
   const [selection, setSelection] = useState<PosterSelection | null>(null)
   const assets = useMemo<LoadedAssets | null>(
-    () => (loaded && selection ? { ...loaded, flyers: chosenPool(loaded.flyers, selection), chosen: true } : loaded),
+    () => (loaded && selection ? { ...loaded, flyers: chosenPool(loaded.flyers, selection), chosen: selection.all ? 'all' : true } : loaded),
     [loaded, selection],
   )
 

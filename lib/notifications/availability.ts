@@ -26,7 +26,7 @@ export type AvailabilityStatus = 'working' | 'waiting' | 'unavailable'
 export interface AvailabilityRow { id: 'in_app' | 'scheduled' | 'push'; title: string; status: AvailabilityStatus; label: string; detail: string }
 
 const PUSH_ROW: Record<PushState, { status: AvailabilityStatus; label: string; detail: string }> = {
-  unavailable: { status: 'unavailable', label: 'Not available here', detail: 'This version of Show Tracker has no push keys, so nothing is sent to devices.' },
+  unavailable: { status: 'unavailable', label: 'Unavailable', detail: 'Push notifications are currently unavailable.' },
   unsupported: { status: 'unavailable', label: 'Not on this browser', detail: 'This browser cannot receive push. Your Notification Center is not affected.' },
   ios_install: { status: 'waiting', label: 'Needs the installed app', detail: 'On iPhone and iPad, push works only after Show Tracker is added to the Home Screen.' },
   denied: { status: 'waiting', label: 'Blocked in your browser', detail: 'Allow notifications for Show Tracker in your browser or device settings.' },
@@ -39,12 +39,12 @@ export function availabilityRows(scheduled: boolean, push: PushState): Availabil
   const pushRow = PUSH_ROW[push]
   // Push is planned and sent by the scheduled job, so a device that can receive push still gets nothing until it runs.
   const pushShown = scheduled || pushRow.status === 'unavailable' ? pushRow
-    : { status: 'waiting' as const, label: 'Waiting for scheduled notifications', detail: 'Pushes are sent by the scheduled job, so none arrive until it is switched on. You can set this device up now.' }
+    : { status: 'waiting' as const, label: 'Coming soon', detail: 'Push notifications will start when show changes and reminders do. You can set this device up now.' }
   return [
     { id: 'in_app', title: 'Badges in your Notification Center', status: 'working', label: 'Working', detail: 'A badge you earn is recorded in your Notification Center as soon as you earn it.' },
     scheduled
-      ? { id: 'scheduled', title: 'Show changes, reminders and the after-the-show prompt', status: 'working', label: 'Enabled', detail: 'Scheduled notifications are switched on. These are created for you on a schedule and appear in your Notification Center, or are pushed if you chose that below.' }
-      : { id: 'scheduled', title: 'Show changes, reminders and the after-the-show prompt', status: 'waiting', label: 'Not switched on yet', detail: 'They are created by a scheduled job that is not running yet, so none appears. Your choices below are saved and apply when it starts.' },
+      ? { id: 'scheduled', title: 'Show changes, reminders and after-show prompts', status: 'working', label: 'Enabled', detail: 'These are sent to your Notification Center, or pushed to your devices if you chose that below.' }
+      : { id: 'scheduled', title: 'Show changes, reminders and after-show prompts', status: 'waiting', label: 'Coming soon', detail: 'Your preferences are saved and will apply when notifications become available.' },
     { id: 'push', title: 'Push to your devices', status: pushShown.status, label: pushShown.label, detail: pushShown.detail },
   ]
 }
@@ -53,5 +53,5 @@ export function availabilityRows(scheduled: boolean, push: PushState): Availabil
 export function emptyCenterText(scheduled: boolean): string {
   return scheduled
     ? 'Show changes, reminders and badges you earn appear here. You choose what you receive in Settings.'
-    : 'Badges you earn appear here. Show changes and reminders will appear once scheduled notifications are switched on. Settings shows what is available.'
+    : 'Badges you earn appear here. Show changes and reminders will appear here once they become available. Settings shows what is available.'
 }

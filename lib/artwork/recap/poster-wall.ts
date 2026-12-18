@@ -221,15 +221,17 @@ function header(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, palet
 
 /**
  * `pool` is every flyer loaded. By default the wall is the automatic choice from it; with `chosen` (FT-0210) the pool is
- * the member's own priority list and the wall takes the first flyers that fit.
+ * the member's own priority list and the wall takes the first flyers that fit, or with 'all' every one on it.
  */
-export function drawPosterWall(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, pool: readonly WallFlyer[], palette: Palette, chosen = false): Report {
+export function drawPosterWall(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, pool: readonly WallFlyer[], palette: Palette, chosen: boolean | 'all' = false): Report {
   const { ctx } = pen
   rect(pen, 0, 0, format.width, format.height, palette.ground)
   const bandTop = footerBand(pen, input, format, palette)
   const top = header(pen, input, format, palette) + (format.id === 'square' ? 22 : 34)
 
-  const flyers = chosen
+  const flyers = chosen === 'all'
+    ? [...pool]
+    : chosen
     ? pool.slice(0, WALL_CAP[format.id])
     : automaticWall(pool, WALL_CAP[format.id], input.year === 'all').map((index) => pool[index])
   const shows = flyers.reduce((sum, flyer) => sum + flyer.shows, 0)

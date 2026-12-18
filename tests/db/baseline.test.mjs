@@ -1708,13 +1708,13 @@ await as('authenticated', ALEX, async () => {
   await expectError('omitting is_active (default true, tracked) is refused for members', `insert into public.artists (artist_name) values ('Default')`, /row-level security/)
   await expectError('a member cannot change tracking', `update public.artists set is_active = true where id = '${localArtist.id}'`, /permission denied/)
   await expectError('a member cannot delete an identity directly', `delete from public.artists where id = '${localArtist.id}'`, /permission denied/)
-  await expectError('a member cannot write a Spotify ID at all (MIG-053; the format checks are exercised as an administrator in the WP-02 module)', `update public.artists set spotify_id = '../me/x' where id = '${localArtist.id}'`, /Only administrators can link/)
-  await expectError('a member cannot write a Spotify link at all (MIG-053)', `update public.artists set spotify_url = 'https://evil.example/artist' where id = '${localArtist.id}'`, /Only administrators can link/)
+  await expectError('a member cannot write a Spotify ID without its matching link (MIG-053, MIG-081 allows only a complete link or replacement; the format checks are exercised as an administrator in the WP-02 module)', `update public.artists set spotify_id = '../me/x' where id = '${localArtist.id}'`, /Only administrators can link/)
+  await expectError('a member cannot write a Spotify link without its matching ID (MIG-053, MIG-081)', `update public.artists set spotify_url = 'https://evil.example/artist' where id = '${localArtist.id}'`, /Only administrators can link/)
   await expectError('artwork from an untrusted host is refused', `update public.artists set image_url = 'https://evil.example/a.png' where id = '${localArtist.id}'`, /artists_image_url_trusted/)
   await expectError('a blank name is refused', `update public.artists set artist_name = '  ' where id = '${localArtist.id}'`, /artists_name_length/)
   await db.exec(`update public.artists set artist_name = 'DJ Local (renamed)', image_url = '${blob('artist.png')}' where id = '${localArtist.id}'`)
   ok('a member renames an identity and adds artwork from the trusted store', (await q(`select artist_name from public.artists where id = '${localArtist.id}'`))[0].artist_name === 'DJ Local (renamed)')
-  await expectError('a member cannot clear a Spotify ID (MIG-053; a tracked artist also cannot lose it: checked as an administrator in the WP-02 module)', `update public.artists set spotify_id = null where id = '${A1}'`, /Only administrators can link/)
+  await expectError('a member cannot clear a Spotify ID (MIG-053, unchanged by MIG-081; a tracked artist also cannot lose it: checked as an administrator in the WP-02 module)', `update public.artists set spotify_id = null where id = '${A1}'`, /Only administrators can link/)
 
   const saved = (await q(`select public.set_show_lineup('${LN}', $1::jsonb) r`, [JSON.stringify([
     { name: 'Headline Billing', position: 'Headliner', artist_id: spotifyIdentity.id },

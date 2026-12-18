@@ -10,6 +10,9 @@ import { formatInTimeZone } from 'date-fns-tz'
 import { ShowFormFields, usePosterPicker, useShowFormRefs, type ShowFormValues, type ShowTextField } from '@/components/ShowFormFields'
 import { uploadImage } from '@/lib/image-upload-client'
 import { needsSameActAnswer } from '@/lib/entities'
+import { emptyPresaleDraft, presaleDraftEntered, presaleDraftError, savePresaleDraft } from '@/components/PresaleFields'
+import { useToast } from '@/components/ui/toast'
+import { DEMO_UI } from '@/lib/demo/presentation'
 
 interface EditShowModalProps {
   open: boolean
@@ -51,6 +54,11 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
   const [discardOpen, setDiscardOpen] = useState(false)
   const [initialForm, setInitialForm] = useState<EditShowValues | null>(null)
   const refs = useShowFormRefs()
+  const { showToast } = useToast()
+  // The optional Presale section adds a new presale to this show; those already on it are changed on the show page. Not offered
+  // for a past show, or in the public demo where no reminder is ever delivered.
+  const [presale, setPresale] = useState(emptyPresaleDraft)
+  const canAddPresale = !isPast && !DEMO_UI
 
   // Populate form when show changes. Adjusted during render (not in an
   // effect) per the React docs' "reset state when a prop changes" pattern.
@@ -80,6 +88,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     setStored({ artists: show.show_artists || [], revision: show.lineup_revision ?? null })
     setLineupConflict(false)
     setDetailsConflict(false)
+    setPresale(emptyPresaleDraft())
     poster.reset(show.poster_url || null)
     setDiscardOpen(false)
   }
@@ -87,6 +96,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
   const isDirty = Boolean(initialForm) && (
     (Object.keys(initialForm!) as (keyof EditShowValues)[]).some((field) => formData[field] !== initialForm![field]) ||
     JSON.stringify(showArtists) !== JSON.stringify(stored.artists) ||
+    presaleDraftEntered(presale) ||
     poster.file !== null
   )
 
@@ -123,6 +133,16 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
     if (unanswered) {
       setError(`Say whether “${unanswered.artist}” is the same act or a different one.`)
       return
+    }
+
+    // A presale that was typed is checked before anything is saved.
+    const presaleEntered = canAddPresale && presaleDraftEntered(presale)
+    if (presaleEntered) {
+      const presaleProblem = presaleDraftError(presale)
+      if (presaleProblem) {
+        setError(presaleProblem)
+        return
+      }
     }
 
     setSaving(true)
@@ -163,6 +183,20 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
         if (response.status === 409 && errorData.reason === 'lineup') setLineupConflict(true)
         if (response.status === 409 && errorData.reason === 'details') setDetailsConflict(true)
         throw new Error(errorData.error || 'Could not update show')
+      }
+
+      // A presale typed in the optional section is added to this show now that the changes are saved. If it is refused, the
+      // changes stay saved and the member is told where to add it.
+      if (presaleEntered) {
+        try {
+          await savePresaleDraft(show.id, presale)
+        } catch (presaleError) {
+          showToast({
+            title: 'Changes saved, presale not saved',
+            description: `${presaleError instanceof Error ? presaleError.message : 'Could not save the presale.'} Add it from the show page.`,
+            type: 'error', duration: 8000,
+          })
+        }
       }
 
       // Close modal and refresh
@@ -274,6 +308,7 @@ export function EditShowModal({ open, onOpenChange, show, onShowUpdated, isPast 
               onArtistsChange={setShowArtists}
               savedArtists={stored.artists}
               hideTickets={isPast}
+              presale={canAddPresale ? { draft: presale, onChange: setPresale, existingNote: true } : undefined}
               poster={poster}
               posterId="poster-upload-edit"
               onRemovePoster={() => {

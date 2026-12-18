@@ -39,7 +39,7 @@ export function pushState(facts: PushFacts): PushState {
 
 /** What the Settings page says for each state: the reason in plain words and what to do next. */
 export const PUSH_COPY: Record<PushState, { title: string; detail: string }> = {
-  unavailable: { title: 'Push is not available here', detail: 'This version of Show Tracker is not set up to send notifications to devices. Your Notification Center works as usual.' },
+  unavailable: { title: 'Push notifications are currently unavailable', detail: 'Your Notification Center works as usual.' },
   unsupported: { title: 'This browser cannot receive push', detail: 'Use Chrome, Edge, Firefox or Safari, outside a private window and not inside another app. Your Notification Center works as usual.' },
   ios_install: { title: 'Add Show Tracker to your Home Screen first', detail: 'On iPhone and iPad, notifications work only in the installed app. In Safari tap Share, then Add to Home Screen, open Show Tracker from the Home Screen, and come back here. Needs iOS or iPadOS 16.4 or later.' },
   denied: { title: 'Notifications are blocked for this site', detail: 'Allow notifications for Show Tracker in your browser or device settings, then reload this page. Show Tracker cannot change that for you.' },

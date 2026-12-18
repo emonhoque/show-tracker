@@ -12,6 +12,7 @@ import { ShowArtistsManager } from '@/components/ShowArtistsManager'
 import { VenueField, type VenueValue } from '@/components/VenueField'
 import { TicketProviderField } from '@/components/TicketProviderField'
 import { SeriesField } from '@/components/SeriesField'
+import { PresaleFormSection, type PresaleDraft } from '@/components/PresaleFields'
 import { UPLOAD_HINT } from '@/lib/image-limits'
 import { checkPickedImage } from '@/lib/image-upload-client'
 import type { SeriesRef, ShowArtist } from '@/lib/types'
@@ -133,6 +134,8 @@ interface ShowFormFieldsProps {
   onRemovePoster: () => void
   /** A past show can carry a photos invite; the poster section is titled to say so (Edit only). */
   googlePhotos?: { value: string; onChange: (value: string) => void }
+  /** The optional, collapsed Presale section before the poster. Omitted where presales cannot be added (the public demo, a past show). */
+  presale?: { draft: PresaleDraft; onChange: (next: PresaleDraft) => void; existingNote?: boolean }
 }
 
 const stopped = (event: DragEvent) => {
@@ -142,7 +145,7 @@ const stopped = (event: DragEvent) => {
 
 export function ShowFormFields({
   form, onChange, onVenueChange, fieldRefs, disabled, titlePlaceholder, currentSeries, onSeriesCreated, detailsNotice,
-  showArtists, onArtistsChange, savedArtists, hideTickets, poster, posterId, onRemovePoster, googlePhotos,
+  showArtists, onArtistsChange, savedArtists, hideTickets, poster, posterId, onRemovePoster, googlePhotos, presale,
 }: ShowFormFieldsProps) {
   const { title: titleRef, date: dateRef, time: timeRef, venue: venueRef, city: cityRef, ticketUrl: ticketUrlRef, notes: notesRef } = fieldRefs
   const onSelect = (event: ChangeEvent<HTMLInputElement>) => {
@@ -223,6 +226,8 @@ export function ShowFormFields({
           />
         </DialogSection>
       )}
+
+      {presale && <PresaleFormSection draft={presale.draft} onChange={presale.onChange} existingNote={presale.existingNote} />}
 
       <DialogSection title={googlePhotos ? 'Poster, photos and notes' : 'Poster and notes'}>
         <ImageDropzone

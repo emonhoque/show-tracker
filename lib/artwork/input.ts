@@ -32,7 +32,8 @@ export interface ArtworkInput {
 }
 
 export type ArtworkSource = Pick<Show,
-  'id' | 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'poster_url' | 'show_artists'>
+  'id' | 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'poster_url' | 'show_artists'> &
+  Partial<Pick<Show, 'slug' | 'ticket_url'>>
 
 const tidy = (value: string | null | undefined) => (value ?? '').replace(/\s+/g, ' ').trim()
 

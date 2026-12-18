@@ -1,30 +1,55 @@
-import { NextRequest } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { uuidParam } from '@/lib/api-schemas'
-import { adminReply, adminSession } from '@/lib/admin-session.server'
-import { linkArtistToSpotify, linkRequestSchema } from '@/lib/artist-spotify'
+import { artistSpotifyProfile, linkArtistToSpotify, linkRequestSchema } from '@/lib/artist-spotify'
+import { getAuthenticatedUser } from '@/lib/supabase/server'
 
-// MAINT-18 (18C, decision 8): link an existing artist to a Spotify profile, or refresh a linked artist's Spotify
-// details. Administrators only, checked here on the server. It never changes the name, disambiguation, the internal ID
-// or release tracking, and never replaces an uploaded image unless the request says so.
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+// An artist's Spotify profile. Any signed-in member may see which Spotify profile an artist is linked to (GET), and may link
+// an artist or replace its profile (POST; V2.1 acceptance, MIG-081). The write runs on the member's OWN session, so row level
+// security, the column grants and the database guard decide, and the audit trigger on `artists` records who changed it.
+// The checks that protect everyone are server-side: a profile already used by another artist is refused (and that artist is
+// named), a stale view of the artist is refused, and nothing here changes the name, the note, the internal ID or release
+// tracking, or replaces an uploaded image unless the request says so.
+const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
+
+export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await adminSession()
-    if (!session.ok) return session.response
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) return reply({ error: 'Unauthorized' }, 401)
     const id = uuidParam.safeParse((await params).id)
-    if (!id.success) return adminReply({ error: 'Invalid artist ID' }, 400)
-    const body = linkRequestSchema.safeParse(await request.json().catch(() => null))
-    if (!body.success) return adminReply({ error: body.error.issues[0]?.message ?? 'Invalid request' }, 400)
-
-    const result = await linkArtistToSpotify(session.supabase, id.data, body.data)
+    if (!id.success) return reply({ error: 'Invalid artist ID' }, 400)
+    const result = await artistSpotifyProfile(supabase, id.data)
     if (!result.ok) {
       const { status, ...rest } = result
-      return adminReply(rest, status)
+      return reply(rest, status)
     }
     const { ok: _ok, ...payload } = result
     void _ok
-    return adminReply(payload)
+    return reply(payload)
+  } catch (error) {
+    console.error('Error in GET /api/artists/[id]/spotify:', (error as { code?: string })?.code ?? 'unexpected')
+    return reply({ error: 'Internal server error' }, 500)
+  }
+}
+
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { supabase, user } = await getAuthenticatedUser()
+    if (!user) return reply({ error: 'Unauthorized' }, 401)
+    const id = uuidParam.safeParse((await params).id)
+    if (!id.success) return reply({ error: 'Invalid artist ID' }, 400)
+    const body = linkRequestSchema.safeParse(await request.json().catch(() => null))
+    if (!body.success) return reply({ error: body.error.issues[0]?.message ?? 'Invalid request' }, 400)
+
+    const result = await linkArtistToSpotify(supabase, id.data, body.data)
+    if (!result.ok) {
+      const { status, ...rest } = result
+      return reply(rest, status)
+    }
+    const { ok: _ok, ...payload } = result
+    void _ok
+    return reply(payload)
   } catch (error) {
     console.error('Error in POST /api/artists/[id]/spotify:', (error as { code?: string })?.code ?? 'unexpected')
-    return adminReply({ error: 'Internal server error' }, 500)
+    return reply({ error: 'Internal server error' }, 500)
   }
 }

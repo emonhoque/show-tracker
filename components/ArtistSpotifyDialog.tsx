@@ -12,8 +12,8 @@ import './spotify-picker.css'
 import { artistPath, isSpotifyArtistUrl, isSpotifyImageUrl, type ArtistIdentity } from '@/lib/entities'
 import type { SpotifyCandidate } from '@/lib/spotify-suggestions'
 
-// MAINT-18 (18C, 18D): link an artist to a Spotify profile, or refresh a linked artist's Spotify details. Administrators
-// only (the route checks on the server; this dialog is offered to administrators). It is its own dialog, not part of Edit
+// MAINT-18 (18C, 18D): link an artist to a Spotify profile, or refresh a linked artist's Spotify details. Any member may
+// (MIG-081; the route and the database check on the server). It is its own dialog, not part of Edit
 // artist, so a Spotify write never mixes with unsaved edits of the name or note. Linking keeps the artist, its shows and
 // every record that refers to it; it never renames the artist and never starts release tracking.
 

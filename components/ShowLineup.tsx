@@ -7,7 +7,7 @@ import { Music } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { ShowArtist } from '@/lib/types'
 import { artistPath, isSpotifyArtistUrl, isTrustedArtworkUrl } from '@/lib/entities'
-import { displayPerformances, performanceText, type DisplayPerformance } from '@/lib/lineup-display'
+import { displayPerformances, performanceText, tagLabel, type DisplayPerformance } from '@/lib/lineup-display'
 
 const roles = [
   ['Headliner', 'Headliner'],
@@ -83,13 +83,13 @@ export function ShowLineup({ artists, note }: {
             <dt className="pt-2.5 text-[0.6875rem] font-label leading-body tracking-label text-muted-foreground uppercase">{label}</dt>
             <dd className="flex flex-wrap gap-1.5">
               {group.map((performance, at) => performance.entries.length === 1 ? chip(performance.entries[0], at, performance.tag ? performance.tag : null) : (
-                // One joint set: its artists side by side, joined by "b2b", with the set label once after the last.
+                // One joint set: its artists side by side, joined by "b2b". A set label sits beside the artist it was set on.
                 <span key={performance.key} role="group" aria-label={performanceText(performance)} data-b2b="true"
                   className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-chip border border-border p-0.5">
                   {performance.entries.map((artist, index) => (
                     <span key={`${artist.entry_id ?? artist.artist}-${index}`} className="inline-flex min-w-0 items-center gap-1.5">
                       {index > 0 && <span aria-hidden="true" className="text-xs font-label uppercase text-muted-foreground">b2b</span>}
-                      {chip(artist, index, index === performance.entries.length - 1 && performance.tag ? performance.tag : null)}
+                      {chip(artist, index, tagLabel(artist.set_tag) || null)}
                     </span>
                   ))}
                 </span>

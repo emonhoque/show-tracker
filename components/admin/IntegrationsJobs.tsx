@@ -322,7 +322,7 @@ function NotificationJobCard({ facts }: { facts: IntegrationFacts }) {
     <Card title="Scheduled notifications" icon={<Timer aria-hidden="true" />} state={state}
       lede="Show changes, show reminders and the after-the-show prompt are created by a notification job that a scheduler calls every five minutes. It runs only when the owner schedules it, and nothing on this page starts or stops it.">
       <Facts rows={[
-        ['Members are told it runs', job.told_active ? 'Yes (NOTIFICATIONS_SCHEDULER_ACTIVE is 1)' : 'No: Settings says it is not switched on yet'],
+        ['Members are told it runs', job.told_active ? 'Yes (NOTIFICATIONS_SCHEDULER_ACTIVE is 1)' : 'No: Settings tells members show changes and reminders are coming soon'],
         ['Last run', job.readable ? (job.last_run ? `${formatAdminTimestamp(job.last_run.started_at)} · ${job.last_run.status}${job.last_run.error_code ? ` (${job.last_run.error_code})` : ''}` : 'None recorded') : 'Could not be read'],
         ['Last success', job.readable ? (job.last_success_at ? formatAdminTimestamp(job.last_success_at) : 'None recorded') : 'Could not be read'],
         ['Verified means', 'A run succeeded within the last 15 minutes'],
