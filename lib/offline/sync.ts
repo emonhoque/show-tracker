@@ -1,0 +1,140 @@
+'use client'
+
+import { offlineEnvironment } from '@/lib/offline/environment'
+import { OFFLINE_REFRESH_MS, isOfflineSnapshot, offlineArtwork, pruneFinished, type OfflineRecord } from '@/lib/offline/snapshot'
+import { clearOfflineCopy, keepOfflineArtwork, readEpoch, readOfflineCopy, readSyncState, saveOfflineCopy, writeSyncState, type SyncState } from '@/lib/offline/store'
+
+/*
+ * Refreshing the offline copy (FT-0275). Runs only in the browser, only while the application is open and online: there is
+ * no background sync (Safari and Firefox have none, so nothing essential may depend on it). One refresh at a time across
+ * every tab (Web Locks), at most one every OFFLINE_REFRESH_MS unless asked for, and each one is a single GET.
+ *
+ * Outcomes: a new copy replaces the old one whole; an unchanged copy (304) only renews its date; "signed out" (401) deletes
+ * the copy; anything else (no connection, a timeout, a server or database failure, a full disk) keeps the copy that is there.
+ */
+
+const ENDPOINT = '/api/offline/snapshot'
+const TIMEOUT_MS = 15_000
+const LOCK = 'show-tracker-offline-sync'
+
+export type SyncOutcome = NonNullable<SyncState['lastOutcome']> | 'skipped' | 'unavailable'
+
+/** Asks the open pages to refresh the copy soon (an RSVP, a plan or the checklist changed). */
+export const OFFLINE_STALE_EVENT = 'offline:stale'
+
+export function announceOfflineStale() {
+  if (typeof window === 'undefined') return
+  try {
+    window.dispatchEvent(new window.Event(OFFLINE_STALE_EVENT))
+  } catch {
+    // The next timed refresh catches up.
+  }
+}
+
+async function withLock<T>(work: () => Promise<T>, skipped: T): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+  if (!locks?.request) return work()
+  // ifAvailable: when another tab is already refreshing, this one does not queue a second refresh behind it.
+  return locks.request(LOCK, { ifAvailable: true }, (lock) => (lock ? work() : skipped))
+}
+
+async function attempt(force: boolean): Promise<SyncOutcome> {
+  const state = await readSyncState()
+  const last = state.lastAttemptAt ? Date.parse(state.lastAttemptAt) : 0
+  if (!force && Date.now() - last < OFFLINE_REFRESH_MS) return 'skipped'
+  const startedAt = new Date().toISOString()
+  await writeSyncState({ lastAttemptAt: startedAt })
+
+  const epoch = await readEpoch()
+  const existing = await readOfflineCopy()
+  const current: OfflineRecord | null = existing.status === 'ok' ? existing.record : null
+  if (existing.status === 'unavailable') return 'unavailable'
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  let response: Response
+  try {
+    response = await fetch(ENDPOINT, {
+      credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+      headers: current?.etag ? { 'If-None-Match': current.etag } : {},
+    })
+  } catch {
+    await writeSyncState({ lastOutcome: 'offline' })
+    return 'offline'
+  } finally {
+    clearTimeout(timer)
+  }
+
+  if (response.status === 401) {
+    // The server says there is no member session: the copy must not outlive it.
+    await clearOfflineCopy()
+    await writeSyncState({ lastOutcome: 'signed-out' })
+    return 'signed-out'
+  }
+  // The service worker's offline reply for /api/* (public/sw.js) and every other failure: keep what is there.
+  if (response.status === 304 && current) {
+    const result = await saveOfflineCopy({ ...current, syncedAt: new Date().toISOString() }, epoch)
+    if (result !== 'saved') return result === 'stale' ? 'skipped' : 'failed'
+    await writeSyncState({ lastOutcome: 'unchanged', lastSuccessAt: new Date().toISOString() })
+    return 'unchanged'
+  }
+  if (!response.ok) {
+    const offline = response.status === 503 && (await response.json().catch(() => null) as { offline?: boolean } | null)?.offline === true
+    await writeSyncState({ lastOutcome: offline ? 'offline' : 'failed' })
+    return offline ? 'offline' : 'failed'
+  }
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    await writeSyncState({ lastOutcome: 'failed' })
+    return 'failed'
+  }
+  if (!isOfflineSnapshot(body, { environment: offlineEnvironment() })) {
+    await writeSyncState({ lastOutcome: 'failed' })
+    return 'failed'
+  }
+  // Another member's copy on this device is removed before this one is written (one member's copy at a time).
+  let saveEpoch = epoch
+  if (current && current.snapshot.userId !== body.userId) {
+    await clearOfflineCopy()
+    saveEpoch = await readEpoch()
+  }
+  const record: OfflineRecord = {
+    snapshot: pruneFinished(body), syncedAt: new Date().toISOString(), etag: response.headers.get('ETag'),
+    appearance: pageAppearance() ?? (current?.snapshot.userId === body.userId ? current.appearance : undefined),
+  }
+  const result = await saveOfflineCopy(record, saveEpoch)
+  if (result === 'stale') return 'skipped'
+  if (result !== 'saved') {
+    await writeSyncState({ lastOutcome: result === 'storage-full' ? 'storage-full' : 'failed' })
+    return result === 'storage-full' ? 'storage-full' : 'failed'
+  }
+  await writeSyncState({ lastOutcome: 'saved', lastSuccessAt: record.syncedAt })
+  // Artwork last: the schedule and the plans matter more than posters, and a slow poster never delays them.
+  void keepOfflineArtwork(offlineArtwork(record.snapshot))
+  return 'saved'
+}
+
+/** The member's theme as this online page shows it; none on the offline page, which only shows the saved one. */
+function pageAppearance(): OfflineRecord['appearance'] {
+  if (document.getElementById(OFFLINE_SHELL_ID)) return undefined
+  const root = document.documentElement
+  return { theme: root.dataset.colorTheme ?? null, mode: root.dataset.appearance ?? null }
+}
+
+/** The offline page's root element: its presence tells shared code that it runs on the offline page. */
+export const OFFLINE_SHELL_ID = 'offline-shell'
+
+let running: Promise<SyncOutcome> | null = null
+
+/**
+ * Refreshes the copy now (`force`) or when it is due. Calls made while one is running share its result. Never throws.
+ */
+export function syncOfflineCopy({ force = false }: { force?: boolean } = {}): Promise<SyncOutcome> {
+  if (typeof window === 'undefined' || typeof indexedDB === 'undefined') return Promise.resolve('unavailable')
+  running ??= withLock(() => attempt(force), 'skipped' as SyncOutcome)
+    .catch(() => 'failed' as SyncOutcome)
+    .finally(() => { running = null })
+  return running
+}

@@ -13,6 +13,8 @@ export interface SchedulePlanning {
   planners: Readonly<Record<string, ReadonlyArray<MemberIdentity>>>
   busy: ReadonlySet<string>
   onToggle: (item: ScheduleItem, planned: boolean) => void
+  /** Offline (FT-0275): the plan is shown, never changed. */
+  readOnly?: boolean
 }
 
 /** "You and Ava", "Ava, Ben and 3 more": the member first, as "You". */

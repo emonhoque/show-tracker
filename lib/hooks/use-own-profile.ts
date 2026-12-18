@@ -9,13 +9,15 @@ import { useRouter } from 'next/navigation'
  * is reported through `loadFailed` so the page can show an error with a retry instead of
  * waiting on a spinner forever.
  */
-export function useOwnProfile<T>({ noCache = false }: { noCache?: boolean } = {}) {
+export function useOwnProfile<T>({ noCache = false, enabled = true }: { noCache?: boolean; enabled?: boolean } = {}) {
   const router = useRouter()
   const [profile, setProfile] = useState<T | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    // Off: the offline page (FT-0275) has no session to read and draws no profile-dependent control.
+    if (!enabled) return
     let cancelled = false
     fetch('/api/profile', noCache ? { headers: { 'Cache-Control': 'no-cache' } } : undefined)
       .then(async (response) => {
@@ -35,7 +37,7 @@ export function useOwnProfile<T>({ noCache = false }: { noCache?: boolean } = {}
     return () => {
       cancelled = true
     }
-  }, [router, attempt, noCache])
+  }, [router, attempt, noCache, enabled])
 
   const retry = useCallback(() => {
     setLoadFailed(false)

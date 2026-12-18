@@ -185,9 +185,15 @@
 .companion-tile[data-kind="other"] { cursor: default; border-style: solid; background: var(--muted); }
 .companion-tile:hover:not([data-kind="other"]):not(:disabled) { background: var(--accent); }
 .companion-tile[aria-pressed="true"] { border-style: solid; border-color: var(--show-fill); background: var(--show-fill); color: var(--show-ink); }
+/* Offline (FT-0275): read-only tiles look like the interactive ones and keep the planned state, without a pointer or hover. */
+.companion-tile[data-readonly] { cursor: default; }
+.companion-tile[data-readonly]:hover { background: var(--card); }
+.companion-tile[data-planned] { border-style: solid; border-color: var(--show-fill); background: var(--show-fill); color: var(--show-ink); }
+.companion-tile[data-planned]:hover { background: var(--show-fill); }
+.companion-tile[data-planned] .companion-tile-people [data-slot="avatar"] { outline-color: var(--show-fill); }
 .companion-tile[data-clash] { background-image: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, currentColor 22%, transparent) 7px 9px); }
 .companion-tile[data-state="now"] { outline: 2px solid var(--show-2); outline-offset: 1px; }
-.companion-tile[data-state="next"]:not([aria-pressed="true"]) { border-style: solid; border-color: var(--show-2); }
+.companion-tile[data-state="next"]:not([aria-pressed="true"]):not([data-planned]) { border-style: solid; border-color: var(--show-2); }
 .companion-tile-name { font-size: 0.8125rem; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .companion-tile-time { white-space: nowrap; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.85; }
 .companion-tile-foot { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-right: 22px; }
