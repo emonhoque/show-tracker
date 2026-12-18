@@ -382,7 +382,7 @@ function MatchingPanel({ counts, refresh, onRan }: { counts: ReleaseCounts | nul
             : 'Unlinked releases are searched on the server in small batches and checked again every day until they are linked or set to "Don\'t search". You can close this page.'
           : 'Off: nothing is searched automatically. Turn it on to search every unlinked release in small batches on the server, then once a day for anything still unmatched.'}
       </p>
-      {attention.map((text) => <Alert key={text} tone="warning">{text}</Alert>)}
+      {attention.map(({ text, tone }) => <Alert key={text} tone={tone}>{text}</Alert>)}
       {scheduler !== 'unrecorded' && (
         <p className="release-matching-fine">
           Scheduler: {schedulerLine(status, now, (iso) => formatDistanceToNowStrict(parseISO(iso), { addSuffix: true })).toLowerCase()}.
