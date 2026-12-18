@@ -2,3 +2,5 @@
 # (`vercel deploy` from this folder). Git-based deployments never contain them. Added by Bundle 7C (DEC-396).
 /docs
 /.local
+# The calendar feed gateway is a separate Cloudflare Worker, deployed by hand; nothing in the application imports it (FT-0053, DEC-627).
+/gateway

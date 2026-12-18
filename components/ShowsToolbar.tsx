@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/form'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { RSVPFilter } from '@/components/RSVPFilter'
 import { rsvpLabel } from '@/lib/rsvp-attendance'
+import { TICKET_FILTERS, parseTicketFilter, type TicketFilter } from '@/lib/show-list-filters'
 import type { MemberIdentity } from '@/lib/types'
 
 export type ShowSort = 'soonest' | 'latest'
@@ -23,6 +24,12 @@ interface ShowsToolbarProps {
   onSearchChange: (value: string) => void
   myRsvpFilter: string
   onMyRsvpFilterChange: (value: string) => void
+  /**
+   * The member's own ticket status, Upcoming only (FT-0061, DEC-601): the control is not rendered on Past. Optional so a
+   * screen that has no ticket data can leave it out.
+   */
+  ticketFilter?: TicketFilter
+  onTicketFilterChange?: (value: TicketFilter) => void
   sort: ShowSort
   onSortChange: (value: ShowSort) => void
   /** Whether the secondary filters (mobile) / group RSVP panel (desktop) are open. */
@@ -57,6 +64,8 @@ export function ShowsToolbar({
   onSearchChange,
   myRsvpFilter,
   onMyRsvpFilterChange,
+  ticketFilter = 'all',
+  onTicketFilterChange,
   sort,
   onSortChange,
   filtersOpen,
@@ -118,6 +127,12 @@ export function ShowsToolbar({
           <option value="not_going">{rsvpLabel('not_going', viewingPast)}</option>
           <option value="none">No response</option>
         </NativeSelect>
+        {!viewingPast && onTicketFilterChange && (
+          <NativeSelect aria-label="Filter by your ticket" value={ticketFilter} wrapperClassName="show-select show-select-ticket"
+            onChange={(event) => onTicketFilterChange(parseTicketFilter(event.target.value))}>
+            {TICKET_FILTERS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </NativeSelect>
+        )}
         <NativeSelect aria-label="Sort shows" value={sort} wrapperClassName="show-select show-select-sort" onChange={(event) => {
           onSortChange(event.target.value === 'latest' ? 'latest' : 'soonest')
         }}>

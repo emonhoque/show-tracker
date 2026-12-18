@@ -1,0 +1,282 @@
+import 'server-only'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { trustedAvatarUrl } from '@/lib/avatar-url'
+import { SERIES_COLUMNS } from '@/lib/series'
+import { idChunks } from '@/lib/statistics-read'
+import { readShow, shapeShows, SHOW_WITH_MEMBER_DATA, type ShowWithMemberData } from '@/lib/show-read'
+import type { MemberIdentity, SeriesRef } from '@/lib/types'
+import type { ChecklistRow } from '@/lib/companion/checklist'
+import { candidateStartRange, combinedWindow, FESTIVAL_REACH_DAYS, currentEdition, festivalEditions, showWindow, type CompanionWindow } from '@/lib/companion/lifecycle'
+import { sortSchedule, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
+import { festivalCompanionPath, showCompanionPath, type CompanionNavEvent } from '@/lib/companion/navigation'
+
+/*
+ * Everything the event companion reads (FT-0171), always through the member's own session client: row-level security
+ * decides what is visible, and nothing here uses the service role. Three readers, one per consumer:
+ *   readCompanionNav       the shell's conditional tab (Concert Day Mode and Festival Mode)
+ *   readShowCompanion      Concert Day Mode for one show
+ *   readFestivalCompanion  Festival Mode for one festival group
+ */
+
+
+const ITEM_COLUMNS = 'id, show_id, kind, label, entry_id, stage, starts_at, ends_at'
+
+type ShowRow = { id: string; slug: string | null; title: string; date_time: string; series_id: string | null }
+type Planner = MemberIdentity & { userId: string }
+
+async function readSchedules(supabase: SupabaseClient, showIds: readonly string[]): Promise<ScheduleItem[]> {
+  const items: ScheduleItem[] = []
+  for (const ids of idChunks([...new Set(showIds)])) {
+    const { data, error } = await supabase.from('show_schedule_items').select(ITEM_COLUMNS).in('show_id', ids).order('starts_at')
+    if (error) throw new Error('Could not read the schedule', { cause: error })
+    items.push(...(data as ScheduleItem[]))
+  }
+  return sortSchedule(items)
+}
+
+async function readCompanionRows(supabase: SupabaseClient, showIds: readonly string[]) {
+  const rows = new Map<string, { details: string | null; hidden: boolean }>()
+  for (const ids of idChunks([...new Set(showIds)])) {
+    const { data, error } = await supabase.from('show_companion').select('show_id, details, hidden').in('show_id', ids)
+    if (error) throw new Error('Could not read day-of information', { cause: error })
+    for (const row of data as Array<{ show_id: string; details: string | null; hidden: boolean }>) rows.set(row.show_id, { details: row.details, hidden: row.hidden })
+  }
+  return rows
+}
+
+/** Who plans each set: member identities by schedule item, the viewer's own picks among them. */
+async function readPicks(supabase: SupabaseClient, itemIds: readonly string[], viewerId: string) {
+  const rows: Array<{ user_id: string; item_id: string; created_at: string }> = []
+  for (const ids of idChunks([...new Set(itemIds)])) {
+    const { data, error } = await supabase.from('companion_set_picks').select('user_id, item_id, created_at').in('item_id', ids).order('created_at')
+    if (error) throw new Error('Could not read planned sets', { cause: error })
+    rows.push(...(data as typeof rows))
+  }
+  const userIds = [...new Set(rows.map((row) => row.user_id))]
+  const profiles = new Map<string, { display_name: string; avatar_url: string | null; username: string | null }>()
+  for (const ids of idChunks(userIds)) {
+    // Only these columns are ever read, as for RSVPs (lib/rsvp-display.ts).
+    const { data } = await supabase.from('profiles').select('id, display_name, avatar_url, username').in('id', ids)
+    for (const profile of (data ?? []) as Array<{ id: string; display_name: string; avatar_url: string | null; username: string | null }>) profiles.set(profile.id, profile)
+  }
+  const planners: Record<string, Planner[]> = {}
+  const mine: string[] = []
+  for (const row of rows) {
+    const profile = profiles.get(row.user_id)
+    // A plan whose author is not readable (an account that is no longer active) is not shown.
+    if (!profile) continue
+    ;(planners[row.item_id] ??= []).push({ userId: row.user_id, displayName: profile.display_name, avatarUrl: trustedAvatarUrl(profile.avatar_url), username: profile.username })
+    if (row.user_id === viewerId) mine.push(row.item_id)
+  }
+  return { planners, mine }
+}
+
+async function readChecklist(supabase: SupabaseClient, viewerId: string, target: { show_id: string }): Promise<ChecklistRow[]> {
+  const { data, error } = await supabase.from('companion_checklist_items').select('id, builtin, label, done, created_at')
+    .eq('user_id', viewerId).eq('show_id', target.show_id).order('created_at')
+  if (error) throw new Error('Could not read the checklist', { cause: error })
+  return data as ChecklistRow[]
+}
+
+// ---- The shell -----------------------------------------------------------------------------------------------------------
+
+/**
+ * The companions the member may see in the navigation now or within the next day: a show they are Going to, or a festival
+ * edition with at least one day they are Going to, whose window is open or opens soon, and that no administrator has taken
+ * out of the tab. Maybe, Not going and no answer never qualify (DEC-624). The reads run with the member's session, so this
+ * is also the server-side rule behind /api/companion and the companion hub.
+ * A festival day is part of its festival, never a separate concert. Any failure yields no tab, never an error.
+ */
+export async function readCompanionNav(supabase: SupabaseClient, viewerId: string, now: Date = new Date()): Promise<CompanionNavEvent[]> {
+  try {
+    const range = candidateStartRange(now)
+    // One read: the member's own Going shows near now, widened by FESTIVAL_REACH_DAYS so that a festival edition whose only
+    // Going day is later (or earlier) in the edition still qualifies. Nothing Going means no tab.
+    const reach = FESTIVAL_REACH_DAYS * 24 * 3_600_000
+    const { data: going, error } = await supabase.from('shows').select('id, slug, title, date_time, series_id, rsvps!inner(status)')
+      .eq('rsvps.user_id', viewerId).eq('rsvps.status', 'going')
+      .gte('date_time', new Date(Date.parse(range.from) - reach).toISOString())
+      .lte('date_time', new Date(Date.parse(range.to) + reach).toISOString()).order('date_time')
+    if (error) throw error
+    const goingShows = ((going ?? []) as ShowRow[]).map(({ id, slug, title, date_time, series_id }) => ({ id, slug, title, date_time, series_id }))
+    if (goingShows.length === 0) return []
+    const planning = new Set(goingShows.map((show) => show.id))
+    const [nearFrom, nearTo] = [Date.parse(range.from), Date.parse(range.to)]
+    const nearShows = goingShows.filter((show) => { const at = Date.parse(show.date_time); return at >= nearFrom && at <= nearTo })
+
+    const seriesIds = [...new Set(goingShows.map((show) => show.series_id).filter((id): id is string => !!id))]
+    let festivals: Array<{ id: string; slug: string | null; name: string }> = []
+    let festivalDays: ShowRow[] = []
+    if (seriesIds.length) {
+      const { data: groups, error: groupError } = await supabase.from('show_series').select('id, slug, name, type').in('id', seriesIds)
+      if (groupError) throw groupError
+      festivals = ((groups ?? []) as Array<{ id: string; slug: string | null; name: string; type: string | null }>).filter((group) => group.type === 'festival')
+      if (festivals.length) {
+        // Every day of the festival, planned or not: the festival's window runs from its first day to its last.
+        const { data: days, error: dayError } = await supabase.from('shows').select('id, slug, title, date_time, series_id')
+          .in('series_id', festivals.map((group) => group.id)).order('date_time')
+        if (dayError) throw dayError
+        festivalDays = (days ?? []) as ShowRow[]
+      }
+    }
+    const festivalIds = new Set(festivals.map((group) => group.id))
+    const concerts = nearShows.filter((show) => !show.series_id || !festivalIds.has(show.series_id))
+    const allIds = [...new Set([...concerts, ...festivalDays].map((show) => show.id))]
+    if (allIds.length === 0) return []
+
+    const [items, companions] = await Promise.all([readSchedules(supabase, allIds), readCompanionRows(supabase, allIds)])
+    const windowOf = (show: ShowRow) => showWindow(show.date_time, items.filter((item) => item.show_id === show.id))
+    const relevant = (window: CompanionWindow | null) => !!window
+      && new Date(window.closesAt).getTime() > now.getTime() && new Date(window.opensAt).getTime() <= now.getTime() + 24 * 3_600_000
+
+    const events: CompanionNavEvent[] = []
+    for (const show of concerts) {
+      if (!planning.has(show.id) || companions.get(show.id)?.hidden) continue
+      const window = windowOf(show)
+      if (relevant(window)) events.push({ kind: 'show', id: show.id, title: show.title, href: showCompanionPath(show), ...window })
+    }
+    for (const group of festivals) {
+      // One edition at a time: last year's days never stretch this year's window (lib/companion/lifecycle.ts).
+      for (const days of festivalEditions(festivalDays.filter((day) => day.series_id === group.id))) {
+        if (!days.some((day) => planning.has(day.id))) continue
+        const window = combinedWindow(days.filter((day) => !companions.get(day.id)?.hidden).map(windowOf))
+        if (window && relevant(window)) { events.push({ kind: 'festival', id: group.id, title: group.name, href: festivalCompanionPath(group), ...window }); break }
+      }
+    }
+    return events.sort((a, b) => a.opensAt.localeCompare(b.opensAt))
+  } catch (error) {
+    console.error('Companion navigation read failed:', error instanceof Error ? error.message : 'unknown')
+    return []
+  }
+}
+
+// ---- Concert Day Mode ----------------------------------------------------------------------------------------------------
+
+type Venue = { name: string; address: string | null; city: string | null }
+
+async function readVenues(supabase: SupabaseClient, ids: readonly string[]): Promise<Map<string, Venue>> {
+  const venues = new Map<string, Venue>()
+  for (const chunk of idChunks([...new Set(ids)])) {
+    const { data } = await supabase.from('venues').select('id, name, address, city').in('id', chunk)
+    for (const row of (data ?? []) as Array<Venue & { id: string }>) venues.set(row.id, { name: row.name, address: row.address, city: row.city })
+  }
+  return venues
+}
+
+export interface ShowCompanion {
+  viewerId: string
+  show: ShowWithMemberData
+  lineup: LineupEntry[]
+  schedule: ScheduleItem[]
+  planners: Record<string, Planner[]>
+  myPicks: string[]
+  details: string | null
+  autoTab: boolean
+  venue: Venue | null
+  checklist: ChecklistRow[]
+  window: CompanionWindow
+  festival: Pick<SeriesRef, 'id' | 'slug' | 'name'> | null
+}
+
+export type CompanionRead<T> = { status: 'ok'; data: T } | { status: 'missing' } | { status: 'error' }
+
+export async function readShowCompanion(supabase: SupabaseClient, viewerId: string, showId: string): Promise<CompanionRead<ShowCompanion>> {
+  const shown = await readShow(supabase, viewerId, showId)
+  if (shown.status !== 'ok') return shown
+  const { show } = shown
+  try {
+    const [lineup, schedule, companions, checklist, venue] = await Promise.all([
+      supabase.from('show_lineup').select('id, slot, billed_name, billing').eq('show_id', show.id).order('slot').then(({ data, error }) => {
+        if (error) throw new Error('Could not read the lineup', { cause: error })
+        return data as LineupEntry[]
+      }),
+      readSchedules(supabase, [show.id]),
+      readCompanionRows(supabase, [show.id]),
+      readChecklist(supabase, viewerId, { show_id: show.id }),
+      show.venue_id ? readVenues(supabase, [show.venue_id]).then((venues) => venues.get(show.venue_id as string) ?? null) : Promise.resolve(null),
+    ])
+    // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
+    const { planners, mine } = await readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId)
+    const companion = companions.get(show.id)
+    const series = show.series
+    return {
+      status: 'ok',
+      data: {
+        viewerId, show, lineup, schedule, planners, myPicks: mine, checklist,
+        details: companion?.details ?? null,
+        autoTab: !(companion?.hidden ?? false),
+        venue,
+        window: showWindow(show.date_time, schedule),
+        festival: series && series.type === 'festival' ? { id: series.id, slug: series.slug ?? null, name: series.name } : null,
+      },
+    }
+  } catch (error) {
+    console.error('Show companion read failed:', error instanceof Error ? error.message : 'unknown')
+    return { status: 'error' }
+  }
+}
+
+// ---- Festival Mode -------------------------------------------------------------------------------------------------------
+
+export interface FestivalDay {
+  show: ShowWithMemberData
+  venue: Venue | null
+  schedule: ScheduleItem[]
+  details: string | null
+  autoTab: boolean
+  window: CompanionWindow
+}
+
+export interface FestivalCompanion {
+  viewerId: string
+  festival: SeriesRef
+  days: FestivalDay[]
+  planners: Record<string, Planner[]>
+  myPicks: string[]
+  checklist: ChecklistRow[]
+  window: CompanionWindow | null
+}
+
+export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: string, seriesId: string, now: Date = new Date()): Promise<CompanionRead<FestivalCompanion>> {
+  try {
+    const { data: group, error } = await supabase.from('show_series').select(SERIES_COLUMNS).eq('id', seriesId).maybeSingle()
+    if (error) throw new Error('Could not read the festival', { cause: error })
+    if (!group || (group as SeriesRef).type !== 'festival') return { status: 'missing' }
+    // The days of the current edition only (this year's, not every year's): chosen from the start instants alone.
+    const { data: starts, error: startError } = await supabase.from('shows').select('id, date_time').eq('series_id', seriesId).order('date_time')
+    if (startError) throw new Error('Could not read the festival days', { cause: startError })
+    const edition = currentEdition((starts ?? []) as Array<{ id: string; date_time: string }>, now)
+    const shows: ShowWithMemberData[] = []
+    for (const chunk of idChunks(edition.map((day) => day.id))) {
+      const { data: rows, error: showError } = await supabase.from('shows').select(SHOW_WITH_MEMBER_DATA)
+        .eq('show_ticket_private.user_id', viewerId).in('id', chunk).order('date_time')
+      if (showError) throw new Error('Could not read the festival days', { cause: showError })
+      shows.push(...await shapeShows(supabase, (rows ?? []) as unknown as Parameters<typeof shapeShows>[1], viewerId))
+    }
+    const ids = shows.map((show) => show.id)
+    const [schedule, companions, checklist, venues] = await Promise.all([
+      readSchedules(supabase, ids),
+      readCompanionRows(supabase, ids),
+      // The festival checklist belongs to this edition: it is kept on the edition's first day, so next year starts fresh.
+      ids.length ? readChecklist(supabase, viewerId, { show_id: ids[0] }) : Promise.resolve([]),
+      readVenues(supabase, shows.map((show) => show.venue_id).filter((id): id is string => !!id)),
+    ])
+    // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
+    const { planners, mine } = await readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId)
+    const days = shows.map((show) => {
+      const items = schedule.filter((item) => item.show_id === show.id)
+      return {
+        show, venue: show.venue_id ? venues.get(show.venue_id) ?? null : null, schedule: items,
+        details: companions.get(show.id)?.details ?? null, autoTab: !(companions.get(show.id)?.hidden ?? false),
+        window: showWindow(show.date_time, items),
+      }
+    })
+    return {
+      status: 'ok',
+      data: { viewerId, festival: group as SeriesRef, days, planners, myPicks: mine, checklist, window: combinedWindow(days.map((day) => day.window)) },
+    }
+  } catch (error) {
+    console.error('Festival companion read failed:', error instanceof Error ? error.message : 'unknown')
+    return { status: 'error' }
+  }
+}

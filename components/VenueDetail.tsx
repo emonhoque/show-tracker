@@ -98,7 +98,6 @@ export function VenueDetail({ venueId }: { venueId: string }) {
           shows={shows}
           isAdmin={profile?.is_admin ?? false}
           patchShow={page.patchShow}
-          refreshAttendance={page.refreshAttendance}
           onChanged={page.reload}
           emptyText="No shows are linked to this venue yet."
           personal={I_WENT}

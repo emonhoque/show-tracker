@@ -3,9 +3,11 @@
 export const settingsPath = '/profile/settings'
 
 export const settingsSections = [
-  { id: 'account', label: 'Account', summary: 'Profile, username, bio, installing the app and sign out' },
+  { id: 'account', label: 'Account', summary: 'Profile, bio, pronouns, the welcome tour, installing the app and sign out' },
   { id: 'appearance', label: 'Appearance', summary: 'Theme and light or dark mode' },
-  { id: 'privacy', label: 'Privacy', summary: 'Expense amount visibility' },
+  { id: 'notifications', label: 'Notifications', summary: 'What reaches your Notification Center and devices, quiet hours and reminders' },
+  { id: 'privacy', label: 'Privacy', summary: 'Expense visibility and your name on show artwork and Discord reminders' },
+  { id: 'calendar', label: 'Calendar', summary: 'Keep your Going shows in your own calendar app' },
   /** Listed for administrators only. Visibility is not authorization: every destination checks on the server. */
   { id: 'administration', label: 'Administration', summary: 'Shows, artists, releases, venues, groups, members, badges, integrations, data and the audit log', adminOnly: true },
 ] as const
@@ -28,7 +30,7 @@ export const administrationSections = [
   { id: 'bulk-import', group: 'content', label: 'Bulk Import', summary: 'Review and import many shows at once from a prepared package.', href: '/profile/settings/admin/bulk-importer' },
   { id: 'registration', group: 'community', label: 'Registration & Members', summary: 'Set registration policy, manage invitations and view registered members.', href: '/profile/settings/admin/registration' },
   { id: 'secret-badges', group: 'community', label: 'Secret Badges', summary: 'Create and maintain secret artist badges.', href: '/profile/settings/admin/badges' },
-  { id: 'integrations', group: 'system', label: 'Integrations & Jobs', summary: 'See the state of Spotify, Apple Music, Discord and background jobs.', href: '/profile/settings/admin/integrations' },
+  { id: 'integrations', group: 'system', label: 'Integrations & Jobs', summary: 'See Spotify, Apple Music and background jobs, and set up and follow the Discord bots.', href: '/profile/settings/admin/integrations' },
   { id: 'data-management', group: 'system', label: 'Data Management', summary: 'Review data health: counts, possible duplicates and missing information.', href: '/profile/settings/admin/data' },
   { id: 'audit-log', group: 'system', label: 'Audit Log', summary: 'See who changed shows, lineups, groups, artists and venues.', href: '/profile/settings/admin/audit' },
 ] as const

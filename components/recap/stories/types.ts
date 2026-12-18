@@ -125,6 +125,8 @@ export interface StoryRecap {
   topArtists: Array<{ key: string; name: string; count: number; tied: boolean; imageUrl: string | null }>
   /** Unified artist identities seen (canonical and unresolved). */
   uniqueArtists: number
+  /** Sets seen (V2.1: a back-to-back set is one, a second set by an artist is its own). Absent or 0 when unknown. */
+  sets?: number
   uniqueVenues: number
   rank: { position: number; total: number; tiedWith: number } | null
   leaderboard: Array<{ key: string; displayName: string; totalShows: number; rank: number; isCurrentUser: boolean }>

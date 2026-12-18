@@ -10,8 +10,11 @@ third-party service. Real member data and credentials never belong in this direc
 | `npm run typecheck` | Generates Next.js's route and page types (`next typegen`), then TypeScript. See Typecheck below | Node 24 | ~25 s |
 | `npm run lint` | ESLint, no exclusions | Node 24 | ~45 s |
 | `npm test` | Every `tests/**/*.test.mjs`, found recursively: `test:fast` and `test:db` together | Node 24 | ~1.2 min on 16 threads, ~11 min on 2 cores |
-| `npm run test:changed` | What this branch and working tree need, and no more. See Choosing what to run | Node 24 | depends on the change |
+| `node scripts/test.mjs quick` | The development loop: types, ESLint on the changed files only, and the tests that name them. Never evidence | Node 24 | ~10 s to 1 min |
 | `npm run test:feature -- <name ...>` | The tests of one feature folder or file: `apple-music`, `auth/proxy-gates` | Node 24 | seconds |
+| `npm run test:changed` | What this change needs, measured from the newest verified checkpoint (else `main`), and no more. See Choosing what to run | Node 24 | depends on the change |
+| `node scripts/test.mjs record auth -- <command>` | Runs a command that ends in `npm run test:auth` (or `demo:check`) and records the result for this exact tree | as that command | |
+| `node scripts/test.mjs evidence` | What has passed on this exact tree, and what the whole change still owes. Exit 1 when it is not enough | Node 24 | instant |
 | `npm run test:fast` | Every test that needs no database | Node 24 | |
 | `npm run test:db` | Every test that runs on PGlite, the in-process PostgreSQL | Node 24 | |
 | `node --test tests/infrastructure/migration-integrity.test.mjs` | The applied migration files still match their pinned hashes | Node 24 | seconds |
@@ -25,8 +28,25 @@ below on: `node --test --import ./tests/helpers/env/test-env-guard.mjs tests/<fo
 
 ## Choosing what to run
 
-While you work, run the feature you are changing. Before you finish, run `npm run test:changed`: it compares your branch and
-working tree with `main`, says what it found, and runs what that needs. `-- --plan` only prints the choice.
+The policy (which check for which stage, who repeats what, what a report must contain) is `docs/operations/TESTING-AND-VERIFICATION.md` §2; this
+section says how the commands behave.
+
+**While you work**, run what the code you touched needs and nothing wider: `node scripts/test.mjs quick` (types, ESLint of the changed files,
+the tests that name them) or `npm run test:feature -- <name>`. After a failure rerun only the failed file; `test:fast`, `test:db` and
+`test:feature` print the files that failed and the command for rerunning just them.
+
+**When a piece of work is complete**, run `npm run test:changed` once, on the final tree. It prints two classifications and what it trusted:
+
+```
+Cumulative vs main: high (100 files)
+Incremental vs checkpoint ec6d7f8: standard (19 files)
+Checkpoint trusted: an ancestor of HEAD with this very content on a clean commit; passed there: types, lint, fast, db, art, build, auth; same Node 24, ...
+Carried forward from it (this change owes them no more than it did): art, auth
+```
+
+`-- --plan` prints this without running anything. A suite the checkpoint has no result for is still run, so a small change after a verified
+high-risk one never drops real Auth, the artwork check or the demo check that the whole change owes. `-- --no-checkpoint` and `-- --release`
+measure from `main`; a release candidate is always everything. `-- --base <commit>` must name a verified ancestor, otherwise `main` is used.
 
 | Level | What changed | Runs |
 | --- | --- | --- |
@@ -34,10 +54,27 @@ working tree with `main`, says what it found, and runs what that needs. `-- --pl
 | Standard | Application code, styles, assets, tests | also the database tests, and a production build unless only tests changed |
 | High risk | Authentication, authorization, database, API routes and server actions, server-only code, input validation and uploads, the service worker, the demo boundary, dependencies, configuration, CI, security tests, safety nets and shared test code, and **any path without a rule** | everything, with `test:auth` and `demo:check -- --full` |
 
-A release candidate always runs everything (`-- --release`). Before one, also run `npm run demo:check -- --full`, which builds the
-public demo and drives it in a browser; CI does not. The rules are in `scripts/lib/test-selection.mjs`, and
-`tests/infrastructure/test-selection.test.mjs` fails if a file that uses the service role, an API route or a server action is ever
-rated lower. `test:changed` does not start `test:auth` or `demo:check` itself; it names them at the end.
+The levels are unchanged. The rules are in `scripts/lib/test-selection.mjs`, and `tests/infrastructure/test-selection.test.mjs` fails if a
+file that uses the service role, an API route or a server action is ever rated lower. `test:changed` does not start `test:auth` or
+`demo:check`; it names them, and `record` runs them and keeps the result (the command must end in the real check, so a wrapper such as the
+heavy lock may come first). On the homelab `show-tracker-test-auth` tests the main checkout, so `record` does not accept it from a linked worktree.
+
+### Failures, and the verification ledger
+
+After a failure, `test:changed -- --only <step,...>` runs just those steps (`types lint fast db art build`) and `-- --from <step>` continues
+from one; both are for the fix loop and never complete a verification. A plain `test:changed` skips every step that already passed on this
+exact tree, and runs the fast and database tests as one pool (the same files and guard: measured 299 s against 328 s as two pools on the homelab, two runs each, 1,411 tests either way). Real Auth has no per-check rerun: its checks share one stack and state, so a filter would test something else; keep the stack
+with `npm run test:auth -- --keep` to investigate, and give a fix one full run.
+
+Every run appends a line to `show-tracker-verification.jsonl` in the git directory (shared by all worktrees of the clone, never committed,
+at most 400 lines). A line says which tree (the content of the working tree, so a dirty tree is never taken for its commit), which steps
+passed or failed in how many seconds, the plan, the checkpoint and the environment (Node, platform, lock file, TypeScript, Next.js, ESLint).
+A result is reused only for the same tree and the same environment, for 14 days, when the step ran as a whole suite and the run was not
+disturbed by an edit. A delta run carries its checkpoint's other steps forward only when its own plan passed. `node scripts/test.mjs
+evidence` prints it (`--log` lists the last runs); `trust-ci [<commit>]` records a CI run after checking that it is the CI workflow, on
+this commit, with every required job and step green and not skipped, and that a pull request run tested this content (its base is in the
+commit's history). It is the one command that uses the network, through `gh`, and only when asked; CI never runs the demo check.
+The ledger protects against honest mistakes. CI on the pull request and the release candidate are the independent checks.
 
 ## Typecheck
 
@@ -69,6 +106,7 @@ database suite when it, or anything it imports, loads PGlite; nothing has to be 
 | `community/` | Members, RSVPs, identities and profiles, the introduction |
 | `import/` | The V1 historical import on a synthetic snapshot |
 | `music/` | Release credits, an artist's recent releases |
+| `notifications/` | The notification engine, show-change and reminder consumers, the job, quiet hours and choices, the Web Push adapter and routes, the service worker's push handlers, the Notification Center and Settings → Notifications |
 | `recap/` | Recap calculations, stories and artwork |
 | `shows-and-attendance/` | Home, attendance, expenses, tickets, series and calendar, the My Shows card, show artwork and export |
 | `ui/` | Pages rendered in jsdom (`route-*`), search, navigation, metadata, install, focus and gestures |
@@ -100,8 +138,9 @@ private project records; a later move, split, merge or removal of a test is adde
 - **Synthetic data only.** Fixtures use `example.test` addresses, fake project references and generated passwords.
 - **Nothing to clean up.** The database suites run in memory (PGlite). The real-Auth suite builds its own Docker
   project (`st-local-reg-test`, ports 54420 to 54429, files under the git-ignored `.local/auth-stack/`) and removes it
-  on exit, including after a failure; it also removes any leftover of itself before it starts.
-- **Real-Auth targeting.** `tests/local-auth/localreg.mjs` refuses any address except `127.0.0.1:54421`, never reads
+  on exit, including after a failure; it also removes any leftover of itself before it starts. `ST_AUTH_SLOT=<n>` gives a run its own
+  project id, port block and folder, so independent runs can be active at the same time (`tests/local-auth/README.md`).
+- **Real-Auth targeting.** `tests/local-auth/localreg.mjs` refuses any address except its slot's API address (`127.0.0.1:54421` in slot 0), never reads
   `.env.local`, and does not pass Supabase, database, Vercel or Blob variables to the CLI or Docker. It records the CLI
   version it ran with and refuses a major version other than 3.
 - **One connection, one writer.** `tests/helpers/database/pglite-api.mjs` runs each simulated API request in its own PGlite

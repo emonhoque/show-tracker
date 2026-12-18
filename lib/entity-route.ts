@@ -45,9 +45,9 @@ export async function resolveEntityPage(type: EntityRouteType, param: string, se
 
 /**
  * resolveEntityPage, with the entity's name for the browser title (DEC-395). The name comes from the same read as the
- * current slug, so it costs no query.
+ * current slug, so it costs no query. `suffix` keeps a sub-page on the redirect (`/day` of a show, `/festival` of a group).
  */
-export async function resolveNamedEntityPage(type: EntityRouteType, param: string, search?: SearchParams): Promise<EntityPage> {
+export async function resolveNamedEntityPage(type: EntityRouteType, param: string, search?: SearchParams, suffix = ''): Promise<EntityPage> {
   const route = ROUTES[type]
   const uuid = uuidParam.safeParse(param)
   const slug = uuid.success ? null : param.toLowerCase()
@@ -74,7 +74,7 @@ export async function resolveNamedEntityPage(type: EntityRouteType, param: strin
   const row = data as Record<string, unknown> | null
   if (!error && !row) notFound()
   const current = !error && typeof row?.slug === 'string' && isEntitySlug(row.slug) ? row.slug : null
-  if (current && current !== param) redirect(`${route.base}/${current}${query(search)}`)
+  if (current && current !== param) redirect(`${route.base}/${current}${suffix}${query(search)}`)
   const name = !error && typeof row?.[route.name] === 'string' ? (row[route.name] as string).trim() || null : null
   return { id, name }
 }

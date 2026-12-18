@@ -16,12 +16,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { loadLineages, pinOf, readIncrementalFiles, verifyIncrementalPins } from '../../scripts/lib/migration-lineage.mjs'
+import { baselinesOf, loadLineages, newestBaseline, pinOf, readFoldedFiles, readIncrementalFiles, verifyIncrementalPins } from '../../scripts/lib/migration-lineage.mjs'
 import { ACTIVE_DIR } from '../helpers/database/migration-source.mjs'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const lineages = loadLineages()
-const LAST = Object.values(lineages.lineages).filter((l) => l.kind === 'baseline').at(-1).versions.at(-1)
+// Incrementals are after the FIRST baseline revision (LAST); a later revision that folds some archives them (readFoldedFiles) and they stay pinned.
+const LAST = baselinesOf(lineages)[0][1].versions.at(-1)
+const NEWEST_LAST = newestBaseline(lineages)[1].versions.at(-1)
+const incrementalFiles = () => new Map([...readFoldedFiles(lineages, ROOT), ...readIncrementalFiles(ACTIVE_DIR, NEWEST_LAST)])
 
 // Incremental migrations accepted for hosted application, pinned by file name.
 const PINNED_INCREMENTAL = {
@@ -35,10 +38,55 @@ const PINNED_INCREMENTAL = {
   '20261216200000_account_consolidation.sql': 'bd11d89e3547d622c765dd6a047acf4a6659b82fcd4cb9b1d82b878d9f5d4555',
   // MIG-065 (SEC-041, DEC-584): final and accepted locally 2026-12-16; not yet applied to any hosted database.
   '20261216230000_identity_safeguards.sql': '9df5e6482ee39305f3beaa1d36b73c363529181da0d8316c6a4c3c97aa6a60b5',
+  // V2.1 Task 1 (preview/v21-task1): final and accepted locally 2026-12-17; applied to hosted development at step 9 (DEC-615), never to production before the owner's acceptance.
+  // attendance name sharing
+'20261217110000_attendance_name_sharing.sql': '9fd4eae1c8e18e4ffc2ac9168223f18eed09dce84b6ea02cae74d2dea607b9f4',
+  // name sharing kept on account consolidation
+'20261217120000_consolidation_name_sharing.sql': '79839428000622a01d4941714d78e30aec59ff482af53e1e69892d42f86c9aef',
+  // FT-0314 presale deliveries
+'20261217140000_show_presales.sql': '9e739a68c797be79adc2b0187660d35ca75ddfff60fdee670baad3161162520d',
+  // FT-0306 show announcement jobs
+'20261217140100_show_announcements.sql': 'c697b3fe028d7957d320420f73727dcdca7019899727fddbc3ceef19a772c7c4',
+  // FT-0316 release announcements
+'20261217140200_release_announcements.sql': '3d029dccc21c6fd7b749f94654d9bcf462274b6bc1605a37d323489eefbfe071',
+  // one server and one configuration, administration functions
+'20261217140300_discord_administration.sql': '3e9d56bfaabd3b2a333b8ed0bf84cb14229d7fb96625a9d470257247ab919ea0',
+  // DR-381 invitation token scrub
+'20261217150000_identity_invitation_token_scrub.sql': '781e315679bcdc26cbb6d63c1db9b7faba43e7d50ff8ec38e3840c9796bec3a7',
+  // FT-0317 Discord configuration audit
+'20261217170000_discord_configuration_audit.sql': 'cf9781d7918317f7353559215dfe96709b4a9f909f79c7218001d01824f1c95c',
+  // V2.1 Task 2 (DEC-624): FT-0171 to FT-0174 event companion (MIG-067); applied to hosted development only, never to production before the owner's acceptance.
+'20261217190000_event_companion.sql': 'dbec8d6e968370757b3b7f3464804019361432f32999c61a76031a11b4958f92',
+  // V2.1 Task 2 closure (DEC-624, DR-404): account consolidation moves Event Companion data (MIG-068); hosted development only.
+'20261217200000_consolidation_event_companion.sql': '68c85d320a828210c09e607192ca2385e46b73089c49515ff966a3392fa82882',
+  // V2.1 Task 3 (FT-0124, FT-0018, FT-0031, FT-0315 and the consolidation extension; MIG-069 to MIG-073); applied to hosted development only, not to V2 Production.
+'20261219100000_artist_soundcloud_links.sql': 'a056d267702c9b8c03e5faf0cdc7dd087555104e7d04b4f80fda4eb2d84c002d',
+'20261219110000_account_checklist_dismissal.sql': '3361ae2daf8afb6fd51412e12db83dcb597d6106e6c9cf7cebda6fb7e58c6873',
+'20261219120000_admin_member_avatars.sql': '307afecb13bc442b9186eaee60a551fdcd15704e9afaafeda0938506b925097d',
+'20261219130000_show_guest_attendance.sql': 'd8bdef3410c2a1df9c520c5ccd05630dddbf4723dcb4fe578ea231408297f24b',
+'20261219140000_consolidation_guests_and_checklist.sql': '3cc70f124b92892bd9a18961a3e35393dafc99d3c28f0efd7af0c9956dd1b814',
+  // V2.1 Task 4 (FT-0053 personal calendar subscription feed; MIG-074, DEC-627); renumbered from 20261217213742 after the Task 3 migrations; applied to hosted development only, not to V2 Production.
+'20261219150000_calendar_feed.sql': 'c92dc6b9bf782dd865ee435ccb19da84b4ee7422747b9054fcf65e3209aa7c3e',
+  // V2.1 Task 5 (FT-0226, FT-0227, FT-0295 notification engine; MIG-075, DEC-628); applied to hosted development only, not to V2 Production.
+'20261220100000_notification_engine.sql': 'b41ee83cf8e2f7f95ae4524c9601f998fd49f037ea2f1b824ef4170602989593',
+  // V2.1 Task 6 (FT-0066, FT-0067, FT-0068, FT-0074, FT-0292 performances and the post-show attendance review; MIG-076, DEC-629); renumbered from 20261220100000 after Task 5; hosted development only until the owner's acceptance, never V2 Production.
+'20261221100000_performances_and_attendance_review.sql': '685368af00c0af30a1b6fb195d6fe7c83d58646a92fe0e6efc587ea2098335c4',
+  // V2.1 Task 7 (FT-0304, FT-0310, FT-0138, FT-0242; MIG-077 to MIG-079, DEC-630); renumbered from 20261230100000 to 20261230120000 after Task 6; applied to hosted development only, not to V2 Production.
+'20261222100000_show_recycling_bin.sql': '4b6288a29522e113b52b9d38ffda0476d5ead7dcfe9a710aac0667b1c35e5b2b',
+'20261222110000_admin_artist_merge.sql': '4edb04abf7c15baa26549d2cb041088c7abc3552b51168241f0603cc37e3f51f',
+'20261222120000_audit_actor_exclusion.sql': 'b8b2a2d498e2e51ec5d318458ddd5d8c4f64223519f784a9ef44ebeba0e07669',
+  // V2.1 Task 8 (optional member pronouns; MIG-080, DEC-631); renumbered from 20261221100000 after Task 7 and rebuilt on the 20261222100000 consolidation definition; hosted development only, not to V2 Production.
+'20261223100000_profile_pronouns.sql': '01f2b909bab7695335315f2b489d5ca1df97f6b2349d4692c24e1c180c418714',
+  // V2.1 Task 9 (members link or replace an artist's Spotify profile; MIG-081, DEC-641); applied to hosted development only, never to production before the owner's acceptance.
+'20261224100000_member_artist_spotify_link.sql': '99415e098977db08165fef096a70c87bd8dfcd04e08db343b77473dbe94b39bb',
 }
 
 test('incremental migrations: every pinned file is as pinned, and nothing is inserted before an applied one', () => {
-  assert.deepEqual(verifyIncrementalPins(readIncrementalFiles(ACTIVE_DIR, LAST), PINNED_INCREMENTAL, LAST), [])
+  assert.deepEqual(verifyIncrementalPins(incrementalFiles(), PINNED_INCREMENTAL, LAST), [])
+})
+
+test('every incremental migration that a baseline revision folded is archived, and is still pinned', () => {
+  for (const [id, l] of baselinesOf(lineages)) for (const f of l.folded?.files ?? []) assert.ok(f in PINNED_INCREMENTAL, `${id}: the folded ${f} is not pinned`)
 })
 
 test('incremental pins are separate from the historical and baseline pins', () => {

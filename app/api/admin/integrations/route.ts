@@ -1,18 +1,61 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminReply, adminSession } from '@/lib/admin-session.server'
 import type { IntegrationFacts, JobRun } from '@/lib/admin-integrations'
 import { auditHeadline, type AuditPage } from '@/lib/audit'
 import type { MatchingStatus } from '@/lib/release-apple-music'
 import { isSpotifyConfigured } from '@/lib/spotify'
+import { calendarFeedBaseUrl } from '@/lib/calendar-feed'
+import { scheduledNotificationsActive } from '@/lib/notifications/availability.server'
+import { readVapidConfig } from '@/lib/notifications/push.server'
+import { isDemoMode } from '@/lib/supabase/project-guard'
 
 // MAINT-22 (22C): GET /api/admin/integrations, the facts behind Integrations & Jobs. Administrators only (checked here,
 // and again by each database function or row-level security on the administrator's own session). Read only: it runs no
 // job and calls no provider. Configuration is reported as booleans; no secret, token, URL, header or provider error is
 // read into the response. History comes from what already exists: the Apple Music matching runs (MIG-051) and the audit
 // log (badge backfill and Bulk Import events). Spotify sync keeps no run history in V2, so none is invented.
+// The notification job's run ledger and the push delivery record are read on the administrator's own session (row-level
+// security admits administrators only); a failure to read either is reported as "could not be read", never as "off".
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
+type Reader = SupabaseClient
+
+// Field by field, so nothing but these four values can reach the answer whatever the query returns.
+function pickRun(row: unknown): IntegrationFacts['notifications']['scheduler']['last_run'] {
+  if (!row || typeof row !== 'object') return null
+  const { status, started_at, finished_at, error_code } = row as Record<string, unknown>
+  if (status !== 'running' && status !== 'succeeded' && status !== 'failed' && status !== 'skipped') return null
+  if (typeof started_at !== 'string') return null
+  return { status, started_at, finished_at: typeof finished_at === 'string' ? finished_at : null, error_code: typeof error_code === 'string' ? error_code : null }
+}
+
+async function notificationFacts(supabase: Reader, request: { host: string }): Promise<IntegrationFacts['notifications']> {
+  const calendar = { configured: calendarFeedBaseUrl(request.host) !== null }
+  const pushConfigured = readVapidConfig() !== null
+  const toldActive = scheduledNotificationsActive()
+  // Demo Mode has no scheduler, keys or gateway, and its translator is not asked a query nobody else asks.
+  if (isDemoMode()) return { scheduler: { told_active: false, readable: true, last_run: null, last_success_at: null }, push: { configured: false, readable: true, last_sent_at: null }, calendar }
+  const [last, success, sent] = await Promise.all([
+    supabase.from('job_runs').select('status, started_at, finished_at, error_code').eq('job', 'notifications').order('started_at', { ascending: false }).limit(1).maybeSingle(),
+    supabase.from('job_runs').select('finished_at').eq('job', 'notifications').eq('status', 'succeeded').order('finished_at', { ascending: false }).limit(1).maybeSingle(),
+    pushConfigured
+      ? supabase.from('notification_deliveries').select('sent_at').eq('channel', 'push').eq('status', 'sent').order('sent_at', { ascending: false }).limit(1).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ])
+  return {
+    scheduler: {
+      told_active: toldActive,
+      readable: !last.error && !success.error,
+      last_run: pickRun(last.data),
+      last_success_at: (success.data as { finished_at: string | null } | null)?.finished_at ?? null,
+    },
+    push: { configured: pushConfigured, readable: !sent.error, last_sent_at: (sent.data as { sent_at: string | null } | null)?.sent_at ?? null },
+    calendar,
+  }
+}
+
+export async function GET(request?: Request) {
   try {
     const session = await adminSession()
     if (!session.ok) return session.response
@@ -60,6 +103,7 @@ export async function GET() {
       discord: { production: process.env.VERCEL_ENV === 'production', configured: Boolean(process.env.DISCORD_BOT_API_URL) },
       badge_backfill: { last: ((backfill.data as AuditPage | null)?.events ?? []).slice(0, 1).map(run)[0] ?? null },
       bulk_import: { recent: ((imports.data as AuditPage | null)?.events ?? []).slice(0, 5).map(run) },
+      notifications: await notificationFacts(supabase, { host: request?.headers.get('host') ?? '' }),
     }
     return adminReply(facts)
   } catch (error) {

@@ -4,6 +4,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getGoogleAvatar } from '@/lib/auth/google-avatar'
 import { safeNextPath } from '@/lib/auth/redirect'
+import { pronounsSchema } from '@/lib/member-profile'
 import { displayNameSchema } from '@/lib/profile'
 import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { normalizeUsername, usernameSaveError } from '@/lib/username'
@@ -19,6 +20,11 @@ export async function saveProfile(_: string, form: FormData) {
   const name = displayNameSchema.safeParse(form.get('display_name'))
   if (!name.success) return 'Enter a display name of 1–50 characters.'
 
+  // Optional pronouns (V2.1 Task 8). Blank is fine, and a blank submission never erases pronouns the account already has.
+  const pronouns = pronounsSchema.safeParse(form.get('pronouns') ?? null)
+  if (!pronouns.success) return pronouns.error.issues[0]?.message ?? 'Check your pronouns.'
+  const pronounsChange = pronouns.data === null ? {} : { pronouns: pronouns.data }
+
   // New accounts choose their username here (MAINT-01). A member who already has one submits no username field.
   if (form.has('username')) {
     const check = normalizeUsername(form.get('username'))
@@ -31,7 +37,7 @@ export async function saveProfile(_: string, form: FormData) {
   const googleAvatar = form.get('keep_google_avatar') === 'yes' ? getGoogleAvatar(user) : null
   if (googleAvatar) {
     const { data, error } = await supabase.from('profiles')
-      .update({ display_name: name.data, avatar_url: googleAvatar })
+      .update({ display_name: name.data, avatar_url: googleAvatar, ...pronounsChange })
       .eq('id', user.id)
       .is('avatar_url', null)
       .select('id')
@@ -42,7 +48,7 @@ export async function saveProfile(_: string, form: FormData) {
 
   if (!savedProfile) {
     const { data, error } = await supabase.from('profiles')
-      .update({ display_name: name.data })
+      .update({ display_name: name.data, ...pronounsChange })
       .eq('id', user.id)
       .select('id')
       .maybeSingle()

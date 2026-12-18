@@ -359,6 +359,19 @@ test('MemberProfileView shows visible badge count, omits 0 on unavailable read, 
     assert.match(view.text(), /Attended in 2025/)
     assert.match(view.text(), /History · 2025/)
   })
+  // FT-0034: a quiet line about shows attended together, for another member only, and only with a count.
+  const together = async (count, isOwner = false) => {
+    let text = ''
+    await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data: { ...data, together: count }, isOwner }) }), {}, async (view) => {
+      text = view.container.querySelector('[data-testid="shows-together"]')?.textContent ?? ''
+    })
+    return text
+  }
+  assert.equal(await together(1), 'You’ve been to 1 show together')
+  assert.equal(await together(12), 'You’ve been to 12 shows together')
+  assert.equal(await together(0), 'No shows together yet')
+  assert.equal(await together(null), '', 'no count, no line')
+  assert.equal(await together(3, true), '', 'never on the member\'s own profile')
   const failedBadges = { ...data, badges: [], unavailable: ['badges'] }
   await mount(t, async () => ({ default: () => createElement(MemberProfileView, { data: failedBadges, isOwner: false }) }), {}, async (view) => {
     assert.doesNotMatch(view.text(), /0 earned/, 'never show 0 for an unavailable badge read')
@@ -630,6 +643,127 @@ test('Calendar agenda shows whole month, empty month, day selection with focus r
   })
 })
 
+test('Calendar cells carry the member\'s own RSVP as a shape and in the day\'s name, and the agenda is unchanged', async (t) => {
+  const { ShowCalendar } = await import(new URL('components/ShowCalendar.tsx', root).href)
+  const shows = [
+    listShow('10000000-0000-4000-8000-000000000h01', 'Going Night', '10', { date_time: '2099-03-10T01:00:00Z', myStatus: 'going' }),
+    listShow('10000000-0000-4000-8000-000000000h02', 'Maybe Night', '10', { date_time: '2099-03-12T01:00:00Z', myStatus: 'maybe' }),
+    listShow('10000000-0000-4000-8000-000000000h03', 'Declined Night', '10', { date_time: '2099-03-14T01:00:00Z', myStatus: 'not_going' }),
+    listShow('10000000-0000-4000-8000-000000000h04', 'Unanswered Night', '10', { date_time: '2099-03-16T01:00:00Z' }),
+    listShow('10000000-0000-4000-8000-000000000h05', 'Early Show', '10', { date_time: '2099-03-18T01:00:00Z', myStatus: 'maybe' }),
+    listShow('10000000-0000-4000-8000-000000000h06', 'Late Show', '10', { date_time: '2099-03-18T02:00:00Z', myStatus: 'going' }),
+  ]
+  await mount(t, async () => ({ default: () => createElement(ShowCalendar, { month: '2099-03', day: null, onMonthChange() {}, onDayChange() {} }) }), {
+    '/api/shows/month': json({ month: '2099-03', shows }),
+  }, async (view) => {
+    const cell = (day) => view.container.querySelector(`button.cal-day[data-day="${day}"]`)
+    const mark = (day) => cell(day).querySelector('.cal-rsvp')
+    assert.equal(mark('2099-03-09').dataset.status, 'going')
+    assert.ok(mark('2099-03-09').querySelector('svg'), 'Going is a check, not a colour')
+    assert.match(cell('2099-03-09').getAttribute('aria-label'), /your RSVP: 1 going/)
+    assert.equal(mark('2099-03-11').dataset.status, 'maybe')
+    assert.equal(mark('2099-03-11').textContent, '?')
+    assert.match(cell('2099-03-11').getAttribute('aria-label'), /your RSVP: 1 maybe/)
+    assert.equal(mark('2099-03-13'), null, 'Not going draws nothing')
+    assert.doesNotMatch(cell('2099-03-13').getAttribute('aria-label'), /RSVP/)
+    assert.equal(mark('2099-03-15'), null, 'no response draws nothing')
+    assert.equal(mark('2099-03-17').dataset.status, 'going', 'Going outranks Maybe when a day has both')
+    assert.match(cell('2099-03-17').getAttribute('aria-label'), /your RSVP: 1 going, 1 maybe/)
+    assert.equal(view.container.querySelector('#cal-panel .cal-rsvp'), null, 'the agenda is unchanged')
+  })
+})
+
+test('Merch sorts by newest, oldest, artist and price, and offers a price order only while prices are revealed', async (t) => {
+  const { sortMerch } = await import(new URL('lib/merch.ts', root).href)
+  const item = (id, name, artist, created, price) => ({
+    id, name, artist_name: artist, category: 'shirt', quantity: 1, condition: 'new', currency: 'USD', is_signed: false,
+    is_limited_edition: false, is_custom: false, purchase_price_minor: price, created_at: `2030-01-${created}T12:00:00Z`, updated_at: `2030-01-${created}T12:00:00Z`,
+  })
+  const items = [
+    item('m1', 'Cheap Tee', 'bravo', '05', 1500),
+    item('m2', 'Pricey Hoodie', 'Alpha', '03', 9000),
+    item('m3', 'Free Pin', 'Alpha', '04', null),
+    item('m4', 'Mid Poster', 'Charlie', '06', 4000),
+    item('m5', 'Tied Sticker', 'Charlie', '02', 4000),
+  ]
+  const order = (sort) => sortMerch(items, sort).map((i) => i.name)
+  assert.deepEqual(order('newest'), ['Mid Poster', 'Cheap Tee', 'Free Pin', 'Pricey Hoodie', 'Tied Sticker'])
+  assert.deepEqual(order('oldest'), ['Tied Sticker', 'Pricey Hoodie', 'Free Pin', 'Cheap Tee', 'Mid Poster'])
+  assert.deepEqual(order('artist'), ['Free Pin', 'Pricey Hoodie', 'Cheap Tee', 'Mid Poster', 'Tied Sticker'], 'case-insensitive; ties newest first')
+  assert.deepEqual(order('price-high'), ['Pricey Hoodie', 'Mid Poster', 'Tied Sticker', 'Cheap Tee', 'Free Pin'], 'equal prices newest first; no price last')
+  assert.deepEqual(order('price-low'), ['Cheap Tee', 'Mid Poster', 'Tied Sticker', 'Pricey Hoodie', 'Free Pin'], 'no price stays last when ascending')
+  assert.equal(items[0].name, 'Cheap Tee', 'the loaded collection is not reordered in place')
+
+  const names = (view) => [...view.container.querySelectorAll('.merch-card-name')].map((el) => el.textContent)
+  const sortSelect = (view) => view.container.querySelector('select[aria-label="Sort by"]')
+  const choose = async (view, value) => {
+    const select = sortSelect(view)
+    const setter = Object.getOwnPropertyDescriptor(view.window.HTMLSelectElement.prototype, 'value').set
+    await act(async () => { setter.call(select, value); select.dispatchEvent(new view.window.Event('change', { bubbles: true })) })
+    await view.settle()
+  }
+  const routes = (preference = false) => ({
+    '/api/merch': json({ items }),
+    '/api/merch/stats': json({ totalItems: 5, totalQuantity: 5, totalSpent: 19500, categoryBreakdown: {}, topArtist: null, signedCount: 0, limitedEditionCount: 0, customCount: 0 }),
+    '/api/profile/expense-visibility': json({ show_expenses_by_default: preference }),
+  })
+  const priceOption = (view, value) => [...sortSelect(view).options].find((o) => o.value === value)
+
+  await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+    assert.deepEqual(names(view), order('newest'), 'newest added is the default')
+    assert.equal(sortSelect(view).value, 'newest')
+    assert.equal(priceOption(view, 'price-high').disabled, true, 'prices are concealed, so no price order is offered')
+    assert.match(priceOption(view, 'price-high').textContent, /reveal prices/)
+    await choose(view, 'artist')
+    assert.deepEqual(names(view), order('artist'))
+    await choose(view, 'oldest')
+    assert.deepEqual(names(view), order('oldest'))
+    assert.match(view.text(), /5 items/, 'sorting changes no filter or count')
+
+    await view.click('Reveal merch prices')
+    assert.equal(priceOption(view, 'price-high').disabled, false)
+    await choose(view, 'price-high')
+    assert.deepEqual(names(view), order('price-high'))
+    await view.click('Hide merch prices')
+    assert.deepEqual(names(view), order('newest'), 'hiding prices drops the price order instead of showing how hidden amounts rank')
+    assert.equal(sortSelect(view).value, 'newest')
+    assert.ok(![...view.container.querySelectorAll('.merch-card-price')].some((el) => /\$/.test(el.textContent)), 'no amount is rendered while concealed')
+  })
+
+  // "Always shown" starts revealed, so the price orders are available straight away.
+  await mount(t, page('app/profile/merch/page.tsx'), routes(true), async (view) => {
+    assert.equal(priceOption(view, 'price-low').disabled, false)
+  })
+  // No priced item: there is nothing to sort by price.
+  await mount(t, page('app/profile/merch/page.tsx'), { '/api/merch': json({ items: [items[2]] }) }, async (view) => {
+    assert.equal(priceOption(view, 'price-high'), undefined)
+  })
+
+  // The choice is device-local and comes back on the next visit (FT-0114); a bad value means newest added.
+  const sortKey = 'show-tracker-merch-sort'
+  await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+    assert.equal(sortSelect(view).value, 'artist', 'the saved sort is in place on the first render')
+    assert.deepEqual(names(view), order('artist'))
+    await choose(view, 'oldest')
+    assert.equal(globalThis.localStorage.getItem(sortKey), 'oldest', 'only the sort name is stored')
+    assert.equal(globalThis.localStorage.length, 1)
+  }, { [sortKey]: 'artist' })
+  for (const bad of ['', 'ARTIST', 'price', '{"sort":"artist"}']) {
+    await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+      assert.equal(sortSelect(view).value, 'newest')
+      assert.deepEqual(names(view), order('newest'))
+    }, { [sortKey]: bad })
+  }
+  // A saved price order never shows an amount ranking while prices are concealed; it applies after Reveal.
+  await mount(t, page('app/profile/merch/page.tsx'), routes(), async (view) => {
+    assert.deepEqual(names(view), order('newest'))
+    assert.equal(sortSelect(view).value, 'newest')
+    await view.click('Reveal merch prices')
+    assert.deepEqual(names(view), order('price-high'))
+    assert.equal(sortSelect(view).value, 'price-high')
+  }, { [sortKey]: 'price-high' })
+})
+
 test('Music Artists tab reads count, confirms Stop tracking, moves focus cleanly, and keeps Releases alert-free when /api/artists fails', async (t) => {
   const { ReleasesFeed } = await import(new URL('components/ReleasesFeed.tsx', root).href)
   const artistsData = [
@@ -726,6 +860,36 @@ test('a festival filters its past shows to the ones I went to, day by day, in or
   await mount(t, load, festival([festivalShows[4]]), async (view) => {
     assert.equal(radio(view, 'mine'), null)
   })
+})
+
+test('a festival page lists its whole lineup once above its days, with each act\'s days, and marks unlinked acts', async (t) => {
+  const ID = '20000000-0000-4000-8000-000000000f20'
+  const A = '40000000-0000-4000-8000-00000000000a'
+  const act = (artist, position, extra = {}) => ({ artist, position, spotify_id: '', spotify_url: '', ...extra })
+  const load = async () => {
+    const { SeriesDetail } = await import(new URL('components/SeriesDetail.tsx', root).href)
+    return { default: () => createElement(SeriesDetail, { seriesId: ID }) }
+  }
+  const festival = (shows, type = 'festival') => ({ [`/api/series/${ID}`]: () => json({ series: { id: ID, name: 'Sample Fest', type, description: null }, shows }) })
+  const shows = [
+    listShow('10000000-0000-4000-8000-000000000f21', 'Friday', '10', { show_artists: [act('Linked Act', 'Headliner', { artist_id: A, artist_slug: 'linked-act' }), act('Plain Name', 'Local')] }),
+    listShow('10000000-0000-4000-8000-000000000f22', 'Saturday', '11', { show_artists: [act('Linked Act', 'Support', { artist_id: A, artist_slug: 'linked-act' })] }),
+  ]
+  await mount(t, load, festival(shows), async (view) => {
+    const section = view.container.querySelector('section[aria-labelledby="series-lineup"]')
+    assert.ok(section, 'a multi-day festival gets a lineup section')
+    assert.ok(section.compareDocumentPosition(view.container.querySelector('section[aria-labelledby^="series-day-"]')) & 4, 'it sits above the days')
+    assert.match(section.textContent, /Festival lineup.*2 acts across 2 days/)
+    const names = [...section.querySelectorAll('dd a, dd span.inline-flex')].map((el) => el.textContent)
+    assert.equal(names.filter((text) => text.startsWith('Linked Act')).length, 1, 'a linked act appears once')
+    assert.match(section.textContent, /Linked Act.*Fri 9, Sat 10/s)
+    assert.match(section.textContent, /Plain Name.*Fri 9 · not linked/s)
+    assert.equal(section.querySelector('a[href*="linked-act"]') !== null, true, 'a linked act opens its artist page')
+    assert.equal(view.container.querySelectorAll('section[aria-labelledby^="series-day-"]').length, 2, 'the per-day shows are still listed')
+  })
+  // One day, no lineup, or another group type: nothing to consolidate.
+  await mount(t, load, festival([shows[0]]), async (view) => assert.equal(view.has('section[aria-labelledby="series-lineup"]'), false))
+  await mount(t, load, festival(shows, 'tour'), async (view) => assert.equal(view.has('section[aria-labelledby="series-lineup"]'), false))
 })
 
 // MAINT-15 (DEC-275): signed-in members are sent Home from sign-in, so recovery pages offer Home, not "sign in".

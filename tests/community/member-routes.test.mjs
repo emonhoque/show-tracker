@@ -73,6 +73,8 @@ const tsxModules = [
   'components/ShowCard.tsx',
   'components/ShowLineup.tsx',
   'components/ShowRsvp.tsx',
+  'components/ShowGuests.tsx',
+  'components/GuestQuestion.tsx',
   'components/ShowAttendance.tsx',
   'components/MemberIdentity.tsx',
   'components/TicketIndicator.tsx',
@@ -120,6 +122,7 @@ const duplicateShow = await import('../../app/api/shows/[id]/duplicate/route.ts'
 const artist = await import('../../app/api/artists/[id]/route.ts')
 const rsvps = await import('../../app/api/rsvps/[show_id]/route.ts')
 const { saveProfile } = await import('../../app/auth/setup-profile/actions.ts')
+const { claimUsername } = await import('../../app/auth/username/actions.ts')
 const { getGoogleAvatar } = await import('../../lib/auth/google-avatar.ts')
 const { profileSetupDestination } = await import('../../lib/auth/onboarding.ts')
 const { confirmEmailLink } = await import('../../app/auth/confirm/actions.ts')
@@ -327,8 +330,8 @@ test('attendance shows status and count on their own line above inline avatar an
   for (const [variant, size] of [['compact', 22], ['detailed', 26]]) {
     const html = renderToStaticMarkup(createElement(ShowAttendance, { variant, isPast: false, rsvps }))
     assert.match(html, new RegExp(`data-variant="${variant}"`))
-    assert.match(html, /show-attendance-label[^>]*>Going \(2\)<\/span><ul/)
-    assert.match(html, /show-attendance-label[^>]*>Maybe \(1\)<\/span><ul/)
+    assert.match(html, /show-attendance-label[^>]*>Going \(2\)<\/span><\/span><ul/)
+    assert.match(html, /show-attendance-label[^>]*>Maybe \(1\)<\/span><\/span><ul/)
     assert.doesNotMatch(html, /Not going/)
     assert.doesNotMatch(html, /Community attendance|show-attendance-summary/)
     assert.equal(html.split('data-slot="member-identity"').length - 1, 3)
@@ -579,6 +582,40 @@ test('RSVP saves through one session-owned function call that never carries a me
   assert.deepEqual(calls, [{ p_show_id: show, p_status: 'going' }, { p_show_id: show, p_status: 'maybe' }])
   fail = true
   assert.equal((await POST(request('POST', { show_id: show, status: 'not_going' }))).status, 500)
+})
+
+// FT-0304: an administrator's delete of one show is a move to the recycling bin through the function, never a table delete.
+test('deleting a show moves it to the recycling bin through recycle_shows, for administrators only', async (t) => {
+  t.mock.method(console, 'error', () => {})
+  const calls = []
+  let admin = true
+  let answer = { status: 'recycled', count: 1, ids: [show] }
+  globalThis.routeTestAdminClient = { from: (table) => { assert.equal(table, 'app_admins'); return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: admin ? { user_id: member } : null }) }) }) } } }
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/rpc/recycle_shows', 'the show row is never deleted directly')
+    assert.equal(init.method, 'POST')
+    calls.push(JSON.parse(init.body))
+    if (answer === 'error') return Response.json({ code: 'XX000', message: 'Failed' }, { status: 500 })
+    if (answer === 'denied') return Response.json({ code: '42501', message: 'Only administrators can delete shows.' }, { status: 403 })
+    return Response.json(answer)
+  }
+  const del = (id = show) => showDetail.DELETE(request('DELETE'), { params: Promise.resolve({ id }) })
+  const response = await del()
+  assert.equal(response.status, 200)
+  assert.match((await response.json()).message, /recycling bin/)
+  assert.deepEqual(calls, [{ p_ids: [show], p_note: null }])
+  answer = { status: 'stale', unavailable: [show] }
+  assert.equal((await del()).status, 404, 'a show already in the bin, or gone, is not found')
+  answer = 'denied'
+  assert.equal((await del()).status, 403, 'the database refuses even when the route check passed')
+  answer = 'error'
+  assert.equal((await del()).status, 500)
+  const count = calls.length
+  admin = false
+  assert.equal((await del()).status, 403, 'a member is refused before any call')
+  assert.equal((await del('not-a-uuid')).status, 400)
+  assert.equal(calls.length, count)
+  globalThis.routeTestAdminClient = undefined
 })
 
 test('merchandise update of a missing or RLS-hidden row returns 404', async () => {
@@ -964,6 +1001,189 @@ test('renaming a profile keeps the existing avatar and existing RSVP ownership a
     maybe: [identity('Legacy Member')],
     not_going: [],
   })
+})
+
+// V2.1 Task 8: optional pronouns through the existing profile edit, read and onboarding paths.
+test('profile edits: pronouns are trimmed, kept as typed, written only when they change and compared with what was read', async () => {
+  const session = globalThis.routeTestSession
+  const previous = { ...session }
+  session.supabase = client
+  const avatar = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/photo.webp'
+  let current = { display_name: 'Fixture Member', avatar_url: avatar, pronouns: null }
+  let conflict = false
+  let lostResponse = false
+  const writes = []
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/profiles')
+    assert.equal(url.searchParams.get('id'), 'eq.' + member, 'only the session member\'s own row')
+    if (init.method === 'PATCH') {
+      const body = JSON.parse(init.body)
+      writes.push({ body, pronouns: url.searchParams.get('pronouns') })
+      if (conflict) return Response.json([])
+      current = { ...current, ...body }
+      // The write commits, another session changes the pronouns, and the answer never arrives.
+      if (lostResponse) { current = { ...current, pronouns: 'set elsewhere' }; return Response.json({ code: 'XX000', message: 'connection lost' }, { status: 500 }) }
+    }
+    return Response.json([current])
+  }
+  try {
+    // Added: trimmed, the member's own wording, capitalization, punctuation and Unicode kept; the saved value was none.
+    let response = await profileEdit({ display_name: 'Fixture Member', pronouns: '  She/They (ask first) ✦  ' })
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).pronouns, 'She/They (ask first) ✦')
+    assert.deepEqual(writes.at(-1), { body: { display_name: 'Fixture Member', avatar_url: avatar, pronouns: 'She/They (ask first) ✦' }, pronouns: 'is.null' })
+
+    // Left out: nothing about pronouns is written or compared, so a rename never conflicts with a pronoun change elsewhere.
+    response = await profileEdit({ display_name: 'Renamed' })
+    assert.equal(response.status, 200)
+    assert.deepEqual(writes.at(-1), { body: { display_name: 'Renamed', avatar_url: avatar }, pronouns: null })
+    assert.equal(current.pronouns, 'She/They (ask first) ✦')
+
+    // Sent unchanged: nothing is written at all.
+    const count = writes.length
+    response = await profileEdit({ display_name: 'Renamed', pronouns: ' She/They (ask first) ✦ ' })
+    assert.equal(response.status, 200)
+    assert.equal(writes.length, count)
+
+    // Edited: compared with the value that was read.
+    response = await profileEdit({ display_name: 'Renamed', pronouns: 'they/them/theirs' })
+    assert.equal((await response.json()).pronouns, 'they/them/theirs')
+    assert.deepEqual(writes.at(-1), { body: { display_name: 'Renamed', avatar_url: avatar, pronouns: 'they/them/theirs' }, pronouns: 'eq.She/They (ask first) ✦' })
+
+    // Changed in another session since it was read: reported, not overwritten.
+    conflict = true
+    response = await profileEdit({ display_name: 'Renamed', pronouns: 'ze/zir' })
+    assert.equal(response.status, 409)
+    assert.equal(current.pronouns, 'they/them/theirs')
+    conflict = false
+
+    // Removed entirely: an empty or blank value is stored as none.
+    response = await profileEdit({ display_name: 'Renamed', pronouns: '   ' })
+    assert.equal((await response.json()).pronouns, null)
+    assert.deepEqual(writes.at(-1), { body: { display_name: 'Renamed', avatar_url: avatar, pronouns: null }, pronouns: 'eq.they/them/theirs' })
+    response = await profileEdit({ display_name: 'Renamed', pronouns: '' })
+    assert.equal(response.status, 200)
+    assert.equal(current.pronouns, null)
+
+    // A save that left pronouns alone still counts as saved when its response is lost, even if another session changed them meanwhile.
+    lostResponse = true
+    response = await profileEdit({ display_name: 'Lost Response' })
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).display_name, 'Lost Response')
+    // An edit of the pronouns themselves is still only confirmed when they hold the value that was sent.
+    response = await profileEdit({ display_name: 'Lost Response', pronouns: 'ze/zir' })
+    assert.equal(response.status, 503)
+  } finally {
+    Object.assign(session, previous)
+  }
+})
+
+test('profile edits refuse pronouns that are too long, span lines, hold control characters or are not text, before any database call', async () => {
+  const session = globalThis.routeTestSession
+  const previous = { ...session }
+  session.supabase = client
+  handleRequest = () => assert.fail('Invalid pronouns reached PostgREST')
+  try {
+    for (const pronouns of ['x'.repeat(51), '😀'.repeat(51), 'he/him\nthey/them', 'he\rhim', 'he\thim', 'he\u0007him', 'he\u2028him', 'he\u0085him']) {
+      const response = await profileEdit({ display_name: 'Fixture', pronouns })
+      assert.equal(response.status, 400, JSON.stringify(pronouns))
+      assert.match((await response.json()).error, /50 characters|single line/)
+    }
+    assert.equal((await profileEdit({ display_name: 'Fixture', pronouns: new File(['he/him'], 'p.txt') })).status, 400, 'a file is not text')
+    const body = new FormData()
+    body.set('display_name', 'Fixture')
+    body.append('pronouns', 'he/him')
+    body.append('role', 'admin')
+    assert.equal((await profileRoute.PATCH(new Request('http://localhost/api/profile', { method: 'PATCH', body }))).status, 400, 'no other field rides along')
+  } finally {
+    Object.assign(session, previous)
+  }
+})
+
+test('the member\'s own profile read returns their pronouns, and a member without any gets null', async () => {
+  const session = globalThis.routeTestSession
+  const previous = { ...session }
+  session.supabase = client
+  globalThis.routeTestAdminClient = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) }) }
+  let row = { id: member, display_name: 'Fixture Member', avatar_url: null, username: 'fixture', bio: null, pronouns: 'she/her' }
+  handleRequest = (url) => {
+    assert.equal(url.pathname, '/rest/v1/profiles')
+    assert.equal(url.searchParams.get('id'), 'eq.' + member)
+    assert.equal(url.searchParams.get('select'), 'id,display_name,avatar_url,username,bio,pronouns')
+    return Response.json(row)
+  }
+  try {
+    let response = await profileRoute.GET()
+    assert.equal((await response.json()).pronouns, 'she/her')
+    assert.equal(response.headers.get('Cache-Control'), 'private, no-store')
+    row = { ...row, pronouns: null }
+    response = await profileRoute.GET()
+    assert.equal((await response.json()).pronouns, null)
+    row = { id: member, display_name: 'Older', avatar_url: null, username: null, bio: null }
+    assert.equal((await (await profileRoute.GET()).json()).pronouns, null)
+  } finally {
+    Object.assign(session, previous)
+    delete globalThis.routeTestAdminClient
+  }
+})
+
+test('onboarding: pronouns are optional, saved as typed with the profile, never erased by a blank, and refused when invalid', async () => {
+  const session = globalThis.routeTestSession
+  const original = { ...session }
+  session.user = { id: member, user_metadata: {}, identities: [] }
+  session.supabase = { from: client.from.bind(client), auth: { updateUser: async () => ({ error: null }) } }
+  const writes = []
+  handleRequest = (url, init) => {
+    assert.equal(url.pathname, '/rest/v1/profiles')
+    assert.equal(url.searchParams.get('id'), 'eq.' + member)
+    writes.push(JSON.parse(init.body))
+    return Response.json([{ id: member }])
+  }
+  const submit = async (fields) => {
+    const form = new FormData()
+    form.set('display_name', 'Fixture Member')
+    for (const [key, value] of Object.entries(fields)) form.set(key, value)
+    return saveProfile('', form).then((message) => message, (redirected) => redirected.message)
+  }
+  try {
+    assert.equal(await submit({}), '/', 'without the field, setup completes')
+    assert.deepEqual(writes.splice(0), [{ display_name: 'Fixture Member' }])
+    assert.equal(await submit({ pronouns: '' }), '/', 'blank does not prevent completion')
+    assert.equal(await submit({ pronouns: '   ' }), '/')
+    assert.deepEqual(writes.splice(0), [{ display_name: 'Fixture Member' }, { display_name: 'Fixture Member' }], 'a blank never overwrites what an account already has')
+    assert.equal(await submit({ pronouns: '  They/Them/Theirs ✦ ' }), '/')
+    assert.deepEqual(writes.splice(0), [{ display_name: 'Fixture Member', pronouns: 'They/Them/Theirs ✦' }])
+
+    handleRequest = () => assert.fail('Invalid pronouns reached PostgREST')
+    assert.match(await submit({ pronouns: 'x'.repeat(51) }), /50 characters/)
+    assert.match(await submit({ pronouns: 'he\nhim' }), /single line/)
+    assert.match(await submit({ pronouns: new File(['x'], 'x.txt') }), /must be text/)
+  } finally {
+    Object.assign(session, original)
+  }
+})
+
+test('legacy username onboarding (/auth/username) only claims the username: it never reads or writes pronouns', async () => {
+  const session = globalThis.routeTestSession
+  const original = { ...session }
+  session.user = { id: member, user_metadata: {}, identities: [] }
+  session.supabase = { from: client.from.bind(client), rpc: client.rpc.bind(client), auth: { updateUser: async () => ({ error: null }) } }
+  const calls = []
+  handleRequest = (url, init) => {
+    calls.push(init.method + ' ' + url.pathname)
+    assert.equal(url.pathname, '/rest/v1/rpc/set_my_username', 'the only database call is the username claim')
+    assert.deepEqual(JSON.parse(init.body), { p_username: 'legacy_member' }, 'the claim carries the username and nothing else')
+    return Response.json('legacy_member')
+  }
+  try {
+    const form = new FormData()
+    form.set('username', 'legacy_member')
+    form.set('pronouns', 'must/be-ignored')
+    await assert.rejects(claimUsername('', form), { message: '/' })
+    assert.deepEqual(calls, ['POST /rest/v1/rpc/set_my_username'])
+  } finally {
+    Object.assign(session, original)
+  }
 })
 
 test('profile save commits the name and photo together and removes only the unused blob on conflict', async () => {
@@ -1461,6 +1681,7 @@ test('member search loads every authorized page and can match a later name witho
   const entry = {
     id: '30000000-0000-4000-8000-000000000001',
     username: 'directory_fixture',
+    avatar_url: null,
     is_self: false,
     display_name: 'Directory fixture',
     joined_at: '2026-01-01T00:00:00+00:00',
@@ -1492,6 +1713,24 @@ test('member search loads every authorized page and can match a later name witho
   assert.deepEqual(result.members?.filter((row) => matchesSearch([row.display_name], 'ADA love')), [
     { ...entry, display_name: 'Áda Lovelace' },
   ])
+})
+
+test('FT-0031: the member directory keeps a trusted profile photo, drops any other address, and accepts a database without the field', async () => {
+  const session = globalThis.routeTestSession
+  session.user = { id: member }
+  session.supabase = client
+  const base = {
+    id: '30000000-0000-4000-8000-000000000002', username: null, is_self: false, display_name: 'Photo fixture', joined_at: '2026-01-01T00:00:00+00:00',
+    last_sign_in_at: null, email_verified: true, is_admin: false, providers: ['email'],
+  }
+  const trusted = 'https://lh3.googleusercontent.com/a/photo-fixture'
+  handleRequest = () => Response.json({ has_more: false, members: [
+    { ...base, avatar_url: trusted },
+    { ...base, id: '30000000-0000-4000-8000-000000000003', avatar_url: 'https://attacker.example.test/x.png' },
+    { ...base, id: '30000000-0000-4000-8000-000000000004' },
+  ] })
+  const result = await loadMembersForSearch()
+  assert.deepEqual(result.members?.map((row) => row.avatar_url), [trusted, null, null])
 })
 
 test('member search checks the session and returns no rows if directory access fails', async () => {

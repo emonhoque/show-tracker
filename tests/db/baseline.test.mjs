@@ -40,6 +40,24 @@ import { memberRemovalChecks, memberRemovalUpgradeChecks } from './features/memb
 import { invitationEmailChecks } from './features/invitation-email-database.mjs'
 import { historicalAssociationChecks } from './features/historical-association-database.mjs'
 import { accountConsolidationChecks } from './features/account-consolidation-database.mjs'
+import { identityInvitationTokenChecks, identityInvitationTokenUpgradeChecks } from './features/identity-invitation-token-database.mjs'
+import { showPresaleChecks } from './features/show-presales-database.mjs'
+import { botContractChecks, botMigrationChecks } from './features/bot-contract-database.mjs'
+import { attendanceNameSharingChecks } from './features/attendance-name-sharing-database.mjs'
+import { discordConfigurationAuditChecks, eventBotOffChecks } from './features/discord-configuration-audit-database.mjs'
+import { eventCompanionChecks } from './features/event-companion-database.mjs'
+import { notificationChecks } from './features/notifications-database.mjs'
+import { artistSoundcloudChecks } from './features/artist-soundcloud-database.mjs'
+import { memberDirectoryChecks } from './features/member-directory-database.mjs'
+import { accountChecklistChecks } from './features/account-checklist-database.mjs'
+import { showGuestChecks } from './features/show-guests-database.mjs'
+import { calendarFeedChecks, calendarFeedPrototypeCleanupChecks } from './features/calendar-feed-database.mjs'
+import { performanceChecks } from './features/performances-database.mjs'
+import { performanceApplicationChecks } from './features/performances-application.mjs'
+import { showRecyclingChecks } from './features/show-recycling-database.mjs'
+import { artistMergeChecks } from './features/artist-merge-database.mjs'
+import { auditExclusionChecks } from './features/audit-exclusion-database.mjs'
+import { removeShowsPermanently } from '../helpers/database/show-removal.mjs'
 import { installDir, chainDir, BASELINE_FILE } from '../helpers/database/migration-source.mjs'
 
 // The directory a fresh database is installed from: the active migrations (default), or ST_MIGRATION_SOURCE=baseline | chain | <path>.
@@ -105,7 +123,7 @@ if (files[0] === '20261205000000_v2_baseline.sql') {
 } else {
   // The consolidated baseline (revision r1): its three files, in order, then only timestamped incremental files.
   ok('the consolidated baseline is installed first (three files: structure, logic, security), followed only by timestamped incremental files',
-    BASELINE_FILE.test(files[0]) && files.slice(0, 3).map((f) => f.replace(/^\d+_baseline_r1_/, '')).join() === 'schema.sql,logic.sql,security.sql' && files.slice(3).every(f => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > files[2]), files.join())
+    BASELINE_FILE.test(files[0]) && files.slice(0, 3).map((f) => f.replace(/^\d+_baseline_r\d+_/, '')).join() === 'schema.sql,logic.sql,security.sql' && files.slice(3).every(f => /^\d{14}_[a-z0-9_]+\.sql$/.test(f) && f > files[2]), files.join())
 }
 for (const file of files) {
   try { await db.exec(readFileSync(join(dir, file), 'utf8')); ok(`apply ${file} to ${file === files[0] ? 'an empty' : 'the'} database`, true) }
@@ -130,10 +148,10 @@ await db.exec(`
   insert into public.secret_badge_definitions (key, spotify_id, name, description)
     values ('secret_one', 'sp-secret', 'Secret', 'Hidden');
 `)
-ok('auto_follow trigger fired', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 1)
+ok('adding an artist writes no follow row (the auto-follow trigger is retired with the follow list)', (await q('select count(*)::int c from discord_artist_follows'))[0].c === 0)
 
 console.log('Schema and security invariants')
-ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 36)
+ok('18 application tables + 5 V2 identity tables + 2 ticket tables (Phase 4A) + 1 series table (Phase 5C) + lineup, venue and username tables (Phase 6, MAINT-01) + member preferences (MAINT-07) + three attendance tables (MAINT-09) + slug history (MAINT-15) + venue aliases (MAINT-22) + artist identity decisions (MIG-053) + the attendance summary view (FT-0305) + presales, deliveries and subscribers (FT-0314) + show announcement jobs (FT-0306) + the event companion timetable, day-of information, planned sets and checklist (FT-0171) + guest counts (FT-0315) + the post-show review record (V2.1 Task 6) + notifications, preferences, settings, push devices, push deliveries and job runs (FT-0226, FT-0227, FT-0295) in public', (await q(`select count(*)::int c from information_schema.tables where table_schema='public'`))[0].c === 53)
 ok('dead V1 functions absent', (await q(`select count(*)::int c from pg_proc where proname in ('get_past_shows','get_upcoming_shows','get_show_rsvps','get_user_rsvp')`))[0].c === 0)
 ok('RLS enabled on every public and private table', (await q(`select count(*)::int c from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private') and c.relkind='r' and not c.relrowsecurity`))[0].c === 0)
 ok('anon holds no table privilege anywhere in public or private', (await q(`select count(*)::int c from information_schema.role_table_grants where grantee='anon' and table_schema in ('public','private')`))[0].c === 0)
@@ -292,7 +310,7 @@ await as('authenticated', ALEX, async () => {
   await db.exec(`insert into shows (title, date_time, venue, time_local) values ('New', now(), 'V', '19:00')`)
   ok('member can create show', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 1)
   await db.exec(`delete from shows where title = 'New'`)
-  ok('non-admin delete affects 0 rows', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 1)
+  ok('non-admin delete affects 0 rows (row-level security filters it before the recycling-bin guard)', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 1)
   await db.exec(`update profiles set display_name = 'Alex V2' where id = '${BOB}'`)
   ok('cannot edit another profile', (await q(`select display_name from profiles where id='${BOB}'`))[0].display_name === 'Bob B')
   ok('claim RPC callable by member', (await q('select public.claim_my_legacy_identities() r'))[0].r.status === 'ok')
@@ -301,8 +319,12 @@ await as('authenticated', ALEX, async () => {
 })
 console.log('RLS / grants: admin, profile-less account, service role')
 await as('authenticated', ADMIN, async () => {
-  await db.exec(`delete from shows where title = 'New'`)
-  ok('admin can delete show', (await q(`select count(*)::int c from shows where title='New'`))[0].c === 0)
+  await expectError('an administrator cannot delete a show directly either (FT-0304)', `delete from shows where title = 'New'`, /recycling bin/)
+  const newShow = (await q(`select id from shows where title='New'`))[0].id
+  ok('an administrator recycles, then permanently deletes, a show',
+    (await q('select public.recycle_shows(array[$1::uuid]) r', [newShow]))[0].r.status === 'recycled'
+    && (await q('select public.purge_recycled_shows(array[$1::uuid]) r', [newShow]))[0].r.status === 'purged'
+    && (await q(`select count(*)::int c from shows where title='New'`))[0].c === 0)
 })
 await as('authenticated', BOB, async () => {
   ok('each member reads only their own badge rows, secret metadata included (B-22)',
@@ -319,9 +341,10 @@ await as('service_role', null, async () => {
   ok('service_role still reads every badge row (B-22)', (await q('select count(*)::int c from user_badges'))[0].c === 4)
   ok('service_role reads secret badges', (await q('select count(*)::int c from secret_badge_definitions'))[0].c === 1)
   await q("insert into artists (artist_name, spotify_id) values ('Guard Test Artist', 'guardtest000000000000x')")
-  const f = await q("select guild_id, channel_id from discord_artist_follows df join artists a on a.id = df.artist_id where a.spotify_id = 'guardtest000000000000x'")
-  ok('artist insert auto-follow has NULL guild/channel (no production IDs)', f.length === 1 && f[0].guild_id === null && f[0].channel_id === null)
+  await expectError('the service role can no longer read the retired follow list', 'select 1 from discord_artist_follows', /permission denied/)
 })
+
+ok('an artist added by the server gets no follow row either', (await q("select count(*)::int c from discord_artist_follows df join artists a on a.id = df.artist_id where a.spotify_id = 'guardtest000000000000x'"))[0].c === 0)
 
 console.log('Profile editing and preferences')
 const beforeRename = await ownedRecords(ALEX)
@@ -1061,11 +1084,11 @@ ok('authenticated holds no insert or update on rsvps, and the own-row write poli
   (await q(`select has_any_column_privilege('authenticated', 'public.rsvps', 'insert') i, has_any_column_privilege('authenticated', 'public.rsvps', 'update') u,
     has_table_privilege('authenticated', 'public.rsvps', 'select') s, has_table_privilege('authenticated', 'public.rsvps', 'delete') d`))
     .every((r) => !r.i && !r.u && r.s && r.d) &&
-  JSON.stringify((await q(`select policyname from pg_policies where schemaname = 'public' and tablename = 'rsvps' order by 1`)).map((r) => r.policyname)) === '["rsvps_delete_own","rsvps_select_members"]')
-ok('set_my_rsvp keeps a fixed search_path, and no trigger other than the badge-input one stands on rsvps',
+  JSON.stringify((await q(`select policyname from pg_policies where schemaname = 'public' and tablename = 'rsvps' order by 1`)).map((r) => r.policyname)) === '["rsvps_delete_own","rsvps_hide_recycled_show","rsvps_select_members"]')
+ok('set_my_rsvp keeps a fixed search_path, and no trigger other than the badge-input one, the guest-count cleanup (FT-0315) and the recycled-show refusal (FT-0304) stands on rsvps',
   JSON.stringify(await q(`select prosecdef, proconfig from pg_proc where oid = 'public.set_my_rsvp(uuid,text)'::regprocedure`)) === JSON.stringify([{ prosecdef: true, proconfig: ['search_path=""'] }]) &&
   (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.rsvps'::regclass
-    and not tgisinternal and tgfoid <> 'private.bump_badge_input_epoch()'::regprocedure`))[0].c === 0)
+    and not tgisinternal and tgfoid not in ('private.bump_badge_input_epoch()'::regprocedure, 'private.clear_rsvp_guests()'::regprocedure, 'private.refuse_recycled_show_reference()'::regprocedure)`))[0].c === 0)
 
 // -- Show and account deletion; show duplication shape
 await as('authenticated', ALEX, async () => { await save(T2, 'secured') })
@@ -1073,7 +1096,7 @@ await as('authenticated', BOB, async () => { await save(T2, 'not_yet', 'dice') }
 await as('authenticated', ALEX, async () => {
   ok('a member cannot delete a show', (await db.query(`delete from public.shows where id = $1`, [T2])).affectedRows === 0)
 })
-await as('authenticated', ADMIN, async () => { await db.query('delete from public.shows where id = $1', [T2]) })
+await removeShowsPermanently(db, ADMIN, T2)
 ok('deleting a show removes every member\'s status and private rows for that show only',
   (await tcount('show_ticket_status', `show_id = '${T2}'`)) === 0 && (await tcount('show_ticket_private', `show_id = '${T2}'`)) === 0 && (await tcount('show_ticket_status', `show_id = '${T1}'`)) === 1)
 ok('account removal is deliberate: both ticket tables restrict deleting an auth user, as rsvps and show_costs do, and cascade only from the show',
@@ -1118,7 +1141,7 @@ ok('RLS is on, anon holds nothing and service_role only reads id and type (MIG-0
   (await q(`select count(*)::int c from information_schema.role_table_grants where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC')`))[0].c === 0 &&
   JSON.stringify(await q(`select grantee, privilege_type p, column_name c from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series' and grantee in ('anon', 'service_role', 'PUBLIC') order by 1, 2, 3`)) ===
     JSON.stringify([{ grantee: 'service_role', p: 'SELECT', c: 'id' }, { grantee: 'service_role', p: 'SELECT', c: 'type' }]) &&
-  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug')`))[0].c === 0 &&
+  (await q(`select count(*)::int c from pg_trigger where tgrelid = 'public.show_series'::regclass and not tgisinternal and tgname not in ('audit_write', 'audit_delete', 'badge_input_changed', 'zz_entity_slug', 'show_series_guard_recycled')`))[0].c === 0 &&
   (await q(`select count(*)::int c from pg_proc where prosecdef and pg_get_functiondef(oid) ilike '%show_series%' and not (pronamespace = 'private'::regnamespace and starts_with(proname, 'audit_')) and not (pronamespace = 'public'::regnamespace and proname = 'admin_data_overview')`))[0].c === 0)
 const seriesWritePrivileges = await q(`select privilege_type, array_agg(column_name order by column_name) columns
   from information_schema.column_privileges where table_schema = 'public' and table_name = 'show_series'
@@ -1685,13 +1708,13 @@ await as('authenticated', ALEX, async () => {
   await expectError('omitting is_active (default true, tracked) is refused for members', `insert into public.artists (artist_name) values ('Default')`, /row-level security/)
   await expectError('a member cannot change tracking', `update public.artists set is_active = true where id = '${localArtist.id}'`, /permission denied/)
   await expectError('a member cannot delete an identity directly', `delete from public.artists where id = '${localArtist.id}'`, /permission denied/)
-  await expectError('a member cannot write a Spotify ID at all (MIG-053; the format checks are exercised as an administrator in the WP-02 module)', `update public.artists set spotify_id = '../me/x' where id = '${localArtist.id}'`, /Only administrators can link/)
-  await expectError('a member cannot write a Spotify link at all (MIG-053)', `update public.artists set spotify_url = 'https://evil.example/artist' where id = '${localArtist.id}'`, /Only administrators can link/)
+  await expectError('a member cannot write a Spotify ID without its matching link (MIG-053, MIG-081 allows only a complete link or replacement; the format checks are exercised as an administrator in the WP-02 module)', `update public.artists set spotify_id = '../me/x' where id = '${localArtist.id}'`, /Only administrators can link/)
+  await expectError('a member cannot write a Spotify link without its matching ID (MIG-053, MIG-081)', `update public.artists set spotify_url = 'https://evil.example/artist' where id = '${localArtist.id}'`, /Only administrators can link/)
   await expectError('artwork from an untrusted host is refused', `update public.artists set image_url = 'https://evil.example/a.png' where id = '${localArtist.id}'`, /artists_image_url_trusted/)
   await expectError('a blank name is refused', `update public.artists set artist_name = '  ' where id = '${localArtist.id}'`, /artists_name_length/)
   await db.exec(`update public.artists set artist_name = 'DJ Local (renamed)', image_url = '${blob('artist.png')}' where id = '${localArtist.id}'`)
   ok('a member renames an identity and adds artwork from the trusted store', (await q(`select artist_name from public.artists where id = '${localArtist.id}'`))[0].artist_name === 'DJ Local (renamed)')
-  await expectError('a member cannot clear a Spotify ID (MIG-053; a tracked artist also cannot lose it: checked as an administrator in the WP-02 module)', `update public.artists set spotify_id = null where id = '${A1}'`, /Only administrators can link/)
+  await expectError('a member cannot clear a Spotify ID (MIG-053, unchanged by MIG-081; a tracked artist also cannot lose it: checked as an administrator in the WP-02 module)', `update public.artists set spotify_id = null where id = '${A1}'`, /Only administrators can link/)
 
   const saved = (await q(`select public.set_show_lineup('${LN}', $1::jsonb) r`, [JSON.stringify([
     { name: 'Headline Billing', position: 'Headliner', artist_id: spotifyIdentity.id },
@@ -1889,6 +1912,27 @@ await as('authenticated', ALEX, async () => {
   await expectError('a biography over 280 characters is refused', `update public.profiles set bio = '${'x'.repeat(281)}' where id = '${ALEX}'`, /profiles_bio_length/)
   await expectError('control characters are refused in a biography', `update public.profiles set bio = E'bad\\x07bell' where id = '${ALEX}'`, /profiles_bio_length/)
   ok('a member cannot write another member\'s biography (0 rows)', (await q(`update public.profiles set bio = 'hijack' where id = '${BOB}' returning id`)).length === 0)
+  // V2.1 Task 8: optional pronouns, free text in the member's own words (profiles_pronouns_format, 1 to 50 characters, one line).
+  ok('a member who never added pronouns has none', (await q(`select pronouns from public.profiles where id = '${ALEX}'`))[0].pronouns === null)
+  for (const value of ['he/him', 'They/Them/Theirs', 'she/they', 'ze/zir ✦', 'elle/le (por favor)', 'ça/lui', 'он/его', '彼/彼の', 'he / him,  she', '😀'.repeat(50), 'x'.repeat(50)]) {
+    await db.query('update public.profiles set pronouns = $2 where id = $1', [ALEX, value])
+    ok(`pronouns are kept exactly as typed: ${value.slice(0, 30)}`, (await q(`select pronouns from public.profiles where id = '${ALEX}'`))[0].pronouns === value)
+  }
+  await expectError('pronouns over 50 characters are refused', `update public.profiles set pronouns = '${'x'.repeat(51)}' where id = '${ALEX}'`, /profiles_pronouns_format/)
+  await expectError('51 emoji are refused: the limit counts characters, not bytes', `update public.profiles set pronouns = '${'😀'.repeat(51)}' where id = '${ALEX}'`, /profiles_pronouns_format/)
+  for (const [what, literal] of [['a control character', "E'he\\x07him'"], ['a line break', "E'he/him\\nthey/them'"], ['a carriage return', "E'he\\rhim'"], ['a tab', "E'he\\thim'"],
+    ['a line separator', "E'he\\u2028him'"], ['a paragraph separator', "E'he\\u2029him'"], ['a C1 control', "E'he\\u0085him'"], ['a delete character', "E'he\\x7fhim'"],
+    ['a leading space', "' he/him'"], ['a trailing space', "'he/him '"], ['an empty string (the application sends null)', "''"], ['only spaces', "'   '"]]) {
+    await expectError(`pronouns with ${what} are refused`, `update public.profiles set pronouns = ${literal} where id = '${ALEX}'`, /profiles_pronouns_format/)
+  }
+  ok('the refused values left the last good value in place', (await q(`select pronouns from public.profiles where id = '${ALEX}'`))[0].pronouns === 'x'.repeat(50))
+  await db.exec(`update public.profiles set pronouns = 'they/them' where id = '${ALEX}'`)
+  ok('a member cannot write another member\'s pronouns (0 rows)', (await q(`update public.profiles set pronouns = 'hijack' where id = '${BOB}' returning id`)).length === 0)
+  await db.exec(`update public.profiles set pronouns = null where id = '${ALEX}'`)
+  ok('a member can remove their pronouns entirely', (await q(`select pronouns from public.profiles where id = '${ALEX}'`))[0].pronouns === null)
+})
+await as('anon', null, async () => {
+  await expectError('anonymous callers cannot write pronouns', `update public.profiles set pronouns = 'he/him'`, /permission denied/)
 })
 await db.exec(`insert into public.user_badges (user_id, badge_key, scope_year, metadata) values
   ('${BOB}', 'shows_5', null, '{"private":"x"}'), ('${BOB}', 'weekend_warrior', 2025, null), ('${BOB}', 'merch_whale', null, null),
@@ -2004,10 +2048,10 @@ await as('anon', null, async () => {
   await expectError('anonymous callers cannot save a preference', 'select public.set_my_expense_visibility(true)', /permission denied/)
 })
 ok('service_role is granted nothing on the preferences', (await q(`select count(*)::int c from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'service_role'`))[0].c === 0)
-ok('authenticated holds exactly SELECT on the table, INSERT on (user_id, show_expenses_by_default) and UPDATE on show_expenses_by_default',
+ok('authenticated holds exactly SELECT on the table, INSERT on (user_id, show_expenses_by_default, share_attendance_names, account_checklist_dismissed_at) and UPDATE on (show_expenses_by_default, share_attendance_names, account_checklist_dismissed_at)',
   JSON.stringify(await q(`select privilege_type p from information_schema.role_table_grants where table_name = 'member_preferences' and grantee = 'authenticated' order by 1`)) === '[{"p":"SELECT"}]' &&
   JSON.stringify(await q(`select column_name c, privilege_type p from information_schema.column_privileges where table_name = 'member_preferences' and grantee = 'authenticated' and privilege_type <> 'SELECT' order by 1, 2`)) ===
-    '[{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
+    '[{"c":"account_checklist_dismissed_at","p":"INSERT"},{"c":"account_checklist_dismissed_at","p":"UPDATE"},{"c":"share_attendance_names","p":"INSERT"},{"c":"share_attendance_names","p":"UPDATE"},{"c":"show_expenses_by_default","p":"INSERT"},{"c":"show_expenses_by_default","p":"UPDATE"},{"c":"user_id","p":"INSERT"}]')
 ok('set_my_expense_visibility is SECURITY INVOKER with an empty search_path, executable by authenticated only',
   JSON.stringify(await q(`select p.prosecdef d, p.proconfig c, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n,
     has_function_privilege('service_role', p.oid, 'execute') s from pg_proc p where p.oid = 'public.set_my_expense_visibility(boolean)'::regprocedure`)) === '[{"d":false,"c":["search_path=\\"\\""],"a":true,"n":false,"s":false}]')
@@ -2451,7 +2495,14 @@ for (const file of MAINT19) {
 const fresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
 await fresh.exec(STUBS)
 for (const file of chainFiles.filter((f) => f !== BADGE_READ)) await fresh.exec(readFileSync(join(chain, file), 'utf8'))
+// FT-0304 and V2.1 Task 8: the application code these checks run (the badge evaluator, the member-profile read) asks for columns that later incrementals add
+// (shows.recycled_at, profiles.pronouns). This historical chain predates both, so the fixture gets the columns the code asks for and gives them back
+// before the incremental files (which add them properly) are applied below.
+await fresh.exec('alter table public.shows add column recycled_at timestamptz')
+await fresh.exec('alter table public.profiles add column pronouns text')
 await badgePermissionChecks(fresh, readFileSync(join(chain, BADGE_READ), 'utf8'), ok)
+await fresh.exec('alter table public.profiles drop column pronouns')
+await fresh.exec('alter table public.shows drop column recycled_at')
 // The one intentional difference between the historical chain and the consolidated baseline (DEC-379, supabase/README.md):
 // four artists constraints were added NOT VALID by MIG-029 (the table could hold legacy rows) and a database built from empty has none, so the
 // baseline creates them validated. Every other catalog fact must be identical, so the comparison for the main database in baseline mode ignores
@@ -2672,6 +2723,146 @@ await consolidation.exec(STUBS)
 for (const file of files) await consolidation.exec(readFileSync(join(dir, file), 'utf8'))
 await accountConsolidationChecks(consolidation, ok)
 await consolidation.close()
+
+console.log('No invitation token in Auth identity records (MIG-066)')
+const IDENTITY_TOKEN = '20261217150000_identity_invitation_token_scrub.sql'
+const tokenFresh = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await tokenFresh.exec(STUBS)
+for (const file of files) await tokenFresh.exec(readFileSync(join(dir, file), 'utf8'))
+await identityInvitationTokenChecks(tokenFresh, ok)
+await tokenFresh.close()
+const tokenUpgrade = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await tokenUpgrade.exec(STUBS)
+for (const file of files.filter((name) => name < IDENTITY_TOKEN)) await tokenUpgrade.exec(readFileSync(join(dir, file), 'utf8'))
+await identityInvitationTokenUpgradeChecks(tokenUpgrade, ok, () => tokenUpgrade.exec(readFileSync(join(dir, IDENTITY_TOKEN), 'utf8')))
+await tokenUpgrade.close()
+
+console.log('Presales entered in Show Tracker and the bot reminders they keep (FT-0314)')
+const showPresales = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showPresales.exec(STUBS)
+for (const file of files) await showPresales.exec(readFileSync(join(dir, file), 'utf8'))
+await showPresaleChecks(showPresales, ok)
+await showPresales.close()
+
+console.log('Bot service contract version 4: shows, presales, releases and Discord configuration (FT-0314, FT-0306)')
+const botContract = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await botContract.exec(STUBS)
+for (const file of files) await botContract.exec(readFileSync(join(dir, file), 'utf8'))
+await botContractChecks(botContract, ok)
+await botContract.close()
+
+// Contract 4.7 and section 9 on a database that holds what the old bots left: reminders, follows and announced releases.
+const V21 = '20261217140000'
+const botMigration = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await botMigration.exec(STUBS)
+for (const file of files.filter((name) => name < V21)) await botMigration.exec(readFileSync(join(dir, file), 'utf8'))
+await botMigrationChecks(botMigration, ok, async () => { for (const file of files.filter((name) => name >= V21)) await botMigration.exec(readFileSync(join(dir, file), 'utf8')) })
+await botMigration.close()
+
+console.log('Discord configuration in the Audit Log and the paged delivery history (FT-0317)')
+const discordConfiguration = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await discordConfiguration.exec(STUBS)
+for (const file of files) await discordConfiguration.exec(readFileSync(join(dir, file), 'utf8'))
+await discordConfigurationAuditChecks(discordConfiguration, ok)
+await discordConfiguration.close()
+
+console.log('Event Bot off: Presales and Releases work while Shows is unset, and Shows queues only future jobs (FT-0317)')
+const eventBotOff = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await eventBotOff.exec(STUBS)
+for (const file of files) await eventBotOff.exec(readFileSync(join(dir, file), 'utf8'))
+await eventBotOffChecks(eventBotOff, ok)
+await eventBotOff.close()
+
+console.log('Attendance-name sharing preference (FT-0305)')
+const nameSharing = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await nameSharing.exec(STUBS)
+for (const file of files) await nameSharing.exec(readFileSync(join(dir, file), 'utf8'))
+await attendanceNameSharingChecks(nameSharing, ok)
+await nameSharing.close()
+
+console.log('Event companion: timetable, day-of information, planned sets and readiness checklist (FT-0171 to FT-0174)')
+const eventCompanion = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await eventCompanion.exec(STUBS)
+for (const file of files) await eventCompanion.exec(readFileSync(join(dir, file), 'utf8'))
+await eventCompanionChecks(eventCompanion, ok)
+await eventCompanion.close()
+
+console.log('Notification engine: history, preferences, push devices, delivery worker, job ledger and show-change outbox (FT-0226, FT-0227, FT-0295)')
+const notifications = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await notifications.exec(STUBS)
+for (const file of files) await notifications.exec(readFileSync(join(dir, file), 'utf8'))
+await notificationChecks(notifications, ok)
+await notifications.close()
+
+console.log('Manual SoundCloud artist profile links (FT-0124)')
+const artistSoundcloud = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await artistSoundcloud.exec(STUBS)
+for (const file of files) await artistSoundcloud.exec(readFileSync(join(dir, file), 'utf8'))
+await artistSoundcloudChecks(artistSoundcloud, ok)
+await artistSoundcloud.close()
+
+console.log('Member directory: profile photos in the administrator list (FT-0031)')
+const memberDirectory = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await memberDirectory.exec(STUBS)
+for (const file of files) await memberDirectory.exec(readFileSync(join(dir, file), 'utf8'))
+await memberDirectoryChecks(memberDirectory, ok)
+await memberDirectory.close()
+
+console.log('Account checklist dismissal (FT-0018)')
+const accountChecklist = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await accountChecklist.exec(STUBS)
+for (const file of files) await accountChecklist.exec(readFileSync(join(dir, file), 'utf8'))
+await accountChecklistChecks(accountChecklist, ok)
+await accountChecklist.close()
+
+console.log('Guest attendance: an optional count for a Going member (FT-0315)')
+const showGuests = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showGuests.exec(STUBS)
+for (const file of files) await showGuests.exec(readFileSync(join(dir, file), 'utf8'))
+await showGuestChecks(showGuests, ok)
+await showGuests.close()
+
+console.log('Personal Going calendar feed: credential, owner controls and the feed function (FT-0053)')
+const calendarFeed = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await calendarFeed.exec(STUBS)
+for (const file of files) await calendarFeed.exec(readFileSync(join(dir, file), 'utf8'))
+await calendarFeedChecks(calendarFeed, ok)
+await calendarFeed.close()
+
+console.log('Calendar feed migration over the unregistered MIG-037 prototype objects (DR-256)')
+const calendarFeedPrototype = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await calendarFeedPrototype.exec(STUBS)
+for (const file of files) await calendarFeedPrototype.exec(readFileSync(join(dir, file), 'utf8'))
+await calendarFeedPrototypeCleanupChecks(calendarFeedPrototype, readFileSync(join(dir, files.find((name) => name.endsWith('_calendar_feed.sql'))), 'utf8'), ok)
+await calendarFeedPrototype.close()
+
+console.log('Performances: back-to-back sets, multiple sets, set labels and the post-show review record (V2.1 Task 6)')
+const performances = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await performances.exec(STUBS)
+for (const file of files) await performances.exec(readFileSync(join(dir, file), 'utf8'))
+await performanceChecks(performances, ok)
+await performanceApplicationChecks(performances, ok)
+await performances.close()
+console.log('Show recycling bin and bulk removal (FT-0304, FT-0310)')
+const showRecycling = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await showRecycling.exec(STUBS)
+for (const file of files) await showRecycling.exec(readFileSync(join(dir, file), 'utf8'))
+await showRecyclingChecks(showRecycling, ok)
+await showRecycling.close()
+
+console.log('Manual artist consolidation (FT-0138)')
+const artistMerge = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await artistMerge.exec(STUBS)
+for (const file of files) await artistMerge.exec(readFileSync(join(dir, file), 'utf8'))
+await artistMergeChecks(artistMerge, ok)
+await artistMerge.close()
+
+console.log('Audit-log actor exclusion (FT-0242)')
+const auditExclusion = new PGlite({ extensions: { pgcrypto, uuid_ossp, unaccent } })
+await auditExclusion.exec(STUBS)
+for (const file of files) await auditExclusion.exec(readFileSync(join(dir, file), 'utf8'))
+await auditExclusionChecks(auditExclusion, ok)
+await auditExclusion.close()
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

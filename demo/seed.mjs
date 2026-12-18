@@ -16,12 +16,12 @@ const PEOPLE = {
   avery: ['Avery Lin', null, 'system', 'Front row for anything with a synth. Keeper of the group spreadsheet, retired.'],
   jordan: ['Jordan Reyes', null, 'system', 'Festival planner, merch line veteran, will absolutely be at the barricade.'],
   sam: ['Sam Okafor', 'lemonade', 'light', 'Here for the openers.'],
-  priya: ['Priya Nair', 'monochrome', 'system', 'Vinyl first, questions later.'],
+  priya: ['Priya Nair', 'monochrome', 'system', 'Vinyl first, questions later.', 'she/her'],
   casey: ['Casey Morgan', 'prism', 'dark', null],
-  theo: ['Theo Park', 'monochrome', 'dark', 'Bass in the chest or it did not happen.'],
-  maya: ['Maya Castillo', 'prism', 'light', 'Photographer of blurry encores.'],
+  theo: ['Theo Park', 'monochrome', 'dark', 'Bass in the chest or it did not happen.', 'he/him'],
+  maya: ['Maya Castillo', 'prism', 'light', 'Photographer of blurry encores.', 'she/they'],
   devon: ['Devon Brooks', 'crimson', 'system', null],
-  lena: ['Lena Hoffmann', 'lemonade', 'dark', 'Travels for B2B sets.'],
+  lena: ['Lena Hoffmann', 'lemonade', 'dark', 'Travels for B2B sets.', 'they/them'],
   omar: ['Omar Haddad', 'blacklight', 'system', 'Always knows the after-show spot.'],
 }
 /**
@@ -221,9 +221,10 @@ export function seedSql() {
         '{"provider":"email","providers":["email"]}', ${j(metadata)});`)
   }
   sql.push("update private.registration_policy set mode = 'invite_only';")
-  for (const [u, [, theme, mode, bio]] of Object.entries(PEOPLE)) {
+  // Optional pronouns (V2.1 Task 8) on a few fictional members; the two visitor accounts (Avery, Jordan) start without, to try adding.
+  for (const [u, [, theme, mode, bio, pronouns = null]] of Object.entries(PEOPLE)) {
     sql.push(`insert into public.member_usernames (username, user_id, claim_number) values (${q(u)}, ${q(U[u])}, 1);`)
-    sql.push(`update public.profiles set username = ${q(u)}, theme_id = ${q(theme)}, appearance_mode = ${q(mode)}, bio = ${q(bio)} where id = ${q(U[u])};`)
+    sql.push(`update public.profiles set username = ${q(u)}, theme_id = ${q(theme)}, appearance_mode = ${q(mode)}, bio = ${q(bio)}, pronouns = ${q(pronouns)} where id = ${q(U[u])};`)
     // The other members have seen the one-time introduction; both visitor accounts see it on a visitor's first visit.
     // The administrator's earlier badges count as already announced (as before).
     if (u === 'avery') sql.push(`insert into public.member_preferences (user_id, badges_acknowledged_through) values (${q(U[u])}, now())
@@ -253,7 +254,9 @@ export function seedSql() {
       ticket_url: upcoming ? ['https://www.ticketmaster.com/', 'https://www.axs.com/', 'https://dice.fm/', 'https://www.eventbrite.com/'][Number(key.slice(1)) % 4] : null,
       notes: notes ?? null,
     }
-    const lineupSql = `jsonb_build_array(${lineup.map(([a, billing]) => `jsonb_build_object('name', ${q(ARTISTS[a][0])}, 'position', ${q(billing)}, 'artist_id', ${A(a)})`).join(', ')})`
+    // V2.1 Task 6: the one show named for a back-to-back set is one joint performance (the two headliners share a group).
+    const b2b = key === 'p03' ? ", 'b2b_group', 1" : ''
+    const lineupSql = `jsonb_build_array(${lineup.map(([a, billing]) => `jsonb_build_object('name', ${q(ARTISTS[a][0])}, 'position', ${q(billing)}, 'artist_id', ${A(a)}${b2b})`).join(', ')})`
     as('avery', `select public.save_show(null, ${j(show)} || jsonb_build_object('venue_id', ${V(v)}${group ? `, 'series_id', ${G(group)}` : ''}), ${lineupSql});`)
   }
   as('avery', `select public.add_venue_alias(${V('echo')}, 'The Warehouse');`)
@@ -274,6 +277,43 @@ export function seedSql() {
       values (${q(ARTISTS[a][0])}, ${A(a)}, ${show ? S[show] : 'null'}, ${q(name)}, ${q(cat)}, ${q(variant)}, ${price}, ${q(source)}, ${signed}, ${limited}, ${q(referenceDate(offset))}, ${q(U[owner])}) returning id)
       insert into public.merch_item_images (merch_item_id, image_url) select id, ${q(art.merch(img))} from m;`)
   }
+  // Event Companion (FT-0171 to FT-0174): published timetables, day-of information and a few planned sets, through the real
+  // administrator function and the members' own sessions. [kind, artist key or label, stage, start, end]; a time before 06:00
+  // is the next morning. Avery's and Jordan's checklists start empty so a visitor sees the built-in reminders unticked.
+  const TIMETABLES = {
+    u01: [['doors', 'Doors', null, '19:00', null], ['set', 'lowtide', null, '20:00', '20:45'], ['set', 'glass', null, '21:15', '23:00']],
+    u09: [['doors', 'Gates open', null, '12:00', null],
+      ['set', 'lowtide', 'Harbor Stage', '13:00', '13:45'], ['set', 'juniper', 'Pier Tent', '14:00', '15:00'], ['set', 'coral', 'Harbor Stage', '15:15', '16:30'],
+      ['set', 'quiet', 'Pier Tent', '16:00', '17:15'], ['other', 'Golden hour fireworks', 'Harbor Stage', '19:45', '20:00'], ['set', 'aurora', 'Harbor Stage', '20:00', '22:00']],
+    u10: [['doors', 'Gates open', null, '12:00', null],
+      ['set', 'glass', 'Pier Tent', '14:00', '15:15'], ['set', 'saltwater', 'Harbor Stage', '16:00', '17:30'], ['set', 'static', 'Harbor Stage', '20:30', '22:30']],
+  }
+  const DAY_OF = {
+    u01: 'Box office opens at 6:30 PM. Clear bags only; coat check is cash only.',
+    u09: 'Enter at the Seaport Boulevard gate. Re-entry until 6 PM with your wristband. Water refills by the Pier Tent.',
+    u10: 'Same gate and wristband as Saturday. Last ferry back leaves at 11:15 PM.',
+  }
+  for (const [key, entries] of Object.entries(TIMETABLES)) {
+    const [, , offset, , , lineup] = SHOWS.find(([k]) => k === key)
+    const items = entries.map(([kind, who, stage, start, end]) => {
+      const at = (clock) => zonedInstant(referenceDate(offset + (clock < '06:00' ? 1 : 0)), clock)
+      const label = kind === 'set' ? ARTISTS[who][0] : who
+      return `jsonb_build_object('kind', ${q(kind)}, 'label', ${q(label)}, 'stage', ${q(stage)}, 'starts_at', ${q(at(start))}, 'ends_at', ${end ? q(at(end)) : 'null'},
+        'entry_id', ${kind === 'set' && lineup.some(([a]) => a === who) ? `(select id from public.show_lineup where show_id = ${S[key]} and billed_name = ${q(label)})` : 'null'})`
+    })
+    as('avery', `select public.save_show_schedule(${S[key]}, jsonb_build_array(${items.join(', ')}));
+      select public.save_show_companion(${S[key]}, ${q(DAY_OF[key])}, false);`)
+  }
+  const pick = (key, artist) => `(select i.id from public.show_schedule_items i where i.show_id = ${S[key]} and i.kind = 'set' and i.label = ${q(ARTISTS[artist][0])})`
+  const PLANS = { jordan: [['u09', 'juniper'], ['u09', 'quiet'], ['u09', 'aurora']], maya: [['u09', 'coral'], ['u09', 'aurora']], omar: [['u09', 'lowtide'], ['u09', 'aurora']], priya: [['u10', 'saltwater'], ['u10', 'static']] }
+  for (const [u, list] of Object.entries(PLANS)) {
+    as(u, list.map(([key, artist]) => `insert into public.companion_set_picks (user_id, item_id) values (${q(U[u])}, ${pick(key, artist)});`).join('\n'))
+  }
+
+  // Guest attendance (FT-0315): a few Going members bring guests, through the member's own function like the app. Counts only.
+  const GUESTS = { jordan: [['u01', 1]], maya: [['u09', 2]], omar: [['u09', 1]], priya: [['u10', 3]] }
+  for (const [u, list] of Object.entries(GUESTS)) as(u, list.map(([key, count]) => `select public.set_my_guests(${S[key]}, ${count});`).join('\n'))
+
   // Followed artists (release radar) for most members.
   const follows = { avery: Object.keys(ARTISTS), jordan: ['aurora', 'night', 'kestrel', 'lumen', 'ferry', 'coral', 'neon', 'glass'], priya: ['mira', 'hollow', 'saltwater', 'juniper'], sam: ['static', 'quiet', 'paper'] }
   for (const [u, list] of Object.entries(follows)) for (const a of list) {
@@ -281,6 +321,31 @@ export function seedSql() {
   }
   RELEASES.forEach(([a, name, type, offset, tracks], i) => sql.push(`insert into public.releases (artist_id, spotify_id, name, release_type, release_date, total_tracks, artists, image_url)
     values (${A(a)}, ${q(sid(`rel${i}${a}`))}, ${q(name)}, ${q(type)}, ${q(referenceDate(offset))}, ${tracks}, ${j([{ name: ARTISTS[a][0], id: sid(a) }])}, ${q(art.cover(a, name))});`))
+
+  // Discord administration (FT-0317): a fictional server, destinations and delivery history, so Integrations & Jobs shows every
+  // state. The ids are made up. The configuration goes through the real administrator functions (audit events included); the
+  // ledger rows are what a bot would have left. Nothing in Demo Mode calls Discord.
+  const DISCORD = { guild: '900000000000000001', shows: '900000000000000011', releases: '900000000000000012', birthdays: '900000000000000013', showsRole: '900000000000000021', presalesRole: '900000000000000022' }
+  as('avery', `select public.admin_set_discord_server(${q(DISCORD.guild)}, ${q(ZONE)});
+    select public.admin_set_discord_destination('shows', ${q(DISCORD.shows)}, ${q(DISCORD.showsRole)});
+    select public.admin_set_discord_destination('presales', null, ${q(DISCORD.presalesRole)});
+    select public.admin_set_discord_destination('releases', ${q(DISCORD.releases)}, null, null, null);
+    select public.admin_set_discord_destination('birthdays', ${q(DISCORD.birthdays)}, null, null, ${q(ZONE)});`)
+  const job = (key, offset, status, attempts, error) => `insert into public.show_announcement_jobs (show_id, event_date, scheduled_for, idempotency_key, guild_id, channel_id, status, attempts, claimed_at, sent_at, last_error, message_id)
+    select s.id, ${q(referenceDate(offset))}::date, ${q(zonedInstant(referenceDate(offset - 3), '12:00'))}::timestamptz, s.id::text || '@' || ${q(referenceDate(offset))},
+      ${q(DISCORD.guild)}, ${q(DISCORD.shows)}, ${q(status)}, ${attempts}, ${q(zonedInstant(referenceDate(offset - 3), '12:00'))}::timestamptz,
+      ${status === 'sent' ? `${q(zonedInstant(referenceDate(offset - 3), '12:01'))}::timestamptz` : 'null'}, ${q(error)}, ${status === 'sent' ? q(`91000000000000${String(Math.abs(offset)).padStart(4, '0')}`) : 'null'}
+    from public.shows s where s.id = ${S[key]};`
+  sql.push(job('p01', -22, 'sent', 1, null), job('p02', -15, 'uncertain', 1, 'claim expired; outcome uncertain (fictional)'),
+    job('p03', -43, 'failed', 5, 'Discord rejected the message: missing access (fictional)'))
+  const post = (index, key, status, attempts, claimedOffset, error) => `insert into public.discord_release_posts (guild_id, channel_id, release_spotify_id, status, attempts, claimed_at, sent_at, last_error, message_id, posted_at)
+    values (${q(DISCORD.guild)}, ${q(DISCORD.releases)}, ${q(sid(`rel${index}${key}`))}, ${q(status)}, ${attempts}, ${q(zonedInstant(referenceDate(claimedOffset), '09:00'))}::timestamptz,
+      ${status === 'sent' ? `${q(zonedInstant(referenceDate(claimedOffset), '09:01'))}::timestamptz` : 'null'}, ${q(error)}, ${status === 'sent' ? q(`92000000000000${String(Math.abs(claimedOffset)).padStart(4, '0')}`) : 'null'}, ${q(zonedInstant(referenceDate(claimedOffset), '09:00'))}::timestamptz);`
+  sql.push(post(0, 'aurora', 'sent', 1, -2, null), post(7, 'coral', 'uncertain', 1, -6, 'claim expired; outcome uncertain (fictional)'),
+    post(14, 'hollow', 'failed', 5, -5, 'Discord rejected the message: unknown channel (fictional)'))
+  sql.push(`insert into private.discord_activity (kind, last_claim_at) values ('releases', ${q(zonedInstant(referenceDate(0), '11:58'))}::timestamptz),
+    ('shows', ${q(zonedInstant(referenceDate(0), '11:57'))}::timestamptz), ('presales', ${q(zonedInstant(referenceDate(0), '11:59'))}::timestamptz)
+    on conflict (kind) do update set last_claim_at = excluded.last_claim_at;`)
 
   // Invitations (no email is ever sent in Demo Mode; token hashes are random-looking constants, not usable links).
   sql.push(`insert into public.invitations (email, token_hash, created_by, expires_at, note)

@@ -376,6 +376,9 @@
   .recap-hero-stats {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+  .recap-hero-stats[data-stats="5"] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
 }
 
 @media (min-width: 1024px) {
@@ -1500,6 +1503,89 @@
 
 .recap-export-actions > * {
   flex: 1;
+}
+
+/* FT-0210: choosing posters. Buttons only, so nothing depends on dragging. */
+.recap-poster-summary {
+  margin: 0 0 8px;
+}
+
+.recap-poster-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.recap-poster-announce {
+  min-height: 0;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.recap-poster-announce:empty {
+  display: none;
+}
+
+.recap-poster-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.recap-poster-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+
+.recap-poster-row[data-state="left"] {
+  opacity: 0.6;
+}
+
+.recap-poster-thumb {
+  width: 36px;
+  height: 48px;
+  border-radius: 4px;
+  background: var(--background);
+}
+
+.recap-poster-text {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.recap-poster-text .recap-export-hint {
+  margin-top: 0;
+}
+
+.recap-poster-name {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.recap-poster-state {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.recap-poster-row[data-state="hung"] .recap-poster-state {
+  color: var(--primary);
+}
+
+.recap-poster-row:not([data-state="hung"]) .recap-poster-state {
+  color: var(--muted-foreground);
+}
+
+.recap-poster-buttons {
+  display: flex;
+  gap: 4px;
 }
 
 @media (max-width: 719px) {

@@ -138,7 +138,7 @@ room for another:
 | --- | --- | --- |
 | The 41 archived historical migrations (`chain-001`) | `tests/infrastructure/migration-integrity.test.mjs` | Immutable. Exactly 41 pins; the test reads the archive. Never extended. |
 | An accepted baseline revision (`baseline-r1`: three files) | `tests/infrastructure/migration-lineage.test.mjs` | Pinned when the revision is accepted; a new revision gets its own set. |
-| Incremental migrations (version after the last baseline file) | `tests/infrastructure/incremental-migrations.test.mjs` | One line per file, added for the final, locally accepted file in the commit that is applied to hosted development. |
+| Incremental migrations (version after the first baseline revision's last file; archived when a later revision folds them) | `tests/infrastructure/incremental-migrations.test.mjs` | One line per file, added for the final, locally accepted file in the commit that is applied to hosted development. The line stays when the file is archived. |
 
 A new incremental migration is a new file after the last one; it needs no pin while it is only local. Once it is final and accepted locally, `node
 scripts/migration-pin.mjs supabase/migrations/<file>.sql` prints its line, which is added to `PINNED_INCREMENTAL` (nothing else is touched) in the
@@ -156,7 +156,8 @@ migration in a temporary directory; no synthetic migration is kept in the reposi
   planner refuses to continue it in a later session, because nothing proves what state the unfinished installation is in. The database
   was empty, so the supported recovery is to recreate it empty and install again; nothing is lost. Until then it exposes nothing (above).
 - A file was applied twice: it refuses and changes nothing (file 3 by the policy that already exists).
-- Never edit an accepted baseline file. Fix forward with an incremental migration, or a new baseline revision at a release milestone.
+- Never edit an accepted baseline file. Fix forward with an incremental migration; a new baseline revision follows the rolling baseline
+  convention (below).
 
 ## Layout
 
@@ -168,16 +169,53 @@ A database built from the chain keeps its history; see the lineage section above
 
 ## Rolling baseline convention
 
+From **V2.1.0**, every **minor and major** version release is a baseline consolidation checkpoint (DEC-582). **Patch releases** keep their
+separate incremental migrations. Routine consolidation happens only at these milestones; a consolidation outside them needs the
+owner's explicit approval. Nothing is consolidated for V2.0.5.
+
 1. **During development** each change is a small, focused forward migration in `supabase/migrations/`, after the current baseline.
-2. **At a release milestone** the accepted incremental migrations are folded into a new baseline revision (`r2`, ...): superseded
-   definitions and intermediate steps disappear from the fresh-install files. The originals, their checksums and decisions move to a new
-   archive directory `supabase/migration-archive/<lineage>/` with a manifest, checksums and traceability.
-3. **Existing databases** receive only the incrementals they lack. A refresh never resets production, loses data or edits a migration
-   that was applied.
-4. **Verification** at every refresh: a fresh install of the new baseline and the previous baseline plus the incrementals produce
-   equivalent schemas (`node scripts/schema-equivalence.mjs compare`, new policy in `scripts/lib/schema-equivalence/policies.mjs`) and
-   the same initialization rows; the same behavioural suites pass against both.
-5. Do not consolidate after every small change. Consolidate when a release milestone or accumulated complexity justifies it.
+2. **At a checkpoint**, after the release's schema changes are final and before final release verification, the incremental migrations
+   accumulated since the current revision are folded into the next one (`r2`, ...), in the same three files: **schema, logic, security**.
+   Superseded definitions and intermediate steps disappear from the fresh-install files. If no database change has accumulated, the
+   current revision is retained.
+3. **The originals are preserved unchanged.** The folded incrementals and the superseded baseline files move to
+   `supabase/migration-archive/<lineage>/` with a manifest, checksums and traceability, and stay pinned; `lineages.json` declares the
+   new lineage and what it supersedes.
+4. **Existing databases** receive only the incrementals they lack, archived ones included, and never another revision's baseline files.
+   A refresh never resets a production database, loses data, edits an applied migration or rewrites applied migration history.
+5. **Verification** at every checkpoint:
+   - schema equivalence: a fresh install of the new baseline against the previous baseline plus the incrementals
+     (`node scripts/schema-equivalence.mjs compare`, new policy in `scripts/lib/schema-equivalence/policies.mjs`), with the same
+     initialization rows;
+   - a fresh installation from an empty database;
+   - the upgrade of an existing database that holds none, some and all of the folded incrementals, with its data preserved;
+   - regression compatibility: the same behavioural suites pass against both builds.
+
+### Tooling for a second and later revision (DR-150 stage 1)
+
+Recurring revisions are supported by the tooling; the first consolidation itself (`r2`) is release preparation and has not happened.
+
+- **Declaration.** `supabase/lineages.json` lists the lineages in history order. A baseline revision that a later one supersedes names its
+  `archive` directory and, under `folded`, the incremental migrations (versions and files) it absorbed; the later revision names what it
+  `supersedes`. `validateLineages` (tested) refuses a declaration whose versions are not strictly increasing or whose archive is missing.
+- **Upgrade planning.** A database of any lineage needs the incrementals folded by every revision from its own onward, then those still in
+  `supabase/migrations/`. `scripts/check-migration-history.mjs` classifies and plans on that rule, names archived files like any other, and
+  refuses a mixed, partial, skipped or out-of-order history as before. A fresh database installs the newest revision and the incrementals after it.
+- **Integrity.** An accepted revision's three files are pinned in `tests/infrastructure/migration-lineage.test.mjs` (`BASELINE_PINS`, one set
+  per revision). A folded incremental keeps its line in `incremental-migrations.test.mjs`; the test reads it from the archive. Each archive
+  has `MANIFEST.json`, `SHA256SUMS` and `TRACEABILITY.md`, checked by `verifyArchive`. The hosted apply script finds a pinned archived file.
+- **Generator.** `node scripts/generate-baseline.mjs generate` reads the catalog (`supabase/diagnostics/baseline-catalog.sql`) of a
+  scratch database that holds the current revision plus every incremental and writes the next revision's three files into a new directory;
+  `archive` copies the superseded files and the folded incrementals with their records. The generator refuses anything it cannot write
+  (materialized views, generated columns, default privileges in `private`, a function that keeps the default privileges, unexpected rows). Function
+  bodies are the database's own text. Generated files carry no hand-written area commentary. The committed files must come from a PostgreSQL 17
+  target (a local Supabase container); `tests/infrastructure/baseline-generator.test.mjs` proves the round trip on PGlite.
+
+At a checkpoint (V2.1.0 and later minor or major releases, after the schema is final): reset a scratch local database to `supabase/migrations/`
+and run `generate`; run `archive`; move the superseded revision and the folded incrementals into `supabase/migration-archive/<lineage>/` and the
+new files into `supabase/migrations/`; declare the revision and its `folded` list in `lineages.json`; add its pin set to `BASELINE_PINS`; run the
+verification above (equivalence, fresh install, upgrade from the previous revision with none, some and all folded incrementals, real Auth).
+The install-safety and equivalence tests that name `baseline-r1` are updated to the new revision in that change.
 
 ## Reading the SQL without the private documentation
 

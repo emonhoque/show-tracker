@@ -4,12 +4,14 @@ import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
+import { AttendanceNameSettings } from '@/components/AttendanceNameSettings'
 import { CommunityProfileSettings } from '@/components/CommunityProfileSettings'
 import type { EditableProfile } from '@/components/EditProfileDialog'
 import { ExpenseVisibilitySettings } from '@/components/ExpenseVisibilitySettings'
 import { ProfileShell } from '@/components/ProfileShell'
 import { AccountSettings } from '@/components/settings/AccountSettings'
 import { AdminLinks } from '@/components/settings/AdminLinks'
+import { CalendarSettings } from '@/components/settings/CalendarSettings'
 import { LegalSettingsLinks } from '@/components/settings/LegalSettingsLinks'
 import { useSettingsFocus, useSettingsSection, useUnsavedGuard } from '@/components/settings/navigation'
 import { SettingsLayout, SettingsPanel } from '@/components/settings/SettingsLayout'
@@ -17,6 +19,7 @@ import { Card } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
+import { NotificationSettings } from '@/components/notifications/NotificationSettings'
 import { memberPath } from '@/lib/entities'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
@@ -84,11 +87,23 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
             </Card>
           </section>
         )
+      case 'notifications':
+        return (
+          <SettingsPanel section={id} title="Notifications" description="Choose what Show Tracker tells you about, where, and when. Nothing is sent to a device until you turn it on there.">
+            {needsProfile(() => <NotificationSettings />)}
+          </SettingsPanel>
+        )
       case 'privacy':
         return (
-          <SettingsPanel section={id} title="Privacy" description="What you see of your own spending, and how Show Tracker handles your information.">
-            {needsProfile(() => <ExpenseVisibilitySettings />)}
+          <SettingsPanel section={id} title="Privacy" description="What you see of your own spending, whether your name can appear on show artwork and in Discord reminders, and how Show Tracker handles your information.">
+            {needsProfile(() => <><ExpenseVisibilitySettings /><AttendanceNameSettings /></>)}
             <LegalSettingsLinks />
+          </SettingsPanel>
+        )
+      case 'calendar':
+        return (
+          <SettingsPanel section={id} title="Calendar" description="Subscribe in Apple Calendar, Google Calendar or Outlook, and your Going shows stay in your calendar without adding them one by one.">
+            {needsProfile(() => <CalendarSettings />)}
           </SettingsPanel>
         )
       case 'administration':

@@ -16,6 +16,8 @@ const dataRoute = await import('../../app/api/admin/data/route.ts')
 
 const source = (path) => readFileSync(new URL(path, root), 'utf8')
 const MIGRATION = source(chainRel('20261209190000_administration_expansion.sql'))
+// FT-0304 redefines the overview (live shows only, and the recycling bin as one more check). The diagnostics are the checks of both.
+const RECYCLING = source('supabase/migrations/20261222100000_show_recycling_bin.sql')
 
 // ---- Integrations ------------------------------------------------------------------------------------------------------
 
@@ -44,6 +46,38 @@ test('states: each integration reports one honest state from existing facts', ()
   assert.equal(integrations.daysBetween('2026-12-01T00:00:00Z', '2026-12-04T12:00:00Z'), 3)
 })
 
+test('states: the notification engine, Web Push and calendar feed separate disabled, configured and verified', () => {
+  const now = '2026-12-08T10:00:00Z'
+  const run = (status, startedAt = '2026-12-08T09:58:00Z') => ({ status, started_at: startedAt, finished_at: startedAt, error_code: status === 'failed' ? 'step_failed' : null })
+  const job = (fields) => ({ told_active: false, readable: true, last_run: null, last_success_at: null, ...fields })
+  assert.equal(integrations.stateForScheduler(job({}), now), 'disabled', 'nothing recorded and members are told it is off')
+  assert.equal(integrations.stateForScheduler(job({ told_active: true }), now), 'configured', 'members are told it runs, but nothing is recorded yet')
+  assert.equal(integrations.stateForScheduler(job({ told_active: true, last_run: run('succeeded'), last_success_at: '2026-12-08T09:58:00Z' }), now), 'verified')
+  assert.equal(integrations.stateForScheduler(job({ last_run: run('succeeded'), last_success_at: '2026-12-08T09:58:00Z' }), now), 'verified', 'verified by the record, whatever members are told')
+  assert.equal(integrations.stateForScheduler(job({ told_active: true, last_run: run('failed'), last_success_at: '2026-12-08T09:30:00Z' }), now), 'attention', 'the last success is older than 15 minutes')
+  assert.equal(integrations.stateForScheduler(job({ told_active: true, last_run: run('failed', '2026-12-08T09:59:00Z'), last_success_at: '2026-12-08T09:50:00Z' }), now), 'attention')
+  assert.equal(integrations.stateForScheduler(job({ last_run: run('succeeded', '2026-12-01T00:00:00Z'), last_success_at: '2026-12-01T00:00:00Z' }), now), 'disabled', 'an old history of a job that members are told is off')
+  assert.equal(integrations.stateForScheduler(job({ readable: false }), now), 'unknown', 'a failed read is never reported as off')
+  assert.equal(integrations.stateForScheduler(job({ last_success_at: '2026-12-08T09:45:00Z', last_run: run('succeeded', '2026-12-08T09:45:00Z') }), now), 'verified', 'exactly 15 minutes old is fresh')
+  assert.equal(integrations.stateForPush({ configured: false, readable: true, last_sent_at: null }), 'disabled')
+  assert.equal(integrations.stateForPush({ configured: true, readable: true, last_sent_at: null }), 'configured')
+  assert.equal(integrations.stateForPush({ configured: true, readable: true, last_sent_at: '2026-12-08T09:00:00Z' }), 'delivered')
+  // History is not health: a past send never reads as verified working.
+  assert.notEqual(integrations.stateForPush({ configured: true, readable: true, last_sent_at: '2026-12-08T09:00:00Z' }), 'verified')
+  assert.equal(integrations.stateForPush({ configured: true, readable: false, last_sent_at: null }), 'unknown')
+  assert.equal(integrations.stateForCalendarFeed({ configured: false }), 'disabled')
+  assert.equal(integrations.stateForCalendarFeed({ configured: true }), 'configured', 'never verified from here: the fetch record is private to each member')
+  const facts = (scheduler) => ({ scheduler, push: { configured: false, readable: true, last_sent_at: null }, calendar: { configured: false } })
+  assert.deepEqual(integrations.notificationAttention(facts(job({})), now), [])
+  assert.match(integrations.notificationAttention(facts(job({ last_run: run('succeeded'), last_success_at: '2026-12-08T09:58:00Z' })), now)[0], /running, but members are told they are not/)
+  assert.match(integrations.notificationAttention(facts(job({ told_active: true })), now)[0], /no run has been recorded yet/)
+  assert.match(integrations.notificationAttention(facts(job({ told_active: true, last_run: run('failed'), last_success_at: null })), now)[0], /last scheduled notification run failed/)
+  assert.match(integrations.notificationAttention(facts(job({ told_active: true, last_run: run('succeeded', '2026-12-08T09:00:00Z'), last_success_at: '2026-12-08T09:00:00Z' })), now)[0], /no run has succeeded in the last 15 minutes/)
+  assert.equal(integrations.INTEGRATION_STATE_LABELS.verified, 'Verified working')
+  assert.equal(integrations.INTEGRATION_STATE_LABELS.configured, 'Configured, not verified')
+  assert.equal(integrations.INTEGRATION_STATE_LABELS.delivered, 'Sent before, health not confirmed')
+})
+
 test('route: read only, built from existing records, configuration as booleans, and no secret in the answer', async () => {
   reset()
   t().tables.artists = [
@@ -51,6 +85,13 @@ test('route: read only, built from existing records, configuration as booleans, 
     { id: 'a2', is_active: true, spotify_id: 'S2', apple_music_artist_id: null, last_checked: '2026-11-01T00:00:00Z' },
     { id: 'a3', is_active: false, spotify_id: null, apple_music_artist_id: null, last_checked: null },
   ]
+  // The notification job's ledger and the push delivery record, read on the administrator's own session.
+  t().tables.job_runs = [
+    { id: 'r1', job: 'notifications', status: 'succeeded', started_at: '2026-12-08T09:55:00Z', finished_at: '2026-12-08T09:55:20Z', error_code: null },
+    { id: 'r2', job: 'notifications', status: 'failed', started_at: '2026-12-08T10:00:00Z', finished_at: '2026-12-08T10:00:10Z', error_code: 'step_failed' },
+    { id: 'r3', job: 'other', status: 'succeeded', started_at: '2026-12-08T11:00:00Z', finished_at: '2026-12-08T11:00:10Z', error_code: null },
+  ]
+  t().tables.notification_deliveries = [{ id: 'd1', channel: 'push', status: 'sent', sent_at: '2026-12-08T09:56:00Z' }, { id: 'd2', channel: 'push', status: 'failed', sent_at: null }]
   const event = (id, entity_type, changes) => ({ id, occurred_at: '2026-12-08T12:00:00Z', actor_kind: entity_type === 'badge_backfill' ? 'operator' : 'member', actor_id: null, actor_name: entity_type === 'badge_backfill' ? null : 'Ada', actor_username: null, actor_is_admin: true, summary: null,
     changes: [{ entity_type, entity_id: 'e', entity_label: 'x', entity_detail: null, operation: 'created', replaced: null, changes }] })
   t().rpc = (name, args) => {
@@ -68,6 +109,13 @@ test('route: read only, built from existing records, configuration as booleans, 
   assert.equal(facts.cron_secret_configured, true)
   assert.deepEqual(facts.discord, { production: false, configured: true })
   assert.equal(facts.environment, 'local')
+  // Notification engine, Web Push and calendar feed: facts only, booleans and timestamps.
+  assert.equal(facts.notifications.scheduler.told_active, false, 'members are told it is off unless NOTIFICATIONS_SCHEDULER_ACTIVE is 1')
+  assert.equal(facts.notifications.scheduler.readable, true)
+  assert.deepEqual(facts.notifications.scheduler.last_run, { status: 'failed', started_at: '2026-12-08T10:00:00Z', finished_at: '2026-12-08T10:00:10Z', error_code: 'step_failed' })
+  assert.equal(facts.notifications.scheduler.last_success_at, '2026-12-08T09:55:20Z')
+  assert.equal(facts.notifications.push.configured, false, 'no push keys in the test environment')
+  assert.equal(facts.notifications.calendar.configured, false, 'no gateway address in the test environment')
   assert.equal(facts.badge_backfill.last.summary, 'Ran the badge backfill: 3 members, 2 awards added')
   assert.equal(facts.bulk_import.recent[0].summary, 'Bulk imported 5 shows: No new venues, artists or groups')
   assert.deepEqual(t().rpcCalls.map(([name]) => name).sort(), ['admin_apple_music_release_status', 'admin_audit_log', 'admin_audit_log'])
@@ -87,6 +135,11 @@ test('route: read only, built from existing records, configuration as booleans, 
 
 test('diagnostics: every database check is explained, classified and linked to an existing page', () => {
   const ids = [...new Set([...MIGRATION.matchAll(/select '([a-z_]+)'(?: as id)?,/g)].map((m) => m[1]))]
+  // The recycling migration redefines the function and grants it much later: read only the function itself.
+  const start = RECYCLING.indexOf('function public.admin_data_overview()')
+  const redefined = [...new Set([...RECYCLING.slice(start, RECYCLING.indexOf('\n$$;', start)).matchAll(/select '([a-z_]+)'(?: as id)?,/g)].map((m) => m[1]))]
+  assert.deepEqual(redefined.filter((id) => !ids.includes(id)), ['recycled_shows'], 'the redefinition only adds the recycling bin check')
+  ids.push('recycled_shows')
   assert.equal(ids.length, diagnostics.DIAGNOSTIC_IDS.length)
   assert.deepEqual([...ids].sort(), [...diagnostics.DIAGNOSTIC_IDS].sort(), 'the database checks and the explanations are the same set')
   const pages = new Set(sections.administrationSections.map((s) => s.href))

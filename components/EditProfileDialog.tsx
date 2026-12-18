@@ -9,14 +9,18 @@ import {
 } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { PronounsField } from '@/components/PronounsField'
+import { pronounsSchema } from '@/lib/member-profile'
 import { displayNameSchema } from '@/lib/profile'
 
-export type EditableProfile = { display_name: string; avatar_url: string | null }
-type SaveProfile = (name: string, photo: File | null | undefined) => Promise<EditableProfile>
+export type EditableProfile = { display_name: string; avatar_url: string | null; pronouns?: string | null }
+/** `pronouns` is the trimmed value to store; null clears it; undefined leaves what is saved alone (V2.1 Task 8). */
+type SaveProfile = (name: string, photo: File | null | undefined, pronouns: string | null | undefined) => Promise<EditableProfile>
 
-async function saveProfile(name: string, photo: File | null | undefined): Promise<EditableProfile> {
+async function saveProfile(name: string, photo: File | null | undefined, pronouns: string | null | undefined): Promise<EditableProfile> {
   const body = new FormData()
   body.set('display_name', name)
+  if (pronouns !== undefined) body.set('pronouns', pronouns ?? '')
   if (photo) body.set('photo', photo)
   if (photo === null) body.set('remove_photo', 'yes')
   const response = await fetch('/api/profile', { method: 'PATCH', body })
@@ -56,7 +60,7 @@ export function EditProfileDialog({ profile, onSaved, save = saveProfile }: {
         >
           <DialogHeader>
             <DialogTitle>Edit profile</DialogTitle>
-            <DialogDescription>Update the name and photo your group sees.</DialogDescription>
+            <DialogDescription>Update the name, photo and pronouns your group sees.</DialogDescription>
           </DialogHeader>
           {open && <ProfileEditor profile={profile} saving={saving} setSaving={setSaving} save={save}
             onDirtyChange={setDirty}
@@ -81,12 +85,14 @@ function ProfileEditor({ profile, saving, setSaving, save, onDirtyChange, onCanc
   const [name, setName] = useState(profile.display_name)
   // undefined keeps the saved photo, null removes it, and File replaces it.
   const [photo, setPhoto] = useState<File | null>()
+  const [pronouns, setPronouns] = useState(profile.pronouns ?? '')
   const [nameError, setNameError] = useState('')
   const [saveError, setSaveError] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
+  const pronounsRef = useRef<HTMLInputElement>(null)
 
-  const updateDirty = (nextName: string, nextPhoto: File | null | undefined) => {
-    onDirtyChange(nextName !== profile.display_name || nextPhoto !== undefined)
+  const updateDirty = (nextName: string, nextPhoto: File | null | undefined, nextPronouns: string = pronouns) => {
+    onDirtyChange(nextName !== profile.display_name || nextPhoto !== undefined || nextPronouns.trim() !== (profile.pronouns ?? ''))
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -99,9 +105,15 @@ function ProfileEditor({ profile, saving, setSaving, save, onDirtyChange, onCanc
       nameRef.current?.focus()
       return
     }
+    const pronounsParsed = pronounsSchema.safeParse(pronouns)
+    if (!pronounsParsed.success) {
+      pronounsRef.current?.focus()
+      return
+    }
     setSaving(true)
     try {
-      onSaved(await save(parsed.data, photo))
+      // Only an edited value is sent, so renaming from a stale dialog never erases pronouns another session saved.
+      onSaved(await save(parsed.data, photo, pronounsParsed.data === (profile.pronouns ?? null) ? undefined : pronounsParsed.data))
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : 'Could not save your profile. Try again.')
     } finally {
@@ -123,6 +135,9 @@ function ProfileEditor({ profile, saving, setSaving, save, onDirtyChange, onCanc
               updateDirty(next, photo)
             }} />
         </Field>
+        <PronounsField ref={pronounsRef} name="pronouns" value={pronouns} disabled={saving}
+          description="How you’d like others to refer to you. Anyone who can view your profile can see this. Leave it empty to show nothing."
+          onChange={(next) => { setPronouns(next); updateDirty(name, photo, next) }} />
       </DialogBody>
       <DialogFooter error={saveError}>
         <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>Cancel</Button>

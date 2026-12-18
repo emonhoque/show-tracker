@@ -25,7 +25,19 @@ registerHooks({ resolve(s, c, next) {
   }, s) ?? next(s === 'next/server' ? 'next/server.js' : s, c)
 } })
 
+// This fixture is the historical chain (before the later incremental migrations) and the application reads the lineup columns those
+// migrations added (V2.1 Task 6: set_tag, b2b_group). They are added here, with their table-level grants inherited, and removed
+// again so the incremental files still apply cleanly to this database afterwards.
 export async function badgePermissionChecks(db, migration, ok) {
+  await db.exec('alter table public.show_lineup add column set_tag text, add column b2b_group smallint')
+  try {
+    await runBadgePermissionChecks(db, migration, ok)
+  } finally {
+    await db.exec('alter table public.show_lineup drop column set_tag, drop column b2b_group')
+  }
+}
+
+async function runBadgePermissionChecks(db, migration, ok) {
   const A = 'a0000000-0000-4000-8000-000000000001'
   const B = 'a0000000-0000-4000-8000-000000000002'
   const id = (n) => `b0000000-0000-4000-8000-${String(n).padStart(12, '0')}`

@@ -10,7 +10,7 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { DUPLICATE_REASON_LABELS, type DuplicateReason } from '@/lib/admin-directories'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import {
-  DIAGNOSTIC_CLASSES, DIAGNOSTIC_CLASS_LABELS, DIAGNOSTIC_CLASS_TONES, OVERVIEW_COUNT_LABELS, diagnosticSummary, orderedDiagnostics,
+  DIAGNOSTIC_CLASSES, DIAGNOSTIC_CLASS_LABELS, DIAGNOSTIC_CLASS_TONES, OVERVIEW_COUNT_LABELS, OVERVIEW_COUNT_LINKS, diagnosticSummary, orderedDiagnostics,
   type DataOverview, type DiagnosticCheck, type DiagnosticDefinition, type DiagnosticId,
 } from '@/lib/data-diagnostics'
 import { artistPath, venuePath } from '@/lib/entities'
@@ -69,7 +69,14 @@ function Overview() {
       <h2 className="admin-section-title">Totals</h2>
       <dl className="admin-stats">
         {OVERVIEW_COUNT_LABELS.filter(([key]) => typeof overview.counts[key] === 'number').map(([key, label]) => (
-          <div key={key} className="admin-stat"><dt>{label}</dt><dd>{overview.counts[key].toLocaleString('en-US')}</dd></div>
+          <div key={key} className="admin-stat">
+            <dt>{label}</dt>
+            <dd>
+              {OVERVIEW_COUNT_LINKS[key]
+                ? <Link href={OVERVIEW_COUNT_LINKS[key]!} className="underline" aria-label={`${overview.counts[key].toLocaleString('en-US')} ${label.toLowerCase()}: open the list`}>{overview.counts[key].toLocaleString('en-US')}</Link>
+                : overview.counts[key].toLocaleString('en-US')}
+            </dd>
+          </div>
         ))}
       </dl>
       <p className="admin-card-lede">
@@ -111,7 +118,12 @@ function Finding({ id, check, definition }: { id: DiagnosticId; check: Diagnosti
   return (
     <li className="admin-card" aria-labelledby={titleId}>
       <div className="admin-card-head">
-        <h3 id={titleId} className="admin-card-title">{definition.title}: {check.count.toLocaleString('en-US')}</h3>
+        <h3 id={titleId} className="admin-card-title">
+          {definition.title}:{' '}
+          {definition.where && check.count > 0
+            ? <Link href={definition.where.href} className="underline" aria-label={`${check.count.toLocaleString('en-US')}: ${definition.where.label}`}>{check.count.toLocaleString('en-US')}</Link>
+            : check.count.toLocaleString('en-US')}
+        </h3>
         <Badge variant={DIAGNOSTIC_CLASS_TONES[definition.kind]}>{DIAGNOSTIC_CLASS_LABELS[definition.kind]}</Badge>
       </div>
       <dl className="admin-facts">

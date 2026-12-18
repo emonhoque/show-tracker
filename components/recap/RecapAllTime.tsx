@@ -50,7 +50,14 @@ function Hero({ data, copied, onPlay, onCopy, onDownload }: {
           <span className="recap-hero-number">{me.totalShows.toLocaleString('en-US')}</span>
           <span className="recap-hero-unit">{me.totalShows === 1 ? 'show' : 'shows'}</span>
         </h2>
-        <dl className="recap-hero-stats">
+        <dl className="recap-hero-stats" data-stats={me.sets && me.sets.sets > 0 ? 5 : 4}>
+          {me.sets && me.sets.sets > 0 && (
+            <div>
+              <dt>Sets</dt>
+              <dd>{me.sets.sets}</dd>
+              {me.sets.festivalDays > 0 && <dd className="recap-hero-stat-note">{plural(me.sets.festivalDays, 'festival day')}</dd>}
+            </div>
+          )}
           <div><dt>Artists</dt><dd>{me.artists.unique.total}</dd></div>
           <div><dt>Venues</dt><dd>{me.venues.unique.total}</dd></div>
           <div>

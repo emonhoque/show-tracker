@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { pronounsSchema } from '@/lib/member-profile'
 import { displayNameSchema } from '@/lib/profile'
 import { avatarMimeTypes, maxAvatarBytes } from '@/lib/profile-avatar'
 import { deleteOwnedBlob, ProfilePhotoError, readLimitedBody, uploadProfilePhoto } from '@/lib/profile-photo.server'
@@ -7,13 +8,15 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { getActiveMember } from '@/lib/active-member.server'
 import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 
-const editableProfile = 'display_name, avatar_url'
+const editableProfile = 'display_name, avatar_url, pronouns'
 const maxProfileBytes = maxAvatarBytes + 8192
 const avatarContentType = z.enum(avatarMimeTypes)
 const profileEditSchema = z.strictObject({
   display_name: displayNameSchema,
   photo: z.instanceof(File).optional(),
   remove_photo: z.literal('yes').optional(),
+  // Optional (V2.1 Task 8). Absent keeps the saved pronouns; an empty string clears them. The rules are pronounsSchema's.
+  pronouns: z.string().optional(),
 }).refine(({ photo, remove_photo }) => !(photo && remove_photo))
 
 function editError(error: string, status: number) {
@@ -41,6 +44,8 @@ export async function PATCH(request: Request) {
   const parsed = profileEditSchema.safeParse(Object.fromEntries(form))
   if (!parsed.success) return editError('Invalid profile details.', 400)
   const { display_name, photo, remove_photo } = parsed.data
+  const pronounsInput = pronounsSchema.safeParse(parsed.data.pronouns ?? null)
+  if (!pronounsInput.success) return editError(pronounsInput.error.issues[0]?.message ?? 'Check your pronouns.', 400)
 
   const readProfile = () => supabase.from('profiles').select(editableProfile).eq('id', user.id).maybeSingle()
   const profile = await readProfile()
@@ -49,6 +54,11 @@ export async function PATCH(request: Request) {
 
   const previous = profile.data
   let avatar_url = remove_photo ? null : previous.avatar_url
+  // Absent keeps what is saved. Pronouns are written, and compared with what was read, only when they change, so renaming or changing the
+  // photo never rewrites or conflicts on them.
+  const savedPronouns: string | null = previous.pronouns ?? null
+  const pronouns = parsed.data.pronouns === undefined ? savedPronouns : pronounsInput.data
+  const pronounsChanged = pronouns !== savedPronouns
   let uploaded: string | null = null
   if (photo) {
     const type = avatarContentType.safeParse(photo.type)
@@ -63,20 +73,22 @@ export async function PATCH(request: Request) {
     }
   }
 
-  if (previous.display_name === display_name && previous.avatar_url === avatar_url) {
+  if (previous.display_name === display_name && previous.avatar_url === avatar_url && !pronounsChanged) {
     return NextResponse.json(previous)
   }
 
-  const update = supabase.from('profiles').update({ display_name, avatar_url }).eq('id', user.id)
+  // Each value is compared with what was read, so a change made in another session is reported and never overwritten.
+  let update = supabase.from('profiles').update(pronounsChanged ? { display_name, avatar_url, pronouns } : { display_name, avatar_url }).eq('id', user.id)
     .eq('display_name', previous.display_name)
-  const result = await (previous.avatar_url === null
-    ? update.is('avatar_url', null)
-    : update.eq('avatar_url', previous.avatar_url)).select(editableProfile).maybeSingle()
+  update = previous.avatar_url === null ? update.is('avatar_url', null) : update.eq('avatar_url', previous.avatar_url)
+  if (pronounsChanged) update = savedPronouns === null ? update.is('pronouns', null) : update.eq('pronouns', savedPronouns)
+  const result = await update.select(editableProfile).maybeSingle()
 
   if (result.error) {
     // A lost response can follow a committed write. Verify before deleting any upload.
     const latest = await readProfile()
-    if (latest.data?.display_name === display_name && latest.data.avatar_url === avatar_url) {
+    if (latest.data?.display_name === display_name && latest.data.avatar_url === avatar_url
+      && (!pronounsChanged || (latest.data.pronouns ?? null) === pronouns)) {
       if (previous.avatar_url !== avatar_url) await deleteOwnedBlob(previous.avatar_url, user.id)
       return NextResponse.json(latest.data)
     }
@@ -113,7 +125,7 @@ export async function GET() {
     const [{ data: profile, error }, { data: adminRow }] = await Promise.all([
       supabase
         .from('profiles')
-        .select('id, display_name, avatar_url, username, bio')
+        .select('id, display_name, avatar_url, username, bio, pronouns')
         .eq('id', user.id)
         .single(),
       admin
@@ -134,6 +146,7 @@ export async function GET() {
       avatar_url: profile.avatar_url,
       username: profile.username ?? null,
       bio: profile.bio ?? null,
+      pronouns: profile.pronouns ?? null,
       is_admin: !!adminRow,
     })
     response.headers.set('Cache-Control', 'private, no-store')

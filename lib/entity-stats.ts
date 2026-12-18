@@ -8,7 +8,8 @@
 import { hasShowStarted, isAttended } from '@/lib/attendance'
 import { showYear } from '@/lib/show-calendar'
 import { venueAttendanceKey } from '@/lib/entities'
-import { attendeeKey, artistAttendanceTotals, BILLING_RANK, type ArtistEntry } from '@/lib/artist-attendance'
+import { attendeeKey, BILLING_RANK, type ArtistEntry } from '@/lib/artist-attendance'
+import { attendanceCounts, type ArtistSetCounts, type PerformanceEntry } from '@/lib/performances'
 
 export interface StatRsvp { user_id: string | null; name?: string | null; status: string | null }
 export interface StatShow {
@@ -33,6 +34,8 @@ export interface PersonalStats {
   lastAttended: string | null
   upcomingGoing: number
   upcomingMaybe: number
+  /** An artist page only: the sets the viewer saw by this artist (V2.1 Task 6). Shows stay in `attended`. */
+  sets?: ArtistSetCounts
 }
 
 /**
@@ -97,8 +100,16 @@ export interface AttendedShowRow {
   venue_id: string | null
   venue?: string | null
   city?: string | null
-  /** The show's lineup entries: artist identity, or null when unresolved. */
+  /**
+   * The show's lineup entries the member saw: artist identity, or null when unresolved. Sets are counted from `allEntries`
+   * and `selected` when they are given (the whole lineup and the member's selection); a caller with only this list counts the
+   * sets of the entries it lists.
+   */
   lineup: readonly ArtistEntry[]
+  allEntries?: readonly PerformanceEntry[]
+  selected?: ReadonlySet<string> | null
+  /** The show belongs to a Festival group (a festival day). */
+  festival?: boolean
 }
 
 export interface MemberPeriodStats {
@@ -107,6 +118,13 @@ export interface MemberPeriodStats {
   uniqueVenues: number
   /** Attended shows without a venue identity; valid historical text still counts. */
   showsWithoutVenue: number
+  /** Performances seen: a back-to-back set is one, an artist's second set at a show is another (V2.1 Task 6). */
+  sets: number
+  b2bSets: number
+  specialtySets: number
+  repeatSets: number
+  /** Attended shows that belong to a Festival group. */
+  festivalDays: number
 }
 
 function periodStats(shows: readonly AttendedShowRow[]): MemberPeriodStats {
@@ -117,7 +135,14 @@ function periodStats(shows: readonly AttendedShowRow[]): MemberPeriodStats {
     if (key) venues.add(key)
     if (!show.venue_id) showsWithoutVenue++
   }
-  return { shows: shows.length, uniqueArtists: artistAttendanceTotals(shows).uniqueArtists, uniqueVenues: venues.size, showsWithoutVenue }
+  // Shows are the caller's attended shows; artists and sets come from the one counting engine (lib/performances.ts).
+  const counts = attendanceCounts(shows.map((show) => ({
+    id: show.id, festival: show.festival, lineup: show.allEntries ?? show.lineup, selected: show.allEntries ? show.selected : undefined,
+  })))
+  return {
+    shows: shows.length, uniqueArtists: counts.uniqueArtists, uniqueVenues: venues.size, showsWithoutVenue,
+    sets: counts.sets, b2bSets: counts.b2bSets, specialtySets: counts.specialtySets, repeatSets: counts.repeatSets, festivalDays: counts.festivalDays,
+  }
 }
 
 /**

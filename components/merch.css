@@ -112,6 +112,11 @@
   font-size: 0.8125rem;
 }
 
+/* Count and Clear filters stay at the start; the sort select takes the trailing edge, or its own row when narrow. */
+.merch-count { flex-wrap: wrap; }
+.merch-count > span { margin-inline-end: auto; }
+.merch-sort { flex: 0 1 12.5rem; }
+
 @media (min-width: 760px) {
   .merch-toolbar {
     display: grid;

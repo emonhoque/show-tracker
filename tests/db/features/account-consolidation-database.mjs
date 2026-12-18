@@ -75,6 +75,34 @@ export async function accountConsolidationChecks(db, ok) {
   const identity = (await one(`insert into public.legacy_identities (legacy_name, user_id, claimed_at) values ('Old Dee', $1, now()) returning id`, [DUP])).id
   await db.query('insert into private.legacy_reconciliations (user_id, legacy_identity_id) values ($1, $2)', [DUP, identity])
   await db.query(`insert into auth.sessions (user_id) values ($1)`, [DUP])
+  // FT-0305: only the duplicate keeps its name out of what is shared outside the application.
+  await db.query('insert into public.member_preferences (user_id, share_attendance_names) values ($1, false) on conflict (user_id) do update set share_attendance_names = false', [DUP])
+  const shares = async (user) => (await one('select share_attendance_names s from public.member_preferences where user_id = $1', [user]))?.s
+
+  // DR-404 (MIG-068): Event Companion data on both accounts. Both planned the headliner; only the duplicate planned the
+  // opener. Both hold the built-in "transport" item (ticked only on the duplicate) and a reminder with the same words in
+  // different case (ticked only on the duplicate); each has items of its own. On a second show the two accounts together
+  // hold more than the 20 reminders a member may add.
+  const setAt = (showId, label, hours) => one(`insert into public.show_schedule_items (show_id, kind, label, starts_at)
+    select $1, 'set', $2, s.date_time + make_interval(hours => $3) from public.shows s where s.id = $1 returning id`, [showId, label, hours]).then((r) => r.id)
+  const sets = { headliner: await setAt(newerDup, 'Headliner', 2), opener: await setAt(newerDup, 'Opener', 0) }
+  await db.query('insert into public.companion_set_picks (user_id, item_id) values ($1, $3), ($2, $3), ($2, $4)', [KEPT, DUP, sets.headliner, sets.opener])
+  const remind = (user, showId, builtin, label, done) => db.query('insert into public.companion_checklist_items (user_id, show_id, builtin, label, done) values ($1, $2, $3, $4, $5)', [user, showId, builtin, label, done])
+  await remind(KEPT, newerDup, 'transport', null, false); await remind(DUP, newerDup, 'transport', null, true); await remind(DUP, newerDup, 'policies', null, false)
+  await remind(KEPT, newerDup, null, 'Earplugs', false); await remind(DUP, newerDup, null, 'earplugs', true); await remind(DUP, newerDup, null, 'Charger', false)
+  for (let n = 1; n <= 19; n += 1) await remind(KEPT, newerKept, null, `Kept reminder ${n}`, false)
+  for (let n = 1; n <= 3; n += 1) await remind(DUP, newerKept, null, `Duplicate reminder ${n}`, n === 1)
+
+  // V2.1 Task 6 (MIG-076): post-show review answers on both accounts. Both answered one show each way (confirmed beats
+  // dismissed), both dismissed another, and one show was reviewed on the duplicate only.
+  const review = (user, showId, status) => db.query('insert into public.attendance_reviews (user_id, show_id, status) values ($1, $2, $3)', [user, showId, status])
+  await review(KEPT, newerDup, 'dismissed'); await review(DUP, newerDup, 'confirmed')
+  await review(KEPT, newerKept, 'confirmed'); await review(DUP, newerKept, 'dismissed')
+  await review(KEPT, tie, 'dismissed'); await review(DUP, tie, 'dismissed')
+  await review(DUP, onlyDup, 'confirmed')
+  // V2.1 Task 7: two of these shows are in the recycling bin when the accounts are consolidated. Their rows still move (the
+  // consolidation re-creates the retired account's selections, entries and guest counts, which the bin's insert guard otherwise refuses).
+  await db.query('update public.shows set recycled_at = now() where id = any($1)', [[onlyDup, newerDup]])
 
   const preview = async (kept = KEPT, dup = DUP, photo = false, bio = false) =>
     (await one('select private.preview_consolidation($1, $2, $3, $4) r', [kept, dup, photo, bio])).r
@@ -87,7 +115,8 @@ export async function accountConsolidationChecks(db, ok) {
       (select count(*) from public.merch_items where user_id = $1)::int merch, (select count(*) from public.user_badges where user_id = $1)::int badges,
       (select count(*) from public.user_artists where user_id = $1)::int artists, (select count(*) from public.show_ticket_status where user_id = $1)::int tickets,
       (select count(*) from public.show_ticket_private where user_id = $1)::int details, (select count(*) from public.show_attendance_selections where user_id = $1)::int choices,
-      (select count(*) from public.legacy_identities where user_id = $1)::int identities`, [user])
+      (select count(*) from public.legacy_identities where user_id = $1)::int identities,
+      (select count(*) from public.companion_set_picks where user_id = $1)::int picks, (select count(*) from public.companion_checklist_items where user_id = $1)::int checklist`, [user])
   const everything = async () => JSON.stringify([await rows(KEPT), await rows(DUP), await q('select id, user_id, status, name from public.rsvps order by id'),
     await q('select id, username, bio, avatar_url from public.profiles order by id'), (await one('select count(*)::int n from private.account_consolidations')).n])
 
@@ -157,13 +186,28 @@ export async function accountConsolidationChecks(db, ok) {
 
   const auditBefore = JSON.stringify(await q('select id, actor_kind, actor_id, actor_name from private.audit_events order by id'))
   let done
+  await step('FT-0305: an opt-out from name sharing on the kept account survives a duplicate that shared', async () => {
+    await db.exec('begin')
+    try {
+      await db.query('update public.member_preferences set share_attendance_names = true where user_id = $1', [DUP])
+      await db.query('insert into public.member_preferences (user_id, share_attendance_names) values ($1, false) on conflict (user_id) do update set share_attendance_names = false', [KEPT])
+      const { digest } = await preview(KEPT, DUP, true)
+      await run({ digest })
+      return (await shares(KEPT)) === false
+    } finally {
+      await db.exec('rollback')
+    }
+  })
+
   await step('MIG-064: consolidating moves everything to the kept account and leaves the duplicate holding nothing', async () => {
     const { digest } = await preview(KEPT, DUP, true)
     done = await run({ digest })
     const kept = await rows(KEPT), dup = await rows(DUP)
     return (done.status === 'consolidated' && Object.values(dup).every((n) => n === 0) && kept.rsvps === 5 && kept.costs === 3 && kept.merch === 1
-      && kept.badges === 2 && kept.artists === 2 && kept.identities === 1) || JSON.stringify({ done, kept, dup })
+      && kept.badges === 2 && kept.artists === 2 && kept.identities === 1 && kept.picks === 2 && kept.checklist === 26) || JSON.stringify({ done, kept, dup })
   })
+
+  await step('FT-0305: an opt-out from name sharing set only on the duplicate carries to the kept account', async () => (await shares(KEPT)) === false)
 
   const answer = (showId) => one('select status, name from public.rsvps where user_id = $1 and show_id = $2', [KEPT, showId])
   await step('MIG-064: the most recently updated answer wins, the kept account on a tie; a losing historical answer stays as history', async () => {
@@ -201,6 +245,29 @@ export async function accountConsolidationChecks(db, ok) {
     return (follow.earlier && badge.earlier && pending.length === 1) || JSON.stringify({ follow, badge, pending })
   })
 
+  await step('DR-404: planned sets and checklists move to the kept account; a set or item both held stays once, ticked if either was; nothing is lost past the reminder limit', async () => {
+    const picks = (await q('select item_id from public.companion_set_picks where user_id = $1 order by item_id', [KEPT])).map((r) => r.item_id)
+    const list = await q(`select coalesce(builtin, label) what, done from public.companion_checklist_items where user_id = $1 and show_id = $2 order by 1`, [KEPT, newerDup])
+    const second = await q('select label, done from public.companion_checklist_items where user_id = $1 and show_id = $2', [KEPT, newerKept])
+    const archived = await q(`select source, reason, count(*)::int n from private.consolidation_archive where source like 'companion%' group by 1, 2 order by 1, 2`)
+    const limit = await failure(() => member(KEPT, () => q(`insert into public.companion_checklist_items (user_id, show_id, label) values ($1, $2, 'One more')`, [KEPT, newerKept])))
+    return (picks.join() === [sets.headliner, sets.opener].sort().join()
+      && list.map((r) => `${r.what}:${r.done}`).join() === 'Charger:false,Earplugs:true,policies:false,transport:true'
+      && second.length === 22 && second.filter((r) => r.done).length === 1 && limit?.code === '22023'
+      && archived.map((r) => `${r.source}/${r.reason}:${r.n}`).join() === 'companion_checklist_items/moved:5,companion_checklist_items/superseded:2,companion_set_picks/moved:1,companion_set_picks/superseded:1')
+      || JSON.stringify({ picks, sets, list, second: second.length, limit: limit?.code, archived })
+  })
+
+  await step('MIG-076: review answers follow the person: a show either account answered stays answered once, the stronger answer wins, none is lost, and no attendance, answer or statistic is touched', async () => {
+    const mine = await q('select show_id, status from public.attendance_reviews where user_id = $1 order by show_id', [KEPT])
+    const byShow = Object.fromEntries(mine.map((r) => [r.show_id, r.status]))
+    const left = (await one('select count(*)::int n from public.attendance_reviews where user_id = $1', [DUP])).n
+    const archived = await q(`select reason, count(*)::int n from private.consolidation_archive where source = 'attendance_reviews' group by 1 order by 1`)
+    const kept = await q('select count(*)::int n from public.rsvps where user_id = $1', [KEPT])
+    return (mine.length === 4 && byShow[newerDup] === 'confirmed' && byShow[newerKept] === 'confirmed' && byShow[tie] === 'dismissed' && byShow[onlyDup] === 'confirmed' && left === 0
+      && archived.map((r) => `${r.reason}:${r.n}`).join() === 'moved:2,superseded:3' && kept[0].n >= 1) || JSON.stringify({ byShow, left, archived })
+  })
+
   await step('MIG-064: the kept profile wins, the photo moves off the duplicate, and the retired username cannot be taken again', async () => {
     const kept = await one('select username, display_name, bio, avatar_url from public.profiles where id = $1', [KEPT])
     const dup = await one('select username, avatar_url from public.profiles where id = $1', [DUP])
@@ -214,7 +281,7 @@ export async function accountConsolidationChecks(db, ok) {
     const lost = await q(`select source, count(*)::int n from private.consolidation_archive where reason = 'superseded' group by source order by source`)
     const record = await one('select canonical_user_id, secondary_sha256, performed_by, ownership_basis from private.account_consolidations')
     return (record.canonical_user_id === KEPT && record.secondary_sha256 === sha(DUP) && record.performed_by === ADMIN && record.ownership_basis === 'signed_in_to_both'
-      && lost.map((r) => `${r.source}:${r.n}`).join() === 'profiles:1,rsvps:4,show_attendance_selections:2,show_ticket_private:2,show_ticket_status:3,user_artists:1,user_badges:1') || JSON.stringify({ lost, record })
+      && lost.map((r) => `${r.source}:${r.n}`).join() === 'attendance_reviews:3,companion_checklist_items:2,companion_set_picks:1,profiles:1,rsvps:4,show_attendance_selections:2,show_ticket_private:2,show_ticket_status:3,user_artists:1,user_badges:1') || JSON.stringify({ lost, record })
   })
 
   await step('MIG-064: the consolidation is its own audit event by the administrator, naming neither account; earlier events are untouched', async () => {
@@ -247,5 +314,140 @@ export async function accountConsolidationChecks(db, ok) {
     await remove(KEPT)
     const left = await one('select (select count(*) from private.account_consolidations)::int records, (select count(*) from private.consolidation_archive)::int copies')
     return (intact && left.records === 0 && left.copies === 0) || JSON.stringify({ intact, left })
+  })
+
+  // V2.1 Task 3 (FT-0315, FT-0018): guest counts and the checklist dismissal on a second pair of accounts. A guest count belongs to a
+  // Going answer and is never attendance: it follows the answer that stands, two counts are never added, and every count not
+  // kept is archived. One Going answer per show stays one Going answer: no guest account, identity or RSVP row is ever created.
+  const KEPT2 = id(4), DUP2 = id(5)
+  await register(KEPT2, 'Gus Kept')
+  await register(DUP2, 'Gail Duplicate')
+  await member(KEPT2, () => one('select public.set_my_username($1)', ['guest_kept']))
+  await member(DUP2, () => one('select public.set_my_username($1)', ['guest_dup']))
+  await db.query("update auth.users set banned_until = now() + interval '30 days' where id = $1", [DUP2])
+  const [bothDupNewer, bothKeptNewer, carry, onlyDup2, dupSaysNo, keptOnly, dupMaybe] =
+    [await show('Both going, duplicate newer', 20), await show('Both going, kept newer', 21), await show('Kept has none', 22), await show('Only duplicate', 23),
+     await show('Duplicate says no', 24), await show('Only kept', 25), await show('Duplicate maybe', 26)]
+  const going = (user, showId, status, age, guests) => rsvp(user, showId, status, age).then(() => guests
+    ? db.query('insert into public.rsvp_guests (show_id, user_id, guests) values ($1, $2, $3)', [showId, user, guests]) : null)
+  await going(KEPT2, bothDupNewer, 'going', 5, 4); await going(DUP2, bothDupNewer, 'going', 1, 2)
+  await going(KEPT2, bothKeptNewer, 'going', 1, 1); await going(DUP2, bothKeptNewer, 'going', 5, 5)
+  await going(KEPT2, carry, 'going', 1, null); await going(DUP2, carry, 'going', 5, 3)
+  await going(DUP2, onlyDup2, 'going', 2, 2)
+  await going(KEPT2, dupSaysNo, 'going', 9, 4); await going(DUP2, dupSaysNo, 'not_going', 1, null)
+  await going(KEPT2, keptOnly, 'going', 3, 1)
+  await going(KEPT2, dupMaybe, 'going', 9, 2); await going(DUP2, dupMaybe, 'maybe', 1, null)
+  const guestsOf = async (user) => Object.fromEntries((await q('select show_id, guests from public.rsvp_guests where user_id = $1', [user])).map((r) => [r.show_id, r.guests]))
+  const run2 = (over = {}) => run({ kept: KEPT2, dup: DUP2, confirm: 'keep guest_kept retire guest_dup', photo: false, ...over })
+
+  await step('FT-0018: a checklist hidden on either account stays hidden on the kept account; the kept account keeps its own time', async () => {
+    const prefs = async () => (await one('select account_checklist_dismissed_at at from public.member_preferences where user_id = $1', [KEPT2]))?.at
+    const stamp = (user, when) => db.query(
+      `insert into public.member_preferences (user_id, account_checklist_dismissed_at) values ($1, $2) on conflict (user_id) do update set account_checklist_dismissed_at = excluded.account_checklist_dismissed_at`, [user, when])
+    const outcome = []
+    for (const [kept, dup] of [[null, '2026-03-02T10:00:00Z'], ['2026-03-01T10:00:00Z', '2026-03-02T10:00:00Z'], [null, null]]) {
+      await db.exec('begin')
+      try {
+        await stamp(KEPT2, kept); await stamp(DUP2, dup)
+        await run2({ digest: (await preview(KEPT2, DUP2)).digest })
+        const got = await prefs()
+        outcome.push(got ? new Date(got).toISOString().slice(0, 10) : null)
+      } finally {
+        await db.exec('rollback')
+      }
+    }
+    return outcome.join() === '2026-03-02,2026-03-01,' || JSON.stringify(outcome)
+  })
+
+  await step('FT-0053: consolidating revokes the retired duplicate\'s calendar link and leaves the kept account\'s link as it was', async () => {
+    const digests = async () => Object.fromEntries((await q('select user_id, token_hash from private.calendar_feed_credentials where user_id in ($1, $2)', [KEPT2, DUP2])).map((r) => [r.user_id, r.token_hash]))
+    await db.exec('begin')
+    try {
+      await db.query('insert into private.calendar_feed_credentials (user_id, token_hash) values ($1, $3), ($2, $4)', [KEPT2, DUP2, 'a'.repeat(64), 'b'.repeat(64)])
+      const before = await digests()
+      await run2({ digest: (await preview(KEPT2, DUP2)).digest })
+      const after = await digests()
+      return (Object.keys(before).length === 2 && Object.keys(after).length === 1 && after[KEPT2] === 'a'.repeat(64) && after[DUP2] === undefined) || JSON.stringify({ before: Object.keys(before).length, after })
+    } finally {
+      await db.exec('rollback')
+    }
+  })
+
+  let guestRun
+  const guestRowsBefore = (await one('select count(*)::int n from public.rsvp_guests where user_id in ($1, $2)', [KEPT2, DUP2])).n
+  await step('FT-0315: consolidating keeps one count per show, following the answer that stands, and never adds two counts together', async () => {
+    guestRun = await run2({ digest: (await preview(KEPT2, DUP2)).digest })
+    const got = await guestsOf(KEPT2)
+    const expected = { [bothDupNewer]: 2, [bothKeptNewer]: 1, [carry]: 3, [onlyDup2]: 2, [keptOnly]: 1 }
+    const rsvps = (await one('select count(*)::int n from public.rsvps where user_id = $1', [KEPT2])).n
+    const left = (await one('select count(*)::int n from public.rsvp_guests where user_id = $1', [DUP2])).n
+    return (guestRun.status === 'consolidated' && JSON.stringify(got, Object.keys(got).sort()) === JSON.stringify(expected, Object.keys(expected).sort()) && rsvps === 7 && left === 0)
+      || JSON.stringify({ guestRun, got, expected, rsvps, left })
+  })
+
+  await step('FT-0315: a count survives only on a Going answer, and is never counted as attendance or added to the answers', async () => {
+    const stale = await q(`select g.show_id from public.rsvp_guests g left join public.rsvps r on r.show_id = g.show_id and r.user_id = g.user_id where r.status is distinct from 'going'`)
+    const none = await guestsOf(KEPT2)
+    const answers = (await q('select status from public.rsvps where user_id = $1 and show_id in ($2, $3)', [KEPT2, dupSaysNo, dupMaybe])).map((r) => r.status).sort()
+    const summary = await q('select count(*)::int n from public.rsvps where user_id = $1 and status = $2', [KEPT2, 'going'])
+    return (stale.length === 0 && none[dupSaysNo] === undefined && none[dupMaybe] === undefined && answers.join() === 'maybe,not_going' && summary[0].n === 5) || JSON.stringify({ stale, none, answers, summary })
+  })
+
+  await step('FT-0315: every count that is not kept is archived whole, the ones carried over are recorded, and the rows add up', async () => {
+    const archived = await q(`select reason, count(*)::int n from private.consolidation_archive where source = 'rsvp_guests' group by reason order by reason`)
+    const dropped = await q(`select row_data ->> 'guests' g from private.consolidation_archive where source = 'rsvp_guests' and reason = 'superseded' order by 1`)
+    const kept = Object.keys(await guestsOf(KEPT2)).length
+    return (archived.map((r) => `${r.reason}:${r.n}`).join() === 'moved:3,superseded:4' && dropped.map((r) => r.g).join() === '2,4,4,5'
+      && guestRun.superseded_rows.rsvp_guests === 4 && guestRowsBefore === 9 && kept + 4 === guestRowsBefore) || JSON.stringify({ archived, dropped, guestRun: guestRun.superseded_rows, guestRowsBefore, kept })
+  })
+  // V2.1 Task 8: pronouns. The kept account's own always stand; a value only the duplicate has moves across; two values are never
+  // combined. Each case is its own rolled-back consolidation of a third pair, and the duplicate's whole profile row (pronouns included)
+  // is archived either way.
+  const KEPT3 = id(6), DUP3 = id(7)
+  await register(KEPT3, 'Pat Kept')
+  await register(DUP3, 'Pia Duplicate')
+  await member(KEPT3, () => one('select public.set_my_username($1)', ['pronoun_kept']))
+  await member(DUP3, () => one('select public.set_my_username($1)', ['pronoun_dup']))
+  await db.query("update auth.users set banned_until = now() + interval '30 days' where id = $1", [DUP3])
+  const run3 = (over = {}) => run({ kept: KEPT3, dup: DUP3, confirm: 'keep pronoun_kept retire pronoun_dup', photo: false, ...over })
+  const pronounCase = async (kept, dup, over = {}) => {
+    await db.exec('begin')
+    try {
+      await db.query('update public.profiles set pronouns = $2 where id = $1', [KEPT3, kept])
+      await db.query('update public.profiles set pronouns = $2 where id = $1', [DUP3, dup])
+      if (over.bio) await db.query("update public.profiles set bio = 'Duplicate biography' where id = $1", [DUP3])
+      const result = await run3({ digest: (await preview(KEPT3, DUP3, false, Boolean(over.bio))).digest, ...over })
+      const keptNow = (await one('select pronouns from public.profiles where id = $1', [KEPT3])).pronouns
+      const archived = await q(`select row_data ->> 'pronouns' p from private.consolidation_archive where consolidation_id = $1 and source = 'profiles' and reason = 'superseded'`, [result.consolidation_id])
+      return { status: result.status, kept: keptNow, archived: archived.map((r) => r.p) }
+    } finally {
+      await db.exec('rollback')
+    }
+  }
+
+  await step('V2.1 Task 8: pronouns on neither account stay empty', async () => {
+    const r = await pronounCase(null, null)
+    return (r.status === 'consolidated' && r.kept === null && r.archived.length === 1 && r.archived[0] === null) || JSON.stringify(r)
+  })
+  await step('V2.1 Task 8: pronouns only the duplicate has move to the kept account, as typed', async () => {
+    const r = await pronounCase(null, 'She/They ✦')
+    return (r.status === 'consolidated' && r.kept === 'She/They ✦' && r.archived.join() === 'She/They ✦') || JSON.stringify(r)
+  })
+  await step('V2.1 Task 8: pronouns only the kept account has stay', async () => {
+    const r = await pronounCase('they/them/theirs', null)
+    return (r.status === 'consolidated' && r.kept === 'they/them/theirs' && r.archived.length === 1 && r.archived[0] === null) || JSON.stringify(r)
+  })
+  await step('V2.1 Task 8: matching pronouns stay as one value', async () => {
+    const r = await pronounCase('he/him', 'he/him')
+    return (r.status === 'consolidated' && r.kept === 'he/him' && r.archived.join() === 'he/him') || JSON.stringify(r)
+  })
+  await step("V2.1 Task 8: conflicting pronouns keep the kept account's own and are never combined; the duplicate's are archived", async () => {
+    const r = await pronounCase('they/them', 'she/her')
+    return (r.status === 'consolidated' && r.kept === 'they/them' && r.archived.join() === 'she/her') || JSON.stringify(r)
+  })
+  await step("V2.1 Task 8: taking over the duplicate's bio does not change pronouns, and a value only the duplicate has still moves", async () => {
+    const both = await pronounCase('they/them', 'she/her', { bio: true })
+    const only = await pronounCase(null, 'she/her', { bio: false })
+    return (both.status === 'consolidated' && both.kept === 'they/them' && only.kept === 'she/her') || JSON.stringify({ both, only })
   })
 }

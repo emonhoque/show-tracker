@@ -614,8 +614,8 @@ test('the introduction: the install step comes last only when offered; Get start
     }
     await render(createElement(StrictMode, null, createElement(Harness)))
     const dialog = () => doc.querySelector('[role="dialog"]')
-    for (let i = 0; i < 6; i++) await click('Continue')
-    assert.match(dialog().textContent, /Step 7 of 7/)
+    for (let i = 0; i < 7; i++) await click('Continue')
+    assert.match(dialog().textContent, /Step 8 of 8/)
     assert.equal(doc.getElementById(dialog().getAttribute('aria-labelledby')).textContent, 'Install Show Tracker')
     assert.match(dialog().textContent, /Home Screen/)
     assert.match(dialog().textContent, /any time from Settings → Account/)

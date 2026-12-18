@@ -95,6 +95,7 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
 
     const { data, error } = await supabase.from('show_series').delete().eq('id', id.data).select('id')
     if (error) {
+      if (error.code === '23503') return NextResponse.json({ error: 'A show in the recycling bin still belongs to this group. Restore or delete it first.' }, { status: 409 })
       console.error('Database error:', error)
       return NextResponse.json({ error: 'Could not delete the group' }, { status: 500 })
     }

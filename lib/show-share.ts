@@ -1,3 +1,4 @@
+import { displayPerformances, performanceText } from '@/lib/lineup-display'
 import { entitySegment, type EntityRef } from '@/lib/entities'
 import { formatUserTime } from '@/lib/time'
 import type { Show } from '@/lib/types'
@@ -22,8 +23,12 @@ export const legacyShowHash = (showId: string) => `show-${showId}`
 
 export const showUrl = (origin: string, show: EntityRef) => origin + showPath(show)
 
-/** The text "Copy info" puts on the clipboard. */
-export function formatShowAsText(show: Show, origin: string): string {
+/** What the shared text is built from: the show page's own fields, so the menu and the share window copy the same words. */
+export type ShowTextSource = Pick<Show, 'id' | 'title' | 'date_time' | 'time_local' | 'venue' | 'city' | 'show_artists'> &
+  Partial<Pick<Show, 'slug' | 'notes' | 'ticket_url'>>
+
+/** The text "Copy info" puts on the clipboard, from the actions menu and from the share window alike. */
+export function formatShowAsText(show: ShowTextSource, origin: string): string {
   const lines = [
     show.title,
     '',
@@ -34,20 +39,13 @@ export function formatShowAsText(show: Show, origin: string): string {
   const artists = show.show_artists ?? []
   if (artists.length > 0) {
     lines.push('')
-    const headliners = artists.filter(artist => artist.position === 'Headliner')
-    if (headliners.length > 0) {
-      lines.push('Headliner:')
-      headliners.forEach(artist => lines.push(`  • ${artist.artist}`))
-    }
-    const supportActs = artists.filter(artist => artist.position === 'Support')
-    if (supportActs.length > 0) {
-      lines.push('Support:')
-      supportActs.forEach(artist => lines.push(`  • ${artist.artist}`))
-    }
-    const localActs = artists.filter(artist => artist.position === 'Local')
-    if (localActs.length > 0) {
-      lines.push('Local Support:')
-      localActs.forEach(artist => lines.push(`  • ${artist.artist}`))
+    // A back-to-back set is one line ("Alpha b2b Beta"); a specialty set keeps its label ("Excision (Detox)").
+    const performances = displayPerformances(artists)
+    for (const [position, title] of [['Headliner', 'Headliner:'], ['Support', 'Support:'], ['Local', 'Local Support:']] as const) {
+      const group = performances.filter(performance => performance.position === position)
+      if (group.length === 0) continue
+      lines.push(title)
+      group.forEach(performance => lines.push(`  • ${performanceText(performance)}`))
     }
   }
 

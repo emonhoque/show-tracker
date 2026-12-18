@@ -36,9 +36,12 @@ const flyerFor = (show) => {
   return size ? { image: {}, width: size[0], height: size[1], palette: NEUTRAL_PALETTE } : null
 }
 
-function draw(show, formatId, flyer = flyerFor(show)) {
+// The optional names line (FT-0305): five first names and a count, as the server returns them.
+const WITH_NAMES = { names: ['Avery', 'Bea', 'Cal M.', 'Cal R.', 'Dominique'], more: 3 }
+
+function draw(show, formatId, flyer = flyerFor(show), attendees = null) {
   const surface = recorder()
-  const layout = renderArtwork(surface.pen, artworkInput(show), formatId, flyer)
+  const layout = renderArtwork(surface.pen, artworkInput(show, attendees), formatId, flyer)
   return { ...surface, band: surface.band, layout, words: surface.texts.map((item) => item.text) }
 }
 
@@ -55,7 +58,8 @@ test('the renderer input is an allow-list: no attendance, ticket, note or member
     rsvps: { going: [{ userId: null, displayName: secret }], maybe: [], not_going: [] }, expenses: [{ amount: secret }],
     series: { id: 's', name: secret, description: secret },
   })
-  assert.deepEqual(Object.keys(input).sort(), ['city', 'date', 'flyerUrl', 'headliners', 'local', 'seed', 'support', 'time', 'title', 'venue'])
+  assert.deepEqual(Object.keys(input).sort(), ['attendees', 'city', 'date', 'flyerUrl', 'headliners', 'local', 'seed', 'support', 'time', 'title', 'venue'])
+  assert.equal(input.attendees, null, 'no names unless the member added them')
   assert.doesNotMatch(JSON.stringify(input), new RegExp(secret))
   assert.deepEqual(input.support, ['Marlow Vance', 'Pallas'])
   assert.deepEqual(input.date, { weekday: 'Fri', month: 'Dec', day: '18', year: '2026' }, 'the show-local date, with its year')
@@ -82,10 +86,10 @@ test('every fixture, format and layout: no overlapping text, safe bounds, whole 
   let renders = 0
   for (const show of SHOWS) {
     for (const format of ARTWORK_FORMATS) {
-      for (const flyer of new Set([flyerFor(show), null])) {
-        const result = draw(show, format.id, flyer)
-        const input = artworkInput(show)
-        const at = `${show.id}/${format.id}/${result.layout}`
+      for (const flyer of new Set([flyerFor(show), null])) for (const attendees of [null, WITH_NAMES]) {
+        const result = draw(show, format.id, flyer, attendees)
+        const input = artworkInput(show, attendees)
+        const at = `${show.id}/${format.id}/${result.layout}${attendees ? '/names' : ''}`
         renders++
         assert.equal(result.layout, flyer ? 'print' : 'billing', at)
         assert.equal(result.images.length, flyer ? 1 : 0, `${at}: no placeholder image without a flyer`)
@@ -120,13 +124,15 @@ test('every fixture, format and layout: no overlapping text, safe bounds, whole 
         for (const name of input.headliners) assert.ok(drawn.includes(squash(name)), `${at}: headliner ${name} is missing`)
         const left = [...input.support, ...input.local].filter((name) => !drawn.includes(squash(name))).length
         const claimed = result.words.reduce((sum, text) => sum + Number(/^\+(\d+) /.exec(text)?.[1] ?? 0), 0)
-        assert.equal(claimed, left, `${at}: ${left} left out but ${claimed} announced`)
+        assert.equal(claimed - (attendees?.more ?? 0), left, `${at}: ${left} left out but ${claimed - (attendees?.more ?? 0)} announced`)
+        if (attendees) for (const name of attendees.names) assert.ok(result.words.includes(name), `${at}: the name ${name} is drawn`)
+        if (attendees) assert.ok(result.words.includes('+3 more') && result.words.some((text) => /^(Going|Went)$/.test(text)), `${at}: label and count`)
         assert.ok(result.words.some((text) => text.includes(input.date.year)), `${at}: the year is printed`)
         assert.deepEqual(result.words.filter((text) => text.endsWith('…')), [], `${at}: nothing is ellipsized`)
       }
     }
   }
-  assert.ok(renders > 60, 'the sweep ran')
+  assert.ok(renders > 120, 'the sweep ran')
 })
 
 test('headliner, support and local support stay distinct', () => {
@@ -176,6 +182,16 @@ test('a very long title is the one thing that may be shortened, and says so', ()
     const { words, texts } = draw(show, 'square', flyer)
     assert.ok(words.some((text) => squash(text).includes('KOI')))
     assert.ok(texts.every((item, i) => texts.slice(i + 1).every((other) => !overlaps(item, other))))
+  }
+})
+
+test('show image names (FT-0305): members who keep their name out are counted, never named; with nobody to count there is no line', () => {
+  for (const flyer of [undefined, null]) {
+    const all = draw(byId('typical'), 'portrait', flyer, { names: [], more: 4 })
+    assert.ok(all.words.includes('4 members') && all.words.some((text) => /^(Going|Went)$/.test(text)), all.words.join('|'))
+    assert.ok(!all.words.some((text) => /^\+\d+ more$/.test(text)))
+    assert.ok(draw(byId('typical'), 'portrait', flyer, { names: [], more: 1 }).words.includes('1 member'))
+    assert.deepEqual(draw(byId('typical'), 'portrait', flyer, { names: [], more: 0 }).log, draw(byId('typical'), 'portrait', flyer).log, 'nobody Going: the plain picture')
   }
 })
 
@@ -463,4 +479,140 @@ test('Show image (FC-048, QA-002/QA-010): a preview of the exact PNG, then Downl
   assert.match(document.body.textContent, /The image could not be created\./)
   assert.equal(button('Save image').disabled, true)
   assert.equal(saved.length, 3)
+})
+
+test('Copy info text (FT-0207): the menu and the share window copy the same words, in the same order', async () => {
+  const { formatShowAsText } = await load('lib/show-share.ts')
+  const show = { ...byId('typical'), notes: 'Doors 9 PM.', ticket_url: 'https://tix.example.test/e/1' }
+  const text = formatShowAsText(show, 'https://tracker.example.test')
+  assert.match(text, /^Night Orchard: Afterbloom Tour\n\n/)
+  assert.match(text, /\n\nNotes: Doors 9 PM\.\n\nTickets: https:\/\/tix\.example\.test\/e\/1\n\nLink: https:\/\/tracker\.example\.test\/shows\/[^\n]+$/)
+  // Without a ticket page the ticket line is simply absent; the link stays last.
+  const bare = formatShowAsText({ ...byId('typical'), ticket_url: null, notes: null }, 'https://tracker.example.test')
+  assert.doesNotMatch(bare, /Tickets:|Notes:/)
+  assert.match(bare.split('\n').at(-1), /^Link: https:\/\/tracker\.example\.test\/shows\//)
+  // Who is going or went is never part of it.
+  assert.doesNotMatch(text, /Avery|Bea|Going|Went/)
+})
+
+test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', async (t) => {
+  const { dom, window, restore } = installDom({
+    extraGlobals: { CustomEvent: null, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, navigator: null },
+  })
+  const nav = { userAgent: 'Desktop' }
+  Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true })
+  Object.defineProperty(globalThis, 'CustomEvent', { value: window.CustomEvent, configurable: true })
+  Object.defineProperty(globalThis, 'requestAnimationFrame', { value: window.requestAnimationFrame.bind(window), configurable: true })
+  Object.defineProperty(globalThis, 'cancelAnimationFrame', { value: window.cancelAnimationFrame.bind(window), configurable: true })
+  Object.defineProperty(globalThis, 'NodeFilter', { value: window.NodeFilter, configurable: true })
+  Object.defineProperty(globalThis, 'HTMLInputElement', { value: window.HTMLInputElement, configurable: true })
+  const calls = []
+  const state = { toasts: [], create: async (input, format) => { calls.push([input, format]); return { blob: new Blob([`png:${format}:${input.attendees ? 'names' : 'plain'}`]), layout: 'billing', flyerFailed: false } } }
+  globalThis.artworkTest = state
+  let objectUrls = 0
+  t.mock.method(URL, 'createObjectURL', () => `blob:preview-${++objectUrls}`)
+  t.mock.method(URL, 'revokeObjectURL')
+  const fetched = []
+  let reply = { ok: true, body: { names: ['Avery', 'Cal M.', 'Cal R.'], more: 2 } }
+  Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (url) => {
+    fetched.push(String(url))
+    return { ok: reply.ok, json: async () => reply.body }
+  } })
+  const { createRoot } = await import('react-dom/client')
+  const { ShareShowImage } = await load('components/ShareShowImage.tsx')
+  const reactRoot = createRoot(dom.window.document.getElementById('root'))
+  t.after(async () => {
+    await act(() => reactRoot.unmount())
+    delete globalThis.artworkTest
+    restore()
+  })
+  const upcoming = { ...byId('typical'), date_time: '2099-06-01T02:00:00Z' }
+  const past = { ...byId('typical'), date_time: '2001-06-01T02:00:00Z' }
+  const mount = async (show) => {
+    await act(() => reactRoot.render(null))
+    await act(() => reactRoot.render(createElement(ShareShowImage, { show })))
+  }
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)))
+  const button = (name) => [...document.querySelectorAll('[role="dialog"] button')].find((node) => node.textContent.trim() === name)
+    ?? [...document.querySelectorAll('button')].find((node) => node.getAttribute('aria-label') === name)
+  const click = async (node) => { await act(async () => { node.dispatchEvent(new window.MouseEvent('click', { bubbles: true })) }); await settle() }
+  const toggle = () => document.querySelector('[role="dialog"] [role="switch"]')
+  const note = () => document.querySelector('[role="dialog"] [role="status"]').textContent
+
+  // Upcoming: off by default, so nothing is requested and the picture carries no names.
+  await mount(upcoming)
+  await click(button('Download show image'))
+  assert.equal(toggle().getAttribute('aria-checked'), 'false')
+  assert.match(document.querySelector(`[role="dialog"] label[for="${toggle().id}"]`).textContent, /Show who is going/)
+  assert.equal(calls.at(-1)[0].attendees, null)
+  assert.deepEqual(fetched, [])
+  // On: the names come from the server, once, and the picture is drawn again with them.
+  await click(toggle())
+  assert.deepEqual(fetched, [`/api/shows/${upcoming.id}/attendee-names`])
+  assert.deepEqual(calls.at(-1)[0].attendees, { label: 'Going', names: ['Avery', 'Cal M.', 'Cal R.'], more: 2 })
+  assert.equal(toggle().getAttribute('aria-checked'), 'true')
+  assert.equal(note(), 'The image will read: Going: Avery Cal M. Cal R. +2 more')
+  // Off and on again reuse what was loaded and what was drawn.
+  const drawn = calls.length
+  await click(toggle())
+  assert.equal(calls.length, drawn, 'the plain picture is still there')
+  assert.equal(calls.at(-1)[0].attendees !== null, true)
+  await click(toggle())
+  assert.equal(fetched.length, 1, 'the names are not requested twice')
+  assert.equal(calls.length, drawn, 'the picture with names is still there')
+  await click(button('Cancel'))
+
+  // Past: the same switch says who went, and the picture says "Went".
+  await mount(past)
+  await click(button('Download show image'))
+  assert.match(document.querySelector(`[role="dialog"] label[for="${toggle().id}"]`).textContent, /Show who went/)
+  await click(toggle())
+  assert.equal(calls.at(-1)[0].attendees.label, 'Went')
+  await click(button('Cancel'))
+
+  // A failed request leaves the names off and says so.
+  reply = { ok: false, body: { error: 'x' } }
+  await mount({ ...upcoming, id: 'show-2' })
+  await click(button('Download show image'))
+  await click(toggle())
+  assert.equal(toggle().getAttribute('aria-checked'), 'false')
+  assert.match(note(), /The names could not be loaded/)
+  assert.equal(calls.at(-1)[0].attendees, null)
+  await click(button('Cancel'))
+
+  // Everyone Going keeps their name out: the picture counts them and names nobody, and the note says so.
+  reply = { ok: true, body: { names: [], more: 3 } }
+  await mount({ ...upcoming, id: 'show-4' })
+  await click(button('Download show image'))
+  await click(toggle())
+  assert.deepEqual(calls.at(-1)[0].attendees, { label: 'Going', names: [], more: 3 })
+  assert.match(note(), /Nobody marked Going shares their name, so the image shows the count only/)
+  await click(button('Cancel'))
+
+  // Nobody is Going: the switch stays on, the picture stays plain, and the note says why.
+  reply = { ok: true, body: { names: [], more: 0 } }
+  await mount({ ...upcoming, id: 'show-3' })
+  await click(button('Download show image'))
+  await click(toggle())
+  assert.equal(toggle().getAttribute('aria-checked'), 'true')
+  assert.match(note(), /No member is marked Going yet/)
+  assert.equal(calls.at(-1)[0].attendees, null)
+
+  // Copy info: the clipboard gets the show's own info text (the same function as the actions menu), without names; a refused clipboard falls back, and a refused fallback says so.
+  const { formatShowAsText } = await load('lib/show-share.ts')
+  const written = []
+  nav.clipboard = { writeText: async (text) => { written.push(text) } }
+  await click(button('Copy info'))
+  assert.deepEqual(written, [formatShowAsText({ ...upcoming, id: 'show-3' }, globalThis.window.location.origin)])
+  assert.equal(state.toasts.at(-1).title, 'Show info copied')
+  nav.clipboard = { writeText: async () => { throw new Error('denied') } }
+  const commands = []
+  window.document.execCommand = (name) => { commands.push(name); return true }
+  await click(button('Copy info'))
+  assert.deepEqual(commands, ['copy'])
+  assert.equal(state.toasts.at(-1).title, 'Show info copied')
+  window.document.execCommand = () => false
+  await click(button('Copy info'))
+  assert.equal(state.toasts.at(-1).title, 'Could not copy')
+  assert.equal(document.querySelector('[role="dialog"] textarea'), null, 'the fallback field is removed')
 })

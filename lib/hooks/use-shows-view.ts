@@ -1,0 +1,70 @@
+'use client'
+
+// What the Shows list displays (DR-376): the loaded lists put through the search and filters, ordered, grouped into
+// series cards and counted. Pure derivation from `useShowsFilters` and `useShowLists`; it holds no state of its own.
+
+import { useMemo } from 'react'
+import { matchesAttendance, memberIdentityKey } from '@/lib/rsvp-attendance'
+import { filterBySearch, matchesMyRsvp, matchesTicketFilter } from '@/lib/show-list-filters'
+import { groupForList } from '@/lib/series'
+import type { MemberIdentity, RSVPSummary } from '@/lib/types'
+import type { ShowsFilters } from '@/lib/hooks/use-shows-filters'
+import type { ShowLists } from '@/lib/hooks/use-show-lists'
+
+const emptyRsvps: RSVPSummary = { going: [], maybe: [], not_going: [] }
+
+export function useShowsView(filters: ShowsFilters, lists: ShowLists, grouped: boolean) {
+  const { upcomingShows, pastShows, pastSeriesExtras, pastSeriesTruncated, rsvpsData, pastShowsPagination } = lists
+  const { selectedStatusFilters, selectedPeopleFilters, ticketFilter, myRsvpFilter, activeTab } = filters
+
+  const availableAttendees = useMemo(() => {
+    const attendees = new Map<string, MemberIdentity>()
+    for (const show of upcomingShows) {
+      for (const group of Object.values(rsvpsData[show.id] ?? emptyRsvps)) {
+        for (const member of group) attendees.set(memberIdentityKey(member), member)
+      }
+    }
+    return Array.from(attendees.values()).sort((a, b) => a.displayName.localeCompare(b.displayName))
+  }, [upcomingShows, rsvpsData])
+
+  // The group RSVP chips and the member's own ticket filter belong to the Upcoming list only (DEC-601).
+  const filteredUpcomingShows = useMemo(() => upcomingShows.filter(show =>
+    matchesAttendance(rsvpsData[show.id] ?? emptyRsvps, selectedStatusFilters, selectedPeopleFilters) &&
+    matchesTicketFilter(show, ticketFilter),
+  ), [upcomingShows, rsvpsData, selectedStatusFilters, selectedPeopleFilters, ticketFilter])
+
+  const viewingPast = activeTab === 'past'
+  const searchQuery = viewingPast ? filters.pastSearchQuery : filters.upcomingSearchQuery
+  const sort = viewingPast ? filters.pastSort : filters.upcomingSort
+  // Past dates that complete a series card come with the grouped view only; they never enter the ungrouped list.
+  const groupingActive = grouped && !(viewingPast && pastSeriesTruncated)
+  const pageIds = new Set(pastShows.map(show => show.id))
+  const pastSource = groupingActive
+    ? [...pastShows, ...pastSeriesExtras.filter(show => !pageIds.has(show.id))]
+    : pastShows
+  const shows = viewingPast ? pastSource : filteredUpcomingShows
+  const displayShows = filterBySearch(shows, searchQuery).filter(show => matchesMyRsvp(show, myRsvpFilter))
+  // Date order, then id (the server's own tie-break), so a series date fetched early sits where it belongs.
+  const direction = sort === 'soonest' ? 1 : -1
+  if (!viewingPast || groupingActive) {
+    displayShows.sort((a, b) => (Date.parse(a.date_time) - Date.parse(b.date_time)) * direction || a.id.localeCompare(b.id))
+  }
+  // Filters and search apply to individual shows first; only then are the matching dates grouped (DEC-130). A date
+  // that is on the list only to complete a series card is never a card of its own.
+  const items = groupForList(displayShows, groupingActive)
+    .filter(item => item.kind === 'series' || !viewingPast || pageIds.has(item.show.id))
+  const shownCount = items.reduce((total, item) => total + (item.kind === 'series' ? item.shows.length : 1), 0)
+  const moreToLoad = viewingPast && pastShowsPagination.hasNext
+  const countText = shownCount === 0
+    ? `No ${activeTab} shows match your search and filters.${moreToLoad ? ' Load more to look through older shows.' : ''}`
+    : `${shownCount} ${activeTab} show${shownCount === 1 ? '' : 's'}${moreToLoad ? ' loaded' : ''}`
+  // A festival in progress has days on both tabs; its cards then make no claim about the whole festival.
+  const otherTabSeries = new Set((viewingPast ? upcomingShows : [...pastShows, ...pastSeriesExtras]).map(show => show.series_id))
+  const hasGroupFilters = !selectedStatusFilters.has('all') || selectedPeopleFilters.size > 0
+  const filtersActive = myRsvpFilter !== 'all' || (!viewingPast && (hasGroupFilters || ticketFilter !== 'all'))
+
+  return {
+    viewingPast, searchQuery, sort, items, countText, otherTabSeries, hasGroupFilters, filtersActive,
+    availableAttendees, groupingActive, emptyRsvps,
+  }
+}

@@ -64,18 +64,18 @@ export function useShowManagement({ onChanged, onDeleted }: {
     try {
       const response = await fetch(`/api/shows/${deleting.id}`, { method: 'DELETE' })
       if (!response.ok) {
-        const errorData = await response.json()
-        showToast({ title: 'Delete failed', description: errorData.error || 'Could not delete show', type: 'error', duration: 5000 })
+        const errorData = await response.json().catch(() => ({}))
+        showToast({ title: 'Could not move the show', description: errorData.error || 'Could not delete show', type: 'error', duration: 5000 })
         return
       }
-      showToast({ title: 'Show deleted', type: 'success', duration: 4000 })
+      showToast({ title: 'Moved to the recycling bin', description: 'You can restore it from Settings → Administration → Recycling bin.', type: 'success', duration: 5000 })
       const id = deleting.id
       setDeleting(null)
       if (onDeleted) onDeleted(id)
       else onChanged()
     } catch (error) {
       console.error('Error deleting show:', error)
-      showToast({ title: 'Delete failed', description: 'Could not delete show', type: 'error', duration: 5000 })
+      showToast({ title: 'Could not move the show', description: 'Could not delete show', type: 'error', duration: 5000 })
     }
   }
 

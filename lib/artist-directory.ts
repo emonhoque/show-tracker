@@ -13,6 +13,8 @@ export interface DirectoryArtist {
   /** MAINT-20: the optional Apple Music profile, independent of Spotify. */
   apple_music_artist_id: string | null
   apple_music_url: string | null
+  /** FT-0124: the optional SoundCloud profile link. */
+  soundcloud_url: string | null
   image_url: string | null
   is_active: boolean | null
   created_at: string | null
@@ -22,7 +24,7 @@ export interface DirectoryArtist {
   release_count: number | null
 }
 
-export const DIRECTORY_FILTERS = ['linked', 'unlinked', 'apple-linked', 'apple-unlinked', 'tracking', 'not-tracking', 'no-artwork', 'conflicts'] as const
+export const DIRECTORY_FILTERS = ['linked', 'unlinked', 'apple-linked', 'apple-unlinked', 'tracking', 'not-tracking', 'no-artwork', 'conflicts', 'in-lineup', 'unused'] as const
 export type DirectoryFilter = (typeof DIRECTORY_FILTERS)[number]
 
 export const DIRECTORY_FILTER_LABELS: Record<DirectoryFilter, string> = {
@@ -34,6 +36,9 @@ export const DIRECTORY_FILTER_LABELS: Record<DirectoryFilter, string> = {
   'not-tracking': 'Tracking off',
   'no-artwork': 'No artwork',
   conflicts: 'Possible duplicates',
+  // FT-0239: the queues Data Management links to.
+  'in-lineup': 'In a lineup',
+  unused: 'Unused',
 }
 
 export const DIRECTORY_SORTS = ['name', 'shows', 'releases', 'recent'] as const
@@ -92,6 +97,9 @@ const matchesFilter = (artist: DirectoryArtist, filter: DirectoryFilter, hints: 
     case 'not-tracking': return artist.is_active !== true
     case 'no-artwork': return !artist.image_url
     case 'conflicts': return hints.has(artist.id)
+    case 'in-lineup': return (artist.show_count ?? 0) > 0
+    // The same rule as the Unused artists check: no lineup, no stored release, tracking off. An unread count is never "none".
+    case 'unused': return artist.show_count === 0 && artist.release_count === 0 && artist.is_active !== true
   }
 }
 

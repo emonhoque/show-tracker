@@ -22,7 +22,7 @@ export const DIAGNOSTIC_IDS = [
   'artist_duplicates', 'venue_duplicates', 'shows_without_venue', 'shows_without_lineup', 'shows_without_headliner',
   'unused_venues', 'empty_groups', 'unused_artists',
   'shows_without_poster', 'lineup_unlinked', 'artists_without_spotify',
-  'shows_placeholder_venue', 'legacy_unclaimed',
+  'shows_placeholder_venue', 'legacy_unclaimed', 'recycled_shows',
 ] as const
 export type DiagnosticId = (typeof DIAGNOSTIC_IDS)[number]
 
@@ -45,6 +45,7 @@ export interface DiagnosticDefinition {
 
 const ADMIN = '/profile/settings/admin'
 const showsWith = (flag: string) => `${ADMIN}/shows?flag=${flag}`
+const artistsWith = (...filters: string[]) => `${ADMIN}/artists?${filters.map((filter) => `filter=${filter}`).join('&')}`
 
 export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
   lineup_mirror_mismatch: {
@@ -53,7 +54,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Shows whose saved lineup and the copy of it kept on the show have a different number of entries.',
     why: 'Pages and exports read the copy; a mismatch can show a lineup that differs from the one recorded.',
     action: 'Open each show, edit it and save the lineup again: saving rewrites both together. If it comes back, report it.',
-    where: { label: 'Show Management', href: `${ADMIN}/shows` },
+    where: { label: 'Show Management, lineup copies out of step', href: showsWith('mirror') },
     samples: 'show',
   },
   show_time_irregular: {
@@ -70,8 +71,8 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     kind: 'review',
     what: 'Groups of artists whose names are the same once case, accents and punctuation are ignored.',
     why: 'Two records can be one act (for example one tracked by Spotify ID and one from a lineup, B-91), or two different acts that share a name.',
-    action: 'Review only. Nothing is merged here; B-91 stays open for its Phase 9 remediation. Use Possible duplicates in Artist Management to compare them.',
-    where: { label: 'Artist Management', href: `${ADMIN}/artists` },
+    action: 'Review only. Nothing is merged here; B-91 stays open for its Phase 9 remediation. Use Possible duplicates in Artist Management to compare them; if two records are one act, an administrator can merge them there by hand, after a preview.',
+    where: { label: 'Possible duplicates in Artist Management', href: artistsWith('conflicts') },
     samples: 'artist_group',
   },
   venue_duplicates: {
@@ -116,7 +117,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Venue records that no show uses.',
     why: 'Often left from an edit or a typo; harmless, but they appear in venue search.',
     action: 'Delete the ones nobody needs, or merge them into the right venue.',
-    where: { label: 'Venue Management', href: `${ADMIN}/venues` },
+    where: { label: 'Venues without shows in Venue Management', href: `${ADMIN}/venues?filter=unused` },
     samples: 'venue',
   },
   empty_groups: {
@@ -134,7 +135,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Artists with release tracking off that appear in no lineup and have no stored release.',
     why: 'They are usually left from an unlinked lineup entry or a stopped tracking.',
     action: 'Review them in Artist Management; keep any you mean to use.',
-    where: { label: 'Artist Management', href: `${ADMIN}/artists` },
+    where: { label: 'Unused artists in Artist Management', href: artistsWith('unused') },
     samples: 'artist',
   },
   shows_without_poster: {
@@ -161,7 +162,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Artists that appear in a lineup but have no Spotify profile.',
     why: 'Without one there is no Spotify link or release tracking. Many local acts have none.',
     action: 'Nothing is required. Link a profile in Artist Management when there is one.',
-    where: { label: 'Artist Management', href: `${ADMIN}/artists` },
+    where: { label: 'Artists without Spotify in Artist Management', href: artistsWith('unlinked', 'in-lineup') },
     samples: 'none',
   },
   shows_placeholder_venue: {
@@ -170,7 +171,7 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     what: 'Shows whose venue is written as TBA, TBD, Secret location or similar.',
     why: 'Placeholders are never linked to a venue record, on purpose.',
     action: 'Nothing to do until the venue is announced.',
-    where: null,
+    where: { label: 'Show Management, placeholder venues', href: showsWith('placeholder') },
     samples: 'none',
   },
   legacy_unclaimed: {
@@ -181,6 +182,16 @@ export const DIAGNOSTICS: Record<DiagnosticId, DiagnosticDefinition> = {
     action: 'Nothing to do here; members claim their history when they register.',
     where: { label: 'Registration & Members', href: `${ADMIN}/registration` },
     samples: 'none',
+  },
+  // FT-0304: the recycling bin is reported as information, with a link to it.
+  recycled_shows: {
+    title: 'Shows in the recycling bin',
+    kind: 'info',
+    what: 'Shows an administrator deleted that still wait in the recycling bin.',
+    why: 'They are hidden from every member but keep their RSVPs, attendance and other records until they are restored or deleted for good. A venue or artist they use cannot be deleted while they wait.',
+    action: 'Restore the ones removed by mistake and delete the rest permanently. Nothing is deleted automatically.',
+    where: { label: 'Recycling bin in Show Management', href: `${ADMIN}/shows?view=recycling` },
+    samples: 'show',
   },
 }
 
@@ -207,8 +218,33 @@ export function diagnosticSummary(overview: DataOverview): Record<DiagnosticClas
   return summary
 }
 
+/**
+ * FT-0239: where each total leads: the page, filtered the way the total was counted. A total with no queue behind it
+ * (attendance records) is not a link.
+ */
+export const OVERVIEW_COUNT_LINKS: Record<string, string | null> = {
+  shows: `${ADMIN}/shows`,
+  shows_recycled: `${ADMIN}/shows?view=recycling`,
+  shows_upcoming: `${ADMIN}/shows?when=upcoming`,
+  shows_past: `${ADMIN}/shows?when=past`,
+  lineup_entries: `${ADMIN}/shows`,
+  artists: `${ADMIN}/artists`,
+  artists_spotify: artistsWith('linked'),
+  artists_apple_music: artistsWith('apple-linked'),
+  artists_tracked: artistsWith('tracking'),
+  releases: `${ADMIN}/releases`,
+  releases_apple_music: `${ADMIN}/releases`,
+  venues: `${ADMIN}/venues`,
+  venue_aliases: `${ADMIN}/venues?filter=aliases`,
+  groups: `${ADMIN}/groups`,
+  member_accounts: `${ADMIN}/registration?tab=members`,
+  legacy_identities: `${ADMIN}/registration`,
+  attendance_going: null,
+  achievement_records: `${ADMIN}/badges`,
+}
+
 export const OVERVIEW_COUNT_LABELS: Array<[string, string]> = [
-  ['shows', 'Shows'], ['shows_upcoming', 'Upcoming shows'], ['shows_past', 'Past shows'], ['lineup_entries', 'Lineup entries'],
+  ['shows', 'Shows'], ['shows_recycled', 'In the recycling bin'], ['shows_upcoming', 'Upcoming shows'], ['shows_past', 'Past shows'], ['lineup_entries', 'Lineup entries'],
   ['artists', 'Artists'], ['artists_spotify', 'Artists on Spotify'], ['artists_apple_music', 'Artists on Apple Music'],
   ['artists_tracked', 'Artists tracked'], ['releases', 'Releases'], ['releases_apple_music', 'Releases on Apple Music'],
   ['venues', 'Venues'], ['venue_aliases', 'Other venue names'], ['groups', 'Groups'], ['member_accounts', 'Member accounts'],

@@ -107,9 +107,18 @@ test('UI & operational split: ReleaseManagement tabs, Integrations & Jobs contro
   assert.match(rm, /<TabsTrigger value="catalog">Catalog<\/TabsTrigger>/)
   assert.match(rm, /<TabsTrigger value="spotify">Spotify<\/TabsTrigger>/)
   assert.match(rm, /<TabsTrigger value="apple-music">Apple Music<\/TabsTrigger>/)
-  assert.match(rm, /\/api\/releases\/directory/)
-  assert.match(rm, /\/api\/releases\/apple-music/)
-  assert.doesNotMatch(rm, /method:\s*'(POST|PATCH|DELETE)'[^}]*\/api\/releases\/directory/)
+  const catalogTab = source('components/releases/ReleaseCatalogTab.tsx')
+  const spotifyTab = source('components/releases/SpotifyVisibilityTab.tsx')
+  const appleTab = source('components/releases/AppleMusicTab.tsx')
+  assert.match(rm, /<CatalogDirectory/)
+  assert.match(rm, /<SpotifyVisibilityTab/)
+  assert.match(rm, /<AppleMusicDirectory/)
+  assert.match(catalogTab, /\/api\/releases\/directory/)
+  assert.match(spotifyTab, /\/api\/releases\/directory/)
+  assert.match(appleTab, /\/api\/releases\/apple-music/)
+  for (const tab of [catalogTab, spotifyTab, appleTab]) {
+    assert.doesNotMatch(tab, /method:\s*'(POST|PATCH|DELETE)'[^}]*\/api\/releases\/directory/)
+  }
 
   const ij = source('components/admin/IntegrationsJobs.tsx')
   assert.match(ij, /method:\s*'PATCH'/)

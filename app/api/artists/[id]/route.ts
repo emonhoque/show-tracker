@@ -7,6 +7,7 @@ import { billingBreakdown, entityShowStats } from '@/lib/entity-stats'
 import { idChunks, readAll, readShowRsvps, readOverrides, rsvpsByShow } from '@/lib/statistics-read'
 import { SHOW_WITH_MEMBER_DATA, shapeShows } from '@/lib/show-read'
 import { isAttended } from '@/lib/attendance'
+import { artistSetCounts, sawArtistAtShow, type PerformanceEntry } from '@/lib/performances'
 import { withReleaseCredits } from '@/lib/release-credits'
 import { ARTIST_RELEASES_MAX, ARTIST_RELEASES_SINCE } from '@/lib/artist-releases'
 import type { Release } from '@/lib/types'
@@ -33,10 +34,18 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
 
     // The identity, its show history and its releases are independent reads, so they run together (P9-27).
     const readHistory = async () => {
-      const lineup = await readAll<{ id: string; show_id: string; slot: number; billing: string | null }>((from, to) => supabase
-        .from('show_lineup').select('id, show_id, slot, billing', { count: 'exact' }).eq('artist_id', id)
+      const lineup = await readAll<PerformanceEntry & { id: string; show_id: string; slot: number; billing: string | null }>((from, to) => supabase
+        .from('show_lineup').select('id, show_id, slot, billing, artist_id, billed_name, set_tag, b2b_group', { count: 'exact' }).eq('artist_id', id)
         .order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`)
       const showIds = [...new Set(lineup.map((row) => row.show_id))]
+      // The other entries of every back-to-back set this artist played, so a joint set is whole (V2.1 Task 6).
+      const groupedShowIds = [...new Set(lineup.filter((row) => row.b2b_group != null).map((row) => row.show_id))]
+      const grouped: Array<PerformanceEntry & { id: string; show_id: string; slot: number }> = []
+      for (const ids of idChunks(groupedShowIds)) {
+        grouped.push(...await readAll<PerformanceEntry & { id: string; show_id: string; slot: number }>((from, to) => supabase
+          .from('show_lineup').select('id, show_id, slot, billed_name, billing, artist_id, set_tag, b2b_group', { count: 'exact' })
+          .in('show_id', ids).not('b2b_group', 'is', null).order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`))
+      }
       const rows: Array<Record<string, unknown> & { id: string }> = []
       for (const ids of idChunks(showIds)) {
         const shows = await readAll<Record<string, unknown> & { id: string }>((from, to) => supabase.from('shows')
@@ -47,7 +56,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       }
       rows.sort((a, b) => Date.parse(a.date_time as string) - Date.parse(b.date_time as string) || a.id.localeCompare(b.id))
       const [rsvps, overrides] = await Promise.all([readShowRsvps(supabase, showIds), readOverrides(supabase, showIds)])
-      return { lineup, rows, rsvps, overrides }
+      return { lineup, grouped, rows, rsvps, overrides }
     }
 
     // The latest releases this identity recorded or is credited on by exact Spotify ID, so a collaboration is on every
@@ -63,7 +72,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
       return { releasesError, credited: releasesError ? [] : await withReleaseCredits(supabase, (releases ?? []) as Release[]) }
     }
 
-    const [{ data: artist, error }, { lineup, rows, rsvps, overrides }, { releasesError, credited }] = await Promise.all([
+    const [{ data: artist, error }, { lineup, grouped, rows, rsvps, overrides }, { releasesError, credited }] = await Promise.all([
       supabase.from('artists').select(ARTIST_IDENTITY_COLUMNS).eq('id', id).maybeSingle(),
       readHistory(),
       readReleases(),
@@ -76,14 +85,24 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     const byShow = rsvpsByShow(rsvps)
 
     // An attendance counts for this artist only when that member saw them; a claimed member is counted once (B-81).
-    const entryIds = new Set(lineup.map((row) => row.id))
-    const saw = (showId: string, userId: string | null) => {
-      const selected = userId ? overrides.get(showId)?.get(userId) : undefined
-      return !selected || [...selected].some((entry) => entryIds.has(entry))
-    }
+    const ownByShow = new Map<string, PerformanceEntry[]>()
+    for (const row of lineup) ownByShow.set(row.show_id, [...(ownByShow.get(row.show_id) ?? []), row])
+    const groupedByShow = new Map<string, PerformanceEntry[]>()
+    for (const row of grouped) groupedByShow.set(row.show_id, [...(groupedByShow.get(row.show_id) ?? []), row])
+    const saw = (showId: string, userId: string | null) =>
+      sawArtistAtShow(ownByShow.get(showId) ?? [], groupedByShow.get(showId) ?? [], userId ? overrides.get(showId)?.get(userId) : undefined)
     const counted = rows.map((show) => ({ ...show, rsvps: byShow.get(show.id) ?? [] }))
     const now = new Date()
     const stats = entityShowStats(counted as unknown as Parameters<typeof entityShowStats>[0], user.id, now, true, saw)
+    // The viewer's sets by this artist: the artist's own entries plus the other entries of its back-to-back sets, over the
+    // shows the viewer attended (the same counting engine as Home, profiles and Recap).
+    const mineAttended = rows.filter((show) => isAttended(show.date_time as string, (byShow.get(show.id) ?? []).find((rsvp) => rsvp.user_id === user.id)?.status ?? null, now))
+    const sets = artistSetCounts(mineAttended.map((show) => {
+      const own = ownByShow.get(show.id) ?? []
+      const ids = new Set(own.map((entry) => entry.id))
+      return { id: show.id, lineup: [...own, ...(groupedByShow.get(show.id) ?? []).filter((entry) => !ids.has(entry.id as string))], selected: overrides.get(show.id)?.get(user.id) }
+    }), `artist:${id}`)
+    stats.personal.sets = sets
     const shapedShows = await shapeShows(supabase, rows as unknown as Parameters<typeof shapeShows>[1], user.id, rsvps)
     // The viewer's own "Seen by me" flag (MAINT-15 part B): a past Going show whose Artists Seen includes this artist
     // (default: every billed artist), the same rule as the personal figures. Nobody else's selection is sent.

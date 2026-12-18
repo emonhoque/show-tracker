@@ -1,0 +1,92 @@
+'use client'
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useToast } from '@/components/ui/toast'
+import type { FeedItem } from '@/lib/notifications/feed'
+
+/*
+ * The signed-in member's unread count, kept fresh for the account menu, and the in-app toast for a notification that arrives
+ * while Show Tracker is open (FT-0227). One cheap request when the page is visible, every minute and when the tab regains focus;
+ * never while hidden. Only notifications that arrive after the page loaded are announced, so opening the app never replays old
+ * ones (the count says what is waiting). Achievements are not announced here: the unlock celebration already is. The toast
+ * is polite, never takes focus, and never stacks more than three at once.
+ */
+
+interface NotificationsContextValue {
+  unread: number
+  /** The Notification Center reports the count the server gave after a change. */
+  setUnread: (count: number) => void
+  refresh: () => void
+  /** Notifications that arrived while the page was open and have not been announced yet. */
+  announced: FeedItem[]
+  clearAnnounced: () => void
+}
+
+const NotificationsContext = createContext<NotificationsContextValue>({ unread: 0, setUnread: () => {}, refresh: () => {}, announced: [], clearAnnounced: () => {} })
+
+export const useNotifications = () => useContext(NotificationsContext)
+
+const POLL_MS = 60_000
+const MAX_TOASTS = 3
+
+export function NotificationsProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+  const [unread, setUnread] = useState(0)
+  const [announce, setAnnounce] = useState<FeedItem[]>([])
+  const seenAt = useRef(new Date().toISOString())
+  const inFlight = useRef(false)
+
+  const refresh = useCallback(async () => {
+    if (!enabled || inFlight.current || document.visibilityState === 'hidden') return
+    inFlight.current = true
+    try {
+      const since = seenAt.current
+      const response = await fetch(`/api/notifications?filter=unread&limit=10&since=${encodeURIComponent(since)}`, { cache: 'no-store' })
+      if (!response.ok) return
+      const body = await response.json() as { items: FeedItem[]; unread: number }
+      setUnread(body.unread)
+      if (body.items.length) {
+        seenAt.current = body.items.reduce((latest, item) => (item.at > latest ? item.at : latest), since)
+        setAnnounce((current) => [...current, ...body.items.filter((item) => item.category !== 'achievements')])
+      }
+    } catch {
+      // A failed check changes nothing; the next one tries again.
+    } finally {
+      inFlight.current = false
+    }
+  }, [enabled])
+
+  useEffect(() => {
+    if (!enabled) return
+    const first = window.setTimeout(() => { void refresh() }, 0)
+    const timer = window.setInterval(() => { void refresh() }, POLL_MS)
+    const wake = () => { if (document.visibilityState === 'visible') void refresh() }
+    document.addEventListener('visibilitychange', wake)
+    window.addEventListener('focus', wake)
+    return () => {
+      window.clearTimeout(first)
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', wake)
+      window.removeEventListener('focus', wake)
+    }
+  }, [enabled, refresh])
+
+  const clearAnnounced = useCallback(() => setAnnounce([]), [])
+  const value = useMemo<NotificationsContextValue>(
+    () => ({ unread: enabled ? unread : 0, setUnread, refresh: () => { void refresh() }, announced: announce, clearAnnounced }),
+    [enabled, unread, refresh, announce, clearAnnounced],
+  )
+  return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
+}
+
+/** Mounted once inside the toast provider: announces what arrived while the page was open. */
+export function NotificationToasts() {
+  const { announced, clearAnnounced } = useNotifications()
+  const { showToast } = useToast()
+  useEffect(() => {
+    if (!announced.length) return
+    for (const item of announced.slice(0, MAX_TOASTS)) showToast({ title: item.title, description: item.body ?? undefined, type: 'info', duration: 8000 })
+    if (announced.length > MAX_TOASTS) showToast({ title: `${announced.length - MAX_TOASTS} more notifications`, description: 'Open the Notification Center to read them.', type: 'info', duration: 8000 })
+    clearAnnounced()
+  }, [announced, clearAnnounced, showToast])
+  return null
+}

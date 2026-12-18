@@ -2,17 +2,19 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import Image from 'next/image'
-import { ArrowDown, ArrowUp, GripVertical, MoreHorizontal, Music, Pencil, Plus, Search, Trash2, UserPlus, UserSearch, UserX } from 'lucide-react'
+import { ArrowDown, ArrowUp, GripVertical, Layers, MoreHorizontal, Music, Pencil, Plus, Search, Trash2, UserPlus, UserSearch, UserX } from 'lucide-react'
 import { Button, IconButton } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Field } from '@/components/ui/form'
+import { NativeSelect } from '@/components/ui/select'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { useToast } from '@/components/ui/toast'
 import type { ShowArtist } from '@/lib/types'
 import { LINEUP_MAX, artistIdentityLabel, isTrustedArtworkUrl, needsSameActAnswer, type ArtistIdentity } from '@/lib/entities'
 import { matchesSearch } from '@/lib/search'
+import { partnersOf, SET_TAG_MAX, tidyGroups, withBackToBack, withSetTag } from '@/lib/lineup-display'
 import { cn } from '@/lib/utils'
 import { useArtistIdentityChoice } from '@/components/ArtistIdentityChoice'
 
@@ -48,6 +50,14 @@ const POSITIONS = [
   { value: 'Local', label: 'Local' },
 ] as const
 
+/** The set label and back-to-back group an entry keeps when it is relinked or unlinked: they belong to the set, not to the profile. */
+function setDetailsOf(entry: ShowArtist): Pick<ShowArtist, 'set_tag' | 'b2b_group'> {
+  return {
+    ...(Object.hasOwn(entry, 'set_tag') ? { set_tag: entry.set_tag ?? null } : {}),
+    ...(Object.hasOwn(entry, 'b2b_group') ? { b2b_group: entry.b2b_group ?? null } : {}),
+  }
+}
+
 function entryFromIdentity(identity: ArtistIdentity, billedName: string, position: ShowArtist['position']): ShowArtist {
   return {
     artist: billedName,
@@ -59,7 +69,11 @@ function entryFromIdentity(identity: ArtistIdentity, billedName: string, positio
   }
 }
 
-export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists }: ShowArtistsManagerProps) {
+export function ShowArtistsManager({ showArtists, onArtistsChange: onChange, savedArtists }: ShowArtistsManagerProps) {
+  // A back-to-back set left with one artist is no set (a removal, a replacement): the groups are tidied on every change.
+  const onArtistsChange = (next: ShowArtist[]) => onChange(tidyGroups(next))
+  // Rows whose set details (label, back-to-back) are open; a row that has either always shows them.
+  const [detailsOpen, setDetailsOpen] = useState<ReadonlySet<string>>(new Set())
   const { showToast } = useToast()
   const { submit: postWithChoice, dialog: choiceDialog } = useArtistIdentityChoice()
   const panelId = useId()
@@ -138,9 +152,9 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
       if (!current) return close()
       // The stored entry stays the same entry; whether it is still the same act is asked below.
       onArtistsChange(showArtists.map((entry, i) => (i === linkingIndex
-        ? { ...entryFromIdentity(identity, current.artist, current.position), ...(current.entry_id ? { entry_id: current.entry_id } : {}) }
+        ? { ...entryFromIdentity(identity, current.artist, current.position), ...(current.entry_id ? { entry_id: current.entry_id } : {}), ...setDetailsOf(current) }
         : entry)))
-      showToast({ title: 'Artist profile set', description: `"${current.artist}" now uses the profile for ${identity.artist_name}.`, type: 'success', duration: 3000 })
+      showToast({ title: 'Artist linked', description: `"${current.artist}" is now linked to ${identity.artist_name}.`, type: 'success', duration: 3000 })
     } else {
       if (showArtists.length >= LINEUP_MAX) {
         showToast({ title: 'Lineup is full', description: `A lineup can list at most ${LINEUP_MAX} artists.`, type: 'error', duration: 4000 })
@@ -148,7 +162,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
       }
       const position = showArtists.length === 0 ? 'Headliner' : 'Support'
       onArtistsChange([...showArtists, entryFromIdentity(identity, identity.artist_name, position)])
-      showToast({ title: 'Artist added', description: `"${identity.artist_name}" has been added to the lineup.`, type: 'success', duration: 3000 })
+      showToast({ title: 'Artist added', description: `"${identity.artist_name}" has been added to the lineup${linkedIds.has(identity.id) ? ' again, as a second set' : ''}.`, type: 'success', duration: 3000 })
     }
     close()
   }
@@ -204,7 +218,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
 
   const unlink = (index: number) => {
     onArtistsChange(showArtists.map((entry, i) => (i === index
-      ? { artist: entry.artist, position: entry.position, artist_id: null, spotify_id: '', spotify_url: '', ...(entry.entry_id ? { entry_id: entry.entry_id } : {}) }
+      ? { artist: entry.artist, position: entry.position, artist_id: null, spotify_id: '', spotify_url: '', ...(entry.entry_id ? { entry_id: entry.entry_id } : {}), ...setDetailsOf(entry) }
       : entry)))
   }
 
@@ -296,6 +310,10 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
   const setBilledName = (index: number, name: string) =>
     onArtistsChange(showArtists.map((entry, i) => (i === index ? { ...entry, artist: name, same_act: undefined } : entry)))
 
+  const setTag = (index: number, tag: string) => onArtistsChange(withSetTag(showArtists, index, tag))
+  const setPartner = (index: number, partner: number | null) => onArtistsChange(withBackToBack(showArtists, index, partner))
+  const toggleDetails = (key: string) => setDetailsOpen((open) => { const next = new Set(open); if (!next.delete(key)) next.add(key); return next })
+
   const setSameAct = (index: number, same: boolean) =>
     onArtistsChange(showArtists.map((entry, i) => (i === index ? { ...entry, same_act: same } : entry)))
 
@@ -323,7 +341,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
       {open && (
         <div id={panelId} className="space-y-3 rounded-card border bg-muted/50 p-3">
           <p className="text-sm font-medium">
-            {linkingName ? <>Choose the artist profile for &ldquo;{linkingName}&rdquo;</> : 'Add an artist'}
+            {linkingName ? <>Link &ldquo;{linkingName}&rdquo; to an artist</> : 'Add an artist'}
           </p>
           <div className="flex gap-2">
             <SearchField
@@ -356,6 +374,7 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
               )}
               <ul className="max-h-56 space-y-2 overflow-y-auto">
                 {identities.map((identity) => {
+                  // An artist already in the lineup can be added again: one act can play two sets on the same day (V2.1 repeat sets).
                   const already = linkedIds.has(identity.id) && linkingIndex === null
                   return (
                     <li key={identity.id} className="flex items-center justify-between gap-2 rounded border bg-background p-2">
@@ -368,9 +387,9 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
                           {identity.is_active ? ' · Tracked' : ''}
                         </p>
                       </div>
-                      <Button type="button" size="sm" onClick={() => pickIdentity(identity)} disabled={already || busy}
-                        aria-label={`${linkingIndex !== null ? 'Use' : 'Add'} ${identity.artist_name}${identity.disambiguation ? ` (${identity.disambiguation})` : ''}`}>
-                        {already ? 'Added' : linkingIndex !== null ? 'Use' : 'Add'}
+                      <Button type="button" size="sm" variant={already ? 'outline' : 'default'} onClick={() => pickIdentity(identity)} disabled={busy}
+                        aria-label={`${linkingIndex !== null ? 'Use' : already ? 'Add again' : 'Add'} ${identity.artist_name}${identity.disambiguation ? ` (${identity.disambiguation})` : ''}`}>
+                        {linkingIndex !== null ? 'Use' : already ? 'Add again' : 'Add'}
                       </Button>
                     </li>
                   )
@@ -451,6 +470,9 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
             const asks = needsSameActAnswer(before, entry)
             if (filtering && !asks && !matchesSearch([entry.artist], filter)) return null
             const naming = editing === index || !entry.artist.trim()
+            const rowKey = entry.entry_id ?? `new-${index}`
+            const partners = partnersOf(showArtists, index)
+            const showDetails = detailsOpen.has(rowKey) || Boolean(entry.set_tag) || partners.length > 0
             const dropEdge = drag && drag.to === index && drag.from !== index ? (drag.to < drag.from ? 'above' : 'below') : undefined
             return (
             <li key={entry.entry_id ?? `new-${index}`} data-drop={dropEdge}
@@ -505,14 +527,30 @@ export function ShowArtistsManager({ showArtists, onArtistsChange, savedArtists 
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" collisionPadding={8} onCloseAutoFocus={onMenuClosed}>
                   <DropdownMenuItem onSelect={() => editName(index)}><Pencil />Edit name</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => startLinking(index)}><UserSearch />{entry.artist_id ? 'Change artist profile' : 'Choose artist profile'}</DropdownMenuItem>
-                  {entry.artist_id && <DropdownMenuItem onSelect={() => unlink(index)}><UserX />Disconnect artist profile</DropdownMenuItem>}
+                  <DropdownMenuItem onSelect={() => startLinking(index)}><UserSearch />{entry.artist_id ? 'Change linked artist' : 'Link to an artist'}</DropdownMenuItem>
+                  {entry.artist_id && <DropdownMenuItem onSelect={() => unlink(index)}><UserX />Unlink artist</DropdownMenuItem>}
+                  <DropdownMenuItem onSelect={() => toggleDetails(rowKey)}><Layers />Set details</DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem disabled={filtering || index === 0} onSelect={() => moveFromMenu(index, index - 1)}><ArrowUp />Move up</DropdownMenuItem>
                   <DropdownMenuItem disabled={filtering || index === showArtists.length - 1} onSelect={() => moveFromMenu(index, index + 1)}><ArrowDown />Move down</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
               <IconButton type="button" label={`Remove ${entry.artist}`} variant="outline" onClick={() => removeArtist(index)} className="text-danger [grid-area:remove] hover:bg-danger/10"><Trash2 /></IconButton>
+              {showDetails && (
+                <div className="col-span-full grid gap-2 rounded-control border border-border p-2 sm:grid-cols-2" data-slot="set-details">
+                  <Field label="Set label" description="Optional. For example Detox or Sunrise set. The artist stays the same artist.">
+                    <Input value={entry.set_tag ?? ''} maxLength={SET_TAG_MAX}
+                      onChange={(event) => setTag(index, event.target.value)} />
+                  </Field>
+                  <Field label="Back-to-back with" description={partners.length > 1 ? `One joint set with ${partners.map((i) => showArtists[i].artist).join(', ')}.` : 'Optional. Artists who play one joint set count as one set.'}>
+                    <NativeSelect value={partners.length ? String(partners[0]) : ''}
+                      onChange={(event) => setPartner(index, event.target.value === '' ? null : Number(event.target.value))}>
+                      <option value="">Plays alone</option>
+                      {showArtists.map((other, i) => (i === index ? null : <option key={other.entry_id ?? `new-${i}`} value={String(i)}>{other.artist || `Artist ${i + 1}`}</option>))}
+                    </NativeSelect>
+                  </Field>
+                </div>
+              )}
               {asks && before && (
                 <div className="col-span-full space-y-1.5 rounded-control border border-warning p-2">
                   <p className="text-sm [overflow-wrap:anywhere]">Is this still the same act as &ldquo;{before.artist}&rdquo;?</p>

@@ -1,6 +1,7 @@
 // Canvas text measurement, wrapping and fitting for the show artwork. Every block reports the height it
 // occupies, from the measured ascent and descent of its own lines, so layouts can stack without overlap.
 
+import { unnamedCountLabel } from '@/lib/attendee-names'
 import { brandMarkSize, drawTallyMark } from '@/lib/brand/tally'
 
 export interface Pen {
@@ -273,6 +274,17 @@ export function fitFlow(pen: Pen, names: string[], options: FlowOptions): Flow {
     return result(at(kept, Math.max(8, size)), Math.max(8, size), names.length - strong)
   }
   return result(at([{ text: `+${names.length} ${noun}` }], min), min, names.length)
+}
+
+/**
+ * The optional line naming who is going or went (FT-0305): a label, then the names, then the count of everyone not named
+ * ("+N more", or "N members" when nobody is named). Set at one fixed size and never left out, so a layout can reserve its exact height before it fits anything else.
+ * An empty flow (no height) when there are no names.
+ */
+export function fitAttendees(pen: Pen, attendees: { label: string; names: string[]; more: number } | null, width: number, size: number): Flow {
+  const rest = attendees ? unnamedCountLabel(attendees) : null
+  const names = attendees ? [...attendees.names, ...(rest ? [rest] : [])] : []
+  return fitFlow(pen, names, { width, weight: 400, max: size, min: size, lead: attendees?.label, keepAll: true, maxHeight: Infinity })
 }
 
 /** Draws a flow and returns its bottom edge. `x` is the left edge, or the centre when centred. */

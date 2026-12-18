@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { NextRequest } from 'next/server.js'
 import '../helpers/app/load-app-typescript.mjs'
@@ -112,10 +113,12 @@ test('the administrator gate also refuses an inactive account before it looks at
 
 // Every handler that works with the secret-key client after a person's sign-in must use the active-member check. This
 // reads the sources, so a new route cannot add the old pattern unnoticed.
-const root = new URL('../../', import.meta.url).pathname
+const root = fileURLToPath(new URL('../../', import.meta.url))
 const files = (dir) => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) =>
   entry.isDirectory() ? files(join(dir, entry.name)) : entry.name === 'route.ts' ? [join(dir, entry.name)] : [])
 const ELEVATED_LIBRARY = /\b(evaluateAndUnlockBadges|saveSelection|previewSelection|reconcileHistoricalAchievements|getOwnAchievements)\(/
+// The calendar feed is the one handler with no sign-in: a bearer credential (digest-checked in the database) and the gateway kill switch gate it.
+const CREDENTIAL_GATED = new Set(['app\\api\\calendar\\feed\\route.ts', 'app/api/calendar/feed/route.ts'])
 const GATES = /\b(getActiveMember|requireAdmin|adminSession|isAuthorizedCronRequest)\(/
 
 test('every route handler that uses the secret key checks an active member, an administrator or the operator secret', () => {
@@ -127,6 +130,7 @@ test('every route handler that uses the secret key checks an active member, an a
       const name = /^export (?:async )?function (\w+)/.exec(part)?.[1]
       if (!name || !(/createSupabaseAdminClient\(/.test(part) || ELEVATED_LIBRARY.test(part))) continue
       elevated += 1
+      if (CREDENTIAL_GATED.has(file)) continue
       if (!GATES.test(part) || /\bgetAuthenticatedUser\(/.test(part)) offenders.push(`${file} ${name}`)
     }
   }

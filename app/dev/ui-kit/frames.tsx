@@ -5,12 +5,15 @@ import { ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react'
 import { PrimaryNavigation } from '@/components/AppNavigation'
 import { IntroductionSpecimen } from './IntroductionSpecimen'
 import { GlobalSearchProvider } from '@/components/GlobalSearch'
-import { PrivacyToggle, FinancialPrivacyProvider } from '@/components/FinancialPrivacy'
+import { PrivacyToggle, FinancialPrivacyProvider, useFinancialPrivacy } from '@/components/FinancialPrivacy'
+import { isPriceSort, type MerchSort } from '@/lib/merch'
 import { MerchFilters } from '@/components/MerchFilters'
 import { MusicToolbar } from '@/components/MusicToolbar'
 import { ProfileTabs } from '@/components/ProfileTabs'
 import { ShowActions } from '@/components/ShowActions'
 import { TicketEditorDialog } from '@/components/TicketEditorDialog'
+import { GuestQuestion } from '@/components/GuestQuestion'
+import { ShowGuests } from '@/components/ShowGuests'
 import { TicketQuestion } from '@/components/TicketQuestion'
 import { TicketStatusLine } from '@/components/TicketStatusLine'
 import { TicketProviderField } from '@/components/TicketProviderField'
@@ -19,6 +22,7 @@ import { ShowPoster } from '@/components/ShowPoster'
 import { formatDaysUntilShow, formatShowClock, formatUserTime } from '@/lib/time'
 import { ShowRsvp, type RsvpStatus } from '@/components/ShowRsvp'
 import { ShowsToolbar, type ShowSort } from '@/components/ShowsToolbar'
+import type { TicketFilter } from '@/lib/show-list-filters'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { ActionButton, Button } from '@/components/ui/button'
@@ -99,6 +103,7 @@ function ShowsToolbarFrame() {
   const [tab, setTab] = useState<'upcoming' | 'past'>('upcoming')
   const [query, setQuery] = useState('')
   const [rsvp, setRsvp] = useState('all')
+  const [ticket, setTicket] = useState<TicketFilter>('all')
   const [sort, setSort] = useState<ShowSort>('soonest')
   const [open, setOpen] = useState(false)
   const [compact, setCompact] = useState(false)
@@ -130,11 +135,13 @@ function ShowsToolbarFrame() {
           onSearchChange={setQuery}
           myRsvpFilter={rsvp}
           onMyRsvpFilterChange={setRsvp}
+          ticketFilter={ticket}
+          onTicketFilterChange={setTicket}
           sort={sort}
           onSortChange={setSort}
           filtersOpen={open}
           onFiltersOpenChange={setOpen}
-          filtersActive={rsvp !== 'all' || hasGroup}
+          filtersActive={rsvp !== 'all' || (tab === 'upcoming' && (ticket !== 'all' || hasGroup))}
           hasGroupFilters={hasGroup}
           isCompact={compact}
           onCompactChange={setCompact}
@@ -185,6 +192,16 @@ function ProfileNavFrame() {
 }
 
 function MerchToolbarFrame() {
+  return (
+    <FinancialPrivacyProvider>
+      <MerchToolbarFrameContent />
+    </FinancialPrivacyProvider>
+  )
+}
+
+function MerchToolbarFrameContent() {
+  const { revealed } = useFinancialPrivacy()
+  const [sort, setSort] = useState<MerchSort>('newest')
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('')
   const [artist, setArtist] = useState('')
@@ -200,39 +217,41 @@ function MerchToolbarFrame() {
     && (!showLinkedOnly || item.show))
   return (
     <main className="profile-page">
-      <FinancialPrivacyProvider>
-        <MerchFilters
-          search={search}
-          selectedCategory={category}
-          selectedArtist={artist}
-          signedOnly={signedOnly}
-          customOnly={customOnly}
-          showLinkedOnly={showLinkedOnly}
-          availableCategories={['shirt', 'vinyl']}
-          categoryCounts={{ shirt: 1, vinyl: 1 }}
-          availableArtists={syntheticMerch.map((item) => item.artist_name)}
-          hasSigned
-          hasCustom
-          hasShowLinked
-          filteredCount={filtered.length}
-          totalCount={syntheticMerch.length}
-          onSearchChange={setSearch}
-          onCategoryChange={setCategory}
-          onArtistChange={setArtist}
-          onSignedToggle={setSignedOnly}
-          onCustomToggle={setCustomOnly}
-          onShowLinkedToggle={setShowLinkedOnly}
-          onClearAll={() => {
-            setSearch('')
-            setCategory('')
-            setArtist('')
-            setSignedOnly(false)
-            setCustomOnly(false)
-            setShowLinkedOnly(false)
-          }}
-          actions={<><PrivacyToggle subject="merch prices" /><ActionButton variant="default"><Plus />Add Item</ActionButton></>}
-        />
-      </FinancialPrivacyProvider>
+      <MerchFilters
+        search={search}
+        selectedCategory={category}
+        selectedArtist={artist}
+        signedOnly={signedOnly}
+        customOnly={customOnly}
+        showLinkedOnly={showLinkedOnly}
+        availableCategories={['shirt', 'vinyl']}
+        categoryCounts={{ shirt: 1, vinyl: 1 }}
+        availableArtists={syntheticMerch.map((item) => item.artist_name)}
+        hasSigned
+        hasCustom
+        hasShowLinked
+        filteredCount={filtered.length}
+        totalCount={syntheticMerch.length}
+        sort={isPriceSort(sort) && !revealed ? 'newest' : sort}
+        hasPrices
+        pricesRevealed={revealed}
+        onSortChange={setSort}
+        onSearchChange={setSearch}
+        onCategoryChange={setCategory}
+        onArtistChange={setArtist}
+        onSignedToggle={setSignedOnly}
+        onCustomToggle={setCustomOnly}
+        onShowLinkedToggle={setShowLinkedOnly}
+        onClearAll={() => {
+          setSearch('')
+          setCategory('')
+          setArtist('')
+          setSignedOnly(false)
+          setCustomOnly(false)
+          setShowLinkedOnly(false)
+        }}
+        actions={<><PrivacyToggle subject="merch prices" /><ActionButton variant="default"><Plus />Add Item</ActionButton></>}
+      />
     </main>
   )
 }
@@ -280,8 +299,12 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
   // Local stand-ins for the saved ticket record: the real card persists these through /api/shows/[id]/ticket.
   const [ticket, setTicket] = useState<MyTicket>(noTicket)
   const [questionOpen, setQuestionOpen] = useState(false)
+  // Guest attendance (FT-0315): "Bringing any guests?" follows the ticket question; the saved count is a local stand-in too.
+  const [guestAsk, setGuestAsk] = useState(false)
+  const [guests, setGuests] = useState(0)
   const [editorOpen, setEditorOpen] = useState(false)
   const showQuestion = questionOpen && !ticket.questionResolved && status === 'going' && !isPast
+  const showGuestQuestion = guestAsk && !showQuestion && guests === 0 && status === 'going' && !isPast
   const cardShow = { ...show, myTicket: ticket }
   const collapsed = compact && !expanded
   const toggleExpanded = () => setExpanded(value => !value)
@@ -310,6 +333,8 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
             onChange={(next) => {
               setStatus(next)
               setQuestionOpen(next === 'going' && !isPast && !ticket.questionResolved)
+              setGuestAsk(next === 'going' && !isPast)
+              if (next !== 'going') setGuests(0)
               // Mirrors the server: an explicit Not Going resets the shared status and reopens the question; private details stay (DEC-126, DEC-129).
               setTicket((current) => afterRsvp({ myTicket: current }, next).myTicket)
             }}
@@ -325,9 +350,11 @@ function KitShowCard({ show, rsvps, isPast = false, compact }: {
                     setTicket((current) => ({ ...current, status: answer === 'yes' ? 'secured' : answer === 'not_yet' ? 'not_yet' : current.status, questionResolved: true }))
                   }} />
                 )}
+                {showGuestQuestion && <GuestQuestion onAnswer={() => setGuestAsk(false)} onSave={async (count) => { setGuests(count); setGuestAsk(false) }} />}
                 {!collapsed && !showQuestion && <TicketStatusLine show={cardShow} ticket={ticket} onEdit={() => setEditorOpen(true)} />}
               </div>
             )}
+            {status === 'going' && !showGuestQuestion && (guests > 0 || !collapsed) && <ShowGuests title={show.title} count={guests} onChange={async (count) => setGuests(count)} />}
           </ShowRsvp>
         </div>
         {!collapsed && (
@@ -407,10 +434,10 @@ function ShowCalendarFrame() {
       const url = new URL(String(input), window.location.href)
       if (url.pathname !== '/api/shows/month') return original(input, init)
       const requested = url.searchParams.get('month') ?? month
-      const at = (dayOfMonth: string, hour: string, id: string): Show => ({
-        ...syntheticShow, id: `kit-${id}-${requested}`, title: `Sample Night ${id}`, date_time: `${requested}-${dayOfMonth}T${hour}:00:00Z`,
+      const at = (dayOfMonth: string, hour: string, id: string, myStatus: Show['myStatus'] = null): Show => ({
+        ...syntheticShow, id: `kit-${id}-${requested}`, title: `Sample Night ${id}`, date_time: `${requested}-${dayOfMonth}T${hour}:00:00Z`, myStatus,
       })
-      return Response.json({ month: requested, shows: [at('05', '23', 'A'), at('05', '23', 'B'), at('12', '23', 'C'), at('21', '01', 'D'), at('28', '23', 'E')] })
+      return Response.json({ month: requested, shows: [at('05', '23', 'A', 'going'), at('05', '23', 'B'), at('12', '23', 'C', 'maybe'), at('21', '01', 'D', 'not_going'), at('28', '23', 'E')] })
     }
     queueMicrotask(() => setReady(true))
     return () => { window.fetch = original }

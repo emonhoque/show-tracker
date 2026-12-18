@@ -19,11 +19,13 @@ export const AUDIT_RECORDS = [
   ['member_history', 'Historical records'],
   // MIG-064: an operator's consolidation of two accounts of one person. Neither account is named.
   ['account_consolidation', 'Account consolidations'],
+  // FT-0317: the one Discord server and where each kind of announcement goes. Ids, a boundary date and a time zone only.
+  ['discord_configuration', 'Discord configuration'],
 ] as const
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
 export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
-  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation'
+  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation' | 'discord_configuration'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -61,11 +63,17 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
 }, 'Not a date')
 
+export const AUDIT_EXCLUDE_MAX = 20
+
 export const auditQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
-  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation']).optional(),
+  record: z.enum(['show', 'group', 'artist', 'venue', 'secret_badge', 'badge_backfill', 'show_import', 'release', 'release_matching', 'invitation', 'member_history', 'account_consolidation', 'discord_configuration']).optional(),
   action: z.enum(['created', 'updated', 'deleted', 'import']).optional(),
   actor: z.string().uuid().optional(),
+  // FT-0242: people whose changes are left out (comma-separated account ids in the address; up to 20). Events with no person
+  // (the system, the operator, migrations) are never left out by this filter.
+  exclude_actors: z.string().max(20 * 37).transform((value) => value.split(',').filter(Boolean))
+    .pipe(z.array(z.string().uuid()).min(1).max(AUDIT_EXCLUDE_MAX)).optional(),
   from: day.optional(),
   to: day.optional(),
   entity: z.string().uuid().optional(),
@@ -76,10 +84,10 @@ export const auditQuerySchema = z.object({
 export type AuditQuery = z.infer<typeof auditQuerySchema>
 
 /** The database filter. Dates are whole days in the application's time zone; the end day is included. */
-export function auditFilter({ from, to, ...rest }: AuditQuery): Record<string, string> {
+export function auditFilter({ from, to, ...rest }: AuditQuery): Record<string, string | string[]> {
   const startOf = (value: string) => fromZonedTime(`${value}T00:00:00`, ADMIN_TIME_ZONE).toISOString()
   const nextDay = (value: string) => new Date(Date.parse(`${value}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
-  const filter: Record<string, string> = {}
+  const filter: Record<string, string | string[]> = {}
   for (const [key, value] of Object.entries(rest)) if (value) filter[key] = value
   if (from) filter.from = startOf(from)
   if (to) filter.to = startOf(nextDay(to))
@@ -94,13 +102,19 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
     title: 'Title', date_time: 'Starts', time_local: 'Listed time', venue: 'Venue', venue_id: 'Linked venue', city: 'City',
     series_id: 'Group', ticket_provider: 'Ticket provider', ticket_url: 'Ticket link', spotify_url: 'Spotify link',
     apple_music_url: 'Apple Music link', google_photos_url: 'Photo album', poster_url: 'Poster', notes: 'Notes',
+    // FT-0304: the recycling bin. A note only; the recycled columns themselves are not audited as values.
+    recycled: 'Recycling bin', purged: 'Permanent deletion',
   },
   group: { name: 'Name', type: 'Type', description: 'Description', artwork_url: 'Artwork' },
   artist: {
     artist_name: 'Name', disambiguation: 'Disambiguation', spotify_id: 'Spotify ID', spotify_url: 'Spotify link',
     // MAINT-20 (MIG-050): the Apple Music profile, an administrator-only link.
     apple_music_artist_id: 'Apple Music ID', apple_music_url: 'Apple Music link',
+    // FT-0124: the SoundCloud profile, an administrator-only link.
+    soundcloud_url: 'SoundCloud link',
     image_url: 'Image', is_active: 'Release tracking',
+    // FT-0138: the summary an artist merge records on the artist that stays.
+    merged_artist: 'Merged artist', merged_entries: 'Lineup entries moved', merged_shows: 'Shows affected', merged_releases: 'Releases moved', merge_dropped: 'Not carried over',
   },
   // MAINT-22 (MIG-052): alternative names, and the summary a merge records on the venue that stays.
   venue: { name: 'Name', city: 'City', address: 'Address', image_url: 'Image', aliases: 'Other names', merged_venue: 'Merged venue', shows_moved: 'Shows moved' },
@@ -122,16 +136,18 @@ const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, st
   invitation: { token_issued_at: 'Signup link issued', expires_at: 'Link expires' },
   member_history: { association: 'Historical records' },
   account_consolidation: { basis: 'Common ownership verified by' },
+  // Identifiers and settings only; no token or secret exists to record (FT-0317).
+  discord_configuration: { guild_id: 'Server id', channel_id: 'Channel id', role_id: 'Mention role id', announce_from: 'Announced from', time_zone: 'Time zone' },
 }
 const NOUN: Record<AuditEntityType, string> = {
   show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge',
   badge_backfill: 'badge backfill', show_import: 'bulk import', release: 'release', release_matching: 'Apple Music matching',
   invitation: 'invitation', member_history: 'historical identity',
-  account_consolidation: 'account consolidation',
+  account_consolidation: 'account consolidation', discord_configuration: 'Discord setting',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
-const LINK_FIELDS = new Set(['ticket_url', 'spotify_url', 'apple_music_url', 'google_photos_url'])
+const LINK_FIELDS = new Set(['ticket_url', 'spotify_url', 'apple_music_url', 'soundcloud_url', 'google_photos_url'])
 
 const quoted = (label: string) => `“${label}”`
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
@@ -227,6 +243,29 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
     const moved = Number((merge.changes.shows_moved as { to?: number } | undefined)?.to ?? 0)
     return { title: `Merged venue ${quoted(from)} into ${quoted(merge.entity_label)}`, detail: `${plural(moved, 'show')} moved`, kind: 'updated' }
   }
+  // FT-0304 / FT-0310: moving shows to the recycling bin, restoring them, or deleting them for good: one headline for one or many.
+  const bin = (field: string) => shows.length > 0 && shows.every((change) => field in change.changes)
+  if (bin('purged') && shows.length === event.changes.filter((change) => change.entity_type !== 'lineup').length) {
+    return { title: shows.length === 1 ? `Permanently deleted show ${quoted(shows[0].entity_label)}` : `Permanently deleted ${plural(shows.length, 'show')}`, detail: 'From the recycling bin', kind: 'deleted' }
+  }
+  if (bin('recycled') && shows.length === records.size) {
+    const restored = (shows[0].changes.recycled as { from?: unknown }).from !== undefined
+    const subject = shows.length === 1 ? `show ${quoted(shows[0].entity_label)}` : plural(shows.length, 'show')
+    return {
+      title: restored ? `Restored ${subject} from the recycling bin` : `Moved ${subject} to the recycling bin`,
+      detail: shows.length > 1 ? 'One action' : formatAuditShowDate(shows[0].entity_detail), kind: restored ? 'created' : 'deleted',
+    }
+  }
+  // FT-0138: an artist merge is one event (the kept artist's note and the removed artist): one headline.
+  const artistMerge = of('artist').find((change) => 'merged_artist' in change.changes)
+  if (artistMerge) {
+    const from = (artistMerge.changes.merged_artist as { to?: string }).to ?? 'an artist'
+    const count = (field: string) => Number((artistMerge.changes[field] as { to?: number } | undefined)?.to ?? 0)
+    return {
+      title: `Merged artist ${quoted(from)} into ${quoted(artistMerge.entity_label)}`,
+      detail: [plural(count('merged_shows'), 'show'), plural(count('merged_releases'), 'release')].join(', ') + ' moved', kind: 'updated',
+    }
+  }
   if (records.size > 1) {
     return { title: `Changed ${records.size} records`, detail: 'One action', kind: 'updated' }
   }
@@ -276,6 +315,9 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
   if (change.entity_type === 'invitation' && 'token_issued_at' in change.changes) {
     const expires = (change.changes.expires_at as { to?: string } | undefined)?.to
     return { title: `Issued a new signup link for the invitation to ${quoted(change.entity_label)}`, detail: expires ? `The previous link stopped working. Expires ${formatAdminTimestamp(expires, expires)}` : 'The previous link stopped working', kind: 'updated' }
+  }
+  if (change.entity_type === 'discord_configuration') {
+    return { title: `${change.operation === 'created' ? 'Set' : 'Changed'} the ${change.entity_label}`, detail: fieldSummary(change), kind: change.operation }
   }
   if (change.entity_type === 'release_matching') {
     const on = (change.changes.enabled as { to?: boolean } | undefined)?.to === true
@@ -351,6 +393,8 @@ function fieldValue(field: string, value: unknown): AuditValue {
   if (value === undefined || value === null) return null
   if (typeof value === 'boolean') return { text: value ? 'On' : 'Off' }
   if (Array.isArray(value)) return { text: value.length ? value.map(String).join(', ') : 'None' }
+  // FT-0138: what an artist merge did not carry over, as the profile values it dropped (identifiers, never member data).
+  if (field === 'merge_dropped' && typeof value === 'object') return { text: Object.entries(value as Record<string, unknown>).map(([key, dropped]) => `${key.replace(/_/g, ' ')}: ${String(dropped)}`).join('; ') }
   if (typeof value === 'object') return { text: refName(value) ?? 'Unknown' }
   const text = String(value)
   if (IMAGE_FIELDS.has(field) && isAuditImage(text)) return { image: text }

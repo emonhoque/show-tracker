@@ -26,6 +26,7 @@
    whatever the selected option, and the two selects line up between rows. */
 .show-select { max-width: 100%; }
 .show-select-rsvp { flex: 0 1 10.5rem; min-width: 8.5rem; }
+.show-select-ticket { flex: 0 1 13rem; min-width: 10rem; }
 .show-select-sort { flex: 0 1 12.5rem; min-width: 10rem; }
 
 .show-filter-panel { display: contents; }
@@ -514,3 +515,23 @@
   .show-row:not([data-collapsed]) .show-title { font-size: 1rem; }
   .show-title, .series-card-title { hyphens: auto; }
 }
+
+/* Guest attendance (FT-0315): one quiet line under the RSVP buttons, only for a Going member, and "+2" beside a name. */
+.show-guests { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font-size: 0.8125rem; color: var(--muted-foreground); }
+.show-guests-add { margin-inline-start: -8px; padding-inline: 8px; color: var(--muted-foreground); font-weight: 600; }
+.show-guests-label { font-weight: 600; }
+.show-guests-stepper { display: inline-flex; align-items: center; gap: 4px; }
+.show-guests-summary { min-width: 0; text-align: start; }
+.show-guests-edit { padding-inline: 8px; color: var(--muted-foreground); font-weight: 600; }
+.show-guests-count { min-width: 4.5rem; text-align: center; font-weight: 700; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.member-guests { flex: none; font-size: 0.75rem; font-weight: 700; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+/* The count and the guest total on one line: the group (a grid on narrow screens) stacks this heading, not its two parts. */
+.show-attendance-heading { display: inline-flex; flex-wrap: nowrap; align-items: baseline; gap: 8px; min-width: 0; }
+.show-attendance-guests { white-space: nowrap; font-size: 0.75rem; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+
+/* "Bringing any guests?" (FT-0315) is the ticket question's own box and buttons. Its counter is the member's stepper, the number alone (the
+   question says "guests"), in a fixed width so the row never moves; Dismiss shares the line when it fits and otherwise spans the row. */
+.show-guest-counter { align-items: center; }
+.show-guest-counter .show-guests-stepper { gap: 6px; }
+.show-guest-question .show-guests-count { min-width: 2.5rem; font-size: 1rem; }
+.show-guest-dismiss { flex: 1 1 auto; }

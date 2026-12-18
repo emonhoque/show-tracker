@@ -28,8 +28,15 @@ mail provider are not compared. The application is not run against it and the ho
 
 **Safety.** The project id is `st-local-reg-test` and the ports are 54420 to 54429, so an existing local Supabase project
 is not touched. Everything is created under the git-ignored `.local/auth-stack/` (a copy of `config.toml` here and of the
-migrations). All addresses are `example.test`, passwords are generated per run, and API keys are read from
-`supabase status` at run time and never printed or stored. The script refuses any address except `127.0.0.1:54421` and
+migrations).
+
+**Several runs at once (slots).** `ST_AUTH_SLOT=<n>` (a whole number, 0 to 99; default 0) makes a run use a complete,
+separate stack: project id `st-local-reg-test-<n>` (so its own containers, network and volume), ports `54420 + 10n` to
+`54429 + 10n`, folder `.local/auth-stack-<n>` and its own results file. The run's `config.toml` is this file with the project id and the
+seven ports rewritten (it fails if it cannot). A run starts and removes only its own slot, so two runs in different slots do not
+share or clean up anything of each other's. Choose distinct slots yourself (PowerShell: `$env:ST_AUTH_SLOT = 1; npm run test:auth`; Bash:
+`ST_AUTH_SLOT=1 npm run test:auth`); two runs in the same slot still collide, by design. CI uses slot 0. All addresses are `example.test`, passwords are generated per run, and API keys are read from
+`supabase status` at run time and never printed or stored. The script refuses any address except its own slot's API address (`127.0.0.1:54421` in slot 0) and
 never reads `.env.local`.
 
 It is not part of `npm test`, because it needs Docker. Results are written to `.local/auth-stack/lr-results.json`.

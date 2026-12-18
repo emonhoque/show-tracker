@@ -195,10 +195,11 @@ test('a failed profile request is an error with a retry on every page that needs
 test('Registration & Members streams only the active tab’s server data and reports unavailable records', async () => {
   const { prerender } = await import('react-dom/static')
   const Page = (await import(new URL('app/profile/settings/admin/registration/page.tsx', root).href)).default
-  const render = async (search = {}) => {
+  const renderHtml = async (search = {}) => {
     const { prelude } = await prerender(await Page({ searchParams: Promise.resolve(search) }))
-    return (await new Response(prelude).text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+    return new Response(prelude).text()
   }
+  const render = async (search = {}) => (await renderHtml(search)).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
   const quiet = console.error
   console.error = () => {}
   try {
@@ -214,7 +215,7 @@ test('Registration & Members streams only the active tab’s server data and rep
     globalThis.routeStatesRpc = () => ({ data: { mode: 'sideways' }, error: null })
     assert.match(await render(), /Registration settings are unavailable/)
 
-    const member = { id: '30000000-0000-4000-8000-000000000001', username: 'fixture', is_self: false, display_name: 'Fixture Account', joined_at: '2026-12-04T00:00:00Z', last_sign_in_at: '2026-12-05T00:00:00Z', email_verified: true, is_admin: true, providers: ['google'] }
+    const member = { id: '30000000-0000-4000-8000-000000000001', username: 'fixture', is_self: false, display_name: 'Fixture Account', avatar_url: 'https://lh3.googleusercontent.com/a/fixture-photo', joined_at: '2026-12-04T00:00:00Z', last_sign_in_at: '2026-12-05T00:00:00Z', email_verified: true, is_admin: true, providers: ['google'] }
     const calls = []
     globalThis.routeStatesRpc = (name, args) => {
       calls.push([name, args?.p_offset])
@@ -231,6 +232,8 @@ test('Registration & Members streams only the active tab’s server data and rep
     const directory = await render({ page: '2' })
     assert.match(directory, /Member Joined Last sign-in Sign-in methods Email/, 'one column header row')
     assert.match(directory, /Fixture Account Role Administrator Joined .*Last sign-in .*Sign-in methods Google Email Verified/)
+    calls.length = 0
+    assert.match(await renderHtml({ tab: 'members', page: '2' }), /<img[^>]+src="https:\/\/lh3\.googleusercontent\.com\/a\/fixture-photo"/, 'FT-0031: the member photo shows beside the name')
     assert.deepEqual(calls, [['list_registration_members', 25]])
     calls.length = 0
     const invitationsTab = await render({ tab: 'invitations' })

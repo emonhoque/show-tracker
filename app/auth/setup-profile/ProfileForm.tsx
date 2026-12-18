@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Alert } from '@/components/ui/alert'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { PronounsField } from '@/components/PronounsField'
 import { UsernameField } from '@/components/UsernameField'
+import { pronounsProblem } from '@/lib/member-profile'
 import { saveProfile } from './actions'
 
 export function ProfileForm({ displayName, avatarUrl, username: currentUsername, googleAvatarUrl, next }: {
@@ -25,6 +27,7 @@ export function ProfileForm({ displayName, avatarUrl, username: currentUsername,
   const [avatarPending, setAvatarPending] = useState(false)
   const [username, setUsername] = useState('')
   const [usernameStatus, setUsernameStatus] = useState<string | null>(null)
+  const [pronouns, setPronouns] = useState('')
   const needsUsername = !currentUsername
   const usernameBlocked = needsUsername && (!username.trim() || ['taken', 'reserved', 'invalid', 'checking'].includes(usernameStatus ?? ''))
 
@@ -46,9 +49,11 @@ export function ProfileForm({ displayName, avatarUrl, username: currentUsername,
       {needsUsername && (
         <UsernameField name="username" value={username} onChange={setUsername} onAvailability={setUsernameStatus} disabled={pending} />
       )}
+      {/* Optional (V2.1 Task 8): a blank value never blocks setup. */}
+      <PronounsField name="pronouns" value={pronouns} onChange={setPronouns} disabled={pending} />
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="flex justify-end pt-1">
-        <Button type="submit" className="w-full sm:w-auto sm:min-w-56" loading={pending} disabled={avatarPending || usernameBlocked}>
+        <Button type="submit" className="w-full sm:w-auto sm:min-w-56" loading={pending} disabled={avatarPending || usernameBlocked || pronounsProblem(pronouns) !== null}>
           {pending ? 'Saving profile…' : 'Save profile and continue'}
           {!pending && <ArrowRight aria-hidden="true" />}
         </Button>

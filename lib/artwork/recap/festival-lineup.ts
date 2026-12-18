@@ -6,7 +6,7 @@ import type { ArtworkFormat } from '../formats'
 import type { LineupColors } from './colors'
 import type { ArtworkArtist, RecapArtworkInput } from './input'
 import {
-  bottomOf, brand, fit, measure, number, owner, PAD, periodLine, rect, soFar, upper, widthOf, type Report,
+  bottomOf, brand, fit, measure, number, owner, PAD, periodLine, rankLine, rect, soFar, upper, widthOf, type Report,
 } from './kit'
 
 /**
@@ -302,11 +302,14 @@ function masthead(pen: Pen, input: RecapArtworkInput, format: ArtworkFormat, way
   const year = fit(pen, allTime ? 'ALL TIME' : String(input.year), { width, weight: 900, max: type.year, min: 90, tracking: -0.035, leading: 0.82 })
   const periodText = allTime ? periodLine(input) : input.complete ? '' : soFar(input)
   const period = periodText ? fit(pen, upper(periodText), { width, weight: 700, max: 24, min: 24, tracking: 0.1 }) : null
-  const bottom = format.safeTop + who.height + 8 + year.height + (period ? period.height + 10 : 0) + 20
+  const rankText = rankLine(input)
+  const rank = rankText ? fit(pen, upper(rankText), { width, weight: 700, max: 24, min: 24, tracking: 0.1, lines: 2 }) : null
+  const bottom = format.safeTop + who.height + 8 + year.height + (period ? period.height + 10 : 0) + (rank ? rank.height + 10 : 0) + 20
   rect(pen, 0, 0, format.width, bottom, way.hi)
   let y = drawBlock(pen, who, centre, format.safeTop, way.on, 'center')
   y = drawBlock(pen, year, centre, y + 8, way.on, 'center')
-  if (period) drawBlock(pen, period, centre, y + 10, way.on, 'center')
+  if (period) y = drawBlock(pen, period, centre, y + 10, way.on, 'center')
+  if (rank) drawBlock(pen, rank, centre, y + 10, way.on, 'center')
   return bottom
 }
 

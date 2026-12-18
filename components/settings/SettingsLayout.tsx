@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { ArrowLeft, ChevronDown, ChevronRight, CircleUserRound, Lock, Palette, ShieldCheck, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Bell, CalendarDays, ChevronDown, ChevronRight, CircleUserRound, Lock, Palette, ShieldCheck, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -17,7 +17,9 @@ export const settingsSidebarQuery = '(min-width: 760px)'
 const icons: Record<(typeof settingsSections)[number]['id'], LucideIcon> = {
   account: CircleUserRound,
   appearance: Palette,
+  notifications: Bell,
   privacy: Lock,
+  calendar: CalendarDays,
   administration: ShieldCheck,
 }
 
