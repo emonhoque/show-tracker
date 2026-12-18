@@ -95,7 +95,7 @@ test('Music: loading status, the empty state, the unavailable notice and an erro
     assert.equal(url.searchParams.get('weeks'), '13')
     return json(empty)
   } }, async (view) => {
-    assert.equal(view.container.querySelector('.music-range').textContent, '90 days')
+    assert.equal(view.container.querySelector('.music-range').textContent, 'Last 90 days')
     assert.match(view.text(), /No recent releases/)
     assert.match(view.text(), /in the last 90 days/)
   })

@@ -46,7 +46,7 @@ export function ReleaseCard({
   // Shown only when the stored link, its kind and its identifier agree (the same rule the database enforces).
   const apple = appleReleaseLinkMatches(release.apple_music_url, release.apple_music_id, release.apple_music_kind) ? release.apple_music_url as string : null
   const imageSizes = layout === 'tile'
-    ? '(min-width: 760px) 240px, (max-width: 359px) 56px, 64px'
+    ? '(min-width: 1240px) 220px, (min-width: 760px) 20vw, 46vw'
     : '(min-width: 1240px) 84px, (min-width: 760px) 80px, (max-width: 359px) 56px, 64px'
 
   return (
