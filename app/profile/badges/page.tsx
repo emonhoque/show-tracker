@@ -9,6 +9,8 @@ import { AchievementMedal } from '@/components/achievements/AchievementMedal'
 import { AchievementCard } from '@/components/achievements/AchievementCard'
 import { TrackCard } from '@/components/achievements/TrackCard'
 import { EditionChips } from '@/components/achievements/EditionChips'
+import { CollectionMasthead } from '@/components/achievements/CollectionMasthead'
+import { NextUp } from '@/components/achievements/NextUp'
 import { AchievementDetail, type DetailSubject } from '@/components/achievements/AchievementDetail'
 import { awardDateLine } from '@/components/achievements/format'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -18,7 +20,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorState } from '@/components/ui/state-panel'
 import { CATEGORY_LABELS, CATEGORY_ORDER, DEFINITIONS, type AchievementCategory } from '@/lib/achievements/catalogue'
-import { artworkKeyOf, accomplishment, type Award, type CollectionTotals, type ConceptView } from '@/lib/achievements/present'
+import { artworkKeyOf, accomplishment, closestToEarning, type Award, type CollectionTotals, type ConceptView } from '@/lib/achievements/present'
 import type { EvidenceLabels } from '@/lib/achievements/evidence'
 import type { QualifyingRecords } from '@/lib/achievements/qualifying'
 import '@/components/achievements/achievements.css'
@@ -41,11 +43,7 @@ interface BadgesPayload {
 
 type StatusFilter = 'all' | 'earned' | 'locked'
 
-const STATUS_OPTIONS = [
-  { value: 'all', label: 'All' },
-  { value: 'earned', label: 'Earned' },
-  { value: 'locked', label: 'Locked' },
-] as const
+const NEXT_UP_LIMIT = 3
 
 const normalize = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase('en-US')
 
@@ -116,6 +114,29 @@ export default function BadgesPage() {
     }
   }, [data, query, category, status])
 
+  const nextUp = useMemo(() => closestToEarning(data?.concepts ?? [], NEXT_UP_LIMIT), [data])
+
+  // The tally beside each filter and each category: of everything, never of the current search.
+  const { statusOptions, categoryTotals } = useMemo(() => {
+    const concepts = data?.concepts ?? []
+    const earned = concepts.filter((concept) => concept.earned).length
+    const byCategory = new Map<AchievementCategory, { earned: number; total: number }>()
+    for (const concept of concepts) {
+      if (concept.kind !== 'standalone') continue
+      const tally = byCategory.get(concept.category) ?? { earned: 0, total: 0 }
+      byCategory.set(concept.category, { earned: tally.earned + (concept.earned ? 1 : 0), total: tally.total + 1 })
+    }
+    const count = (label: string, n: number) => <>{label} <span className="ach-count">{n}</span></>
+    return {
+      statusOptions: [
+        { value: 'all', label: count('All', concepts.length) },
+        { value: 'earned', label: count('Earned', earned) },
+        { value: 'locked', label: count('Locked', concepts.length - earned) },
+      ] as const,
+      categoryTotals: byCategory,
+    }
+  }, [data])
+
   const secretGroups = useMemo(() => {
     const byKey = new Map<string, Award[]>()
     for (const award of data?.secrets.earned ?? []) byKey.set(award.key, [...(byKey.get(award.key) ?? []), award])
@@ -158,27 +179,14 @@ export default function BadgesPage() {
 
       {data && (
         <div className="ach-layout">
-          <section className="ach-section" aria-labelledby="ach-overview-heading">
-            <h2 id="ach-overview-heading" className="sr-only">Overview</h2>
-            <dl className="ach-overview">
-              <div>
-                <dt>Achievements discovered</dt>
-                <dd>{data.totals.discovered}<small>/{data.totals.conceptTotal}</small></dd>
-              </div>
-              <div>
-                <dt>Awards earned</dt>
-                <dd>{data.totals.awards}</dd>
-              </div>
-              <div>
-                <dt>Milestone tiers</dt>
-                <dd>{data.totals.tiers}<small>/{data.totals.tierTotal}</small></dd>
-              </div>
-              <div>
-                <dt>Secrets discovered</dt>
-                <dd>{data.totals.secretsDiscovered}</dd>
-              </div>
-            </dl>
-          </section>
+          <CollectionMasthead
+            totals={data.totals}
+            latest={data.recent[0] ?? null}
+            newCount={newIds.size}
+            fallbackArtKey={data.concepts.find((concept) => concept.kind === 'track')?.artworkKey ?? null}
+          />
+
+          <NextUp items={nextUp} onOpen={(item) => setSubject({ kind: 'concept', concept: item.concept })} />
 
           {data.recent.length > 0 && (
             <section className="ach-section" aria-labelledby="ach-recent-heading">
@@ -189,6 +197,7 @@ export default function BadgesPage() {
                 {data.recent.map((award) => (
                   <li key={award.id}>
                     <button type="button" className="ach-recent-item" aria-haspopup="dialog"
+                      data-new={newIds.has(award.id) ? '' : undefined}
                       onClick={() => setSubject(subjectForAward(data, award))}>
                       {award.secret
                         ? <AchievementMedal secret="earned" secretArtwork={award.secret} size={48} loading="eager" />
@@ -213,7 +222,7 @@ export default function BadgesPage() {
             <div className="ach-filters">
               <div className="ach-filters-row">
                 <SearchField value={query} onValueChange={setQuery} label="Search achievements" placeholder="Search by achievement or tier" />
-                <SegmentedControl options={STATUS_OPTIONS} value={status} onValueChange={setStatus} label="Show" />
+                <SegmentedControl options={statusOptions} value={status} onValueChange={setStatus} label="Show" />
               </div>
               <ChipGroup label="Category" scroll>
                 <FilterChip selected={category === 'all'} onClick={() => setCategory('all')}>All</FilterChip>
@@ -237,7 +246,12 @@ export default function BadgesPage() {
 
             {groups.map((group) => (
               <div key={group.id} className="ach-group">
-                <h3>{CATEGORY_LABELS[group.id]}</h3>
+                <h3>
+                  {CATEGORY_LABELS[group.id]}
+                  {categoryTotals.get(group.id) && (
+                    <span>{categoryTotals.get(group.id)!.earned} of {categoryTotals.get(group.id)!.total} earned</span>
+                  )}
+                </h3>
                 <ul className="ach-grid">
                   {group.concepts.map((concept) => (
                     <li key={concept.id}>
@@ -276,7 +290,7 @@ export default function BadgesPage() {
                 ))}
                 {data.secrets.hidden > 0 && (
                   <li>
-                    <div className="ach-card ach-tile ach-static">
+                    <div className="ach-card ach-tile ach-static" data-state="locked">
                       <AchievementMedal secret="locked" size={96} />
                       <span className="ach-text">
                         <span className="ach-name">{data.secrets.hidden} still hidden</span>
