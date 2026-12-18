@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [Unreleased] - V2.1
+## [2.1.0] - 2026-12-18
 
 ### Added
 - **Warning about similar shows** — Adding a show now tells you when a show with the same artist, venue and day already exists, and never blocks you from saving.
