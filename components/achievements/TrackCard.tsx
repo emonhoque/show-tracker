@@ -14,7 +14,7 @@ export function TrackCard({ concept, isNew = false, onOpen }: { concept: Concept
   const tiers = concept.tiers ?? []
   const earned = tiers.filter((tier) => tier.award).length
   return (
-    <button type="button" className="ach-card" onClick={onOpen} aria-haspopup="dialog">
+    <button type="button" className="ach-card" data-state={concept.earned ? 'earned' : 'locked'} onClick={onOpen} aria-haspopup="dialog">
       <span className="ach-card-head">
         <AchievementMedal artKey={concept.artworkKey} state={concept.earned ? 'earned' : 'locked'} size={wide ? 96 : 72} />
         <span className="ach-text">

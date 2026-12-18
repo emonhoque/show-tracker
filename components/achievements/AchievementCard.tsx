@@ -14,7 +14,7 @@ export function AchievementCard({ concept, isNew = false, onOpen }: { concept: C
   const wide = useMediaQuery('(min-width: 640px)')
   const tier = concept.tiers ? [...concept.tiers].reverse().find((t) => t.award) : null
   return (
-    <button type="button" className="ach-card ach-tile" onClick={onOpen} aria-haspopup="dialog">
+    <button type="button" className="ach-card ach-tile" data-state={concept.earned ? 'earned' : 'locked'} onClick={onOpen} aria-haspopup="dialog">
       <AchievementMedal artKey={concept.artworkKey} state={concept.earned ? 'earned' : 'locked'} size={wide ? 96 : 72} />
       <span className="ach-text">
         <span className="ach-name">{concept.name}</span>

@@ -338,6 +338,41 @@ export function conceptViews(awards: readonly Award[], figures: ProgressFigures 
   }).sort((a, b) => CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category))
 }
 
+/** An achievement the member has started and has not yet earned: what to aim for next (Badges page, "Next up"). */
+export interface NextUpItem {
+  concept: ConceptView
+  /** The tier for a milestone track, the achievement itself otherwise. */
+  name: string
+  /** The track it belongs to, for a tier. */
+  trackName: string | null
+  /** The medal of that tier or achievement. */
+  artworkKey: string
+  progress: ProgressView
+}
+
+/**
+ * The achievements nearest to being earned: those with a measurable, started and unfinished progress, the most complete
+ * first (a milestone track offers its next tier). Ties keep the catalogue's category order. Never a share of the whole
+ * catalogue: each is one achievement's own measure.
+ */
+export function closestToEarning(concepts: readonly ConceptView[], limit: number): NextUpItem[] {
+  const items: NextUpItem[] = []
+  for (const concept of concepts) {
+    const progress = concept.progress
+    if (!progress || progress.threshold <= 0 || progress.current <= 0 || progress.current >= progress.threshold) continue
+    const next = concept.tiers?.find((tier) => !tier.award) ?? null
+    if (concept.kind === 'track' && !next) continue
+    items.push({
+      concept, progress,
+      name: next ? next.name : concept.name,
+      trackName: next ? concept.name : null,
+      artworkKey: next ? next.key : concept.artworkKey,
+    })
+  }
+  const ratio = (item: NextUpItem) => item.progress.current / item.progress.threshold
+  return items.sort((a, b) => ratio(b) - ratio(a)).slice(0, limit)
+}
+
 // ---- Notifications (§10) ------------------------------------------------------------------------------------------
 
 export interface NotificationItem {
