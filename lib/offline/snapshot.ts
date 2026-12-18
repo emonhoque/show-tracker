@@ -168,10 +168,13 @@ export interface OfflineListItem {
   city: string
   href: string
   poster: string | null
-  status: 'going' | 'maybe' | null
+  status: 'going' | 'maybe' | 'not_going' | null
   opensAt: string
   closesAt: string
 }
+
+/** The member's answers, strongest first: a festival shows the strongest answer across its days. */
+const ANSWERS = ['going', 'maybe', 'not_going'] as const
 
 /**
  * The saved shows and festivals in the order they happen, a festival once (never each of its days as a separate show).
@@ -182,7 +185,7 @@ export function offlineList(snapshot: OfflineSnapshot): OfflineListItem[] {
   const items: OfflineListItem[] = []
   for (const entry of snapshot.shows) {
     if (entry.show.series_id && festivalIds.has(entry.show.series_id)) continue
-    const status = entry.show.myStatus === 'going' || entry.show.myStatus === 'maybe' ? entry.show.myStatus : null
+    const status = ANSWERS.find((answer) => answer === entry.show.myStatus) ?? null
     items.push({
       kind: 'show', id: entry.show.id, title: entry.show.title, start: entry.show.date_time, end: entry.show.date_time,
       venue: entry.show.venue, city: entry.show.city, href: `/shows/${entry.show.slug || entry.show.id}/day`,
@@ -198,7 +201,7 @@ export function offlineList(snapshot: OfflineSnapshot): OfflineListItem[] {
       kind: 'festival', id: entry.festival.id, title: entry.festival.name, start: first.date_time, end: last.date_time,
       venue: first.venue, city: first.city, href: `/series/${entry.festival.slug || entry.festival.id}/festival`,
       poster: first.poster_url ?? entry.festival.artwork_url ?? null,
-      status: statuses.includes('going') ? 'going' : statuses.includes('maybe') ? 'maybe' : null,
+      status: ANSWERS.find((answer) => statuses.includes(answer)) ?? null,
       opensAt: entry.window.opensAt, closesAt: entry.window.closesAt,
     })
   }
