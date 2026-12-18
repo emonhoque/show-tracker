@@ -481,26 +481,21 @@ test('Show image (FC-048, QA-002/QA-010): a preview of the exact PNG, then Downl
   assert.equal(saved.length, 3)
 })
 
-test('Show details text (FT-0207): the title, date, venue and lineup the image shows, plus the two links it is given, and nothing about members, money or a member\'s own ticket', async () => {
-  const { showDetailsText } = await load('lib/artwork/details.ts')
-  assert.equal(showDetailsText(artworkInput(byId('typical'))),
-    'Night Orchard: Afterbloom Tour\nFri, Dec 18, 2026 · 9:00 PM\nThe Foundry Hall, Boston\nLineup: Night Orchard · Marlow Vance · Pallas\nLocal support: Low Tide Club')
-  // Names of who is going are never part of the text, even when they are on the picture.
-  const named = artworkInput(byId('typical'), { names: ['Avery', 'Bea'], more: 3 })
-  assert.equal(named.attendees.label, 'Going')
-  assert.doesNotMatch(showDetailsText(named), /Avery|Bea|more|Going|Went/)
-  // Missing parts leave no stray separators or labels.
-  const bare = showDetailsText(artworkInput({ id: 'x', title: 'Solo', date_time: 'not a date', time_local: '', venue: '', city: 'Boston', poster_url: null, show_artists: [] }))
-  assert.equal(bare, 'Solo\nBoston')
-  // The two links are added by the share window, in this order, and only when given.
-  const linked = showDetailsText(artworkInput(byId('typical')), { ticketUrl: 'https://tix.example.test/e/1', showUrl: 'https://tracker.example.test/shows/night-orchard' })
-  assert.match(linked, /\nTickets: https:\/\/tix\.example\.test\/e\/1\nShow Tracker: https:\/\/tracker\.example\.test\/shows\/night-orchard$/)
-  assert.equal(showDetailsText(artworkInput(byId('typical')), { ticketUrl: null, showUrl: 'https://tracker.example.test/shows/x' }).split('\n').at(-1), 'Show Tracker: https://tracker.example.test/shows/x')
-  const secret = 'PRIVATE-SENTINEL'
-  assert.doesNotMatch(showDetailsText(artworkInput({ ...byId('typical'), notes: secret, ticket_url: secret, myTicket: secret, expenses: [secret] })), new RegExp(secret))
+test('Copy info text (FT-0207): the menu and the share window copy the same words, in the same order', async () => {
+  const { formatShowAsText } = await load('lib/show-share.ts')
+  const show = { ...byId('typical'), notes: 'Doors 9 PM.', ticket_url: 'https://tix.example.test/e/1' }
+  const text = formatShowAsText(show, 'https://tracker.example.test')
+  assert.match(text, /^Night Orchard: Afterbloom Tour\n\n/)
+  assert.match(text, /\n\nNotes: Doors 9 PM\.\n\nTickets: https:\/\/tix\.example\.test\/e\/1\n\nLink: https:\/\/tracker\.example\.test\/shows\/[^\n]+$/)
+  // Without a ticket page the ticket line is simply absent; the link stays last.
+  const bare = formatShowAsText({ ...byId('typical'), ticket_url: null, notes: null }, 'https://tracker.example.test')
+  assert.doesNotMatch(bare, /Tickets:|Notes:/)
+  assert.match(bare.split('\n').at(-1), /^Link: https:\/\/tracker\.example\.test\/shows\//)
+  // Who is going or went is never part of it.
+  assert.doesNotMatch(text, /Avery|Bea|Going|Went/)
 })
 
-test('Show image names (FT-0305) and Copy details (FT-0207) in the share window', async (t) => {
+test('Show image names (FT-0305) and Copy info (FT-0207) in the share window', async (t) => {
   const { dom, window, restore } = installDom({
     extraGlobals: { CustomEvent: null, ResizeObserver: class { observe() {} unobserve() {} disconnect() {} }, navigator: null },
   })
@@ -603,22 +598,21 @@ test('Show image names (FT-0305) and Copy details (FT-0207) in the share window'
   assert.match(note(), /No member is marked Going yet/)
   assert.equal(calls.at(-1)[0].attendees, null)
 
-  // Copy details: the clipboard gets the text without names; a refused clipboard falls back, and a refused fallback says so.
-  const { showDetailsText } = await load('lib/artwork/details.ts')
+  // Copy info: the clipboard gets the show's own info text (the same function as the actions menu), without names; a refused clipboard falls back, and a refused fallback says so.
+  const { formatShowAsText } = await load('lib/show-share.ts')
   const written = []
   nav.clipboard = { writeText: async (text) => { written.push(text) } }
-  await click(button('Copy details'))
-  // The text ends with the ticket page (when the show has one) and the show's Show Tracker page.
-  assert.deepEqual(written, [showDetailsText(artworkInput({ ...upcoming, id: 'show-3' }), { ticketUrl: upcoming.ticket_url, showUrl: `${globalThis.window.location.origin}/shows/${upcoming.slug ?? 'show-3'}` })])
-  assert.equal(state.toasts.at(-1).title, 'Show details copied')
+  await click(button('Copy info'))
+  assert.deepEqual(written, [formatShowAsText({ ...upcoming, id: 'show-3' }, globalThis.window.location.origin)])
+  assert.equal(state.toasts.at(-1).title, 'Show info copied')
   nav.clipboard = { writeText: async () => { throw new Error('denied') } }
   const commands = []
   window.document.execCommand = (name) => { commands.push(name); return true }
-  await click(button('Copy details'))
+  await click(button('Copy info'))
   assert.deepEqual(commands, ['copy'])
-  assert.equal(state.toasts.at(-1).title, 'Show details copied')
+  assert.equal(state.toasts.at(-1).title, 'Show info copied')
   window.document.execCommand = () => false
-  await click(button('Copy details'))
+  await click(button('Copy info'))
   assert.equal(state.toasts.at(-1).title, 'Could not copy')
   assert.equal(document.querySelector('[role="dialog"] textarea'), null, 'the fallback field is removed')
 })

@@ -1,26 +1,5 @@
-// The show details a member can copy from the share window instead of the picture (FT-0207): plain text, built from the
-// same allow-listed input the image is drawn from, so it holds only what the image shows. It never includes the names of
-// who is going or went, expenses, a member's own ticket status or notes. The two links a member shares with it (the show's
-// ticket page and its Show Tracker page) are passed in by the share window; the image input never carries them.
-import type { ArtworkInput } from './input'
-
-const SEPARATOR = ' · '
-
-export interface ShowDetailsLinks { ticketUrl?: string | null; showUrl?: string | null }
-
-export function showDetailsText(input: ArtworkInput, links: ShowDetailsLinks = {}): string {
-  const when = input.date ? `${input.date.weekday}, ${input.date.month} ${input.date.day}, ${input.date.year}` : ''
-  const lines = [
-    input.title,
-    [when, input.time].filter(Boolean).join(SEPARATOR),
-    [input.venue, input.city].filter(Boolean).join(', '),
-    [...input.headliners, ...input.support].length ? `Lineup: ${[...input.headliners, ...input.support].join(SEPARATOR)}` : '',
-    input.local.length ? `Local support: ${input.local.join(SEPARATOR)}` : '',
-    links.ticketUrl ? `Tickets: ${links.ticketUrl}` : '',
-    links.showUrl ? `Show Tracker: ${links.showUrl}` : '',
-  ]
-  return lines.filter(Boolean).join('\n')
-}
+// The clipboard helper behind "Copy info" in the share window (FT-0207). The text itself is `formatShowAsText` in
+// lib/show-share.ts, the same words the show's actions menu copies, so the two never drift apart.
 
 /**
  * Puts text on the clipboard. The asynchronous clipboard needs a secure page and a permitted request; where it is missing

@@ -15,8 +15,8 @@ import { useToast } from '@/components/ui/toast'
 import { hasShowStarted } from '@/lib/attendance'
 import { unnamedCountLabel, type AttendeeNames } from '@/lib/attendee-names'
 import { createArtwork } from '@/lib/artwork/create'
-import { copyText, showDetailsText } from '@/lib/artwork/details'
-import { showUrl } from '@/lib/show-share'
+import { copyText } from '@/lib/artwork/details'
+import { formatShowAsText } from '@/lib/show-share'
 import { ARTWORK_FORMATS, DEFAULT_ARTWORK_FORMAT, type ArtworkFormatId } from '@/lib/artwork/formats'
 import { artworkFileName, artworkInput, type ArtworkSource } from '@/lib/artwork/input'
 import { canShareImageFile, download, isPhone, shareOrDownload } from '@/lib/artwork/share'
@@ -121,9 +121,10 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
   }
 
   const copyDetails = async () => {
-    const copied = await copyText(showDetailsText(input, { ticketUrl: show.ticket_url, showUrl: showUrl(window.location.origin, show) }))
+    // The same text as Copy info in the show's menu: one function writes both.
+    const copied = await copyText(formatShowAsText(show, window.location.origin))
     showToast(copied
-      ? { title: 'Show details copied', description: show.ticket_url ? 'The details, ticket link and Show Tracker link are on your clipboard.' : 'The details and Show Tracker link are on your clipboard.', type: 'success', duration: 3000 }
+      ? { title: 'Show info copied', description: 'The show info is on your clipboard.', type: 'success', duration: 3000 }
       : { title: 'Could not copy', description: 'Your browser did not allow copying. Try again, or use the image.', type: 'error', duration: 4000 })
   }
 
@@ -197,7 +198,7 @@ function ShowArtworkPreview({ show, shareable, onDone }: { show: ArtworkSource; 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
         <Button type="button" variant="outline" onClick={() => void copyDetails()}>
-          <Copy aria-hidden="true" />Copy details
+          <Copy aria-hidden="true" />Copy info
         </Button>
         <Button type="button" onClick={() => void deliver()} disabled={!current} loading={working}>
           {shareable ? <Share2 aria-hidden="true" /> : <Download aria-hidden="true" />}{primary}
