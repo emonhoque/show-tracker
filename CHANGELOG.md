@@ -48,7 +48,7 @@ All notable changes to Show Tracker will be documented in this file.
 - **Guests after the checkmark** — A saved guest count reads "Bringing guests · N guests" with an Edit button; the plus and minus open only on Edit.
 - **Presale when you add or edit a show** — Add show and Edit show have a collapsed Presale section before Poster and notes, and the show page's Presales box opens and closes (closed by default).
 - **Lineup editing** — The lineup row menu says Change linked artist, Unlink artist and Set details; the set label is plain text; the same artist can be added again for a second set; a back-to-back label shows beside its own artist.
-- **Recap Sets** — The Recap hero has a Sets figure (with festival days) and the sets line counts sets only; the Poster Wall can show every poster you kept.
+- **Recap Sets** — The Recap hero has a Sets figure (with festival days) and the sets line counts sets only; the story's top artists page reads "N sets from N artists" and the wrap-up card has a Sets figure; the Poster Wall can show every poster you kept.
 - **Account menu and attendance** — Your name in the account menu opens your community profile, and choosing your sets on a show page also settles the Home "Which sets did you see?" card for that show.
 
 ### Security
