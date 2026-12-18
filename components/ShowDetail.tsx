@@ -1,28 +1,25 @@
 'use client'
 
-// The dedicated show page (/shows/[uuid], P5-09 to P5-11). It renders the same Detailed ShowCard the Shows list
-// uses, so the artwork, date and venue, lineup, community attendance, the member's own RSVP and attendance, the
-// ticket status and actions, calendar and share actions, and show management are one implementation (DEC-130).
-// Below it come the member's own expenses, which only they can see. Journal entries arrive with Phase 7; nothing
+// The dedicated show page (/shows/[uuid], P5-09 to P5-11). ShowOverview lays it out as a page: masthead, the way into
+// Concert Day, lineup beside the member's plan. It uses the same interactions, RSVP, ticket, attendance and action
+// components as the Shows list card, so the behaviour is one implementation (DEC-130). Presales and the member's own
+// expenses, which only they can see, sit under the lineup. Journal entries arrive with Phase 7; nothing
 // stands in for them. Artist, venue and member names are not links until those pages exist (P5-13).
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Link from 'next/link'
-import { CalendarX, MicVocal, Tent } from 'lucide-react'
+import { CalendarX } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
-import { Button } from '@/components/ui/button'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
-import { ShowCard } from '@/components/ShowCard'
+import { ShowOverview } from '@/components/ShowOverview'
 import { ShowCardSkeleton } from '@/components/ShowCardSkeleton'
 import { ShowExpenses } from '@/components/ShowExpenses'
 import { ShowPresales } from '@/components/ShowPresales'
 import { useShowManagement } from '@/components/ShowManagement'
 import { hasShowStarted } from '@/lib/attendance'
-import { festivalCompanionPath, offersCompanionLink, showCompanionPath } from '@/lib/companion/navigation'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { showUpdates } from '@/lib/show-client'
@@ -98,8 +95,8 @@ export function ShowDetail({ showId }: { showId: string }) {
     const { show } = state
     content = (
       <>
-        <ShowCard
-          show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)} compact={false} headingLevel="h1"
+        <ShowOverview
+          show={show} rsvps={show.rsvps} isPast={hasShowStarted(show.date_time)}
           isAdmin={profile?.is_admin ?? false}
           onEdit={management.editShow}
           onDelete={() => management.requestDelete(show)}
@@ -111,19 +108,10 @@ export function ShowDetail({ showId }: { showId: string }) {
             showToast({ title: 'Show duplicated', description: `Created a copy of “${duplicate.title}”.`, type: 'success', duration: 4000 })
             router.push(showPath(duplicate))
           }}
-        />
-        {offersCompanionLink(show.date_time) && (
-          // Concert Day Mode (FT-0172), or Festival Mode for a festival day (FT-0174): offered until a day after the start.
-          <div className="flex">
-            <Button asChild variant="outline">
-              {show.series?.type === 'festival'
-                ? <Link href={festivalCompanionPath(show.series)}><Tent aria-hidden="true" />Open Festival Mode</Link>
-                : <Link href={showCompanionPath(show)}><MicVocal aria-hidden="true" />Open Concert Day</Link>}
-            </Button>
-          </div>
-        )}
-        {!hasShowStarted(show.date_time) && <ShowPresales showId={show.id} />}
-        <ShowExpenses showId={show.id} />
+        >
+          {!hasShowStarted(show.date_time) && <ShowPresales showId={show.id} />}
+          <ShowExpenses showId={show.id} />
+        </ShowOverview>
       </>
     )
   }
