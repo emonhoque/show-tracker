@@ -28,6 +28,8 @@ import { companionPhase, isWindowOpen } from '@/lib/companion/lifecycle'
 import { dayWord } from '@/lib/companion/status'
 import { clockOf, detailLines } from '@/lib/companion/schedule'
 import { useIsClient } from '@/lib/hooks/browser-state'
+import { useOfflineMode } from '@/lib/offline/mode'
+import { rememberOnlineShow } from '@/lib/offline/write-through'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
@@ -50,12 +52,18 @@ export function ticketLine(status: string | null | undefined, ticket: { status: 
  * is invented. Any member can add or change the times (the owner cannot be at every show; the audit log records who did);
  * administrators edit the day-of information.
  */
-export function ConcertDay({ showId }: { showId: string }) {
+export function ConcertDay({ showId, saved }: {
+  showId: string
+  /** The saved copy to show instead of reading the route (the offline page, FT-0275): read-only. */
+  saved?: ShowCompanion
+}) {
   const mounted = useIsClient()
   const router = useRouter()
   const now = useNow()
-  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<{ is_admin: boolean }>({ noCache: true })
-  const [state, setState] = useState<State>({ phase: 'loading' })
+  const offline = useOfflineMode()
+  const readOnly = Boolean(saved || offline)
+  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<{ is_admin: boolean }>({ noCache: true, enabled: !readOnly })
+  const [state, setState] = useState<State>(saved ? { phase: 'ready', data: saved } : { phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [editing, setEditing] = useState<'schedule' | 'details' | null>(null)
   const isAdmin = profile?.is_admin ?? false
@@ -79,10 +87,17 @@ export function ConcertDay({ showId }: { showId: string }) {
   }, [showId, router])
 
   useEffect(() => {
+    if (saved) return
     const request = new AbortController()
     queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
     return () => request.abort()
-  }, [load, attempt])
+  }, [load, attempt, saved])
+
+  // What this page has just read or changed online also refreshes the device's offline copy of this show (FT-0275).
+  const fresh = !saved && state.phase === 'ready' ? state.data : null
+  useEffect(() => {
+    if (fresh) rememberOnlineShow(fresh)
+  }, [fresh])
 
   const reload = () => setAttempt((count) => count + 1)
   const patch = (change: (data: ShowCompanion) => ShowCompanion) =>
@@ -125,7 +140,7 @@ export function ConcertDay({ showId }: { showId: string }) {
     const isPast = hasShowStarted(show.date_time, now)
     const ended = companionPhase(show.date_time, data.window, now) === 'ended'
     const lines = detailLines(data.details)
-    const editTimes = (
+    const editTimes = readOnly ? null : (
       <Button type="button" variant="outline" size="sm" onClick={() => setEditing('schedule')}>
         {data.schedule.length ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}{data.schedule.length ? 'Edit times' : 'Add times'}
       </Button>
@@ -137,9 +152,11 @@ export function ConcertDay({ showId }: { showId: string }) {
           when={[dayWord(show.date_time, now), ...(doors ? [`Doors ${clockOf(doors.starts_at)}`] : []), `Show ${clockOf(show.date_time)}`]}
           links={(
             <>
-              <Button asChild variant="outline" size="sm">
-                <Link href={showPath(show)}>Show details<ChevronRight aria-hidden="true" /></Link>
-              </Button>
+              {!readOnly && (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={showPath(show)}>Show details<ChevronRight aria-hidden="true" /></Link>
+                </Button>
+              )}
               {data.festival && (
                 <Button asChild variant="outline" size="sm">
                   <Link href={festivalCompanionPath(data.festival)}>
@@ -151,7 +168,7 @@ export function ConcertDay({ showId }: { showId: string }) {
           )}
           board={<CompanionBoard start={show.date_time} window={data.window} schedule={data.schedule} now={now} dayText={dayWord(show.date_time, now)} />}
           tickets={(
-            <TicketStrip show={show} isPast={isPast} ended={ended}
+            <TicketStrip show={show} isPast={isPast} ended={ended} readOnly={readOnly}
               onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)}
               onGuests={(guests) => updates.updateGuests(show.id, guests)} />
           )} />
@@ -175,7 +192,7 @@ export function ConcertDay({ showId }: { showId: string }) {
             ) : (
               <p className="flex items-start gap-2 text-sm text-muted-foreground">
                 <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                <span>No times yet. The show starts at {clockOf(show.date_time)}. If you know the set times, add them for everyone.</span>
+                <span>No times yet. The show starts at {clockOf(show.date_time)}.{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
               </p>
             )}
           </section>
@@ -183,7 +200,7 @@ export function ConcertDay({ showId }: { showId: string }) {
           {!isPast && (
             <section className="show-detail-section companion-area-checklist" aria-labelledby="companion-checklist-title">
               <h2 id="companion-checklist-title" className="mb-3 text-base font-bold">Checklist</h2>
-              <ReadinessChecklist target={{ show_id: show.id }} rows={data.checklist} headingId="companion-checklist-title"
+              <ReadinessChecklist target={{ show_id: show.id }} rows={data.checklist} headingId="companion-checklist-title" readOnly={readOnly}
                 tickets={ticketLine(show.myStatus, show.myTicket)}
                 onChanged={(update) => patch((current) => ({ ...current, checklist: update(current.checklist) }))} />
             </section>
@@ -192,7 +209,7 @@ export function ConcertDay({ showId }: { showId: string }) {
           <section className="show-detail-section companion-area-details" aria-labelledby="companion-details-title">
             <div className="show-detail-section-head">
               <h2 id="companion-details-title" className="text-base font-bold">Know before you go</h2>
-              {isAdmin && <Button type="button" variant="outline" size="sm" onClick={() => setEditing('details')}><Pencil aria-hidden="true" />Edit</Button>}
+              {isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" onClick={() => setEditing('details')}><Pencil aria-hidden="true" />Edit</Button>}
             </div>
             {lines.length > 0
               ? <ul className="companion-know">{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>
@@ -206,9 +223,9 @@ export function ConcertDay({ showId }: { showId: string }) {
           </section>
         </div>
 
-        <ScheduleEditorDialog open={editing === 'schedule'} onOpenChange={(open) => setEditing(open ? 'schedule' : null)}
-          showId={show.id} showTitle={show.title} showStart={show.date_time} lineup={data.lineup} items={data.schedule} onSaved={reload} />
-        {isAdmin && (
+        {!readOnly && <ScheduleEditorDialog open={editing === 'schedule'} onOpenChange={(open) => setEditing(open ? 'schedule' : null)}
+          showId={show.id} showTitle={show.title} showStart={show.date_time} lineup={data.lineup} items={data.schedule} onSaved={reload} />}
+        {isAdmin && !readOnly && (
           <DayOfDetailsDialog open={editing === 'details'} onOpenChange={(open) => setEditing(open ? 'details' : null)}
             showId={show.id} showTitle={show.title} details={data.details} autoTab={data.autoTab} onSaved={reload} />
         )}
@@ -220,7 +237,7 @@ export function ConcertDay({ showId }: { showId: string }) {
     <main id="main-content" tabIndex={-1} className="show-page companion-page" style={accent}>
       <DetailBackLink />
       <div className="companion-body">{content}</div>
-      <PWAFeatures onRefresh={reload} />
+      {!readOnly && <PWAFeatures onRefresh={reload} />}
     </main>
   )
 }

@@ -30,6 +30,8 @@ import { clockOf, detailLines, type LineupEntry, type ScheduleItem } from '@/lib
 import { dayWord } from '@/lib/companion/status'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
+import { useOfflineMode } from '@/lib/offline/mode'
+import { rememberOnlineFestival } from '@/lib/offline/write-through'
 import { seriesPath } from '@/lib/show-share'
 import { showDay } from '@/lib/show-calendar'
 import { showUpdates } from '@/lib/show-client'
@@ -53,17 +55,26 @@ const dayLabel = (start: string) => formatInTimeZone(start, SHOW_TIME_ZONE, 'EEE
  * Festival Mode (FT-0174, within the scope DEC-624 authorizes): one festival group, every day a show (MAINT-10), each with its
  * own published timetable by stage. Members plan the sets they want to see; plans are visible to members, may overlap (a
  * warning, never a block) and are never attendance: the day's RSVP stays the only attendance, and sets are never shows.
- * Stage-change reminders, maps, branding, offline copies and the festival importer are not part of this mode yet.
+ * The offline page (FT-0275) draws this mode from the device's saved copy, read-only. Stage-change reminders, maps, branding
+ * and the festival importer are not part of this mode yet.
  */
-export function FestivalMode({ seriesId }: { seriesId: string }) {
+export function FestivalMode({ seriesId, saved, initialDay = null }: {
+  seriesId: string
+  /** The saved copy to show instead of reading the route (the offline page, FT-0275): read-only. */
+  saved?: FestivalCompanion
+  /** The day to open on (a festival day's own address opened offline). */
+  initialDay?: string | null
+}) {
   const mounted = useIsClient()
   const router = useRouter()
   const now = useNow()
   const { showToast } = useToast()
-  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<{ is_admin: boolean }>({ noCache: true })
-  const [state, setState] = useState<State>({ phase: 'loading' })
+  const offline = useOfflineMode()
+  const readOnly = Boolean(saved || offline)
+  const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<{ is_admin: boolean }>({ noCache: true, enabled: !readOnly })
+  const [state, setState] = useState<State>(saved ? { phase: 'ready', data: saved } : { phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [chosenDay, setChosenDay] = useState<string | null>(null)
+  const [chosenDay, setChosenDay] = useState<string | null>(initialDay)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   // The day an editor was opened for, fixed while it is open.
   const [editing, setEditing] = useState<{ kind: 'schedule'; day: FestivalDay; lineup: LineupEntry[] } | { kind: 'details'; day: FestivalDay } | null>(null)
@@ -87,10 +98,17 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
   }, [seriesId, router])
 
   useEffect(() => {
+    if (saved) return
     const request = new AbortController()
     queueMicrotask(() => { if (!request.signal.aborted) void load(request.signal) })
     return () => request.abort()
-  }, [load, attempt])
+  }, [load, attempt, saved])
+
+  // What this page has just read or changed online also refreshes the device's offline copy of this festival (FT-0275).
+  const fresh = !saved && state.phase === 'ready' ? state.data : null
+  useEffect(() => {
+    if (fresh) rememberOnlineFestival(fresh)
+  }, [fresh])
 
   const reload = () => setAttempt((count) => count + 1)
   const data = state.phase === 'ready' ? state.data : null
@@ -109,7 +127,7 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
   })
 
   const togglePlan = async (item: ScheduleItem, planned: boolean) => {
-    if (!data) return
+    if (!data || readOnly) return
     const viewer = data.viewerId
     const apply = (on: boolean) => patch((current) => ({
       ...current,
@@ -207,7 +225,7 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
           poster={show.poster_url ?? data.festival.artwork_url} posterKind={show.poster_url ? 'show' : 'group'}
           title={data.festival.name} venue={`${show.venue}${show.city ? ` · ${show.city}` : ''}`}
           when={[span, `${data.days.length} ${data.days.length === 1 ? 'day' : 'days'}`]}
-          links={(
+          links={readOnly ? null : (
             <Button asChild variant="outline" size="sm">
               <Link href={seriesPath(data.festival)}>Festival details<ChevronRight aria-hidden="true" /></Link>
             </Button>
@@ -219,7 +237,7 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
           ) : null}
           board={<CompanionBoard start={show.date_time} window={day.window} schedule={day.schedule} now={now} dayText={dayWord(show.date_time, now)} />}
           tickets={(
-            <TicketStrip key={show.id} show={show} isPast={isPast} ended={ended}
+            <TicketStrip key={show.id} show={show} isPast={isPast} ended={ended} readOnly={readOnly}
               onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)}
               onGuests={(guests) => updates.updateGuests(show.id, guests)} />
           )} />
@@ -238,20 +256,22 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
           <section className="show-detail-section companion-area-schedule" aria-labelledby="festival-schedule-title">
             <div className="show-detail-section-head">
               <h2 id="festival-schedule-title" className="text-base font-bold">Schedule · {dayLabel(show.date_time)}{doors ? ` · Gates ${clockOf(doors.starts_at)}` : ''}</h2>
-              <Button type="button" variant="outline" size="sm" loading={openingEditor} onClick={() => void openScheduleEditor(day)}>
-                {day.schedule.length ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}{day.schedule.length ? 'Edit times' : 'Add times'}
-              </Button>
+              {!readOnly && (
+                <Button type="button" variant="outline" size="sm" loading={openingEditor} onClick={() => void openScheduleEditor(day)}>
+                  {day.schedule.length ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}{day.schedule.length ? 'Edit times' : 'Add times'}
+                </Button>
+              )}
             </div>
             {day.schedule.length > 0 ? (
               <>
                 <FestivalSchedule key={show.id} items={day.schedule} now={now} live={isWindowOpen(day.window, now)} labelledBy="festival-schedule-title"
-                  planning={{ viewerId: data.viewerId, mine, planners: data.planners, busy, onToggle: (item, planned) => void togglePlan(item, planned) }} />
+                  planning={{ viewerId: data.viewerId, mine, planners: data.planners, busy, readOnly, onToggle: (item, planned) => void togglePlan(item, planned) }} />
                 {day.scheduleEdit && <p className="companion-edited">{editedText(day.scheduleEdit, now)}</p>}
               </>
             ) : (
               <p className="flex items-start gap-2 text-sm text-muted-foreground">
                 <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                <span>No set times for this day yet. Gates open around {clockOf(show.date_time)}. If you know the set times, add them for everyone.</span>
+                <span>No set times for this day yet. Gates open around {clockOf(show.date_time)}.{readOnly ? '' : ' If you know the set times, add them for everyone.'}</span>
               </p>
             )}
             <span className="sr-only">{plannedToday.length} planned today</span>
@@ -259,7 +279,7 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
 
           <section className="show-detail-section companion-area-checklist" aria-labelledby="festival-checklist-title">
             <h2 id="festival-checklist-title" className="mb-3 text-base font-bold">Festival checklist</h2>
-            <ReadinessChecklist target={{ show_id: data.days[0].show.id }} rows={data.checklist} headingId="festival-checklist-title"
+            <ReadinessChecklist target={{ show_id: data.days[0].show.id }} rows={data.checklist} headingId="festival-checklist-title" readOnly={readOnly}
               tickets={festivalTicketLine(data.days)}
               onChanged={(update) => patch((current) => ({ ...current, checklist: update(current.checklist) }))} />
           </section>
@@ -267,7 +287,7 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
           <section className="show-detail-section companion-area-details" aria-labelledby="festival-details-title">
             <div className="show-detail-section-head">
               <h2 id="festival-details-title" className="text-base font-bold">Know before you go</h2>
-              {isAdmin && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'details', day })}><Pencil aria-hidden="true" />Edit</Button>}
+              {isAdmin && !readOnly && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'details', day })}><Pencil aria-hidden="true" />Edit</Button>}
             </div>
             {lines.length > 0 && <ul className="companion-know">{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>}
             {data.festival.description && <p className="companion-note">{data.festival.description}</p>}
@@ -275,11 +295,11 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
           </section>
         </div>
 
-        {editing?.kind === 'schedule' && (
+        {!readOnly && editing?.kind === 'schedule' && (
           <ScheduleEditorDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}
             showId={editing.day.show.id} showTitle={editing.day.show.title} showStart={editing.day.show.date_time} lineup={editing.lineup} items={editing.day.schedule} onSaved={reload} />
         )}
-        {isAdmin && editing?.kind === 'details' && (
+        {isAdmin && !readOnly && editing?.kind === 'details' && (
           <DayOfDetailsDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}
             showId={editing.day.show.id} showTitle={editing.day.show.title} details={editing.day.details} autoTab={editing.day.autoTab} tabLabel="Festival" onSaved={reload} />
         )}
@@ -291,7 +311,7 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
     <main id="main-content" tabIndex={-1} className="show-page companion-page" style={accent}>
       <DetailBackLink />
       <div className="companion-body">{content}</div>
-      <PWAFeatures onRefresh={reload} />
+      {!readOnly && <PWAFeatures onRefresh={reload} />}
     </main>
   )
 }

@@ -6,6 +6,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { CheckboxField } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { ProgressBar } from '@/components/ui/progress'
+import { READ_ONLY_MESSAGE } from '@/lib/offline/mode'
 import {
   CHECKLIST_CUSTOM_MAX, CHECKLIST_LABEL_MAX, checklistLines, checklistProgress, type ChecklistBuiltin, type ChecklistRow,
 } from '@/lib/companion/checklist'
@@ -17,7 +18,7 @@ import {
 
 type Target = { show_id: string }
 
-export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId }: {
+export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId, readOnly = false }: {
   target: Target
   rows: readonly ChecklistRow[]
   /** The derived ticket line, or null when there is nothing to say. */
@@ -25,6 +26,8 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
   /** Called after a successful change with how to change the page's copy (applied to its latest rows, so quick ticks never undo each other). */
   onChanged: (update: (rows: ChecklistRow[]) => ChecklistRow[]) => void
   headingId: string
+  /** Offline (FT-0275): the saved ticks are shown, never changed. */
+  readOnly?: boolean
 }) {
   const inputId = useId()
   const [draft, setDraft] = useState('')
@@ -40,6 +43,7 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
    */
   const send = async (key: string, request: () => Promise<Response>, apply: (current: ChecklistRow[], body: unknown) => ChecklistRow[],
     revert?: (current: ChecklistRow[]) => ChecklistRow[]) => {
+    if (readOnly) { setError(READ_ONLY_MESSAGE); return false }
     setBusy((current) => new Set(current).add(key))
     setError('')
     if (revert) onChanged((current) => apply([...current], null))
@@ -103,9 +107,9 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
             ) : (
               <div className="flex items-center gap-1">
                 <CheckboxField className="min-w-0 flex-1" label={line.label} checked={line.done}
-                  disabled={busy.has(line.key)}
+                  disabled={readOnly || busy.has(line.key)}
                   onChange={(event) => void (line.kind === 'builtin' ? tickBuiltin(line.builtin, event.currentTarget.checked) : tickCustom(line.id, event.currentTarget.checked))} />
-                {line.kind === 'custom' && (
+                {line.kind === 'custom' && !readOnly && (
                   <IconButton label={`Remove “${line.label}”`} disabled={busy.has(line.key)} onClick={() => void remove(line.id)}>
                     <X aria-hidden="true" />
                   </IconButton>
@@ -115,7 +119,9 @@ export function ReadinessChecklist({ target, rows, tickets, onChanged, headingId
           </li>
         ))}
       </ul>
-      {customCount < CHECKLIST_CUSTOM_MAX ? (
+      {readOnly ? (
+        <p className="text-sm text-muted-foreground">{READ_ONLY_MESSAGE}</p>
+      ) : customCount < CHECKLIST_CUSTOM_MAX ? (
         <form className="flex gap-2" onSubmit={add}>
           <label htmlFor={inputId} className="sr-only">Add a reminder</label>
           <Input id={inputId} value={draft} maxLength={CHECKLIST_LABEL_MAX} placeholder="Add a reminder"

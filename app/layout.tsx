@@ -12,6 +12,8 @@ import { UnlockToast } from "@/components/achievements/UnlockToast";
 import { IntroductionGate } from "@/components/introduction/IntroductionGate";
 import { IntroductionStatusProvider } from "@/components/introduction/IntroductionStatus";
 import { InstallCapture } from "@/components/install/InstallCapture";
+import { OfflineNotice } from "@/components/offline/OfflineNotice";
+import { OfflineSync } from "@/components/offline/OfflineSync";
 import { getAccountShell } from "@/lib/auth/account";
 import { BRAND_ICONS, STARTUP_IMAGES } from "@/lib/brand/assets";
 import { TALLY_TILE } from "@/lib/brand/tally";
@@ -147,6 +149,9 @@ export default async function RootLayout({
           </NotificationsProvider>
         </ThemeProvider>
         <ServiceWorkerRegistration />
+        {/* FT-0275: keeps this device's read-only offline copy current, and says so when the connection drops. */}
+        <OfflineSync signedIn={Boolean(member)} />
+        {member && <OfflineNotice />}
         <InstallCapture />
         <NavigationHistory />
         <AppSpeedInsights />
