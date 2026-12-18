@@ -16,6 +16,7 @@ import { clearOfflineCopy, keepOfflineArtwork, readEpoch, readOfflineCopy, readO
 const ENDPOINT = '/api/offline/snapshot'
 const TIMEOUT_MS = 15_000
 const LOCK = 'show-tracker-offline-sync'
+const RETRY_AFTER_FAILURE_MS = 30_000
 
 export type SyncOutcome = NonNullable<SyncState['lastOutcome']> | 'skipped' | 'unavailable'
 
@@ -43,7 +44,10 @@ async function attempt(force: boolean): Promise<SyncOutcome> {
   if (await readOfflinePaused()) return 'skipped'
   const state = await readSyncState()
   const last = state.lastAttemptAt ? Date.parse(state.lastAttemptAt) : 0
-  if (!force && Date.now() - last < OFFLINE_REFRESH_MS) return 'skipped'
+  // After a refresh that could not reach the server (no signal, a timeout, a server error) the next one is due much sooner,
+  // so reopening the application with a connection again brings the latest at once.
+  const failedLast = state.lastOutcome === 'offline' || state.lastOutcome === 'failed'
+  if (!force && Date.now() - last < (failedLast ? RETRY_AFTER_FAILURE_MS : OFFLINE_REFRESH_MS)) return 'skipped'
   const startedAt = new Date().toISOString()
   await writeSyncState({ lastAttemptAt: startedAt })
 

@@ -15,7 +15,7 @@ import { StatePanel } from '@/components/ui/state-panel'
 import { useConfirmedConnectivity, type Connectivity } from '@/lib/offline/connectivity'
 import { OfflineModeProvider, READ_ONLY_MESSAGE } from '@/lib/offline/mode'
 import { isOfflinePath, pruneFinished, resolveOfflineRoute, savedAtText, type OfflineRecord } from '@/lib/offline/snapshot'
-import { OFFLINE_CHANNEL, readOfflineCopy, type ReadResult } from '@/lib/offline/store'
+import { OFFLINE_CHANNEL, readOfflineCopy, writeSyncState, type ReadResult } from '@/lib/offline/store'
 import { OFFLINE_SHELL_ID, syncOfflineCopy } from '@/lib/offline/sync'
 import './offline.css'
 
@@ -56,6 +56,12 @@ export function OfflineShell() {
   useOfflineLinks(connectivity)
 
   // Back online: refresh the copy in place (one request), never reload the page under the member.
+  // Offline here: noted, so the next time the full application opens with a connection it refreshes at once instead of
+  // waiting out the usual interval.
+  useEffect(() => {
+    if (connectivity === 'offline') void writeSyncState({ lastOutcome: 'offline', lastAttemptAt: null })
+  }, [connectivity])
+
   useEffect(() => {
     if (connectivity !== 'online') return
     let cancelled = false
