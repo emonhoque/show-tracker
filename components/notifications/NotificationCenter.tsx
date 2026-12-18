@@ -3,40 +3,37 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Bell, BellOff, CheckCheck, Circle, CircleDot, Inbox, RotateCcw, Settings, X } from 'lucide-react'
+import {
+  Award, Bell, BellOff, BellRing, CalendarClock, CheckCheck, ClipboardCheck, FlaskConical, Inbox, ListChecks, Music, RotateCcw, Settings, X,
+  type LucideIcon,
+} from 'lucide-react'
 import { useNotifications } from '@/components/notifications/NotificationsProvider'
 import { Button, IconButton } from '@/components/ui/button'
-import { NativeSelect } from '@/components/ui/select'
+import { ChipGroup, FilterChip } from '@/components/ui/chip'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { MEMBER_CATEGORIES } from '@/lib/notifications/categories'
 import { emptyCenterText } from '@/lib/notifications/availability'
 import type { FeedItem } from '@/lib/notifications/feed'
+import { groupByDay, timeOnRow } from '@/lib/notifications/groups'
 import { useIsClient } from '@/lib/hooks/browser-state'
 
 /*
- * The Notification Center (FT-0227): everything the member was told, newest first, with what is still unread marked in text
- * as well as colour. Each notification says why the member received it and links to what it is about; marking it read,
- * unread or dismissed never changes what it links to. Dismissed notifications are kept under "Dismissed" until retention
- * removes them (90 days). Actions save at once and put the row back when a save fails.
+ * The Notification Center (FT-0227): everything the member was told, as a day-by-day timeline, newest first. Unread rows are
+ * marked by a dot, a heavier title and a tinted surface, and say "Unread" to assistive technology, so colour is never the only
+ * signal. The whole row opens what the notification is about; each one still says why the member received it. Marking read,
+ * unread or dismissed never changes where it links. Dismissed notifications are kept under "Dismissed" until retention removes
+ * them (90 days). Actions save at once and put the row back when a save fails.
  */
 
 type Filter = 'all' | 'unread' | 'dismissed'
 interface Page { items: FeedItem[]; unread: number; nextBefore: string | null; scheduled?: boolean }
 
 const CATEGORY_LABEL: Record<string, string> = { ...Object.fromEntries(MEMBER_CATEGORIES.map((category) => [category.id, category.label])), system: 'Test', attendance_review: 'After the show', festival_schedule: 'Festival sets', bucket_list: 'Bucket list' }
-
-const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })
-const dayWithYear = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })
-
-function when(at: string, now: number) {
-  const date = new Date(at)
-  const seconds = Math.round((now - date.getTime()) / 1000)
-  if (seconds < 60) return 'Just now'
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`
-  if (seconds < 86_400) return `${Math.floor(seconds / 3600)} h ago`
-  return (date.getFullYear() === new Date(now).getFullYear() ? day : dayWithYear).format(date)
+const CATEGORY_ICON: Record<string, LucideIcon> = {
+  show_changes: CalendarClock, show_reminders: BellRing, achievements: Award, attendance_review: ClipboardCheck,
+  festival_schedule: Music, bucket_list: ListChecks, system: FlaskConical,
 }
 
 export function NotificationCenter() {
@@ -84,7 +81,7 @@ export function NotificationCenter() {
   }, [query, attempt, router, setUnread])
 
   const change = (next: Filter) => { setItems(null); setFailed(false); setFilter(next) }
-  const changeCategory = (next: string) => { setItems(null); setFailed(false); setCategory(next) }
+  const changeCategory = (next: string) => { if (next === category) return; setItems(null); setFailed(false); setCategory(next) }
 
   const more = async () => {
     if (!nextBefore || loadingMore) return
@@ -130,7 +127,19 @@ export function NotificationCenter() {
 
   let content: React.ReactNode
   if (!mounted || (!items && !failed)) {
-    content = <div aria-label="Loading notifications" className="grid gap-3"><Skeleton className="h-24 w-full rounded-card" /><Skeleton className="h-24 w-full rounded-card" /><Skeleton className="h-24 w-full rounded-card" /></div>
+    content = (
+      <div aria-label="Loading notifications" className="notification-skeleton">
+        <Skeleton className="h-4 w-20" />
+        <div className="notification-group-card">
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="notification-skeleton-row">
+              <Skeleton className="size-10 rounded-full" />
+              <div className="grid flex-1 gap-2"><Skeleton className="h-4 w-3/5" /><Skeleton className="h-3.5 w-4/5" /></div>
+            </div>
+          ))}
+        </div>
+      </div>
+    )
   } else if (failed) {
     content = <ErrorState title="Could not load your notifications" onRetry={() => { setItems(null); setFailed(false); setAttempt((count) => count + 1) }} />
   } else if (!items?.length) {
@@ -138,41 +147,62 @@ export function NotificationCenter() {
       ? <EmptyState icon={Inbox} title="Nothing dismissed" description="Notifications you dismiss are kept here for 90 days." />
       : filter === 'unread'
         ? <EmptyState icon={CheckCheck} title="You are all caught up" description="New notifications appear here and in the account menu." />
-        : <EmptyState icon={BellOff} title="No notifications yet" description={emptyCenterText(scheduled)}
-          actionLabel="Notification settings" onAction={() => router.push('/profile/settings/notifications')} />
+        : category
+          ? <EmptyState icon={BellOff} title="Nothing in this category" description="Choose another category, or show all of them."
+            actionLabel="Show all categories" onAction={() => changeCategory('')} />
+          : <EmptyState icon={BellOff} title="No notifications yet" description={emptyCenterText(scheduled)}
+            actionLabel="Notification settings" onAction={() => router.push('/profile/settings/notifications')} />
   } else {
     content = (
       <>
-        <ul className="notification-list" aria-label="Notifications">
-          {items.map((item) => (
-            <li key={item.id} className="notification-item" data-read={item.read} data-dismissed={item.dismissed}>
-              <span className="notification-marker" aria-hidden="true">{item.read ? <Circle /> : <CircleDot />}</span>
-              <div className="notification-text">
-                <p className="notification-meta">
-                  {!item.read && <span className="notification-unread">Unread</span>}
-                  <span>{CATEGORY_LABEL[item.category] ?? 'Notification'}</span>
-                  <time dateTime={item.at}>{when(item.at, now)}</time>
-                </p>
-                <Link href={item.url} onClick={() => open(item)} className="notification-title">{item.title}</Link>
-                {item.body && <p className="notification-body">{item.body}</p>}
-                <p className="notification-reason">{item.reason}</p>
-              </div>
-              <div className="notification-actions">
-                {item.dismissed ? (
-                  <IconButton variant="ghost" label={`Restore: ${item.title}`} title="Restore" disabled={busy} onClick={() => act('restore', [item.id], () => null)}><RotateCcw /></IconButton>
-                ) : (
-                  <>
-                    <IconButton variant="ghost" label={`${item.read ? 'Mark unread' : 'Mark read'}: ${item.title}`} title={item.read ? 'Mark unread' : 'Mark read'} disabled={busy}
-                      onClick={() => (item.read ? act('unread', [item.id], (row) => ({ ...row, read: false })) : markRead(item))}>
-                      {item.read ? <Bell /> : <CheckCheck />}
-                    </IconButton>
-                    <IconButton variant="ghost" label={`Dismiss: ${item.title}`} title="Dismiss" disabled={busy} onClick={() => act('dismiss', [item.id], () => null)}><X /></IconButton>
-                  </>
-                )}
-              </div>
-            </li>
+        {filter === 'dismissed' && <p className="notification-lead">Dismissed notifications are kept for 90 days, then removed.</p>}
+        <div className="notification-timeline">
+          {groupByDay(items, now).map((group) => (
+            <section key={group.key} aria-labelledby={`notification-day-${group.key}`} className="notification-group">
+              <h2 id={`notification-day-${group.key}`} className="notification-day">{group.label}</h2>
+              <ul className="notification-group-card" aria-label={`Notifications, ${group.label}`}>
+                {group.items.map((item) => {
+                  const Icon = CATEGORY_ICON[item.category] ?? Bell
+                  return (
+                    <li key={item.id} className="notification-item" data-read={item.read} data-dismissed={item.dismissed}>
+                      <span className="notification-icon" aria-hidden="true"><Icon /></span>
+                      <div className="notification-text">
+                        <div className="notification-heading-row">
+                          <Link href={item.url} onClick={() => open(item)} className="notification-title">
+                            {!item.read && <span className="sr-only">Unread: </span>}{item.title}
+                          </Link>
+                          <span className="notification-trailing">
+                            <time dateTime={item.at} className="notification-time">{timeOnRow(item.at, now)}</time>
+                            {!item.read && <span className="notification-dot" aria-hidden="true" />}
+                          </span>
+                        </div>
+                        {item.body && <p className="notification-body">{item.body}</p>}
+                        <p className="notification-reason"><span className="notification-category-tag">{CATEGORY_LABEL[item.category] ?? 'Notification'}</span>{item.reason}</p>
+                      </div>
+                      <div className="notification-actions">
+                        {item.dismissed ? (
+                          <Button variant="ghost" size="sm" aria-label={`Restore: ${item.title}`} title="Restore" disabled={busy} onClick={() => act('restore', [item.id], () => null)}>
+                            <RotateCcw aria-hidden="true" /><span className="notification-action-label">Restore</span>
+                          </Button>
+                        ) : (
+                          <>
+                            <Button variant="ghost" size="sm" aria-label={`${item.read ? 'Mark unread' : 'Mark read'}: ${item.title}`} title={item.read ? 'Mark unread' : 'Mark read'} disabled={busy}
+                              onClick={() => (item.read ? act('unread', [item.id], (row) => ({ ...row, read: false })) : markRead(item))}>
+                              {item.read ? <Bell aria-hidden="true" /> : <CheckCheck aria-hidden="true" />}<span className="notification-action-label">{item.read ? 'Mark unread' : 'Mark read'}</span>
+                            </Button>
+                            <Button variant="ghost" size="sm" aria-label={`Dismiss: ${item.title}`} title="Dismiss" disabled={busy} onClick={() => act('dismiss', [item.id], () => null)}>
+                              <X aria-hidden="true" /><span className="notification-action-label">Dismiss</span>
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
         {nextBefore && <div className="notification-more"><Button variant="outline" loading={loadingMore} onClick={more}>Show older</Button></div>}
       </>
     )
@@ -181,7 +211,10 @@ export function NotificationCenter() {
   return (
     <main id="main-content" tabIndex={-1} className="show-page notification-page">
       <header className="app-page-header mb-4">
-        <h1 className="notification-heading">Notifications</h1>
+        <div className="notification-title-block">
+          <h1 className="notification-heading">Notifications</h1>
+          <p className="notification-summary" aria-hidden="true">{unread === 0 ? 'You are all caught up' : `${unread > 99 ? '99+' : unread} unread`}</p>
+        </div>
         <div className="flex shrink-0 items-center gap-2">
           {filter !== 'dismissed' && unread > 0 && (
             <Button variant="outline" disabled={busy} onClick={() => act('read', 'all', (row) => ({ ...row, read: true }))}><CheckCheck aria-hidden="true" />Mark all read</Button>
@@ -190,12 +223,15 @@ export function NotificationCenter() {
         </div>
       </header>
       <div className="notification-toolbar">
-        <SegmentedControl<Filter> label="Show" value={filter} onValueChange={change}
+        <SegmentedControl<Filter> label="Show" value={filter} onValueChange={change} className="notification-filter"
           options={[{ value: 'all', label: 'All' }, { value: 'unread', label: unread ? `Unread (${unread > 99 ? '99+' : unread})` : 'Unread' }, { value: 'dismissed', label: 'Dismissed' }]} />
-        <NativeSelect aria-label="Category" value={category} onChange={(event) => changeCategory(event.target.value)} wrapperClassName="notification-category">
-          <option value="">All categories</option>
-          {MEMBER_CATEGORIES.map((entry) => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-        </NativeSelect>
+        <ChipGroup label="Category" scroll>
+          <FilterChip selected={category === ''} onClick={() => changeCategory('')}>All categories</FilterChip>
+          {MEMBER_CATEGORIES.map((entry) => {
+            const Icon = CATEGORY_ICON[entry.id] ?? Bell
+            return <FilterChip key={entry.id} selected={category === entry.id} icon={<Icon aria-hidden="true" />} onClick={() => changeCategory(entry.id)}>{entry.label}</FilterChip>
+          })}
+        </ChipGroup>
       </div>
       <p role="status" className="sr-only">{unread === 0 ? 'No unread notifications' : `${unread} unread notification${unread === 1 ? '' : 's'}`}</p>
       {message && <p role="alert" className="notification-error">{message}</p>}
