@@ -1,9 +1,10 @@
-// Bundle 7B (WP-C 6.1, DR-066 / DR-067): regression protection for the service worker's caching boundary. public/sw.js is
-// run unmodified in a Node vm sandbox with a fake Cache Storage, fetch and event dispatch, so the behaviour (not just the
-// text) is checked: nothing authenticated, navigational, RSC or cross-origin is ever stored; only the brand icons and
-// immutable same-origin /_next/static assets without a query are; requests omit credentials; obsolete Show Tracker caches
-// are removed. This does NOT replace the hosted checks (Cache Storage on a deployment, two-account switching, the HTTPS
-// cookie attributes); those stay outstanding (see the Bundle 7B verification record).
+// The service worker's caching boundary (DR-053, SEC-012) and its offline page (FT-0275). public/sw.js runs unmodified in a
+// Node vm sandbox with a fake Cache Storage, fetch, timers and event dispatch, so the behaviour (not just the text) is checked:
+// no page a member requests, no RSC payload, no API answer and nothing cross-origin is ever stored; the brand icons, immutable
+// /_next/static files and one member-free offline page (fetched without credentials, with exactly the files it names) are;
+// a failed or slow page request is answered with that page; obsolete caches are removed and an incomplete offline page is
+// never used. The hosted checks (Cache Storage on a deployment, two-account switching, an installed iPhone offline) are
+// recorded separately (the V2.1.2 offline record).
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
@@ -16,29 +17,45 @@ class FakeRequest {
   constructor(input, init = {}) {
     const from = typeof input === 'string' ? { ...init, url: new URL(input, ORIGIN).href } : input
     this.url = from.url
-    this.method = from.method ?? 'GET'
-    this.mode = from.mode ?? 'cors'
-    this.destination = from.destination ?? ''
+    this.method = init.method ?? from.method ?? 'GET'
+    this.mode = init.mode ?? from.mode ?? 'cors'
+    this.destination = init.destination ?? from.destination ?? ''
     this.credentials = init.credentials ?? from.credentials ?? 'same-origin'
+    this.redirect = init.redirect ?? from.redirect ?? 'follow'
+    this.headers = new Headers(init.headers ?? from.headers ?? {})
   }
 }
 
-function fakeResponse({ ok = true, redirected = false, cacheControl = null, status = 200 } = {}) {
-  const headers = new Headers(cacheControl ? { 'Cache-Control': cacheControl } : {})
-  const response = { ok, redirected, status, headers, clone: () => ({ ...response, cloned: true }) }
+function fakeResponse({ ok = true, redirected = false, cacheControl = null, status = 200, type = 'basic', contentType = null, body = '' } = {}) {
+  const headers = new Headers({ ...(cacheControl ? { 'Cache-Control': cacheControl } : {}), ...(contentType ? { 'Content-Type': contentType } : {}) })
+  const response = { ok, redirected, status, type, headers, body, text: async () => body, clone: () => ({ ...response, cloned: true }) }
   return response
 }
 
-function sandbox({ host = 'tracker.example.test', search = '' } = {}) {
+const IMMUTABLE = 'public, max-age=31536000, immutable'
+// What the built offline page names: its scripts and style sheet (one with ?dpl=), and the font that style sheet names.
+const SHELL_HTML = '<!doctype html><link rel="stylesheet" href="/_next/static/chunks/app.css"><script src="/_next/static/chunks/main.js"></script>'
+  + '<script>self.__next_f.push([1,"0:[\\"/_next/static/chunks/page.js\\"]"])</script>'
+const SHELL_CSS = '@font-face{src:url(../media/satoshi.woff2)}body{background:url("/assets/brand/v1/favicon.svg")}'
+function site(request) {
+  const path = new URL(request.url).pathname
+  if (path === '/offline') return fakeResponse({ contentType: 'text/html; charset=utf-8', body: SHELL_HTML, cacheControl: 's-maxage=31536000' })
+  if (path === '/_next/static/chunks/app.css') return fakeResponse({ contentType: 'text/css', body: SHELL_CSS, cacheControl: IMMUTABLE })
+  return fakeResponse({ cacheControl: IMMUTABLE })
+}
+
+function sandbox({ host = 'tracker.example.test', search = '', onLine = true } = {}) {
   const listeners = {}
   const store = new Map() // cache name -> Map(url -> response)
-  const log = { puts: [], added: [], deleted: [], fetched: [], claimed: false, skipped: false, unregistered: false }
+  const log = { puts: [], added: [], deleted: [], fetched: [], claimed: false, skipped: false, unregistered: false, preload: false }
   const makeCache = (name) => {
     if (!store.has(name)) store.set(name, new Map())
     const entries = store.get(name)
+    const key = (request) => (typeof request === 'string' ? new URL(request, ORIGIN).href : request.url)
     return {
-      async put(request, response) { log.puts.push({ cache: name, url: request.url, credentials: request.credentials, response }); entries.set(request.url, response) },
-      async match(request) { return entries.get(request.url) },
+      async put(request, response) { log.puts.push({ cache: name, url: key(request), credentials: request.credentials, response }); entries.set(key(request), response) },
+      // Like Cache Storage, every match of a real Response is a fresh copy whose body can be read.
+      async match(request) { const found = entries.get(key(request)); return found instanceof Response ? found.clone() : found },
       async addAll(requests) { for (const request of requests) { log.added.push({ cache: name, url: request.url, credentials: request.credentials }); entries.set(request.url, fakeResponse()) } },
     }
   }
@@ -49,121 +66,255 @@ function sandbox({ host = 'tracker.example.test', search = '' } = {}) {
       delete: async (name) => { log.deleted.push(name); return store.delete(name) },
     },
     fetch: async (request) => { log.fetched.push(request); return world.next(request) },
-    next: () => fakeResponse({ cacheControl: 'public, max-age=31536000, immutable' }),
+    next: site,
+    // Timers run 100 times faster: the four-second page timeout takes 40 ms here.
+    setTimeout: (fn, ms) => setTimeout(fn, ms / 100),
+    clearTimeout,
+    Date,
     Request: FakeRequest,
-    Response, // Response.json and Response.error() for the offline fallbacks
+    Response, // the offline replies and the stored offline page
     URL,
     Headers,
+    Promise,
+    JSON,
     self: {
       location: { hostname: host, href: `https://${host}/sw.js${search}`, origin: ORIGIN },
+      navigator: { onLine },
       addEventListener: (type, handler) => { listeners[type] = handler },
       skipWaiting: async () => { log.skipped = true },
       clients: { claim: async () => { log.claimed = true } },
-      registration: { unregister: async () => { log.unregistered = true } },
+      registration: {
+        unregister: async () => { log.unregistered = true },
+        navigationPreload: { enable: async () => { log.preload = true } },
+      },
     },
   }
   vm.runInNewContext(source, world)
   const waitFor = async (handler, event = {}) => {
-    let pending
-    handler({ ...event, waitUntil: (promise) => { pending = promise } })
-    await pending
+    const pending = []
+    handler({ ...event, waitUntil: (promise) => { pending.push(promise) } })
+    await Promise.all(pending)
   }
   return {
     world, log, store, listeners,
     install: () => waitFor(listeners.install),
     activate: () => waitFor(listeners.activate),
+    message: (data) => waitFor(listeners.message, { data }),
     async request(init) {
       const request = new FakeRequest(init.url, { ...init, credentials: undefined })
       let responded = null
-      listeners.fetch?.({ request, respondWith: (value) => { responded = Promise.resolve(value) } })
-      return { intercepted: responded !== null, response: responded ? await responded : null, request }
+      const kept = []
+      listeners.fetch?.({ request, preloadResponse: init.preload ?? Promise.resolve(undefined), respondWith: (value) => { responded = Promise.resolve(value) }, waitUntil: (promise) => kept.push(promise) })
+      return { intercepted: responded !== null, response: responded ? await responded : null, request, kept }
     },
   }
 }
 
 const boot = sandbox
+const ASSETS = /^show-tracker-assets-v/
+const SHELL = /^show-tracker-shell-v/
+const cacheNamed = (box, pattern) => [...box.store.keys()].find((key) => pattern.test(key))
+const navigate = (url, extra = {}) => ({ url, mode: 'navigate', destination: 'document', ...extra })
+const offlineNetwork = (box) => { box.world.fetch = async (request) => { box.log.fetched.push(request); throw new TypeError('offline') } }
 
-const CURRENT = /^show-tracker-assets-v/
-const currentCache = (box) => [...box.store.keys()].find((key) => CURRENT.test(key))
+// ---- Install and the offline page -----------------------------------------------------------------------------------------
 
-test('install precaches only the brand icons, without credentials, and activates at once', async () => {
+test('install precaches the brand icons and the member-free offline page with exactly the files it names, then activates at once', async () => {
   const box = boot()
   await box.install()
-  // The versioned Tally icons (DEC-500, lib/brand/assets.ts); never the startup images, which iOS fetches once at install.
   assert.deepEqual(box.log.added.map((entry) => new URL(entry.url).pathname).sort(), [
     '/assets/brand/v1/apple-touch-icon.png', '/assets/brand/v1/favicon-16x16.png', '/assets/brand/v1/favicon-32x32.png',
     '/assets/brand/v1/favicon.ico', '/assets/brand/v1/favicon.svg', '/assets/brand/v1/icon-192.png', '/assets/brand/v1/icon-512.png',
     '/assets/brand/v1/icon-maskable-192.png', '/assets/brand/v1/icon-maskable-512.png',
   ])
-  assert.ok(box.log.added.every((entry) => entry.credentials === 'omit'))
-  assert.match(box.log.added[0].cache, CURRENT)
+  assert.ok(box.log.added.every((entry) => entry.credentials === 'omit' && ASSETS.test(entry.cache)))
+  const shell = box.store.get(cacheNamed(box, SHELL))
+  assert.deepEqual([...shell.keys()].map((url) => new URL(url).pathname).sort(), [
+    '/__offline-shell-ready', '/_next/static/chunks/app.css', '/_next/static/chunks/main.js', '/_next/static/chunks/page.js',
+    '/_next/static/media/satoshi.woff2', '/offline',
+  ], 'the page, its scripts and style sheet, the font the sheet names, and the ready marker; never a file outside /_next/static')
+  assert.ok(box.log.fetched.every((request) => request.credentials === 'omit'), 'nothing for the offline page is fetched with credentials')
+  assert.equal(box.log.fetched.find((request) => request.url.endsWith('/offline')).redirect, 'error', 'a redirected page is never stored')
+  assert.equal(box.log.puts.at(-1).url, `${ORIGIN}/__offline-shell-ready`, 'the ready marker is written last')
+  const page = shell.get(`${ORIGIN}/offline`)
+  assert.equal(page.status, 200)
+  assert.equal(page.redirected, false)
+  assert.equal(await page.text(), SHELL_HTML)
+  assert.equal(box.log.skipped, true)
 })
 
-test('API requests are network-only: never cached, errors become a no-store offline reply', async () => {
+test('an offline page that cannot be stored whole leaves no shell cache, and the install still succeeds', async () => {
+  for (const [label, next] of [
+    ['a script fails', (request) => (request.url.endsWith('main.js') ? fakeResponse({ ok: false, status: 404 }) : site(request))],
+    ['the page redirects', (request) => (request.url.endsWith('/offline') ? fakeResponse({ redirected: true, contentType: 'text/html' }) : site(request))],
+    ['the page is not HTML', (request) => (request.url.endsWith('/offline') ? fakeResponse({ contentType: 'application/json', body: '{}' }) : site(request))],
+    ['the page is opaque', (request) => (request.url.endsWith('/offline') ? fakeResponse({ type: 'opaque', contentType: 'text/html' }) : site(request))],
+  ]) {
+    const box = boot()
+    box.world.next = next
+    await box.install()
+    assert.equal(cacheNamed(box, SHELL), undefined, label)
+    assert.equal(box.log.skipped, true, label)
+  }
+})
+
+test('a page asking after it saved a copy makes the worker store a missing offline page, and nothing when it is stored', async () => {
+  const box = boot()
+  box.world.next = (request) => (request.url.endsWith('/offline') ? fakeResponse({ ok: false, status: 500 }) : site(request))
+  await box.install()
+  assert.equal(cacheNamed(box, SHELL), undefined)
+  box.world.next = site
+  await box.message({ type: 'offline-shell' })
+  assert.ok(cacheNamed(box, SHELL))
+  const fetches = box.log.fetched.length
+  await box.message({ type: 'offline-shell' })
+  assert.equal(box.log.fetched.length, fetches)
+  await box.message({ type: 'something-else' })
+})
+
+// ---- Page requests ----------------------------------------------------------------------------------------------------------
+
+test('page requests go to the network and are never stored, whatever they are', async () => {
+  const box = boot()
+  await box.install()
+  const before = box.log.puts.length
+  for (const url of ['/', '/shows', '/shows/bass-night/day', '/profile/recap?year=all', '/auth/callback?code=x']) {
+    box.world.next = () => fakeResponse({ contentType: 'text/html', cacheControl: 'public, max-age=600', body: 'member page' })
+    const result = await box.request(navigate(url))
+    assert.equal(result.intercepted, true)
+    assert.equal(await result.response.text(), 'member page', url)
+  }
+  const preloaded = fakeResponse({ contentType: 'text/html', body: 'preloaded' })
+  const fromPreload = await box.request(navigate('/shows', { preload: Promise.resolve(preloaded) }))
+  assert.equal(fromPreload.response, preloaded, 'the navigation preload answer is used, not a second request')
+  assert.equal(box.log.puts.length, before, 'no page is ever stored')
+})
+
+test('offline, any page gets the stored offline page at its own address; sign-in pages get the fixed offline reply', async () => {
+  const box = boot()
+  await box.install()
+  offlineNetwork(box)
+  for (const url of ['/', '/shows/bass-night/day', '/series/bass-canyon/festival', '/music']) {
+    const result = await box.request(navigate(url))
+    assert.equal(result.response.status, 200, url)
+    assert.equal(await result.response.text(), SHELL_HTML, url)
+  }
+  const signIn = await box.request(navigate('/auth/login'))
+  assert.equal(signIn.response.status, 503)
+  assert.equal(signIn.response.headers.get('Cache-Control'), 'no-store')
+  assert.match(await signIn.response.text(), /You’re offline/)
+})
+
+test('a page that does not arrive in time gets the offline page; the next one waits less; a late answer is still received', async () => {
+  const box = boot()
+  await box.install()
+  let release
+  box.world.fetch = () => new Promise((resolve) => { release = resolve })
+  const started = Date.now()
+  const slow = await box.request(navigate('/shows'))
+  const waited = Date.now() - started
+  assert.equal(await slow.response.text(), SHELL_HTML)
+  assert.ok(waited >= 35 && waited < 400, `about 40 ms in the sandbox (4 s for real): ${waited}`)
+  assert.equal(slow.kept.length, 1, 'the request is kept alive and discarded, never cancelled half-way')
+  release(fakeResponse({ body: 'late' }))
+  await slow.kept[0]
+  const second = Date.now()
+  box.world.fetch = () => new Promise(() => {})
+  await box.request(navigate('/shows/bass-night/day'))
+  assert.ok(Date.now() - second < 35, 'after a failure the wait is shorter (1.5 s for real)')
+})
+
+test('when the browser reports no network the offline page answers at once; without a stored page the fixed reply does', async () => {
+  const box = boot({ onLine: false })
+  await box.install()
+  box.world.fetch = () => new Promise(() => {})
+  const started = Date.now()
+  const result = await box.request(navigate('/shows'))
+  assert.ok(Date.now() - started < 30)
+  assert.equal(await result.response.text(), SHELL_HTML)
+
+  const bare = boot()
+  bare.world.next = (request) => (request.url.endsWith('/offline') ? fakeResponse({ ok: false, status: 500 }) : site(request))
+  await bare.install()
+  offlineNetwork(bare)
+  const fixed = await bare.request(navigate('/shows'))
+  assert.equal(fixed.response.status, 503)
+  assert.match(await fixed.response.text(), /Reconnect and reload/)
+})
+
+// ---- Other requests -----------------------------------------------------------------------------------------------------------
+
+test('API requests are network-only: never cached, and offline a no-store reply saying changes need a connection', async () => {
   const box = boot()
   for (const method of ['GET', 'POST', 'PUT', 'DELETE']) {
     const result = await box.request({ url: '/api/shows', method })
     assert.equal(result.intercepted, true, method)
     assert.equal(result.response.ok, true)
   }
-  box.world.next = () => fakeResponse({ cacheControl: 'public, max-age=31536000, immutable' })
-  await box.request({ url: '/api/me?x=1' })
-  assert.deepEqual(box.log.puts, [], 'no API response is ever stored, whatever its headers')
-  // Offline: a JSON 503 that must not be cached by the browser either.
-  box.world.fetch = async () => { throw new TypeError('offline') }
-  const offline = await box.request({ url: '/api/shows' })
+  await box.request({ url: '/api/offline/snapshot' })
+  assert.deepEqual(box.log.puts, [], 'no API answer is ever stored, the offline copy included')
+  offlineNetwork(box)
+  const offline = await box.request({ url: '/api/companion/checklist', method: 'POST' })
   assert.equal(offline.response.status, 503)
   assert.equal(offline.response.headers.get('Cache-Control'), 'no-store')
-  assert.equal((await offline.response.json()).offline, true)
+  const body = await offline.response.json()
+  assert.equal(body.offline, true)
+  assert.match(body.error, /Connect to the internet to make changes/)
   assert.deepEqual(box.log.puts, [])
+  assert.equal(box.log.fetched.length, 6, 'one attempt each: nothing is queued or retried')
 })
 
-test('navigations are network-only: never cached, with a no-store offline page', async () => {
-  const box = boot()
-  for (const url of ['/', '/shows', '/profile/recap?year=all', '/auth/callback?code=x']) {
-    const result = await box.request({ url, mode: 'navigate', destination: 'document' })
-    assert.equal(result.intercepted, true)
-  }
-  assert.deepEqual(box.log.puts, [])
-  box.world.fetch = async () => { throw new TypeError('offline') }
-  const offline = await box.request({ url: '/shows', mode: 'navigate', destination: 'document' })
-  assert.equal(offline.response.status, 503)
-  assert.equal(offline.response.headers.get('Cache-Control'), 'no-store')
-  assert.match(await offline.response.text(), /You are offline/)
-  assert.deepEqual(box.log.puts, [])
-})
-
-test('React Server Component payloads, data fetches, non-GET requests and other pages are not intercepted at all', async () => {
+test('React Server Component payloads, data fetches, non-GET requests and other files are not intercepted at all', async () => {
   const box = boot()
   const untouched = [
     { url: '/shows?_rsc=abc12', destination: '' }, // a client-side navigation fetches the RSC payload like this
+    { url: '/shows', destination: '', headers: { RSC: '1' } },
     { url: '/shows', destination: '' },
     { url: '/_next/data/build/shows.json', destination: '' },
-    { url: '/_next/static/chunks/page.js?_rsc=1', destination: 'script' }, // query string: never
-    { url: '/_next/static/chunks/page.js', destination: 'document' }, // not a script, style, font or image
+    { url: '/_next/static/chunks/page.js?_rsc=1', destination: 'script' },
+    { url: '/_next/static/chunks/page.js?v=2', destination: 'script' }, // any query but ?dpl=: never
+    { url: '/_next/static/chunks/page.js', destination: 'document' },
     { url: '/_next/static/chunks/page.js', destination: '' },
     { url: '/_next/image?url=%2Fa.png&w=64&q=75', destination: 'image' },
-    { url: '/avatars/someone.png', destination: 'image' }, // not one of the brand icons
+    { url: '/avatars/someone.png', destination: 'image' },
     { url: '/assets/other.png', destination: 'image' },
     { url: '/_next/static/chunks/page.js', destination: 'script', method: 'POST' },
+    { url: '/offline', destination: '', method: 'POST' },
     { url: '/assets/brand/v1/favicon.ico?v=2', destination: 'image' },
-    { url: '/assets/favicon.ico', destination: 'image' }, // a legacy icon address (DEC-500): served, not precached
-    { url: '/assets/brand/v1/splash/apple-splash-light-1206x2622.png', destination: 'image' }, // startup images: never cached
-    { url: 'https://other.example.test/_next/static/chunks/page.js', destination: 'script' }, // cross-origin
+    { url: '/assets/favicon.ico', destination: 'image' },
+    { url: '/assets/brand/v1/splash/apple-splash-light-1206x2622.png', destination: 'image' },
+    { url: 'https://other.example.test/_next/static/chunks/page.js', destination: 'script' },
     { url: 'https://cdn.example.test/assets/brand/v1/favicon.ico', destination: 'image' },
-    { url: 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/posters/2026/12/1-a.jpg', destination: 'image' },
+    { url: 'https://i.scdn.co/image/abc', destination: 'image' },
+    { url: 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/posters/a.jpg', destination: 'script' },
+    { url: 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/posters/a.jpg', destination: 'image', method: 'POST' },
   ]
   for (const init of untouched) {
     const result = await box.request(init)
-    assert.equal(result.intercepted, false, init.url)
+    assert.equal(result.intercepted, false, `${init.method ?? 'GET'} ${init.url}`)
   }
   assert.deepEqual(box.log.fetched, [])
   assert.deepEqual(box.log.puts, [])
 })
 
-test('only the icons and immutable /_next/static assets are stored, without credentials, and only when public and cacheable', async () => {
+test('immutable /_next/static files are served from storage first, keyed without ?dpl=; icons go to the network first', async () => {
   const box = boot()
-  const immutable = 'public, max-age=31536000, immutable'
+  await box.install()
+  offlineNetwork(box)
+  const fetchedAtInstall = box.log.fetched.length
+  const stored = await box.request({ url: '/_next/static/chunks/main.js?dpl=dpl_abc', destination: 'script' })
+  assert.equal(stored.intercepted, true)
+  assert.ok(stored.response, 'from the offline page\'s files')
+  assert.equal(box.log.fetched.length, fetchedAtInstall, 'no network request for a stored hashed file')
+  const missing = await box.request({ url: '/_next/static/chunks/never-seen.js', destination: 'script' })
+  assert.equal(missing.response.type, 'error')
+  box.world.fetch = async (request) => { box.log.fetched.push(request); return site(request) }
+  await box.request({ url: '/_next/static/chunks/other.js?dpl=dpl_abc', destination: 'script' })
+  assert.ok(box.log.puts.some((entry) => entry.url === `${ORIGIN}/_next/static/chunks/other.js` && ASSETS.test(entry.cache)), 'stored without the query')
+})
+
+test('only icons and immutable /_next/static files are stored at run time, without credentials, and only when public and cacheable', async () => {
+  const box = boot()
   const attempt = async (init, response) => {
     box.world.next = () => response
     const before = box.log.puts.length
@@ -171,72 +322,95 @@ test('only the icons and immutable /_next/static assets are stored, without cred
     assert.equal(result.intercepted, true, init.url)
     return box.log.puts.length - before
   }
-  const script = { url: '/_next/static/chunks/app.js', destination: 'script' }
-
-  // Stored: each of the four eligible kinds, and an icon with no cache header.
-  for (const destination of ['script', 'style', 'font', 'image']) assert.equal(await attempt({ url: '/_next/static/x', destination }, fakeResponse({ cacheControl: immutable })), 1, destination)
+  let n = 0
+  const script = () => ({ url: `/_next/static/chunks/app-${n += 1}.js`, destination: 'script' })
+  for (const destination of ['script', 'style', 'font', 'image']) assert.equal(await attempt({ url: `/_next/static/x-${destination}`, destination }, fakeResponse({ cacheControl: IMMUTABLE })), 1, destination)
   assert.equal(await attempt({ url: '/assets/brand/v1/favicon.ico', destination: 'image' }, fakeResponse()), 1)
   assert.equal(await attempt({ url: '/assets/brand/v1/apple-touch-icon.png', destination: 'image' }, fakeResponse({ cacheControl: 'public, max-age=60' })), 1)
-  assert.ok(box.log.puts.every((entry) => entry.credentials === 'omit' && entry.cache.match(CURRENT)), 'every stored request omits credentials, in the current cache')
-  assert.ok(box.log.fetched.every((request) => request.credentials === 'omit'), 'the network request omitted credentials too')
-
-  // Refused: private, no-store, no-cache, not immutable, not ok, redirected.
+  assert.ok(box.log.puts.every((entry) => ASSETS.test(entry.cache)), 'run-time files go to the assets cache only')
+  assert.ok(box.log.fetched.every((request) => request.credentials === 'omit'), 'the network request omitted credentials')
   for (const [label, response] of [
     ['private', fakeResponse({ cacheControl: 'private, immutable' })],
     ['no-store', fakeResponse({ cacheControl: 'no-store, immutable' })],
     ['no-cache', fakeResponse({ cacheControl: 'no-cache, immutable' })],
     ['not immutable', fakeResponse({ cacheControl: 'public, max-age=31536000' })],
     ['no cache header', fakeResponse()],
-    ['404', fakeResponse({ ok: false, status: 404, cacheControl: immutable })],
-    ['500', fakeResponse({ ok: false, status: 500, cacheControl: immutable })],
-    ['redirected', fakeResponse({ redirected: true, cacheControl: immutable })],
-  ]) assert.equal(await attempt(script, response), 0, label)
+    ['404', fakeResponse({ ok: false, status: 404, cacheControl: IMMUTABLE })],
+    ['redirected', fakeResponse({ redirected: true, cacheControl: IMMUTABLE })],
+  ]) assert.equal(await attempt(script(), response), 0, label)
   assert.equal(await attempt({ url: '/assets/brand/v1/favicon.ico', destination: 'image' }, fakeResponse({ cacheControl: 'private' })), 0, 'a private icon')
-  assert.equal(await attempt({ url: '/assets/brand/v1/favicon.ico', destination: 'image' }, fakeResponse({ ok: false, status: 404 })), 0, 'a missing icon')
 })
 
-test('offline, a stored public asset is served; otherwise the request fails, never a stored page', async () => {
+test('a saved poster is served from the page\'s own copy; the worker never stores artwork itself', async () => {
   const box = boot()
-  box.world.next = () => fakeResponse({ cacheControl: 'public, max-age=31536000, immutable' })
-  const first = await box.request({ url: '/_next/static/chunks/app.js', destination: 'script' })
-  box.world.fetch = async () => { throw new TypeError('offline') }
-  const again = await box.request({ url: '/_next/static/chunks/app.js', destination: 'script' })
-  assert.equal(again.response.cloned, true, 'the stored copy')
-  assert.ok(first.response)
-  const missing = await box.request({ url: '/_next/static/chunks/never-seen.js', destination: 'script' })
-  assert.equal(missing.response.type, 'error')
+  const poster = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/posters/2027/a.jpg'
+  const first = await box.request({ url: poster, destination: 'image', mode: 'no-cors' })
+  assert.equal(first.intercepted, true)
+  assert.equal(box.log.fetched.length, 1, 'not saved: the network')
+  assert.deepEqual(box.log.puts, [], 'the worker never writes artwork')
+  const saved = fakeResponse({ type: 'cors', contentType: 'image/jpeg' })
+  box.store.set('show-tracker-offline-art', new Map([[poster, saved]]))
+  offlineNetwork(box)
+  const again = await box.request({ url: poster, destination: 'image', mode: 'no-cors' })
+  assert.equal(again.response, saved)
 })
 
-test('activation removes every obsolete Show Tracker cache, keeps the current one and other applications\' caches, then takes control', async () => {
+// ---- Activation and retirement -----------------------------------------------------------------------------------------------
+
+test('activation removes obsolete Show Tracker caches, keeps the current ones and the saved posters, then takes control', async () => {
   const box = boot()
   await box.install()
-  const current = currentCache(box)
-  for (const name of ['show-tracker-assets-v-old', 'show-tracker-v1-legacy', 'show-tracker-pages-v2', 'other-app-cache', 'workbox-precache']) box.store.set(name, new Map())
+  const assets = cacheNamed(box, ASSETS)
+  const shell = cacheNamed(box, SHELL)
+  for (const name of ['show-tracker-assets-v-old', 'show-tracker-shell-v-old', 'show-tracker-v1-legacy', 'show-tracker-pages-v2', 'other-app-cache', 'workbox-precache']) box.store.set(name, new Map())
+  box.store.set('show-tracker-offline-art', new Map())
   await box.activate()
-  assert.deepEqual(box.log.deleted.sort(), ['show-tracker-assets-v-old', 'show-tracker-pages-v2', 'show-tracker-v1-legacy'])
-  assert.deepEqual([...box.store.keys()].sort(), [current, 'other-app-cache', 'workbox-precache'].sort())
+  assert.deepEqual(box.log.deleted.sort(), ['show-tracker-assets-v-old', 'show-tracker-pages-v2', 'show-tracker-shell-v-old', 'show-tracker-v1-legacy'])
+  assert.deepEqual([...box.store.keys()].sort(), [assets, shell, 'other-app-cache', 'show-tracker-offline-art', 'workbox-precache'].sort())
   assert.equal(box.log.claimed, true)
+  assert.equal(box.log.preload, true, 'navigation preload on')
   assert.equal(box.log.unregistered, false)
+})
+
+test('an install that could not store its offline page keeps the newest complete older one; an incomplete one is never used', async () => {
+  const box = boot()
+  box.world.next = (request) => (request.url.endsWith('/offline') ? fakeResponse({ ok: false, status: 503 }) : site(request))
+  const older = new Map([[`${ORIGIN}/offline`, new Response('older page', { headers: { 'Content-Type': 'text/html' } })], [`${ORIGIN}/__offline-shell-ready`, new Response('{}')]])
+  const broken = new Map([[`${ORIGIN}/offline`, new Response('broken page')]])
+  box.store.set('show-tracker-shell-v2026-01-01', older)
+  box.store.set('show-tracker-shell-v2026-06-01', broken)
+  await box.install()
+  await box.activate()
+  assert.deepEqual([...box.store.keys()].filter((key) => SHELL.test(key)), ['show-tracker-shell-v2026-01-01'])
+  offlineNetwork(box)
+  const result = await box.request(navigate('/shows'))
+  assert.equal(await result.response.text(), 'older page')
 })
 
 test('the retirement worker (local hosts, or ?retire) stores and intercepts nothing, deletes every Show Tracker cache and unregisters', async () => {
   for (const options of [{ host: 'localhost' }, { host: '127.0.0.1' }, { host: 'app.localhost' }, { host: 'tracker.example.test', search: '?retire' }]) {
     const box = boot(options)
     box.store.set('show-tracker-assets-v1', new Map())
+    box.store.set('show-tracker-shell-v1', new Map())
+    box.store.set('show-tracker-offline-art', new Map())
     box.store.set('other-app-cache', new Map())
     await box.install()
     assert.deepEqual(box.log.added, [], JSON.stringify(options))
+    assert.deepEqual(box.log.fetched, [], JSON.stringify(options))
     await box.activate()
     assert.deepEqual([...box.store.keys()], ['other-app-cache'], JSON.stringify(options))
     assert.equal(box.log.unregistered, true)
     assert.equal(box.listeners.fetch, undefined, 'no fetch handler: requests pass straight through')
+    assert.equal(box.listeners.message, undefined)
   }
 })
 
-test('contract: the worker has exactly one place that writes to a cache (public assets) and precaches only the icon list', () => {
-  assert.equal([...source.matchAll(/\.put\(/g)].length, 1)
-  assert.equal([...source.matchAll(/\.addAll\(/g)].length, 1)
-  assert.match(source, /async function publicAsset[\s\S]*cache\.put\(publicRequest, copy\)/)
+test('contract: no browser storage but Cache Storage, artwork only read, every stored request without credentials', () => {
+  assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB|document\.cookie/i)
+  assert.match(source, /caches\.open\(ART\)\)\.match\(/)
+  assert.doesNotMatch(source, /open\(ART\)\)\.(?:put|add)/)
+  assert.equal([...source.matchAll(/\.addAll\(/g)].length, 1, 'only the icons are precached by list')
+  // Page requests are answered, never written: the only writes are the offline page's files and public assets.
+  assert.doesNotMatch(source, /async function navigation[\s\S]*?\.put\([\s\S]*?\n}\n/)
   assert.match(source, /credentials: 'omit'/)
-  assert.doesNotMatch(source, /cache\.add\(|localStorage|cookie/i)
 })
