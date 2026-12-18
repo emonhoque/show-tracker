@@ -102,3 +102,16 @@ test('an empty list says so, and adding is offered', async () => {
     assert.ok(buttons(document).some((label) => /Add presale/.test(label)))
   })
 })
+
+// V2.1 acceptance C-2: there is no member subscription, so neither the cancel dialog nor the changelog may speak of one.
+test('the cancel dialog and the changelog describe the group reminder in Discord, not a member subscription', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('components/ShowPresales.tsx', root), 'utf8')
+  assert.match(source, /Its Discord reminder is cancelled too, and any announcement already posted is removed, so nothing more is posted for this presale\./)
+  assert.doesNotMatch(source, /subscri/i)
+  const changelog = readFileSync(new URL('CHANGELOG.md', root), 'utf8')
+  const entry = changelog.split('\n').find((line) => line.startsWith('- **Presales on the show page**'))
+  assert.ok(entry, 'the entry exists')
+  assert.match(entry, /the group is reminded in Discord shortly before each presale starts\. Members do not subscribe individually\./)
+  assert.doesNotMatch(entry, /members can subscribe/i)
+})

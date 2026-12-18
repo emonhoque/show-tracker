@@ -11,6 +11,8 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import type { ReminderLead } from '@/lib/notifications/categories'
 import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
+import { SCHEDULED_CATEGORIES, availabilityRows } from '@/lib/notifications/availability'
+import { Badge } from '@/components/ui/badge'
 import { deviceLabel, enablePush, forgetThisDevice, readPushState } from '@/lib/notifications/push-client'
 import './notifications.css'
 
@@ -26,6 +28,8 @@ interface Choices {
   settings: { quietEnabled: boolean; quietStart: string; quietEnd: string; timezone: string; reminderLead: ReminderLead; lockScreenDetails: boolean }
   reminderLeads: { id: ReminderLead; label: string; summary: string }[]
   demo?: boolean
+  /** Whether the scheduled notifications run (availability.ts). */
+  scheduled?: boolean
 }
 interface Device { id: string; label: string | null; digest: string; createdAt: string; lastSuccessAt: string | null }
 interface PushInfo { configured: boolean; publicKey: string | null; devices: Device[]; demo?: boolean }
@@ -134,9 +138,28 @@ export function NotificationSettings() {
   const demo = choices.demo === true
   const copy = PUSH_COPY[state.state]
   const own = choices.settings
+  const scheduled = choices.scheduled === true
+  const rows = availabilityRows(scheduled, state.state)
 
   return (
     <div className="notification-settings">
+      <section className="notification-section" aria-labelledby="notification-works-heading">
+        <h3 id="notification-works-heading" className="notification-section-title">What works today</h3>
+        <Card className="notification-card">
+          <ul className="notification-availability">
+            {rows.map((row) => (
+              <li key={row.id} className="notification-availability-row">
+                <div>
+                  <p className="notification-availability-name">{row.title}</p>
+                  <p className="notification-availability-detail">{row.detail}</p>
+                </div>
+                <Badge variant={row.status === 'working' ? 'success' : row.status === 'waiting' ? 'warning' : 'outline'}>{row.label}</Badge>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </section>
+
       <section className="notification-section" aria-labelledby="notification-push-heading">
         <h3 id="notification-push-heading" className="notification-section-title">This device</h3>
         <Card className="notification-card">
@@ -191,6 +214,9 @@ export function NotificationSettings() {
                 <div>
                   <p className="notification-category-name">{category.label}</p>
                   <p className="notification-category-description">{category.description}</p>
+                  {!scheduled && SCHEDULED_CATEGORIES.includes(category.id) && (
+                    <p className="notification-category-description"><Badge variant="warning">Not switched on yet</Badge> Saved, and applies when scheduled notifications start.</p>
+                  )}
                 </div>
                 <div className="notification-switch">
                   <Switch checked={category.inApp} disabled={demo}
@@ -213,6 +239,7 @@ export function NotificationSettings() {
         <Card className="notification-card">
           <div className="grid gap-1.5">
             <Label htmlFor={`${quietId}-lead`}>Show reminders</Label>
+            {!scheduled && <p className="notification-section-lead">Reminders are not switched on yet. This choice is saved and applies when they start.</p>}
             <NativeSelect id={`${quietId}-lead`} value={own.reminderLead} disabled={demo}
               onChange={(event) => void save({ settings: fullSettings({ reminderLead: event.target.value as ReminderLead }) })}>
               {choices.reminderLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.label} ({lead.summary})</option>)}

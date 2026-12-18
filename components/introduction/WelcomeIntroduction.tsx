@@ -47,7 +47,7 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
   {
     id: 'welcome',
     title: 'Welcome to Show Tracker',
-    description: 'Show Tracker has been rebuilt with a new design and new ways to explore the group’s live music. Here’s a quick look around.',
+    description: 'Show Tracker is where the group keeps track of its live music. Here’s a quick look around.',
     points: [
       { icon: House, text: 'Home brings together your next show, what’s coming up, recent badges, new music and anything waiting for you.' },
       { icon: Compass, text: 'Get around with Home, Shows, Music and Profile: along the top on a computer, along the bottom on phones and tablets.' },
@@ -61,7 +61,7 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
       { icon: CalendarCheck, text: 'Answer Going, Maybe or Not going for upcoming shows. After a show, I went records that you were there.' },
       { icon: TicketCheck, text: 'Mark your ticket as secured or not yet. Others see only that status; how you got in stays private.' },
       { icon: UserPlus, text: 'Going with friends? Add a guest count. It’s only a number beside your name and never counts as attendance.' },
-      { icon: ListChecks, text: 'On a past show, Artists Seen lets you choose which artists and sets you actually saw.' },
+      { icon: ListChecks, text: 'On a past show, the Artists Seen button lets you choose which artists and sets you actually saw.' },
     ],
   },
   {
@@ -112,7 +112,7 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
     description: 'Your display name and username are required. Everything else is optional, and you decide what others see. Find it all in Settings, in your account menu.',
     points: [
       { icon: UserRound, text: 'Account: edit your name, and add a photo, a bio and pronouns in your own words. The photo, bio and pronouns are optional.' },
-      { icon: ShieldCheck, text: 'Privacy: choose whether your first name can appear on show images and Discord reminders, and whether expense amounts are hidden until you reveal them.' },
+      { icon: ShieldCheck, text: 'Privacy: choose whether your first name can appear on show artwork and Discord reminders, and whether expense amounts are hidden until you reveal them.' },
       { icon: Bell, text: 'Notifications: choose which kinds of update appear in your Notification Center.' },
       { icon: PlayCircle, text: 'Account also has Replay the tour, if you’d like to see this again.' },
     ],

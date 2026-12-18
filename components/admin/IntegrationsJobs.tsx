@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
-import { Award, Bell, FileUp, Play, RefreshCw, RotateCcw } from 'lucide-react'
+import { Award, Bell, BellRing, CalendarCheck, FileUp, Play, RefreshCw, RotateCcw, Timer } from 'lucide-react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { AppleMusicIcon } from '@/components/AppleMusicIcon'
 import { SpotifyIcon } from '@/components/SpotifyIcon'
@@ -15,7 +15,8 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useToast } from '@/components/ui/toast'
 import {
-  stateForBackfill, stateForDiscord, stateForReleaseMatching, stateForSpotify, type IntegrationFacts, type JobRun,
+  stateForBackfill, stateForCalendarFeed, stateForDiscord, stateForPush, stateForReleaseMatching, stateForScheduler, stateForSpotify,
+  type IntegrationFacts, type JobRun,
 } from '@/lib/admin-integrations'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import { INTEGRATION_TABS, INTEGRATION_TAB_LABELS, integrationTabFromSearch, integrationTabHref, type IntegrationTab } from '@/lib/admin-integrations-tabs'
@@ -120,6 +121,9 @@ function Dashboard() {
         <TabsContent value="system">
           {facts ? (
             <ul className="admin-cards">
+              <NotificationJobCard facts={facts} />
+              <PushCard facts={facts} />
+              <CalendarFeedCard facts={facts} />
               <BackfillCard facts={facts} />
               <ImportCard runs={facts.bulk_import.recent} />
             </ul>
@@ -303,6 +307,54 @@ function DiscordCard({ facts }: { facts: IntegrationFacts }) {
       <Facts rows={[
         ['This deployment', environmentLabel(facts.environment)],
         ['Bot address', facts.discord.production ? setLabel(facts.discord.configured) : 'Not used here'],
+      ]} />
+    </Card>
+  )
+}
+
+// V2.1 acceptance C-5: the notification engine, Web Push and the calendar feed, read only. "Verified working" means a recorded
+// success, not that a setting is present; each card says what its state rests on. No control here starts or switches anything.
+
+function NotificationJobCard({ facts }: { facts: IntegrationFacts }) {
+  const job = facts.notifications.scheduler
+  const state = stateForScheduler(job, facts.generated_at)
+  return (
+    <Card title="Scheduled notifications" icon={<Timer aria-hidden="true" />} state={state}
+      lede="Show changes, show reminders and the after-the-show prompt are created by a notification job that a scheduler calls every five minutes. It runs only when the owner schedules it, and nothing on this page starts or stops it.">
+      <Facts rows={[
+        ['Members are told it runs', job.told_active ? 'Yes (NOTIFICATIONS_SCHEDULER_ACTIVE is 1)' : 'No: Settings says it is not switched on yet'],
+        ['Last run', job.readable ? (job.last_run ? `${formatAdminTimestamp(job.last_run.started_at)} · ${job.last_run.status}${job.last_run.error_code ? ` (${job.last_run.error_code})` : ''}` : 'None recorded') : 'Could not be read'],
+        ['Last success', job.readable ? (job.last_success_at ? formatAdminTimestamp(job.last_success_at) : 'None recorded') : 'Could not be read'],
+        ['Verified means', 'A run succeeded within the last 15 minutes'],
+      ]} />
+    </Card>
+  )
+}
+
+function PushCard({ facts }: { facts: IntegrationFacts }) {
+  const push = facts.notifications.push
+  const state = stateForPush(push)
+  return (
+    <Card title="Web Push" icon={<BellRing aria-hidden="true" />} state={state}
+      lede="Push needs the application's push keys, and what it sends is planned and sent by the scheduled notification job above. Members choose a device in Settings > Notifications.">
+      <Facts rows={[
+        ['Push keys', setLabel(push.configured)],
+        ['Last push sent', push.configured ? (push.readable ? (push.last_sent_at ? formatAdminTimestamp(push.last_sent_at) : 'None recorded') : 'Could not be read') : 'Not applicable'],
+        ['Verified means', 'At least one push is recorded as sent'],
+      ]} />
+    </Card>
+  )
+}
+
+function CalendarFeedCard({ facts }: { facts: IntegrationFacts }) {
+  const calendar = facts.notifications.calendar
+  const state = stateForCalendarFeed(calendar)
+  return (
+    <Card title="Calendar feed" icon={<CalendarCheck aria-hidden="true" />} state={state}
+      lede="Members can subscribe their calendar application to their Going shows through a separate calendar gateway. Without the gateway's address no link can be made, so Settings > Calendar says subscriptions are not switched on.">
+      <Facts rows={[
+        ['Gateway address', setLabel(calendar.configured)],
+        ['Verified', 'Not shown here: whether a calendar application fetched a feed is private to each member, who sees it in Settings > Calendar'],
       ]} />
     </Card>
   )

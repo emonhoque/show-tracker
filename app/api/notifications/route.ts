@@ -5,6 +5,7 @@ import { demoRestriction } from '@/lib/demo/restrictions'
 import { isDemoMode } from '@/lib/supabase/project-guard'
 import { FEED_COLUMNS, toFeedItem, type FeedRow } from '@/lib/notifications/feed'
 import { SYSTEM_CATEGORY, isNotificationCategory } from '@/lib/notifications/categories'
+import { scheduledNotificationsActive } from '@/lib/notifications/availability.server'
 
 // The member's Notification Center (FT-0227): their own notification history, read through their own session, so row-level
 // security shows them nothing else and nothing scheduled for later or withdrawn. GET lists (newest first, 25 a page) and counts
@@ -32,7 +33,7 @@ const patchSchema = z.strictObject({
 export async function GET(request: NextRequest) {
   const { supabase, user } = await getAuthenticatedUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  if (isDemoMode()) return NextResponse.json({ items: [], unread: 0, nextBefore: null, demo: true }, { headers: noStore })
+  if (isDemoMode()) return NextResponse.json({ items: [], unread: 0, nextBefore: null, demo: true, scheduled: false }, { headers: noStore })
   const parsed = listSchema.safeParse(Object.fromEntries(request.nextUrl.searchParams))
   if (!parsed.success) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 })
   const { filter, category, before, since, limit } = parsed.data
@@ -57,6 +58,8 @@ export async function GET(request: NextRequest) {
     items: page.map(toFeedItem),
     unread: unread.count ?? 0,
     nextBefore: rows.length > limit ? page[page.length - 1].visible_at : null,
+    // Whether scheduled notifications run, so an empty Center only mentions what can arrive (availability.ts).
+    scheduled: scheduledNotificationsActive(),
   }, { headers: noStore })
 }
 
