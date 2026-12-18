@@ -1,4 +1,4 @@
-import type { CompanionWindow } from '@/lib/companion/lifecycle'
+import { showWindow, type CompanionWindow } from '@/lib/companion/lifecycle'
 
 /** One companion the navigation may offer (FT-0172, FT-0174): a show, or a festival group with all its days. */
 export interface CompanionNavEvent extends CompanionWindow {
@@ -33,4 +33,9 @@ export function announceCompanionChange() {
  */
 export function offersCompanionLink(start: string, now: Date = new Date()): boolean {
   return Date.parse(start) + 24 * 3_600_000 > now.getTime()
+}
+
+/** Whether the show's day has opened yet (its companion window, lib/companion/lifecycle.ts): the page says so beside the link. */
+export function hasCompanionOpened(start: string, now: Date = new Date()): boolean {
+  return Date.parse(showWindow(start).opensAt) <= now.getTime()
 }

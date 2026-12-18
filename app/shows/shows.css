@@ -535,3 +535,107 @@
 .show-guest-counter .show-guests-stepper { gap: 6px; }
 .show-guest-question .show-guests-count { min-width: 2.5rem; font-size: 1rem; }
 .show-guest-dismiss { flex: 1 1 auto; }
+
+/* Dedicated show page (/shows/[id]): the page's own layout, between the list card and Concert Day. A poster-led masthead
+   (the poster tints it softly, the way it tints Concert Day, through the same --show variables with the theme accent as
+   the fallback), the day-of doorway on its foot, then the lineup beside the member's plan. Surfaces stay the application's
+   own flat cards; nothing here sets a colour of its own. */
+.show-overview {
+  --show: var(--primary);
+  --show-fill: var(--primary-fill);
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.show-hero {
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--show-fill) 26%, var(--border));
+  border-radius: var(--radius-card);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--show-fill) 15%, transparent), transparent 62%),
+    var(--card);
+}
+.show-hero-main { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px 20px; padding: 18px; align-items: start; }
+.show-hero-poster {
+  --show-poster-width: clamp(104px, 28vw, 208px);
+  --show-poster-height: 280px;
+}
+.show-hero-poster .show-poster {
+  border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+  border-radius: var(--radius-control);
+  box-shadow: 0 12px 28px -14px rgb(0 0 0 / 0.5);
+}
+.show-hero-info { display: flex; flex-direction: column; gap: 10px; min-width: 0; align-self: stretch; }
+.show-hero-eyebrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 1.5rem; empty-cells: hide; }
+.show-hero-eyebrow:empty { display: none; }
+.show-hero-series { font-size: 0.8125rem; font-weight: 700; color: var(--show); text-decoration: none; overflow-wrap: anywhere; }
+.show-hero-series:hover { text-decoration: underline; text-underline-offset: 3px; }
+.show-hero-title {
+  font-size: clamp(1.5rem, 5.4vw, 2.625rem);
+  font-weight: var(--font-weight-headline);
+  line-height: var(--leading-headline);
+  letter-spacing: var(--tracking-headline);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.show-hero-facts { display: grid; gap: 6px; font-size: 0.9375rem; font-weight: 600; }
+.show-hero-facts li { display: flex; align-items: baseline; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.show-hero-facts svg { flex: none; width: 16px; height: 16px; align-self: center; color: var(--show); }
+.show-hero-info .show-actions { margin-block-start: auto; padding-block-start: 6px; }
+
+/* The doorway to Concert Day or Festival Mode: the masthead's foot, tinted like Concert Day's ticket strip. */
+.show-door {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 14px;
+  padding: 14px 18px;
+  border-top: 1px solid color-mix(in srgb, var(--show-fill) 28%, var(--border));
+  background: color-mix(in srgb, var(--show-fill) 9%, transparent);
+}
+.show-door-icon {
+  display: grid; flex: none; width: 44px; height: 44px; place-items: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--show-fill) 18%, var(--card));
+  color: var(--show);
+}
+.show-door-icon svg { width: 20px; height: 20px; }
+.show-door-text { flex: 1 1 14rem; min-width: 0; }
+.show-door-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-weight: 700; }
+.show-door-note { font-size: 0.8125rem; color: var(--muted-foreground); }
+.show-door-button { flex: 1 0 100%; }
+
+.show-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; }
+.show-main, .show-side { display: grid; gap: 20px; min-width: 0; align-content: start; }
+.show-side { order: -1; }
+.show-panel-title { margin-bottom: 12px; font-size: 0.9375rem; font-weight: 700; }
+.show-side .show-attendance { border: 0; padding: 0; }
+.show-plan .show-rsvp { gap: 10px; }
+.show-plan .show-rsvp-main { flex: 1 0 100%; }
+.show-plan .show-rsvp-options { flex: 1; }
+
+@media (min-width: 560px) {
+  .show-hero-main { padding: 22px; gap: 20px 28px; }
+  .show-door { padding: 14px 22px; }
+  .show-door-button { flex: none; }
+}
+@media (min-width: 960px) {
+  .show-hero-main { padding: 28px 32px; gap: 20px 36px; }
+  .show-door { padding: 16px 32px; }
+  .show-body { grid-template-columns: minmax(0, 1fr) clamp(18rem, 33%, 23rem); gap: 24px; }
+  .show-side { order: 0; }
+}
+@media (max-width: 359.98px) {
+  .show-hero-main { grid-template-columns: minmax(0, 1fr); }
+  .show-hero-poster { --show-poster-width: 96px; }
+}
+
+/* Phones: the poster and the facts share the first rows; the action row spans the masthead under them. */
+@media (max-width: 559.98px) {
+  .show-hero-main { row-gap: 10px; }
+  .show-hero-info { display: contents; }
+  .show-hero-poster { grid-column: 1; grid-row: 1 / span 3; }
+  .show-hero-info > :is(.show-hero-eyebrow, .show-hero-title, .show-hero-facts) { grid-column: 2; }
+  .show-hero-info > .show-actions { grid-column: 1 / -1; margin-block-start: 4px; }
+}
