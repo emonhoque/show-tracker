@@ -47,8 +47,9 @@ interface Profile {
 const fmtUSD = (value: number) =>
   '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-const easternMonth = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-US', { month: 'long', timeZone: 'America/New_York' })
+/** The month a past show is listed under: its name within one year, name and year across All time (so March 2025 and March 2026 stay apart). */
+const easternMonth = (iso: string, withYear: boolean) =>
+  new Date(iso).toLocaleDateString('en-US', { month: 'long', ...(withYear ? { year: 'numeric' as const } : {}), timeZone: 'America/New_York' })
 
 export default function MyShowsPage() {
   // Spending is concealed by default on every visit; the provider's state
@@ -64,9 +65,10 @@ function MyShowsContent() {
   const mounted = useIsClient()
   const { profile, loadFailed: profileFailed, retry: retryProfile } = useOwnProfile<Profile>()
   // A return with Back puts back the year and the scroll position (FC-048, QA-011).
-  const [restored] = useState(() => typeof window === 'undefined' ? null : listState.take<{ year: number; open: boolean; scrollY: number }>('my-shows', cameBackHere()))
+  const [restored] = useState(() => typeof window === 'undefined' ? null : listState.take<{ year: number | 'all'; open: boolean; scrollY: number }>('my-shows', cameBackHere()))
   const restoreScrollY = useRef(restored?.scrollY ?? null)
-  const [selectedYear, setSelectedYear] = useState(() => restored?.year ?? showYear(new Date()))
+  // The latest year opens first; All time is one chip away (the same lists and summary, every show recorded).
+  const [selectedYear, setSelectedYear] = useState<number | 'all'>(() => restored?.year ?? showYear(new Date()))
   const [summary, setSummary] = useState<CostsSummary | null>(null)
   const [upcoming, setUpcoming] = useState<ShowWithCosts[]>([])
   const [past, setPast] = useState<ShowWithCosts[]>([])
@@ -120,6 +122,8 @@ function MyShowsContent() {
   const figures = yearFigures(past, upcoming)
   const hasShows = upcoming.length > 0 || past.length > 0
   const showFigures = !loadError && (loading || hasShows)
+  const allTime = selectedYear === 'all'
+  const spendingTitle = allTime ? 'All-time spending' : `${selectedYear} Spending`
   const figure = (value: number) => (loading ? '–' : value)
 
   const generateYearOptions = () => {
@@ -162,7 +166,7 @@ function MyShowsContent() {
             meta={<span>{profile.username ? `Your shows · @${profile.username}` : 'Your shows'}</span>}
             actions={(
               <div className="my-shows-controls">
-                <YearSelector years={generateYearOptions()} value={selectedYear} onValueChange={setSelectedYear} />
+                <YearSelector years={generateYearOptions()} value={selectedYear} onValueChange={setSelectedYear} allTime="All time" />
                 <ActionButton asChild>
                   <Link href={memberPath({ userId: profile.id, username: profile.username })}>
                     <Users aria-hidden="true" />Community profile
@@ -173,7 +177,7 @@ function MyShowsContent() {
             figures={showFigures ? (
               <>
                 <FigureGroup
-                  title={`Attended in ${selectedYear}`}
+                  title={allTime ? 'Attended, all time' : `Attended in ${selectedYear}`}
                   live="polite"
                   figures={[
                     { label: 'Shows', value: figure(figures.attended) },
@@ -209,13 +213,13 @@ function MyShowsContent() {
                 >
                   <span className="spending-panel-title">
                     <DollarSign aria-hidden="true" className="w-4 h-4" />
-                    {selectedYear} Spending
+                    {spendingTitle}
                   </span>
                   <ChevronDown aria-hidden="true" className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${spendingOpen ? 'rotate-180' : ''}`} />
                 </button>
                 <h3 className="spending-panel-title spending-panel-heading">
                   <DollarSign aria-hidden="true" className="w-4 h-4" />
-                  {selectedYear} Spending
+                  {spendingTitle}
                 </h3>
               </div>
 
@@ -375,8 +379,8 @@ function MyShowsContent() {
                     <span className="detail-count">{past.length}</span>
                   </div>
                   <div className="detail-ledger">
-                    {[...new Set(past.map(show => easternMonth(show.date_time)))].map(monthLabel => {
-                      const monthShows = past.filter(show => easternMonth(show.date_time) === monthLabel)
+                    {[...new Set(past.map(show => easternMonth(show.date_time, allTime)))].map(monthLabel => {
+                      const monthShows = past.filter(show => easternMonth(show.date_time, allTime) === monthLabel)
                       return (
                         <Fragment key={monthLabel}>
                           <h3 className="detail-ledger-month">{monthLabel}</h3>
