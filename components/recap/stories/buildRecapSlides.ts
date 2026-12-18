@@ -138,6 +138,7 @@ export function toStoryRecap(
       tied: personal.artists.ranking.filter((other) => other.count === artist.count).length > 1,
     })),
     uniqueArtists: personal.artists.unique.total,
+    sets: personal.sets?.sets ?? 0,
     uniqueVenues: personal.venues.unique.total,
     rank: personal.rank,
     leaderboard: community.leaderboard.map((entry) => ({
@@ -290,7 +291,7 @@ function buildLifetimeSlides(recap: StoryRecap): StorySlide[] {
     slides.push({
       id: 'top-artists', kind: 'list', tone: tone(), icon: 'mic', durationMs: 8000,
       title: getTopArtistsCopy().title,
-      subtext: countWord(recap.uniqueArtists, 'artist'),
+      subtext: recap.sets ? `${countWord(recap.sets, 'set')} from ${countWord(recap.uniqueArtists, 'artist')}` : countWord(recap.uniqueArtists, 'artist'),
       items: rest.map((artist) => ({ key: artist.key, label: artist.name, value: countWord(artist.count, 'show'), imageUrl: artist.imageUrl })),
       srText: `More top artists: ${rest.map((artist) => `${artist.name}, ${countWord(artist.count, 'show')}`).join('; ')}.`,
     })
@@ -345,6 +346,7 @@ function buildLifetimeSlides(recap: StoryRecap): StorySlide[] {
 
   const facts = [
     { label: 'Shows', value: String(recap.totalShows) },
+    ...(recap.sets ? [{ label: 'Sets', value: String(recap.sets) }] : []),
     { label: 'Artists', value: String(recap.uniqueArtists) },
     { label: 'Venues', value: String(recap.uniqueVenues) },
     ...(recap.rank ? [{ label: 'Rank', value: `${recap.rank.tiedWith > 0 ? 'Tied ' : ''}${ordinal(recap.rank.position)}` }] : []),
@@ -445,7 +447,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
     slides.push({
       id: 'top-artists', kind: 'list', tone: tone(), icon: 'mic', durationMs: 8000,
       title: getTopArtistsCopy().title,
-      subtext: plural(recap.uniqueArtists, 'artist'),
+      subtext: recap.sets ? `${plural(recap.sets, 'set')} from ${plural(recap.uniqueArtists, 'artist')}` : plural(recap.uniqueArtists, 'artist'),
       items: rest.map((artist) => ({ key: artist.key, label: artist.name, value: plural(artist.count, 'show'), imageUrl: artist.imageUrl })),
       srText: `More top artists: ${rest.map((artist) => `${artist.name}, ${plural(artist.count, 'show')}`).join('; ')}.`,
     })
@@ -502,6 +504,7 @@ export function buildRecapSlides(recap: StoryRecap): StorySlide[] {
   const outro = getOutroCopy(recap.year, recap.totalShows)
   const facts = [
     { label: recap.complete ? 'Shows' : 'Shows so far', value: String(recap.totalShows) },
+    ...(recap.sets ? [{ label: 'Sets', value: String(recap.sets) }] : []),
     { label: 'Artists', value: String(recap.uniqueArtists) },
     { label: 'Venues', value: String(recap.uniqueVenues) },
     ...(recap.rank ? [{ label: 'Rank', value: `${recap.rank.tiedWith > 0 ? 'Tied ' : ''}${ordinal(recap.rank.position)}` }] : []),

@@ -535,6 +535,19 @@ test('story: slide order, artwork with a fallback, and optional slides only with
   assert.deepEqual(sparse.map((s) => s.id), ['intro', 'total-shows', 'avg-per-month', 'outro'], 'insufficient data plays a short, complete story')
 })
 
+test('story: sets are part of the wrap-up and the top artists page, and absent when unknown', () => {
+  const base = storyFixture({ badges: [] })
+  const story = { ...base, topArtists: ['A', 'B', 'C'].map((name, i) => ({ key: name, name, count: 3 - i, tied: false, imageUrl: null })) }
+  const none = buildRecapSlides({ ...story, sets: 0 })
+  assert.equal(none.find((s) => s.id === 'outro').facts.some((f) => f.label === 'Sets'), false)
+  assert.doesNotMatch(none.find((s) => s.id === 'top-artists').subtext, /sets from/)
+  const withSets = buildRecapSlides({ ...story, sets: 24 })
+  const facts = withSets.find((s) => s.id === 'outro').facts
+  assert.deepEqual(facts.slice(0, 3).map((f) => f.label), [facts[0].label, 'Sets', 'Artists'])
+  assert.equal(facts.find((f) => f.label === 'Sets').value, '24')
+  assert.match(withSets.find((s) => s.id === 'top-artists').subtext, new RegExp(`^24 sets from ${story.uniqueArtists} artists?$`))
+})
+
 test('story: a year in progress says so, and months not yet reached are future, not zero', () => {
   const story = storyFixture({ badges: [] })
   assert.deepEqual([story.complete, story.monthsCovered], [false, 6])
