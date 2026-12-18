@@ -88,7 +88,7 @@ show from the lock screen (`lock_screen_details`): the push then says only "Show
   It withdraws the scheduled reminders for that show; the reminder step recreates them from the new start. An event older than
   three days is handled without a notice, so a scheduler that was off for a while announces nothing stale on its first run.
 * **Show reminders** (`consumers/show-reminders.ts`). For members who are Going to a show within 72 hours, creates the reminder
-  once the due time (evening before 6 PM, or morning of 9 AM / two hours before, in the member's zone, or none) is within
+  once the due time (morning of 9 AM / two hours before, the default; or evening before 6 PM; in the member's zone, or none) is within
   36 hours; it is invisible until due. A member who said Going after the due time is not reminded of what they just decided.
 * **Achievements** (`consumers/achievements.ts`). Keeps a record in the Notification Center when the unlock toast fires
   (`claim_badge_notifications` still delivers the toast once; unchanged).

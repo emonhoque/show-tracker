@@ -19,7 +19,7 @@ export interface NotificationSettings extends QuietHours {
 }
 
 export const DEFAULT_SETTINGS: NotificationSettings = {
-  enabled: true, start: '22:00', end: '08:00', timezone: DEFAULT_TIME_ZONE, reminderLead: 'evening_before', lockScreenDetails: true,
+  enabled: true, start: '22:00', end: '08:00', timezone: DEFAULT_TIME_ZONE, reminderLead: 'morning_of', lockScreenDetails: true,
 }
 
 interface PreferenceRow { category: string; in_app: boolean; push: boolean }

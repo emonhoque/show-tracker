@@ -247,7 +247,7 @@ const candidate = (user, startIso, rsvp = null) => ({ show: { id: SHOW, ...showA
 
 test('a reminder is created early but hidden until the time the member chose, once, and follows the show if it moves', async () => {
   const store = memoryStore({
-    members: { [BEN]: {}, [CAL]: { settings: { reminder_lead: 'morning_of' } }, [DEE]: { settings: { reminder_lead: 'off' } } },
+    members: { [BEN]: { settings: { reminder_lead: 'evening_before' } }, [CAL]: { settings: { reminder_lead: 'morning_of' } }, [DEE]: { settings: { reminder_lead: 'off' } } },
     candidates: [candidate(BEN, '2027-07-11T00:00:00Z'), candidate(CAL, '2027-07-11T00:00:00Z'), candidate(DEE, '2027-07-11T00:00:00Z')],
   })
   const summary = await reminders.generateShowReminders(store, at('2027-07-09T15:00:00Z'))
@@ -269,8 +269,14 @@ test('a reminder is created early but hidden until the time the member chose, on
   assert.equal((await reminders.generateShowReminders(store, at('2027-07-10T12:00:00Z'))).created, 2)
 })
 
+test('a member who never chose a timing is reminded at 9 AM on the morning of the show (the default)', async () => {
+  const store = memoryStore({ members: { [BEN]: {} }, candidates: [candidate(BEN, '2027-07-11T00:00:00Z')] })
+  assert.equal((await reminders.generateShowReminders(store, at('2027-07-09T15:00:00Z'))).created, 1)
+  assert.equal(store.state.notifications[0].visible_at, '2027-07-10T13:00:00.000Z') // 9 AM Eastern on the 10th (the show is at 8 PM that evening)
+})
+
 test('a member who said Going after the reminder was due is not reminded; a show too soon or too far is skipped', async () => {
-  const store = memoryStore({ members: { [BEN]: {}, [CAL]: {}, [DEE]: {} }, candidates: [
+  const store = memoryStore({ members: { [BEN]: { settings: { reminder_lead: 'evening_before' } }, [CAL]: {}, [DEE]: {} }, candidates: [
     candidate(BEN, '2027-07-11T00:00:00Z', '2027-07-10T14:00:00Z'), // decided at 10 AM, reminder was due 6 PM the day before
     candidate(CAL, '2027-07-10T12:30:00Z'), // starts in 30 minutes
     candidate(DEE, '2027-07-14T00:00:00Z'), // days away
