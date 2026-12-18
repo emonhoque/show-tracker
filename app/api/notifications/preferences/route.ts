@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from '@/lib/supabase/server'
 import { demoRestriction } from '@/lib/demo/restrictions'
 import { isDemoMode } from '@/lib/supabase/project-guard'
 import { MEMBER_CATEGORIES, REMINDER_LEADS } from '@/lib/notifications/categories'
+import { scheduledNotificationsActive } from '@/lib/notifications/availability.server'
 import { effectiveChoices, effectiveSettings, saveSchema } from '@/lib/notifications/preferences'
 
 // The member's notification choices (FT-0227): which categories reach the Notification Center and which push, with quiet hours,
@@ -30,6 +31,8 @@ async function read(supabase: Awaited<ReturnType<typeof getAuthenticatedUser>>['
       reminderLead: own.reminderLead, lockScreenDetails: own.lockScreenDetails,
     },
     reminderLeads: REMINDER_LEADS,
+    // Whether the scheduled notifications run (availability.ts): the page says what works today, so it must know.
+    scheduled: scheduledNotificationsActive(),
   }
 }
 
@@ -44,6 +47,7 @@ export async function GET() {
       categories: MEMBER_CATEGORIES.map((c) => ({ id: c.id, label: c.label, description: c.description, inApp: defaults[c.id].inApp, push: defaults[c.id].push })),
       settings: { quietEnabled: own.enabled, quietStart: own.start, quietEnd: own.end, timezone: own.timezone, reminderLead: own.reminderLead, lockScreenDetails: own.lockScreenDetails },
       reminderLeads: REMINDER_LEADS,
+      scheduled: false,
     }, { headers: noStore })
   }
   const result = await read(supabase, user.id)

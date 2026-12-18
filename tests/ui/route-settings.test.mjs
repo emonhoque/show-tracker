@@ -64,7 +64,7 @@ test('Settings: Privacy keeps the member\'s name out of shared shows when they c
     },
   }
   await mount(t, async () => { window.history.replaceState(null, '', '/profile/settings/privacy'); return settingsPage() }, routes, async (view) => {
-    assert.match(view.text(), /Your name on shared shows.*Your first name can appear on a show image or in a Discord reminder when you are Going to a show, or after you went\./)
+    assert.match(view.text(), /Your name on show artwork and Discord reminders.*Your first name can appear on show artwork that members share and in Discord reminders when you are Going to a show, or after you went\. This one choice applies to both\./)
     assert.match(view.text(), /Your RSVP stays visible to other members inside Show Tracker either way\./)
     const choose = async (label) => {
       const radio = [...view.container.querySelectorAll('input[type="radio"]')].find((input) => input.closest('label')?.textContent.includes(label))
@@ -74,11 +74,11 @@ test('Settings: Privacy keeps the member\'s name out of shared shows when they c
     }
     await choose('Keep my name out')
     assert.deepEqual(saves, [{ share_attendance_names: false }])
-    assert.match(view.text(), /Your name is kept off show images and Discord reminders, even when you are Going\./)
+    assert.match(view.text(), /Your name is kept off show artwork and Discord reminders, even when you are Going\./)
     refuse = true
     await choose('Include my name')
     assert.match(view.text(), /Your preference could not be saved\. Try again\./)
-    assert.match(view.text(), /Your name is kept off show images/, 'the shown choice goes back to what is saved')
+    assert.match(view.text(), /Your name is kept off show artwork/, 'the shown choice goes back to what is saved')
   })
 })
 

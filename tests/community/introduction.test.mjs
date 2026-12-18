@@ -575,7 +575,7 @@ test('no client-side storage, cookie or analytics: the account-level claim is th
 test('the copy describes implemented member features only', async () => {
   const { INTRODUCTION_STEPS } = await import('../../components/introduction/WelcomeIntroduction.tsx')
   const copy = INTRODUCTION_STEPS.map((s) => [s.title, s.description, ...s.points.map((p) => p.text)].join(' ')).join(' ')
-  assert.doesNotMatch(copy, /\bAI\b|artificial|assistant|journal|administrat|admin|subscri|\bpush|show reminders|quiet hours|changes to shows|every record|all of your|migrated|imported/i)
+  assert.doesNotMatch(copy, /\bAI\b|artificial|assistant|journal|administrat|admin|subscri|\bpush|show reminders|quiet hours|changes to shows|every record|all of your|migrated|imported|rebuilt|new design/i)
   // Named features exist under these names in the application.
   for (const [said, path, implemented] of [
     [/Going, Maybe or Not going/, 'lib/rsvp-display.ts', /'going' \| 'maybe' \| 'not_going'/],
@@ -596,7 +596,7 @@ test('the copy describes implemented member features only', async () => {
     [/how many you’ve been to together/, 'components/MemberProfileView.tsx', /together/],
     [/Settings, in your account menu/, 'components/AccountMenu.tsx', /href="\/profile\/settings"/],
     [/pronouns in your own words/, 'components/PronounsField.tsx', /Optional\./],
-    [/first name can appear on show images and Discord reminders/, 'components/AttendanceNameSettings.tsx', /show image or in a Discord reminder/],
+    [/first name can appear on show artwork and Discord reminders/, 'components/AttendanceNameSettings.tsx', /show artwork that members share and in Discord reminders/],
     [/hidden until you reveal them/, 'components/ExpenseVisibilitySettings.tsx', /hidden by default/],
     [/which kinds of update appear in your Notification Center/, 'components/notifications/NotificationSettings.tsx', /In the app/],
     [/Replay the tour/, 'components/introduction/ReplayIntroduction.tsx', /Replay the tour/],

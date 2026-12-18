@@ -127,7 +127,7 @@ export function ShowPresales({ showId }: { showId: string }) {
         presale={editing === 'new' ? null : editing} onSaved={reload} />
       <ConfirmDialog open={cancelling !== null} onOpenChange={(open) => { if (!open) setCancelling(null) }}
         title="Cancel this presale?"
-        description="Its Discord reminder is cancelled too. Members who subscribed keep their subscription, but nothing more is sent for this presale."
+        description="Its Discord reminder is cancelled too, and any announcement already posted is removed, so nothing more is posted for this presale."
         confirmLabel="Cancel presale" loadingLabel="Cancelling…" loading={cancelBusy} error={cancelError} onConfirm={() => void confirmCancel()} />
     </section>
   )

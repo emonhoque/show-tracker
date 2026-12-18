@@ -95,7 +95,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
         )
       case 'privacy':
         return (
-          <SettingsPanel section={id} title="Privacy" description="What you see of your own spending, whether your name can appear on shared shows, and how Show Tracker handles your information.">
+          <SettingsPanel section={id} title="Privacy" description="What you see of your own spending, whether your name can appear on show artwork and in Discord reminders, and how Show Tracker handles your information.">
             {needsProfile(() => <><ExpenseVisibilitySettings /><AttendanceNameSettings /></>)}
             <LegalSettingsLinks />
           </SettingsPanel>

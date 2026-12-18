@@ -11,6 +11,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { MEMBER_CATEGORIES } from '@/lib/notifications/categories'
+import { emptyCenterText } from '@/lib/notifications/availability'
 import type { FeedItem } from '@/lib/notifications/feed'
 import { useIsClient } from '@/lib/hooks/browser-state'
 
@@ -22,7 +23,7 @@ import { useIsClient } from '@/lib/hooks/browser-state'
  */
 
 type Filter = 'all' | 'unread' | 'dismissed'
-interface Page { items: FeedItem[]; unread: number; nextBefore: string | null }
+interface Page { items: FeedItem[]; unread: number; nextBefore: string | null; scheduled?: boolean }
 
 const CATEGORY_LABEL: Record<string, string> = { ...Object.fromEntries(MEMBER_CATEGORIES.map((category) => [category.id, category.label])), system: 'Test', attendance_review: 'After the show', festival_schedule: 'Festival sets', bucket_list: 'Bucket list' }
 
@@ -52,6 +53,8 @@ export function NotificationCenter() {
   const [message, setMessage] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [now, setNow] = useState(() => Date.now())
+  // Whether scheduled notifications run, from the server (availability.ts); the empty state only mentions what can arrive.
+  const [scheduled, setScheduled] = useState(false)
   const request = useRef<AbortController | null>(null)
 
   const query = useCallback((before?: string) => {
@@ -72,7 +75,7 @@ export function NotificationCenter() {
         if (!response.ok) throw new Error('Could not load')
         const page = await response.json() as Page
         if (controller.signal.aborted) return
-        setItems(page.items); setNextBefore(page.nextBefore); setUnread(page.unread); setFailed(false); setNow(Date.now())
+        setItems(page.items); setNextBefore(page.nextBefore); setUnread(page.unread); setScheduled(page.scheduled === true); setFailed(false); setNow(Date.now())
       } catch {
         if (!controller.signal.aborted) setFailed(true)
       }
@@ -135,7 +138,7 @@ export function NotificationCenter() {
       ? <EmptyState icon={Inbox} title="Nothing dismissed" description="Notifications you dismiss are kept here for 90 days." />
       : filter === 'unread'
         ? <EmptyState icon={CheckCheck} title="You are all caught up" description="New notifications appear here and in the account menu." />
-        : <EmptyState icon={BellOff} title="No notifications yet" description="When a show you are going to changes, or a reminder is due, it appears here. You choose what you receive in Settings."
+        : <EmptyState icon={BellOff} title="No notifications yet" description={emptyCenterText(scheduled)}
           actionLabel="Notification settings" onAction={() => router.push('/profile/settings/notifications')} />
   } else {
     content = (

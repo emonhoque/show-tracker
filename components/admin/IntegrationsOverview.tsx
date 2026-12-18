@@ -5,7 +5,8 @@ import { AlertTriangle, CircleDot } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
-  INTEGRATION_STATE_LABELS, stateForBackfill, stateForReleaseMatching, stateForSpotify, type IntegrationFacts,
+  INTEGRATION_STATE_LABELS, notificationAttention, stateForBackfill, stateForCalendarFeed, stateForPush, stateForReleaseMatching, stateForScheduler,
+  stateForSpotify, type IntegrationFacts,
 } from '@/lib/admin-integrations'
 import { INTEGRATION_TAB_LABELS, type IntegrationTab } from '@/lib/admin-integrations-tabs'
 import { formatAdminTimestamp } from '@/lib/admin-time'
@@ -33,6 +34,7 @@ export function attentionItems(facts: IntegrationFacts, discord: DiscordLoad): I
     if (matching.counts.failed > 0) items.push({ key: 'matching-failed', text: `${matching.counts.failed} Apple Music ${matching.counts.failed === 1 ? 'search' : 'searches'} failed and can be retried.`, tab: 'music', tone: 'danger' })
   }
   if (stateForBackfill(facts.badge_backfill, facts.cron_secret_configured) === 'failed') items.push({ key: 'backfill', text: 'The last badge backfill had failures.', tab: 'system', tone: 'danger' })
+  notificationAttention(facts.notifications, facts.generated_at).forEach((text, index) => items.push({ key: `notifications-${index}`, text, tab: 'system', tone: 'warning' }))
   if (discord.phase === 'error') items.push({ key: 'discord-read', text: 'The Discord settings could not be read.', tab: 'discord', tone: 'warning' })
   if (discord.phase === 'ready') {
     const { settings } = discord
@@ -82,8 +84,11 @@ export function IntegrationsOverview({ facts, discord, onOpen }: { facts: Integr
           <DiscordFacts discord={discord} />
         </Summary>
         <Summary title="System" tab="system" onOpen={onOpen}
-          lede="The badge backfill and Bulk Import.">
+          lede="Scheduled notifications, Web Push, the calendar feed, the badge backfill and Bulk Import.">
           <Facts rows={[
+            ['Scheduled notifications', INTEGRATION_STATE_LABELS[stateForScheduler(facts.notifications.scheduler, facts.generated_at)]],
+            ['Web Push', INTEGRATION_STATE_LABELS[stateForPush(facts.notifications.push)]],
+            ['Calendar feed', INTEGRATION_STATE_LABELS[stateForCalendarFeed(facts.notifications.calendar)]],
             ['Job secret', setLabel(facts.cron_secret_configured)],
             ['Badge backfill', INTEGRATION_STATE_LABELS[stateForBackfill(facts.badge_backfill, facts.cron_secret_configured)]],
             ['Last backfill', facts.badge_backfill.last ? formatAdminTimestamp(facts.badge_backfill.last.at) : 'None recorded'],

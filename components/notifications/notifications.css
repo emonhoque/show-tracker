@@ -81,6 +81,14 @@
 .notification-category-row:first-child { border-top: 0; }
 .notification-category-name { font-size: 0.9375rem; font-weight: 650; }
 .notification-category-description { font-size: 0.8125rem; color: var(--muted-foreground); }
+.notification-availability { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
+.notification-availability-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--border); }
+.notification-availability-row:first-child { border-top: 0; padding-top: 0; }
+/* Same look as the category rows below, under their own names so the two lists stay distinct. */
+.notification-availability-name { font-size: 0.9375rem; font-weight: 650; }
+.notification-availability-detail { font-size: 0.8125rem; color: var(--muted-foreground); }
+.notification-availability-row > :last-child { flex-shrink: 0; }
+@media (max-width: 480px) { .notification-availability-row { flex-direction: column; } }
 .notification-switch { display: grid; justify-items: center; gap: 4px; font-size: 0.6875rem; font-weight: 600; color: var(--muted-foreground); }
 .notification-category-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 18px; font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted-foreground); }
 .notification-category-head span:not(:first-child) { width: 44px; text-align: center; }

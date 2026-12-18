@@ -11,7 +11,7 @@ All notable changes to Show Tracker will be documented in this file.
 - **Filter upcoming shows by your ticket** — On the Shows page you can show only upcoming shows where your ticket is secured, not yet secured, or has no status.
 - **Names on show images** — Show images can list who is going, by first name. It is off by default; Settings > Privacy lets you opt out of names on shared images and in Discord reminders. The choice is kept when two accounts are merged.
 - **Copy show details** — The share window can copy a show's details as text.
-- **Presales on the show page** — Presale times and links for a show appear on its page, and members can subscribe to a reminder.
+- **Presales on the show page** — Presale times and links for a show appear on its page, and the group is reminded in Discord shortly before each presale starts. Members do not subscribe individually.
 - **Your RSVPs on the calendar** — Each calendar day marks the shows you are Going to or Maybe attending.
 - **One festival lineup** — A multi-day festival page shows one lineup for all days, with the days each act plays.
 - **Sort merchandise** — Sort by newest, oldest, artist or price; price sorting is available while prices are shown, and the choice is remembered on that device.

@@ -20,7 +20,8 @@ const facts = (over = {}) => ({
   cron_secret_configured: true, apple_music: { artists: 10, linked: 3 },
   release_matching: { enabled: true, changed_at: null, changed_by: null, running: false, runs: [], budget: { total: 1, background: 0, paused: false },
     counts: { all: 20, linked: 5, automatic: 5, manual: 0, unmatched: 0, failed: 0, not_searched: 15, disabled: 0, due: 15 } },
-  discord: { production: false, configured: true }, badge_backfill: { last: null }, bulk_import: { recent: [] }, ...over,
+  discord: { production: false, configured: true }, badge_backfill: { last: null }, bulk_import: { recent: [] },
+  notifications: { scheduler: { told_active: false, readable: true, last_run: null, last_success_at: null }, push: { configured: false, readable: true, last_sent_at: null }, calendar: { configured: false } }, ...over,
 })
 const empty = (extra = {}) => ({ channel_id: null, role_id: null, announce_from: null, time_zone: null, resolved_channel_id: null, updated_at: null, ...extra })
 const bot = (extra = {}) => ({ last_claim_at: null, pending: 0, claiming: 0, sent: 0, failed: 0, uncertain: 0, cancelled: 0, ...extra })

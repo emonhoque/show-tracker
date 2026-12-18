@@ -187,3 +187,38 @@ test('only the push services of supported browsers may be registered or called',
     'https://fcm.googleapis.com:8443/x', 'https://127.0.0.1/x', 'https://localhost/x', 'ftp://fcm.googleapis.com/x', '', null, 'https://' + 'a'.repeat(3000) + '.fcm.googleapis.com/x'])
     assert.equal(endpoint.isAllowedPushEndpoint(bad), false, String(bad).slice(0, 60))
 })
+
+// ---- What works today (V2.1 acceptance C-1, C-3) ------------------------------------------------------------------------
+const availability = await import('../../lib/notifications/availability.ts')
+
+test('availability: badges work without the scheduler; the job-made categories and push wait for it; push without keys is unavailable', () => {
+  const off = Object.fromEntries(availability.availabilityRows(false, 'ready').map((row) => [row.id, row]))
+  assert.equal(off.in_app.status, 'working')
+  assert.equal(off.scheduled.status, 'waiting')
+  assert.match(off.scheduled.label, /Not switched on yet/)
+  assert.equal(off.push.status, 'waiting', 'a device that could receive push still gets nothing until the job runs')
+  assert.match(off.push.label, /Waiting for scheduled notifications/)
+
+  const noKeys = Object.fromEntries(availability.availabilityRows(false, 'unavailable').map((row) => [row.id, row]))
+  assert.equal(noKeys.push.status, 'unavailable')
+  assert.match(noKeys.push.label, /Not available here/)
+
+  const on = Object.fromEntries(availability.availabilityRows(true, 'enabled').map((row) => [row.id, row]))
+  assert.equal(on.scheduled.status, 'working')
+  assert.equal(on.scheduled.label, 'Running')
+  assert.equal(on.push.status, 'working')
+  assert.equal(availability.availabilityRows(true, 'ios_install').find((row) => row.id === 'push').label, 'Needs the installed app')
+  for (const state of Object.keys(support.PUSH_COPY)) assert.ok(availability.availabilityRows(true, state).every((row) => row.label && row.detail), state)
+})
+
+test('availability: the scheduled categories are exactly the ones the job creates, and achievements are not among them', () => {
+  assert.deepEqual([...availability.SCHEDULED_CATEGORIES].sort(), ['attendance_review', 'show_changes', 'show_reminders'])
+  assert.ok(!availability.SCHEDULED_CATEGORIES.includes('achievements'))
+  for (const id of availability.SCHEDULED_CATEGORIES) assert.ok(categories.NOTIFICATION_CATEGORIES.some((category) => category.id === id && category.status === 'active'), id)
+})
+
+test('availability: the empty Center names only what can arrive', () => {
+  assert.doesNotMatch(availability.emptyCenterText(false), /reminder is due|appear here\. You choose/)
+  assert.match(availability.emptyCenterText(false), /Badges you earn appear here\. Show changes and reminders will appear once scheduled notifications are switched on/)
+  assert.match(availability.emptyCenterText(true), /Show changes, reminders and badges you earn appear here/)
+})
