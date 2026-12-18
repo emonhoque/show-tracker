@@ -16,6 +16,7 @@ export const RULES = [
   ['high', /^supabase\//, 'database, migrations and Auth configuration'],
   ['high', /^\.github\//, 'continuous integration'],
   ['trivial', /^[^]*\.md$/, 'prose'],
+  ['trivial', /^LICENSE$/, 'licence text'],
   ['high', /^proxy\.ts$/, 'the session proxy'],
   ['high', /^app\/(api|auth)\//, 'server routes and authentication pages'],
   ['high', /(^|\/)(route|([a-z]+-)*actions)\.tsx?$/, 'server routes and actions'],
@@ -27,6 +28,11 @@ export const RULES = [
   ['high', /^lib\/(api-schemas|blob-paths|blob-store|entity-schemas|image-upload|request-input|series-schemas|ticket-schemas|validation)\.ts$/, 'input validation and upload controls'],
   ['high', /^public\/sw\.js$/, 'the service worker decides what a browser keeps'],
   ['high', /^tests\/(auth|db|helpers|infrastructure|local-auth)\//, 'security checks, safety nets, shared test code and the tests of this selection'],
+  // V2.1 housekeeping (DEC-633): the only scripts classified below high. Each reads and writes local files only (no credential, database,
+  // Auth or network), and each is checked by its own test. Every other path under scripts/ still has no rule and stays high
+  // (scripts/update-version.mjs rewrites public/sw.js and runs git, so it is among them).
+  ['standard', /^scripts\/(generate-brand-assets|generate-achievement-art)\.mjs$/, 'local asset generators with their own checks'],
+  ['standard', /^scripts\/lib\/file-seconds-reporter\.mjs$/, 'a timing reporter for test runs'],
   ['standard', /^(app|components|lib|public|demo|tests)\//, 'application code, assets and tests'],
 ]
 
