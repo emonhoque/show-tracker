@@ -22,7 +22,7 @@ export function PronounsField({ ref, value, onChange, name, disabled, error, des
   return (
     <Field label="Pronouns" description={description} error={pronounsProblem(value) ?? error}>
       <Input ref={ref} name={name} value={value} disabled={disabled} maxLength={PRONOUNS_MAX} autoComplete="off"
-        placeholder="e.g. he/him, they/them" onChange={(event) => onChange(event.target.value)} />
+        placeholder="e.g. he/him, she/her, they/them" onChange={(event) => onChange(event.target.value)} />
     </Field>
   )
 }

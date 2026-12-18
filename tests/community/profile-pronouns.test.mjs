@@ -67,7 +67,7 @@ test('the Pronouns field: label, placeholder and supporting text, optional, with
   await mount(t, async () => ({ default: Harness }), {}, async (view) => {
     const input = view.container.querySelector('input[name="pronouns"]')
     assert.equal(view.container.querySelector('label').textContent.trim(), 'Pronouns')
-    assert.equal(input.getAttribute('placeholder'), 'e.g. he/him, they/them')
+    assert.equal(input.getAttribute('placeholder'), 'e.g. he/him, she/her, they/them')
     assert.equal(input.getAttribute('maxlength'), '50')
     assert.notEqual(input.getAttribute('aria-required'), 'true', 'optional')
     assert.equal(input.required, false)
