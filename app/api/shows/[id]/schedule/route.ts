@@ -6,9 +6,10 @@ import { scheduleSaveInput } from '@/lib/companion/schedule'
 /*
  * A show's published timetable (FT-0171).
  *
- * PUT  { items: [{ id?, kind, label, entry_id?, stage?, starts_at, ends_at? }], known_ids }  administrators replace the
- *      timetable. save_show_schedule checks the administrator inside, keeps the ids of edited items (so members' plans
- *      survive) and deletes only loaded items that were removed; RLS decides every write.
+ * PUT  { items: [{ id?, kind, label, entry_id?, stage?, starts_at, ends_at? }], known_ids }  any member replaces the
+ *      timetable (MIG-082). save_show_schedule checks the member inside, keeps the ids of edited items (so members' plans
+ *      survive) and deletes only loaded items that were removed; RLS decides every write. Every change is audited and
+ *      stamped with who made it by the database (row triggers on show_schedule_items).
  */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {

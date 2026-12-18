@@ -34,7 +34,7 @@ export function companionFailure(error: { code?: string; message?: string; hint?
   const code = error?.code
   const own = error?.hint === 'companion' && error.message ? error.message : null
   console.error(`Companion ${what} failed:`, code ?? 'unknown')
-  if (code === '42501') return reply({ error: 'Only administrators can change this.' }, 403)
+  if (code === '42501') return reply({ error: what === 'schedule' ? 'Only members can change the times.' : 'Only administrators can change this.' }, 403)
   if (code === 'P0002') return reply({ error: 'Show not found' }, 404)
   if (code === 'PT409') return reply({ error: own ?? 'This changed since you opened it. Reload and try again.' }, 409)
   if (code === '23505') return reply({ error: 'That is already saved.' }, 409)
