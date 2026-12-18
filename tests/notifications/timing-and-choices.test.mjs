@@ -100,7 +100,7 @@ test('a member who chose nothing gets the registry defaults; their own rows win;
 test('settings fall back to the defaults field by field when a stored value is malformed', () => {
   assert.deepEqual(prefs.effectiveSettings(null), prefs.DEFAULT_SETTINGS)
   const settings = prefs.effectiveSettings({ quiet_enabled: false, quiet_start: '23:15:00', quiet_end: 'late', timezone: 'Mars/Base', reminder_lead: 'whenever', lock_screen_details: false })
-  assert.deepEqual(settings, { enabled: false, start: '23:15', end: '08:00', timezone: 'America/New_York', reminderLead: 'evening_before', lockScreenDetails: false })
+  assert.deepEqual(settings, { enabled: false, start: '23:15', end: '08:00', timezone: 'America/New_York', reminderLead: 'morning_of', lockScreenDetails: false })
 })
 
 test('the save request is strict: known categories only, valid times and zones, different quiet start and end', () => {
