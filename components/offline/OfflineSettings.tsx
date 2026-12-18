@@ -124,7 +124,7 @@ export function OfflineSettings() {
 
   const saved = status.shows > 0 || status.festivals > 0
   const on = !status.paused
-  const lastUpdated = status.syncedAt ? savedAtText(status.syncedAt) : null
+  const lastUpdated = status.syncedAt ? `Last updated ${savedAtText(status.syncedAt)}` : null
 
   return (
     <div className="settings-form settings-form-wide">
