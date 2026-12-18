@@ -62,8 +62,8 @@
 .notification-item[data-read="false"] .notification-title { font-weight: 750; }
 /* The whole row is the link: the title's box is stretched over it, and the buttons sit above. */
 .notification-title::after { content: ""; position: absolute; inset: 0; }
-.notification-title:focus-visible { outline: none; }
-.notification-title:focus-visible::after { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: var(--radius-card, 14px); }
+/* The shared ring (globals.css) outlines the title; the row also takes the hover surface so the focused row reads as a whole. */
+.notification-item:has(.notification-title:focus-visible) { background: color-mix(in srgb, var(--muted) 55%, var(--card)); }
 .notification-trailing { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; margin-top: 2px; }
 .notification-time { font-size: 0.75rem; color: var(--muted-foreground); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .notification-dot { width: 8px; height: 8px; border-radius: 9999px; background: var(--primary-fill, var(--primary)); }
