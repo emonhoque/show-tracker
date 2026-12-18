@@ -51,8 +51,9 @@ async function attempt(force: boolean): Promise<SyncOutcome> {
   const startedAt = new Date().toISOString()
   await writeSyncState({ lastAttemptAt: startedAt })
 
-  const epoch = await readEpoch()
+  // Read first: reading clears an expired or damaged copy, which raises the clear counter.
   const existing = await readOfflineCopy()
+  const epoch = await readEpoch()
   const current: OfflineRecord | null = existing.status === 'ok' ? existing.record : null
   if (existing.status === 'unavailable') return 'unavailable'
 
@@ -100,17 +101,14 @@ async function attempt(force: boolean): Promise<SyncOutcome> {
     await writeSyncState({ lastOutcome: 'failed' })
     return 'failed'
   }
-  // Another member's copy on this device is removed before this one is written (one member's copy at a time).
-  let saveEpoch = epoch
-  if (current && current.snapshot.userId !== body.userId) {
-    await clearOfflineCopy()
-    saveEpoch = await readEpoch()
-  }
+  // Another member's copy on this device is replaced whole by this one in the same transaction (one member's copy at a time),
+  // still checked against the counter read before the request, so a sign-out meanwhile wins; their posters are dropped by
+  // keepOfflineArtwork below, which keeps only this copy's.
   const record: OfflineRecord = {
     snapshot: pruneFinished(body), syncedAt: new Date().toISOString(), etag: response.headers.get('ETag'),
     appearance: pageAppearance() ?? (current?.snapshot.userId === body.userId ? current.appearance : undefined),
   }
-  const result = await saveOfflineCopy(record, saveEpoch)
+  const result = await saveOfflineCopy(record, epoch)
   if (result === 'stale') return 'skipped'
   if (result !== 'saved') {
     await writeSyncState({ lastOutcome: result === 'storage-full' ? 'storage-full' : 'failed' })
@@ -133,12 +131,18 @@ function pageAppearance(): OfflineRecord['appearance'] {
 export const OFFLINE_SHELL_ID = 'offline-shell'
 
 let running: Promise<SyncOutcome> | null = null
+let queued: Promise<SyncOutcome> | null = null
 
 /**
  * Refreshes the copy now (`force`) or when it is due. Calls made while one is running share its result. Never throws.
  */
 export function syncOfflineCopy({ force = false }: { force?: boolean } = {}): Promise<SyncOutcome> {
   if (typeof window === 'undefined' || typeof indexedDB === 'undefined') return Promise.resolve('unavailable')
+  if (running && force) {
+    // A forced refresh never takes the answer of one that started before it: a sign-out in between must be checked anew.
+    queued ??= running.then(() => { queued = null; return syncOfflineCopy({ force: true }) })
+    return queued
+  }
   running ??= withLock(() => attempt(force), 'skipped' as SyncOutcome)
     .catch(() => 'failed' as SyncOutcome)
     .finally(() => { running = null })

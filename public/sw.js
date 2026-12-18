@@ -41,7 +41,7 @@ self.addEventListener('install', (event) => {
       const cache = await caches.open(ASSETS);
       await cache.addAll(ICONS.map((path) => new Request(path, { credentials: 'omit' })));
       // Best effort: without it the previous offline page stays in use (activate keeps it) and it is retried later.
-      await storeShell().catch(() => {});
+      await storeShellOnce().catch(() => {});
     }
     await self.skipWaiting();
   })());
@@ -68,6 +68,12 @@ if (!retire) {
   // The page asks after it saved a copy: store the offline page if this version does not have it yet.
   self.addEventListener('message', (event) => {
     if (event.data && event.data.type === 'offline-shell') event.waitUntil(ensureShell());
+    // "Open the full app" on the offline page: the next page request waits for the network, however slow, so a member who
+    // is online is never sent back to the offline page by the timeout. A real failure still shows it.
+    if (event.data && event.data.type === 'wait-for-network') {
+      waitForNetworkUntil = Date.now() + 15000;
+      if (event.ports && event.ports[0]) event.ports[0].postMessage('ok');
+    }
   });
 
   self.addEventListener('fetch', (event) => {
@@ -114,6 +120,7 @@ if (!retire) {
 // ---- Page requests -------------------------------------------------------------------------------------------------------
 
 let lastFailure = 0;
+let waitForNetworkUntil = 0;
 
 const OFFLINE_PAGE = '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Show Tracker is offline</title><h1>You’re offline</h1><p>Reconnect and reload to see your shows.</p></html>';
 
@@ -133,14 +140,18 @@ async function navigation(event) {
   // A late answer is still received (and discarded) rather than cancelled half-way.
   event.waitUntil(network.then(() => {}, () => {}));
   if (url.pathname.startsWith('/auth/')) return network.catch(fixedOfflinePage);
+  // The shorter wait follows a request that really failed, never one that was only slow: a slow server must not keep an
+  // online member on the offline page. A late answer clears it; a late failure sets it.
+  network.then(() => { lastFailure = 0; }, () => { lastFailure = Date.now(); });
+  if (Date.now() < waitForNetworkUntil) {
+    waitForNetworkUntil = 0;
+    return network.catch(async () => (await storedShell()) || fixedOfflinePage());
+  }
   const offline = self.navigator && self.navigator.onLine === false;
   const recent = Date.now() - lastFailure < FAILURE_MEMORY_MS;
   const answer = offline ? null : await within(network, recent ? NAVIGATION_TIMEOUT_AFTER_FAILURE_MS : NAVIGATION_TIMEOUT_MS);
-  if (answer) {
-    lastFailure = 0;
-    return answer;
-  }
-  lastFailure = Date.now();
+  if (answer) return answer;
+  if (offline) lastFailure = Date.now();
   const shell = await storedShell();
   if (shell) return shell;
   // No offline page stored yet: wait for the network after all, then the fixed page.
@@ -238,9 +249,16 @@ async function storedShell() {
   return (await cache.match(new Request(SHELL_PATH))) || null;
 }
 
+// One store at a time (install, and the pages' requests from several tabs), so one run never deletes what another finished.
+let storing = null;
+function storeShellOnce() {
+  storing = storing || storeShell().finally(() => { storing = null; });
+  return storing;
+}
+
 async function ensureShell() {
   if (await isReady(SHELL)) return;
-  await storeShell().catch(() => {});
+  await storeShellOnce().catch(() => {});
 }
 
 // ---- Files ---------------------------------------------------------------------------------------------------------------

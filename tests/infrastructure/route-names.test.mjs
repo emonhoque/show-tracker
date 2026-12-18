@@ -21,11 +21,11 @@ test('route inventory: /profile and /member exist; the old folders and /communit
   for (const gone of ['app/my-profile', 'app/members', 'app/community']) assert.equal(existsSync(path.join(root, gone)), false, gone)
   assert.deepEqual(pages('app/member'), ['/member/[username]', '/member/id/[id]'])
   const profile = pages('app/profile')
-  for (const route of ['/profile', '/profile/badges', '/profile/merch', '/profile/recap', '/profile/settings', '/profile/settings/account',
+  for (const route of ['/profile', '/profile/badges', '/profile/merch', '/profile/recap', '/profile/settings', '/profile/settings/account', '/profile/settings/offline',
     '/profile/settings/admin/audit', '/profile/settings/registration', '/profile/invitations/admin']) {
     assert.ok(profile.includes(route), route)
   }
-  assert.equal(profile.length, 26, 'every page of the former /my-profile tree moved')
+  assert.equal(profile.length, 27, 'every page of the former /my-profile tree moved, plus Settings → Offline (V2.1.2)')
   // API routes keep their names.
   assert.ok(existsSync(path.join(root, 'app/api/profile')))
 })

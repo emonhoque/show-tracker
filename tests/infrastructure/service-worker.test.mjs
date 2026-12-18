@@ -47,7 +47,7 @@ function site(request) {
 function sandbox({ host = 'tracker.example.test', search = '', onLine = true } = {}) {
   const listeners = {}
   const store = new Map() // cache name -> Map(url -> response)
-  const log = { puts: [], added: [], deleted: [], fetched: [], claimed: false, skipped: false, unregistered: false, preload: false }
+  const log = { puts: [], added: [], deleted: [], fetched: [], delays: [], claimed: false, skipped: false, unregistered: false, preload: false }
   const makeCache = (name) => {
     if (!store.has(name)) store.set(name, new Map())
     const entries = store.get(name)
@@ -68,7 +68,8 @@ function sandbox({ host = 'tracker.example.test', search = '', onLine = true } =
     fetch: async (request) => { log.fetched.push(request); return world.next(request) },
     next: site,
     // Timers run 100 times faster: the four-second page timeout takes 40 ms here.
-    setTimeout: (fn, ms) => setTimeout(fn, ms / 100),
+    // Every delay the worker asks for is noted, so tests can check the wait it chose without timing it under load.
+    setTimeout: (fn, ms) => { log.delays.push(ms); return setTimeout(fn, ms / 100) },
     clearTimeout,
     Date,
     Request: FakeRequest,
@@ -202,7 +203,7 @@ test('offline, any page gets the stored offline page at its own address; sign-in
   assert.match(await signIn.response.text(), /You’re offline/)
 })
 
-test('a page that does not arrive in time gets the offline page; the next one waits less; a late answer is still received', async () => {
+test('a page that does not arrive in time gets the offline page; only a real failure shortens the next wait; "wait for network" skips the timeout', async () => {
   const box = boot()
   await box.install()
   let release
@@ -215,10 +216,26 @@ test('a page that does not arrive in time gets the offline page; the next one wa
   assert.equal(slow.kept.length, 1, 'the request is kept alive and discarded, never cancelled half-way')
   release(fakeResponse({ body: 'late' }))
   await slow.kept[0]
-  const second = Date.now()
+  // The wait each page got is read from the delay the worker asked for (4000 or 1500 ms), not timed, so load cannot flake it.
+  const waitFor = async (url) => { const before = box.log.delays.length; const result = await box.request(navigate(url)); return { result, waits: box.log.delays.slice(before) } }
+  // Only slow, then answered: the next page gets the full wait again (a slow server never traps an online member).
   box.world.fetch = () => new Promise(() => {})
-  await box.request(navigate('/shows/bass-night/day'))
-  assert.ok(Date.now() - second < 35, 'after a failure the wait is shorter (1.5 s for real)')
+  assert.deepEqual((await waitFor('/shows/a')).waits, [4000], 'after a slow but successful answer the wait is not shortened')
+  // A request that really failed: the next wait is shorter.
+  box.world.fetch = async () => { throw new TypeError('reset') }
+  await box.request(navigate('/shows/b'))
+  box.world.fetch = () => new Promise(() => {})
+  assert.deepEqual((await waitFor('/shows/c')).waits, [1500], 'after a failure the wait is shorter')
+  // "Open the full app": the next page waits for the network, however slow, and is answered by it.
+  const replies = []
+  box.listeners.message({ data: { type: 'wait-for-network' }, ports: [{ postMessage: (m) => replies.push(m) }], waitUntil: () => {} })
+  assert.deepEqual(replies, ['ok'])
+  box.world.fetch = () => new Promise((resolve) => setTimeout(() => resolve(fakeResponse({ body: 'slow but real' })), 80))
+  const real = await waitFor('/shows/d')
+  assert.equal(await real.result.response.text(), 'slow but real')
+  assert.deepEqual(real.waits, [], 'no timeout at all for that page')
+  box.world.fetch = () => new Promise(() => {})
+  assert.equal((await waitFor('/shows/e')).waits.length, 1, 'only the next page: the timeout applies again after it')
 })
 
 test('when the browser reports no network the offline page answers at once; without a stored page the fixed reply does', async () => {

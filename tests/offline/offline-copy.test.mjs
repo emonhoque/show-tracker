@@ -190,6 +190,7 @@ test('the copy route sends the member\'s copy with an ETag, and 304 with no body
   const again = await get({ 'If-None-Match': etag })
   assert.equal(again.status, 304, 'the moment of reading does not change the tag')
   assert.equal(await again.text(), '')
+  assert.equal((await get({ 'If-None-Match': `W/${etag}` })).status, 304, 'a tag a proxy weakened still matches')
   globalThis.offlineRoute.snapshot = snapshot({ shows: [] })
   assert.equal((await get({ 'If-None-Match': etag })).status, 200, 'a change is sent')
 })
