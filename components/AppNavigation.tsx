@@ -163,7 +163,27 @@ function MobileNavigation({ pathname, entry = null }: { pathname: string; entry?
               isActive ? 'font-extrabold text-primary' : 'font-medium text-text-subtle hover:text-foreground',
             )}
           >
-            <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={isActive ? 2.4 : 1.6} />
+            {destination.companion ? (
+              // The same element in both states, so the change between them is an animation: on the companion page the entry is
+              // the member's own accent as a solid circle with the accent's contrast colour for the icon, slightly larger than
+              // the other tabs and raised above the bar (a negative top margin, so the bar keeps its height); anywhere else it
+              // is a plain icon like the other tabs. The ring is the bar's own colour, a gap between the circle and the bar's
+              // edge. Reduced motion changes it at once.
+              <span
+                aria-hidden="true"
+                data-companion-circle={isActive ? 'active' : 'idle'}
+                className={cn(
+                  'box-border grid shrink-0 place-items-center rounded-full transition-[width,height,padding,margin-top,background-color,color,box-shadow] duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)] motion-reduce:transition-none',
+                  isActive
+                    ? '-mt-5 size-12 bg-primary-fill p-3 text-primary-foreground shadow-[0_0_0_4px_var(--card),0_6px_14px_-4px_rgb(0_0_0/0.35)]'
+                    : 'mt-0 size-5 bg-transparent p-0 text-inherit shadow-[0_0_0_0_var(--card),0_0_0_0_rgb(0_0_0/0)]',
+                )}
+              >
+                <Icon className="size-full" strokeWidth={isActive ? 2 : 1.6} />
+              </span>
+            ) : (
+              <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={isActive ? 2.4 : 1.6} />
+            )}
             {label}
           </Link>
         )
