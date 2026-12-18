@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [2.1.2] - Unreleased
+## [2.1.2] - 2026-12-18
 
 ### Added
 - **Show Tracker works without a connection** — While you're online, the app saves the shows you answered (Going, Maybe or Not going) for the next 30 days on your device, automatically: dates, times, venue and address, lineup, set times, your ticket status, your checklist, and for festivals every day, every stage, the whole timetable and your plan. With no signal (airplane mode, a crowded venue, a field with no coverage) open Show Tracker as usual, even after closing it completely, and those shows are there: Concert Day and Festival Mode with what's on now and next, switching days, filtering stages, your plan and its clashes. A page that takes more than four seconds to arrive shows the saved copy instead of a spinner.
