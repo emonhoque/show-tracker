@@ -186,6 +186,25 @@ test('locked secrets stay confidential: no concept card, no row without its defi
   assert.ok(!JSON.stringify(views).includes('secret_'), 'concept cards never mention a secret')
 })
 
+test('closestToEarning: started and unfinished only, most complete first, a track offers its next tier, never a locked secret', () => {
+  const figures = {
+    shows: 9, artists: 0, venues: 0, cities: 0, bestPair: 0, crew: 0, bestArtist: 4, merchItems: 0, signedItems: 0, merchArtists: 0,
+    year: { year: 2026, shows: 0, bestArtist: 0, headliners: 0, localShows: 0, bestVenue: 0, cities: 0, bestCity: 0, weekendShows: 0, months: 0, members: 0 },
+  }
+  const views = present.conceptViews(present.toAwards([row('first_show'), row('shows_5')]), figures)
+  const next = present.closestToEarning(views, 3)
+  assert.ok(next.length > 0 && next.length <= 3)
+  const ratios = next.map((item) => item.progress.current / item.progress.threshold)
+  assert.deepEqual([...ratios].sort((a, b) => b - a), ratios, 'most complete first')
+  assert.ok(ratios.every((ratio) => ratio > 0 && ratio < 1), 'started, not finished')
+  const attendance = present.closestToEarning(views, 50).find((item) => item.concept.id === 'show_attendance')
+  assert.ok(attendance, '9 shows is under way to the third tier (10 shows)')
+  assert.equal(attendance.trackName, 'Show Attendance')
+  assert.notEqual(attendance.name, 'Show Attendance', 'a track offers the next tier by its own name')
+  assert.ok(!JSON.stringify(next).includes('secret_'))
+  assert.deepEqual(present.closestToEarning(present.conceptViews([], null), 3), [], 'nothing measured, nothing offered')
+})
+
 test('notifications consolidate: the highest new tier per track, most prestigious first', () => {
   const awards = present.toAwards([
     row('first_show', null, '2026-05-01T12:00:00Z', v1('2026-05-01')), row('shows_5', null, '2026-05-01T12:00:00Z', v1('2026-05-01')),

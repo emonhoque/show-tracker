@@ -3,6 +3,9 @@
    colour or artwork alone: every card says Earned, Locked or the edition years in text. */
 
 .ach-layout {
+  /* The page's accent is the member's theme accent, the way a page with no poster tints (EntityHeader, ShowOverview). */
+  --show: var(--primary);
+  --show-fill: var(--primary-fill);
   display: flex;
   flex-direction: column;
   gap: 28px;
@@ -35,50 +38,163 @@
   font-size: 0.8125rem;
 }
 
-/* ---- Overview: four plain measures, never a percentage ---- */
-.ach-overview {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
+/* ---- Masthead: the latest medal and the four measures (never a percentage), tinted like the entity and show pages ---- */
+.ach-masthead {
+  --ach-quiet: color-mix(in srgb, var(--muted-foreground) 65%, var(--foreground));
+  --figure-quiet: var(--ach-quiet);
+  overflow: hidden;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--show-fill) 26%, var(--border));
+  border-radius: var(--radius-card, 14px);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--show-fill) 15%, transparent), transparent 62%),
+    var(--card);
 }
 
-@container (min-width: 40rem) {
-  .ach-overview {
+.ach-masthead-main {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+}
+
+.ach-masthead-info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ach-masthead-title {
+  color: var(--foreground);
+  font-size: clamp(1.5rem, 5.4vw, 2.25rem);
+  font-weight: var(--font-weight-headline);
+  letter-spacing: var(--tracking-headline);
+  line-height: var(--leading-headline);
+  text-wrap: balance;
+}
+
+.ach-masthead-lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.ach-masthead-lead span {
+  color: color-mix(in srgb, var(--show) 85%, var(--foreground));
+  font-size: 0.75rem;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ach-masthead-lead b {
+  font-weight: 800;
+}
+
+.ach-masthead-meta {
+  color: var(--ach-quiet);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The measures run edge to edge along the foot, as the entity pages' figures and the show page's doorway do. */
+.ach-masthead-figures {
+  padding: 14px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--show-fill) 28%, var(--border));
+  background: color-mix(in srgb, var(--show-fill) 9%, transparent);
+}
+
+.ach-masthead-figures .figure-group-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.ach-masthead-figures .figure-group-list > div {
+  max-width: none;
+}
+
+.ach-masthead-figures .figure-group-list dd small {
+  margin-inline-start: 2px;
+  color: var(--ach-quiet);
+  font-size: 0.75em;
+  font-weight: 650;
+}
+
+@media (min-width: 640px) {
+  .ach-masthead-main {
+    gap: 28px;
+    padding: 24px 28px;
+  }
+
+  .ach-masthead-figures {
+    padding: 16px 28px;
+  }
+
+  .ach-masthead-figures .figure-group-list {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px 28px;
   }
 }
 
-.ach-overview > div {
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 2px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card, 14px);
-  background: var(--card);
-}
-
-.ach-overview dt {
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  line-height: 1.3;
-}
-
-.ach-overview dd {
+/* ---- Next up: the few the member is closest to earning ---- */
+.ach-next {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
   margin: 0;
-  color: var(--foreground);
-  font-size: 1.5rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  padding: 0;
+  list-style: none;
 }
 
-.ach-overview dd small {
-  margin-inline-start: 2px;
-  color: var(--muted-foreground);
-  font-size: 0.9375rem;
-  font-weight: 650;
+@container (min-width: 44rem) {
+  .ach-next {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.ach-next > li {
+  display: grid;
+}
+
+.ach-next-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--show-fill) 26%, var(--border));
+  border-radius: var(--radius-card, 14px);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--show-fill) 9%, transparent), transparent 70%),
+    var(--card);
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color 150ms;
+}
+
+.ach-next-item:hover {
+  border-color: color-mix(in srgb, var(--show-fill) 55%, var(--border));
+}
+
+.ach-next-item .ach-text {
+  flex: 1;
+}
+
+.ach-next-item .ach-progress {
+  inline-size: 100%;
+  margin-block-start: 4px;
+}
+
+.ach-next-item [data-slot='progress-fill'],
+.ach-card [data-slot='progress-fill'] {
+  background: var(--show-fill);
 }
 
 /* ---- Recently earned ---- */
@@ -123,6 +239,11 @@
   background: var(--muted);
 }
 
+.ach-recent-item[data-new] {
+  border-color: color-mix(in srgb, var(--show-fill) 45%, var(--border));
+  background: color-mix(in srgb, var(--show-fill) 9%, var(--card));
+}
+
 .ach-text {
   display: flex;
   flex-direction: column;
@@ -150,8 +271,8 @@
   display: inline-block;
   padding: 1px 7px;
   border-radius: 999px;
-  background: var(--primary-fill);
-  color: var(--primary-foreground);
+  background: var(--show-fill);
+  color: var(--show-ink, var(--primary-foreground));
   font-size: 0.6875rem;
   font-weight: 750;
   letter-spacing: 0.04em;
@@ -215,6 +336,23 @@
   border-color: color-mix(in srgb, var(--foreground) 22%, var(--border));
 }
 
+/* An earned card carries the accent softly; a locked one is drawn dashed, the way an unclaimed set is on the schedule grid.
+   The state is still said in words on every card. */
+.ach-card[data-state='earned'] {
+  border-color: color-mix(in srgb, var(--show-fill) 30%, var(--border));
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--show-fill) 11%, transparent), transparent 70%),
+    var(--card);
+}
+
+.ach-card[data-state='earned']:hover {
+  border-color: color-mix(in srgb, var(--show-fill) 55%, var(--border));
+}
+
+.ach-card[data-state='locked'] {
+  border-style: dashed;
+}
+
 .ach-static {
   cursor: default;
 }
@@ -269,11 +407,34 @@
 }
 
 .ach-group h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
   color: var(--muted-foreground);
   font-size: 0.8125rem;
   font-weight: 750;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.ach-group h3 span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The tally inside a filter segment. */
+.ach-count {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+[data-slot='segmented-control'] .bg-accent .ach-count {
+  color: inherit;
 }
 
 .ach-grid {
@@ -344,9 +505,16 @@
 
 /* ---- Detail (dialog on wide screens, bottom sheet on phones) ---- */
 .ach-detail-hero {
+  --show-fill: var(--primary-fill);
   display: grid;
   justify-items: center;
   gap: 8px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--show-fill) 26%, var(--border));
+  border-radius: var(--radius-card, 14px);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--show-fill) 15%, transparent), transparent 62%),
+    var(--card);
   text-align: center;
 }
 
@@ -512,7 +680,8 @@
   }
 
   .ach-card,
-  .ach-recent-item {
+  .ach-recent-item,
+  .ach-next-item {
     transition: none;
   }
 }
