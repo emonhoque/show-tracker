@@ -8,6 +8,7 @@ import { FieldError } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { useToast } from '@/components/ui/toast'
 import { calendarAppLinks } from '@/lib/calendar-subscription'
+import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 
 // Settings → Calendar (FT-0053). A member's personal calendar subscription: the Going shows in Apple, Google or Outlook
 // Calendar, kept up to date by the calendar application itself. The link is a credential: it is made when the member turns
@@ -15,59 +16,16 @@ import { calendarAppLinks } from '@/lib/calendar-subscription'
 // The server keeps a digest, so it cannot show the link again. "Checked" means a calendar application really fetched the
 // feed (the server records it at most every 30 minutes); it says nothing about when that application shows changes.
 
-interface Status {
-  available: boolean
-  active: boolean
-  last_fetched_at: string | null
-  /** Present only in the response that issued it. */
-  url?: string
-}
-
-type State = { kind: 'loading' } | { kind: 'unavailable'; message: string } | { kind: 'ready'; status: Status }
-
-const endpoint = '/api/calendar/subscription'
 const when = (iso: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
-
-async function request(method: 'GET' | 'POST' | 'DELETE', signal?: AbortSignal): Promise<Status> {
-  const response = await fetch(endpoint, { method, cache: 'no-store', signal })
-  const data = await response.json().catch(() => null)
-  if (!response.ok || typeof data?.active !== 'boolean') {
-    throw Object.assign(new Error(typeof data?.error === 'string' ? data.error : 'failed'), { demo: data?.demo === true, status: response.status })
-  }
-  return { available: data.available === true, active: data.active, last_fetched_at: data.last_fetched_at ?? null, url: typeof data.url === 'string' ? data.url : undefined }
-}
 
 export function CalendarSettings() {
   const { showToast } = useToast()
-  const [state, setState] = useState<State>({ kind: 'loading' })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const { state, busy, error, run: runRequest } = useCalendarSubscription()
   const [confirm, setConfirm] = useState<'replace' | 'turn-off' | null>(null)
   const linkField = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    request('GET', controller.signal)
-      .then((status) => setState({ kind: 'ready', status }))
-      .catch((failure: Error & { demo?: boolean }) => {
-        if (controller.signal.aborted) return
-        setState({ kind: 'unavailable', message: failure.demo ? failure.message : 'Your calendar subscription could not be loaded. Try again later.' })
-      })
-    return () => controller.abort()
-  }, [])
-
   const run = async (method: 'POST' | 'DELETE') => {
-    setBusy(true)
-    setError('')
-    try {
-      const status = await request(method)
-      setState({ kind: 'ready', status })
-      setConfirm(null)
-    } catch (failure) {
-      setError(failure instanceof Error && failure.message !== 'failed' ? failure.message : 'Your calendar subscription could not be updated. Try again.')
-    } finally {
-      setBusy(false)
-    }
+    if (await runRequest(method)) setConfirm(null)
   }
 
   const copy = async (url: string) => {
