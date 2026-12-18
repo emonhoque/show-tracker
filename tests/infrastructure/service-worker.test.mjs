@@ -1,7 +1,7 @@
 // The service worker's caching boundary (DR-053, SEC-012) and its offline page (FT-0275). public/sw.js runs unmodified in a
 // Node vm sandbox with a fake Cache Storage, fetch, timers and event dispatch, so the behaviour (not just the text) is checked:
 // no page a member requests, no RSC payload, no API answer and nothing cross-origin is ever stored; the brand icons, immutable
-// /_next/static files and one member-free offline page (fetched without credentials, with exactly the files it names) are;
+// /_next/static files and one member-free offline page (a static build, with exactly the files it names) are;
 // a failed or slow page request is answered with that page; obsolete caches are removed and an incomplete offline page is
 // never used. The hosted checks (Cache Storage on a deployment, two-account switching, an installed iPhone offline) are
 // recorded separately (the V2.1.2 offline record).
@@ -129,13 +129,14 @@ test('install precaches the brand icons and the member-free offline page with ex
     '/assets/brand/v1/favicon.ico', '/assets/brand/v1/favicon.svg', '/assets/brand/v1/icon-192.png', '/assets/brand/v1/icon-512.png',
     '/assets/brand/v1/icon-maskable-192.png', '/assets/brand/v1/icon-maskable-512.png',
   ])
-  assert.ok(box.log.added.every((entry) => entry.credentials === 'omit' && ASSETS.test(entry.cache)))
+  assert.ok(box.log.added.every((entry) => entry.credentials === 'same-origin' && ASSETS.test(entry.cache)))
   const shell = box.store.get(cacheNamed(box, SHELL))
   assert.deepEqual([...shell.keys()].map((url) => new URL(url).pathname).sort(), [
     '/__offline-shell-ready', '/_next/static/chunks/app.css', '/_next/static/chunks/main.js', '/_next/static/chunks/page.js',
     '/_next/static/media/satoshi.woff2', '/offline',
   ], 'the page, its scripts and style sheet, the font the sheet names, and the ready marker; never a file outside /_next/static')
-  assert.ok(box.log.fetched.every((request) => request.credentials === 'omit'), 'nothing for the offline page is fetched with credentials')
+  // Same-origin, as the page's own requests: a protected Preview admits nothing without its sign-in cookie.
+  assert.ok(box.log.fetched.every((request) => request.credentials === 'same-origin'), 'the offline page\'s files are this site\'s, with its cookies')
   assert.equal(box.log.fetched.find((request) => request.url.endsWith('/offline')).redirect, 'error', 'a redirected page is never stored')
   assert.equal(box.log.puts.at(-1).url, `${ORIGIN}/__offline-shell-ready`, 'the ready marker is written last')
   const page = shell.get(`${ORIGIN}/offline`)
@@ -328,7 +329,7 @@ test('immutable /_next/static files are served from storage first, keyed without
   assert.ok(box.log.puts.some((entry) => entry.url === `${ORIGIN}/_next/static/chunks/other.js` && ASSETS.test(entry.cache)), 'stored without the query')
 })
 
-test('only icons and immutable /_next/static files are stored at run time, without credentials, and only when public and cacheable', async () => {
+test('only icons and immutable /_next/static files are stored at run time, and only when public and cacheable', async () => {
   const box = boot()
   const attempt = async (init, response) => {
     box.world.next = () => response
@@ -343,7 +344,7 @@ test('only icons and immutable /_next/static files are stored at run time, witho
   assert.equal(await attempt({ url: '/assets/brand/v1/favicon.ico', destination: 'image' }, fakeResponse()), 1)
   assert.equal(await attempt({ url: '/assets/brand/v1/apple-touch-icon.png', destination: 'image' }, fakeResponse({ cacheControl: 'public, max-age=60' })), 1)
   assert.ok(box.log.puts.every((entry) => ASSETS.test(entry.cache)), 'run-time files go to the assets cache only')
-  assert.ok(box.log.fetched.every((request) => request.credentials === 'omit'), 'the network request omitted credentials')
+  assert.ok(box.log.fetched.every((request) => request.credentials === 'same-origin'), 'this site\'s own request, as the page makes it')
   for (const [label, response] of [
     ['private', fakeResponse({ cacheControl: 'private, immutable' })],
     ['no-store', fakeResponse({ cacheControl: 'no-store, immutable' })],
@@ -420,7 +421,7 @@ test('the retirement worker (local hosts, or ?retire) stores and intercepts noth
   }
 })
 
-test('contract: no browser storage but Cache Storage, artwork only read, every stored request without credentials', () => {
+test('contract: no browser storage but Cache Storage, artwork only read, the offline page a static build', () => {
   assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB|document\.cookie/i)
   assert.match(source, /caches\.open\(ART\)\)\.match\(/)
   assert.doesNotMatch(source, /open\(ART\)\)\.(?:put|add)/)
@@ -430,5 +431,20 @@ test('contract: no browser storage but Cache Storage, artwork only read, every s
   const body = source.slice(start, source.indexOf('\n}\n', start))
   assert.ok(start > 0 && body.includes('storedShell()'), 'the page handler was found')
   assert.doesNotMatch(body, /\.(?:put|add|addAll)\(/)
-  assert.match(source, /credentials: 'omit'/)
+  assert.doesNotMatch(source, /credentials: 'omit'/, 'a protected Preview admits only requests with its cookie')
+  // What makes the stored page member-free: it is built once and reads no session, and the proxy never runs for it.
+  const page = readFileSync(new URL('../../app/offline/page.tsx', import.meta.url), 'utf8')
+  assert.match(page, /export const dynamic = 'force-static'/)
+  assert.match(readFileSync(new URL('../../proxy.ts', import.meta.url), 'utf8'), /\|offline\$\|/)
+})
+
+test('an icon that cannot be fetched (a sign-in gate, an outage) does not stop the worker installing or the offline page', async () => {
+  const box = boot()
+  box.world.caches.open = ((open) => async (name) => {
+    const cache = await open(name)
+    return { ...cache, addAll: async () => { throw new TypeError('redirected to a sign-in page') } }
+  })(box.world.caches.open)
+  await box.install()
+  assert.equal(box.log.skipped, true, 'installed')
+  assert.ok(box.store.get(cacheNamed(box, SHELL))?.has(`${ORIGIN}/__offline-shell-ready`), 'the offline page was still stored')
 })
