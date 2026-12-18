@@ -137,6 +137,8 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
         <EntityHeader
           art={<Avatar name={profile.displayName} url={profile.avatarUrl} size={128} />}
           title={profile.displayName}
+          accentSrc={profile.avatarUrl}
+          accentSeed={profile.id}
           meta={(
             <>
               <span>
@@ -144,11 +146,6 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
                 {/* Plain text in the member's own words (V2.1 Task 8); bdi keeps right-to-left or mixed text from reordering what is around it. */}
                 {profile.pronouns && <>{' · '}<bdi className="member-pronouns">{profile.pronouns}</bdi></>}
               </span>
-              {!isOwner && typeof together === 'number' && (
-                <span data-testid="shows-together">
-                  {together === 0 ? 'No shows together yet' : `You’ve been to ${together} ${together === 1 ? 'show' : 'shows'} together`}
-                </span>
-              )}
             </>
           )}
           description={profile.bio}
@@ -164,16 +161,22 @@ export function MemberProfileView({ data, isOwner }: { data: MemberProfileData; 
           figures={showsUnavailable ? (
             <p className="detail-quiet">Attendance could not be loaded right now.</p>
           ) : (
-            <FigureGroup
-              title={period === 'all' ? 'Attended, all time' : `Attended in ${period}`}
-              live="polite"
-              figures={[
-                { label: 'Shows', value: selected.shows },
-                { label: 'Artists', value: selected.uniqueArtists },
-                { label: 'Venues', value: selected.uniqueVenues },
-                ...(selected.sets > 0 ? [{ label: 'Sets', value: selected.sets }] : []),
-              ]}
-            />
+            <>
+              <FigureGroup
+                title={period === 'all' ? 'Attended, all time' : `Attended in ${period}`}
+                live="polite"
+                figures={[
+                  { label: 'Shows', value: selected.shows },
+                  { label: 'Artists', value: selected.uniqueArtists },
+                  { label: 'Venues', value: selected.uniqueVenues },
+                  ...(selected.sets > 0 ? [{ label: 'Sets', value: selected.sets }] : []),
+                ]}
+              />
+              {/* How many shows the viewer and this member have both been to: shown with the member's figures, not their name. */}
+              {!isOwner && typeof together === 'number' && (
+                <FigureGroup title="With you" figures={[{ label: together === 1 ? 'Show together' : 'Shows together', value: together }]} />
+              )}
+            </>
           )}
         />
 
