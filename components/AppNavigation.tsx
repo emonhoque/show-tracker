@@ -26,11 +26,11 @@ const companionIcons: Record<CompanionEntry['kind'], LucideIcon> = { show: MicVo
 
 /**
  * The four permanent destinations, and the conditional companion entry (FT-0172, FT-0174) as a fifth while a show or festival
- * the member plans to attend is on (DEC-624). It sits before Profile and never adds a second tab.
+ * the member plans to attend is on (DEC-624). It sits in the middle, third of five (after Home and Shows, before Music and Profile), and never adds a second tab.
  */
-function destinationsWith(entry: CompanionEntry | null): readonly Destination[] {
+export function destinationsWith(entry: CompanionEntry | null): readonly Destination[] {
   if (!entry) return destinations
-  return [...destinations.slice(0, 3), { href: entry.href, label: entry.label, icon: companionIcons[entry.kind], companion: true }, destinations[3]]
+  return [...destinations.slice(0, 2), { href: entry.href, label: entry.label, icon: companionIcons[entry.kind], companion: true }, ...destinations.slice(2)]
 }
 
 function activeState(pathname: string, destination: Destination, hasEntry: boolean) {

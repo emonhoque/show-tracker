@@ -1,0 +1,223 @@
+'use client'
+
+import { useState } from 'react'
+import { ArrowRightLeft, Check, Plus, TriangleAlert } from 'lucide-react'
+import { Avatar } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { ChipGroup, FilterChip } from '@/components/ui/chip'
+import { SegmentedControl } from '@/components/ui/segmented-control'
+import { layoutGrid, type GridCell } from '@/lib/companion/grid'
+import { plannerText, type SchedulePlanning } from '@/lib/companion/planning'
+import { clockOf, nowAndNext, overlapsOf, sortSchedule, stageChanges, stagesOf, type ScheduleItem } from '@/lib/companion/schedule'
+
+/*
+ * A festival day's timetable (FT-0174): the stage grid, and the member's own "My day". Members plan the sets they want to
+ * see; a plan is an intention, never attendance, and overlapping plans stay allowed with a warning. The grid is a visual
+ * layout of the same list every timetable uses: each stage is a labelled group of sets in time order, so a screen reader
+ * walks stage by stage. Colour is never the only signal: planned sets carry a check, clashes a warning and its words,
+ * and now and next a text tag.
+ */
+
+type View = 'grid' | 'day'
+type Filter = 'all' | 'mine' | `stage:${string}`
+const NO_STAGE = 'Schedule'
+
+export function FestivalSchedule({ items, now, live, planning, labelledBy }: {
+  items: readonly ScheduleItem[]
+  now: Date
+  /** Whether the day's companion is open: On now and Next only mean something on the day. */
+  live: boolean
+  planning: SchedulePlanning
+  labelledBy: string
+}) {
+  const [view, setView] = useState<View>('grid')
+  const [filter, setFilter] = useState<Filter>('all')
+  const mine = planning.mine
+  const planned = sortSchedule(items.filter((item) => item.kind === 'set' && mine.has(item.id)))
+  const overlaps = overlapsOf(planned)
+  const stages = stagesOf(items)
+  const labelOf = new Map(items.map((item) => [item.id, item.label]))
+  const { current, next } = live ? nowAndNext([...items], now) : { current: [], next: [] }
+  const currentIds = new Set(current.map((item) => item.id))
+  const nextIds = new Set(next.map((item) => item.id))
+
+  const shown = filter === 'all' ? items
+    : filter === 'mine' ? items.filter((item) => item.kind === 'set' && mine.has(item.id))
+      : items.filter((item) => item.stage === filter.slice('stage:'.length))
+  const lanes: Array<string | null> = stages.length ? stages : [null]
+  const visibleLanes = filter.startsWith('stage:') ? lanes.filter((lane) => lane === filter.slice('stage:'.length)) : lanes
+  const grid = layoutGrid(shown, visibleLanes)
+  const clashNames = [...overlaps.entries()].flatMap(([id, others]) => others.map((other) => [id, other] as const))
+    .filter(([a, b]) => a < b)
+    .map(([a, b]) => `${labelOf.get(a)} and ${labelOf.get(b)}`)
+  const nowX = live ? grid.at(now.getTime()) : null
+
+  return (
+    <div className="companion-festival">
+      <div className="companion-festival-tools">
+        <SegmentedControl<View> label="Timetable view" value={view} onValueChange={setView}
+          options={[{ value: 'grid', label: 'Grid' }, { value: 'day', label: <>My day<span className="companion-count">{planned.length}</span></> }]} />
+        {view === 'grid' && (
+          <ChipGroup label="Show sets" scroll>
+            <FilterChip selected={filter === 'all'} onClick={() => setFilter('all')}>All stages</FilterChip>
+            {stages.map((stage) => <FilterChip key={stage} selected={filter === `stage:${stage}`} onClick={() => setFilter(`stage:${stage}`)}>{stage}</FilterChip>)}
+            <FilterChip selected={filter === 'mine'} count={planned.length} onClick={() => setFilter('mine')}>My plan</FilterChip>
+          </ChipGroup>
+        )}
+      </div>
+
+      {view === 'grid' ? (
+        shown.filter((item) => item.kind !== 'doors').length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {filter === 'mine' ? 'Nothing planned for this day yet. Choose the sets you want to see.' : 'Nothing on this stage.'}
+          </p>
+        ) : (
+          <div className="companion-grid-scroll" role="region" aria-label="Stage grid, scrolls sideways" tabIndex={0}>
+            <div className="companion-grid" style={{ ['--grid-width' as string]: `${grid.width}px` }}>
+              <div className="companion-grid-axis">
+                <span className="companion-grid-corner" />
+                <div className="companion-grid-hours" aria-hidden="true">
+                  {grid.hours.map((hour) => (
+                    <span key={hour} style={{ left: grid.at(hour) ?? 0 }}>{clockOf(new Date(hour).toISOString()).replace(':00', '')}</span>
+                  ))}
+                  {nowX !== null && <span className="companion-grid-now-tag" style={{ left: nowX }}>{clockOf(now.toISOString())}</span>}
+                </div>
+              </div>
+              {grid.lanes.map((lane) => (
+                <div key={lane.stage ?? NO_STAGE} className="companion-lane" role="group" aria-label={lane.stage ?? NO_STAGE}>
+                  <div className="companion-lane-label">
+                    <b>{lane.stage ?? NO_STAGE}</b>
+                    <span>{lane.cells.length} {lane.cells.length === 1 ? 'set' : 'sets'}</span>
+                  </div>
+                  <ol className="companion-lane-track" style={{ ['--rows' as string]: lane.rows }}>
+                    {lane.cells.map((cell) => (
+                      <li key={cell.item.id} style={{ left: cell.left, width: cell.width, top: `calc(${cell.row} * var(--row-height) + 6px)` }} className="companion-cell">
+                        <Tile cell={cell} isNow={currentIds.has(cell.item.id)} isNext={nextIds.has(cell.item.id)} planning={planning}
+                          clash={overlaps.get(cell.item.id)?.map((id) => labelOf.get(id)).filter(Boolean).join(', ') ?? null} />
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ))}
+              {nowX !== null && <div className="companion-grid-now" style={{ left: `calc(var(--lane-label) + ${nowX}px)` }} aria-hidden="true" />}
+            </div>
+          </div>
+        )
+      ) : (
+        <MyDay planned={planned} overlaps={overlaps} labelOf={labelOf} planning={planning} currentIds={currentIds} nextIds={nextIds} onOpenGrid={() => setView('grid')} labelledBy={labelledBy} />
+      )}
+
+      {view === 'grid' && clashNames.length > 0 && (
+        <p className="companion-clash" role="status">
+          <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-warning" />
+          <span>Your plan overlaps: {clashNames.join('; ')}. It is allowed, but you can’t see both.</span>
+        </p>
+      )}
+      <p className="text-xs text-muted-foreground">Plans show who intends to see a set. They are not attendance; your RSVP for the day is.</p>
+    </div>
+  )
+}
+
+function Tile({ cell, isNow, isNext, planning, clash }: { cell: GridCell; isNow: boolean; isNext: boolean; planning: SchedulePlanning; clash: string | null }) {
+  const { item } = cell
+  const from = clockOf(item.starts_at)
+  const until = item.ends_at ? clockOf(item.ends_at) : null
+  // "1:00–1:45 PM" when both share the same AM/PM: short enough to stay on one line in a narrow set.
+  const range = until === null ? from : from.slice(-2) === until.slice(-2) ? `${from.slice(0, -3)}–${until}` : `${from}–${until}`
+  const planners = planning.planners[item.id] ?? []
+  const others = planners.filter((member) => member.userId !== planning.viewerId)
+  const text = plannerText(planners, planning.viewerId)
+  const body = (
+    <>
+      <span className="companion-tile-name">{item.label}</span>
+      <span className="companion-tile-time">{range}</span>
+      <span className="companion-tile-foot">
+        <span className="companion-tile-people" aria-hidden="true">
+          {others.slice(0, 3).map((member) => <Avatar key={member.userId} name={member.displayName} url={member.avatarUrl} size={20} />)}
+          {others.length > 3 && <span className="companion-tile-more">+{others.length - 3}</span>}
+        </span>
+        {isNow && <Badge variant="success">Now</Badge>}
+        {isNext && <Badge variant="outline">Next</Badge>}
+      </span>
+    </>
+  )
+  if (item.kind !== 'set') {
+    return <div className="companion-tile" data-kind="other" data-state={isNow ? 'now' : isNext ? 'next' : undefined}>{body}</div>
+  }
+  const isMine = planning.mine.has(item.id)
+  return (
+    <button type="button" className="companion-tile" aria-pressed={isMine} disabled={planning.busy.has(item.id)}
+      data-state={isNow ? 'now' : isNext ? 'next' : undefined} data-clash={clash ? '' : undefined}
+      onClick={() => planning.onToggle(item, !isMine)}>
+      {/* One fixed name ("Plan <set>") whose state is aria-pressed: the label never contradicts the state. */}
+      <span className="sr-only">Plan </span>
+      {body}
+      <span className="companion-tile-mark" aria-hidden="true">{clash ? <TriangleAlert /> : isMine ? <Check /> : <Plus />}</span>
+      {text && <span className="sr-only">Planning to see it: {text}.</span>}
+      {clash && <span className="sr-only">Overlaps {clash}.</span>}
+    </button>
+  )
+}
+
+function MyDay({ planned, overlaps, labelOf, planning, currentIds, nextIds, onOpenGrid, labelledBy }: {
+  planned: ScheduleItem[]
+  overlaps: Map<string, string[]>
+  labelOf: Map<string, string>
+  planning: SchedulePlanning
+  currentIds: Set<string>
+  nextIds: Set<string>
+  onOpenGrid: () => void
+  labelledBy: string
+}) {
+  if (planned.length === 0) {
+    return (
+      <div className="companion-empty">
+        <p className="text-sm text-muted-foreground">Nothing planned for this day yet. Choose the sets you want to see on the grid and they appear here in order.</p>
+        <Button type="button" variant="outline" size="sm" onClick={onOpenGrid}>Open the grid</Button>
+      </div>
+    )
+  }
+  const changes = stageChanges(planned)
+  const between = new Map(changes.map((change) => [change.to.id, change]))
+  return (
+    <ol className="companion-itinerary" aria-labelledby={labelledBy}>
+      {planned.map((item) => {
+        const change = between.get(item.id)
+        const clash = overlaps.get(item.id)
+        return (
+          <li key={item.id} className="companion-itinerary-row" data-state={currentIds.has(item.id) ? 'now' : nextIds.has(item.id) ? 'next' : undefined}>
+            {change && (
+              <p className="companion-itinerary-move">
+                <ArrowRightLeft aria-hidden="true" className="size-4 shrink-0" />
+                <span>
+                  {change.from.stage} to {change.to.stage}
+                  {change.minutes === null ? '' : change.minutes < 0 ? `, overlaps by ${-change.minutes} min` : `, ${change.minutes} min after ${change.from.label} ends`}
+                </span>
+              </p>
+            )}
+            <div className="companion-itinerary-set">
+              <span className="companion-slot-time"><span>{clockOf(item.starts_at)}</span>{item.ends_at && <span className="companion-slot-until">to {clockOf(item.ends_at)}</span>}</span>
+              <div className="min-w-0">
+                <p className="companion-slot-name"><span>{item.label}</span>
+                  {currentIds.has(item.id) && <Badge variant="success">On now</Badge>}
+                  {nextIds.has(item.id) && <Badge variant="outline">Next</Badge>}
+                </p>
+                {item.stage && <p className="companion-slot-meta">{item.stage}</p>}
+                {clash && (
+                  <p className="companion-slot-warning">
+                    <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-warning" />
+                    <span>Overlaps {clash.map((id) => labelOf.get(id)).filter(Boolean).join(', ')}</span>
+                  </p>
+                )}
+              </div>
+              <Button type="button" variant="ghost" size="sm" disabled={planning.busy.has(item.id)} onClick={() => planning.onToggle(item, false)}>
+                Remove<span className="sr-only"> {item.label} from my plan</span>
+              </Button>
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}

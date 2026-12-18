@@ -1,0 +1,48 @@
+/* Calendar subscription on the Calendar page (FT-0053). Tokens only; the card and dialog use the shared surfaces and radii. */
+
+.cal-sync {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 4px 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+.cal-sync-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--selected-foreground);
+}
+.cal-sync-icon svg { width: 20px; height: 20px; }
+.cal-sync[data-active] .cal-sync-icon { background: color-mix(in srgb, var(--palette-success) 15%, transparent); color: color-mix(in srgb, var(--palette-success) 85%, var(--foreground)); }
+.cal-sync-copy h3 { font-size: 0.9375rem; font-weight: 800; }
+.cal-sync-copy p { margin-top: 2px; color: var(--muted-foreground); font-size: 0.8125rem; }
+.cal-sync > [data-slot="button"] { grid-column: 1 / -1; margin-top: 8px; }
+.cal-sync[data-active] > [data-slot="button"] { justify-self: start; }
+
+.cal-sub-stack { display: grid; gap: 14px; }
+.cal-sub-note { display: flex; align-items: center; gap: 8px; color: var(--muted-foreground); font-size: 0.875rem; }
+.cal-sub-link-text { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.cal-sub-points { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
+.cal-sub-points li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; }
+.cal-sub-points svg {
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--palette-success) 15%, transparent);
+  color: color-mix(in srgb, var(--palette-success) 85%, var(--foreground));
+  stroke-width: 3;
+}
+.cal-sub-apps { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 479px) { .cal-sub-apps { grid-template-columns: minmax(0, 1fr); } }
+.cal-sub-link { display: grid; gap: 6px; }
+.cal-sub-link-row { display: flex; gap: 8px; }
+.cal-sub-link-row > input { flex: 1; min-width: 0; }
+.cal-sub-warning { font-size: 0.8125rem; color: var(--muted-foreground); }

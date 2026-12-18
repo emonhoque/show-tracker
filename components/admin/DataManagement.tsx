@@ -6,6 +6,7 @@ import { ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react'
 import { AdminRecordsLoading, AdminWorkspaceLayout } from '@/components/AdminWorkspace'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Disclosure } from '@/components/ui/disclosure'
 import { ErrorState } from '@/components/ui/state-panel'
 import { DUPLICATE_REASON_LABELS, type DuplicateReason } from '@/lib/admin-directories'
 import { formatAdminTimestamp } from '@/lib/admin-time'
@@ -26,7 +27,7 @@ type Load = { phase: 'loading' } | { phase: 'error' } | { phase: 'ready'; overvi
 
 export default function DataManagement() {
   return (
-    <AdminWorkspaceLayout section="data-management" title="Data Management" description="A read-only health check of the catalog: totals, possible duplicates and missing information, each with where to act. Nothing is changed from here.">
+    <AdminWorkspaceLayout section="data-management" title="Data Management" description="A read-only check of the catalog: totals, possible duplicates and missing information. Nothing is changed here.">
       <Overview />
     </AdminWorkspaceLayout>
   )
@@ -66,7 +67,8 @@ function Overview() {
         <Button variant="outline" onClick={check} loading={checking}><RefreshCw aria-hidden="true" />Check again</Button>
       </div>
 
-      <h2 className="admin-section-title">Totals</h2>
+      <Disclosure as="h2" title="Totals" defaultOpen
+        summary={`${overview.counts.shows?.toLocaleString('en-US') ?? 0} shows · ${overview.counts.artists?.toLocaleString('en-US') ?? 0} artists · ${overview.counts.venues?.toLocaleString('en-US') ?? 0} venues`}>
       <dl className="admin-stats">
         {OVERVIEW_COUNT_LABELS.filter(([key]) => typeof overview.counts[key] === 'number').map(([key, label]) => (
           <div key={key} className="admin-stat">
@@ -80,15 +82,16 @@ function Overview() {
         ))}
       </dl>
       <p className="admin-card-lede">
-        Review tracked releases and Spotify metadata consistency in{' '}
+        Release and Spotify checks live in{' '}
         <Link href="/profile/settings/admin/releases?tab=spotify" className="underline">Release Management</Link>.
-        {' '}Missing Apple Music links are optional extras, not data defects.
+        {' '}Missing Apple Music links are optional, not defects.
       </p>
+      </Disclosure>
 
       <h2 className="admin-section-title">Findings</h2>
       <p className="admin-card-lede">
         {DIAGNOSTIC_CLASSES.map((kind) => `${summary[kind]} ${DIAGNOSTIC_CLASS_LABELS[kind].toLowerCase()}`).join(' · ')}.
-        {' '}Each finding links to the page where it can be dealt with. Nothing is repaired automatically.
+        {' '}Open a finding to see what to do. Nothing is repaired automatically.
       </p>
       {found.length === 0
         ? <p className="admin-card-lede">No findings.</p>
@@ -99,14 +102,13 @@ function Overview() {
         )}
 
       {clear.length > 0 && (
-        <>
-          <h2 className="admin-section-title">Nothing found</h2>
+        <Disclosure as="h2" title="Nothing found" summary={`${clear.length} ${clear.length === 1 ? 'check' : 'checks'} came back clear`}>
           <ul className="admin-samples">
             {clear.map(({ id, definition }) => (
               <li key={id}><CheckCircle2 aria-hidden="true" className="mr-1 inline size-4 text-success" />{definition.title}</li>
             ))}
           </ul>
-        </>
+        </Disclosure>
       )}
     </div>
   )
@@ -116,18 +118,10 @@ function Finding({ id, check, definition }: { id: DiagnosticId; check: Diagnosti
   const titleId = `finding-${id}`
   const shown = check.samples.length
   return (
-    <li className="admin-card" aria-labelledby={titleId}>
-      <div className="admin-card-head">
-        <h3 id={titleId} className="admin-card-title">
-          {definition.title}:{' '}
-          {definition.where && check.count > 0
-            ? <Link href={definition.where.href} className="underline" aria-label={`${check.count.toLocaleString('en-US')}: ${definition.where.label}`}>{check.count.toLocaleString('en-US')}</Link>
-            : check.count.toLocaleString('en-US')}
-        </h3>
-        <Badge variant={DIAGNOSTIC_CLASS_TONES[definition.kind]}>{DIAGNOSTIC_CLASS_LABELS[definition.kind]}</Badge>
-      </div>
+    <li>
+      <Disclosure as="h3" id={titleId} title={`${definition.title}: ${check.count.toLocaleString('en-US')}`} summary={definition.what}
+        status={<Badge variant={DIAGNOSTIC_CLASS_TONES[definition.kind]}>{DIAGNOSTIC_CLASS_LABELS[definition.kind]}</Badge>}>
       <dl className="admin-facts">
-        <div className="contents"><dt>What</dt><dd>{definition.what}</dd></div>
         <div className="contents"><dt>Why it matters</dt><dd>{definition.why}</dd></div>
         <div className="contents"><dt>What to do</dt><dd>{definition.action}</dd></div>
       </dl>
@@ -144,6 +138,7 @@ function Finding({ id, check, definition }: { id: DiagnosticId; check: Diagnosti
           <Button variant="outline" asChild><Link href={definition.where.href}>{definition.where.label}<ArrowRight aria-hidden="true" /></Link></Button>
         </div>
       )}
+      </Disclosure>
     </li>
   )
 }

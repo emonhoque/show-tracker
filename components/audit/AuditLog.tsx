@@ -26,7 +26,7 @@ async function readPage(params: URLSearchParams, signal: AbortSignal): Promise<A
 
 export default function AuditLogAdmin() {
   return (
-    <AdminWorkspaceLayout section="audit-log" title="Audit log" description="Who changed shows, lineups, groups, artists, venues and Discord settings.">
+    <AdminWorkspaceLayout section="audit-log" title="Audit log" description="Who changed what, and when.">
       <AuditLog />
     </AdminWorkspaceLayout>
   )
@@ -175,7 +175,7 @@ function AuditLog() {
       ) : load.data.events.length === 0 ? (
         filtered
           ? <EmptyState icon={History} title="No changes match" description="Try a different search or filter." actionLabel="Clear filters" onAction={clear} />
-          : <EmptyState icon={History} title="No changes recorded since the log began" description="Changes to shows, lineups, groups, artists and venues appear here." />
+          : <EmptyState icon={History} title="No changes recorded since the log began" description="Changes to shows, lineups, set times, groups, artists and venues appear here." />
       ) : (
         <>
           <div>

@@ -69,7 +69,7 @@ export const INTRODUCTION_STEPS: readonly IntroductionStep[] = [
     title: 'Show day and after',
     description: 'Show Tracker keeps the details of a show close when it matters.',
     points: [
-      { icon: MapPin, text: 'On the day of a show you’re Going to, a tab for it appears in the navigation, with the schedule, your plan, a checklist and how to get there.' },
+      { icon: MapPin, text: 'On the day of a show you’re Going to, a tab for it appears in the navigation, with your ticket, who’s going, the schedule, a checklist and how to get there.' },
       { icon: Bell, text: 'Notifications, in your account menu, keeps a history of the badges you earn. Settings lets you choose what it records.' },
       { icon: ClipboardCheck, text: 'After a show, an optional card on Home asks which sets you saw. Closing it changes nothing.' },
     ],

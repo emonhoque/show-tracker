@@ -1,6 +1,6 @@
 // Event Companion (FT-0171 to FT-0174, DEC-624): the pure lifecycle, timetable, status, checklist and navigation rules,
 // and the route files. Nothing here reaches Supabase: the session client is a stub that records what it is asked. The
-// database rules (administrator-only timetables, own-only plans and checklists, kept ids, no attendance) are in the
+// database rules (member-written timetables, own-only plans and checklists, kept ids, no attendance) are in the
 // canonical database suite (tests/db/features/event-companion-database.mjs); the grants in tests/local-auth/localreg.mjs.
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
@@ -327,7 +327,7 @@ test('database refusals become plain answers: members 403, a stale edit 409 with
     const response = await scheduleRoute.PUT(request('PUT', { items: [] }), showContext())
     return [response.status, (await response.json()).error]
   }
-  assert.deepEqual(await refused({ code: '42501', message: 'permission denied for table show_schedule_items' }), [403, 'Only administrators can change this.'])
+  assert.deepEqual(await refused({ code: '42501', message: 'permission denied for table show_schedule_items' }), [403, 'Only members can change the times.'])
   assert.deepEqual(await refused({ code: 'PT409', hint: 'companion', message: 'An entry was removed by someone else. Reload and try again.' }), [409, 'An entry was removed by someone else. Reload and try again.'])
   assert.deepEqual(await refused({ code: '22023', hint: 'companion', message: 'An entry must be within a day of the show.' }), [400, 'An entry must be within a day of the show.'])
   // A built-in PostgreSQL message with the same code is never shown.

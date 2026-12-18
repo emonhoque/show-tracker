@@ -1,0 +1,68 @@
+/* Disclosure: an expandable section. Tokens only; the header is the control, the panel is a quiet inset below it. */
+
+.disclosure {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card, 14px);
+  background: var(--card);
+  color: var(--card-foreground);
+}
+
+.disclosure-heading { margin: 0; font: inherit; }
+
+.disclosure-trigger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  --focus-ring-offset: -2px;
+}
+
+.disclosure-trigger:hover { background: var(--muted); }
+.disclosure[data-open='true'] > .disclosure-heading > .disclosure-trigger { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+
+.disclosure-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control, 8px);
+  background: var(--muted);
+  color: var(--primary);
+}
+.disclosure-icon svg { width: 16px; height: 16px; }
+
+.disclosure-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; }
+.disclosure-title { font-size: 0.9375rem; font-weight: 700; color: var(--foreground); }
+.disclosure-summary { font-size: 0.8125rem; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.disclosure-status { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+
+.disclosure-chevron { flex: none; width: 18px; height: 18px; color: var(--muted-foreground); transition: transform 160ms ease; }
+.disclosure[data-open='true'] > .disclosure-heading .disclosure-chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .disclosure-chevron { transition: none; } }
+
+.disclosure-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border-top: 1px solid var(--border);
+}
+.disclosure-panel[hidden] { display: none; }
+
+/* Below ~30rem the status moves under the text so a long title and badge never squeeze each other. */
+@media (max-width: 30rem) {
+  .disclosure-trigger { flex-wrap: wrap; row-gap: 6px; }
+  .disclosure-text { flex-basis: calc(100% - 64px); }
+  .disclosure-status { order: 3; flex-basis: 100%; justify-content: flex-start; padding-left: 0; }
+  .disclosure[data-has-icon='true'] .disclosure-status { padding-left: 44px; }
+}

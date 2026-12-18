@@ -1,8 +1,7 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import Link from 'next/link'
-import { ChevronRight } from 'lucide-react'
+import { Palette } from 'lucide-react'
 import { AppearancePicker } from '@/components/AppearancePicker'
 import { AttendanceNameSettings } from '@/components/AttendanceNameSettings'
 import { CommunityProfileSettings } from '@/components/CommunityProfileSettings'
@@ -20,7 +19,6 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/ui/state-panel'
 import { NotificationSettings } from '@/components/notifications/NotificationSettings'
-import { memberPath } from '@/lib/entities'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { defaultSettingsSection, isAdministrationSection, type SettingsSection } from '@/lib/settings-sections'
@@ -62,12 +60,7 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
     switch (id) {
       case 'account':
         return (
-          <SettingsPanel section={id} title="Account"
-            action={ready && (
-              <Link href={memberPath({ userId: ready.id, username: ready.username })} className="settings-inline-link">
-                View profile<ChevronRight aria-hidden="true" className="size-4" />
-              </Link>
-            )}>
+          <SettingsPanel section={id} title="Account">
             {needsProfile((own) => (
               <AccountSettings profile={own} unsaved={communityUnsaved}
                 onKeepEditing={() => document.querySelector<HTMLElement>('.settings-editor input, .settings-editor textarea')?.focus()}
@@ -83,32 +76,32 @@ export default function SettingsWorkspace({ children }: { children?: ReactNode }
         return (
           <section aria-labelledby="appearance-heading">
             <Card className="settings-card settings-appearance">
-              <AppearancePicker />
+              <AppearancePicker icon={<Palette />} />
             </Card>
           </section>
         )
       case 'notifications':
         return (
-          <SettingsPanel section={id} title="Notifications" description="Choose what Show Tracker tells you about, where, and when. Nothing is sent to a device until you turn it on there.">
+          <SettingsPanel section={id} title="Notifications" description="Choose what Show Tracker tells you about, and when. Nothing reaches a device until you turn it on there.">
             {needsProfile(() => <NotificationSettings />)}
           </SettingsPanel>
         )
       case 'privacy':
         return (
-          <SettingsPanel section={id} title="Privacy" description="What you see of your own spending, whether your name can appear on show artwork and in Discord reminders, and how Show Tracker handles your information.">
+          <SettingsPanel section={id} title="Privacy" description="Who sees your spending and your name.">
             {needsProfile(() => <><ExpenseVisibilitySettings /><AttendanceNameSettings /></>)}
             <LegalSettingsLinks />
           </SettingsPanel>
         )
       case 'calendar':
         return (
-          <SettingsPanel section={id} title="Calendar" description="Subscribe in Apple Calendar, Google Calendar or Outlook, and your Going shows stay in your calendar without adding them one by one.">
+          <SettingsPanel section={id} title="Calendar" description="Keep your Going shows in Apple Calendar, Google Calendar or Outlook.">
             {needsProfile(() => <CalendarSettings />)}
           </SettingsPanel>
         )
       case 'administration':
         return (
-          <SettingsPanel section={id} title="Administration" description="Manage shows, artists, releases, venues and groups, members and badges, and check integrations, data health and changes.">
+          <SettingsPanel section={id} title="Administration" description="Manage shows, members and badges, and check integrations and data.">
             {needsProfile((own) => (own.is_admin ? <AdminLinks /> : null))}
           </SettingsPanel>
         )

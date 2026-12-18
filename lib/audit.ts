@@ -25,7 +25,7 @@ export const AUDIT_RECORDS = [
 export const AUDIT_ACTIONS = [['created', 'Created'], ['updated', 'Changed'], ['deleted', 'Deleted'], ['import', 'Imports']] as const
 
 export type AuditEntityType = 'show' | 'lineup' | 'group' | 'artist' | 'venue' | 'secret_badge' | 'badge_backfill' | 'show_import'
-  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation' | 'discord_configuration'
+  | 'release' | 'release_matching' | 'invitation' | 'member_history' | 'account_consolidation' | 'discord_configuration' | 'timetable'
 export type AuditOperation = 'created' | 'updated' | 'deleted'
 
 export interface AuditLineupEntry {
@@ -96,7 +96,7 @@ export function auditFilter({ from, to, ...rest }: AuditQuery): Record<string, s
 
 // -- Wording ------------------------------------------------------------------------------------------------------
 
-const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup'>, Record<string, string>> = {
+const FIELD_LABELS: Record<Exclude<AuditEntityType, 'lineup' | 'timetable'>, Record<string, string>> = {
   // Listed in the order they are shown.
   show: {
     title: 'Title', date_time: 'Starts', time_local: 'Listed time', venue: 'Venue', venue_id: 'Linked venue', city: 'City',
@@ -143,7 +143,7 @@ const NOUN: Record<AuditEntityType, string> = {
   show: 'show', lineup: 'lineup', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge',
   badge_backfill: 'badge backfill', show_import: 'bulk import', release: 'release', release_matching: 'Apple Music matching',
   invitation: 'invitation', member_history: 'historical identity',
-  account_consolidation: 'account consolidation', discord_configuration: 'Discord setting',
+  account_consolidation: 'account consolidation', discord_configuration: 'Discord setting', timetable: 'times',
 }
 const VERB: Record<AuditOperation, string> = { created: 'Created', updated: 'Updated', deleted: 'Deleted' }
 const IMAGE_FIELDS = new Set(['poster_url', 'artwork_url', 'image_url'])
@@ -175,8 +175,8 @@ const refName = (value: unknown) => (value && typeof value === 'object' ? (value
 const groupChange = (change: AuditChange) => change.changes.series_id as { from?: Ref; to?: Ref } | undefined
 const onlyFields = (change: AuditChange, field: string) => change.operation === 'updated' && Object.keys(change.changes).join() === field
 
-/** The record a change belongs to: a lineup belongs to its show. */
-export const recordKey = (change: AuditChange) => `${change.entity_type === 'lineup' ? 'show' : change.entity_type}:${change.entity_id}`
+/** The record a change belongs to: a lineup and a timetable belong to their show. */
+export const recordKey = (change: AuditChange) => `${change.entity_type === 'lineup' || change.entity_type === 'timetable' ? 'show' : change.entity_type}:${change.entity_id}`
 
 export type AuditKind = 'created' | 'updated' | 'deleted' | 'import'
 export interface AuditHeadline { title: string; detail: string; kind: AuditKind }
@@ -272,15 +272,18 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
 
   const show = shows[0]
   const lineup = lineups[0]
-  if (show || lineup) {
-    const subject = show ?? lineup
+  // MIG-082: any member can change a show's times; the change belongs to the show, like its lineup.
+  const timetable = of('timetable')[0]
+  if (show || lineup || timetable) {
+    const subject = show ?? lineup ?? timetable
     const date = formatAuditShowDate(subject.entity_detail)
     const named = `${quoted(subject.entity_label)}${date && subject.operation !== 'updated' ? ` (${date})` : ''}`
     if (!show) {
-      return { title: `Updated lineup of ${quoted(lineup.entity_label)}`, detail: date, kind: 'updated' }
+      if (!lineup) return { title: `Updated times of ${quoted(timetable.entity_label)}`, detail: timetableSummary(timetable) || date, kind: 'updated' }
+      return { title: `Updated ${timetable ? 'lineup and times' : 'lineup'} of ${quoted(lineup.entity_label)}`, detail: date, kind: 'updated' }
     }
     const entries = lineup ? ((show.operation === 'deleted' ? lineup.changes.from : lineup.changes.to) as AuditLineupEntry[]).length : 0
-    const detail = show.operation === 'updated' ? fieldSummary(show, lineup ? ['Lineup'] : [])
+    const detail = show.operation === 'updated' ? fieldSummary(show, [...(lineup ? ['Lineup'] : []), ...(timetable ? ['Times'] : [])])
       : entries ? `${plural(entries, 'lineup entry', 'lineup entries')} ${show.operation === 'deleted' ? 'removed' : 'added'}` : ''
     return { title: `${VERB[show.operation]} show ${named}`, detail, kind: show.operation }
   }
@@ -349,7 +352,7 @@ export function auditHeadline(event: AuditEvent): AuditHeadline {
 }
 
 function orderedFields(change: AuditChange): [string, string][] {
-  if (change.entity_type === 'lineup') return []
+  if (change.entity_type === 'lineup' || change.entity_type === 'timetable') return []
   return Object.entries(FIELD_LABELS[change.entity_type]).filter(([field]) => field in change.changes)
 }
 
@@ -474,6 +477,48 @@ export function auditLineupLines(change: AuditChange): AuditLineupLine[] {
   if (oldOrder.map((e) => e.id).join() !== newOrder.map((e) => e.id).join()) {
     add('order', 'Order changed from ', { was: oldOrder.map((e) => e.name).join(', ') }, ' to ', { now: newOrder.map((e) => e.name).join(', ') })
   }
+  return lines
+}
+
+// -- Timetables ----------------------------------------------------------------------------------------------------
+
+/** One timetable entry as recorded: what the page shows (type, name, stage, start, end), times as UTC instants. */
+export interface AuditTimetableEntry { kind: 'doors' | 'set' | 'other'; label: string; stage?: string; starts_at: string; ends_at?: string }
+export interface AuditTimetableCounts { added: number; changed: number; removed: number }
+
+const timetableCounts = (change: AuditChange): AuditTimetableCounts => {
+  const counts = (change.changes.counts ?? {}) as Partial<AuditTimetableCounts>
+  return { added: counts.added ?? 0, changed: counts.changed ?? 0, removed: counts.removed ?? 0 }
+}
+
+/** "3 added, 1 changed, 1 removed": only the parts that happened. */
+export function timetableSummary(change: AuditChange): string {
+  const { added, changed, removed } = timetableCounts(change)
+  return [added && `${added} added`, changed && `${changed} changed`, removed && `${removed} removed`].filter(Boolean).join(', ')
+}
+
+const KIND_WORDS = { doors: 'Doors', set: 'Set', other: 'Other' } as const
+const timeRange = (entry: Pick<AuditTimetableEntry, 'starts_at' | 'ends_at'>) =>
+  `${formatAuditClock(entry.starts_at)}${entry.ends_at ? `–${formatAuditClock(entry.ends_at)}` : ''}`
+const timetableDescription = (entry: AuditTimetableEntry) => `${entry.label}${entry.stage ? ` (${entry.stage})` : ''}, ${timeRange(entry)}`
+
+/** The lines of a timetable change: what was added, removed and changed, in the order recorded. */
+export function auditTimetableLines(change: AuditChange): AuditLineupLine[] {
+  const added = (change.changes.added ?? []) as AuditTimetableEntry[]
+  const removed = (change.changes.removed ?? []) as AuditTimetableEntry[]
+  const changed = (change.changes.changed ?? []) as { from: AuditTimetableEntry; to: AuditTimetableEntry }[]
+  const lines: AuditLineupLine[] = []
+  added.forEach((entry, i) => lines.push({ key: `added-${i}`, parts: ['Added ', { now: timetableDescription(entry) }] }))
+  changed.forEach(({ from, to }, i) => {
+    const parts: AuditPart[] = []
+    const note = (text: string, was: string, now: string) => parts.push(...(parts.length ? ['; '] : []), `${text}: `, { was }, ' → ', { now })
+    if (from.label !== to.label) note('Renamed', from.label, to.label)
+    if (from.kind !== to.kind) note('Type', KIND_WORDS[from.kind] ?? from.kind, KIND_WORDS[to.kind] ?? to.kind)
+    if ((from.stage ?? '') !== (to.stage ?? '')) note('Stage', from.stage ?? 'None', to.stage ?? 'None')
+    if (timeRange(from) !== timeRange(to)) note('Time', timeRange(from), timeRange(to))
+    lines.push({ key: `changed-${i}`, parts: [`${to.label}: `, ...parts] })
+  })
+  removed.forEach((entry, i) => lines.push({ key: `removed-${i}`, parts: ['Removed ', { was: timetableDescription(entry) }] }))
   return lines
 }
 

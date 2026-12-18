@@ -51,7 +51,7 @@ type Phase =
 
 export default function BulkImportAdmin() {
   return (
-    <AdminWorkspaceLayout section="bulk-import" title="Bulk Import" description="Review new shows and updates to existing shows in one package. Changes are saved after you approve the final summary.">
+    <AdminWorkspaceLayout section="bulk-import" title="Bulk Import" description="Import many shows at once. Nothing is saved until you approve the summary.">
       <BulkImport />
     </AdminWorkspaceLayout>
   )

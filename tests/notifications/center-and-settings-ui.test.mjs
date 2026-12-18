@@ -98,7 +98,7 @@ const settingsRoutes = (saved, over = {}, pushInfo = { configured: true, publicK
 test('Settings offers the three member categories with an in-app and a push switch each, and saves a switch at once', async (t) => {
   const saved = []
   await mount(t, settingsPage, settingsRoutes(saved), async (view) => {
-    const names = [...view.container.querySelectorAll('.notification-category-name')].map((el) => el.textContent)
+    const names = [...view.container.querySelectorAll('.notification-category-name')].map((el) => el.childNodes[0].textContent.trim())
     assert.deepEqual(names, ['Show changes', 'Show reminders', 'Achievements'])
     assert.equal(view.container.querySelectorAll('.notification-categories [role="switch"]').length, 6)
     assert.equal(view.container.querySelector('[aria-label="Achievements, push to your devices"]').getAttribute('aria-checked'), 'false')
@@ -149,22 +149,19 @@ test('the empty Center says only badges arrive until scheduled notifications are
   })
 })
 
-test('Settings says what works today and marks the categories the scheduled job creates until it is switched on', async (t) => {
+test('Settings says once what is coming soon and marks the categories the scheduled job creates until it is switched on', async (t) => {
   await mount(t, settingsPage, settingsRoutes([], { scheduled: false }, { configured: false, publicKey: null, devices: [] }), async (view) => {
-    const works = view.container.querySelector('.notification-availability').textContent
-    assert.match(works, /Badges in your Notification Center.*Working/)
-    assert.match(works, /Show changes, reminders and after-show prompts.*Coming soon/)
-    assert.match(works, /Push to your devices.*Unavailable/)
+    const note = view.container.querySelector('.notification-soon').textContent
+    assert.match(note, /Coming soon.*Show changes, reminders and after-show prompts will start soon.*Badges you earn already appear in your Notification Center/)
+    assert.match(view.container.querySelector('.notification-push-state').textContent, /Push notifications are currently unavailable/)
     const rows = [...view.container.querySelectorAll('.notification-category-row')]
-    assert.match(rows[0].textContent, /Coming soon/, 'show changes are made by the job')
-    assert.match(rows[1].textContent, /Coming soon/, 'show reminders are made by the job')
-    assert.doesNotMatch(rows[2].textContent, /Coming soon/, 'badges are recorded without it')
-    assert.match(view.text(), /Reminders are coming soon\. This choice is saved and will apply when they become available\./)
+    assert.match(rows[0].textContent, /Soon/, 'show changes are made by the job')
+    assert.match(rows[1].textContent, /Soon/, 'show reminders are made by the job')
+    assert.doesNotMatch(rows[2].textContent, /Soon/, 'badges are recorded without it')
   })
   await mount(t, settingsPage, settingsRoutes([], { scheduled: true }, { configured: false, publicKey: null, devices: [] }), async (view) => {
-    assert.match(view.container.querySelector('.notification-availability').textContent, /after-show prompts.*Enabled/)
-    assert.doesNotMatch(view.container.querySelector('.notification-categories').textContent, /Coming soon/)
-    assert.doesNotMatch(view.text(), /Reminders are coming soon/)
+    assert.equal(view.container.querySelector('.notification-soon'), null, 'nothing is coming soon once the job runs')
+    assert.doesNotMatch(view.container.querySelector('.notification-categories').textContent, /Soon/)
   })
 })
 

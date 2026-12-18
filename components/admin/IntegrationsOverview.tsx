@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { AlertTriangle, CircleDot } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { Disclosure } from '@/components/ui/disclosure'
 import { Button } from '@/components/ui/button'
 import {
   INTEGRATION_STATE_LABELS, notificationAttention, stateForBackfill, stateForCalendarFeed, stateForPush, stateForReleaseMatching, stateForScheduler,
@@ -56,7 +57,7 @@ export function IntegrationsOverview({ facts, discord, onOpen }: { facts: Integr
       <section className="discord-section" aria-labelledby="overview-attention-heading">
         <h2 id="overview-attention-heading" className="discord-section-title">Needs attention</h2>
         {items.length === 0
-          ? <p className="admin-card-lede">Nothing in the records Show Tracker keeps needs attention. That is what the records show, not a check that every service is working.</p>
+          ? <p className="admin-card-lede">Nothing in Show Tracker’s records needs attention. That is not a check that every service is working.</p>
           : (
             <ul className="integrations-attention">
               {items.map((item) => (
@@ -71,7 +72,7 @@ export function IntegrationsOverview({ facts, discord, onOpen }: { facts: Integr
       </section>
       <ul className="admin-cards">
         <Summary title="Music" tab="music" onOpen={onOpen}
-          lede="Spotify release sync, Apple Music links and Apple Music release matching.">
+          summary={`Spotify ${INTEGRATION_STATE_LABELS[stateForSpotify(facts.spotify)].toLowerCase()} · ${facts.apple_music.linked} of ${facts.apple_music.artists} artists linked on Apple Music`}>
           <Facts rows={[
             ['Spotify release sync', INTEGRATION_STATE_LABELS[stateForSpotify(facts.spotify)]],
             ['Tracked artists', `${facts.spotify.tracked} of ${facts.spotify.artists}`],
@@ -80,11 +81,11 @@ export function IntegrationsOverview({ facts, discord, onOpen }: { facts: Integr
           ]} />
         </Summary>
         <Summary title="Discord" tab="discord" onOpen={onOpen}
-          lede="The authorized server, where each kind of announcement goes, each bot’s queue and the delivery history.">
+          summary={discord.phase === 'ready' ? `${discord.settings.server ? 'Server set' : 'No server set'} · ${announced(discord.settings)} of ${DISCORD_KINDS.length} announcement types have a channel` : discord.phase === 'loading' ? 'Loading…' : 'Could not be read'}>
           <DiscordFacts discord={discord} />
         </Summary>
         <Summary title="System" tab="system" onOpen={onOpen}
-          lede="Scheduled notifications, Web Push, the calendar feed, the badge backfill and Bulk Import.">
+          summary={`Notifications ${INTEGRATION_STATE_LABELS[stateForScheduler(facts.notifications.scheduler, facts.generated_at)].toLowerCase()} · push ${INTEGRATION_STATE_LABELS[stateForPush(facts.notifications.push)].toLowerCase()}`}>
           <Facts rows={[
             ['Scheduled notifications', INTEGRATION_STATE_LABELS[stateForScheduler(facts.notifications.scheduler, facts.generated_at)]],
             ['Web Push', INTEGRATION_STATE_LABELS[stateForPush(facts.notifications.push)]],
@@ -100,13 +101,13 @@ export function IntegrationsOverview({ facts, discord, onOpen }: { facts: Integr
   )
 }
 
-function Summary({ title, tab, lede, children, onOpen }: { title: string; tab: IntegrationTab; lede: string; children: ReactNode; onOpen: (tab: IntegrationTab) => void }) {
+function Summary({ title, tab, summary, children, onOpen }: { title: string; tab: IntegrationTab; summary: ReactNode; children: ReactNode; onOpen: (tab: IntegrationTab) => void }) {
   return (
-    <li className="admin-card">
-      <div className="admin-card-head"><h3 className="admin-card-title">{title}</h3></div>
-      <p className="admin-card-lede">{lede}</p>
-      {children}
-      <div className="admin-card-actions"><Button variant="outline" onClick={() => onOpen(tab)}>Open {INTEGRATION_TAB_LABELS[tab]}</Button></div>
+    <li>
+      <Disclosure as="h3" title={title} summary={summary}>
+        {children}
+        <div className="admin-card-actions"><Button variant="outline" onClick={() => onOpen(tab)}>Open {INTEGRATION_TAB_LABELS[tab]}</Button></div>
+      </Disclosure>
     </li>
   )
 }

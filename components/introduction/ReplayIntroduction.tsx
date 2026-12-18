@@ -21,10 +21,11 @@ export function ReplayIntroduction() {
   const [viewing, setViewing] = useState(0)
   if (status !== 'consumed' && !isIntroductionFinished()) return null
   return (
-    <section className="settings-signout" aria-labelledby="settings-replay-heading">
-      <div className="settings-signout-text">
-        <h3 id="settings-replay-heading" className="text-sm font-semibold">Welcome tour</h3>
-        <p className="text-sm text-muted-foreground">A short look around Show Tracker, any time you want a reminder.</p>
+    <section className="settings-item settings-signout" aria-labelledby="settings-replay-heading">
+      <span className="settings-item-icon" aria-hidden="true"><PlayCircle /></span>
+      <div className="settings-item-text settings-signout-text">
+        <h3 id="settings-replay-heading" className="settings-item-title">Welcome tour</h3>
+        <p className="settings-item-body">A short look around Show Tracker, any time you want a reminder.</p>
       </div>
       <Button type="button" variant="outline" onClick={() => { setViewing((n) => n + 1); setOpen(true) }}>
         <PlayCircle aria-hidden="true" />

@@ -195,12 +195,10 @@ test('route: a stale session is a 409 that asks for a reload; database refusals 
 
 test('the privacy panel uses the agreed copy and keeps saving the same preference', () => {
   const ui = read('components/ExpenseVisibilitySettings.tsx')
-  for (const text of ['Expense visibility', 'Your expense amounts are hidden by default.',
-    'When amounts are hidden by default, Reveal and Hide on a page are temporary and do not change this setting.',
-    'Your preference applies across all your devices.', 'Other members cannot see your expenses.']) {
+  for (const text of ['Expense visibility', 'Your amounts stay hidden until you choose Reveal on a page.', 'Other members never see your expenses.']) {
     assert.ok(ui.includes(text), text)
   }
-  assert.match(ui, /saved === 'shown' \? 'Your expense amounts are always shown on My Shows, Recap, Merch and show pages, without a Reveal button\.'/, 'the line adapts when Always shown is selected (FC-048, QA-017)')
+  assert.match(ui, /saved === 'shown' \? 'Your amounts are always shown on My Shows, Recap, Merch and show pages\.'/, 'the line adapts when Always shown is selected (FC-048, QA-017)')
   assert.match(ui, /\/api\/profile\/expense-visibility/)
   assert.match(read('components/settings/settings.css'), /\.settings-form-wide \{ max-width: 44rem; \}/)
 })

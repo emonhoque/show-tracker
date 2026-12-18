@@ -38,7 +38,7 @@ const RELEASES_HREF = '/profile/settings/admin/releases?tab=apple-music'
 
 export default function IntegrationsJobs() {
   return (
-    <AdminWorkspaceLayout section="integrations" title="Integrations & Jobs" description="Each integration and background job, and the Discord bots’ server, channels and deliveries, from the records Show Tracker keeps. No secret is ever shown here.">
+    <AdminWorkspaceLayout section="integrations" title="Integrations & Jobs" description="Spotify, Apple Music, Discord and the background jobs behind them. No secret is ever shown.">
       <Dashboard />
     </AdminWorkspaceLayout>
   )
@@ -139,9 +139,10 @@ function SpotifyCard({ facts }: { facts: IntegrationFacts }) {
   const state = stateForSpotify(spotify)
   return (
     <Card title="Spotify release sync" icon={<SpotifyIcon />} state={state}
+      summary={spotify.configured ? `${spotify.tracked} of ${spotify.artists} artists tracked · last check ${ago(spotify.newest_check, facts.generated_at)}` : 'Credentials not set'}
       lede={spotify.configured
-        ? 'Checks tracked artists for new releases. V2 has no schedule for it and keeps no run history: it runs when a member refreshes releases on Music, or when the scheduled endpoint is called with the job secret. The check times below are the only evidence, and an artist’s check time is also set when the artist is added.'
-        : 'The Spotify credentials are not set for this deployment, so artist search and release sync are unavailable.'}
+        ? 'Looks for new releases from tracked artists. It has no schedule: it runs when a member refreshes releases on Music, or when the scheduled endpoint is called. The check times below are the only record.'
+        : 'Spotify credentials are not set here, so artist search and release sync are unavailable.'}
       actions={<Button variant="outline" asChild><Link href="/profile/settings/admin/artists">Manage artists</Link></Button>}>
       <Facts rows={[
         ['Credentials', setLabel(spotify.configured)],
@@ -158,7 +159,8 @@ function AppleMusicCard({ facts }: { facts: IntegrationFacts }) {
   const budget = facts.release_matching?.budget
   return (
     <Card title="Apple Music" icon={<AppleMusicIcon />} state="on_demand"
-      lede="Artist profile search and release lookups use Apple’s public search service, which needs no key. Every request, from any page or job, draws on one shared allowance of 15 a minute, and Apple Music never blocks saving a show, an artist or a release."
+      summary={`${facts.apple_music.linked} of ${facts.apple_music.artists} artists linked`}
+      lede="Uses Apple’s public search, which needs no key. All requests share one allowance of 15 a minute, and Apple Music never blocks saving a show, artist or release."
       actions={<Button variant="outline" asChild><Link href="/profile/settings/admin/artists">Link artists</Link></Button>}>
       <Facts rows={[
         ['Credentials', 'None needed'],
@@ -228,14 +230,15 @@ function ReleaseMatchingCard({ status, cronConfigured, onChanged }: { status: In
   }
 
   if (!status) {
-    return <Card title="Apple Music release matching" icon={<AppleMusicIcon />} state="unknown" lede="The matching status could not be read." />
+    return <Card title="Apple Music release matching" icon={<AppleMusicIcon />} state="unknown" summary="Status could not be read" lede="The matching status could not be read." />
   }
   const c = status.counts
   const searchedOnce = c.all - c.not_searched
   const estimate = status.enabled ? estimateBackfill(c.due) : null
   return (
     <Card title="Apple Music release matching" icon={<AppleMusicIcon />} state={state}
-      lede={`${status.enabled ? 'On: scheduled runs search unlinked releases in small batches.' : 'Off: scheduled runs do nothing.'} Runs happen only when the external scheduler calls the cron endpoint; this page does not create or modify a schedule.`}
+      summary={`${status.enabled ? 'Automatic matching on' : 'Automatic matching off'} · ${c.linked} of ${c.all} releases linked${c.failed ? ` · ${c.failed} failed` : ''}`}
+      lede={`${status.enabled ? 'On: scheduled runs search unlinked releases in small batches.' : 'Off: scheduled runs do nothing.'} Runs happen only when the external scheduler calls in; this page does not create or change a schedule.`}
       actions={(
         <>
           {status.enabled
@@ -301,9 +304,10 @@ function DiscordCard({ facts }: { facts: IntegrationFacts }) {
   const state = stateForDiscord(facts.discord)
   return (
     <Card title="Discord announcements" icon={<Bell aria-hidden="true" />} state={state}
+      summary={environmentLabel(facts.environment)}
       lede={facts.discord.production
-        ? 'New shows are announced to Discord from the production site. An announcement that fails never blocks saving the show.'
-        : 'Announcements are sent only from the production site, so they are off here even if the setting is inherited. This keeps tests and previews out of the community’s Discord.'}>
+        ? 'New shows are announced to Discord from the production site. A failed announcement never blocks saving the show.'
+        : 'Announcements are sent only from the production site, so they are off here. This keeps tests and previews out of the community’s Discord.'}>
       <Facts rows={[
         ['This deployment', environmentLabel(facts.environment)],
         ['Bot address', facts.discord.production ? setLabel(facts.discord.configured) : 'Not used here'],
@@ -320,12 +324,13 @@ function NotificationJobCard({ facts }: { facts: IntegrationFacts }) {
   const state = stateForScheduler(job, facts.generated_at)
   return (
     <Card title="Scheduled notifications" icon={<Timer aria-hidden="true" />} state={state}
-      lede="Show changes, show reminders and the after-the-show prompt are created by a notification job that a scheduler calls every five minutes. It runs only when the owner schedules it, and nothing on this page starts or stops it.">
+      summary={job.readable ? (job.last_success_at ? `Last success ${ago(job.last_success_at, facts.generated_at)}` : 'No success recorded') : 'Could not be read'}
+      lede="Show changes, reminders and after-show prompts come from a notification job that a scheduler calls every five minutes. Nothing on this page starts or stops it.">
       <Facts rows={[
-        ['Members are told it runs', job.told_active ? 'Yes (NOTIFICATIONS_SCHEDULER_ACTIVE is 1)' : 'No: Settings tells members show changes and reminders are coming soon'],
+        ['Members are told it runs', job.told_active ? 'Yes' : 'No: members see “coming soon”'],
         ['Last run', job.readable ? (job.last_run ? `${formatAdminTimestamp(job.last_run.started_at)} · ${job.last_run.status}${job.last_run.error_code ? ` (${job.last_run.error_code})` : ''}` : 'None recorded') : 'Could not be read'],
         ['Last success', job.readable ? (job.last_success_at ? formatAdminTimestamp(job.last_success_at) : 'None recorded') : 'Could not be read'],
-        ['Verified means', 'A run succeeded within the last 15 minutes'],
+        ['Counts as working', 'A run succeeded in the last 15 minutes'],
       ]} />
     </Card>
   )
@@ -336,12 +341,12 @@ function PushCard({ facts }: { facts: IntegrationFacts }) {
   const state = stateForPush(push)
   return (
     <Card title="Web Push" icon={<BellRing aria-hidden="true" />} state={state}
-      lede="Push needs the application's push keys, and what it sends is planned and sent by the scheduled notification job above. Members choose a device in Settings > Notifications.">
+      summary={`Push keys ${push.configured ? 'set' : 'not set'}`}
+      lede="Push needs the app’s push keys, and the scheduled notification job above sends it. Members pick a device in Settings > Notifications.">
       <Facts rows={[
         ['Push keys', setLabel(push.configured)],
         ['Last successful send', push.configured ? (push.readable ? (push.last_sent_at ? formatAdminTimestamp(push.last_sent_at) : 'None recorded') : 'Could not be read') : 'Not applicable'],
-        ['Current health', 'Not measured here. A push is sent only when a member has something to be told, so a quiet spell proves nothing. The scheduled notifications card above shows whether sending can happen.'],
-        ['Sent before means', 'A push was recorded as sent at the time shown. It is history, not proof that push works now'],
+        ['Current health', 'Not measured here: a quiet spell proves nothing about push'],
       ]} />
     </Card>
   )
@@ -352,10 +357,10 @@ function CalendarFeedCard({ facts }: { facts: IntegrationFacts }) {
   const state = stateForCalendarFeed(calendar)
   return (
     <Card title="Calendar feed" icon={<CalendarCheck aria-hidden="true" />} state={state}
-      lede="Members can subscribe their calendar application to their Going shows through a separate calendar gateway. Without the gateway's address no link can be made, so Settings > Calendar says subscriptions are not switched on.">
+      summary={`Gateway address ${calendar.configured ? 'set' : 'not set'}`}
+      lede="Members subscribe their calendar to their Going shows through a separate gateway. Without its address no link can be made.">
       <Facts rows={[
         ['Gateway address', setLabel(calendar.configured)],
-        ['Verified', 'Not shown here: whether a calendar application fetched a feed is private to each member, who sees it in Settings > Calendar'],
       ]} />
     </Card>
   )
@@ -370,7 +375,8 @@ function BackfillCard({ facts }: { facts: IntegrationFacts }) {
   const state = stateForBackfill(facts.badge_backfill, facts.cron_secret_configured)
   return (
     <Card title="Badge backfill" icon={<Award aria-hidden="true" />} state={state}
-      lede="Re-evaluates achievements for every member. It is run by an operator with the job secret, not from this page, and has no schedule. Each run is recorded in the audit log with counts only."
+      summary={facts.badge_backfill.last ? `Last run ${formatAdminTimestamp(facts.badge_backfill.last.at)}` : 'No run recorded'}
+      lede="Re-checks achievements for every member. An operator runs it with the job secret, not from this page. Each run is logged with counts only."
       actions={<Button variant="ghost" asChild><Link href="/profile/settings/admin/audit">Open Audit Log</Link></Button>}>
       <RunFacts run={facts.badge_backfill.last} none="No run has been recorded in the audit log." />
     </Card>
@@ -380,7 +386,8 @@ function BackfillCard({ facts }: { facts: IntegrationFacts }) {
 function ImportCard({ runs }: { runs: JobRun[] }) {
   return (
     <Card title="Bulk Import" icon={<FileUp aria-hidden="true" />} state="on_demand"
-      lede="Imports run only when an administrator approves a package. Recent imports from the audit log:"
+      summary={runs[0] ? `Last import ${formatAdminTimestamp(runs[0].at)}` : 'No import recorded'}
+      lede="Runs only when an administrator approves a package. Recent imports:"
       actions={<Button variant="outline" asChild><Link href="/profile/settings/admin/bulk-importer">Open Bulk Import</Link></Button>}>
       {runs.length === 0
         ? <p className="admin-card-lede">No import has been recorded.</p>

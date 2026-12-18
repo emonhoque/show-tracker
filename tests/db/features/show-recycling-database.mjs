@@ -27,6 +27,9 @@ const SHOW_TABLES = {
   presales: 'cancelled', merch_items: 'kept', show_announcement_jobs: 'cancelled', discord_rsvps: 'retired',
   // A view, read by the bot service and by show_attendee_summary: filtered to live shows.
   show_attendance_public_summary: 'view',
+  // The timetable's "last edited by" stamp (MIG-082): hidden by policy with its show, written only by the row trigger of show_schedule_items
+  // (which refuses a recycled show), so it has the hide policy and no before-write trigger or dependency count of its own.
+  show_schedule_edits: 'stamp',
 }
 
 // Definer functions (and the one view) that read shows or their records and mention no recycled_at: each was reviewed for FT-0304.
@@ -38,6 +41,9 @@ const REVIEWED_WITHOUT_FILTER = {
   'private.audit_name': 'audit writer',
   'private.audit_show_date': 'audit writer',
   'private.audit_show_note': 'audit writer',
+  'private.audit_timetable': 'audit writer: runs after the timetable guard has refused a recycled show',
+  'private.audit_timetable_close': 'audit writer',
+  'private.audit_timetable_snapshot': 'audit writer',
   'private.carry_attendance_to_duplicate': 'import path: moves attendance from a deleted duplicate',
   'private.show_dependency_counts': 'administrator counts only',
   'public.admin_discord_deliveries': 'administrator reads of Discord deliveries',
@@ -403,7 +409,7 @@ export async function showRecyclingChecks(db, ok) {
     const hidden = Object.entries(SHOW_TABLES).filter(([, kind]) => kind === 'hidden').map(([t]) => t).sort()
     const guarded = [...hidden, 'presales', 'merch_items'].sort()
     // companion_set_picks holds no show_id: its policy follows its schedule item (a table of that kind is added here with the reason).
-    const policied = [...hidden, 'companion_set_picks'].sort()
+    const policied = [...hidden, 'companion_set_picks', 'show_schedule_edits'].sort()
     return (JSON.stringify(policies) === JSON.stringify(policied) && JSON.stringify(triggers) === JSON.stringify(guarded)) || JSON.stringify({ policies, triggers, policied, guarded })
   })
   await step('INTEGRATION GUARD: every foreign key to shows is accounted for, and a deletion cascades only where the table is classified as kept with the show', async () => {

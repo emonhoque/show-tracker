@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Check, Monitor, Moon, RotateCcw, Sun, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/form'
@@ -28,7 +28,9 @@ const modeMeta: Record<AppearanceMode, { label: string; icon: LucideIcon }> = {
 
 type ThemeChoice = { value: ThemeId; label: string; isDefault: boolean; experimental: boolean }
 
-export function AppearancePicker({ headingId = 'appearance-heading', description, variant = 'default' }: {
+export function AppearancePicker({ headingId = 'appearance-heading', description, variant = 'default', icon }: {
+  /** Settings passes the category icon so the header matches the other panels. */
+  icon?: ReactNode
   headingId?: string
   description?: string
   variant?: 'default' | 'compact'
@@ -152,13 +154,16 @@ export function AppearancePicker({ headingId = 'appearance-heading', description
 
   return (
     <div ref={rootRef} aria-busy={saving} className="appearance" data-variant={variant}>
-      <div className="appearance-header">
-        <h2 id={headingId} className="appearance-heading" tabIndex={-1}>Appearance</h2>
-        <p className="appearance-status" role="status">
-          {description ?? (accountStatus === 'loading' ? 'Loading your appearance preferences…'
-            : accountStatus === 'ready' ? 'Your preferences follow your account across devices.'
-            : 'Sync is unavailable. Changes apply until you reload.')}
-        </p>
+      <div className={icon ? 'appearance-header settings-header' : 'appearance-header'}>
+        {icon && <span className="settings-header-icon" aria-hidden="true">{icon}</span>}
+        <div className={icon ? 'settings-header-text' : undefined}>
+          <h2 id={headingId} className="appearance-heading" tabIndex={-1}>Appearance</h2>
+          <p className="appearance-status" role="status">
+            {description ?? (accountStatus === 'loading' ? 'Loading your appearance preferences…'
+              : accountStatus === 'ready' ? 'Your preferences follow your account across devices.'
+              : 'Sync is unavailable. Changes apply until you reload.')}
+          </p>
+        </div>
       </div>
       {appearanceMode}
       {colorThemes}
