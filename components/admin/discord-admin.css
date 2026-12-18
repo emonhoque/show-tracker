@@ -18,3 +18,13 @@
 .discord-note { font-size: 0.8125rem; color: var(--muted-foreground); max-width: 70ch; }
 .integrations-attention { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .integrations-attention li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-control, 8px); background: var(--card); font-size: 0.875rem; }
+
+/* Disclosure redesign: the announcement kinds sit in one stack, and the longer rules open from a small inline toggle. */
+.discord-stack { display: grid; gap: 8px; min-width: 0; }
+.discord-more { font-size: 0.8125rem; color: var(--muted-foreground); max-width: 70ch; }
+.discord-more > summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; color: var(--primary); font-weight: 600; }
+.discord-more > p { margin-top: 6px; }
+.discord-more > summary { list-style: none; }
+.discord-more > summary::-webkit-details-marker { display: none; }
+.discord-more > summary::after { content: ''; width: 6px; height: 6px; margin: -3px 0 0 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.discord-more[open] > summary::after { margin-top: 3px; transform: rotate(-135deg); }

@@ -3,29 +3,31 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRightLeft, CalendarClock, CalendarX, Pencil } from 'lucide-react'
+import { CalendarClock, CalendarX, Pencil, Plus } from 'lucide-react'
 import { DetailBackLink } from '@/components/DetailBackLink'
 import { PWAFeatures } from '@/components/PWAFeatures'
 import { ProfileLoadError } from '@/components/ProfileLoadError'
 import { ShowAttendance } from '@/components/ShowAttendance'
 import { Button } from '@/components/ui/button'
-import { ChipGroup, FilterChip } from '@/components/ui/chip'
-import { IdentityThumb } from '@/components/ui/identity-row'
 import { SegmentedControl } from '@/components/ui/segmented-control'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
-import { CompanionPlan, GettingThere } from '@/components/companion/CompanionPlan'
+import { GettingThere } from '@/components/companion/GettingThere'
+import { CompanionBoard, CompanionHero } from '@/components/companion/CompanionHero'
 import { DayOfDetailsDialog } from '@/components/companion/DayOfDetailsDialog'
 import { ReadinessChecklist } from '@/components/companion/ReadinessChecklist'
 import { ScheduleEditorDialog } from '@/components/companion/ScheduleEditorDialog'
-import { ScheduleList } from '@/components/companion/ScheduleList'
+import { FestivalSchedule } from '@/components/companion/FestivalSchedule'
+import { TicketStrip } from '@/components/companion/TicketStrip'
+import { useCompanionAccent } from '@/components/companion/useCompanionAccent'
 import { useNow } from '@/components/companion/useCompanionNav'
 import { hasShowStarted } from '@/lib/attendance'
-import { isWindowOpen } from '@/lib/companion/lifecycle'
+import { companionPhase, isWindowOpen } from '@/lib/companion/lifecycle'
+import { editedText } from '@/lib/companion/edited'
 import type { FestivalCompanion, FestivalDay } from '@/lib/companion/read.server'
-import { clockOf, stageChanges, stagesOf, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
-import { companionHeadline, dayWord } from '@/lib/companion/status'
+import { clockOf, detailLines, type LineupEntry, type ScheduleItem } from '@/lib/companion/schedule'
+import { dayWord } from '@/lib/companion/status'
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useOwnProfile } from '@/lib/hooks/use-own-profile'
 import { seriesPath } from '@/lib/show-share'
@@ -35,7 +37,6 @@ import { formatInTimeZone } from 'date-fns-tz'
 import { SHOW_TIME_ZONE } from '@/lib/show-calendar'
 
 type State = { phase: 'loading' } | { phase: 'ready'; data: FestivalCompanion } | { phase: 'missing' } | { phase: 'error' }
-type Filter = 'all' | 'mine' | `stage:${string}`
 
 /** The day to open on: the one whose companion is open, else the next one, else the last. */
 export function defaultDay(days: readonly Pick<FestivalDay, 'show' | 'window'>[], now: Date): number {
@@ -63,8 +64,6 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
   const [state, setState] = useState<State>({ phase: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const [chosenDay, setChosenDay] = useState<string | null>(null)
-  // A filter belongs to the day it was chosen on: when the day changes (by hand or because the next day began) it resets.
-  const [filterState, setFilterState] = useState<{ day: string | null; value: Filter }>({ day: null, value: 'all' })
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   // The day an editor was opened for, fixed while it is open.
   const [editing, setEditing] = useState<{ kind: 'schedule'; day: FestivalDay; lineup: LineupEntry[] } | { kind: 'details'; day: FestivalDay } | null>(null)
@@ -97,6 +96,8 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
   const data = state.phase === 'ready' ? state.data : null
   const chosenIndex = data && chosenDay ? data.days.findIndex((day) => day.show.id === chosenDay) : -1
   const dayIndex = !data ? 0 : chosenIndex >= 0 ? chosenIndex : defaultDay(data.days, now)
+  const currentDay = data?.days[dayIndex]
+  const accent = useCompanionAccent(currentDay?.show.poster_url ?? data?.festival.artwork_url, currentDay?.show.id ?? null)
 
   const patch = (change: (current: FestivalCompanion) => FestivalCompanion) =>
     setState((current) => (current.phase === 'ready' ? { phase: 'ready', data: change(current.data) } : current))
@@ -158,7 +159,7 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
     content = (
       <div aria-label="Loading the festival" className="grid gap-4">
         <h1 className="sr-only">Loading the festival</h1>
-        <Skeleton className="h-28 w-full rounded-card" />
+        <Skeleton className="h-64 w-full rounded-card" />
         <Skeleton className="h-64 w-full rounded-card" />
       </div>
     )
@@ -189,133 +190,88 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
     const day = data.days[dayIndex]
     const { show } = day
     const mine = new Set(data.myPicks)
-    const filter: Filter = filterState.day === show.id ? filterState.value : 'all'
-    const setFilter = (value: Filter) => setFilterState({ day: show.id, value })
-    const stages = stagesOf(day.schedule)
-    const visible = filter === 'all' ? day.schedule
-      : filter === 'mine' ? day.schedule.filter((item) => item.kind === 'set' && mine.has(item.id))
-        : day.schedule.filter((item) => item.stage === filter.slice('stage:'.length))
     const plannedToday = day.schedule.filter((item) => item.kind === 'set' && mine.has(item.id))
-    const changes = stageChanges(plannedToday)
-    const headline = companionHeadline(show.date_time, day.window, day.schedule, now)
     const isPast = hasShowStarted(show.date_time, now)
+    const ended = companionPhase(show.date_time, day.window, now) === 'ended'
     const first = data.days[0].show.date_time
     const last = data.days[data.days.length - 1].show.date_time
     const span = showDay(first) === showDay(last)
       ? formatInTimeZone(first, SHOW_TIME_ZONE, 'EEE, MMM d')
       : `${formatInTimeZone(first, SHOW_TIME_ZONE, 'EEE, MMM d')} – ${formatInTimeZone(last, SHOW_TIME_ZONE, 'EEE, MMM d')}`
-    const planningCount = data.days.reduce((count, festivalDay) => count + festivalDay.schedule.filter((item) => item.kind === 'set' && mine.has(item.id)).length, 0)
+    const lines = detailLines(day.details)
+    const doors = day.schedule.find((item) => item.kind === 'doors')
 
     content = (
       <>
-        <header className="companion-hero">
-          <IdentityThumb src={data.festival.artwork_url ?? show.poster_url} kind="group" size={72} className="companion-hero-poster" />
-          <div className="grid min-w-0 gap-1">
-            <h1 className="companion-title">{data.festival.name}</h1>
-            <p className="text-sm text-muted-foreground">{span} · {data.days.length} {data.days.length === 1 ? 'day' : 'days'}</p>
-            <p className="text-sm text-muted-foreground">
-              {planningCount === 0 ? 'No sets planned yet' : `${planningCount} ${planningCount === 1 ? 'set' : 'sets'} in your plan`}
-            </p>
-            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-              <Link href={seriesPath(data.festival)} className="underline underline-offset-4 hover:text-foreground">Festival page</Link>
+        <CompanionHero
+          poster={show.poster_url ?? data.festival.artwork_url} posterKind={show.poster_url ? 'show' : 'group'}
+          title={data.festival.name} venue={`${show.venue}${show.city ? ` · ${show.city}` : ''}`}
+          when={[span, `${data.days.length} ${data.days.length === 1 ? 'day' : 'days'}`]}
+          links={<Link href={seriesPath(data.festival)} className="underline underline-offset-4 hover:text-foreground">Festival page</Link>}
+          days={data.days.length > 1 ? (
+            <SegmentedControl label="Festival day" className="companion-days" value={show.id}
+              onValueChange={(id) => setChosenDay(id)}
+              options={data.days.map((festivalDay) => ({ value: festivalDay.show.id, label: dayLabel(festivalDay.show.date_time) }))} />
+          ) : null}
+          board={<CompanionBoard start={show.date_time} window={day.window} schedule={day.schedule} now={now} dayText={dayWord(show.date_time, now)} />}
+          tickets={(
+            <TicketStrip key={show.id} show={show} isPast={isPast} ended={ended}
+              onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)}
+              onGuests={(guests) => updates.updateGuests(show.id, guests)} />
+          )} />
+
+        <div className="companion-layout" data-layout="festival">
+          <section className="show-detail-section companion-area-people" aria-labelledby="festival-going-title">
+            <h2 id="festival-going-title" className="mb-3 text-base font-bold">{isPast ? 'Who went' : 'Who’s going'} · {dayLabel(show.date_time)}</h2>
+            <ShowAttendance rsvps={show.rsvps} isPast={isPast} variant="detailed" />
+          </section>
+
+          <section className="show-detail-section companion-area-where" aria-labelledby="festival-getting-there-title">
+            <h2 id="festival-getting-there-title" className="mb-3 text-base font-bold">Getting there</h2>
+            <GettingThere venue={day.venue} fallback={{ name: show.venue, city: show.city }} />
+          </section>
+
+          <section className="show-detail-section companion-area-schedule" aria-labelledby="festival-schedule-title">
+            <div className="show-detail-section-head">
+              <h2 id="festival-schedule-title" className="text-base font-bold">Schedule · {dayLabel(show.date_time)}{doors ? ` · Gates ${clockOf(doors.starts_at)}` : ''}</h2>
+              <Button type="button" variant="outline" size="sm" loading={openingEditor} onClick={() => void openScheduleEditor(day)}>
+                {day.schedule.length ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}{day.schedule.length ? 'Edit times' : 'Add times'}
+              </Button>
             </div>
-          </div>
-        </header>
+            {day.schedule.length > 0 ? (
+              <>
+                <FestivalSchedule key={show.id} items={day.schedule} now={now} live={isWindowOpen(day.window, now)} labelledBy="festival-schedule-title"
+                  planning={{ viewerId: data.viewerId, mine, planners: data.planners, busy, onToggle: (item, planned) => void togglePlan(item, planned) }} />
+                {day.scheduleEdit && <p className="companion-edited">{editedText(day.scheduleEdit, now)}</p>}
+              </>
+            ) : (
+              <p className="flex items-start gap-2 text-sm text-muted-foreground">
+                <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <span>No set times for this day yet. Gates open around {clockOf(show.date_time)}. If you know the set times, add them for everyone.</span>
+              </p>
+            )}
+            <span className="sr-only">{plannedToday.length} planned today</span>
+          </section>
 
-        {data.days.length > 1 && (
-          <SegmentedControl label="Festival day" className="companion-days" value={show.id}
-            onValueChange={(id) => setChosenDay(id)}
-            options={data.days.map((festivalDay) => ({ value: festivalDay.show.id, label: dayLabel(festivalDay.show.date_time) }))} />
-        )}
+          <section className="show-detail-section companion-area-checklist" aria-labelledby="festival-checklist-title">
+            <h2 id="festival-checklist-title" className="mb-3 text-base font-bold">Festival checklist</h2>
+            <ReadinessChecklist target={{ show_id: data.days[0].show.id }} rows={data.checklist} headingId="festival-checklist-title"
+              tickets={festivalTicketLine(data.days)}
+              onChanged={(update) => patch((current) => ({ ...current, checklist: update(current.checklist) }))} />
+          </section>
 
-        <div className="companion-columns">
-          <div className="companion-column">
-            <section className="show-detail-section" aria-labelledby="festival-schedule-title">
-              <div className="show-detail-section-head">
-                <h2 id="festival-schedule-title" className="text-base font-bold">{dayWord(show.date_time, now)} · {show.title}</h2>
-                {isAdmin && <Button type="button" variant="outline" size="sm" loading={openingEditor} onClick={() => void openScheduleEditor(day)}><Pencil aria-hidden="true" />{day.schedule.length ? 'Edit times' : 'Add times'}</Button>}
-              </div>
-              {headline && <p className="companion-status mb-3" data-tone={headline.tone} aria-live="polite">{headline.text}</p>}
-              {day.schedule.length > 0 ? (
-                <>
-                  <ChipGroup label="Show sets" scroll className="mb-3">
-                    <FilterChip selected={filter === 'all'} onClick={() => setFilter('all')}>All sets</FilterChip>
-                    <FilterChip selected={filter === 'mine'} count={plannedToday.length} onClick={() => setFilter('mine')}>My plan</FilterChip>
-                    {stages.map((stage) => (
-                      <FilterChip key={stage} selected={filter === `stage:${stage}`} onClick={() => setFilter(`stage:${stage}`)}>{stage}</FilterChip>
-                    ))}
-                  </ChipGroup>
-                  {visible.length > 0 ? (
-                    <ScheduleList items={visible} context={day.schedule} now={now} live={isWindowOpen(day.window, now)} labelledBy="festival-schedule-title"
-                      planning={{ viewerId: data.viewerId, mine, planners: data.planners, busy, onToggle: (item, planned) => void togglePlan(item, planned) }} />
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      {filter === 'mine' ? 'Nothing planned for this day yet. Choose Plan on the sets you want to see.' : 'Nothing on this stage.'}
-                    </p>
-                  )}
-                  {filter === 'mine' && changes.length > 0 && (
-                    <div className="mt-3 grid gap-1.5">
-                      <h3 className="text-sm font-semibold">Stage changes</h3>
-                      <ul className="grid gap-1.5">
-                        {changes.map(({ from, to, minutes }) => (
-                          <li key={`${from.id}-${to.id}`} className="flex items-start gap-2 text-sm text-muted-foreground">
-                            <ArrowRightLeft aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                            <span>
-                              {from.stage} to {to.stage} for {to.label} at {clockOf(to.starts_at)}
-                              {minutes === null ? '' : minutes < 0 ? ` (overlaps by ${-minutes} min)` : ` (${minutes} min after ${from.label} ends)`}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  <p className="mt-3 text-xs text-muted-foreground">Plans show who intends to see a set. They are not attendance; your RSVP for the day is.</p>
-                </>
-              ) : (
-                <p className="flex items-start gap-2 text-sm text-muted-foreground">
-                  <CalendarClock aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                  <span>No set times published for this day yet. Gates open around {clockOf(show.date_time)}; times appear here once the festival announces them.</span>
-                </p>
-              )}
-            </section>
-          </div>
-
-          <div className="companion-column">
-            <section className="show-detail-section" aria-labelledby="festival-plan-title">
-              <h2 id="festival-plan-title" className="mb-3 text-base font-bold">{isPast ? 'Were you there?' : 'Your day'}</h2>
-              <CompanionPlan key={show.id} show={show} isPast={isPast} onRsvp={(status) => updates.updateRsvp(show.id, status)} onTicket={(ticket) => updates.updateTicket(show.id, ticket)} onGuests={(guests) => updates.updateGuests(show.id, guests)} />
-            </section>
-
-            <section className="show-detail-section" aria-labelledby="festival-details-title">
-              <div className="show-detail-section-head">
-                <h2 id="festival-details-title" className="text-base font-bold">Know before you go</h2>
-                {isAdmin && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'details', day })}><Pencil aria-hidden="true" />Edit</Button>}
-              </div>
-              {day.details && <p className="whitespace-pre-wrap break-words text-sm">{day.details}</p>}
-              {data.festival.description && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-muted-foreground">{data.festival.description}</p>}
-              {!day.details && !data.festival.description && <p className="text-sm text-muted-foreground">No festival information yet. Check the festival’s bag, ID and re-entry rules before you go.</p>}
-            </section>
-
-            <section className="show-detail-section" aria-labelledby="festival-getting-there-title">
-              <h2 id="festival-getting-there-title" className="mb-3 text-base font-bold">Getting there</h2>
-              <GettingThere venue={day.venue} fallback={{ name: show.venue, city: show.city }} />
-            </section>
-
-            <section className="show-detail-section" aria-labelledby="festival-checklist-title">
-              <h2 id="festival-checklist-title" className="mb-3 text-base font-bold">Festival checklist</h2>
-              <ReadinessChecklist target={{ show_id: data.days[0].show.id }} rows={data.checklist} headingId="festival-checklist-title"
-                tickets={festivalTicketLine(data.days)}
-                onChanged={(update) => patch((current) => ({ ...current, checklist: update(current.checklist) }))} />
-            </section>
-
-            <section className="show-detail-section" aria-labelledby="festival-going-title">
-              <h2 id="festival-going-title" className="mb-3 text-base font-bold">{isPast ? 'Who went' : 'Who’s going'} · {dayLabel(show.date_time)}</h2>
-              <ShowAttendance rsvps={show.rsvps} isPast={isPast} variant="detailed" />
-            </section>
-          </div>
+          <section className="show-detail-section companion-area-details" aria-labelledby="festival-details-title">
+            <div className="show-detail-section-head">
+              <h2 id="festival-details-title" className="text-base font-bold">Know before you go</h2>
+              {isAdmin && <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ kind: 'details', day })}><Pencil aria-hidden="true" />Edit</Button>}
+            </div>
+            {lines.length > 0 && <ul className="companion-know">{lines.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ul>}
+            {data.festival.description && <p className="companion-note">{data.festival.description}</p>}
+            {lines.length === 0 && !data.festival.description && <p className="text-sm text-muted-foreground">No festival information yet. Check the festival’s bag, ID and re-entry rules before you go.</p>}
+          </section>
         </div>
 
-        {isAdmin && editing?.kind === 'schedule' && (
+        {editing?.kind === 'schedule' && (
           <ScheduleEditorDialog open onOpenChange={(open) => { if (!open) setEditing(null) }}
             showId={editing.day.show.id} showTitle={editing.day.show.title} showStart={editing.day.show.date_time} lineup={editing.lineup} items={editing.day.schedule} onSaved={reload} />
         )}
@@ -328,7 +284,7 @@ export function FestivalMode({ seriesId }: { seriesId: string }) {
   }
 
   return (
-    <main id="main-content" tabIndex={-1} className="show-page companion-page">
+    <main id="main-content" tabIndex={-1} className="show-page companion-page" style={accent}>
       <DetailBackLink />
       <div className="companion-body">{content}</div>
       <PWAFeatures onRefresh={reload} />

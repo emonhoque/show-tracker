@@ -1,5 +1,6 @@
 'use client'
 
+import { Check, Download } from 'lucide-react'
 import { installSummary } from '@/lib/install/copy'
 import type { InstallEnvironment } from '@/lib/install/client'
 import { useInstallEnvironment } from '@/lib/install/use-install'
@@ -22,10 +23,11 @@ export function InstallSettingsRow({ environment }: { environment: InstallEnviro
   const done = environment.installedMode || environment.installedHere
   if (!done && environment.platform === 'unsupported') return null
   return (
-    <section className="settings-signout install-settings" aria-labelledby="settings-install-heading">
-      <div className="settings-signout-text">
-        <h3 id="settings-install-heading" className="text-sm font-semibold">App</h3>
-        <p className="text-sm text-muted-foreground">
+    <section className="settings-item settings-signout install-settings" aria-labelledby="settings-install-heading">
+      <span className="settings-item-icon" aria-hidden="true">{done ? <Check /> : <Download />}</span>
+      <div className="settings-item-text settings-signout-text">
+        <h3 id="settings-install-heading" className="settings-item-title">App</h3>
+        <p className="settings-item-body">
           {environment.installedMode
             ? 'You’re using the installed app on this device.'
             : environment.installedHere

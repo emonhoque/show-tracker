@@ -6,7 +6,7 @@ import { ChevronDown } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
-  auditActorName, auditFieldRows, auditHeadline, auditImportRows, auditLineupLines, formatAuditClock, recordKey,
+  auditActorName, auditFieldRows, auditHeadline, auditImportRows, auditLineupLines, auditTimetableLines, formatAuditClock, recordKey,
   type AuditChange, type AuditEvent, type AuditKind, type AuditValue,
 } from '@/lib/audit'
 import './audit.css'
@@ -21,7 +21,7 @@ const KIND: Record<AuditKind, { label: string; variant: 'success' | 'neutral' | 
   import: { label: 'Import', variant: 'warning' },
 }
 const RECORD_NOUN = {
-  show: 'show', lineup: 'show', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge', badge_backfill: 'backfill', show_import: 'import',
+  show: 'show', lineup: 'show', timetable: 'show', group: 'group', artist: 'artist', venue: 'venue', secret_badge: 'secret badge', badge_backfill: 'backfill', show_import: 'import',
   release: 'release', release_matching: 'setting', invitation: 'invitation',
   member_history: 'historical identity', account_consolidation: 'consolidation', discord_configuration: 'Discord setting',
 } as const
@@ -73,7 +73,8 @@ function Fields({ change }: { change: AuditChange }) {
 }
 
 function Lineup({ change }: { change: AuditChange }) {
-  const lines = auditLineupLines(change)
+  // A timetable change reads like a lineup change: what was added, removed and changed, the old value struck through.
+  const lines = change.entity_type === 'timetable' ? auditTimetableLines(change) : auditLineupLines(change)
   return (
     <ul className="audit-lineup">
       {lines.map((line) => (
@@ -118,10 +119,10 @@ function Detail({ event, onShowRecord }: { event: AuditEvent; onShowRecord?: (re
             {changes.map((change) => (
               <Fragment key={change.entity_type}>
                 <h4>
-                  {change.entity_type === 'lineup' ? 'Lineup' : `${noun[0].toUpperCase()}${noun.slice(1)} details`}
+                  {change.entity_type === 'lineup' ? 'Lineup' : change.entity_type === 'timetable' ? 'Times' : `${noun[0].toUpperCase()}${noun.slice(1)} details`}
                   {records.size > 1 && ` · ${change.entity_label}`}
                 </h4>
-                {change.entity_type === 'lineup' ? <Lineup change={change} /> : <Fields change={change} />}
+                {change.entity_type === 'lineup' || change.entity_type === 'timetable' ? <Lineup change={change} /> : <Fields change={change} />}
               </Fragment>
             ))}
             {onShowRecord && first.entity_type !== 'badge_backfill' && first.entity_type !== 'show_import' && (

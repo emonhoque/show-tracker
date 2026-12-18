@@ -51,14 +51,14 @@ export function ExpenseVisibilitySettings() {
   }
 
   return (
-    <div className="settings-form settings-form-wide">
+    <div className="settings-form settings-form-wide privacy-box">
       <fieldset className="privacy-group" disabled={state !== 'ready' || saving} aria-busy={saving || state === 'loading'}>
         <legend className="privacy-group-title">Expense visibility</legend>
         <p className="privacy-group-lead" role="status">
           {state === 'loading' ? 'Loading your preference…'
-            : state === 'unavailable' ? 'Your preference could not be loaded. Your expense amounts stay hidden until it can be.'
-            : saved === 'shown' ? 'Your expense amounts are always shown on My Shows, Recap, Merch and show pages, without a Reveal button.'
-            : 'Your expense amounts are hidden by default. Choose Reveal on a page to see them.'}
+            : state === 'unavailable' ? 'Your preference could not be loaded. Amounts stay hidden until it can be.'
+            : saved === 'shown' ? 'Your amounts are always shown on My Shows, Recap, Merch and show pages.'
+            : 'Your amounts stay hidden until you choose Reveal on a page.'}
         </p>
         <SegmentedControl
           label="Expense amounts"
@@ -68,14 +68,10 @@ export function ExpenseVisibilitySettings() {
             { value: 'hidden', label: 'Hidden by default', icon: <EyeOff aria-hidden="true" /> },
             { value: 'shown', label: 'Always shown', icon: <Eye aria-hidden="true" /> },
           ]}
-          className="w-full max-w-full sm:w-96 max-[400px]:[&>label]:px-2 max-[400px]:[&>label]:whitespace-normal max-[400px]:[&>label]:text-center max-[400px]:[&>label]:leading-tight"
+          className="w-full max-w-full sm:w-96 max-sm:[&>label]:px-2 max-sm:[&>label]:whitespace-normal max-sm:[&>label]:text-center max-sm:[&>label]:leading-tight"
         />
         {error && <FieldError>{error}</FieldError>}
-        <ul className="privacy-group-notes">
-          <li>When amounts are hidden by default, Reveal and Hide on a page are temporary and do not change this setting.</li>
-          <li>Your preference applies across all your devices.</li>
-          <li>Other members cannot see your expenses.</li>
-        </ul>
+        <p className="settings-note">Other members never see your expenses.</p>
       </fieldset>
     </div>
   )

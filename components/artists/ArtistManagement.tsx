@@ -49,7 +49,7 @@ const PAGE_SIZE = 50
 
 export default function ArtistManagement() {
   return (
-    <AdminWorkspaceLayout section="artist-management" title="Artist Management" description="Every artist in Show Tracker: link Spotify and Apple Music profiles, refresh artwork, edit and control release tracking.">
+    <AdminWorkspaceLayout section="artist-management" title="Artist Management" description="Link Spotify and Apple Music profiles, refresh artwork and control release tracking.">
       <Directory />
     </AdminWorkspaceLayout>
   )

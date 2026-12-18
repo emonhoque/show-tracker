@@ -33,6 +33,7 @@ import '@/components/settings/admin-directory.css'
 import { useTheme } from '@/components/ThemeProvider'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { Disclosure } from '@/components/ui/disclosure'
 import { ActionButton, Button, IconButton } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChipGroup, FilterChip } from '@/components/ui/chip'
@@ -435,6 +436,14 @@ export function UiKit() {
           <Badge>Neutral</Badge><Badge variant="outline">Outline</Badge><Badge variant="primary">Primary</Badge>
           <Badge variant="info">Info</Badge><Badge variant="success">Success</Badge><Badge variant="warning">Warning</Badge><Badge variant="danger">Danger</Badge>
           <Badge variant="success" dot>Going</Badge><Badge variant="warning" dot>Maybe</Badge><Badge variant="danger" dot>Revoked</Badge>
+        </Specimen>
+        <Specimen label="Disclosure (expandable section)" className="grid max-w-xl gap-2">
+          <Disclosure title="Authorized server" summary="Server 900000000000000001 · America/New_York" status={<Badge variant="info">Server set</Badge>}>
+            <p className="text-sm text-muted-foreground">Closed by default. The header says what the section is and how it stands; the body opens on demand and stays mounted while closed, so a half-typed form survives a collapse.</p>
+          </Disclosure>
+          <Disclosure title="Show announcements" summary="No channel set, so nothing is announced" status={<Badge>Not set</Badge>} defaultOpen>
+            <p className="text-sm text-muted-foreground">This one starts open (defaultOpen).</p>
+          </Disclosure>
         </Specimen>
         <Specimen label="Progress bars" className="grid max-w-xl gap-3">
           <ProgressBar value={68} label="Completion" />

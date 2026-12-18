@@ -57,14 +57,14 @@ export function RegistrationForm({ initial }: { initial: RegistrationSettings })
   return (
     <section aria-label="Registration policy" className="grid min-w-0 gap-5">
       <div className="space-y-1 border-b border-border pb-4">
-        <h3 className="font-semibold">Current mode · {registrationModes[current.mode].label}</h3>
+        <h3 className="settings-section-title">Current mode · {registrationModes[current.mode].label}</h3>
         <p className="text-sm text-muted-foreground">
           Last modified <time dateTime={current.updated_at}>{formatAdminTimestamp(current.updated_at)}</time>
           {' by '}{current.changed_by_name ?? 'the initial configuration'}
         </p>
       </div>
       <form onSubmit={submit} className="grid gap-4">
-        <Field label="Registration mode">
+        <Field label="Registration mode" description={registrationModes[selected].description}>
           <NativeSelect ref={select} value={selected} disabled={pending} onChange={(event) => {
             setSelected(registrationModeSchema.parse(event.target.value))
             setError('')
@@ -75,14 +75,6 @@ export function RegistrationForm({ initial }: { initial: RegistrationSettings })
             ))}
           </NativeSelect>
         </Field>
-        <dl className="grid gap-3 text-sm">
-          {registrationModeSchema.options.map((mode) => (
-            <div key={mode}>
-              <dt className="font-semibold">{registrationModes[mode].label}</dt>
-              <dd className="text-muted-foreground">{registrationModes[mode].description}</dd>
-            </div>
-          ))}
-        </dl>
         {error && !confirming && <Alert tone="danger">{error}</Alert>}
         <div className="flex flex-wrap gap-3">
           <Button type="submit" disabled={selected === current.mode || stale} loading={pending} className="max-sm:w-full">

@@ -170,7 +170,7 @@ test('Overview: one summary per tab, and what needs attention from counts, not f
     assert.match(panel(view), /Authorized server.*Not set: nothing is announced/)
   })
   await mount(t, integrationsPage(), routes({ discord: json(settings({ bots: { shows: bot(), presales: bot(), releases: bot() } })) }).table, async (view) => {
-    assert.match(panel(view), /Nothing in the records Show Tracker keeps needs attention/)
+    assert.match(panel(view), /Nothing in Show Tracker’s records needs attention/)
     assert.doesNotMatch(panel(view), /healthy|online|connected/i)
   })
 })
@@ -206,13 +206,13 @@ test('Discord tab: the effective value of each kind, the presale fallback, and a
   await mount(t, integrationsPage('?tab=discord'), routes().table, async (view) => {
     const text = panel(view)
     assert.match(text, /Authorized server/)
-    assert.match(text, /Server id 111111111111111111/)
-    assert.match(text, /Show announcements.*Channel in effect Channel 333333333333333331/)
-    assert.match(text, /Presale announcements.*Channel in effect Channel 333333333333333331, the shows channel/)
+    assert.match(text, /Server 111111111111111111 · America\/New_York/)
+    assert.match(text, /Show announcements.*Channel 333333333333333331/)
+    assert.match(text, /Presale announcements.*Uses the shows channel 333333333333333331/)
     assert.match(text, /Uses the shows channel/)
-    assert.match(text, /Music releases.*Channel in effect Not set: nothing is announced\./)
-    assert.match(text, /Announced from Not set yet: it is today \(New York\) when a channel is first saved/)
-    assert.match(text, /Birthdays.*Time zone The server’s \(America\/New_York\)/)
+    assert.match(text, /Music releases.*No channel set, so nothing is announced/)
+    assert.match(text, /Blank means today \(New York\) when a channel is first saved/)
+    assert.match(text, /Birthdays.*Blank uses the server’s time zone \(America\/New_York\)/)
     assert.equal(view.container.querySelector('form[aria-label="Birthdays destination"] [id]')?.tagName, 'INPUT')
     assert.ok(!field(view, 'Birthdays destination', 'Channel id').closest('form').textContent.includes('Mention role id'), 'birthdays take no mention role')
     assert.ok(field(view, 'Music releases destination', 'Announce releases from'), 'releases carry a boundary date')
@@ -220,15 +220,15 @@ test('Discord tab: the effective value of each kind, the presale fallback, and a
   })
   await mount(t, integrationsPage('?tab=discord'), routes({ discord: json(unset()) }).table, async (view) => {
     const text = panel(view)
-    assert.match(text, /Not set: no server is authorized, so no bot claims any work and nothing is announced/)
-    assert.match(text, /Presale announcements.*Not set: nothing is announced\. Presales use the shows channel when they have none of their own, and that is not set either/)
+    assert.match(text, /No server is authorized, so no bot picks up any work and nothing is announced/)
+    assert.match(text, /Presale announcements.*No channel set \(uses the shows channel once it is set\)/)
     assert.equal([...view.container.querySelectorAll('.admin-card .badge, [data-slot="badge"]')].filter((badge) => badge.textContent === 'Not set').length, 5, 'the server and each kind say Not set')
   })
   // A channel saved while no server is set does nothing, and the page says so.
   const noServer = unset()
   noServer.destinations.shows = empty({ channel_id: SHOWS })
   await mount(t, integrationsPage('?tab=discord'), routes({ discord: json(noServer) }).table, async (view) => {
-    assert.match(panel(view), /Channel 333333333333333331 is saved, but no server is set: nothing is announced until a server is set/)
+    assert.match(panel(view), /Channel 333333333333333331 · needs a server first/)
   })
 })
 
@@ -237,7 +237,7 @@ test('Discord tab: the old new-show notice is kept as it was, labelled as retire
     const text = panel(view)
     assert.match(text, /Retired web-to-Discord notice/)
     assert.match(text, /Discord announcements/)
-    assert.match(text, /Announcements are sent only from the production site, so they are off here even if the setting is inherited/)
+    assert.match(text, /Announcements are sent only from the production site, so they are off here/)
     assert.match(text, /Bot address Not used here/)
     await open(view, 'Music')
     assert.doesNotMatch(panel(view), /Discord announcements/)
@@ -312,7 +312,7 @@ test('Discord tab: a change of the channel needs an explicit confirmation, and c
     assert.deepEqual(calls.put, [['destination', { kind: 'shows', channel_id: OTHER, role_id: null, confirmed: true }]])
     assert.equal(dialog(view), null)
     assert.equal(toasts().at(-1)?.title, 'Show announcements saved')
-    assert.match(panel(view), new RegExp(`Show announcements.*Channel in effect Channel ${OTHER}`), 'the page shows the saved value from the answer')
+    assert.match(panel(view), new RegExp(`Show announcements.*Channel ${OTHER}`), 'the page shows the saved value from the answer')
   })
 })
 
@@ -360,7 +360,7 @@ test('Discord tab: the server asks before it is changed or first set, and sends 
     assert.deepEqual(calls.put, [])
     await press(view, dialogButton(view, 'Change server'))
     assert.deepEqual(calls.put, [['server', { guild_id: OTHER_GUILD, time_zone: 'America/New_York', confirmed: true }]])
-    assert.match(panel(view), /Server id 222222222222222222/)
+    assert.match(panel(view), /Server 222222222222222222 · America\/New_York/)
     // The time zone alone does not move announcements: no confirmation.
     await fill(view, server, 'Time zone', 'Europe/London')
     await save(view, server)
@@ -405,7 +405,7 @@ test('Discord tab: per bot, when it last asked for work and its pending, failed 
     assert.match(card('QueueAnon'), /Last asked for work .*Pending 0.*Failed 0.*Uncertain 0/)
     assert.match(card('Beep Boop'), /Music releases Not set up yet .* Last asked for work Not set up yet/)
     assert.match(card('Event Bot'), /never retried automatically/)
-    assert.match(panel(view), /does not show that Discord is reachable/)
+    assert.match(panel(view), /shows the bot asked for work, not that Discord received a message/)
     assert.doesNotMatch(panel(view), /healthy|online|connected/i)
   })
 })
@@ -479,7 +479,7 @@ test('delivery history: an empty history, a failed read with retry, and a body w
 
 test('Discord tab: outside production the page says the bots deliver only for the production database', async (t) => {
   await mount(t, integrationsPage('?tab=discord'), routes({ discord: json(settings({ environment: 'preview' })) }).table, async (view) => {
-    assert.match(panel(view), /This is not production \(Preview deployment\)\. What you set here is kept in this deployment’s own database, and the bots deliver only for the production database/)
+    assert.match(panel(view), /This is not production \(Preview deployment\)\. What you set here stays in this deployment’s own database, and the bots deliver only for production/)
   })
   await mount(t, integrationsPage('?tab=discord'), routes({ discord: json(settings({ environment: 'production' })) }).table, async (view) => {
     assert.doesNotMatch(panel(view), /not production/)
@@ -494,8 +494,9 @@ test('no credential, token or secret is ever read into or shown by the Discord t
 })
 
 // DEC-617 / DEC-618: Event Bot stays off until the owner chooses; QueueAnon and Beep Boop work meanwhile.
-const cardsOf = (view) => [...view.container.querySelectorAll('.admin-card')]
-const cardText = (view, name) => { const element = cardsOf(view).find((candidate) => candidate.querySelector('h3')?.textContent === name); return element ? spaced(element) : '' }
+const nameOf = (candidate) => candidate.querySelector('.disclosure-title')?.textContent ?? candidate.querySelector('h3')?.textContent
+const cardsOf = (view) => [...view.container.querySelectorAll('.admin-card, .disclosure')]
+const cardText = (view, name) => { const element = cardsOf(view).find((candidate) => nameOf(candidate) === name); return element ? spaced(element) : '' }
 
 test('Event Bot off: Shows unset is a normal, neutral state, and the other kinds save and show without it', async (t) => {
   // Presales and releases set and claiming, Shows unset: QueueAnon and Beep Boop read as having asked for work, Event Bot as not set up.
@@ -509,20 +510,20 @@ test('Event Bot off: Shows unset is a normal, neutral state, and the other kinds
     assert.match(cardText(view, 'Beep Boop'), /Has asked for work/)
     assert.match(cardText(view, 'Event Bot'), /Not set up yet .*Last asked for work Not set up yet Pending 0 Failed 0 Uncertain 0/)
     // Presales is shown and saved on its own: its channel and role stand alone, and there is no warning.
-    assert.match(cardText(view, 'Presale announcements'), new RegExp(`Channel in effect Channel ${OTHER}.*Mention role ${ROLE}`))
+    assert.match(cardText(view, 'Presale announcements'), new RegExp(`Channel ${OTHER}`))
+    assert.equal(field(view, 'Presale announcements destination', 'Mention role id').value, ROLE)
     assert.doesNotMatch(panel(view), /Presale announcements will not be posted/)
-    assert.match(cardText(view, 'Show announcements'), /Channel in effect Not set: nothing is announced/)
+    assert.match(cardText(view, 'Show announcements'), /No channel set, so nothing is announced/)
     // Nothing on a bot says it is unhealthy, and the unset bot has no warning, danger or error badge.
-    const eventBot = cardsOf(view).find((candidate) => candidate.querySelector('h3')?.textContent === 'Event Bot')
+    const eventBot = cardsOf(view).find((candidate) => nameOf(candidate) === 'Event Bot')
     assert.equal(eventBot.querySelectorAll('[class*="warning"], [class*="danger"]').length, 0, 'Event Bot unset is neutral')
     assert.doesNotMatch(panel(view), /healthy|unhealthy|online|connected|running/i)
     // Shows guidance, in plain words.
     const guidance = spaced(view.container.querySelector('[data-guidance="shows"]'))
-    assert.match(guidance, /Event Bot is not active: while Shows has no channel, no show announcements are queued and it has nothing to post/)
-    assert.match(guidance, /Leave Shows unset until you activate Event Bot/)
+    assert.match(guidance, /Event Bot is off while this channel is empty\. That is expected: leave it empty until you want show announcements/)
     assert.match(guidance, /noon, three New York days before the show\) is still ahead\. Nothing from the past is posted/)
     assert.match(guidance, /More than 12 hours late: cancelled when Event Bot first claims, never posted\. Less than 12 hours late: will post when Event Bot starts\./)
-    assert.match(guidance, /delivery history for Show announcements with status Pending/)
+    assert.match(guidance, /delivery history for Show announcements still Pending/)
     // Saving Presales (a role change) works with Shows unset and sends only presales.
     await fill(view, 'Presale announcements destination', 'Mention role id', '444444444444444449')
     await save(view, 'Presale announcements destination')
@@ -563,7 +564,7 @@ test('Event Bot off: Presales with no channel and Shows unset warns before savin
   })
   const set = routes({ write: () => json(settings()) })
   await mount(t, integrationsPage('?tab=discord'), set.table, async (view) => {
-    assert.match(spaced(view.container.querySelector('[data-guidance="shows"]')), /To deactivate it, clear the channel and save: the database stops handing out show announcements\. Clearing does not cancel announcements already queued, and there is no bulk cancel/)
+    assert.match(spaced(view.container.querySelector('[data-guidance="shows"]')), /Event Bot is on because this channel is set\. Clear the channel and save to turn it off\..*Clearing the channel stops new announcements but does not cancel ones already queued, and there is no bulk cancel/)
   })
 })
 

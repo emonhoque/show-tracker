@@ -37,7 +37,7 @@ const PAGE_SIZE = 50
 
 export default function GroupManagement() {
   return (
-    <AdminWorkspaceLayout section="group-management" title="Group Management" description="Every tour, festival and other group: review what each holds, edit it, or remove groups you no longer need.">
+    <AdminWorkspaceLayout section="group-management" title="Group Management" description="Review, edit and remove tours, festivals and other groups.">
       <Directory />
     </AdminWorkspaceLayout>
   )

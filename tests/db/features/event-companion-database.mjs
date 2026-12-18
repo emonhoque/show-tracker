@@ -1,7 +1,7 @@
 import { dbSession } from '../../helpers/database/db-session.mjs'
 import { seedMembers } from '../../helpers/database/synthetic-members.mjs'
 // FT-0171 to FT-0174: the event companion tables. Synthetic data only. The rules under test: members read the published
-// timetable and day-of information, only administrators write them; editing a timetable keeps the ids (and so the plans)
+// timetable and day-of information, any member writes a timetable and only administrators write day-of information; editing a timetable keeps the ids (and so the plans)
 // of the items it keeps and never deletes what the editor did not load; a member's planned sets are visible to members but
 // written only by that member, only for sets; the checklist is the member's own; none of it touches attendance.
 
@@ -47,13 +47,14 @@ export async function eventCompanionChecks(db, ok) {
     const read = await member(BEN, () => q('select kind, label, stage, entry_id from public.show_schedule_items where show_id = $1 order by starts_at', [SHOW]))
     return (n === 3 && read.map((r) => r.label).join('|') === 'Doors|Opener|Headliner Act' && read[2].entry_id === ENTRY && read[1].stage === 'Tent') || JSON.stringify([n, read])
   })
-  await step('a member cannot publish a timetable (42501), write the table directly, or change day-of information', async () => {
-    const viaFunction = await failure(() => save(BEN, [{ kind: 'doors', label: 'Doors', starts_at: at(-1) }]))
-    const direct = await failure(() => member(BEN, () => q(`insert into public.show_schedule_items (show_id, kind, label, starts_at) values ($1, 'other', 'Sneaky', $2)`, [SHOW, at(1)])))
-    const deleted = await member(BEN, () => q('delete from public.show_schedule_items where show_id = $1 returning id', [SHOW]))
+  await step('a member publishes and removes times (MIG-082, see member-timetable-database) but cannot change day-of information', async () => {
+    const before = await items()
+    const viaFunction = await save(BEN, before.map((r) => ({ id: r.id, kind: r.kind, label: r.label, entry_id: r.entry_id, stage: r.stage, starts_at: new Date(r.starts_at).toISOString(), ends_at: r.ends_at && new Date(r.ends_at).toISOString() })), before.map((r) => r.id))
+    const direct = await member(BEN, () => q(`insert into public.show_schedule_items (show_id, kind, label, starts_at) values ($1, 'other', 'Extra', $2) returning id`, [SHOW, at(1)]))
+    const deleted = await member(CAL, () => q('delete from public.show_schedule_items where id = $1 returning id', [direct[0].id]))
     const companion = await failure(() => member(BEN, () => q('select public.save_show_companion($1, $2, false)', [SHOW, 'Bags'])))
-    return (code(viaFunction) === '42501' && code(direct) === '42501' && deleted.length === 0 && code(companion) === '42501' && (await items()).length === 3)
-      || JSON.stringify([code(viaFunction), code(direct), deleted.length, code(companion)])
+    return (viaFunction === 3 && direct.length === 1 && deleted.length === 1 && code(companion) === '42501' && (await items()).length === 3)
+      || JSON.stringify([viaFunction, direct.length, deleted.length, code(companion)])
   })
   await step('an Auth account without a profile reads nothing and writes nothing', async () => {
     const read = await member(OUTSIDER, () => q('select id from public.show_schedule_items'))

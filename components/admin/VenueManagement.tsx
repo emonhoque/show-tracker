@@ -46,7 +46,7 @@ const EMPTY_VENUE: VenueIdentity = { id: '', name: '', city: '', address: null, 
 
 export default function VenueManagement() {
   return (
-    <AdminWorkspaceLayout section="venue-management" title="Venue Management" description="Every venue: its shows, other names it goes by, and possible duplicates in the same city.">
+    <AdminWorkspaceLayout section="venue-management" title="Venue Management" description="Edit venues, add other names and review possible duplicates.">
       <Workspace />
     </AdminWorkspaceLayout>
   )

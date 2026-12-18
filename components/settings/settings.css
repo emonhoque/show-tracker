@@ -51,24 +51,36 @@
 /* ---- One category ---- */
 
 .settings-card {
-  gap: 20px;
+  gap: 24px;
   min-width: 0;
   padding: 16px;
 }
 
 .settings-header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px 16px;
+  gap: 14px;
 }
+.settings-header-text { display: grid; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.settings-header > :is(a, button):last-child { margin-inline-start: auto; }
+.settings-header-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control, 8px);
+  background: var(--accent);
+  color: var(--selected-foreground);
+}
+.settings-header-icon svg { width: 22px; height: 22px; }
 
 .settings-heading {
   color: var(--foreground);
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   font-weight: 800;
-  letter-spacing: -0.01em;
+  line-height: 1.2;
+  letter-spacing: var(--tracking-headline);
 }
 
 .settings-heading:focus {
@@ -76,7 +88,6 @@
 }
 
 .settings-description {
-  flex-basis: 100%;
   color: var(--muted-foreground);
   font-size: 0.875rem;
 }
@@ -90,7 +101,7 @@
 
 .settings-note {
   color: var(--muted-foreground);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
 }
 
 .settings-text-link {
@@ -126,55 +137,88 @@
   margin-block: -10px;
 }
 
+/* ---- Shared building blocks: every member panel (Account, Appearance, Notifications, Privacy, Calendar) is made of these,
+   so the same kind of text is the same size everywhere. Scale: panel title 1.25rem, section title 1rem, item title
+   0.9375rem, body 0.875rem, fine print 0.8125rem. Tokens only; the look follows the Shows calendar (icon tiles, 800 titles). ---- */
+
+.settings-section { display: grid; gap: 12px; min-width: 0; }
+.settings-section-title { color: var(--foreground); font-size: 1rem; font-weight: 800; line-height: 1.25; letter-spacing: var(--tracking-headline); }
+.settings-section-lead { max-width: 64ch; text-wrap: pretty; margin-top: 2px; color: var(--muted-foreground); font-size: 0.875rem; }
+.settings-section-head { display: grid; gap: 2px; }
+
+.settings-group { display: grid; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); }
+.settings-group:empty { display: none; }
+.settings-group > .settings-item + .settings-item,
+.settings-group > :not(:first-child) { border-top: 1px solid var(--border); }
+.settings-block { display: grid; gap: 12px; padding: 16px; }
+
+.settings-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 14px;
+  min-width: 0;
+  padding: 14px 16px;
+}
+.settings-item-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control, 8px);
+  background: var(--accent);
+  color: var(--selected-foreground);
+}
+.settings-item-icon svg { width: 20px; height: 20px; }
+.settings-item-icon[data-tone='success'] {
+  background: color-mix(in srgb, var(--palette-success) 15%, transparent);
+  color: color-mix(in srgb, var(--palette-success) 85%, var(--foreground));
+}
+.settings-item-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.settings-item-title { color: var(--foreground); font-size: 0.9375rem; font-weight: 700; line-height: 1.3; }
+.settings-item-body { color: var(--muted-foreground); font-size: 0.875rem; }
+.settings-item-label { color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; }
+.settings-item-value { color: var(--foreground); font-size: 1rem; font-weight: 500; line-height: 1.35; }
+.settings-item-value[data-empty] { color: var(--muted-foreground); font-weight: 400; }
+.settings-item > :is(button, a, [data-slot='button']) { justify-self: end; }
+.settings-item > .settings-error,
+.settings-item > .install-steps { grid-column: 1 / -1; }
+/* A row whose action is a full button (tour, install, sign out, demo) stacks it under the text on a phone. */
+@media (max-width: 519px) {
+  .settings-signout { grid-template-columns: auto minmax(0, 1fr); }
+  .settings-item.settings-signout > :is(button, a, [data-slot='button']) { grid-column: 1 / -1; justify-self: stretch; }
+}
+
 /* ---- Account ---- */
 
 .settings-identity {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: 12px 16px;
+  padding: 16px;
+  border-radius: var(--radius-card, 14px);
+  background: color-mix(in srgb, var(--primary) 6%, var(--muted));
+}
+.settings-identity [data-slot='avatar'] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--foreground) 12%, transparent); }
+.settings-identity-text { display: grid; justify-items: start; gap: 6px; min-width: 0; }
+.settings-name { color: var(--foreground); font-size: 1.375rem; font-weight: 800; line-height: 1.15; letter-spacing: var(--tracking-headline); overflow-wrap: anywhere; }
+.settings-handle { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--muted-foreground); font-size: 0.875rem; }
+.settings-identity-actions { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
+@media (min-width: 560px) {
+  .settings-identity { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .settings-identity-actions { grid-column: auto; justify-content: flex-end; }
 }
 
-.settings-identity-text {
-  display: flex;
-  flex: 1 1 6rem;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  min-width: 0;
-}
-
-.settings-name {
-  overflow-wrap: anywhere;
-}
-
-.settings-account-group {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
-}
-
-.settings-field-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 16px;
-}
-
-.settings-field-value {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
+.settings-account-group { display: grid; gap: 12px; min-width: 0; }
 
 .settings-editor {
   display: grid;
   gap: 8px;
   min-width: 0;
   max-width: 34rem;
+  padding: 16px;
 }
 
 .settings-editor-actions {
@@ -184,23 +228,12 @@
   gap: 8px;
 }
 
-.settings-signout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-.settings-signout-text {
-  display: grid;
-  gap: 4px;
-}
+/* The tour, install, sign-out and demo rows are items of one group. */
+.settings-signout { align-items: center; }
+.settings-signout-text { display: grid; gap: 2px; min-width: 0; }
 
 .settings-error {
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   color: var(--palette-danger);
   font-size: 0.875rem;
 }
@@ -461,8 +494,9 @@
 /* MAINT-19E: explanatory panels (Privacy) get a wider measure than form fields, still capped for readable lines. */
 .settings-form-wide { max-width: 44rem; }
 .privacy-group { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.privacy-group-title { margin-bottom: 4px; padding: 0; font-size: 1rem; font-weight: 600; color: var(--foreground); }
-.privacy-group-lead { max-width: 65ch; font-size: 0.9375rem; color: var(--foreground); }
+.privacy-box { padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-card, 14px); }
+.privacy-group-title { padding: 0 0 4px; font-size: 1rem; font-weight: 800; line-height: 1.25; letter-spacing: var(--tracking-headline); color: var(--foreground); }
+.privacy-group-lead { max-width: 60ch; font-size: 0.875rem; color: var(--muted-foreground); }
 .privacy-group-notes {
   display: grid; gap: 6px; max-width: 65ch; margin: 4px 0 0; padding: 12px 0 0 1.1rem;
   border-top: 1px solid var(--border); list-style: disc; color: var(--muted-foreground); font-size: 0.875rem;
@@ -470,17 +504,48 @@
 .privacy-group-notes li::marker { color: var(--muted-foreground); }
 
 /* FT-0053: Settings → Calendar. */
-.calendar-checked { display: flex; align-items: flex-start; gap: 8px; max-width: 65ch; margin: 0; font-size: 0.875rem; color: var(--muted-foreground); }
-.calendar-checked svg { flex: none; width: 1.1rem; height: 1.1rem; margin-top: 1px; }
-.calendar-checked[data-checked="yes"] { color: var(--foreground); }
-.calendar-link { display: grid; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-control); }
+.calendar-checked { max-width: 65ch; margin: 0; }
+.calendar-link { display: grid; gap: 8px; min-width: 0; padding: 16px; }
 .calendar-link-row { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .calendar-link-row > input { flex: 1 1 14rem; }
 .calendar-warning { max-width: 65ch; margin: 0; font-size: 0.8125rem; color: var(--muted-foreground); }
 .calendar-actions { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.calendar-help { max-width: 65ch; border-top: 1px solid var(--border); padding-top: 12px; font-size: 0.875rem; }
-.calendar-help > summary { cursor: pointer; font-weight: 500; color: var(--foreground); }
+.calendar-help { max-width: 65ch; }
 .calendar-help-body { display: grid; gap: 6px; padding-top: 8px; color: var(--muted-foreground); }
 .calendar-help-body h4 { margin: 8px 0 0; font-size: 0.875rem; font-weight: 600; color: var(--foreground); }
 .calendar-help-body p, .calendar-help-body ul { margin: 0; }
 .calendar-help-body ul { display: grid; gap: 4px; padding-left: 1.1rem; list-style: disc; }
+
+/* Settings redesign: small inline "more" toggle for details a member rarely needs. */
+.settings-more { font-size: 0.875rem; color: var(--muted-foreground); max-width: 60ch; }
+.settings-more > summary { display: flex; align-items: center; min-height: 36px; width: fit-content; cursor: pointer; color: var(--primary); font-weight: 600; }
+.settings-more > :not(summary) { margin-top: 6px; }
+.settings-more > summary::-webkit-details-marker { display: none; }
+.settings-more > summary::after { content: ''; width: 6px; height: 6px; margin: -3px 0 0 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
+.settings-more[open] > summary::after { margin-top: 3px; transform: rotate(-135deg); }
+.settings-more > summary { list-style: none; }
+
+/* ---- Administration: the same grouped look as the member panels. Shared surfaces get one radius, section titles one
+   scale, lists sit in one bordered group, and figures become tiles. ---- */
+.settings-admin-content .identity-rows,
+.settings-admin-content .admin-directory { border: 1px solid var(--border); border-radius: var(--radius-card, 14px); padding-inline: 14px; }
+.settings-admin-content .identity-rows:empty { display: none; }
+.settings-admin-content .admin-directory .identity-row { padding-block: 10px; }
+.settings-admin-content .admin-card,
+.settings-admin-content .admin-more-filters,
+.settings-admin-content .admin-pair { border-radius: var(--radius-card, 14px); }
+.settings-admin-content .admin-card-title { font-weight: 800; letter-spacing: var(--tracking-headline); }
+.settings-admin-content .admin-section-title { margin-top: 12px; font-size: 1rem; font-weight: 800; line-height: 1.25; letter-spacing: var(--tracking-headline); }
+.settings-admin-content .admin-stat { border-color: transparent; border-radius: 12px; background: color-mix(in srgb, var(--muted) 45%, var(--card)); }
+.settings-admin-content .admin-stat dd { font-size: 1.375rem; }
+.settings-admin-content .figure-group-list { gap: 8px; }
+.settings-admin-content .figure-group-list > div {
+  flex: 1 1 5.5rem;
+  max-width: none;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--muted) 45%, var(--card));
+}
+.settings-admin-content .figure-group-list dt { font-size: 0.8125rem; }
+.settings-admin-content .figure-group-list dd { font-size: 1.375rem; }
+.settings-admin-content > * + * { margin-top: 16px; }

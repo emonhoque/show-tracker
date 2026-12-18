@@ -166,9 +166,10 @@ for (const t of ATTENDANCE_TABLES) allow('rel', 'public.' + t, 'service_role', '
 const OWNER_RIGHTS_VIEWS = ['public.show_attendance_public_summary']
 allow('rel', 'public.show_attendance_public_summary', 'service_role', 'r')
 for (const [t, p] of Object.entries({ profiles: 'r', artists: 'r', releases: 'r', user_badges: 'r', shows: 'rd', rsvps: 'rd', show_costs: 'rd', merch_items: 'rd', merch_item_images: 'rd', user_artists: 'rd', show_ticket_status: 'rd', show_ticket_private: 'r', show_series: 'rd', show_lineup: 'r', venues: 'rd', venue_aliases: 'r', member_preferences: 'r', ...Object.fromEntries(ATTENDANCE_TABLES.map((t) => [t, 'r'])),
-  // FT-0171 (event companion): the timetable and day-of information are member-readable and administrator-written under RLS;
-  // planned sets are member-readable, the checklist owner-only; each member writes only their own rows.
-  show_schedule_items: 'rd', show_companion: 'r', companion_set_picks: 'rd', companion_checklist_items: 'rd',
+  // FT-0171 (event companion): the timetable and day-of information are member-readable under RLS; any member writes the timetable
+  // (MIG-082) and only administrators write day-of information; planned sets are member-readable, the checklist owner-only; each member
+  // writes only their own rows. The timetable's "last edited by" stamp (MIG-082) is member-readable and written only by a trigger.
+  show_schedule_items: 'rd', show_schedule_edits: 'r', show_companion: 'r', companion_set_picks: 'rd', companion_checklist_items: 'rd',
   // FT-0315: guest counts are member-readable; the member's own count is written only through set_my_guests.
   rsvp_guests: 'r',
   // FT-0226, FT-0227: a member reads, marks and deletes their own notifications and chooses their own preferences and settings;
@@ -277,8 +278,8 @@ const ROUTINES = {
     // Discord configuration and delivery history. Each is SECURITY DEFINER and refuses anyone but an administrator.
     'public.admin_discord_settings()', 'public.admin_set_discord_server(text, text)', 'public.admin_set_discord_destination(text, text, text, date, text)',
     'public.admin_discord_deliveries(text, text, integer, integer)',
-    // FT-0171: the administrator's timetable and day-of information saves. Both are SECURITY INVOKER and check private.is_admin() inside;
-    // the administrator-only RLS policies decide every write.
+    // FT-0171: the timetable save (any member, MIG-082) and the administrator's day-of information save. Both are SECURITY INVOKER and check
+    // private.is_member() or private.is_admin() inside; the RLS policies decide every write.
     'public.save_show_schedule(uuid, jsonb, uuid[])', 'public.save_show_companion(uuid, text, boolean)',
     // FT-0315: the member's own guest count. SECURITY DEFINER; takes the member from auth.uid() and requires a Going RSVP of their own.
     'public.set_my_guests(uuid, integer)',

@@ -271,7 +271,7 @@ test('diagnostics: every total with a queue is a link; only attendance, which ha
   for (const [key, href] of Object.entries(diagnostics.OVERVIEW_COUNT_LINKS)) if (href) assert.ok(pages.has(new URL(href, 'http://localhost').pathname), key)
   const page = source('components/admin/DataManagement.tsx')
   assert.match(page, /OVERVIEW_COUNT_LINKS\[key\]/)
-  assert.match(page, /definition\.where && check\.count > 0/, 'the count in each finding heading is a link')
+  assert.match(page, /definition\.where && \(/, 'each finding opens to a link to the page where it is dealt with')
 })
 
 test('queues: the artist and venue pages start from the address; the unused and in-lineup artist rules match the diagnostic', () => {

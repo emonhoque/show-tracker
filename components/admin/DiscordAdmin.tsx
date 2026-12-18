@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { Disclosure } from '@/components/ui/disclosure'
 import { Field } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/select'
@@ -14,8 +15,8 @@ import { EmptyState, ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import { formatAdminTimestamp } from '@/lib/admin-time'
 import {
-  DEFAULT_TIME_ZONE, DELIVERY_STATUSES, botActivity, presalesHaveNoChannel, DISCORD_BOTS, DISCORD_KINDS, KIND_LABELS, LEDGER_KINDS, STATUS_LABELS,
-  changesChannel, changesServer, effectiveChannel, effectiveChannelText, snowflakeError, timeZoneError, todayInNewYork,
+  DEFAULT_TIME_ZONE, DELIVERY_STATUSES, attentionCounts, botActivity, presalesHaveNoChannel, DISCORD_BOTS, DISCORD_KINDS, KIND_LABELS, LEDGER_KINDS, STATUS_LABELS,
+  changesChannel, changesServer, effectiveChannel, snowflakeError, timeZoneError, todayInNewYork,
   type DeliveryPage, type DeliveryStatus, type DiscordKind, type DiscordSettings, type LedgerKind,
 } from '@/lib/discord-admin'
 import { Facts, environmentLabel } from './IntegrationCard'
@@ -64,41 +65,44 @@ export function DiscordTab({ load, onLoaded, onRetry, retired }: {
   }
   const { settings, at } = load
   const saved = (next: DiscordSettings) => { onLoaded(next); setChanges((n) => n + 1) }
+  const counts = attentionCounts(settings)
+  const botSummary = [
+    `${DISCORD_BOTS.length} bots`,
+    counts.failed ? `${counts.failed} failed` : null,
+    counts.uncertain ? `${counts.uncertain} uncertain` : null,
+    counts.pending ? `${counts.pending} waiting` : null,
+  ].filter(Boolean).join(' · ')
   return (
     <div className="admin-directory-page">
       {settings.environment !== 'production' && (
         <Alert tone="info">
-          This is not production ({environmentLabel(settings.environment)}). What you set here is kept in this deployment’s own database, and the bots deliver only for the production database.
+          This is not production ({environmentLabel(settings.environment)}). What you set here stays in this deployment’s own database, and the bots deliver only for production.
         </Alert>
       )}
-      <section className="discord-section" aria-labelledby="discord-server-heading">
-        <h2 id="discord-server-heading" className="discord-section-title">Authorized server</h2>
-        <ul className="admin-cards"><ServerCard key={`${settings.server?.guild_id}|${settings.server?.time_zone}|${settings.server?.updated_at}`} settings={settings} onSaved={saved} /></ul>
-      </section>
+      <ServerCard key={`${settings.server?.guild_id}|${settings.server?.time_zone}|${settings.server?.updated_at}`} settings={settings} onSaved={saved} />
       <section className="discord-section" aria-labelledby="discord-destinations-heading">
         <h2 id="discord-destinations-heading" className="discord-section-title">Announcements</h2>
-        <p className="admin-card-lede">Where each kind of announcement goes. A kind with no channel is not announced. Show Tracker holds the configuration; the bots read it.</p>
-        <ul className="admin-cards">
+        <p className="admin-card-lede">Where each kind of announcement goes. A kind with no channel is not announced.</p>
+        <div className="discord-stack">
           {DISCORD_KINDS.map((kind) => {
             const record = settings.destinations[kind]
             return <DestinationCard key={`${kind}|${record.channel_id}|${record.role_id}|${record.announce_from}|${record.time_zone}|${record.updated_at}`} kind={kind} settings={settings} onSaved={saved} />
           })}
-        </ul>
+        </div>
       </section>
-      <section className="discord-section" aria-labelledby="discord-bots-heading">
-        <h2 id="discord-bots-heading" className="discord-section-title">Bots</h2>
-        <p className="admin-card-lede">When each bot last asked for work, and how many of its deliveries are waiting, failed or uncertain. The time shows that its delivery loop ran. It does not show that Discord is reachable or that a message arrived.</p>
+      <Disclosure as="h2" title="Bots" summary={botSummary}
+        status={<Badge variant={counts.failed ? 'danger' : counts.uncertain ? 'warning' : 'neutral'}>{counts.failed ? 'Needs a look' : counts.uncertain ? 'Check the channel' : 'No failures'}</Badge>}>
+        <p className="admin-card-lede">When each bot last asked for work and how many deliveries wait, failed or are uncertain. That shows the bot asked for work, not that Discord received a message.</p>
         <ul className="admin-cards">
           {DISCORD_BOTS.map((bot) => <BotCard key={bot.kind} bot={bot} settings={settings} now={at} />)}
         </ul>
-      </section>
+      </Disclosure>
       <DeliveryHistory reloadKey={changes} />
       {retired && (
-      <section className="discord-section" aria-labelledby="discord-retired-heading">
-        <h2 id="discord-retired-heading" className="discord-section-title">Retired web-to-Discord notice</h2>
-        <p className="admin-card-lede">Before Event Bot, the website itself posted a notice when a show was added. That notice is retired and its bot is gone. The card below is kept as it was until the owner decides whether to remove it; it is not how shows are announced now.</p>
-        <ul className="admin-cards">{retired}</ul>
-      </section>
+        <Disclosure as="h2" title="Retired web-to-Discord notice" summary="Old notice, no longer used" status={<Badge variant="outline">Retired</Badge>}>
+          <p className="admin-card-lede">Before Event Bot, the website posted a notice when a show was added. It is retired and kept here only until the owner decides to remove it.</p>
+          <ul className="admin-cards">{retired}</ul>
+        </Disclosure>
       )}
     </div>
   )
@@ -143,27 +147,20 @@ function ServerCard({ settings, onSaved }: { settings: DiscordSettings; onSaved:
   }
 
   return (
-    <li className="admin-card">
-      <div className="admin-card-head">
-        <h3 className="admin-card-title">Discord server</h3>
-        <Badge variant={server ? 'info' : 'warning'}>{server ? 'Server set' : 'Not set'}</Badge>
-      </div>
+    <Disclosure as="h2" title="Authorized server"
+      summary={server ? <>Server <span className="discord-id">{server.guild_id}</span> · {server.time_zone}</> : 'Not set, so nothing is announced'}
+      status={<Badge variant={server ? 'info' : 'warning'}>{server ? 'Server set' : 'Not set'}</Badge>}>
       <p className="admin-card-lede">
         {server
-          ? 'Commands, interactions and deliveries are restricted to this server. Records of any other server are never delivered.'
-          : 'Not set: no server is authorized, so no bot claims any work and nothing is announced.'}
+          ? 'Bots work only for this server. Records from any other server are never delivered.'
+          : 'No server is authorized, so no bot picks up any work and nothing is announced.'}
       </p>
-      <Facts rows={[
-        ['Server id', <span key="id" className="discord-id">{server?.guild_id ?? 'Not set'}</span>],
-        ['Time zone', server?.time_zone ?? `Not set (${DEFAULT_TIME_ZONE} when the server is first saved)`],
-        ['Last changed', server?.updated_at ? formatAdminTimestamp(server.updated_at) : 'Never'],
-      ]} />
       <form className="discord-form" onSubmit={submit} noValidate aria-label="Authorized server">
         <div className="discord-form-fields">
-          <Field label="Server id" required description="Digits only: in Discord, turn on Developer Mode, then right-click the server and choose Copy Server ID." error={(submitted || guild !== (server?.guild_id ?? '')) && guildError ? guildError : undefined}>
+          <Field label="Server id" required description="In Discord, turn on Developer Mode, right-click the server and choose Copy Server ID." error={(submitted || guild !== (server?.guild_id ?? '')) && guildError ? guildError : undefined}>
             <Input value={guild} onChange={(event) => setGuild(event.target.value)} inputMode="numeric" autoComplete="off" spellCheck={false} maxLength={40} />
           </Field>
-          <Field label="Time zone" description="Used for presale times, and for birthdays unless they have their own." error={(submitted || zone !== (server?.time_zone ?? DEFAULT_TIME_ZONE)) && zoneError ? zoneError : undefined}>
+          <Field label="Time zone" description="Used for presale times and, unless they have their own, birthdays." error={(submitted || zone !== (server?.time_zone ?? DEFAULT_TIME_ZONE)) && zoneError ? zoneError : undefined}>
             <Input value={zone} onChange={(event) => setZone(event.target.value)} autoComplete="off" spellCheck={false} maxLength={64} placeholder={DEFAULT_TIME_ZONE} />
           </Field>
         </div>
@@ -172,6 +169,7 @@ function ServerCard({ settings, onSaved }: { settings: DiscordSettings; onSaved:
           <Button type="submit" disabled={!dirty || busy} loading={busy && !confirming}>Save server</Button>
         </div>
       </form>
+      <p className="discord-note">Last changed {server?.updated_at ? formatAdminTimestamp(server.updated_at) : 'never'}.</p>
       <ConfirmDialog open={confirming} onOpenChange={setConfirming} tone={server ? 'destructive' : 'default'}
         title={server ? 'Change the authorized server?' : 'Set the authorized server?'}
         description={server
@@ -179,7 +177,7 @@ function ServerCard({ settings, onSaved }: { settings: DiscordSettings; onSaved:
           : `Bots will work only for server ${guildTrim}. Nothing is announced until a channel is set for a kind of announcement. It is recorded in the Audit Log.`}
         confirmLabel={server ? 'Change server' : 'Set server'} loadingLabel="Saving…" loading={busy} error={error}
         onConfirm={() => void write(true)} />
-    </li>
+    </Disclosure>
   )
 }
 
@@ -191,20 +189,33 @@ const OVERDUE_RULE = 'More than 12 hours late: cancelled when Event Bot first cl
 function ShowsGuidance({ set }: { set: boolean }) {
   return (
     <div className="discord-note" data-guidance="shows">
-      {set
-        ? <p>Event Bot is switched on by this channel. To deactivate it, clear the channel and save: the database stops handing out show announcements. Clearing does not cancel announcements already queued, and there is no bulk cancel.</p>
-        : <p>Event Bot is not active: while Shows has no channel, no show announcements are queued and it has nothing to post. This is expected. Leave Shows unset until you activate Event Bot.</p>}
-      <p>{set ? 'Setting this channel queued' : 'Setting this channel queues'} announcements only for shows whose announcement time (noon, three New York days before the show) is still ahead. Nothing from the past is posted.</p>
-      <p>Overdue announcements: {OVERDUE_RULE} Before activating, check the delivery history for Show announcements with status Pending.</p>
+      <p>{set
+        ? 'Event Bot is on because this channel is set. Clear the channel and save to turn it off.'
+        : 'Event Bot is off while this channel is empty. That is expected: leave it empty until you want show announcements.'}</p>
+      <details className="discord-more">
+        <summary>How show announcements work</summary>
+        <p>{set ? 'Setting this channel queued' : 'Setting this channel queues'} announcements only for shows whose announcement time (noon, three New York days before the show) is still ahead. Nothing from the past is posted.</p>
+        <p>Clearing the channel stops new announcements but does not cancel ones already queued, and there is no bulk cancel.</p>
+        <p>Overdue announcements: {OVERDUE_RULE} Before turning Event Bot on, check the delivery history for Show announcements still Pending.</p>
+      </details>
     </div>
   )
 }
 
+/** The one line a closed announcement shows: where it goes now. */
+function destinationSummary(kind: DiscordKind, settings: DiscordSettings): ReactNode {
+  const effective = effectiveChannel(kind, settings)
+  if (effective.state === 'not_set') return kind === 'presales' ? 'No channel set (uses the shows channel once it is set)' : 'No channel set, so nothing is announced'
+  if (effective.state === 'no_server') return <>Channel <span className="discord-id">{effective.channel}</span> · needs a server first</>
+  if (effective.state === 'fallback') return <>Uses the shows channel <span className="discord-id">{effective.channel}</span></>
+  return <>Channel <span className="discord-id">{effective.channel}</span></>
+}
+
 const KIND_LEDE: Record<DiscordKind, string> = {
-  shows: 'Event Bot announces each upcoming show here, three days ahead. Event Bot stays off until this channel is set.',
-  presales: 'QueueAnon announces presales and their reminders here, on its own channel and role, whether or not Shows is set. With no channel of its own it falls back to the shows channel.',
-  releases: 'Beep Boop announces new releases from tracked artists here, from the boundary date on. Moving the channel re-announces nothing.',
-  birthdays: 'Beep Boop posts birthdays here. Birthdays take no mention role and may use their own time zone.',
+  shows: 'Event Bot posts each upcoming show here, three days ahead.',
+  presales: 'QueueAnon posts presales and reminders here. With no channel of its own it uses the shows channel.',
+  releases: 'Beep Boop posts new releases from tracked artists here. Moving the channel re-announces nothing.',
+  birthdays: 'Beep Boop posts birthdays here.',
 }
 
 function DestinationCard({ kind, settings, onSaved }: { kind: DiscordKind; settings: DiscordSettings; onSaved: (settings: DiscordSettings) => void }) {
@@ -271,39 +282,31 @@ function DestinationCard({ kind, settings, onSaved }: { kind: DiscordKind; setti
           : `${label} will be announced in channel ${channelTrim} instead of ${record.channel_id}. It is recorded in the Audit Log.${kind === 'shows' ? ' Pending show announcements follow the change.' : ''}`
 
   return (
-    <li className="admin-card">
-      <div className="admin-card-head">
-        <h3 className="admin-card-title">{label}</h3>
+    <Disclosure title={label} summary={destinationSummary(kind, settings)}
+      status={(
         <Badge variant={effective.state === 'not_set' ? 'neutral' : effective.state === 'no_server' ? 'warning' : 'info'}>
           {effective.state === 'not_set' ? 'Not set' : effective.state === 'no_server' ? 'Needs a server' : effective.state === 'fallback' ? 'Uses the shows channel' : 'Channel set'}
         </Badge>
-      </div>
+      )}>
       <p className="admin-card-lede">{KIND_LEDE[kind]}</p>
       {kind === 'shows' && <ShowsGuidance set={Boolean(record.channel_id)} />}
-      <Facts rows={[
-        ['Channel in effect', <span key="c" className="discord-id">{effectiveChannelText(kind, settings)}</span>],
-        ...(kind === 'birthdays' ? [] : [['Mention role', <span key="r" className="discord-id">{record.role_id ?? 'Not set: no one is mentioned'}</span>] as [string, ReactNode]]),
-        ...(kind === 'releases' ? [['Announced from', record.announce_from ?? 'Not set yet: it is today (New York) when a channel is first saved'] as [string, ReactNode]] : []),
-        ...(kind === 'birthdays' ? [['Time zone', record.time_zone ?? `The server’s${settings.server ? ` (${settings.server.time_zone})` : ''}`] as [string, ReactNode]] : []),
-        ['Last changed', record.updated_at ? formatAdminTimestamp(record.updated_at) : 'Never'],
-      ]} />
       <form className="discord-form" onSubmit={submit} noValidate aria-label={`${label} destination`}>
         <div className="discord-form-fields">
-          <Field label="Channel id" description={kind === 'presales' ? 'Leave blank to use the shows channel.' : 'Leave blank to announce nothing.'} error={shown(channel, record.channel_id, channelError)}>
+          <Field label="Channel id" description={kind === 'presales' ? 'Blank uses the shows channel.' : 'Blank announces nothing.'} error={shown(channel, record.channel_id, channelError)}>
             <Input value={channel} onChange={(event) => setChannel(event.target.value)} inputMode="numeric" autoComplete="off" spellCheck={false} maxLength={40} />
           </Field>
           {kind !== 'birthdays' && (
-            <Field label="Mention role id" description="Leave blank to mention no one." error={shown(role, record.role_id, roleError)}>
+            <Field label="Mention role id" description="Blank mentions no one." error={shown(role, record.role_id, roleError)}>
               <Input value={role} onChange={(event) => setRole(event.target.value)} inputMode="numeric" autoComplete="off" spellCheck={false} maxLength={40} />
             </Field>
           )}
           {kind === 'releases' && (
-            <Field label="Announce releases from" description="Releases dated before this day are not announced. Today or later." error={fromError ?? undefined}>
+            <Field label="Announce releases from" description="Releases dated before this day are skipped. Blank means today (New York) when a channel is first saved." error={fromError ?? undefined}>
               <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
             </Field>
           )}
           {kind === 'birthdays' && (
-            <Field label="Time zone" description="Leave blank to use the server’s time zone." error={shown(zone, record.time_zone, zoneError)}>
+            <Field label="Time zone" description={`Blank uses the server’s time zone${settings.server ? ` (${settings.server.time_zone})` : ''}.`} error={shown(zone, record.time_zone, zoneError)}>
               <Input value={zone} onChange={(event) => setZone(event.target.value)} autoComplete="off" spellCheck={false} maxLength={64} placeholder={settings.server?.time_zone ?? DEFAULT_TIME_ZONE} />
             </Field>
           )}
@@ -320,7 +323,8 @@ function DestinationCard({ kind, settings, onSaved }: { kind: DiscordKind; setti
         title="Change where announcements go?" description={confirmText}
         confirmLabel="Save change" loadingLabel="Saving…" loading={busy} error={error}
         onConfirm={() => void write(true)} />
-    </li>
+      <p className="discord-note">Last changed {record.updated_at ? formatAdminTimestamp(record.updated_at) : 'never'}.</p>
+    </Disclosure>
   )
 }
 
@@ -390,8 +394,8 @@ function DeliveryHistory({ reloadKey }: { reloadKey: number }) {
   const change = (apply: () => void) => { apply(); setPage(1); setHistory({ phase: 'loading' }) }
 
   return (
-    <section className="discord-section" aria-labelledby="discord-history-heading">
-      <h2 id="discord-history-heading" className="discord-section-title">Delivery history</h2>
+    <Disclosure as="h2" title="Delivery history"
+      summary={history.phase === 'ready' ? `${history.data.total} ${history.data.total === 1 ? 'delivery' : 'deliveries'}, newest first` : 'Every announcement the bots were asked to deliver'}>
       <p className="admin-card-lede">Every announcement the bots were asked to deliver, newest first. Read only.</p>
       <div className="discord-filters">
         <Field label="Kind">
@@ -455,6 +459,6 @@ function DeliveryHistory({ reloadKey }: { reloadKey: number }) {
             </nav>
           </>
         ))}
-    </section>
+    </Disclosure>
   )
 }

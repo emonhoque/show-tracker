@@ -7,14 +7,20 @@
 // (a check for Going, a question mark for Maybe), read with the month; the agenda lists shows only.
 // FT-0054: a Week view of the same shows (seven day columns, stacked days on a phone), with previous, next
 // and Today; the week reads the one or two months it covers from the same route.
+// The header carries the calendar subscription (a Subscribe button and dialog, a sync card beside the agenda) and a one-line
+// summary of what is on screen; the agenda lists the poster, a countdown and the member's own RSVP.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
+import Image from 'next/image'
+import { CalendarDays, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { ActionButton, Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorState } from '@/components/ui/state-panel'
 import { ExportToCalendar } from '@/components/ExportToCalendar'
+import { CalendarSubscribeButton, CalendarSubscribeDialog, CalendarSyncCard } from '@/components/CalendarSubscribe'
+import { useCalendarSubscription } from '@/lib/hooks/use-calendar-subscription'
 import { hasShowStarted } from '@/lib/attendance'
 import { ShowCalendarWeek, weekLabel } from '@/components/ShowCalendarWeek'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -22,7 +28,7 @@ import {
   groupShowsByDay, isCalendarDay, monthGrid, monthsOfDays, shiftDay, shiftMonth, showDay, showMonthOf, weekAnchor, weekDays,
 } from '@/lib/show-calendar'
 import { showPath } from '@/lib/show-share'
-import { formatShowClock } from '@/lib/time'
+import { formatDaysUntilShow, formatShowClock } from '@/lib/time'
 import type { Show } from '@/lib/types'
 import './show-calendar.css'
 
@@ -70,6 +76,8 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
   const gridRef = useRef<HTMLTableElement>(null)
   const restoreDayFocusRef = useRef<string | null>(null)
   const baseId = useId()
+  const subscription = useCalendarSubscription()
+  const [subscribeOpen, setSubscribeOpen] = useState(false)
 
   useEffect(() => {
     const request = new AbortController()
@@ -108,6 +116,10 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
   const listed = day ? dayShows : orderedShows
   const shownWeek = weekDays(today).includes(anchor)
   const weekText = weekLabel(days)
+  // What the header says about the days on screen: how many shows, and how many the member is going to.
+  const inView = shows ? (weekView ? shows.filter(show => days.includes(showDay(show.date_time))) : shows) : null
+  const goingInView = inView ? inView.filter(show => show.myStatus === 'going').length : 0
+  const nextUpId = day ? null : orderedShows.find(show => !hasShowStarted(show.date_time))?.id ?? null
   // A week is offered only while all seven of its days are days the calendar can show.
   const canStep = (delta: number) => { const week = weekDays(shiftDay(anchor, delta * 7)); return isCalendarDay(week[0]) && isCalendarDay(week[6]) }
   const stepWeek = (delta: number) => { if (canStep(delta)) onWeekChange?.(shiftDay(anchor, delta * 7)) }
@@ -133,42 +145,61 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
   return (
     <div className="cal-layout" data-failed={failed ? '' : undefined} data-span={weekView ? 'week' : undefined}>
       <div className="cal">
-        {onSpanChange && (
-          <SegmentedControl
-            className="cal-span"
-            label="Calendar view"
-            options={calendarSpans}
-            value={weekView ? 'week' : 'month'}
-            onValueChange={(value) => onSpanChange(value, anchor)}
-          />
-        )}
-        {weekView ? (
-          <div className="cal-head">
-            <ActionButton type="button" iconOnly aria-label="Previous week" disabled={!canStep(-1)} onClick={() => stepWeek(-1)}>
-              <ChevronLeft aria-hidden="true" />
-            </ActionButton>
-            <h2 className="cal-title" aria-live="polite">{weekText}</h2>
-            <ActionButton type="button" iconOnly aria-label="Next week" disabled={!canStep(1)} onClick={() => stepWeek(1)}>
-              <ChevronRight aria-hidden="true" />
-            </ActionButton>
-            <ActionButton type="button" className="cal-today" disabled={shownWeek} onClick={() => onWeekChange?.(today)}>
-              Today
-            </ActionButton>
+        <div className="cal-masthead">
+          <div className="cal-heading">
+            <h2 className="cal-title" aria-live="polite">{weekView ? weekText : monthText}</h2>
+            <p className="cal-subtitle">
+              {inView === null ? '\u00a0' : inView.length === 0 ? (weekView ? 'Nothing this week' : 'Nothing this month') : (
+                <>
+                  <span>{plural(inView.length, 'show')}</span>
+                  {goingInView > 0 && <Badge variant="success"><Check aria-hidden="true" />{goingInView} going</Badge>}
+                </>
+              )}
+            </p>
           </div>
-        ) : (
-        <div className="cal-head">
-          <ActionButton type="button" iconOnly aria-label="Previous month" onClick={() => onMonthChange(shiftMonth(month, -1))}>
-            <ChevronLeft aria-hidden="true" />
-          </ActionButton>
-          <h2 className="cal-title" aria-live="polite">{monthText}</h2>
-          <ActionButton type="button" iconOnly aria-label="Next month" onClick={() => onMonthChange(shiftMonth(month, 1))}>
-            <ChevronRight aria-hidden="true" />
-          </ActionButton>
-          <ActionButton type="button" className="cal-today" disabled={month === currentMonth && day === null} onClick={() => onMonthChange(currentMonth)}>
-            Today
-          </ActionButton>
+          <div className="cal-nav">
+            {weekView ? (
+              <>
+                <ActionButton type="button" iconOnly aria-label="Previous week" disabled={!canStep(-1)} onClick={() => stepWeek(-1)}>
+                  <ChevronLeft aria-hidden="true" />
+                </ActionButton>
+                <ActionButton type="button" iconOnly aria-label="Next week" disabled={!canStep(1)} onClick={() => stepWeek(1)}>
+                  <ChevronRight aria-hidden="true" />
+                </ActionButton>
+              </>
+            ) : (
+              <>
+                <ActionButton type="button" iconOnly aria-label="Previous month" onClick={() => onMonthChange(shiftMonth(month, -1))}>
+                  <ChevronLeft aria-hidden="true" />
+                </ActionButton>
+                <ActionButton type="button" iconOnly aria-label="Next month" onClick={() => onMonthChange(shiftMonth(month, 1))}>
+                  <ChevronRight aria-hidden="true" />
+                </ActionButton>
+              </>
+            )}
+          </div>
+          <div className="cal-controls">
+            {onSpanChange && (
+              <SegmentedControl
+                className="cal-span"
+                label="Calendar view"
+                options={calendarSpans}
+                value={weekView ? 'week' : 'month'}
+                onValueChange={(value) => onSpanChange(value, anchor)}
+              />
+            )}
+            {weekView ? (
+              <ActionButton type="button" className="cal-today" disabled={shownWeek} onClick={() => onWeekChange?.(today)}>
+                Today
+              </ActionButton>
+            ) : (
+              <ActionButton type="button" className="cal-today" disabled={month === currentMonth && day === null} onClick={() => onMonthChange(currentMonth)}>
+                Today
+              </ActionButton>
+            )}
+            <CalendarSubscribeButton subscription={subscription} onOpen={() => setSubscribeOpen(true)} className="cal-subscribe" />
+          </div>
         </div>
-        )}
 
         {failed ? (
           <ErrorState title={weekView ? 'Could not load this week' : 'Could not load this month'} onRetry={() => {
@@ -197,8 +228,8 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                       const number = Number(cell.slice(8))
                       if (list.length === 0) {
                         return (
-                          <td key={column} className="cal-cell" data-today={isToday ? '' : undefined}>
-                            <span className="cal-day" aria-current={isToday ? 'date' : undefined}>{number}</span>
+                          <td key={column} className="cal-cell" data-today={isToday ? '' : undefined} data-past={cell < today ? '' : undefined}>
+                            <span className="cal-day" aria-current={isToday ? 'date' : undefined}><span className="cal-num">{number}</span></span>
                           </td>
                         )
                       }
@@ -215,7 +246,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                       ].filter(Boolean).join(', ')
                       const descId = `${baseId}-day-${cell}`
                       return (
-                        <td key={column} className="cal-cell" data-today={isToday ? '' : undefined}>
+                        <td key={column} className="cal-cell" data-today={isToday ? '' : undefined} data-past={cell < today ? '' : undefined} data-shows="">
                           <button
                             type="button"
                             className="cal-day"
@@ -227,7 +258,7 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
                             aria-describedby={descId}
                             onClick={() => onDayChange(day === cell ? null : cell)}
                           >
-                            <span aria-hidden="true">{number}</span>
+                            <span className="cal-num" aria-hidden="true">{number}</span>
                             {mark && (
                               <span className="cal-rsvp" data-status={mark} aria-hidden="true">
                                 {mark === 'going' ? <Check /> : '?'}
@@ -274,67 +305,93 @@ export function ShowCalendar({ month, day, onMonthChange, onDayChange, span = 'm
       </div>
 
       {!failed && !weekView && (
-        <section id="cal-panel" ref={panelRef} className="cal-rail" aria-labelledby="cal-panel-title">
-          <div className="cal-rail-head">
-            <h3 id="cal-panel-title">{day ? dayLabel(day) : monthText}</h3>
-            {day ? (
-              <Button
-                type="button"
-                variant="link"
-                onClick={() => {
-                  restoreDayFocusRef.current = day
-                  onDayChange(null)
-                }}
-              >
-                Whole month
-              </Button>
-            ) : shows && shows.length > 0 ? (
-              <span className="text-sm text-muted-foreground">{plural(shows.length, 'show')}</span>
-            ) : null}
-          </div>
+        <aside className="cal-side">
+          <section id="cal-panel" ref={panelRef} className="cal-rail" aria-labelledby="cal-panel-title">
+            <div className="cal-rail-head">
+              <h3 id="cal-panel-title">{day ? dayLabel(day) : monthText}</h3>
+              {day ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  onClick={() => {
+                    restoreDayFocusRef.current = day
+                    onDayChange(null)
+                  }}
+                >
+                  Whole month
+                </Button>
+              ) : shows && shows.length > 0 ? (
+                <span className="text-sm text-muted-foreground">{plural(shows.length, 'show')}</span>
+              ) : null}
+            </div>
 
-          {shows === null ? (
-            <p className="flex items-center gap-2 py-3 text-sm text-muted-foreground" aria-hidden="true">
-              <Spinner />
-              Loading shows…
-            </p>
-          ) : listed.length === 0 ? (
-            <p className="py-3 text-sm text-muted-foreground">
-              {day ? 'No shows on this day.' : `No shows in ${monthText}.`}
-            </p>
-          ) : (
-            <ul role="list" className="cal-agenda">
-              {listed.map(show => {
-                const d = showDay(show.date_time)
-                const isPast = hasShowStarted(show.date_time)
-                const clock = formatShowClock(show.date_time, show.time_local)
-                return (
-                  <li key={show.id} data-past={isPast ? '' : undefined}>
-                    <p className="cal-agenda-date">
-                      <span aria-hidden="true">{shortWeekdayLabel(d)}</span>
-                      <strong aria-hidden="true">{Number(d.slice(8))}</strong>
-                      <span className="sr-only">{fullDateLabel(d)}</span>
-                    </p>
-                    <div className="grid min-w-0 gap-1">
-                      <p className="cal-row-time">{clock || 'Time not set'}</p>
-                      <p className="cal-row-title">
-                        <Link href={showPath(show)}>{show.title}</Link>
-                        {isPast && <span className="show-past-label">Past</span>}
+            {shows === null ? (
+              <p className="flex items-center gap-2 py-3 text-sm text-muted-foreground" aria-hidden="true">
+                <Spinner />
+                Loading shows…
+              </p>
+            ) : listed.length === 0 ? (
+              <p className="cal-agenda-empty">
+                <CalendarDays aria-hidden="true" />
+                {day ? 'No shows on this day.' : `No shows in ${monthText}.`}
+              </p>
+            ) : (
+              <ul role="list" className="cal-agenda">
+                {listed.map(show => {
+                  const d = showDay(show.date_time)
+                  const isPast = hasShowStarted(show.date_time)
+                  const clock = formatShowClock(show.date_time, show.time_local)
+                  const going = show.myStatus === 'going'
+                  const maybe = show.myStatus === 'maybe'
+                  return (
+                    <li key={show.id} data-past={isPast ? '' : undefined} data-next={show.id === nextUpId ? '' : undefined}>
+                      <p className="cal-agenda-date">
+                        <span aria-hidden="true">{shortWeekdayLabel(d)}</span>
+                        <strong aria-hidden="true">{Number(d.slice(8))}</strong>
+                        <span className="sr-only">{fullDateLabel(d)}</span>
                       </p>
-                      <p className="cal-row-venue">{show.venue} · {show.city}</p>
-                      {day && !isPast && (
-                        <div>
-                          <ExportToCalendar show={show} />
-                        </div>
+                      <div className="grid min-w-0 gap-1">
+                        <p className="cal-row-time">
+                          <span>{clock || 'Time not set'}</span>
+                          {!isPast && (
+                            <Badge variant={show.id === nextUpId ? 'info' : 'outline'}>
+                              {show.id === nextUpId ? `Next up · ${formatDaysUntilShow(show.date_time)}` : formatDaysUntilShow(show.date_time)}
+                            </Badge>
+                          )}
+                        </p>
+                        <p className="cal-row-title">
+                          <Link href={showPath(show)}>{show.title}</Link>
+                          {isPast && <span className="show-past-label">Past</span>}
+                        </p>
+                        <p className="cal-row-venue">{show.venue} · {show.city}</p>
+                        {(going || maybe) && (
+                          <p className="cal-agenda-rsvp" data-status={going ? 'going' : 'maybe'}>
+                            {going ? <Check aria-hidden="true" /> : <span aria-hidden="true">?</span>}
+                            {going ? (isPast ? 'You went' : 'You’re going') : 'Maybe'}
+                          </p>
+                        )}
+                        {day && !isPast && (
+                          <div>
+                            <ExportToCalendar show={show} />
+                          </div>
+                        )}
+                      </div>
+                      {show.poster_url && (
+                        <span className="cal-thumb" aria-hidden="true">
+                          <Image src={show.poster_url} alt="" fill sizes="48px" className="object-cover" />
+                        </span>
                       )}
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </section>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+          <CalendarSyncCard subscription={subscription} onOpen={() => setSubscribeOpen(true)} />
+        </aside>
       )}
+
+      <CalendarSubscribeDialog subscription={subscription} open={subscribeOpen} onOpenChange={setSubscribeOpen} />
     </div>
   )
 }

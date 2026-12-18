@@ -37,7 +37,7 @@ const plural = (count: number, one: string, many = `${one}s`) => `${count} ${cou
 
 export default function BadgesAdminPage() {
   return (
-    <AdminWorkspaceLayout section="secret-badges" title="Secret badges" description="Manage the badges members unlock by seeing selected artists live or owning their merch.">
+    <AdminWorkspaceLayout section="secret-badges" title="Secret badges" description="Badges members unlock by seeing selected artists or owning their merch.">
       <BadgeWorkspace />
     </AdminWorkspaceLayout>
   )

@@ -11,8 +11,9 @@ import { ErrorState } from '@/components/ui/state-panel'
 import { useToast } from '@/components/ui/toast'
 import type { ReminderLead } from '@/lib/notifications/categories'
 import { PUSH_COPY, type PushState } from '@/lib/notifications/push-support'
-import { SCHEDULED_CATEGORIES, availabilityRows } from '@/lib/notifications/availability'
+import { SCHEDULED_CATEGORIES } from '@/lib/notifications/availability'
 import { Badge } from '@/components/ui/badge'
+import { Disclosure } from '@/components/ui/disclosure'
 import { deviceLabel, enablePush, forgetThisDevice, readPushState } from '@/lib/notifications/push-client'
 import './notifications.css'
 
@@ -139,84 +140,31 @@ export function NotificationSettings() {
   const copy = PUSH_COPY[state.state]
   const own = choices.settings
   const scheduled = choices.scheduled === true
-  const rows = availabilityRows(scheduled, state.state)
+  const deviceCount = push.devices.length
 
   return (
     <div className="notification-settings">
-      <section className="notification-section" aria-labelledby="notification-works-heading">
-        <h3 id="notification-works-heading" className="notification-section-title">What works today</h3>
-        <Card className="notification-card">
-          <ul className="notification-availability">
-            {rows.map((row) => (
-              <li key={row.id} className="notification-availability-row">
-                <div>
-                  <p className="notification-availability-name">{row.title}</p>
-                  <p className="notification-availability-detail">{row.detail}</p>
-                </div>
-                <Badge variant={row.status === 'working' ? 'success' : row.status === 'waiting' ? 'warning' : 'outline'}>{row.label}</Badge>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </section>
-
-      <section className="notification-section" aria-labelledby="notification-push-heading">
-        <h3 id="notification-push-heading" className="notification-section-title">This device</h3>
-        <Card className="notification-card">
-          <div className="notification-push-state" role="status">
-            <h4>{demo ? 'Push is not available in the demo' : copy.title}</h4>
-            <p>{demo ? 'The demo does not send notifications. You can look around the Notification Center.' : copy.detail}</p>
-          </div>
-          {!demo && (
-            <div className="notification-push-actions">
-              {state.state === 'ready' && <Button onClick={turnOn} disabled={busy}>Turn on for this device</Button>}
-              {state.state === 'enabled' && (
-                <>
-                  <Button variant="outline" onClick={sendTest} disabled={busy}>Send a test</Button>
-                  <Button variant="ghost" onClick={turnOff} disabled={busy}>Turn off for this device</Button>
-                </>
-              )}
-            </div>
-          )}
-        </Card>
-
-        {push.devices.length > 0 && (
-          <>
-            <h4 className="notification-section-lead">Your devices</h4>
-            <ul className="notification-devices">
-              {push.devices.map((device) => (
-                <li key={device.id} className="notification-device">
-                  <div>
-                    <p className="notification-device-name">{device.label ?? 'A device'}{device.digest === state.digest ? ' (this one)' : ''}</p>
-                    <p className="notification-device-meta">
-                      Added {when(device.createdAt)}{device.lastSuccessAt ? `, last notified ${when(device.lastSuccessAt)}` : ', not notified yet'}
-                    </p>
-                  </div>
-                  <Button variant="ghost" size="sm" onClick={() => void removeDevice(device)} disabled={busy}
-                    aria-label={`Remove ${device.label ?? 'this device'}`}>Remove</Button>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
+      {!scheduled && (
+        <p className="notification-soon">
+          <Badge variant="warning">Coming soon</Badge>
+          Show changes, reminders and after-show prompts will start soon. Your choices below are saved and will apply then. Badges you earn already appear in your Notification Center.
+        </p>
+      )}
 
       <section className="notification-section" aria-labelledby="notification-categories-heading">
         <h3 id="notification-categories-heading" className="notification-section-title">What you hear about</h3>
-        <p className="notification-section-lead">
-          “In the app” lists it in your Notification Center. “Push” also sends it to the devices above. Turn both off to stop a category entirely.
-        </p>
+        <p className="notification-section-lead">“In the app” adds it to your Notification Center. “Push” also sends it to your devices.</p>
         <Card className="notification-card">
           <div className="notification-category-head" aria-hidden="true"><span>Category</span><span>In the app</span><span>Push</span></div>
           <ul className="notification-categories">
             {choices.categories.map((category) => (
               <li key={category.id} className="notification-category-row">
                 <div>
-                  <p className="notification-category-name">{category.label}</p>
+                  <p className="notification-category-name">
+                    {category.label}
+                    {!scheduled && SCHEDULED_CATEGORIES.includes(category.id) && <Badge variant="warning" className="notification-soon-badge">Soon</Badge>}
+                  </p>
                   <p className="notification-category-description">{category.description}</p>
-                  {!scheduled && SCHEDULED_CATEGORIES.includes(category.id) && (
-                    <p className="notification-category-description"><Badge variant="warning">Coming soon</Badge> Your choice is saved and will apply when notifications become available.</p>
-                  )}
                 </div>
                 <div className="notification-switch">
                   <Switch checked={category.inApp} disabled={demo}
@@ -234,12 +182,51 @@ export function NotificationSettings() {
         </Card>
       </section>
 
+      <section className="notification-section" aria-labelledby="notification-push-heading">
+        <h3 id="notification-push-heading" className="notification-section-title">Push on this device</h3>
+        <Card className="notification-card">
+          <div className="notification-push-state" role="status">
+            <h4>{demo ? 'Push is not available in the demo' : copy.title}</h4>
+            <p>{demo ? 'The demo does not send notifications. You can look around the Notification Center.' : copy.detail}</p>
+          </div>
+          {!demo && (state.state === 'ready' || state.state === 'enabled') && (
+            <div className="notification-push-actions">
+              {state.state === 'ready' && <Button onClick={turnOn} disabled={busy}>Turn on for this device</Button>}
+              {state.state === 'enabled' && (
+                <>
+                  <Button variant="outline" onClick={sendTest} disabled={busy}>Send a test</Button>
+                  <Button variant="ghost" onClick={turnOff} disabled={busy}>Turn off for this device</Button>
+                </>
+              )}
+            </div>
+          )}
+        </Card>
+
+        {deviceCount > 0 && (
+          <Disclosure title="Your devices" summary={`${deviceCount} ${deviceCount === 1 ? 'device' : 'devices'} signed up for push`}>
+            <ul className="notification-devices">
+              {push.devices.map((device) => (
+                <li key={device.id} className="notification-device">
+                  <div>
+                    <p className="notification-device-name">{device.label ?? 'A device'}{device.digest === state.digest ? ' (this one)' : ''}</p>
+                    <p className="notification-device-meta">
+                      Added {when(device.createdAt)}{device.lastSuccessAt ? `, last notified ${when(device.lastSuccessAt)}` : ', not notified yet'}
+                    </p>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => void removeDevice(device)} disabled={busy}
+                    aria-label={`Remove ${device.label ?? 'this device'}`}>Remove</Button>
+                </li>
+              ))}
+            </ul>
+          </Disclosure>
+        )}
+      </section>
+
       <section className="notification-section" aria-labelledby="notification-timing-heading">
-        <h3 id="notification-timing-heading" className="notification-section-title">Timing and privacy</h3>
+        <h3 id="notification-timing-heading" className="notification-section-title">Reminders and quiet hours</h3>
         <Card className="notification-card">
           <div className="grid gap-1.5">
             <Label htmlFor={`${quietId}-lead`}>Show reminders</Label>
-            {!scheduled && <p className="notification-section-lead">Reminders are coming soon. This choice is saved and will apply when they become available.</p>}
             <NativeSelect id={`${quietId}-lead`} value={own.reminderLead} disabled={demo}
               onChange={(event) => void save({ settings: fullSettings({ reminderLead: event.target.value as ReminderLead }) })}>
               {choices.reminderLeads.map((lead) => <option key={lead.id} value={lead.id}>{lead.label} ({lead.summary})</option>)}
@@ -247,14 +234,13 @@ export function NotificationSettings() {
           </div>
 
           <div className="flex items-center justify-between gap-4">
-            <Label id={`${quietId}-quiet`}>Quiet hours for push</Label>
+            <div>
+              <Label id={`${quietId}-quiet`}>Quiet hours for push</Label>
+              <p className="notification-section-lead">Push waits until quiet hours end ({own.timezone.replace(/_/g, ' ')} time). A show starting within a few hours still reaches you. Your Notification Center is never held back.</p>
+            </div>
             <Switch checked={own.quietEnabled} disabled={demo} aria-labelledby={`${quietId}-quiet`}
               onCheckedChange={(checked) => void save({ settings: fullSettings({ quietEnabled: checked }) })} />
           </div>
-          <p className="notification-section-lead">
-            Push is held until quiet hours end, in {own.timezone.replace(/_/g, ' ')} time. Your Notification Center is never held back.
-            A show that starts within a few hours is the one exception: you are told right away.
-          </p>
           {own.quietEnabled && (
             <>
               <div className="notification-quiet-times">
@@ -280,7 +266,7 @@ export function NotificationSettings() {
           <div className="flex items-center justify-between gap-4">
             <div>
               <Label id={`${quietId}-lock`}>Show details on the lock screen</Label>
-              <p className="notification-section-lead">Off: a push says only “Show Tracker” and that something is waiting. Details stay in the app.</p>
+              <p className="notification-section-lead">Off: a push only says “Show Tracker” and that something is waiting.</p>
             </div>
             <Switch checked={own.lockScreenDetails} disabled={demo} aria-labelledby={`${quietId}-lock`}
               onCheckedChange={(checked) => void save({ settings: fullSettings({ lockScreenDetails: checked }) })} />

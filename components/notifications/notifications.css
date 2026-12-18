@@ -59,14 +59,15 @@
 }
 
 /* Settings → Notifications */
-.notification-settings { display: grid; gap: 20px; }
+.notification-settings { display: grid; gap: 24px; }
 .notification-section { display: grid; gap: 12px; }
-.notification-section-title { font-size: 1rem; font-weight: 700; }
+.notification-section-title { font-size: 1rem; font-weight: 800; line-height: 1.25; letter-spacing: var(--tracking-headline); }
+.notification-section-title + .notification-section-lead { margin-top: -8px; }
 .notification-section-lead { font-size: 0.875rem; color: var(--muted-foreground); max-width: 60ch; }
-.notification-card { display: grid; gap: 14px; padding: 16px; }
+.notification-card { display: grid; gap: 14px; padding: 16px; border-radius: var(--radius-card, 14px); }
 
 .notification-push-state { display: grid; gap: 4px; }
-.notification-push-state h4 { font-size: 0.9375rem; font-weight: 650; }
+.notification-push-state h4 { font-size: 0.9375rem; font-weight: 700; }
 .notification-push-state p { font-size: 0.875rem; color: var(--muted-foreground); max-width: 60ch; }
 .notification-push-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -79,8 +80,8 @@
 .notification-categories { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
 .notification-category-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 18px; align-items: center; padding: 12px 0; border-top: 1px solid var(--border); }
 .notification-category-row:first-child { border-top: 0; }
-.notification-category-name { font-size: 0.9375rem; font-weight: 650; }
-.notification-category-description { font-size: 0.8125rem; color: var(--muted-foreground); }
+.notification-category-name { font-size: 0.9375rem; font-weight: 700; }
+.notification-category-description { font-size: 0.875rem; color: var(--muted-foreground); }
 .notification-availability { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
 .notification-availability-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--border); }
 .notification-availability-row:first-child { border-top: 0; padding-top: 0; }
@@ -102,3 +103,8 @@
 .notification-quiet-times > * { flex: 1 1 9rem; min-width: 0; }
 .notification-save { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .notification-saved { font-size: 0.875rem; font-weight: 600; color: var(--muted-foreground); }
+
+/* Settings redesign: one "coming soon" note replaces the status table, and a small tag marks the affected categories. */
+.notification-soon { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: var(--radius-card, 14px); background: color-mix(in srgb, var(--palette-warning) 10%, var(--card)); font-size: 0.875rem; color: var(--foreground); }
+@media (max-width: 559px) { .notification-soon { flex-direction: column; align-items: flex-start; gap: 8px; } }
+.notification-soon-badge { margin-left: 8px; vertical-align: 1px; }

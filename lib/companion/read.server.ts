@@ -44,6 +44,35 @@ async function readCompanionRows(supabase: SupabaseClient, showIds: readonly str
   return rows
 }
 
+/** Who last changed a show's timetable, and when (MIG-082). `by` is null when that member has since been removed. */
+export interface ScheduleEdit { by: string | null; at: string }
+
+/**
+ * The last timetable change of each show (public.show_schedule_edits). It is an extra line on the page, never a reason to
+ * lose the page: a failed read (or a database that does not have the table yet) leaves it out and says so in the log.
+ */
+async function readScheduleEdits(supabase: SupabaseClient, showIds: readonly string[]): Promise<Map<string, ScheduleEdit>> {
+  const edits = new Map<string, ScheduleEdit>()
+  try {
+    const rows: Array<{ show_id: string; edited_by: string | null; edited_at: string }> = []
+    for (const ids of idChunks([...new Set(showIds)])) {
+      const { data, error } = await supabase.from('show_schedule_edits').select('show_id, edited_by, edited_at').in('show_id', ids)
+      if (error) throw error
+      rows.push(...(data as typeof rows))
+    }
+    const names = new Map<string, string>()
+    for (const ids of idChunks([...new Set(rows.map((row) => row.edited_by).filter((id): id is string => !!id))])) {
+      // Only the display name is read: never a username, an address or a photo.
+      const { data } = await supabase.from('profiles').select('id, display_name').in('id', ids)
+      for (const profile of (data ?? []) as Array<{ id: string; display_name: string }>) names.set(profile.id, profile.display_name)
+    }
+    for (const row of rows) edits.set(row.show_id, { by: row.edited_by ? names.get(row.edited_by) ?? null : null, at: row.edited_at })
+  } catch (error) {
+    console.error('Timetable edit read failed:', error instanceof Error ? error.message : 'unknown')
+  }
+  return edits
+}
+
 /** Who plans each set: member identities by schedule item, the viewer's own picks among them. */
 async function readPicks(supabase: SupabaseClient, itemIds: readonly string[], viewerId: string) {
   const rows: Array<{ user_id: string; item_id: string; created_at: string }> = []
@@ -176,6 +205,8 @@ export interface ShowCompanion {
   checklist: ChecklistRow[]
   window: CompanionWindow
   festival: Pick<SeriesRef, 'id' | 'slug' | 'name'> | null
+  /** Who last changed the times and when; null when no change has been recorded (MIG-082). */
+  scheduleEdit?: ScheduleEdit | null
 }
 
 export type CompanionRead<T> = { status: 'ok'; data: T } | { status: 'missing' } | { status: 'error' }
@@ -185,7 +216,7 @@ export async function readShowCompanion(supabase: SupabaseClient, viewerId: stri
   if (shown.status !== 'ok') return shown
   const { show } = shown
   try {
-    const [lineup, schedule, companions, checklist, venue] = await Promise.all([
+    const [lineup, schedule, companions, checklist, venue, scheduleEdits] = await Promise.all([
       supabase.from('show_lineup').select('id, slot, billed_name, billing').eq('show_id', show.id).order('slot').then(({ data, error }) => {
         if (error) throw new Error('Could not read the lineup', { cause: error })
         return data as LineupEntry[]
@@ -194,6 +225,7 @@ export async function readShowCompanion(supabase: SupabaseClient, viewerId: stri
       readCompanionRows(supabase, [show.id]),
       readChecklist(supabase, viewerId, { show_id: show.id }),
       show.venue_id ? readVenues(supabase, [show.venue_id]).then((venues) => venues.get(show.venue_id as string) ?? null) : Promise.resolve(null),
+      readScheduleEdits(supabase, [show.id]),
     ])
     // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
     const { planners, mine } = await readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId)
@@ -208,6 +240,7 @@ export async function readShowCompanion(supabase: SupabaseClient, viewerId: stri
         venue,
         window: showWindow(show.date_time, schedule),
         festival: series && series.type === 'festival' ? { id: series.id, slug: series.slug ?? null, name: series.name } : null,
+        scheduleEdit: scheduleEdits.get(show.id) ?? null,
       },
     }
   } catch (error) {
@@ -225,6 +258,8 @@ export interface FestivalDay {
   details: string | null
   autoTab: boolean
   window: CompanionWindow
+  /** Who last changed this day's times and when; null when no change has been recorded (MIG-082). */
+  scheduleEdit?: ScheduleEdit | null
 }
 
 export interface FestivalCompanion {
@@ -254,12 +289,13 @@ export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: 
       shows.push(...await shapeShows(supabase, (rows ?? []) as unknown as Parameters<typeof shapeShows>[1], viewerId))
     }
     const ids = shows.map((show) => show.id)
-    const [schedule, companions, checklist, venues] = await Promise.all([
+    const [schedule, companions, checklist, venues, scheduleEdits] = await Promise.all([
       readSchedules(supabase, ids),
       readCompanionRows(supabase, ids),
       // The festival checklist belongs to this edition: it is kept on the edition's first day, so next year starts fresh.
       ids.length ? readChecklist(supabase, viewerId, { show_id: ids[0] }) : Promise.resolve([]),
       readVenues(supabase, shows.map((show) => show.venue_id).filter((id): id is string => !!id)),
+      readScheduleEdits(supabase, ids),
     ])
     // Plans count only on sets (an entry an administrator turned into doors or another entry keeps no plans).
     const { planners, mine } = await readPicks(supabase, schedule.filter((item) => item.kind === 'set').map((item) => item.id), viewerId)
@@ -269,6 +305,7 @@ export async function readFestivalCompanion(supabase: SupabaseClient, viewerId: 
         show, venue: show.venue_id ? venues.get(show.venue_id) ?? null : null, schedule: items,
         details: companions.get(show.id)?.details ?? null, autoTab: !(companions.get(show.id)?.hidden ?? false),
         window: showWindow(show.date_time, items),
+        scheduleEdit: scheduleEdits.get(show.id) ?? null,
       }
     })
     return {
