@@ -164,6 +164,17 @@ test('Edit profile: add, edit and clear pronouns; the wording, case and punctuat
   assert.equal(patchBodies[0].pronouns, '', 'clearing sends an empty value, which the server stores as none')
 })
 
+test('Edit profile: renaming without touching the field sends no pronouns, so a stale dialog never erases what another session saved', async (t) => {
+  await saveWith(t, { pronouns: 'they/them' }, async (view, dialog) => {
+    await type(view, dialog.querySelector('input[name="display_name"]'), 'Renamed Member')
+    await act(async () => { button(dialog, 'Save changes').click() })
+    await view.settle()
+  })
+  assert.equal(patchBodies.length, 1)
+  assert.equal(patchBodies[0].display_name, 'Renamed Member')
+  assert.equal('pronouns' in patchBodies[0], false)
+})
+
 test('Edit profile: a value that would be refused stays in the dialog with a message and nothing is sent', async (t) => {
   await saveWith(t, { pronouns: null }, async (view, dialog) => {
     await type(view, dialog.querySelector('input[name="pronouns"]'), 'x'.repeat(51))

@@ -1011,6 +1011,7 @@ test('profile edits: pronouns are trimmed, kept as typed, written only when they
   const avatar = 'https://dorosdstv5ifoevu.public.blob.vercel-storage.com/avatars/photo.webp'
   let current = { display_name: 'Fixture Member', avatar_url: avatar, pronouns: null }
   let conflict = false
+  let lostResponse = false
   const writes = []
   handleRequest = (url, init) => {
     assert.equal(url.pathname, '/rest/v1/profiles')
@@ -1020,6 +1021,8 @@ test('profile edits: pronouns are trimmed, kept as typed, written only when they
       writes.push({ body, pronouns: url.searchParams.get('pronouns') })
       if (conflict) return Response.json([])
       current = { ...current, ...body }
+      // The write commits, another session changes the pronouns, and the answer never arrives.
+      if (lostResponse) { current = { ...current, pronouns: 'set elsewhere' }; return Response.json({ code: 'XX000', message: 'connection lost' }, { status: 500 }) }
     }
     return Response.json([current])
   }
@@ -1061,6 +1064,15 @@ test('profile edits: pronouns are trimmed, kept as typed, written only when they
     response = await profileEdit({ display_name: 'Renamed', pronouns: '' })
     assert.equal(response.status, 200)
     assert.equal(current.pronouns, null)
+
+    // A save that left pronouns alone still counts as saved when its response is lost, even if another session changed them meanwhile.
+    lostResponse = true
+    response = await profileEdit({ display_name: 'Lost Response' })
+    assert.equal(response.status, 200)
+    assert.equal((await response.json()).display_name, 'Lost Response')
+    // An edit of the pronouns themselves is still only confirmed when they hold the value that was sent.
+    response = await profileEdit({ display_name: 'Lost Response', pronouns: 'ze/zir' })
+    assert.equal(response.status, 503)
   } finally {
     Object.assign(session, previous)
   }
