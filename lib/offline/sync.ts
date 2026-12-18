@@ -2,7 +2,7 @@
 
 import { offlineEnvironment } from '@/lib/offline/environment'
 import { OFFLINE_REFRESH_MS, isOfflineSnapshot, offlineArtwork, pruneFinished, type OfflineRecord } from '@/lib/offline/snapshot'
-import { clearOfflineCopy, keepOfflineArtwork, readEpoch, readOfflineCopy, readSyncState, saveOfflineCopy, writeSyncState, type SyncState } from '@/lib/offline/store'
+import { clearOfflineCopy, keepOfflineArtwork, readEpoch, readOfflineCopy, readOfflinePaused, readSyncState, saveOfflineCopy, writeSyncState, type SyncState } from '@/lib/offline/store'
 
 /*
  * Refreshing the offline copy (FT-0275). Runs only in the browser, only while the application is open and online: there is
@@ -39,6 +39,8 @@ async function withLock<T>(work: () => Promise<T>, skipped: T): Promise<T> {
 }
 
 async function attempt(force: boolean): Promise<SyncOutcome> {
+  // Saving is turned off on this device: no request at all (a save that raced the switch is refused in its transaction).
+  if (await readOfflinePaused()) return 'skipped'
   const state = await readSyncState()
   const last = state.lastAttemptAt ? Date.parse(state.lastAttemptAt) : 0
   if (!force && Date.now() - last < OFFLINE_REFRESH_MS) return 'skipped'
