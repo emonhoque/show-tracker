@@ -32,6 +32,18 @@ test('states: each integration reports one honest state from existing facts', ()
   assert.equal(integrations.stateForReleaseMatching(status({ runs: [run({ failed: 2 })] })), 'failed')
   assert.equal(integrations.stateForReleaseMatching(status({ runs: [run({ stop_reason: 'error' })] })), 'failed')
   assert.equal(integrations.stateForReleaseMatching(status({ runs: [run({ finished_at: null, stop_reason: null })] })), 'unknown')
+  // MIG-083: with the scheduler heartbeat, "on" is judged by the scheduler's own calls and runs, never by an administrator's batch.
+  const now = '2026-12-09T12:00:00Z'
+  const adminBatch = run({ trigger: 'administrator', started_at: '2026-12-09T11:58:00Z' })
+  assert.equal(integrations.stateForReleaseMatching(status({ scheduler_called_at: null, last_scheduled_run: null, runs: [adminBatch] }), now), 'attention',
+    'on, with a recent administrator batch but no scheduler ever calling, is not "succeeded"')
+  assert.equal(integrations.stateForReleaseMatching(status({ scheduler_called_at: '2026-12-09T11:30:00Z', last_scheduled_run: run(), runs: [run()] }), now), 'attention',
+    'on, with no scheduler call in the last 15 minutes')
+  assert.equal(integrations.stateForReleaseMatching(status({ scheduler_called_at: '2026-12-09T11:57:00Z', last_scheduled_run: run(), runs: [adminBatch] }), now), 'successful')
+  assert.equal(integrations.stateForReleaseMatching(status({ scheduler_called_at: '2026-12-09T11:57:00Z', last_scheduled_run: run({ failed: 1 }), runs: [adminBatch] }), now), 'failed',
+    'the newest scheduled run decides, not the administrator batch after it')
+  assert.equal(integrations.stateForReleaseMatching(status({ scheduler_called_at: '2026-12-09T11:57:00Z', last_scheduled_run: null }), now), 'never_run')
+  assert.equal(integrations.stateForReleaseMatching(status({ enabled: false, scheduler_called_at: '2026-12-09T11:57:00Z' }), now), 'disabled')
   const spotify = { configured: true, artists: 10, tracked: 4, newest_check: '2026-12-01T00:00:00Z', oldest_check: '2026-11-01T00:00:00Z' }
   assert.equal(integrations.stateForSpotify({ ...spotify, configured: false }), 'not_configured')
   assert.equal(integrations.stateForSpotify({ ...spotify, tracked: 0 }), 'never_run')
