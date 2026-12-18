@@ -28,7 +28,9 @@ export async function GET(request: NextRequest) {
     const snapshot = await buildOfflineSnapshot(supabase, user.id)
     // The tag covers everything except the moment of reading, so an unchanged copy keeps its tag.
     const etag = `"${createHash('sha256').update(JSON.stringify({ ...snapshot, generatedAt: null })).digest('base64url').slice(0, 32)}"`
-    if (request.headers.get('if-none-match') === etag) return new NextResponse(null, { status: 304, headers: { ...HEADERS, ETag: etag } })
+    // A proxy may weaken the tag (W/"…"); the copy is byte-for-byte the same either way.
+    const sent = (request.headers.get('if-none-match') ?? '').split(',').map((tag) => tag.trim().replace(/^W\//, ''))
+    if (sent.includes(etag)) return new NextResponse(null, { status: 304, headers: { ...HEADERS, ETag: etag } })
     return NextResponse.json(snapshot, { headers: { ...HEADERS, ETag: etag } })
   } catch (error) {
     console.error('Offline copy failed:', error instanceof Error ? error.message : 'unknown')

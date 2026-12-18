@@ -30,7 +30,9 @@ export function rememberOnlineShow(data: ShowCompanion) {
     if (index < 0) return null
     const shows = [...record.snapshot.shows]
     shows[index] = pickShowCompanion(data)
-    return { ...record, snapshot: { ...record.snapshot, shows } }
+    // The ETag no longer describes what is stored (the page may show a change the server has not confirmed yet), so the next
+    // refresh fetches the copy whole instead of accepting a 304.
+    return { ...record, etag: null, snapshot: { ...record.snapshot, shows } }
   }))
 }
 
@@ -41,6 +43,8 @@ export function rememberOnlineFestival(data: FestivalCompanion) {
     if (index < 0) return null
     const festivals = [...record.snapshot.festivals]
     festivals[index] = pickFestivalCompanion(data)
-    return { ...record, snapshot: { ...record.snapshot, festivals } }
+    // The ETag no longer describes what is stored (the page may show a change the server has not confirmed yet), so the next
+    // refresh fetches the copy whole instead of accepting a 304.
+    return { ...record, etag: null, snapshot: { ...record.snapshot, festivals } }
   }))
 }

@@ -6,11 +6,15 @@ import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { UsernameField } from '@/components/UsernameField'
 import { signOut } from '@/app/auth/actions'
+import { clearOfflineCopy } from '@/lib/offline/store'
 import { claimUsername } from './actions'
 
 export function UsernameForm({ next }: { next: string }) {
   const [error, submit, pending] = useActionState(claimUsername, '')
-  const [signOutError, signOutAction, signingOut] = useActionState(signOut, '')
+  const [signOutError, signOutAction, signingOut] = useActionState(async () => {
+    await clearOfflineCopy()
+    return signOut()
+  }, '')
   const [username, setUsername] = useState('')
   const [status, setStatus] = useState<string | null>(null)
   const blocked = status === 'taken' || status === 'reserved' || status === 'invalid' || status === 'checking' || !username.trim()

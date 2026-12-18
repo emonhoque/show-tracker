@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { StatePanel } from '@/components/ui/state-panel'
 import { useConfirmedConnectivity, type Connectivity } from '@/lib/offline/connectivity'
 import { OfflineModeProvider, READ_ONLY_MESSAGE } from '@/lib/offline/mode'
-import { isOfflinePath, pruneFinished, resolveOfflineRoute, savedAtText, type OfflineRecord } from '@/lib/offline/snapshot'
+import { pruneFinished, resolveOfflineRoute, savedAtText, type OfflineRecord, type OfflineSnapshot } from '@/lib/offline/snapshot'
 import { OFFLINE_CHANNEL, readOfflineCopy, writeSyncState, type ReadResult } from '@/lib/offline/store'
 import { OFFLINE_SHELL_ID, syncOfflineCopy } from '@/lib/offline/sync'
 import './offline.css'
@@ -53,7 +53,7 @@ export function OfflineShell() {
   }, [load])
 
   useReadOnlyGuards()
-  useOfflineLinks(connectivity)
+  useOfflineLinks(connectivity, copy?.status === 'ok' ? copy.record.snapshot : null)
 
   // Back online: refresh the copy in place (one request), never reload the page under the member.
   // Offline here: noted, so the next time the full application opens with a connection it refreshes at once instead of
@@ -125,7 +125,7 @@ function StatusLine({ record, connectivity, refreshing, now }: { record: Offline
         <Alert tone="success">
           <p className="font-semibold">{refreshing ? 'You’re back online. Updating your shows.' : 'You’re back online.'}</p>
           <p className="text-muted-foreground">{updated} Open the full app to make changes.</p>
-          <Button type="button" size="sm" variant="outline" className="mt-2" onClick={openFullApp}>Open the full app</Button>
+          <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => void openFullApp()}>Open the full app</Button>
         </Alert>
       ) : (
         <Alert tone="info">
@@ -159,14 +159,24 @@ function NoCopy({ status, connectivity }: { status: ReadResult['status']; connec
       : 'Nothing is saved on this device yet. Open Show Tracker while you’re online and your upcoming shows are saved automatically.'
   return (
     <Message icon={HardDriveDownload} title={online ? 'You’re back online' : 'You’re offline'} description={description}>
-      {online && <Button type="button" onClick={openFullApp}>Open Show Tracker</Button>}
+      {online && <Button type="button" onClick={() => void openFullApp()}>Open Show Tracker</Button>}
     </Message>
   )
 }
 
 /** Loads this address from the server again (the offline page's own address opens Home). */
-function openFullApp() {
+/** Leaves the offline page for the real one, telling the worker to wait for the network this time (not its timeout). */
+async function openFullApp() {
   const { pathname, search, hash } = window.location
+  const worker = navigator.serviceWorker?.controller
+  if (worker) {
+    await new Promise<void>((resolve) => {
+      const channel = new MessageChannel()
+      const timer = setTimeout(resolve, 500)
+      channel.port1.onmessage = () => { clearTimeout(timer); resolve() }
+      try { worker.postMessage({ type: 'wait-for-network' }, [channel.port2]) } catch { resolve() }
+    })
+  }
   window.location.assign(pathname === '/offline' ? '/' : pathname + search + hash)
 }
 
@@ -214,7 +224,7 @@ function useReadOnlyGuards() {
  * of this site is loaded normally when the connection is confirmed, and otherwise shown as "needs a connection" in place,
  * instead of a long wait for a page that cannot arrive. Runs before the links' own handlers.
  */
-function useOfflineLinks(connectivity: Connectivity) {
+function useOfflineLinks(connectivity: Connectivity, snapshot: OfflineSnapshot | null) {
   useEffect(() => {
     const click = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -225,11 +235,13 @@ function useOfflineLinks(connectivity: Connectivity) {
       if (url.hash && url.pathname === window.location.pathname) return
       event.preventDefault()
       event.stopPropagation()
-      if (!isOfflinePath(url.pathname) && connectivity === 'online') { window.location.assign(url.href); return }
+      // Online, only what the saved copy can draw stays here; anything else (an unsaved show, a tour, a new show) loads.
+      const saved = ['home', 'show', 'festival'].includes(resolveOfflineRoute(url.pathname, snapshot).kind)
+      if (connectivity === 'online' && !saved) { window.location.assign(url.href); return }
       window.history.pushState(null, '', url.pathname + url.search + url.hash)
       window.scrollTo({ top: 0 })
     }
     window.addEventListener('click', click, true)
     return () => window.removeEventListener('click', click, true)
-  }, [connectivity])
+  }, [connectivity, snapshot])
 }
