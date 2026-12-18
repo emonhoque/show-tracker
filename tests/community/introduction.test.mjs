@@ -22,7 +22,6 @@ registerHooks({
       '@/lib/active-member.server': "import { getAuthenticatedUser } from '@/lib/supabase/server'; export const getActiveMember = () => getAuthenticatedUser()",
       '@/lib/supabase/server': `export const getAuthenticatedUser = async () => globalThis.introSession
         export const createSupabaseServerClient = async () => globalThis.introServerClient`,
-      '@/lib/dashboard/queries': 'export const fetchProfile = async (...args) => globalThis.introFetchProfile(...args)',
       // The companion read (FT-0171) is covered in tests/companion/; here it stands for a read with nothing open.
       '@/lib/companion/read.server': 'export const readCompanionNav = async () => []',
       'next/navigation': `export const usePathname = () => globalThis.introPath ?? '/'
@@ -152,22 +151,29 @@ test('the status: no row or no claim is pending, a claim is consumed, any failur
 })
 
 test('the shell: one verified session; identity and status fail independently; no session reads nothing', async () => {
-  const shellClient = (claims, status) => ({ auth: { getClaims: async () => ({ data: claims ? { claims: { amr: [{ method: 'password', timestamp: 1 }], ...claims } } : null }) }, ...statusClient(status) })
-  globalThis.introFetchProfile = async () => ({ displayName: 'Sample Member', avatarUrl: null })
+  // The shell reads the member's own profile row (name, photo, username for the community profile address) and the introduction status.
+  const profileClient = (result) => {
+    const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => { if (result instanceof Error) throw result; return result } }
+    return chain
+  }
+  const shellClient = (claims, status, profile) => ({
+    auth: { getClaims: async () => ({ data: claims ? { claims: { amr: [{ method: 'password', timestamp: 1 }], ...claims } } : null }) },
+    from: (table) => (table === 'profiles' ? profileClient(profile) : statusClient(status).from(table)),
+  })
+  const sample = { data: { display_name: 'Sample Member', avatar_url: null, username: 'sample' }, error: null }
   // The read time is the server clock the navigation's first companion decision uses; the rest is compared exactly.
   const getShell = async () => {
     const { readAt, ...rest } = await getAccountShell()
     assert.ok(Number.isFinite(readAt) && Math.abs(Date.now() - readAt) < 60_000)
     return rest
   }
-  globalThis.introServerClient = shellClient(null, { data: null, error: null })
+  globalThis.introServerClient = shellClient(null, { data: null, error: null }, sample)
   assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [] })
-  globalThis.introServerClient = shellClient({ sub: USER, is_anonymous: true }, { data: null, error: null })
+  globalThis.introServerClient = shellClient({ sub: USER, is_anonymous: true }, { data: null, error: null }, sample)
   assert.deepEqual(await getShell(), { member: null, introduction: null, companion: [] })
-  globalThis.introServerClient = shellClient({ sub: USER }, { data: null, error: null })
-  assert.deepEqual(await getShell(), { member: { displayName: 'Sample Member', avatarUrl: null }, introduction: 'pending', companion: [] })
-  globalThis.introFetchProfile = async () => { throw new Error('profile read failed') }
-  globalThis.introServerClient = shellClient({ sub: USER }, { data: { introduction_claimed_at: '2026-12-08T12:00:00Z' }, error: null })
+  globalThis.introServerClient = shellClient({ sub: USER }, { data: null, error: null }, sample)
+  assert.deepEqual(await getShell(), { member: { displayName: 'Sample Member', avatarUrl: null, profileHref: '/member/sample' }, introduction: 'pending', companion: [] })
+  globalThis.introServerClient = shellClient({ sub: USER }, { data: { introduction_claimed_at: '2026-12-08T12:00:00Z' }, error: null }, new Error('profile read failed'))
   assert.deepEqual(await getShell(), { member: null, introduction: 'consumed', companion: [] })
 })
 
