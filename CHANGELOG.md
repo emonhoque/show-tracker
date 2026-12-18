@@ -37,6 +37,8 @@ All notable changes to Show Tracker will be documented in this file.
 - **Data checks you can click** — The counts in Data Management open the matching list in Shows, Venues or Artists with the filter already applied.
 - **Link or change an artist's Spotify profile** — Any member can see which Spotify profile an artist is linked to, and link an artist or replace its profile from Edit artist by searching Spotify. A profile that already belongs to another artist can't be chosen, and every change is recorded in the Audit Log under the member's name. Members can't clear a link or create an artist with one. Needs `20261224100000_member_artist_spotify_link.sql`.
 - **Hide people from the Audit Log** — The Audit Log can hide changes made by chosen people (administrators only; the log itself is never changed). Needs `20261222120000_audit_actor_exclusion.sql`.
+- **Anyone can write a show's set times** — Any member can add, change and delete the times on Concert Day or Festival Mode, and the page says who last edited them and when ("a former member" if they have left). "Know before you go" is still written by administrators. Every save is one entry in the Audit Log, listed under Shows. Needs `20261224110000_member_timetable_editing.sql`.
+- **A page of its own for a show** — A show's page is now a page, not a list card: the poster and title lead, with the date, place and who is going beside them, the lineup next to your plan (RSVP, ticket, guests) and the people going, and the entry to Concert Day or Festival Mode sits on the foot of the top section instead of floating beside it.
 
 ### Changed
 - **Welcome tour** — The tour is now seven steps and points to what is new: attendance with guests and sets, the show-day tab, the Notification Center, members and calendar views, your collection with Recap, and Settings (where it says that your display name and username are required and everything else is optional). It makes no promise about notifications beyond the Notification Center's badge history, and members who already saw it are not shown it again; Settings > Account can replay it.
@@ -50,6 +52,13 @@ All notable changes to Show Tracker will be documented in this file.
 - **Lineup editing** — The lineup row menu says Change linked artist, Unlink artist and Set details; the set label is plain text; the same artist can be added again for a second set; a back-to-back label shows beside its own artist.
 - **Recap Sets** — The Recap hero has a Sets figure (with festival days) and the sets line counts sets only; the story's top artists page reads "N sets from N artists" and the wrap-up card has a Sets figure; the Poster Wall can show every poster you kept.
 - **Account menu and attendance** — Your name in the account menu opens your community profile, and choosing your sets on a show page also settles the Home "Which sets did you see?" card for that show.
+- **Event Companion redesign** — Concert Day and Festival Mode take their colour from the show's poster (the app's own accent when the poster has no usable colour), with your ticket as a strip, who is going under the top, a concert schedule drawn to length with a line for now, and a festival schedule by stage with a My day view. The entry in the bottom bar is the third tab, a raised circle in the show's colour while you are on that page.
+- **Artist, venue and member pages** — They share one top section: a larger picture tinted from its own colours, a bigger name, and the figures in a band along its foot. On another member's profile, "Shows together" is one of those figures.
+- **Attendance counts read count first** — Past and upcoming show lines say "5 Went", "4 Going" and "1 Maybe".
+- **Calendar page** — A new top section, a grid that lifts the days with shows, and an agenda with posters and a Next up marker. A Subscribe button on the page turns on, copies, replaces or turns off the calendar link, without going to Settings.
+- **Settings** — Member and administrator settings share one look, with panels that open and close.
+- **Show and festival links on Concert Day** — "Show details" and "Festival details" are buttons, not underlined links.
+- **Pronouns example** — The Pronouns field's example now reads "e.g. he/him, she/her, they/them".
 
 ### Security
 - **Invitation token removed from sign-in records** — The invitation token is no longer kept in a member's Auth identity record, for new sign-ups and for existing accounts.
