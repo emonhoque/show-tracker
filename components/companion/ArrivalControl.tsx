@@ -1,14 +1,14 @@
 'use client'
 
-import { Ellipsis, LogIn } from 'lucide-react'
+import { Check, LogIn } from 'lucide-react'
 import { ActionButton } from '@/components/ui/button'
-import * as DropdownMenu from '@/components/ui/dropdown-menu'
 
 /*
  * "I'm Here" (Live Mode, FT-0320). Before the member arrives it is one large button with a line saying what it does. Once they
- * have, it is only a checked state, so it leaves the screen: it becomes a checked item in the header's overflow menu, and
- * choosing it undoes the check-in at once, no question asked. Neither reads or sends a location. The button is at least 44px
- * tall for a thumb; the menu item is a checkbox menu item, so assistive technology announces "I'm Here, checked", never colour alone.
+ * have, it is only a checked state, so it leaves the always-visible header: it moves into the details that the title opens
+ * (the chevron beside the event's name), as a pressed toggle, and pressing it undoes the check-in at once, no question asked.
+ * Neither reads or sends a location. Both are plain buttons at least 44px tall for a thumb, never colour alone: the toggle says
+ * "I'm Here" with a check and is announced as pressed.
  */
 
 export function ArrivalCall({ onCheckIn, busy = false }: { onCheckIn: () => void; busy?: boolean }) {
@@ -22,22 +22,14 @@ export function ArrivalCall({ onCheckIn, busy = false }: { onCheckIn: () => void
   )
 }
 
-export function ArrivalMenu({ onUndo, busy = false }: { onUndo: () => void; busy?: boolean }) {
+export function ArrivalToggle({ onUndo, busy = false }: { onUndo: () => void; busy?: boolean }) {
   return (
-    <DropdownMenu.DropdownMenu>
-      <DropdownMenu.DropdownMenuTrigger asChild>
-        <ActionButton type="button" iconOnly variant="ghost" className="companion-hero-menu" aria-label="More options">
-          <Ellipsis aria-hidden="true" />
-        </ActionButton>
-      </DropdownMenu.DropdownMenuTrigger>
-      <DropdownMenu.DropdownMenuContent align="end">
-        <DropdownMenu.DropdownMenuCheckboxItem checked disabled={busy} onCheckedChange={() => onUndo()}>
-          <span className="grid gap-0.5">
-            <span className="font-semibold">I’m Here</span>
-            <span className="text-xs text-muted-foreground">You’re checked in. Select to undo.</span>
-          </span>
-        </DropdownMenu.DropdownMenuCheckboxItem>
-      </DropdownMenu.DropdownMenuContent>
-    </DropdownMenu.DropdownMenu>
+    <div className="companion-arrived">
+      <ActionButton type="button" variant="outline" className="companion-arrived-toggle" aria-pressed="true" disabled={busy} onClick={onUndo}>
+        <Check aria-hidden="true" />I’m Here
+        <span className="sr-only">. You are checked in. Press to undo.</span>
+      </ActionButton>
+      <span className="companion-arrived-hint" aria-hidden="true">Press to undo.</span>
+    </div>
   )
 }

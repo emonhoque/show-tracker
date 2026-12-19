@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Disclosure } from '@/components/ui/disclosure'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/ui/state-panel'
-import { ArrivalCall, ArrivalMenu } from '@/components/companion/ArrivalControl'
+import { ArrivalCall, ArrivalToggle } from '@/components/companion/ArrivalControl'
 import { GettingThere } from '@/components/companion/GettingThere'
 import { LiveBoard } from '@/components/companion/LiveBoard'
 import { useArrival } from '@/components/companion/useArrival'
@@ -219,7 +219,7 @@ export function ConcertDay({ showId, saved }: {
           when={[today, ...(doors ? [`Doors ${clockOf(doors.starts_at)}`] : []), `Show ${clockOf(show.date_time)}`]}
           compact={live}
           arrive={going && windowOpen && !live ? <ArrivalCall onCheckIn={arrival.checkIn} busy={arrival.busy} /> : undefined}
-          menu={live ? <ArrivalMenu onUndo={arrival.undo} busy={arrival.busy} /> : undefined}
+          arrived={live ? <ArrivalToggle onUndo={arrival.undo} busy={arrival.busy} /> : undefined}
           links={(
             <>
               {!readOnly && (
