@@ -4,7 +4,7 @@ All notable changes to Show Tracker will be documented in this file.
 
 ---
 
-## [Unreleased]
+## [2.1.3] - 2026-12-19
 
 ### Added
 - **Live Mode for Concert Day and Festival Mode** — A new I'm Here button ("Let your friends know you've arrived and switch to live view.") turns the page into a live view: the header contracts, the poster becomes a thumbnail, the button becomes a small green I'm Here pill, and the current set, the next set, the full schedule and then who's going come first. Ticket, checklist, directions and venue notes fold into sections below, and the compact header still opens to your ticket. Pressing the green pill again undoes it at once, with no confirmation. Live Mode is never started by the clock, and it is remembered on this device until the show is over. At a festival each day has its own check-in.
@@ -42,8 +42,8 @@ All notable changes to Show Tracker will be documented in this file.
 - **Show reminders default to the morning of the show for everyone who never chose a timing** (applied to V2 Production on 2026-12-19 by the owner, checked and read back; the repair found no row to change there) — Production sent a reminder at 6:00 PM the evening before a show to a member who had never picked a timing. The database default was still the evening before, and any save of another notification setting stored it, which then overrode the 9:00 AM default of 2.1.1. MIG-084 (`20261225110000_reminder_timing_default.sql`) sets the database default to the morning of the show and, once, moves rows still on the evening before that were last saved before the new default existed (2026-12-18 13:34 Eastern). A timing chosen after that is kept; a member who chose the evening before earlier picks it again in Settings > Notifications. Reminders already created keep their time. It was applied with `apply-hosted-incremental.sh` and the precheck and readback `mig-091-*.sql`; this change brings the file into `main`. Hosted development has not had it.
 
 ### Technical
-- One migration, `20261227100000_companion_arrivals.sql` (MIG-087, local only, not yet applied to any hosted database): table `companion_arrivals` with member-only reads, own-row insert and delete limited to the day before to three days after the show, the recycling-bin guard and trigger. Not part of any statistics or Recap read. New route `PUT /api/shows/[id]/arrival`.
-- Two migrations, required in this order before the application deploy: `20261226100000_recycled_show_check_once_per_query.sql` (the thirteen `*_hide_recycled_show` policies read the recycled-show ids once per statement through `private.recycled_show_ids()`; same visibility for every caller) and `20261226110000_recap_started_show_years.sql` (`public.started_show_years(timestamptz)`, security invoker, which the new Recap code calls). Applied to hosted development only.
+- One migration, `20261227100000_companion_arrivals.sql` (MIG-087, applied to hosted development on 2026-12-19; apply it to production, after a verified backup, before the application deploy): table `companion_arrivals` with member-only reads, own-row insert and delete limited to the day before to three days after the show, the recycling-bin guard and trigger. Not part of any statistics or Recap read. New route `PUT /api/shows/[id]/arrival`.
+- Two migrations, required in this order before the application deploy: `20261226100000_recycled_show_check_once_per_query.sql` (the thirteen `*_hide_recycled_show` policies read the recycled-show ids once per statement through `private.recycled_show_ids()`; same visibility for every caller) and `20261226110000_recap_started_show_years.sql` (`public.started_show_years(timestamptz)`, security invoker, which the new Recap code calls). Applied to production on 2026-12-19 (already live since the performance release).
 
 ---
 
