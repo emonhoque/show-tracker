@@ -7,6 +7,27 @@ const CHUNK = 100
 export const idChunks = <T,>(ids: readonly T[]): T[][] =>
   Array.from({ length: Math.ceil(ids.length / CHUNK) }, (_, i) => ids.slice(i * CHUNK, (i + 1) * CHUNK))
 
+/** How many chunks of one read run at once: enough to hide round trips on a long history, few enough to stay polite. */
+const CHUNK_CONCURRENCY = 4
+
+/**
+ * Reads every chunk of ids with `read` and returns the results in chunk order. Chunks are independent reads, so up to
+ * CHUNK_CONCURRENCY run together instead of one after another; the first failure fails the whole read, as before.
+ */
+export async function readChunks<T, R>(ids: readonly T[], read: (chunk: T[]) => Promise<R>): Promise<R[]> {
+  const chunks = idChunks(ids)
+  const results: R[] = new Array(chunks.length)
+  let next = 0
+  const worker = async () => {
+    while (next < chunks.length) {
+      const index = next++
+      results[index] = await read(chunks[index])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CHUNK_CONCURRENCY, chunks.length) }, worker))
+  return results
+}
+
 interface PageResult<T> { data: T[] | null; error: { message: string; code?: string } | null; count: number | null }
 
 /** Keep the database cause for diagnosis, but never log row values, member ids, SQL, details or credentials. */
@@ -49,13 +70,10 @@ export async function readAll<T>(page: (from: number, to: number) => PromiseLike
 export interface StatisticsLineupRow extends ArtistEntry { id: string; show_id: string; slot: number; billing: string | null; added_revision: number; set_tag: string | null; b2b_group: number | null }
 
 export async function readLineups(db: SupabaseClient, showIds: readonly string[]): Promise<StatisticsLineupRow[]> {
-  const rows: StatisticsLineupRow[] = []
-  for (const ids of idChunks([...new Set(showIds)])) {
-    rows.push(...await readAll<StatisticsLineupRow>((from, to) => db.from('show_lineup')
-      .select('id, show_id, slot, billed_name, billing, artist_id, added_revision, set_tag, b2b_group', { count: 'exact' }).in('show_id', ids)
-      .order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`))
-  }
-  return rows
+  const chunks = await readChunks([...new Set(showIds)], (ids) => readAll<StatisticsLineupRow>((from, to) => db.from('show_lineup')
+    .select('id, show_id, slot, billed_name, billing, artist_id, added_revision, set_tag, b2b_group', { count: 'exact' }).in('show_id', ids)
+    .order('show_id').order('slot').range(from, to), (row) => `${row.show_id}:${row.slot}`))
+  return chunks.flat()
 }
 
 export function lineupsByShow(rows: readonly StatisticsLineupRow[]): Map<string, StatisticsLineupRow[]> {
@@ -74,10 +92,10 @@ export function lineupsByShow(rows: readonly StatisticsLineupRow[]): Map<string,
  */
 export async function readOverrides(db: SupabaseClient, showIds: readonly string[]): Promise<Overrides> {
   const result = new Map<string, Map<string, ReadonlySet<string>>>()
-  for (const ids of idChunks([...new Set(showIds)])) {
-    const rows = await readAll<{ show_id: string; user_id: string; entry_ids: string[] }>((from, to) => db
-      .rpc('attendance_overrides', { p_show_ids: ids }, { count: 'exact' })
-      .order('show_id').order('user_id').range(from, to), (row) => `${row.show_id}:${row.user_id}`)
+  const chunks = await readChunks([...new Set(showIds)], (ids) => readAll<{ show_id: string; user_id: string; entry_ids: string[] }>((from, to) => db
+    .rpc('attendance_overrides', { p_show_ids: ids }, { count: 'exact' })
+    .order('show_id').order('user_id').range(from, to), (row) => `${row.show_id}:${row.user_id}`))
+  for (const rows of chunks) {
     for (const row of rows) {
       const members = result.get(row.show_id) ?? new Map<string, ReadonlySet<string>>()
       members.set(row.user_id, new Set(row.entry_ids))
@@ -108,12 +126,10 @@ export async function readSelections(db: SupabaseClient, userId: string): Promis
  */
 export async function readClaimedDuplicates(db: SupabaseClient, showIds: readonly string[]): Promise<ReadonlySet<string>> {
   const result = new Set<string>()
-  for (const ids of idChunks([...new Set(showIds)])) {
-    const rows = await readAll<{ rsvp_id: string }>((from, to) => db
-      .rpc('claimed_duplicate_rsvps', { p_show_ids: ids }, { count: 'exact' })
-      .order('rsvp_id').range(from, to), (row) => row.rsvp_id)
-    for (const row of rows) result.add(row.rsvp_id)
-  }
+  const chunks = await readChunks([...new Set(showIds)], (ids) => readAll<{ rsvp_id: string }>((from, to) => db
+    .rpc('claimed_duplicate_rsvps', { p_show_ids: ids }, { count: 'exact' })
+    .order('rsvp_id').range(from, to), (row) => row.rsvp_id))
+  for (const rows of chunks) for (const row of rows) result.add(row.rsvp_id)
   return result
 }
 
@@ -128,15 +144,9 @@ export interface StatisticsRsvp {
 /** Complete, consistently projected RSVPs for both attendance lists and community statistics. */
 export async function readShowRsvps(db: SupabaseClient, showIds: readonly string[]): Promise<StatisticsRsvp[]> {
   const unique = [...new Set(showIds)]
-  const readRows = async () => {
-    const rows: StatisticsRsvp[] = []
-    for (const ids of idChunks(unique)) {
-      rows.push(...await readAll<StatisticsRsvp>((from, to) => db.from('rsvps')
-        .select('id, show_id, user_id, name, status', { count: 'exact' }).in('show_id', ids)
-        .order('id').range(from, to), (row) => row.id))
-    }
-    return rows
-  }
+  const readRows = async () => (await readChunks(unique, (ids) => readAll<StatisticsRsvp>((from, to) => db.from('rsvps')
+    .select('id, show_id, user_id, name, status', { count: 'exact' }).in('show_id', ids)
+    .order('id').range(from, to), (row) => row.id))).flat()
   // The duplicate check needs only show ids, so it runs alongside the RSVP read instead of after it (P9-27). It is asked about
   // every requested show: claimed_duplicate_rsvps answers each show on its own, so the shows without name-only RSVPs add nothing,
   // and an id that is not among the rows read changes nothing below.
@@ -157,12 +167,10 @@ export function rsvpsByShow(rows: readonly StatisticsRsvp[]): Map<string, Statis
 /** Only the session owner's past Going shows that have unreviewed artist additions. */
 export async function readAttendanceReviewShows(db: SupabaseClient, showIds: readonly string[]): Promise<ReadonlySet<string>> {
   const result = new Set<string>()
-  for (const ids of idChunks([...new Set(showIds)])) {
-    const rows = await readAll<{ show_id: string }>((from, to) => db
-      .rpc('attendance_review_shows', { p_show_ids: ids }, { count: 'exact' })
-      .order('show_id').range(from, to), (row) => row.show_id)
-    for (const { show_id } of rows) result.add(show_id)
-  }
+  const chunks = await readChunks([...new Set(showIds)], (ids) => readAll<{ show_id: string }>((from, to) => db
+    .rpc('attendance_review_shows', { p_show_ids: ids }, { count: 'exact' })
+    .order('show_id').range(from, to), (row) => row.show_id))
+  for (const rows of chunks) for (const { show_id } of rows) result.add(show_id)
   return result
 }
 
@@ -171,12 +179,10 @@ export interface StatisticsMember { id: string; display_name: string; username: 
 /** Only the existing community identity fields; missing profiles keep the existing anonymous member fallback. */
 export async function readAttendanceMembers(db: SupabaseClient, rsvps: ReadonlyArray<{ user_id: string | null }>): Promise<Map<string, StatisticsMember>> {
   const members = new Map<string, StatisticsMember>()
-  for (const ids of idChunks([...new Set(rsvps.flatMap((row) => row.user_id ? [row.user_id] : []))])) {
-    const rows = await readAll<StatisticsMember>((from, to) => db.from('profiles')
-      .select('id, display_name, username, avatar_url', { count: 'exact' }).in('id', ids)
-      .order('id').range(from, to), (row) => row.id)
-    for (const row of rows) members.set(row.id, row)
-  }
+  const chunks = await readChunks([...new Set(rsvps.flatMap((row) => row.user_id ? [row.user_id] : []))], (ids) => readAll<StatisticsMember>((from, to) => db.from('profiles')
+    .select('id, display_name, username, avatar_url', { count: 'exact' }).in('id', ids)
+    .order('id').range(from, to), (row) => row.id))
+  for (const rows of chunks) for (const row of rows) members.set(row.id, row)
   return members
 }
 
