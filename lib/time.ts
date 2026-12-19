@@ -137,19 +137,38 @@ export function getDaysUntilShow(showDateTime: string | Date): number {
   }
 }
 
+/** A show starting before this hour belongs to the evening before it (a 1 AM set is the end of Friday night). */
+const NIGHT_ENDS_HOUR = 5
+/** From this hour a show today is "Tonight" rather than "Today". */
+const EVENING_BEGINS_HOUR = 17
+
 /**
- * Format days until show for display
+ * The relative label on an upcoming show (FT-0335): Tonight, Today, Tomorrow or In N days, counted in Boston calendar days. The
+ * date and time stay on the card beside it. An after-midnight start counts as the night before it, so a 1 AM Saturday show is
+ * "Tonight" on Friday and "Tomorrow" on Thursday, and one that starts within the next hours of the same early morning still
+ * reads "Tonight" rather than a day that has already gone. A show that has started says how long ago it was.
  */
-export function formatDaysUntilShow(showDateTime: string | Date): string {
-  const days = getDaysUntilShow(showDateTime)
-  
-  if (days < 0) {
-    return `${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'} ago`
-  } else if (days === 0) {
-    return 'Today'
-  } else if (days === 1) {
-    return 'Tomorrow'
-  } else {
+export function formatDaysUntilShow(showDateTime: string | Date, now: Date = new Date()): string {
+  try {
+    const start = new Date(showDateTime)
+    const show = toZonedTime(start, BOSTON_TZ)
+    const night = show.getHours() < NIGHT_ENDS_HOUR
+    const evening = night || show.getHours() >= EVENING_BEGINS_HOUR
+    const today = toZonedTime(now, BOSTON_TZ)
+    const showDay = new Date(show.getFullYear(), show.getMonth(), show.getDate() - (night ? 1 : 0))
+    const nowDay = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+    const days = Math.round((showDay.getTime() - nowDay.getTime()) / 86_400_000)
+    const started = start.getTime() <= now.getTime()
+
+    if (started) {
+      const ago = Math.abs(Math.round((new Date(show.getFullYear(), show.getMonth(), show.getDate()).getTime() - nowDay.getTime()) / 86_400_000))
+      return ago === 0 ? 'Today' : `${ago} day${ago === 1 ? '' : 's'} ago`
+    }
+    if (days <= 0) return evening ? 'Tonight' : 'Today'
+    if (days === 1) return 'Tomorrow'
     return `In ${days} days`
+  } catch (error) {
+    console.error('Error formatting days until show:', error)
+    return 'Today'
   }
 }
