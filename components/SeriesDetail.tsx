@@ -33,7 +33,7 @@ import { festivalCompanionPath, offersCompanionLink } from '@/lib/companion/navi
 import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { useShowDensity } from '@/lib/hooks/use-show-density'
-import { festivalLineup, seriesArtwork, seriesCountLabel, seriesTicketFigure, seriesTypeLabel, summarizeSeries } from '@/lib/series'
+import { distinctArtistCount, festivalLineup, seriesArtwork, seriesCountLabel, seriesTicketFigure, seriesTypeLabel, summarizeSeries } from '@/lib/series'
 import { showDay } from '@/lib/show-calendar'
 import { showUpdates } from '@/lib/show-client'
 import { showPath } from '@/lib/show-share'
@@ -79,7 +79,7 @@ function FestivalLineup({ shows }: { shows: LoadedShow[] }) {
     <section aria-labelledby="series-lineup" className="detail-section">
       <div className="detail-section-head">
         <h2 id="series-lineup">Festival lineup</h2>
-        <span className="detail-count">{plural(entries.length, 'act')} across {plural(days, 'day')}</span>
+        <span className="detail-count">{plural(distinctArtistCount(entries), 'act')} across {plural(days, 'day')}</span>
       </div>
       <ShowLineup artists={entries} note={note} />
     </section>

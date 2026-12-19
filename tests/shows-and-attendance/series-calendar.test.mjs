@@ -35,6 +35,7 @@ registerHooks({
 })
 
 const calendar = await import('../../lib/show-calendar.ts')
+const { displayPerformances, performanceText } = await import('../../lib/lineup-display.ts')
 const series = { ...await import('../../lib/series.ts'), ...await import('../../lib/series-schemas.ts') }
 const grouping = await import('../../lib/hooks/use-show-grouping.ts')
 const share = await import('../../lib/show-share.ts')
@@ -152,6 +153,58 @@ test('festival lineup: one entry per canonical artist across days, best billing 
   assert.equal(lineup[0].artist_slug, 'act-a')
   assert.deepEqual(series.festivalLineup([]), [])
   assert.equal(shows[0].show_artists[0].position, 'Headliner', 'the shows own lineups are left as saved')
+})
+
+test('festival lineup: one artist with several kinds of set stays several sets; back-to-back numbers from different days never merge', () => {
+  const id = (n) => `40000000-0000-4000-8000-0000000000${n}`
+  const [EXC, SLA, CRA, WOO, ILL, DAB, KTN, BRO] = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8'].map(id)
+  const act = (artist, artist_id, position, extra = {}) => ({ artist, artist_id, position, spotify_id: '', spotify_url: '', ...extra })
+  // Bass Canyon as stored: b2b numbers are only unique inside one show (Saturday's Crankdat b2b Wooli and Sunday's Excision b2b SLANDER are both 1).
+  const shows = [
+    mk('sun', '2027-08-16T03:00:00Z', { show_artists: [
+      act('Excision', EXC, 'Headliner', { b2b_group: 1 }), act('SLANDER', SLA, 'Headliner', { b2b_group: 1 }),
+      act('Excision', EXC, 'Support', { set_tag: 'Detox' }),
+    ] }),
+    mk('sat', '2027-08-15T03:00:00Z', { show_artists: [
+      act('Illenium', ILL, 'Headliner', { b2b_group: 3 }), act('Dabin', DAB, 'Headliner', { b2b_group: 3 }),
+      act('Crankdat', CRA, 'Support', { b2b_group: 1 }), act('Wooli', WOO, 'Support', { b2b_group: 1 }),
+      act('Kill The Noise', KTN, 'Support', { b2b_group: 2 }), act('Bro Safari', BRO, 'Support', { b2b_group: 2 }),
+    ] }),
+    mk('fri', '2027-08-14T03:00:00Z', { show_artists: [act('Excision', EXC, 'Headliner')] }),
+  ]
+  const lineup = series.festivalLineup(shows)
+  const sets = []
+  for (const e of lineup) {
+    const home = e.b2b_group === null ? undefined : sets.find((set) => set[0].b2b_group === e.b2b_group)
+    if (home) home.push(e)
+    else sets.push([e])
+  }
+  assert.deepEqual(sets.map((set) => [set.map((e) => e.artist).join(' b2b '), set[0].set_tag ?? null, set[0].days]), [
+    ['Excision', null, ['2027-08-13']],
+    ['Illenium b2b Dabin', null, ['2027-08-14']],
+    ['Crankdat b2b Wooli', null, ['2027-08-14']],
+    ['Kill The Noise b2b Bro Safari', null, ['2027-08-14']],
+    ['Excision b2b SLANDER', null, ['2027-08-15']],
+    ['Excision', 'Detox', ['2027-08-15']],
+  ], 'Friday solo, Sunday joint set and Sunday Detox set are three entries; Crankdat b2b Wooli does not pick up SLANDER')
+  assert.equal(new Set(lineup.filter((e) => e.b2b_group !== null).map((e) => e.b2b_group)).size, 4, 'each joint set has its own fresh number')
+  assert.equal(series.distinctArtistCount(lineup), 8, 'Excision counts once however many sets he plays')
+  const text = (set) => displayPerformances(set).map(performanceText)
+  assert.deepEqual(text(lineup).sort(), ['Crankdat b2b Wooli', 'Excision', 'Excision (Detox)', 'Excision b2b SLANDER', 'Illenium b2b Dabin', 'Kill The Noise b2b Bro Safari'], 'the lineup component reads these as the same sets the day cards show')
+  // The same joint set on two days is one entry with both days; the same pair under another set label is not the same set.
+  const again = series.festivalLineup([
+    mk('d1', '2027-08-14T03:00:00Z', { show_artists: [act('A', EXC, 'Support', { b2b_group: 7 }), act('B', SLA, 'Headliner', { b2b_group: 7 })] }),
+    mk('d2', '2027-08-15T03:00:00Z', { show_artists: [act('B', SLA, 'Support', { b2b_group: 3 }), act('A', EXC, 'Support', { b2b_group: 3 })] }),
+    mk('d3', '2027-08-16T03:00:00Z', { show_artists: [act('A', EXC, 'Support', { b2b_group: 3, set_tag: 'Detox' }), act('B', SLA, 'Support', { b2b_group: 3 })] }),
+  ])
+  assert.deepEqual(again.map((e) => [e.artist, e.position, e.days.length]), [['A', 'Support', 2], ['B', 'Headliner', 2], ['A', 'Support', 1], ['B', 'Support', 1]])
+  // A joint set with an unlinked partner is never matched by name: it stays on its own day.
+  const unlinked = series.festivalLineup([
+    mk('u1', '2027-08-14T03:00:00Z', { show_artists: [act('A', EXC, 'Support', { b2b_group: 1 }), act('Ghost', null, 'Support', { b2b_group: 1 })] }),
+    mk('u2', '2027-08-15T03:00:00Z', { show_artists: [act('A', EXC, 'Support', { b2b_group: 1 }), act('Ghost', null, 'Support', { b2b_group: 1 })] }),
+  ])
+  assert.equal(unlinked.length, 4)
+  assert.equal(shows[0].show_artists[0].b2b_group, 1, 'the shows own lineups are left as saved')
 })
 
 test('series: archived means every show has started, by the show-start boundary, derived from dates only', () => {
