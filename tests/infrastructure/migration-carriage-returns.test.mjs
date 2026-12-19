@@ -15,6 +15,12 @@ const lf = (text) => text.replace(/\r\n/g, '\n')
 const GUARD = lf(readFileSync(join(ROOT, 'supabase/migration-guard.sql'), 'utf8')).replace(/^(--.*\n)+/, '').trim()
 /** The newest migration written before the guard existed. Files up to here are pinned and are never edited to add it. */
 const BEFORE_THE_GUARD = '20261216100000'
+/**
+ * Migrations applied to V2 Production without the guard, and therefore never edited to add it (the applied bytes are pinned, the same
+ * rule as above). Each must create or replace no function: the guard only looks at function bodies, so for these it has nothing to check.
+ * Never add a file here before it is applied; a new migration ends with the guard.
+ */
+const APPLIED_WITHOUT_THE_GUARD = ['20261225110000_reminder_timing_default.sql'] // MIG-084: a column default and one UPDATE
 
 const activeFiles = () => readdirSync(ACTIVE_DIR).filter((name) => name.endsWith('.sql')).sort()
 
@@ -26,11 +32,19 @@ test('no migration file holds a carriage return', () => {
 test('every incremental migration after the guard was introduced ends with it, inside its transaction', () => {
   const missing = activeFiles()
     .filter((name) => name.slice(0, 14) > BEFORE_THE_GUARD)
+    .filter((name) => !APPLIED_WITHOUT_THE_GUARD.includes(name))
     .filter((name) => {
       const sql = lf(readFileSync(join(ACTIVE_DIR, name), 'utf8')).trim()
       return !sql.endsWith(`${GUARD}\n\ncommit;`)
     })
   assert.deepEqual(missing, [], 'append supabase/migration-guard.sql just before the closing commit;')
+})
+
+test('a migration applied without the guard writes no function', () => {
+  for (const name of APPLIED_WITHOUT_THE_GUARD) {
+    const sql = lf(readFileSync(join(ACTIVE_DIR, name), 'utf8')).replace(/^\s*--.*$/gm, '')
+    assert.doesNotMatch(sql, /create\s+(or\s+replace\s+)?(function|procedure)|alter\s+function/i, `${name} writes a function, so it needs the guard`)
+  }
 })
 
 const migration = (name, newline) =>
