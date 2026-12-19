@@ -29,6 +29,7 @@ import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isAppleMusicArtistUrl } from '@/lib/apple-music'
 import { isSoundCloudProfileUrl } from '@/lib/soundcloud'
+import { recentOf, useRecordRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { useShareLink } from '@/lib/hooks/use-share-link'
 import { artistPath, artistShowBilling, isSpotifyArtistUrl, isTrustedArtworkUrl, type ArtistIdentity } from '@/lib/entities'
 import type { Release } from '@/lib/types'
@@ -56,6 +57,8 @@ export function ArtistDetail({ artistId }: { artistId: string }) {
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+
+  useRecordRecentlyViewed(page.state.phase === 'ready' ? recentOf.artist(page.state.data.artist) : null)
 
   if (loadFailed) return <ProfileLoadError onRetry={retryProfile} />
 

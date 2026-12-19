@@ -21,6 +21,7 @@ import { useIsClient } from '@/lib/hooks/browser-state'
 import { useAdminStatus } from '@/lib/hooks/use-admin-status'
 import { isTrustedArtworkUrl, type VenueIdentity } from '@/lib/entities'
 import { mapsSearchUrl, placeText } from '@/lib/maps'
+import { recentOf, useRecordRecentlyViewed } from '@/components/search/RecentlyViewed'
 import { useCopy } from '@/lib/hooks/use-copy'
 import { useShareLink } from '@/lib/hooks/use-share-link'
 import { venuePath } from '@/lib/entities'
@@ -39,6 +40,8 @@ export function VenueDetail({ venueId }: { venueId: string }) {
   const [deleting, setDeleting] = useState(false)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+
+  useRecordRecentlyViewed(page.state.phase === 'ready' ? recentOf.venue(page.state.data.venue) : null)
 
   if (loadFailed) return <ProfileLoadError onRetry={retryProfile} />
 

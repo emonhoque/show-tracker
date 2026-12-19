@@ -10,6 +10,8 @@ import { readCompanionNav } from '@/lib/companion/read.server'
 import type { CompanionNavEvent } from '@/lib/companion/navigation'
 
 export interface AccountIdentity {
+  /** The member's own account id: names this device's per-account storage (recently viewed). Never another member's. */
+  id: string
   displayName: string | null
   avatarUrl: string | null
   /** The member's own community profile (what other members see), by username when set. Null when it could not be read. */
@@ -43,6 +45,7 @@ async function readAccountIdentity(supabase: SupabaseClient, userId: string): Pr
   const { data, error } = await supabase.from('profiles').select('display_name, avatar_url, username, theme_id, appearance_mode').eq('id', userId).maybeSingle()
   if (error) throw new Error(error.message)
   return {
+    id: userId,
     displayName: typeof data?.display_name === 'string' && data.display_name.trim() ? data.display_name.trim() : null,
     avatarUrl: typeof data?.avatar_url === 'string' && data.avatar_url ? data.avatar_url : null,
     profileHref: data ? memberPath({ userId, username: typeof data.username === 'string' ? data.username : null }) : null,
