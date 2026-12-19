@@ -661,7 +661,7 @@ async function withPlayer(t, { reducedMotion = false } = {}, run) {
   const container = window.document.getElementById('root')
   const reactRoot = createRoot(container)
   try {
-    await act(async () => { reactRoot.render(createElement(RecapStoryPlayer, { recap: storyFixture(), onClose: () => closed.push(true) })) })
+    await act(async () => { reactRoot.render(createElement((await import('../../components/ui/toast.tsx')).ToastProvider, null, createElement(RecapStoryPlayer, { recap: storyFixture(), onClose: () => closed.push(true) }))) })
     const doc = window.document
     const counter = () => doc.querySelector('.story-counter').textContent.replace(/\s+/g, '')
     const button = (name) => [...doc.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name || b.textContent.trim() === name)
